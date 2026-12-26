@@ -1,0 +1,41 @@
+# Wiederherstellbar mit python3 -B build.py
+/web/index.html
+/android/assets/index.html
+# Auslieferung und lokaler Build
+/dist/
+/build/
+/android/build/
+*.apk
+*.aab
+*.deb
+*.zip
+*.bundle
+*.idsig
+*.dex
+*.class
+*.egg-info/
+.gradle/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+# Lokale Konfiguration und Signaturschlüssel
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.pass
+*.key
+*.gpg
+*.kdbx
+.env
+.env.*
+local.properties
+key.properties
+secrets/

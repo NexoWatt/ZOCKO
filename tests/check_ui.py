@@ -1,0 +1,82 @@
+"""Integration with Chromium, the real local Linux HTTP service and a mocked Android bridge."""
+import sys, threading, os
+from pathlib import Path
+from unittest.mock import patch
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'linux'))
+import launcher
+from threading import Thread
+mock = """
+window.lastStart=[]; window.connected=true;window.Pad={
+ apps(){return JSON.stringify({platform:'android',apps:[{id:'pkg:org.test.local',name:'Beispiel'},{id:'pkg:com.limelight',name:'Moonlight'},{name:'<script>bad()</script>',id:'pkg:org.test.untrusted'}]})},
+ launch(id){window.lastStart.push(id);return id!=='retroarch'},
+ status(){return JSON.stringify({battery:82,online:connected,charging:false})}, exit(){window.closedByTest=true}
+};
+"""
+def test():
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(**({'executable_path':os.environ['ZOCKO_CHROMIUM']} if 'ZOCKO_CHROMIUM' in os.environ else {}))
+        p=browser.new_page(viewport={'width':800,'height':360},has_touch=True,device_scale_factor=3)
+        p.set_default_timeout(3900)
+        err=[]
+        p.on('pageerror',lambda e:err.append(str(e)))
+        p.on('console',lambda msg:err.append(msg.text) if msg.type=='error' else None)
+        def tap(action):p.locator('[data-action="'+action+'"]').first.tap()
+        def key(k):p.evaluate('(k)=>window.padKey(k)',k)
+        url=(ROOT/'web/index.html').as_uri()
+        p.goto(url);p.wait_for_timeout(300)
+        p.get_by_text('Spielen',exact=True).tap()
+        assert p.locator('#jetstrom-flight').get_attribute('data-mode')=='ready'
+        p.touchscreen.tap(482,298)
+        p.wait_for_timeout(90)
+        assert p.locator('#jetstrom-flight').get_attribute('data-mode')=='flight'
+        p.touchscreen.tap(195,202)
+        key('b')
+        assert p.locator('#jetstrom-flight').get_attribute('data-mode')=='pause'
+        key('b');assert not p.locator('canvas').count()
+        key('r');assert 'Bibliothek' in p.inner_text('.section h2')
+        p.get_by_text('Lokal',exact=True).first.tap()
+        assert p.locator('.grid .tile').count()==1
+        key('b');tap('favorite')
+        assert p.locator('.fav').get_attribute('aria-pressed')=='true'
+        p.reload();p.wait_for_timeout(300);assert p.locator('.fav').get_attribute('aria-pressed')=='true'
+        p.add_init_script("if (location.protocol==='file:'){ "+mock+" }");p.reload();p.evaluate('padResume()');p.wait_for_timeout(240)
+        assert '82%' in p.inner_text('#battery')
+        p.locator('[data-item="luna"]').first.tap()
+        assert p.evaluate('lastStart')==['luna']
+        p.evaluate('window.connected=false');p.locator('[data-item="luna"]').first.tap()
+        assert 'Keine Verbindung' in p.inner_text('#popup');key('b')
+        p.evaluate('window.connected=true')
+        tap('page:1')
+        p.locator('[data-item="pkg:org.test.local"]').tap()
+        assert p.evaluate('lastStart')[-1]=='pkg:org.test.local'
+        assert p.locator('.grid script').count()==0
+        assert p.locator('[data-item="moonlight"]').count()==1
+        p.locator('[data-item="retroarch"]').tap()
+        assert 'Installiere RetroArch' in p.inner_text('#popup');tap('dismiss')
+        tap('page:3');tap('device');assert 'Android' in p.inner_text('.facts');tap('dismiss')
+        tap('test');key('left');assert 'Links' in p.inner_text('.testkey');key('b')
+        tap('reset');tap('clear');key('y');assert p.locator('.empty').is_visible()
+        key('b');key('down');key('x');assert p.evaluate('JSON.parse(localStorage.getItem("zocko.favorites")).length')==1
+        for w,h in [(800,360),(960,432),(1280,720),(864,389),(640,360),(390,844)]:
+            p.set_viewport_size(dict(width=w,height=h))
+            assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+            if w>h:
+                assert p.evaluate("document.querySelector('.tiles').getBoundingClientRect().bottom<=innerHeight")
+            assert p.locator('h1').is_visible()
+        print('OK · touch/game, pause, controls, favorites, persistence, screen sizes and simulated Android bridge')
+        with launcher.Server(port=0) as s,patch.object(launcher,'command',return_value=['test']),patch.object(launcher,'launch') as launch:
+            th=Thread(target=s.serve_forever,daemon=True);th.start()
+            p.goto(s.origin+s.session);p.wait_for_timeout(300)
+            tap('page:3'); assert 'Linux' in p.inner_text('.section')
+            tap('page:0');p.locator('[data-item="xbox"]').tap()
+            p.wait_for_timeout(200)
+            launch.assert_called_once_with(['test'])
+            tap('page:3');tap('leave');tap('quit');p.wait_for_timeout(180)
+            assert s.stop_requested.is_set()
+            s.shutdown();th.join()
+        assert not err,err
+        print('OK · Linux kiosk, HTTP routing, simulated command execution, shutdown and browser console')
+        browser.close()
+if __name__=='__main__':test()

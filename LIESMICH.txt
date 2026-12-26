@@ -1,0 +1,95 @@
+ZOCKO 0.1.0   /   Android und Linux   /   Vorabversion
+
+Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
+von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
+
+Für den ersten Test genügt das Xiaomi Mi 10T Lite. Die gleiche App-Oberfläche
+läuft auf Android, dem MANGMI Air X unter Android sowie einem Linux-Desktop.
+Android und Linux erhalten jeweils eine eigene Anbindung an das Gerät.
+Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
+
+ANDROID   /   Xiaomi und MANGMI
+
+1. ZIP entpacken und ZOCKO-0.1.0.apk antippen. Wenn du bereits die separate
+   APK heruntergeladen hast, reicht sie aus.
+2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
+   und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
+   eingeschaltet. Bei einer Warnung über Schadsoftware nicht fortfahren.
+3. ZOCKO wie eine normale App öffnen. Die bisherige Start-App zunächst
+   beibehalten. Weder Root noch ein entsperrter Bootloader sind nötig.
+4. Zum Entfernen die App über Android deinstallieren. Falls du später ZOCKO
+   als Start-App wählst, stelle vorher wieder die bisherige Start-App ein.
+
+Vorausgesetzt sind Android 8 oder neuer mit einer aktuellen Android System
+WebView. Die APK ist mit einem Testschlüssel signiert. Bei späteren Versionen
+mit anderem Schlüssel musst du die Test-App deinstallieren. Dann gehen die
+lokalen Favoriten, der Verlauf und der Rekord der Testversion verloren.
+
+LINUX   /   Eine der folgenden Varianten wählen
+
+A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
+
+   Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
+
+   python3 ZOCKO-0.1.0.zip
+
+   ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
+   der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
+   --no-autostart verwenden. Entfernen mit --uninstall. Kein sudo nötig.
+   Falls bereits entpackt, im Ordner mit __main__.py stattdessen
+   python3 __main__.py aufrufen. Autostart ist optional.
+
+B. Systempaket für Debian und Raspberry Pi OS mit Desktop
+
+   ZIP entpacken, dann zocko_0.1.0_all.deb im Paketmanager öffnen.
+   Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
+
+   sudo apt install ./zocko_0.1.0_all.deb
+   zocko
+
+   Zum Entfernen dient sudo apt remove zocko.
+
+Für beide Wege sind eine grafische Sitzung, Python 3.9 oder neuer, Chromium
+und xdg-utils erforderlich. Das Debian-Paket listet diese Abhängigkeiten.
+Auf einer Raspberry-Pi-OS-Lite-Installation fehlt die grafische Sitzung.
+Vorhandene Installationen auf Produktionsgeräten unverändert lassen.
+Alt+F4 schließt ZOCKO. Alt+Tab wechselt zurück zum Desktop. Das Profil
+bleibt nach der Deinstallation in ~/.local/share/zocko-profile erhalten.
+
+ERSTE SPIELRUNDE
+
+  Start > Jetstrom > Spielen > Start. Auf die linke oder rechte Hälfte
+  tippen, gelbe Ringe durchfliegen und roten Sperren ausweichen.
+  Über das Pausensymbol und Menü geht es zurück. Das geht ohne Internet.
+  Unter System > Gerätetest siehst du die lokale Anzeige und den Netzstatus.
+  Tippe länger auf eine Kachel, um sie zu den Favoriten hinzuzufügen.
+
+  Mit Controller sind A und B für Auswahl und Zurück vorgesehen, X für
+  Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
+  Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
+
+CLOUD UND LOKALE APPS
+
+  Für den ersten Streaming-Test unter Cloud den gewünschten Anbieter öffnen.
+  ZOCKO öffnet eine App oder die Seite des Anbieters im externen Browser.
+  Eine Anmeldung erfolgt dort. Für manche Titel brauchst du ein Abo, eine
+  Spiellizenz, eine eigene Konsole oder einen Controller. Die Verfügbarkeit
+  der Spiele, Streamingqualität und Unterstützung des Geräts bestimmt der
+  jeweilige Anbieter. Die Kacheln belegen keine Freigabe einzelner Spiele.
+
+  Android listet sichtbare installierte Apps. Unter Linux erkennt ZOCKO
+  Steam, Moonlight und RetroArch in unterstützten Installationspfaden.
+  Moonlight benötigt einen passend eingerichteten Host wie Sunshine.
+  Spiele und Fremdprogramme werden nicht mitgeliefert, außer Jetstrom.
+
+  Die Oberfläche, die Favoritenverwaltung und Jetstrom sind für alle
+  Versionen identisch. Daten liegen lokal je Gerät. Es gibt keinen
+  automatischen Abgleich zwischen Geräten und keinen eigenen Cloud-Server.
+
+OPTIONAL
+
+  web/index.html öffnet die Oberfläche im Browser ohne Installation.
+  In diesem Modus funktionieren Jetstrom und die Weblinks. Installierte
+  Apps werden nur über die Android- und Linux-Hostprogramme gestartet.
+  Die Ordner design und fonts enthalten Logo, Oberflächencode und Schriften.
+  Der Quellcode, die Tests und die Build-Anleitung liegen in diesem ZIP.
