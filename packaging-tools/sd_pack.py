@@ -1,0 +1,135 @@
+"""Generate a portable SD card ZIP from the catalog and original ZOCKO games."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from retro.gbhome import game
+from retro.homebrew import games
+
+
+def guide(systems):
+    intro = """ZOCKO 0.2.0  •  Deine Spiele auf der SD-Karte
+
+Gleich losspielen
+Die vier Spiele unten sind schon in ZOCKO eingebaut. Du kannst direkt
+loslegen. Auf der Karte findest du sie zusätzlich als einzelne Dateien.
+
+Eigene Spiele hinzufügen
+1. Entpacke die ZIP-Datei. Kopiere den Ordner ZOCKO auf die SD-Karte.
+   Hast du schon einen Ordner ZOCKO? Behalte deine bisherigen Spiele und
+   füge nur die fehlenden Ordner und Dateien hinzu.
+2. Öffne ZOCKO/ROMs. Kopiere jedes Spiel in den Ordner seiner Konsole.
+   In der Liste unten stehen die Ordnernamen und passenden Dateiendungen.
+3. Öffne in ZOCKO unter Android oder Linux Retro → SD-Karte → Ordner wählen.
+   Wähle auf der Karte den Ordner ZOCKO/ROMs mit allen Konsolenordnern.
+   Bestätige den Zugriff. Lass die Karte beim Spielen im Gerät.
+4. Fehlt ein neues Spiel? Nutze unter SD-Karte den Knopf „Neu suchen“, um die Liste
+   neu einzulesen. Prüfe auch den Ordnernamen und die Dateiendung.
+
+Unter Linux nutzt die Ordnerwahl Zenity oder KDialog. Alternativ
+kannst du den Ordner ZOCKO in deinen persönlichen Ordner
+kopieren. Lade danach in der App unter System die Bibliothek neu.
+
+Drei Beispiele
+PlayStation 1   ZOCKO/ROMs/psx/Mein Spiel.chd
+PlayStation 2   ZOCKO/ROMs/ps2/Mein Spiel.iso
+Nintendo 64     ZOCKO/ROMs/n64/Mein Spiel.z64
+
+Eine Disc kann aus mehreren Dateien bestehen. Bei einem PS1-Spiel mit
+.cue und .bin kopierst du die .cue und alle zugehörigen .bin-Dateien
+zusammen in den Ordner psx. Starte die .cue. Behalte die Dateinamen und
+Unterordner bei. Bei mehreren Discs kopierst du auch alle Dateien, auf
+die eine vorhandene .m3u-Liste verweist. Falls der Emulator nur die eine
+ausgewählte Datei lesen kann, öffne den Spielordner direkt im Emulator.
+
+Die vier ZOCKO-Spiele
+Mondkurier   Fliege mit dem Steuerkreuz zu den Kristallen. Halte A für
+             mehr Schub und weiche den roten Kometen aus.
+Tiefenlot    Steuere das Boot nach links oder rechts. Drücke über einer
+             Truhe A, wenn die Qualle den Weg freigibt.
+Dachfunk     Laufe nach links oder rechts. Springe mit A über die Drohnen
+             und sammle die hoch schwebenden Akkus.
+
+Bei diesen drei NES-Spielen sammelst du je zwölf Ziele. Start pausiert
+und setzt die Runde fort. Nach Spielende beginnt mit Start eine neue Runde.
+
+Lichtspur    Betritt jedes Feld genau einmal. Das Steuerkreuz bewegt dich.
+             B nimmt einen Zug zurück. A startet das Rätsel neu.
+             Mit Start geht es nach dem Ziel zum nächsten Rätsel.
+
+Lichtspur braucht einen Game-Boy-Emulator, der ohne BIOS startet.
+Der eingebaute Emulator von ZOCKO kann das bereits.
+
+Was brauche ich für andere Spiele?
+Nutze nur eigene oder zur Nutzung freigegebene Spieldateien. Für die
+meisten Systeme brauchst du einen passenden externen Emulator. Manche
+benötigen zusätzlich ein eigenes BIOS, also Systemsoftware der Konsole.
+Das Paket enthält weder BIOS-Dateien noch kommerzielle Spiele.
+
+Die Liste zeigt, welche Dateiendungen ZOCKO erkennt. Ob ein Spiel läuft,
+hängt vom Emulator, dem Dateiformat und deinem Gerät ab. Umbenennen
+ändert das Dateiformat nicht. Bei Arcade-Spielen bleibt das Archiv in
+der Regel gepackt.
+"""
+    rows = [intro, f"Die {len(systems)} Ordner in ZOCKO/ROMs", "",
+            f"{'Ordner':<14} {'System':<22} Dateiendungen"]
+    group = None
+    for system in systems:
+        if group != system["group"]:
+            group = system["group"]
+            rows.extend(["", group])
+        endings = "  ".join("." + ext for ext in system["ext"])
+        rows.append(f'{system["id"]:<14} {system["name"]:<22} {endings}')
+    return ("\n".join(rows) + "\n").replace("\n", "\r\n").encode("utf-8")
+
+
+def build(dist):
+    systems = json.loads((ROOT / "linux/catalog.json").read_text(encoding="utf-8"))["systems"]
+    ids = [s["id"] for s in systems]
+    if (len(ids) != len(set(ids)) or not {"nes", "gb"} <= set(ids)
+            or not all(re.fullmatch(r"[a-z0-9_-]+", key) for key in ids)):
+        raise ValueError("Ungültige oder doppelte Ordnerkennung im Katalog.")
+
+    # Only include the four generated cartridges, never a user's ROM folder.
+    entries = {f"ZOCKO/ROMs/{key}/": b"" for key in ids}
+    entries["ZOCKO/START.txt"] = guide(systems)
+    entries["ZOCKO/LICENSE"] = (ROOT / "LICENSE").read_bytes()
+    for system, titles in (("nes", games()), ("gb", [game()])):
+        expected = {"mondkurier", "tiefenlot", "dachfunk"} if system == "nes" else {"lichtspur"}
+        if len(titles) != len(expected) or {t["id"] for t in titles} != expected:
+            raise ValueError(f"Unerwartete Spiele für {system}.")
+        for title in titles:
+            entries[f'ZOCKO/ROMs/{system}/{title["id"]}.{system}'] = title["data"]
+
+    dist.mkdir(exist_ok=True, parents=True)
+    target = dist / "ZOCKO-SD-0.2.0.zip"
+    with tempfile.TemporaryDirectory(dir=dist) as work:
+        archive = Path(work) / target.name
+        with ZipFile(archive, "w") as z:
+            for name, data in entries.items():
+                # Explicit directory records preserve empty console folders.
+                # Fixed ZIP metadata keeps the archive reproducible.
+                info = ZipInfo(name)
+                info.create_system = 0
+                info.external_attr = 0x10 if info.is_dir() else 0x20
+                if not info.is_dir():
+                    info.compress_type = ZIP_DEFLATED
+                z.writestr(info, data)
+        with ZipFile(archive) as z:
+            if z.namelist() != list(entries) or any(z.read(k) != v for k, v in entries.items()):
+                raise ValueError("SD-Paket konnte nicht vollständig geprüft werden.")
+        archive.replace(target)
+    return target
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="ZOCKO-Starterpaket für eine SD-Karte erstellen.")
+    parser.add_argument("dist", type=Path, help="Ausgabeordner")
+    print(build(parser.parse_args().dist))

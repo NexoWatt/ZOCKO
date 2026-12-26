@@ -1,4 +1,5 @@
 """Integration tests with real loopback requests and no external programs."""
+import base64
 import http.client
 import json
 import os
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -25,7 +27,9 @@ class LaunchTests(unittest.TestCase):
         secret.write_text("x")
         (web / "link.js").symlink_to(secret)
         (web / "internal.py").write_text("y")
-        self.s = launcher.Server(web, 0)
+        self.config = web.parent / ".config/zocko/sd.json"
+        self.card = web.parent / "SD Karte/ZOCKO/ROMs"
+        self.s = launcher.Server(web, 0, config=self.config)
         t = threading.Thread(target=self.s.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         t.start()
         self.addCleanup(self.s.server_close)
@@ -33,6 +37,10 @@ class LaunchTests(unittest.TestCase):
         p = patch.object(launcher, "launch")
         self.spawn = p.start()
         self.addCleanup(p.stop)
+        self.roms = web.parent / "ZOCKO/ROMs"
+        root = patch.object(launcher, "ROM_HOME", self.roms)
+        root.start()
+        self.addCleanup(root.stop)
 
     def call(self, route="", body=None, headers=None, raw=None):
         h = {"Content-Type": "application/json", "Origin": self.s.origin}
@@ -73,7 +81,7 @@ class LaunchTests(unittest.TestCase):
     @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
     def test_allowlist_and_repeat(self, _):
         apps = json.loads(self.call("api/apps")[1])["apps"]
-        self.assertEqual({a["id"] for a in apps}, set(launcher.LOCAL) | set(launcher.CLOUD))
+        self.assertEqual({a["id"] for a in apps}, set(launcher.APPS))
         self.assertEqual(self.call("api/launch", '{"id":"xbox"}')[0], 200)
         self.spawn.assert_called_once_with(["/usr/bin/xdg-open", launcher.CLOUD["xbox"][1]])
         self.assertEqual(self.call("api/launch", '{"id":"steam"}')[0], 429)
@@ -84,6 +92,335 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(self.call("api/exit", "{}")[0], 200)
         self.assertTrue(self.s.stop_requested.wait(1))
 
+    def games(self):
+        status, body = self.call("api/apps")
+        self.assertEqual(status, 200)
+        self.assertNotIn(str(self.roms).encode(), body)
+        self.assertNotIn(str(self.card).encode(), body)
+        return json.loads(body)["games"]
+
+    def sd(self, action):
+        return self.call("api/sd", json.dumps({"action": action}))
+
+    def sd_ready(self):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            code, data = self.call("api/sd")
+            self.assertEqual(code, 200)
+            self.assertNotIn(str(self.card).encode(), data)
+            result = json.loads(data)["sd"]
+            if not result["busy"]:
+                return result
+            time.sleep(.005)
+        self.fail("SD scan did not finish")
+
+    def pick(self, folder, cancel=False):
+        with patch.object(launcher, "chooser_command", return_value=["zenity"]), \
+                patch.object(subprocess, "Popen") as process:
+            process.return_value.returncode = 1 if cancel else 0
+            process.return_value.communicate.return_value = (os.fsencode(folder) + b"\n", None)
+            self.assertEqual(self.sd("pick")[0], 200)
+            return self.sd_ready()
+
+    @patch.object(launcher, "native_command", return_value=["/usr/bin/duckstation"])
+    def test_sd_picker_and_safe_eject(self, _):
+        for folder in (self.card, self.roms):
+            (folder / "PS1").mkdir(parents=True)
+            (folder / "PS1/Test.CHD").write_bytes(b"fixture")
+        for name in ("ps2/Game.iso", "N64/Classic.v64", "UNKNOWN/Skip.v64"):
+            (self.card / name).parent.mkdir()
+            (self.card / name).touch()
+        state = self.pick(self.card)
+        self.assertEqual(state, {"busy": False, "connected": True, "count": 3, "error": ""})
+        self.assertEqual(launcher.load_folder(self.config), self.card)
+        self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
+        games = self.games()
+        self.assertEqual({game["system"] for game in games}, {"psx", "ps2", "n64"})
+        self.assertEqual(len({game["id"] for game in games}), 4)
+        game = next(g for g in games if g["source"] == "sd" and g["system"] == "psx")
+        req = json.dumps({"id": game["id"], "emulator": "duckstation"})
+        self.assertEqual(self.call("api/rom", req)[0], 200)
+        self.spawn.assert_called_once_with(["/usr/bin/duckstation", "-batch", "--", str(self.card / "PS1/Test.CHD")])
+        self.assertEqual(self.sd("disconnect")[0], 200)
+        self.assertFalse(self.sd_ready()["connected"])
+        self.assertFalse(self.config.exists())
+        self.assertEqual((self.card / "PS1/Test.CHD").read_bytes(), b"fixture")
+        self.s.next_launch = 0
+        self.assertEqual(self.call("api/rom", req)[0], 404)
+        self.assertEqual([g["source"] for g in self.games()], ["local"])
+
+    def test_sd_rescan_cancel_and_removal(self):
+        data = self.card / "NES"
+        data.mkdir(parents=True)
+        (data / "test.nes").touch()
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        self.assertEqual(self.pick("", cancel=True)["count"], 1)
+        (data / "second.nes").touch()
+        self.assertEqual(len(self.games()), 1)
+        self.assertEqual(self.sd("rescan")[0], 200)
+        self.assertEqual(self.sd_ready()["count"], 2)
+        self.card.rename(self.card.with_name("ejected"))
+        self.assertEqual(self.sd("rescan")[0], 200)
+        missing = self.sd_ready()
+        self.assertTrue(missing["connected"])
+        self.assertTrue(missing["error"])
+        self.assertEqual(missing["count"], 0)
+        self.assertEqual(self.games(), [])
+
+    def test_sd_busy_and_restored_after_restart(self):
+        rom = self.card / "Nintendo 64/demo.z64"
+        rom.parent.mkdir(parents=True)
+        rom.touch()
+        unblock = threading.Event()
+
+        def wait_for_picker(timeout):
+            self.assertTrue(unblock.wait(2))
+            return os.fsencode(self.card) + b"\n", None
+
+        with patch.object(launcher, "chooser_command", return_value=["zenity"]), \
+                patch.object(subprocess, "Popen") as process:
+            process.return_value.returncode = 0
+            process.return_value.communicate.side_effect = wait_for_picker
+            try:
+                status, response = self.sd("pick")
+                self.assertEqual(status, 200)
+                self.assertTrue(json.loads(response)["sd"]["busy"])
+                self.assertFalse(self.config.exists())
+                self.assertEqual(self.sd("pick")[0], 400)
+                self.assertEqual(self.games(), [])
+            finally:
+                unblock.set()
+            self.assertEqual(self.sd_ready()["count"], 1)
+        self.assertEqual(self.games()[0]["system"], "n64")
+        restored = launcher.SDLibrary(self.config)
+        self.addCleanup(restored.close)
+        deadline = time.monotonic() + 2
+        while restored.snapshot()[0]["busy"] and time.monotonic() < deadline:
+            time.sleep(.005)
+        self.assertEqual(restored.lookup(self.games()[0]["id"]), (self.card, rom.relative_to(self.card)))
+
+    def test_sd_no_direct_paths_or_symbolic_links(self):
+        with patch.object(launcher, "executable", return_value=None):
+            self.assertEqual(self.sd("pick")[0], 400)
+        for invalid in [{"action": "pick", "folder": "/tmp"}, {"action": "/tmp"}, {"action": "rescan"}]:
+            self.assertEqual(self.call("api/sd", json.dumps(invalid))[0], 400)
+        self.assertEqual(self.call("api/sd", '{"action":"pick"}', {"Origin": "null"})[0], 403)
+        (self.card / "PS2").mkdir(parents=True)
+        aka = self.card.parent / "shortcut"
+        aka.symlink_to(self.card)
+        self.assertTrue(self.pick(aka)["error"])
+        self.assertFalse(self.config.exists())
+        file = self.card / "PS2/game.iso"
+        file.touch()
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        game = self.games()[0]
+        file.unlink()
+        file.symlink_to(self.config)
+        self.assertEqual(self.call("api/rom", json.dumps({"id": game["id"], "emulator": "pcsx2"}))[0], 404)
+        self.spawn.assert_not_called()
+        self.assertEqual(self.sd("rescan")[0], 200)
+        self.assertEqual(self.sd_ready()["count"], 0)
+
+    def test_scan_by_system_not_from_web(self):
+        folder = self.roms / "nes/Homebrew"
+        folder.mkdir(parents=True)
+        real = folder / "Düsenflug.NES"
+        real.write_bytes(b"fixture only")
+        for name in (".hidden.nes", "malformed\n.nes", "other.gba", "script.js"):
+            (folder / name).touch()
+        os.mkfifo(folder / "fifo.nes")
+        (folder / "via-link.nes").symlink_to(real)
+        (folder.parent / "via-dir").symlink_to(folder)
+        (self.roms / "unknown").mkdir()
+        (self.roms / "unknown/ignored.nes").touch()
+        self.assertEqual(1, len(self.games()))
+        self.assertEqual(self.games()[0]["name"], "Düsenflug")
+        self.assertEqual(self.games()[0]["system"], "nes")
+        self.assertRegex(self.games()[0]["id"], r"^rom:[a-f0-9]{32}$")
+        self.assertEqual(self.call("../ZOCKO/ROMs/nes/Homebrew/D%C3%BCsenflug.NES")[0], 404)
+
+    def test_internal_cart_local_and_sd(self):
+        nes = self.roms / "NES/Test.NES"
+        gb = self.card / "gb/Spiel.gb"
+        nes.parent.mkdir(parents=True)
+        gb.parent.mkdir(parents=True)
+        nes.write_bytes(b"NES\x1a\x01" + bytes(11 + 16384))
+        demo = bytearray(32768)
+        demo[0x14d] = (-25) & 255
+        gb.write_bytes(demo)
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        games = self.games()
+        self.assertEqual(len(games), 2)
+        for game in games:
+            self.assertTrue(game["internal"])
+            req = json.dumps({"id": game["id"]})
+            status, body = self.call("api/cart", req)
+            self.assertEqual(status, 200)
+            expected = nes if game["system"] == "nes" else gb
+            self.assertEqual(base64.b64decode(json.loads(body)["data"], validate=True), expected.read_bytes())
+            self.assertEqual(self.call("api/cart", req, {"Origin": "https://example.org"})[0], 403)
+            self.assertEqual(self.call("api/cart", req, raw="/api/cart")[0], 403)
+        self.assertEqual(self.call("api/cart")[0], 404)
+        self.spawn.assert_not_called()
+
+    def test_internal_cart_rejects_bad_headers_types_and_files(self):
+        valid = b"NES\x1a\x01" + bytes(11 + 16384)
+        for path, data in [("nes/wrong.nes", b"not a game"), ("NES/wrong.unif", valid),
+                           ("gb/wrong.gb", bytes(32768)), ("ps2/wrong.iso", valid),
+                           ("nes/short.nes", valid[:140]), ("nes/oversized.nes", valid)]:
+            game = self.card / path
+            game.parent.mkdir(exist_ok=True, parents=True)
+            game.write_bytes(data)
+        with game.open("r+b") as output:
+            output.truncate(launcher.CART_LIMIT + 1)
+        self.assertEqual(self.pick(self.card)["count"], 6)
+        for entry in self.games():
+            status, body = self.call("api/cart", json.dumps({"id": entry["id"]}))
+            self.assertEqual(status, 400)
+            self.assertNotIn("data", json.loads(body))
+        for params in [{"path": str(game)}, {"id": "../game.nes"}, {"id": "rom:../game.nes"},
+                       {"id": entry["id"], "path": str(game)}, {"id": entry["id"], "emulator": "retroarch"}]:
+            self.assertEqual(self.call("api/cart", json.dumps(params))[0], 400)
+        game.unlink()
+        os.mkfifo(game)
+        req = json.dumps({"id": next(g["id"] for g in self.games() if g["name"] == "oversized")})
+        self.assertEqual(self.call("api/cart", req)[0], 400)
+        game.unlink()
+        other = self.card.parent / "outside.nes"
+        other.write_bytes(valid)
+        game.symlink_to(other)
+        self.assertEqual(self.call("api/cart", req)[0], 400)
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "GAME_LIMIT", 1)
+    def test_scan_bounded(self):
+        directory = self.roms / "nes"
+        directory.mkdir(parents=True)
+        for name in ["one.nes", "two.nes"]:
+            (directory / name).touch()
+        response = json.loads(self.call("api/apps")[1])
+        self.assertEqual(1, len(response["games"]))
+        self.assertTrue(response["gamesTruncated"])
+
+    def test_all_catalog_systems_map_to_installed_fixture_cores(self):
+        cores = self.roms.parent.parent / "cores"
+        cores.mkdir()
+        for system, profile in launcher.SYSTEMS.items():
+            directory = self.roms / system
+            directory.mkdir(parents=True)
+            (directory / ("sample." + profile["ext"][0])).touch()
+            self.assertTrue(set(profile["emulators"]).issubset(launcher.APPS))
+            self.assertTrue(set(profile["emulators"]) & launcher.ROM_APPS)
+            if "retroarch" in profile["emulators"]:
+                (cores / (profile["cores"][0] + "_libretro.so")).touch()
+        found, truncated = launcher.scan_games()
+        self.assertFalse(truncated)
+        self.assertEqual(len(found), len(launcher.SYSTEMS))
+        with patch.object(launcher, "native_command", side_effect=lambda app: ["/bin/" + app]), \
+                patch.object(launcher, "core_paths", return_value=[cores]):
+            for entry in found.values():
+                profile = launcher.SYSTEMS[entry.parts[0]]
+                for app in set(profile["emulators"]) & launcher.ROM_APPS:
+                    with self.subTest(system=profile["id"], emulator=app):
+                        cmd = launcher.rom_command(entry, app)
+                        self.assertEqual(cmd[0], "/bin/" + app)
+                        if app == "retroarch":
+                            core = str(cores / (profile["cores"][0] + "_libretro.so"))
+                            self.assertEqual(cmd[1:], ["-L", core, str(self.roms / entry)])
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_create_and_open_system_folder(self, _):
+        for folder in ("../", "nes/../gb", "invalid", "nes;id", "/etc", [], None):
+            self.assertEqual(self.call("api/folder", json.dumps({"system": folder}))[0], 400)
+        self.assertFalse(self.roms.exists())
+        self.assertEqual(self.call("api/folder", '{"system":"nes"}')[0], 200)
+        self.assertTrue((self.roms / "nes").is_dir())
+        self.spawn.assert_called_once_with(["/usr/bin/xdg-open", str(self.roms / "nes")])
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_symlink_at_any_level_blocks_folder_and_scan(self, _):
+        elsewhere = self.roms.parent.parent / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "outside.nes").touch()
+        for slot in (self.roms.parent, self.roms, self.roms / "nes"):
+            slot.symlink_to(elsewhere)
+            self.assertEqual(self.call("api/folder", '{"system":"nes"}')[0], 400)
+            self.assertEqual(self.games(), [])
+            slot.unlink()
+            slot.mkdir()
+        self.spawn.assert_not_called()
+        self.assertEqual(list(elsewhere.iterdir()), [elsewhere / "outside.nes"])
+
+    @patch.object(launcher, "native_command", return_value=["/usr/bin/retroarch"])
+    def test_retroarch_core_and_opaque_launch(self, _):
+        test = self.roms / "nes" / "Test & -x; one.nes"
+        test.parent.mkdir(parents=True)
+        test.touch()
+        key = self.games()[0]["id"]
+        for bad in [{"id": str(test), "emulator": "retroarch"},
+                    {"id": key, "emulator": "pcsx2"}, {"id": key, "emulator": "steam"},
+                    {"id": key, "emulator": "retroarch", "core": "foo.so"},
+                    {"id": key, "emulator": []}, {"id": key, "emulator": "retroarch;uname"}]:
+            self.assertEqual(self.call("api/rom", json.dumps(bad))[0], 400)
+        req = json.dumps({"id": key, "emulator": "retroarch"})
+        with patch.object(launcher, "core_paths", return_value=[test.parent.parent.parent]):
+            status, body = self.call("api/rom", req)
+            self.assertEqual(status, 400)
+            self.assertIn("Core", json.loads(body)["error"])
+            self.spawn.assert_not_called()
+            core = test.parent.parent.parent / (launcher.SYSTEMS["nes"]["cores"][0] + "_libretro.so")
+            core.touch()
+            self.assertEqual(self.call("api/rom", req)[0], 200)
+            self.spawn.assert_called_once_with(["/usr/bin/retroarch", "-L", str(core), str(test)])
+            self.assertEqual(self.call("api/rom", req)[0], 429)
+            self.s.next_launch = 0
+            test.unlink()
+            test.symlink_to(core)
+            self.assertEqual(self.call("api/rom", req)[0], 404)
+            self.spawn.assert_called_once()
+
+    @patch.object(launcher, "native_command", return_value=["/usr/bin/flatpak", "run", "org.test.Emulator"])
+    def test_flatpak_rom(self, _):
+        game = self.roms / "gba/Game & Other/test.gba"
+        game.parent.mkdir(parents=True)
+        game.touch()
+        req = json.dumps({"id": self.games()[0]["id"], "emulator": "mgba"})
+        self.assertEqual(self.call("api/rom", req)[0], 200)
+        self.spawn.assert_called_once_with(["/usr/bin/flatpak", "run", "--filesystem=" + str(game.parent) + ":ro",
+                                            "org.test.Emulator", str(game)])
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_setup_only_opens_catalog_urls(self, _):
+        for value in ("setup:https://example.org", "setup:../../", "setup:moonlight;id"):
+            self.assertEqual(self.call("api/launch", json.dumps({"id": value}))[0], 400)
+        url = launcher.SETUPS["setup:retroarch"]
+        self.assertTrue(url.startswith("https://"))
+        self.assertEqual(self.call("api/launch", '{"id":"setup:retroarch"}')[0], 200)
+        self.spawn.assert_called_once_with(["/usr/bin/xdg-open", url])
+
+    @patch.object(launcher, "native_command", side_effect=lambda app: ["/usr/games/" + app])
+    def test_direct_emulator_arguments(self, _):
+        examples = {"dolphin": ["-b", "-e"], "duckstation": ["-batch", "--"],
+                    "pcsx2": ["-batch", "--"], "ppsspp": [], "flycast": [], "mgba": [], "melonds": []}
+        entry = Path("test/Game 1;2.iso")
+        with patch.dict(launcher.SYSTEMS, {"test": {"emulators": list(examples)}}):
+            for emulator, flags in examples.items():
+                with self.subTest(emulator=emulator):
+                    self.assertEqual(launcher.rom_command(entry, emulator),
+                                     ["/usr/games/" + emulator, *flags, str(self.roms / entry)])
+
+    @patch.object(launcher, "native_command", side_effect=lambda app: ["/usr/games/" + app])
+    def test_directory_launchers(self, _):
+        systems = {"arcade": {"emulators": ["mame"]}, "adventures": {"emulators": ["scummvm"]}}
+        with patch.dict(launcher.SYSTEMS, systems):
+            self.assertEqual(launcher.rom_command(Path("arcade/set01.zip"), "mame"),
+                             ["/usr/games/mame", "-rompath", str(self.roms / "arcade"), "set01"])
+            for name in ("-foo.zip", "foo;bar.zip", "foo.txt", "foo;bar/x.zip"):
+                with self.assertRaises(ValueError):
+                    launcher.rom_command(Path("arcade") / name, "mame")
+            self.assertEqual(launcher.rom_command(Path("adventures/one/title.scummvm"), "scummvm"),
+                             ["/usr/games/scummvm", "-p", str(self.roms / "adventures/one"), "--auto-detect"])
+
 
 class InstallerTests(unittest.TestCase):
     def test_install_upgrade_and_remove(self):
@@ -92,7 +429,7 @@ class InstallerTests(unittest.TestCase):
             (root / "web").mkdir()
             (root / "web/index.html").write_text("demo")
             (root / "linux").mkdir()
-            for script in ("launcher.py", "install.py"):
+            for script in ("launcher.py", "install.py", "catalog.json"):
                 shutil.copyfile(Path(__file__).with_name(script), root / "linux" / script)
             env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/.config")
             desktop = root / ".config/autostart/zocko.desktop"
@@ -104,6 +441,7 @@ class InstallerTests(unittest.TestCase):
                 subprocess.run(cli + [flag], env=env, check=True, stdout=subprocess.PIPE)
                 self.assertEqual(desktop.exists(), flag == "--autostart")
                 self.assertEqual((installed / "web/index.html").exists(), flag != "--uninstall")
+                self.assertEqual((installed / "linux/catalog.json").exists(), flag != "--uninstall")
                 self.assertTrue(profile.exists())
 
 

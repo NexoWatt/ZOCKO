@@ -7,7 +7,7 @@ src="$(dirname "$0")/files"
 dst="${ROOTFS_DIR}/opt/zocko"
 [[ -f "${src}/web/index.html" && -f "${src}/linux/launcher.py" ]]
 install -d -m 755 "${dst}/linux" "${dst}/web" "${ROOTFS_DIR}/usr/share/applications"
-install -m 644 "${src}/linux/launcher.py" "${dst}/linux/"
+install -m 644 "${src}/linux/launcher.py" "${src}/linux/catalog.json" "${dst}/linux/"
 cp -R "${src}/web/." "${dst}/web/"
 cat > "${ROOTFS_DIR}/usr/share/applications/zocko.desktop" <<'DESKTOP'
 [Desktop Entry]

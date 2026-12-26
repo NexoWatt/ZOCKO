@@ -23,3 +23,5 @@ SOFTWARE.
 This license covers original program code and documentation. The bundled
 fonts are subject to the SIL Open Font License 1.1 in third-party/.
 No rights to third-party services, game content or brand names are granted.
+JSNES is distributed under Apache-2.0. The Game Boy emulator is
+distributed under ISC. See third-party/ and retro/vendor/README.md.

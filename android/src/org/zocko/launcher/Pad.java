@@ -1,6 +1,5 @@
 package org.zocko.launcher;
 
-import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -24,10 +23,12 @@ import java.util.Set;
 
 /** Only annotated methods are callable by the bundled document. */
 public final class Pad {
-    private final Activity host;
+    private final MainActivity host;
+    private final GameLibrary library;
     private final PackageManager packages;
 
-    Pad(Activity activity) {
+    Pad(MainActivity activity, GameLibrary games) {
+        library = games;
         host = activity;
         packages = activity.getPackageManager();
     }
@@ -60,7 +61,16 @@ public final class Pad {
                         .put("kind", "local").put("available", true));
             }
         } catch (RuntimeException | JSONException ignored) { /* List may change during enumeration. */ }
-        return "{\"platform\":\"android\",\"apps\":" + apps + "}";
+        try {
+            Set<String> readable = library.grants();
+            JSONArray games = library.games(readable);
+            JSONObject sd = library.sd.append(games, readable);
+            return new JSONObject().put("platform", "android").put("apps", apps)
+                    .put("games", games).put("sd", sd).toString();
+        } catch (RuntimeException | JSONException unavailable) {
+            return "{\"platform\":\"android\",\"apps\":" + apps + ",\"games\":[],"
+                    + "\"sd\":{\"connected\":false,\"busy\":false,\"count\":0}}";
+        }
     }
 
     // Recheck launcher visibility on every launch. Never accept components or intent URIs.
@@ -84,31 +94,75 @@ public final class Pad {
     }
 
     private boolean browser(String url) {
-        return open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));
+        Uri uri = Uri.parse(url);
+        return "https".equals(uri.getScheme()) && uri.getHost() != null
+                && open(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+    }
+
+    private boolean active() {
+        return !host.isFinishing() && !host.isDestroyed();
     }
 
     @JavascriptInterface public boolean launch(String id) {
-        if (id == null || host.isFinishing() || host.isDestroyed()) return false;
+        if (id == null || !active()) return false;
         try {
-            switch (id) {
-                case "xbox": return browser("https://www.xbox.com/de-DE/play");
-                case "luna": return browser("https://luna.amazon.de/");
-                case "geforcenow": return openPackage("com.nvidia.geforcenow")
-                        || browser("https://play.geforcenow.com/");
-                case "boosteroid": return browser("https://cloud.boosteroid.com/");
-                case "shadow": return browser("https://pc.shadow.tech/");
-                case "xboxremote": return browser("https://play.xbox.com/remoteplay");
-                case "moonlight": return openPackage("com.limelight");
-                case "retroarch": return openPackage("com.retroarch.aarch64")
-                        || openPackage("com.retroarch") || openPackage("com.retroarch.ra32");
-                case "steam": return openPackage("com.valvesoftware.steamlink");
-                case "settings": return open(new Intent(Settings.ACTION_SETTINGS));
-                case "home": return open(new Intent(Settings.ACTION_HOME_SETTINGS));
-                default: return id.startsWith("pkg:") && openPackage(id.substring(4));
+            if ("settings".equals(id)) return open(new Intent(Settings.ACTION_SETTINGS));
+            if ("home".equals(id)) return open(new Intent(Settings.ACTION_HOME_SETTINGS));
+            if (id.startsWith("pkg:")) return openPackage(id.substring(4));
+            boolean setup = id.startsWith("setup:");
+            JSONObject app = library.app(setup ? id.substring(6) : id);
+            if (app == null) return false;
+            if (setup) return browser(app.optString("setup"));
+            JSONArray candidates = app.optJSONArray("android");
+            if (candidates != null) {
+                for (int i = 0; i < candidates.length(); i++) {
+                    if (openPackage(candidates.optString(i))) return true;
+                }
             }
+            return browser(app.optString("url"));
         } catch (RuntimeException unavailable) {
             return false;
         }
+    }
+
+    @JavascriptInterface public boolean pick(String systemId) {
+        return active() && library.supports(systemId) && host.pickGames(systemId);
+    }
+
+    @JavascriptInterface public boolean sd(String action) {
+        return active() && host.sdAction(action);
+    }
+
+    @JavascriptInterface public String cart(String id) {
+        return active() ? library.cart(id) : "";
+    }
+
+    @JavascriptInterface public boolean forget(String id) {
+        return active() && library.forget(id);
+    }
+
+    @JavascriptInterface public boolean play(String id, String emulatorId) {
+        if (!active()) return false;
+        try {
+            Uri uri = library.document(id, emulatorId);
+            if (uri == null) return false;
+            JSONArray candidates = library.app(emulatorId).optJSONArray("android");
+            if (candidates == null) return false;
+            String mime = host.getContentResolver().getType(uri);
+            for (int i = 0; i < candidates.length(); i++) {
+                String pkg = candidates.optString(i);
+                if (pkg.isEmpty() || launchers(pkg).isEmpty()) continue;
+                // Some emulators match only a MIME type, others only URI schemes.
+                // No unrestricted chooser, raw filesystem path or blanket directory grant.
+                for (String type : new String[]{mime, "application/octet-stream", null}) {
+                    Intent view = new Intent(Intent.ACTION_VIEW).setPackage(pkg)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            .setDataAndType(uri, type);
+                    if (open(view)) return true;
+                }
+            }
+        } catch (RuntimeException unavailable) { /* Stale permission or removed application. */ }
+        return false;
     }
 
     @JavascriptInterface public String status() {

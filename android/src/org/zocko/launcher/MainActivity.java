@@ -1,6 +1,10 @@
 package org.zocko.launcher;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.hardware.input.InputManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -11,30 +15,65 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33;
+    private final AtomicBoolean picking = new AtomicBoolean();
+    private final PadState controls = new PadState(this::send);
+    private final Map<Integer, String> profiles = new HashMap<>();
+    private InputManager devices;
+    private boolean pendingTree;
+    private GameLibrary library;
+    private String pendingSystem;
+    private ValueCallback<Uri[]> playerFiles;
+    private String[] accept;
+    private boolean multiple;
+    private boolean returningToPlayer;
     private WebView ui;
     private boolean ready;
     private boolean resumed;
-    private String heldAxis;
-    private String lastDirection;
-    private long directionTime;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        try {
+            library = new GameLibrary(this);
+        } catch (IOException | JSONException brokenCatalog) {
+            finish();
+            return;
+        }
+        if (state != null && library.supports(state.getString("pendingSystem"))) {
+            pendingSystem = state.getString("pendingSystem");
+            picking.set(true);
+        }
+        if (state != null && state.getBoolean("pendingTree")) {
+            pendingTree = true;
+            picking.set(true);
+        }
+        devices = getSystemService(InputManager.class);
         ui = new WebView(this);
         ui.setBackgroundColor(0xff0b0b11);
         ui.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -67,7 +106,7 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void onPageFinished(WebView v, String url) {
-                ready = true; // Only the app-supplied offline document is allowed.
+                ready = INDEX.equals(url); // Only the app-supplied offline document is allowed.
                 if (ready && resumed) notifyResume();
             }
 
@@ -78,7 +117,21 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        ui.addJavascriptInterface(new Pad(this), "Pad");
+        ui.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                        FileChooserParams params) {
+                int mode = params.getMode();
+                if (view != ui || !ready || !resumed || !INDEX.equals(view.getUrl())
+                        || (mode != FileChooserParams.MODE_OPEN && mode != FileChooserParams.MODE_OPEN_MULTIPLE)
+                        || !picking.compareAndSet(false, true)) return false;
+                playerFiles = callback;
+                accept = params.getAcceptTypes();
+                multiple = mode == FileChooserParams.MODE_OPEN_MULTIPLE;
+                showPicker(PICK_PLAYER, multiple);
+                return true;
+            }
+        });
+        ui.addJavascriptInterface(new Pad(this, library), "Pad");
         setContentView(ui);
         immersive();
         // The entire UI, including fonts, ships in one document. Never request it over HTTPS.
@@ -92,6 +145,126 @@ public final class MainActivity extends Activity {
         } catch (IOException missingAsset) {
             finish();
         }
+    }
+
+    // Called from the WebView bridge thread. All UI state stays on the main thread.
+    boolean pickGames(String system) {
+        if (!picking.compareAndSet(false, true)) return false;
+        runOnUiThread(() -> {
+            pendingSystem = system;
+            showPicker(PICK_EXTERNAL, true);
+        });
+        return true;
+    }
+
+    boolean sdAction(String action) {
+        boolean choose = "pick".equals(action);
+        if (!choose && (!("rescan".equals(action) || "disconnect".equals(action))
+                || !library.sd.connected())) return false;
+        if (library.sd.busy() || !picking.compareAndSet(false, true)) return false;
+        runOnUiThread(() -> {
+            if (choose) {
+                pendingTree = true;
+                showPicker(PICK_TREE, false);
+            } else updateTree(action, null);
+        });
+        return true;
+    }
+
+    private void updateTree(String action, Uri tree) {
+        pendingTree = false;
+        if (!library.sd.begin()) {
+            finishPicker(null, "Ordner wird bereits eingelesen.");
+            return;
+        }
+        notifyResume();
+        new Thread(() -> {
+            String message = library.sd.update(action, tree);
+            runOnUiThread(() -> finishPicker(null, message));
+        }, "ZockoSd").start();
+    }
+
+    private void showPicker(int code, boolean many) {
+        if (ready && resumed && ui != null && INDEX.equals(ui.getUrl())) {
+            // ROM extensions often have no registered MIME type. Validate the returned
+            // metadata against the trusted catalog instead of trusting the picker filter.
+            Intent select;
+            if (code == PICK_TREE) {
+                select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                        .addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            } else {
+                select = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
+            }
+            select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            try {
+                startActivityForResult(select, code);
+                return;
+            } catch (RuntimeException unavailable) { /* Report and release the pending request. */ }
+        }
+        finishPicker(null, "Dateiauswahl konnte nicht geöffnet werden.");
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("pendingTree", pendingTree);
+        if (pendingSystem != null) out.putString("pendingSystem", pendingSystem);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_TREE && pendingTree) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                updateTree("pick", data.getData());
+            } else finishPicker(null, null);
+            return;
+        }
+        if (!(request == PICK_EXTERNAL && pendingSystem != null)
+                && !(request == PICK_PLAYER && playerFiles != null)) return;
+        returningToPlayer = request == PICK_PLAYER && !resumed;
+        if (result != RESULT_OK || data == null) {
+            finishPicker(null, null);
+            return;
+        }
+        Set<Uri> uris = new LinkedHashSet<>();
+        if (data.getData() != null) uris.add(data.getData());
+        ClipData clips = data.getClipData();
+        if (clips != null) {
+            for (int i = 0; i < clips.getItemCount(); i++) {
+                Uri uri = clips.getItemAt(i).getUri();
+                if (uri != null) uris.add(uri);
+            }
+        }
+        String system = pendingSystem;
+        pendingSystem = null;
+        String[] types = accept;
+        boolean many = multiple;
+        // A documents provider can be remote or backed by slow storage.
+        new Thread(() -> {
+            if (request == PICK_EXTERNAL) {
+                String note = library.remember(uris, system);
+                runOnUiThread(() -> finishPicker(null, note));
+            } else {
+                Uri[] selected = library.forPlayer(uris, types, many);
+                runOnUiThread(() -> finishPicker(selected, selected == null
+                        ? "Wähle eine passende Spieldatei aus." : null));
+            }
+        }, "ZockoImport").start();
+    }
+
+    private void finishPicker(Uri[] selection, String message) {
+        ValueCallback<Uri[]> callback = playerFiles;
+        playerFiles = null;
+        pendingTree = false;
+        pendingSystem = null;
+        accept = null;
+        picking.set(false);
+        if (callback != null) callback.onReceiveValue(selection);
+        if (ui == null || !ready || message == null) return;
+        ui.evaluateJavascript("window.padNotice && window.padNotice(" + JSONObject.quote(message) + ")", null);
+        if (callback == null) notifyResume();
     }
 
     private void immersive() {
@@ -121,20 +294,29 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (devices != null) devices.registerInputDeviceListener(this, null);
         if (ui != null) ui.onResume();
-        notifyResume();
+        // The HTML file input already owns its callback. Do not rebuild its UI on return.
+        if (!returningToPlayer && playerFiles == null && !picking.get()) notifyResume();
+        returningToPlayer = false;
     }
 
     @Override protected void onPause() {
+        if (devices != null) devices.unregisterInputDeviceListener(this);
+        controls.releaseAll();
+        profiles.clear();
         resumed = false;
-        heldAxis = null;
-        lastDirection = null;
         if (ui != null) ui.onPause();
         super.onPause();
     }
 
     private void detach() {
         if (ui == null) return;
+        ready = false;
+        if (playerFiles != null) {
+            playerFiles.onReceiveValue(null);
+            playerFiles = null;
+        }
         if (ui.getParent() instanceof ViewGroup) ((ViewGroup)ui.getParent()).removeView(ui);
         ui.destroy();
         ui = null;
@@ -145,29 +327,37 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    // Only the constant tokens below ever enter the JS source.
-    private void send(String key) {
+    @Override public void onInputDeviceRemoved(int id) {
+        controls.releaseDevice(id);
+        profiles.remove(id);
+    }
+    @Override public void onInputDeviceChanged(int id) { onInputDeviceRemoved(id); }
+    @Override public void onInputDeviceAdded(int id) { }
+
+    // Send an opaque, stable local profile ID, never a device name or raw descriptor.
+    private void send(int device, String key, boolean pressed) {
         if (!ready || !resumed || ui == null) return;
-        ui.evaluateJavascript("window.padKey && window.padKey('" + key + "')", null);
+        String profile = profiles.get(device);
+        if (profile == null) {
+            InputDevice input = devices == null ? null : devices.getInputDevice(device);
+            String descriptor = input == null ? "unknown-" + device : input.getDescriptor();
+            profile = "android:" + UUID.nameUUIDFromBytes(descriptor.getBytes(StandardCharsets.UTF_8));
+            profiles.put(device, profile);
+        }
+        String fn = pressed ? "window.padKey" : "window.padKeyUp";
+        ui.evaluateJavascript(fn + " && " + fn + "(" + JSONObject.quote(key)
+                + "," + JSONObject.quote(profile) + ")", null);
     }
 
     @Override public void onBackPressed() {
-        if (ready) send("b");
-        else finish();
-    }
-
-    private void direction(String key, long time) {
-        // Some controllers emit both a HAT motion and a D-pad key for the same press.
-        if (key.equals(lastDirection) && Math.abs(time - directionTime) < 55) return;
-        lastDirection = key;
-        directionTime = time;
-        send(key);
+        if (ready && ui != null) {
+            ui.evaluateJavascript("window.padBack ? window.padBack() : (window.padKey && window.padKey('b'))", null);
+        } else finish();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
-        boolean pad = event.isFromSource(InputDevice.SOURCE_DPAD)
-                || event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+        boolean pad = event.isFromSource(InputDevice.SOURCE_GAMEPAD)
                 || event.isFromSource(InputDevice.SOURCE_JOYSTICK);
         String key;
         boolean arrow = false;
@@ -179,44 +369,53 @@ public final class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_BUTTON_A: key = "a"; break;
             case KeyEvent.KEYCODE_BACK:
+                if (!pad) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) onBackPressed();
+                    return true;
+                }
+                key = "b";
+                break;
             case KeyEvent.KEYCODE_BUTTON_B: key = "b"; break;
             case KeyEvent.KEYCODE_BUTTON_X: key = "x"; break;
             case KeyEvent.KEYCODE_BUTTON_Y: key = "y"; break;
             case KeyEvent.KEYCODE_BUTTON_L1: key = "l"; break;
             case KeyEvent.KEYCODE_BUTTON_R1: key = "r"; break;
+            case KeyEvent.KEYCODE_BUTTON_L2: key = "lt"; break;
+            case KeyEvent.KEYCODE_BUTTON_R2: key = "rt"; break;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: key = "ls"; break;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR: key = "rs"; break;
             case KeyEvent.KEYCODE_BUTTON_START: key = "start"; break;
             case KeyEvent.KEYCODE_BUTTON_SELECT: key = "select"; break;
-            default: return super.dispatchKeyEvent(event);
+            default:
+                if (code < KeyEvent.KEYCODE_BUTTON_1 || code > KeyEvent.KEYCODE_BUTTON_16)
+                    return super.dispatchKeyEvent(event);
+                key = "btn" + (1 + code - KeyEvent.KEYCODE_BUTTON_1);
         }
-        if (arrow && !pad && event.isFromSource(InputDevice.SOURCE_KEYBOARD))
-            return super.dispatchKeyEvent(event);
-        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-            if (arrow) direction(key, event.getEventTime());
-            else if (code == KeyEvent.KEYCODE_BACK) onBackPressed();
-            else send(key);
+        if (arrow && !pad && !event.isFromSource(InputDevice.SOURCE_DPAD)
+                && event.isFromSource(InputDevice.SOURCE_KEYBOARD)) return super.dispatchKeyEvent(event);
+        if (ready && resumed && (event.getAction() == KeyEvent.ACTION_DOWN ||
+                event.getAction() == KeyEvent.ACTION_UP)) {
+            controls.button(event.getDeviceId(), code, key, event.getAction() == KeyEvent.ACTION_DOWN);
         }
         return true;
     }
 
+    private void axis(MotionEvent event, int axis, String negative, String positive) {
+        controls.axis(event.getDeviceId(), axis, event.getAxisValue(axis), negative, positive);
+    }
+
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
-        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE)
+        if ((!e.isFromSource(InputDevice.SOURCE_JOYSTICK) && !e.isFromSource(InputDevice.SOURCE_GAMEPAD))
+                || e.getActionMasked() != MotionEvent.ACTION_MOVE || !ready || !resumed)
             return super.dispatchGenericMotionEvent(e);
-        float x = e.getAxisValue(MotionEvent.AXIS_HAT_X);
-        float y = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-        if (x == 0 && y == 0) {
-            x = e.getAxisValue(MotionEvent.AXIS_X);
-            y = e.getAxisValue(MotionEvent.AXIS_Y);
-        }
-        float magnitude = Math.max(Math.abs(x), Math.abs(y));
-        if (magnitude < 0.30f) heldAxis = null;
-        if (magnitude > 0.60f) {
-            String key = Math.abs(x) > Math.abs(y)
-                    ? (x < 0 ? "left" : "right") : (y < 0 ? "up" : "down");
-            if (!key.equals(heldAxis)) {
-                heldAxis = key;
-                direction(key, e.getEventTime());
-            }
-        }
+        axis(e, MotionEvent.AXIS_HAT_X, "left", "right");
+        axis(e, MotionEvent.AXIS_HAT_Y, "up", "down");
+        axis(e, MotionEvent.AXIS_X, "left", "right");
+        axis(e, MotionEvent.AXIS_Y, "up", "down");
+        axis(e, MotionEvent.AXIS_LTRIGGER, null, "lt");
+        axis(e, MotionEvent.AXIS_RTRIGGER, null, "rt");
+        axis(e, MotionEvent.AXIS_BRAKE, null, "lt");
+        axis(e, MotionEvent.AXIS_GAS, null, "rt");
         return true;
     }
 }

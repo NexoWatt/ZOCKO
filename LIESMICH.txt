@@ -1,4 +1,4 @@
-ZOCKO 0.1.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.2.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.1.0.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.2.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -23,7 +23,7 @@ ANDROID   /   Xiaomi und MANGMI
 Vorausgesetzt sind Android 8 oder neuer mit einer aktuellen Android System
 WebView. Die APK ist mit einem Testschlüssel signiert. Bei späteren Versionen
 mit anderem Schlüssel musst du die Test-App deinstallieren. Dann gehen die
-lokalen Favoriten, der Verlauf und der Rekord der Testversion verloren.
+lokalen Kopien, Favoriten, Belegungen, Verknüpfungen und Spielstände verloren.
 
 LINUX   /   Eine der folgenden Varianten wählen
 
@@ -31,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.1.0.zip
+   python3 ZOCKO-0.2.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.1.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.2.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.1.0_all.deb
+   sudo apt install ./zocko_0.2.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -52,7 +52,7 @@ B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 Für beide Wege sind eine grafische Sitzung, Python 3.9 oder neuer, Chromium
 und xdg-utils erforderlich. Das Debian-Paket listet diese Abhängigkeiten.
 Auf einer Raspberry-Pi-OS-Lite-Installation fehlt die grafische Sitzung.
-Vorhandene Installationen auf Produktionsgeräten unverändert lassen.
+
 Alt+F4 schließt ZOCKO. Alt+Tab wechselt zurück zum Desktop. Das Profil
 bleibt nach der Deinstallation in ~/.local/share/zocko-profile erhalten.
 
@@ -68,6 +68,43 @@ ERSTE SPIELRUNDE
   Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
   Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
 
+RETRO UND SD-KARTE
+
+  Tippe auf Retro und starte Mondkurier, Tiefenlot, Dachfunk oder Lichtspur.
+  Die Spiele sind zusätzlich zu Jetstrom offline eingebaut. Nutze die
+  Bildschirmtasten oder einen Controller. Ziehe auf dem Steuerkreuz auch
+  diagonal. Die Schultertaste L oder die Pausetaste auf dem Bildschirm
+  öffnet die Spielanleitung und bei NES auch Speichern und Laden.
+  Lichtspur läuft im Game-Boy-Emulator ohne Ton oder Spielstandspeicher.
+
+  Unter System → Tasten belegen kannst du die Steuerung für das aktuelle
+  Gerät anpassen. Teste sie unter Controller testen. L/R wechseln im Menü
+  die Bereiche. LT/RT schalten in Retro die Unterseiten um. In externen
+  Apps hängt die Bedienung vom jeweiligen Anbieter ab.
+
+  Unter Retro → Spiel hinzufügen kannst du eigene .nes- und .gb-Dateien
+  importieren. Für die Karte das separate SD-Starterpaket entpacken und
+  unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
+  Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ
+  im Terminal zocko --sd-folder /Pfad/zur/Karte/ZOCKO/ROMs verwenden.
+  Neue Titel werden über SD-Karte → Neu suchen erfasst.
+
+  Kopiere PS1-Spiele in psx, PS2-Spiele in ps2 und N64-Spiele in n64.
+  Unter Retro → Systeme stehen weitere Dateiendungen und Emulatoren.
+  Die 54 Profile helfen bei der Zuordnung zu den passenden Programmen.
+  Außer für die eingebauten NES- und Game-Boy-Emulatoren installierst du
+  die Programme oder RetroArch mit den passenden Cores selbst. Es werden
+  keine kommerziellen Spiele oder BIOS-Dateien mitgeliefert. Verwende nur
+  Dateien, die du nutzen darfst. Falls ein Emulator den Dateilink nicht
+  annimmt, wähle dort den Spieleordner aus.
+
+REMOTE PLAY
+
+  Für Xbox die Remotefeatures auf der Konsole freigeben. Für PS4 oder
+  PS5 Remote Play in den Konsoleneinstellungen aktivieren und im passenden
+  Client koppeln. Unter Android ist das PS Remote Play, unter Linux
+  chiaki-ng. Steam und Moonlight benötigen einen eingerichteten Spiele-PC.
+
 CLOUD UND LOKALE APPS
 
   Für den ersten Streaming-Test unter Cloud den gewünschten Anbieter öffnen.
@@ -80,7 +117,7 @@ CLOUD UND LOKALE APPS
   Android listet sichtbare installierte Apps. Unter Linux erkennt ZOCKO
   Steam, Moonlight und RetroArch in unterstützten Installationspfaden.
   Moonlight benötigt einen passend eingerichteten Host wie Sunshine.
-  Spiele und Fremdprogramme werden nicht mitgeliefert, außer Jetstrom.
+  Die App startet Anbieter direkt oder öffnet deren Einrichtungsseite.
 
   Die Oberfläche, die Favoritenverwaltung und Jetstrom sind für alle
   Versionen identisch. Daten liegen lokal je Gerät. Es gibt keinen
@@ -89,7 +126,7 @@ CLOUD UND LOKALE APPS
 OPTIONAL
 
   web/index.html öffnet die Oberfläche im Browser ohne Installation.
-  In diesem Modus funktionieren Jetstrom und die Weblinks. Installierte
+  Dort laufen die fünf Spiele und die Weblinks. Installierte
   Apps werden nur über die Android- und Linux-Hostprogramme gestartet.
   Die Ordner design und fonts enthalten Logo, Oberflächencode und Schriften.
   Der Quellcode, die Tests und die Build-Anleitung liegen in diesem ZIP.

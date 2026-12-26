@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """ZOCKO desktop launcher. No external Python dependencies."""
 import argparse
+import base64
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import signal
+import stat
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,19 +22,21 @@ from urllib.parse import unquote
 WEB = Path(__file__).resolve().parents[1] / "web"
 PROFILE = Path.home() / ".local/share/zocko-profile"
 PORT = 38764  # Keep the origin stable so Chromium retains localStorage.
-LOCAL = {
-    "steam": ("Steam", ("steam",), "com.valvesoftware.Steam"),
-    "moonlight": ("Moonlight", ("moonlight-qt", "moonlight"), "com.moonlight_stream.Moonlight"),
-    "retroarch": ("RetroArch", ("retroarch",), "org.libretro.RetroArch"),
-}
-CLOUD = {
-    "xbox": ("Xbox Cloud Gaming", "https://www.xbox.com/play"),
-    "geforcenow": ("GeForce NOW", "https://play.geforcenow.com/"),
-    "boosteroid": ("Boosteroid", "https://cloud.boosteroid.com/"),
-    "luna": ("Amazon Luna", "https://luna.amazon.de/"),
-    "shadow": ("Shadow PC", "https://pc.shadow.tech/"),
-    "xboxremote": ("Xbox Remote Play", "https://play.xbox.com/remoteplay"),
-}
+CATALOG = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
+SYSTEMS = {item["id"]: item for item in CATALOG["systems"]}
+APPS = {app["id"]: app for app in CATALOG["apps"]}
+LOCAL = {key: app["linux"] for key, app in APPS.items() if app.get("linux")}
+CLOUD = {key: (app["name"], app["url"]) for key, app in APPS.items() if app.get("url")}
+SETUPS = {"setup:" + key: LOCAL.get(key, {}).get("setup") or app.get("setup")
+          for key, app in APPS.items()}
+ROM_HOME = Path.home().resolve() / "ZOCKO" / "ROMs"
+DIR_FLAGS = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+SD_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zocko/sd.json"
+GAME_LIMIT, ENTRY_LIMIT, MAX_DEPTH = 2048, 8192, 4
+CART_LIMIT = 4 * 1024 * 1024
+ROM_FLAGS = {"ppsspp": [], "dolphin": ["-b", "-e"], "duckstation": ["-batch", "--"],
+             "pcsx2": ["-batch", "--"], "flycast": [], "melonds": [], "mgba": []}
+ROM_APPS = set(ROM_FLAGS) | {"retroarch", "mame", "scummvm"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
          ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg",
@@ -40,28 +48,341 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
 
 def executable(*names):
     for name in names:
-        for folder in (Path.home() / ".local/bin", Path("/usr/local/bin"), Path("/usr/bin"), Path("/bin")):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]*", name):
+            continue
+        for folder in (Path.home() / ".local/bin", Path("/usr/local/bin"), Path("/usr/local/games"),
+                       Path("/usr/bin"), Path("/usr/games"), Path("/bin")):
             path = folder / name
             if path.is_file() and os.access(path, os.X_OK):
                 return str(path)
     return None
 
 
-def command(app):
-    """Only trusted, fixed arguments can reach Popen."""
-    if app in CLOUD:
-        opener = executable("xdg-open")
-        return [opener, CLOUD[app][1]] if opener else None
-    if app in LOCAL:
-        _, names, flatpak_id = LOCAL[app]
-        native = executable(*names)
-        if native:
-            return [native]
-        flatpak = executable("flatpak")
-        if flatpak and any((base / "app" / flatpak_id / "current/active").is_dir()
+def native_command(app):
+    spec = LOCAL.get(app, {})
+    native = executable(*spec["commands"]) if spec.get("commands") else None
+    if native:
+        return [native]
+    if not spec.get("flatpak"):
+        return None
+    ids = [spec["flatpak"]]
+    if app == "chiaki":
+        ids += ["io.github.streetpea.Chiaki4deck", "io.github.streetpea.chiaki-ng"]
+    flatpak = executable("flatpak")
+    for package in dict.fromkeys(ids):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]+", package):
+            continue
+        if flatpak and any((base / "app" / package / "current/active").is_dir()
                            for base in (Path.home() / ".local/share/flatpak", Path("/var/lib/flatpak"))):
-            return [flatpak, "run", flatpak_id]
+            return [flatpak, "run", package]
     return None
+
+
+def command(app):
+    """No executable, option or URL is supplied by the browser."""
+    if app in LOCAL:
+        installed = native_command(app)
+        if installed:
+            return installed
+    url = CLOUD[app][1] if app in CLOUD else SETUPS.get(app)
+    if url and url.startswith("https://"):
+        opener = executable("xdg-open")
+        if opener:
+            return [opener, url]
+    return None
+
+
+def system_key(name):
+    key = name.strip().lower()
+    return {"ps1": "psx", "playstation": "psx", "playstation 2": "ps2", "nintendo 64": "n64"}.get(key, key)
+
+
+@contextmanager
+def directory(path, create=False):
+    """Walk every component by descriptor. Never follow links on removable media."""
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("Bitte einen absoluten Ordnerpfad wählen.")
+    fd = os.open("/", DIR_FLAGS)
+    try:
+        for part in path.parts[1:]:
+            if create:
+                try:
+                    os.mkdir(part, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            child = os.open(part, DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def scan_games(folder=None):
+    """Enumerate local or selected games without reading file contents."""
+    root = ROM_HOME if folder is None else folder
+    prefix = b"" if folder is None else b"sd\x00" + os.fsencode(root) + b"\x00"
+    games = {}
+    remaining = ENTRY_LIMIT
+
+    def visit(fd, path, extensions, depth):
+        nonlocal remaining
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                if remaining <= 0 or len(games) >= GAME_LIMIT:
+                    return True
+                remaining -= 1
+                if entry.name.startswith(".") or not entry.name.isprintable():
+                    continue
+                child = path / entry.name
+                allowed = extensions
+                if depth == -1:
+                    spec = SYSTEMS.get(system_key(entry.name))
+                    if not spec:
+                        continue
+                    allowed = set(spec["ext"])
+                try:
+                    if depth < MAX_DEPTH and entry.is_dir(follow_symlinks=False):
+                        sub = os.open(entry.name, DIR_FLAGS, dir_fd=fd)
+                        try:
+                            if visit(sub, child, allowed, depth + 1):
+                                return True
+                        finally:
+                            os.close(sub)
+                    elif depth >= 0 and entry.is_file(follow_symlinks=False) and child.suffix[1:].lower() in allowed:
+                        key = hashlib.sha256(prefix + os.fsencode(child)).hexdigest()[:32]
+                        games["rom:" + key] = child
+                except OSError:
+                    continue
+        return False
+
+    try:
+        with directory(root) as fd:
+            truncated = visit(fd, Path(), None, -1)
+    except OSError:
+        if folder is not None:
+            raise
+        return {}, False
+    return games, truncated
+
+
+def internal_cart(entry):
+    key = system_key(entry.parts[0])
+    return key in ("nes", "gb") and entry.suffix.lower() == "." + key
+
+
+def supported_cart(system, data):
+    """Keep these restrictions aligned with the two built-in players in retro/player.js."""
+    if system == "nes":
+        if len(data) < 16 or not data.startswith(b"NES\x1a"):
+            return False
+        prg, chr_banks = data[4:6]
+        size = 16 + (512 if data[6] & 4 else 0) + 16384 * prg + 8192 * chr_banks
+        return (0 < prg <= 128 and chr_banks <= 64 and size <= len(data)
+                and not (data[7] & 12 == 8 and data[9]))
+    if system == "gb" and len(data) >= 32768:
+        return (data[0x143] != 0xc0 and data[0x147] in (0, 1, 2, 3, 15, 16, 17, 18, 19)
+                and data[0x148] <= 6 and len(data) == 32768 << data[0x148] and data[0x149] <= 3
+                and data[0x14d] == (-25 - sum(data[0x134:0x14d])) & 255)
+    return False
+
+
+def read_cart(root, entry):
+    if not internal_cart(entry):
+        raise ValueError("Der interne Spieler unterstützt nur .nes- und .gb-Dateien.")
+    game = root / entry
+    with directory(game.parent) as fd:
+        before = os.stat(game.name, dir_fd=fd, follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError("Keine reguläre Spieldatei.")
+        source = os.open(game.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        with os.fdopen(source, "rb") as file:
+            current = os.fstat(source)
+            if not stat.S_ISREG(current.st_mode) or not os.path.samestat(before, current):
+                raise ValueError("Die Spieldatei hat sich geändert.")
+            if not 0 < current.st_size <= CART_LIMIT:
+                raise ValueError("Die Spieldatei ist leer oder größer als 4 MiB.")
+            data = file.read(CART_LIMIT + 1)
+    if len(data) != current.st_size or not supported_cart(system_key(entry.parts[0]), data):
+        raise ValueError("Ungültige oder nicht unterstützte Spieldatei.")
+    return base64.b64encode(data).decode("ascii")
+
+
+def check_folder(path):
+    if (not path.is_absolute() or len(path.parts) < 2 or ".." in path.parts or
+            not str(path).isprintable() or path == ROM_HOME):
+        raise ValueError("Wähle einen separaten Spieleordner auf der SD-Karte.")
+    return path
+
+
+def save_folder(config, path):
+    """Only store the link in a private local config. Never modify the SD card."""
+    with directory(config.parent, create=True) as fd:
+        if path is None:
+            try:
+                os.unlink(config.name, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+            return
+        temp = ".sd-" + secrets.token_hex(8)
+        out = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600, dir_fd=fd)
+        try:
+            with os.fdopen(out, "w", encoding="utf-8") as file:
+                json.dump({"folder": str(path)}, file)
+            os.replace(temp, config.name, src_dir_fd=fd, dst_dir_fd=fd)
+        except OSError:
+            os.unlink(temp, dir_fd=fd)
+            raise
+
+
+def load_folder(config):
+    try:
+        with directory(config.parent) as fd:
+            source = os.open(config.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            with os.fdopen(source, "r", encoding="utf-8") as file:
+                return check_folder(Path(json.loads(file.read(32768))["folder"]))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+def chooser_command():
+    title = "ZOCKO – Spieleordner mit den Systemordnern der SD-Karte wählen"
+    app = executable("zenity")
+    if app:
+        return [app, "--file-selection", "--directory", "--title=" + title]
+    app = executable("kdialog")
+    if app:
+        return [app, "--title", title, "--getexistingdirectory", str(Path.home())]
+    raise ValueError("Installiere Zenity oder KDialog oder nutze zocko --sd-folder /Pfad/zu/ROMs.")
+
+
+class SDLibrary:
+    """One user-picked folder. Keep slow removable-media scans off the UI request path."""
+    def __init__(self, config):
+        self.config = config
+        self.lock = threading.Lock()
+        self.root = load_folder(config)
+        self.games = {}
+        self.truncated = False
+        self.busy = False
+        self.error = ""
+        self.chooser = None
+        self.closed = False
+        if self.root is not None:
+            self.action("rescan")
+
+    def snapshot(self):
+        with self.lock:
+            status = {"connected": self.root is not None, "busy": self.busy,
+                      "count": len(self.games), "error": self.error}
+            return status, self.games, self.truncated
+
+    def lookup(self, key):
+        with self.lock:
+            return self.root, self.games.get(key)
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            if self.chooser:
+                self.chooser.terminate()
+
+    def action(self, action):
+        with self.lock:
+            if self.busy or self.closed:
+                raise ValueError("Warte, bis die aktuelle Auswahl oder Suche beendet ist.")
+            if action == "disconnect":
+                save_folder(self.config, None)
+                self.root, self.games, self.truncated, self.error = None, {}, False, ""
+                return
+            if action == "pick":
+                self.chooser = subprocess.Popen(chooser_command(), stdin=subprocess.DEVNULL,
+                                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            elif action != "rescan" or self.root is None:
+                raise ValueError("Wähle zuerst einen Spieleordner auf der SD-Karte.")
+            self.busy = True
+            self.error = ""
+            threading.Thread(target=self._scan, args=(self.chooser, self.root), daemon=True).start()
+
+    def _scan(self, chooser, root):
+        error = ""
+        try:
+            if chooser:
+                try:
+                    output = chooser.communicate(timeout=300)[0]
+                except subprocess.TimeoutExpired:
+                    chooser.kill()
+                    chooser.communicate()
+                    raise ValueError("Zeit für die Ordnerauswahl abgelaufen.")
+                if chooser.returncode == 1:  # Cancel keeps the previous link and all games.
+                    return
+                if chooser.returncode != 0:
+                    raise ValueError("Die Ordnerauswahl ist fehlgeschlagen.")
+                root = check_folder(Path(os.fsdecode(output).removesuffix("\n")))
+            found, truncated = scan_games(root)
+            with self.lock:
+                if self.closed:
+                    return
+                if chooser:
+                    save_folder(self.config, root)
+                self.root, self.games, self.truncated = root, found, truncated
+        except ValueError as exc:
+            error = str(exc)
+        except OSError:
+            error = "Spieleordner nicht verfügbar. Prüfe Karte, Zugriffsrechte und Verknüpfungen."
+            if not chooser:
+                with self.lock:
+                    self.games, self.truncated = {}, False
+        finally:
+            with self.lock:
+                self.busy, self.error, self.chooser = False, error, None
+
+
+def core_paths(flatpak):
+    if flatpak:
+        return [Path.home() / ".var/app" / flatpak / "config/retroarch/cores"]
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    arch = sysconfig.get_config_var("MULTIARCH")
+    paths = [config / "retroarch/cores", Path("/usr/local/lib/libretro"),
+             Path("/usr/lib/libretro"), Path("/usr/lib64/libretro")]
+    if arch:
+        paths.append(Path("/usr/lib") / arch / "libretro")
+    return [p for p in paths if p.is_absolute()]
+
+
+def rom_command(entry, emulator, root=None):
+    system = SYSTEMS[system_key(entry.parts[0])]
+    if emulator not in ROM_APPS or emulator not in system["emulators"]:
+        raise ValueError("Dieser Emulator ist für das gewählte System nicht eingerichtet.")
+    argv = native_command(emulator)
+    if not argv:
+        raise ValueError("Installiere zuerst " + APPS[emulator]["name"] + ".")
+    game = (root or ROM_HOME) / entry
+    flatpak = argv[2] if len(argv) == 3 else None
+    if flatpak:
+        if ":" in str(game.parent) or "\\" in str(game.parent):
+            raise ValueError("Verschiebe das Spiel in einen Ordner ohne Doppelpunkt oder Backslash.")
+        argv = [*argv[:2], "--filesystem=" + str(game.parent) + ":ro", flatpak]
+    if emulator == "retroarch":
+        names = system.get("cores", [])
+        paths = core_paths(flatpak)
+        for name in names:
+            if not re.fullmatch(r"[a-zA-Z0-9_+-]+", name):
+                continue
+            for folder in paths:
+                core = folder / (name + "_libretro.so")
+                if core.is_file():
+                    return argv + ["-L", str(core), str(game)]
+        raise ValueError("In RetroArch fehlt ein passender Core für " + system["name"]
+                         + (". Zur Auswahl stehen " + ", ".join(names) if names else "") + ".")
+    if emulator == "mame":
+        if (game.suffix.lower() not in {".zip", ".7z"} or ";" in str(game.parent)
+                or not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", game.stem)):
+            raise ValueError("MAME braucht ein ZIP- oder 7z-Archiv mit dem Originalkurznamen.")
+        return argv + ["-rompath", str(game.parent), game.stem]
+    if emulator == "scummvm":
+        return argv + ["-p", str(game.parent), "--auto-detect"]
+    return argv + ROM_FLAGS[emulator] + [str(game)]
 
 
 def launch(argv):
@@ -72,7 +393,7 @@ def launch(argv):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, web=WEB, port=PORT):
+    def __init__(self, web=WEB, port=PORT, config=SD_CONFIG):
         self.web = web.resolve()
         self.stop_requested = threading.Event()
         self.next_launch = 0.0
@@ -81,6 +402,12 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.origin = "http://" + self.host
+        self.sd = SDLibrary(config)
+
+    def server_close(self):
+        if hasattr(self, "sd"):
+            self.sd.close()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -120,10 +447,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.error(403, "Zugriff verweigert")
         route = self.path[len(self.server.session):].partition("?")[0]
+        if route == "api/sd":
+            return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         if route == "api/apps":
-            apps = [{"id": key, "name": item[0], "kind": kind, "available": bool(command(key))}
-                    for kind, group in (("local", LOCAL), ("cloud", CLOUD)) for key, item in group.items()]
-            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps})
+            apps = [{"id": key, "name": item["name"], "kind": item["kind"],
+                     "available": bool(command(key))} for key, item in APPS.items()]
+            found, truncated = scan_games()
+            sd, card, partial = self.server.sd.snapshot()
+            games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
+                      "source": kind, "internal": internal_cart(path)}
+                     for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
+            games.sort(key=lambda game: game["name"].casefold())
+            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps,
+                                    "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
             path = (self.server.web / unquote(route or "index.html")).resolve()
             mime = TYPES.get(path.suffix.lower())
@@ -150,17 +486,59 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"ok": True})
             self.server.stop_requested.set()
             return
-        if route != "api/launch" or not isinstance(data, dict) or set(data) != {"id"}:
+        if not isinstance(data, dict) or not all(isinstance(s, str) for s in data.values()):
             return self.error(400, "Ungültige Aktion")
-        app = data["id"]
-        if not isinstance(app, str) or (app not in LOCAL and app not in CLOUD):
-            return self.error(400, "Unbekannte App")
-        argv = command(app)
-        if not argv:
-            return self.error(404, "App oder Browserstarter fehlt")
+        if route == "api/sd" and set(data) == {"action"}:
+            try:
+                self.server.sd.action(data["action"])
+            except ValueError as exc:
+                return self.error(400, str(exc))
+            except OSError:
+                return self.error(503, "Ordnerauswahl oder Speichern der Verknüpfung fehlgeschlagen.")
+            return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         with self.server.lock:
-            if time.monotonic() < self.server.next_launch:
+            if route != "api/cart" and time.monotonic() < self.server.next_launch:
                 return self.error(429, "Bitte kurz warten")
+            if route == "api/launch" and set(data) == {"id"}:
+                app = data["id"]
+                if app not in APPS and not SETUPS.get(app):
+                    return self.error(400, "Unbekannte App")
+                argv = command(app)
+                if not argv:
+                    return self.error(404, "App oder Browserstarter fehlt")
+            elif route == "api/folder" and set(data) == {"system"} and data["system"] in SYSTEMS:
+                opener = executable("xdg-open")
+                if not opener:
+                    return self.error(404, "Zum Öffnen von Ordnern fehlt xdg-open.")
+                try:
+                    with directory(ROM_HOME / data["system"], create=True):
+                        argv = [opener, str(ROM_HOME / data["system"])]
+                except (ValueError, OSError):
+                    return self.error(400, "Ordner nicht zugänglich. Prüfe Rechte und Verknüpfungen.")
+            elif ((route == "api/rom" and set(data) == {"id", "emulator"})
+                  or (route == "api/cart" and set(data) == {"id"})):
+                if not re.fullmatch(r"rom:[0-9a-f]{32}", data["id"]):
+                    return self.error(400, "Ungültige Spielkennung")
+                root, entry = self.server.sd.lookup(data["id"])
+                if not entry:
+                    root, entry = ROM_HOME, scan_games()[0].get(data["id"])
+                if not entry:
+                    return self.error(404, "Spiel nicht gefunden. Bitte die Bibliothek neu laden.")
+                try:
+                    if route == "api/cart":
+                        return self.reply(200, {"ok": True, "data": read_cart(root, entry)})
+                    game = root / entry
+                    with directory(game.parent) as fd:
+                        info = os.stat(game.name, dir_fd=fd, follow_symlinks=False)
+                        if not stat.S_ISREG(info.st_mode):
+                            return self.error(404, "Spiel nicht mehr verfügbar.")
+                    argv = rom_command(entry, data["emulator"], root)
+                except ValueError as exc:
+                    return self.error(400, str(exc))
+                except (RuntimeError, OSError):
+                    return self.error(404, "Spiel oder Emulator nicht mehr verfügbar.")
+            else:
+                return self.error(400, "Ungültige Aktion")
             try:
                 launch(argv)
             except OSError:
@@ -172,9 +550,22 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="ZOCKO auf dem Linux-Desktop starten")
     parser.add_argument("--windowed", action="store_true", help="Im Fenster starten")
+    media = parser.add_mutually_exclusive_group()
+    media.add_argument("--sd-folder", type=Path, help="SD-Ordner mit den Systemordnern verknüpfen")
+    media.add_argument("--forget-sd", action="store_true", help="SD-Verknüpfung entfernen und beenden")
     args = parser.parse_args()
     if os.getuid() == 0:
         sys.exit("Bitte als normaler Desktop-Benutzer starten.")
+    try:
+        if args.forget_sd:
+            save_folder(SD_CONFIG, None)
+            return
+        if args.sd_folder is not None:
+            root = check_folder(args.sd_folder.expanduser().absolute())
+            with directory(root):
+                save_folder(SD_CONFIG, root)
+    except (ValueError, OSError):
+        sys.exit("SD-Verknüpfung fehlgeschlagen. Prüfe Ordner, Zugriffsrechte und Verknüpfungen.")
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
         sys.exit("Bitte in einer grafischen Desktop-Sitzung starten.")
     browser = executable("chromium", "chromium-browser")

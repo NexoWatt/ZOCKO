@@ -45,7 +45,7 @@ Experimentell. Für ein bereits eingerichtetes [pi-gen](https://github.com/RPi-D
   mkdir "$stage"
   install -m 755 linux/pi-gen/99-zocko/00-run.sh "$stage/"
   mkdir -p "$stage/files/linux"
-  cp linux/launcher.py "$stage/files/linux/"
+  cp linux/launcher.py linux/catalog.json "$stage/files/linux/"
   cp -R web "$stage/files/"
 )
 ```

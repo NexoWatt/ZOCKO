@@ -23,7 +23,7 @@ def test():
         p.on('pageerror',lambda e:err.append(str(e)))
         p.on('console',lambda msg:err.append(msg.text) if msg.type=='error' else None)
         def tap(action):p.locator('[data-action="'+action+'"]').first.tap()
-        def key(k):p.evaluate('(k)=>window.padKey(k)',k)
+        def key(k):p.evaluate('(k)=>{window.padKey(k);window.padKeyUp(k)}',k)
         url=(ROOT/'web/index.html').as_uri()
         p.goto(url);p.wait_for_timeout(300)
         p.get_by_text('Spielen',exact=True).tap()
@@ -37,7 +37,8 @@ def test():
         key('b');assert not p.locator('canvas').count()
         key('r');assert 'Bibliothek' in p.inner_text('.section h2')
         p.get_by_text('Lokal',exact=True).first.tap()
-        assert p.locator('.grid .tile').count()==1
+        assert p.locator('.grid .tile').count()==5
+        assert p.locator('.grid [data-item^="demo:"]').count()==4
         key('b');tap('favorite')
         assert p.locator('.fav').get_attribute('aria-pressed')=='true'
         p.reload();p.wait_for_timeout(300);assert p.locator('.fav').get_attribute('aria-pressed')=='true'

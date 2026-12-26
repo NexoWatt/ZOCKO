@@ -4,19 +4,21 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.1.0.apk'
-deb='zocko_0.1.0_all.deb'
-out=dist/'ZOCKO-0.1.0.zip'
+apk='ZOCKO-0.2.0.apk'
+deb='zocko_0.2.0_all.deb'
+out=dist/'ZOCKO-0.2.0.zip'
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
     assert az.testzip() is None and az.read('assets/index.html')==ui
+    assert az.read('assets/catalog.json')==(root/'linux/catalog.json').read_bytes()
 with tempfile.TemporaryDirectory() as td:
     subprocess.run(['dpkg-deb','-x',str(dist/deb),td],check=True)
+    assert (Path(td)/'usr/share/zocko/linux/catalog.json').read_bytes()==(root/'linux/catalog.json').read_bytes()
     assert (Path(td)/'usr/share/zocko/web/index.html').read_bytes()==ui
     assert (Path(td)/'usr/share/zocko/linux/launcher.py').read_bytes()==(root/'linux/launcher.py').read_bytes()
-allowed={'.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md'}
+allowed={'.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md'}
 sources=['build.py','game.js','main.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
-for folder in ('fonts','design','android','linux','web','packaging-tools','tests','third-party'):
+for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party'):
     for path in sorted((root/folder).rglob('*')):
         if path.is_file() and not path.is_symlink() and path.suffix in allowed and not {'build','__pycache__','.idea','.gradle'}.intersection(path.parts):
             sources.append(str(path.relative_to(root)))

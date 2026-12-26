@@ -39,3 +39,19 @@ venv/
 local.properties
 key.properties
 secrets/
+
+/android/assets/catalog.json
+# Private Spiele und Firmware gehören nie in das Repository
+/ROMs/
+/roms/
+/bios/
+*.nes
+*.gb
+*.gba
+*.gbc
+*.sfc
+*.smc
+*.iso
+*.chd
+*.sav
+*.srm
