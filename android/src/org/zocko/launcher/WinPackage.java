@@ -1,14 +1,9 @@
 package org.zocko.launcher;
 
-import java.io.*;
 import java.util.*;
-import java.util.zip.*;
 
-/** Validates and stages untrusted data only. No path in the archive is ever a host path. */
+/** Windows path and PE32 validation for the local importers. */
 final class WinPackage {
-    static final int LIMIT = 128 * 1024 * 1024;
-    private static final int MAX_BYTES = 256 * 1024 * 1024;
-    private static final int MAX_FILES = 6000;
 
     static boolean path(String name) {
         if (name == null || name.length() > 495 || name.isEmpty()) return false;
@@ -35,60 +30,4 @@ final class WinPackage {
             && b[p+4]==0x4c && b[p+5]==1 && (b[p+23]&32)==0 && b[p+24]==11 && b[p+25]==1;
     }
 
-    static List<String> pack(InputStream source, String title, File folder) throws IOException {
-        boolean zip=title.toLowerCase(Locale.ROOT).endsWith(".zip");
-        if (!path(title)||title.indexOf('/')>=0||(!zip&&!title.toLowerCase(Locale.ROOT).endsWith(".exe")))
-            throw new IOException("Bitte eine Windows-EXE oder ZIP auswählen.");
-        byte[] buf = new byte[65536], head = new byte[65536];
-        File raw = new File(folder,"source.tmp"), dest = new File(folder,"package.zip");
-        int bytes=0;
-        try (OutputStream out=new BufferedOutputStream(new FileOutputStream(raw))) {
-            for(int n;(n=source.read(buf))!=-1;) {
-                if(n==0||n>LIMIT-bytes)throw new IOException("Datei zu groß. Maximal 128 MiB.");
-                out.write(buf,0,n);bytes+=n;
-            }
-        }
-        Set<String> seen = new HashSet<>();
-        List<String> exes = new ArrayList<>();
-        long unpacked = 0;
-        try (ZipFile in=zip ? new ZipFile(raw) : null;
-             ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(dest)))) {
-            out.setLevel(1);
-            Enumeration<? extends ZipEntry> files=zip ? in.entries() : Collections.enumeration(
-                    Collections.singletonList(new ZipEntry(title)));
-            int count=0;
-            while(files.hasMoreElements()){
-                ZipEntry item=files.nextElement();
-                if(++count>MAX_FILES)throw new IOException("Zu viele Dateien im Archiv.");
-                String name=item.getName().replace('\\','/');
-                if (item.isDirectory()) name=name.substring(0,name.length()-1);
-                if(!path(name)||!seen.add(name.toLowerCase(Locale.ROOT)))throw new IOException("Ungültiger oder doppelter Dateiname.");
-                if(item.isDirectory()) { out.putNextEntry(new ZipEntry(name+"/"));out.closeEntry();continue; }
-                if(item.getSize()>MAX_BYTES-unpacked)throw new IOException("Entpackt sind höchstens 256 MiB möglich.");
-                out.putNextEntry(new ZipEntry(name));
-                int pos=0;
-                CRC32 crc=new CRC32();
-                try(InputStream f=zip ? in.getInputStream(item) : new FileInputStream(raw)){
-                    for(int n;(n=f.read(buf))!=-1;){
-                        if(n==0||n>MAX_BYTES-unpacked)throw new IOException("Ungültige Archivgröße.");
-                        unpacked+=n;
-                        int k=Math.min(n,head.length-pos);
-                        System.arraycopy(buf,0,head,pos,k);pos+=k;
-                        crc.update(buf,0,n);
-                        out.write(buf,0,n);
-                    }
-                }
-                if(zip&&item.getCrc()!=crc.getValue())throw new IOException("Prüfsumme der ZIP-Datei stimmt nicht.");
-                out.closeEntry();
-                if(name.toLowerCase(Locale.ROOT).endsWith(".exe")&&x86(head,pos)){
-                    if(exes.size()>=160)throw new IOException("Zu viele Programme im Archiv.");
-                    exes.add(name);
-                }
-            }
-        }
-        if(!raw.delete())throw new IOException("Temporäre Datei konnte nicht entfernt werden.");
-        if(exes.isEmpty())throw new IOException("Keine 32-Bit-Windows-EXE gefunden. Windows x64 wird nicht unterstützt.");
-        if(dest.length()>LIMIT)throw new IOException("Das lokale Paket übersteigt 128 MiB.");
-        return exes;
-    }
 }

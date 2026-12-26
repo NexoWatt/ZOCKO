@@ -16,9 +16,10 @@ test: ui
 
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
-	for test in PadState StreamPolicy WinPackage; do \
-	  javac -encoding UTF-8 -d "$$temp" android/src/org/zocko/launcher/$$test.java android/tests/org/zocko/launcher/$${test}Test.java; \
-	  java -ea -cp "$$temp" org.zocko.launcher.$${test}Test; \
+	src=android/src/org/zocko/launcher; tests=android/tests/org/zocko/launcher; \
+	javac -encoding UTF-8 -d "$$temp" $$src/PadState.java $$src/StreamPolicy.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
+	for test in PadState StreamPolicy WinPackage GameIO; do \
+	  java -Xmx48m -ea -cp "$$temp" org.zocko.launcher.$${test}Test; \
 	done
 
 test-ui: ui
@@ -39,16 +40,17 @@ test-ui: ui
 	python3 -B tests/check_artwork.py
 	python3 -B tests/check_cores.py
 	python3 -B tests/check_windows.py
+	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.9.0.apk
+	bash android/build.sh ./dist/ZOCKO-0.10.0.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.9.0_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.10.0_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/release.py ./dist
-	python3 dist/ZOCKO-0.9.0.zip --verify
+	python3 dist/ZOCKO-0.10.0.zip --verify

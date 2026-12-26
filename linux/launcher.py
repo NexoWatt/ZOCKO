@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -158,15 +158,17 @@ def console_session():
 def stream_window(token):
     """Use a separate browser profile. Xbox never shares the local shell's session."""
     app = APPS.get(token, {})
-    if token not in ("xboxremote", "xbox", "xbox_all") and app.get("kind") != "Stream":
+    provider=app.get("kind")=="Cloud"
+    if token not in ("xboxremote", "xbox", "xbox_all") and app.get("kind") != "Stream" and not provider:
         raise ValueError("Unbekanntes Streaming-Ziel.")
     url = app.get("url", "")
-    if not url.startswith(("https://play.xbox.com/", "https://www.xbox.com/")):
+    if not (provider and url.startswith("https://")) and not url.startswith(("https://play.xbox.com/", "https://www.xbox.com/")):
         raise ValueError("Unbekanntes Streaming-Ziel.")
     browser, profile = chromium_profile()
     if not browser:
         raise ValueError("Chromium fehlt. Wähle den Standardbrowser im Systemmenü.")
-    args = [browser, "--user-data-dir=" + str(profile.with_name("zocko-xbox")),
+    scope = token if provider else "xbox"
+    args = [browser, "--user-data-dir=" + str(profile.with_name("zocko-" + scope)),
             "--no-first-run", "--no-default-browser-check", "--class=ZockoStream",
             "--start-fullscreen", "--app=" + url]
     if console_session():

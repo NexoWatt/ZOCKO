@@ -270,7 +270,7 @@ final class GameLibrary {
         }
     }
 
-    private JSONObject resolve(String id) {
+    JSONObject resolve(String id) {
         if (id == null || !id.startsWith("rom:") || id.length() > 80) return null;
         Set<String> readable = grants();
         JSONObject data = entry(preferences.getString(id, null));

@@ -11,28 +11,30 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    }catch{return ''}
  }
  const address=()=>origin(read('remoteOrigin',''));
- let packages=[],busy=false;
+ let packages=[],busy=false,x64=false;
  function sync(){
-   packages=[];busy=false;
+   packages=[];busy=false;x64=false;
    if(!android?.windows)return;
    try{
      const data=JSON.parse(android.windows());
-     busy=!!data.busy;
+     busy=!!data.busy;x64=data.x64Available===true;
      packages=data.games.filter(g=>/^[a-f0-9]{32}$/.test(g.id)&&Array.isArray(g.files)&&Array.isArray(g.installed))
        .sort((a,b)=>b.time-a.time);
    }catch{packages=[]}
  }
- const games=()=>packages.map(g=>({id:'win32:'+g.id,name:String(g.name).slice(0,128),kind:'Windows · 32 Bit',
+ const edition=g=>g.nativeMode?(g.x64?'Windows · x64':'Windows · WoW64'):'Windows · 32 Bit';
+ const size=bytes=>bytes>=1073741824?(bytes/1073741824).toFixed(1)+' GiB':Math.ceil(bytes/1048576)+' MiB';
+ const games=()=>packages.map(g=>({id:'win32:'+g.id,name:String(g.name).slice(0,128),kind:edition(g),
     available:true,isGame:true,native:true,icon:'proton',bg:'#193549',hi:'#294582',winCover:g.cover}));
  const pathLabel=s=>String(s).split('/').pop().slice(0,80);
  function local(){
    const items=packages.map(g=>'<button class="win-tile" data-action="apc:game:'+g.id+'">'+
      (window.ZArt.image({id:'win32:'+g.id,winCover:g.cover})||ico('proton'))+'<span><strong>'+esc(g.name)+'</strong><small>'+
-     (g.installed.length?'Auf C: · '+g.installed.length+' Programme':'Importiert · EXE auswählen')+'</small></span>'+ico('arrow')+'</button>').join('');
+     edition(g)+(g.bytes?' · '+size(g.bytes):'')+(g.installed.length?' · Auf C:':' · Importiert')+'</small></span>'+ico('arrow')+'</button>').join('');
    return '<section class="win-area"><div class="pc-head"><div><strong>Windows lokal</strong><small>'+
-     (android?.winAction?'Boxedwine · Wine 11 · Offline':'Vorschau · In der Android-APK verfügbar')+
+     (android?.winAction?(x64?'x86 + x64 · Box64 und Wine 11':'32 Bit · Boxedwine und Wine 11'):'Vorschau · Android-APK für ARM64')+
      '</small></div>'+btn('apc:add',busy?'Import läuft …':'+ EXE oder ZIP','main pc-btn')+'</div>'+
-     '<p>Ältere 32-Bit-Spiele für Windows. Importiere ein Setup oder den ganzen Spielordner als ZIP. Bis 128 MiB je Paket.</p>'+
+     '<p>'+(x64||!android?'Importiere eine EXE oder den ganzen Spielordner als ZIP. Große Spiele und x64 starten über Box64 und Wine. Der freie Speicher bestimmt die Größe bis 256 GiB. Kompatibilität je nach Spiel.':'Kleine x86-Spiele bis 256 MiB. Für x64 und große Spiele brauchst du ARM64, Android 12 oder neuer und 4-KiB-Speicherseiten.')+'</p>'+
      (items?'<div class="win-titles">'+items+'</div>':'')+'</section>';
  }
  function entry(game){
@@ -41,21 +43,26 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
      game[set].forEach((path,i)=>actions.push(['apc:run:'+game.id+':'+set+':'+i,
        (set==='installed'?'Spielen · ':'Öffnen · ')+(game[set].length>1?path:pathLabel(path))]));
    }
+   if(game.nativeMode)actions.push(['apc:scan:'+game.id,'Laufwerk C neu einlesen']);
    actions.push(['apc:run:'+game.id+':desktop:0','Windows-Desktop'],['apc:delete:'+game.id,'Spiel entfernen'],['dismiss','Zurück']);
-   dialog(game.name,'Installiere dein Spiel auf C: und beende Windows über ‹ ZOCKO. Danach kannst du die installierte EXE hier auswählen. Nur vertrauenswürdige Programme starten.',actions);
+   dialog(game.name,edition(game)+(game.nativeMode?' · Experimentell. Die importierten Dateien liegen auf D:. ':' · ')+'Installiere dein Spiel auf C: und beende Windows über ‹ ZOCKO. Danach kannst du die installierte EXE hier auswählen. Nur vertrauenswürdige Programme starten.',actions);
  }
  function windows(key){
    const [,id,set,n]=key.split(':'),cmd=key.split(':')[0];
-   if(!android?.winAction)return dialog('Windows lokal','Auf Android enthält ZOCKO die Laufzeit für ältere 32-Bit-Spiele. Hier siehst du die Vorschau. Die Installation erfolgt in der APK.');
-   if(busy)return show('Bitte warte, bis der Import abgeschlossen ist.');
-   if(cmd==='add')return dialog('Windows-Spiel importieren','Wähle eine eigene, vertrauenswürdige EXE (x86) oder eine ZIP mit allen Spieldateien. Maximal 128 MiB, entpackt 256 MiB. Kein Windows x64. Es wird keine zusätzliche App installiert.',[['apc:pick','Datei auswählen'],['dismiss','Abbrechen']]);
-   if(cmd==='pick'){
+   if(!android?.winAction)return dialog('Windows lokal','Auf Android kannst du 32- und 64-Bit-Spiele aus eigenen Dateien installieren. x64 benötigt ein unterstütztes ARM64-Gerät. Diese Vorschau startet keine Windows-Programme.');
+   if(busy)return show('Bitte warte, bis der Vorgang abgeschlossen ist.');
+   if(cmd==='add')return dialog('Windows-Spiel importieren',
+     'Nur vertrauenswürdige EXE oder ZIP öffnen. Im Box64-Modus können Programme auf App-Daten und Netzwerk zugreifen. '+
+     (x64?'Automatisch erkennt x64 und große Pakete. Für eine 64-Bit-Installation mit kleinem 32-Bit-Setup wähle „Box64 verwenden“. Mindestens 1,75 GiB Reserve plus Platz für die Installation einplanen.':'Auf diesem Gerät sind nur 32-Bit-Pakete bis 256 MiB verfügbar.'),
+     [['apc:pick','Datei auswählen'],...(x64?[['apc:pick64','Box64 verwenden']]:[]),['dismiss','Abbrechen']]);
+   if(cmd==='pick'||cmd==='pick64'&&x64){
      close();
-     return show(android.winAction('add','',0)?'Wähle eine EXE oder ZIP.':'Dateiauswahl derzeit nicht verfügbar.');
+     return show(android.winAction(cmd==='pick64'?'add64':'add','',0)?'Wähle eine EXE oder ZIP.':'Dateiauswahl derzeit nicht verfügbar.');
    }
    const game=packages.find(g=>g.id===id);
    if(!game)return show('Bitte lade die Bibliothek neu.');
    if(cmd==='game')return entry(game);
+   if(cmd==='scan'&&game.nativeMode){close();if(!android.winAction('scan',id,0))show('Einlesen nicht möglich.');return}
    if(cmd==='delete')return dialog('Spiel entfernen?',game.name+' und alle zugehörigen lokalen Installationen, Titelbilder und Spielstände werden gelöscht. Die Originaldatei bleibt erhalten.',[['dismiss','Abbrechen'],['apc:remove:'+id,'Löschen']]);
    const remove=cmd==='remove';
    if(!remove&&!(cmd==='run'&&['installed','files','desktop'].includes(set)&&/^\d{1,3}$/.test(n)))return;
@@ -80,7 +87,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    const [cmd,arg]=key.split(':');
    if(cmd==='back')return leave();
    if(!allowed())return;
-   if(['add','pick','game','run','delete','remove'].includes(cmd))return windows(key);
+   if(['add','pick','pick64','game','run','scan','delete','remove'].includes(cmd))return windows(key);
    if(cmd==='open'){close();return enter()}
    if(cmd==='save'){
      const url=origin(document.querySelector('#remote-origin')?.value.trim());

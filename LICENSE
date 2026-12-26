@@ -34,3 +34,11 @@ The offline Windows player and its adapter use GPL-2.0-or-later. Wine uses
 LGPL-2.1-or-later. For component licenses and source locations see windows/
 and assets/windows/licenses/ inside the Android package. Third-party store
 artwork belongs to the respective rights holders and is excluded from MIT.
+
+For the three additional libretro cores and their license texts see
+third-party/libretro-cores.txt and third-party/libretro-GPL2.txt. The
+pinned source archive can be built with nativecores/prepare.py. The
+Windows x64 components include Box64, Proton Wine and adapted Winlator
+components under their respective licenses. See windows64/SOURCES.txt,
+windows64/README.md and assets/win64/ in the APK. No rights to proprietary
+system firmware, games or third-party marks are granted by this license.

@@ -1,0 +1,32 @@
+# ZOCKO als Handheld-Oberfläche
+
+## Android heute
+
+Installiere die einzelne ARM64-APK. Öffne **System → Handheld-Modus**. Prüfe den freien Speicher und die gemeldete Windows-Unterstützung. Wähle **Als Start-App wählen** und bestätige den Android-Dialog. Wenn dein Gerät eine eigene Auswahl für die Start-App anbietet, kannst du sie dort ändern. Die Home-Taste öffnet danach ZOCKO. Zur Rückkehr zum ursprünglichen Launcher wählst du unter **System → Handheld-Modus → Startbildschirm ändern** deine bisherige Start-App.
+
+Spiele, Windows und Cloud verwenden verschiedene, interne Ansichten derselben App. Die Anmeldeseite des Cloud-Dienstes erhält keinen Zugriff auf die native ZOCKO-Schnittstelle. Prüfe vor dem Anmelden die sichtbare Anbieter-Domain. Mit **‹ ZOCKO**, L1 + R1 + Start oder F10 beendest du diese Cloud-Ansicht. Android-Zurück holt die Leiste aus dem Vollbild zurück. Login und Stream müssen vom Dienst in Android WebView unterstützt werden.
+
+In der Browser-Vorschau ersetzt die Cloud-Seite vorübergehend das Menü im selben Tab. Die Zurück-Funktion des Browsers führt zurück. Bei einer mehrstufigen Anmeldung können mehrere Schritte nötig sein. Die native APK bleibt dafür die bessere Testumgebung.
+
+## Linux heute
+
+Die [eigene X11-Sitzung](linux/console/README.md) startet im Vollbild. **Super + Z** holt ZOCKO nach vorn. Cloud-Dienste nutzen standardmäßig ein eigenes Chromium-Profil je Anbieter. Mit **Alt + F4** beendest du das Streaming-Fenster. Unter **System → Cloud-Vollbild** kannst du weiterhin den Standardbrowser wählen.
+
+## Raspberry-Pi-Image vorbereiten
+
+Der vorhandene pi-gen-Schritt unter `linux/pi-gen/99-zocko/` kann den Launcher im Zielsystem für den grafischen Sitzungsstart registrieren. Lege die Stufe nach der Installation des Desktops und Chromium ab. Die folgenden Befehle kopieren die für die Stufe benötigten Quellen an die gewünschte Stelle im eigenen pi-gen-Arbeitsverzeichnis. Führe sie aus dem ZOCKO-Projektordner aus.
+
+```sh
+make ui
+stage="${PI_GEN_STAGE:?Zielordner einer eigenen Desktop-Stufe angeben}/99-zocko"
+install -d "$stage/files/linux" "$stage/files/web"
+install -m 755 linux/pi-gen/99-zocko/00-run.sh "$stage/"
+install -m 644 linux/launcher.py linux/pcsetup.py linux/winegames.py linux/heroicgames.py linux/catalog.json "$stage/files/linux/"
+install -m 644 web/index.html web/starter.zip "$stage/files/web/"
+```
+
+Setze im Build von pi-gen die Umgebungsvariable `ZOCKO_HANDHELD=1` für die Stufe. Die normale Einstellung ohne Variable installiert nur einen Menüeintrag. Der Handheld-Modus legt zusätzlich einen XDG-Autostart für die grafische Anmeldung an. Er ändert keine Passwörter oder Anmeldevorgaben. Der Test prüft die erzeugte Verzeichnisstruktur in einem temporären Zielsystem. Die Android-spezifischen Kerne und Windows-Komponenten sind kein Bestandteil dieses Linux-Schritts.
+
+## Spätere Firmware
+
+Die APK und das Debian-Paket enthalten weder Bootloader noch Kernel oder Gerätetreiber. Für ein flashbares Android-Image braucht jedes Modell seine eigene passende Gerätebasis, etwa Herstellerquellen und einen unterstützten Build für Display, Touch, Tasten, Audio, Funk, Akku und Lüfter. Vor einer Verteilung sind die benötigten Nutzungsrechte, Signaturschlüssel, der Wiederherstellungsweg und ein getestetes Updateverfahren zu klären. Der Handheld-Modus ermöglicht bereits Tests ohne Änderungen an der Firmware.

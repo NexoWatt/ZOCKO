@@ -6,7 +6,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,art,localImage,readScore,favorites,his
     '<strong>'+esc(a.name)+'</strong></button>';
  }
  function quick(a){
-   const source=a.id.startsWith('win32:')?'Windows · 32 Bit':a.kind==='Remote'?'Remote Play':a.localId||a.isGame?'Installiert':a.kind==='Offline'?'Offline':a.kind;
+   const source=a.id.startsWith('win32:')?a.kind:a.kind==='Remote'?'Remote Play':a.localId||a.isGame?'Installiert':a.kind==='Offline'?'Offline':a.kind;
    return '<button class="console-quick" data-item="'+esc(a.id)+'" data-action="run"><b style="--accent:'+a.hi+'">'+
      (window.ZArt.image(a)||localImage(a)||ico(a.icon||(a.system?'cart':a.id)))+'</b>'+
      '<span><strong>'+esc(a.name)+'</strong><small>'+esc(source)+'</small></span>'+ico('play')+'</button>';

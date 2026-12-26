@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -29,6 +30,30 @@ public final class StreamActivity extends Activity {
     private TextView site;
     private FrameLayout root;
     private View video, bar;
+    private boolean l1, r1;
+    private void leaveStream() {
+        finish();
+        overridePendingTransition(0,0);
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        boolean down=event.getAction()==KeyEvent.ACTION_DOWN;
+        switch(event.getKeyCode()) {
+            case KeyEvent.KEYCODE_BUTTON_L1: l1=down; break;
+            case KeyEvent.KEYCODE_BUTTON_R1: r1=down; break;
+            case KeyEvent.KEYCODE_BUTTON_START:
+                if(down && l1 && r1) { leaveStream(); return true; }
+                break;
+            case KeyEvent.KEYCODE_F10:
+                if(down && event.getRepeatCount()==0) { leaveStream(); return true; }
+                break;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if(!focus) {l1=false; r1=false;}
+        else if(bar!=null)immersive();
+    }
     private WebChromeClient.CustomViewCallback callback;
     private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -36,8 +61,8 @@ public final class StreamActivity extends Activity {
         URI u = StreamPolicy.parse(url);
         if (u == null || (pc && !StreamPolicy.pcOrigin(u))) return false;
         host.runOnUiThread(() -> {
-            if (host.canUpdate()) host.startActivity(new Intent(host, StreamActivity.class)
-                    .putExtra("site", url).putExtra("pc", pc));
+            if (host.canUpdate()) { host.startActivity(new Intent(host, StreamActivity.class)
+                    .putExtra("site", url).putExtra("pc", pc)); host.overridePendingTransition(0,0); }
         });
         return true;
     }
@@ -47,6 +72,8 @@ public final class StreamActivity extends Activity {
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(13);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(0xff1a2738);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setOnClickListener(click);
@@ -75,11 +102,15 @@ public final class StreamActivity extends Activity {
         site.setTextSize(13);
         site.setSingleLine(true);
         site.setText(entry.getHost());
-        tools.addView(button("‹ ZOCKO", v -> finish()));
+        Button home=button("‹  ZOCKO",v->leaveStream());
+        home.setTextColor(0xffdfff54);
+        home.setBackgroundColor(0xff141e2e);
+        home.setContentDescription("Zurück zu ZOCKO · L1 + R1 + Start");
+        tools.addView(home);
         tools.addView(site, new LinearLayout.LayoutParams(0, -2, 1));
         tools.addView(button("Neu laden", v -> web.reload()));
         tools.addView(button("Vollbild", v -> {
-            note("Mit Zurück erscheint die Leiste wieder.");
+            note("Zurück zeigt die Leiste. L1 + R1 + Start oder F10 öffnet ZOCKO.");
             bar.setVisibility(View.GONE);
             immersive();
         }));

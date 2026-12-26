@@ -34,14 +34,18 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/zocko.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir generated classes dex
+arm64="$tmp/runtime/lib/arm64-v8a"
+python3 -B "$here/../nativecores/prepare.py" "$arm64" --cache "${ZOCKO_CORE_CACHE:-$HOME/.cache/zocko/libretro}"
+bash "$here/native/build.sh" "$arm64"
+python3 -B "$here/../windows64/prepare.py" "$tmp/runtime" --cache "${ZOCKO_WIN64_CACHE:-$HOME/.cache/zocko/win64}"
 "$tools/aapt2" compile --dir "$here/res" -o resources.zip
 "$tools/aapt2" link -I "$platform" --manifest "$here/AndroidManifest.xml" \
     --java generated -A "$here/assets" -o base.apk resources.zip
 python3 -B "$here/../windows/prepare.py" "$tmp/runtime/assets/windows" \
     --cache "${ZOCKO_WINDOWS_CACHE:-$HOME/.cache/zocko/boxedwine-26r2}"
-(cd runtime && zip -q -0 -r ../base.apk assets/windows)
+(cd runtime && zip -q -0 -r ../base.apk assets/windows && zip -q -r ../base.apk lib assets/win64)
 sources=()
-while IFS= read -r -d '' file; do sources+=("$file"); done < <(find "$here/src" generated -name '*.java' -type f -print0)
+while IFS= read -r -d '' file; do sources+=("$file"); done < <(find "$here/src" generated runtime/java -name '*.java' -type f -print0)
 javac -source 8 -target 8 -Xlint:-options -proc:none -encoding UTF-8 \
     -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d classes "${sources[@]}"
 (cd classes && zip -qr ../bytecode.jar .)

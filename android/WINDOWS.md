@@ -4,12 +4,15 @@ ZOCKO benötigt nur seine eigene APK. Es installiert ausschließlich bestätigte
 
 ## Windows lokal
 
-1. Gehe zu **Apps → PC-Spiele → + EXE oder ZIP**. Wähle eine eigene vertrauenswürdige 32-Bit-EXE oder eine ZIP mit Setup und Spieldaten. Bei Bedarf kannst du im Android-Dateidialog deine SD-Karte auswählen. ZOCKO kopiert das Paket in seinen privaten Speicher.
-2. Tippe auf den neuen Eintrag. Starte die portable EXE oder das Setup und installiere auf C. Mit **Windows-Desktop** kannst du die virtuelle Umgebung öffnen.
-3. Beende das Programm und wähle **‹ ZOCKO**. Warte auf die Rückkehr zur Bibliothek. Beim nächsten Aufruf listet ZOCKO auch neu installierte Programme auf. **Titelbild setzen** speichert eine Aufnahme für genau dieses Paket.
-4. Über **Spiel entfernen** löschst du nach Bestätigung Import, Installation, Titelbild und zugehörige Windows-Spielstände. Die Originaldatei bleibt am ursprünglichen Speicherort.
+1. Gehe zu **Apps → PC-Spiele → + EXE oder ZIP**. Wähle eine eigene vertrauenswürdige EXE oder eine ZIP mit Setup und allen Spieldaten. Unterstützt sind PE32 für x86 und PE32+ für AMD64. Android-Programme und Konsolen-EXE-Dateien gehören nicht hierher.
+2. **Datei auswählen** erkennt den Modus beim Import. Bei einem kleinen x86-Installer, der selbst später x64-Programme installiert, kannst du **Box64 verwenden** auswählen. Ein x64-Programm, ein gemischtes Paket oder mehr als 256 MiB entpackte Daten wählen den nativen Modus. Er benötigt ARM64, Android 12 oder neuer und 4-KiB-Speicherseiten. Kleine 32-Bit-Pakete laufen im bisherigen Boxedwine-Modus.
+3. Der Import kopiert deine Dateien in den privaten Speicher der App. Die Obergrenzen sind 256 GiB entpackt, 100.000 Einträge und 256 erkannte Programme je Paket. Plane neben den Spieldaten Platz für die Installation auf C und mindestens 1,75 GiB Reserve für Box64 ein. Das sind Importgrenzen. Die Leistung ist vom Gerät und Spiel abhängig.
+4. Öffne den Eintrag und starte das Setup oder die portable EXE. Der x64-Modus legt die importierten Dateien auf D ab. Installiere auf C. Beende das Spiel, speichere und kehre über **‹ ZOCKO** zurück. ZOCKO sucht auf dem virtuellen Laufwerk C nach neuen EXE-Dateien. Nutze bei Bedarf **Laufwerk C neu einlesen**.
+5. Über **Spiel entfernen** löschst du nach Bestätigung Import, Installation, Titelbild und zugehörige Windows-Spielstände. Die Originaldatei bleibt am ursprünglichen Speicherort.
 
-[Technik, Eingaben, Grenzen und Funktionstest](../windows/README.md) beschreiben den eingebetteten Win32-Player. GameNative und Winlator sind keine Bestandteile der APK. Für moderne Windows-Spiele kannst du Streaming verwenden.
+Der [Win64-Modus](../windows64/README.md) enthält Box64, Proton Wine und X11-Komponenten von Winlator. Er nutzt die Android-Berechtigungen von ZOCKO und ist kein sicherer Ausführungsort für fremde Programme. Es gibt keine Garantie für DirectX-Spiele, DRM, Anti-Cheat oder Online-Installer. Erst auf einem echten Handheld lässt sich testen, welche Spiele starten und wie flüssig sie laufen. [Win32-Modus](../windows/README.md)
+
+Für einen freiwilligen Funktionstest kannst du die eigene Datei `ZOCKO-Win64-Test.zip` importieren, **Setup64.exe** starten und nach der Rückkehr zur Bibliothek **Spielen · Test64.exe** auf C wählen. Die Quellen und das Build-Skript sind unter `windows64/tests/` enthalten.
 
 ## Eigener PC
 
@@ -21,7 +24,7 @@ ZOCKO benötigt nur seine eigene APK. Es installiert ausschließlich bestätigte
 
 ## Cloud und Xbox
 
-Die Kacheln öffnen die Anbieter in einer weiteren Webansicht innerhalb von ZOCKO. Die Webansicht hat keine ZOCKO-JavaScript-Schnittstelle. Sie darf keine anderen Apps installieren, APK-Dateien herunterladen oder Links per Android-Intent weiterreichen. Prüfe vor dem Anmelden die angezeigte Domain. Cookies und Sitzungsdaten können erhalten bleiben.
+Mit **‹ ZOCKO**, **L1 + R1 + Start** oder **F10** kehrst du direkt ins Menü zurück. Die Kacheln öffnen die Anbieter in einer weiteren Webansicht innerhalb von ZOCKO. Die Webansicht hat keine ZOCKO-JavaScript-Schnittstelle. Sie darf keine anderen Apps installieren, APK-Dateien herunterladen oder Links per Android-Intent weiterreichen. Prüfe vor dem Anmelden die angezeigte Domain. Cookies und Sitzungsdaten können erhalten bleiben.
 
 Die Anbieter bestimmen, ob sie Android WebView, Anmeldung, Konten, Controller und die Videowiedergabe zulassen. Dienste, die eine native App, Pop-up-Anmeldung, besondere DRM-Funktionen oder einen externen Browser erfordern, können ausfallen. Ein Webzugang belegt keine erfolgreiche Spielesitzung. Ein direkter PS4/PS5-Client fehlt in der Android-App.
 

@@ -1,8 +1,8 @@
-ZOCKO 0.9.0   /   Android und Linux   /   Testversion
+ZOCKO 0.10.0   /   Android und Linux   /   Testversion
 
 ANDROID
 
-Installiere ausschließlich ZOCKO-0.9.0.apk. Du benötigst Android ab 8 mit
+Installiere ausschließlich ZOCKO-0.10.0.apk. Du benötigst ARM64 und Android ab 8 mit
 aktueller System-WebView. Die APK ist mit einem Testschlüssel signiert.
 Bei gleichem Schlüssel kannst du die neue Version über die bisherige
 installieren. Sichere Spielstände vor einer eventuellen Deinstallation.
@@ -13,11 +13,22 @@ für Updates ist weiterhin erforderlich.
 Öffne ZOCKO zunächst als normale App. Ein Wechsel der Start-App ist
 optional. Unter System kannst du deine bisherige Start-App wieder wählen.
 
-Für ältere Windows-Spiele öffne Apps → PC-Spiele → + EXE oder ZIP.
-Importiere ein vertrauenswürdiges 32-Bit-Setup oder den Spielordner als ZIP.
-Maximal 128 MiB pro Paket, entpackt 256 MiB. Installiere auf C und kehre über
-‹ ZOCKO zurück. Wähle beim nächsten Mal die installierte EXE. Windows x64
-und Online-Installer werden nicht unterstützt. Siehe android/WINDOWS.md.
+Unter System → Handheld-Modus kannst du ZOCKO als Startbildschirm wählen.
+L1 + R1 + Start oder F10 beendet die Android-Cloudansicht.
+
+Retro → Emulatoren bietet PS1, PS2 und N64 in der Android-APK an.
+Die vier mitgelieferten PlayStation-Programme findest du direkt unter Retro.
+PS2 braucht OpenGL ES 3.2. Die Pause öffnest du mit Start + Select.
+Bitte eigene Spiele aus vertrauenswürdigen Quellen verwenden.
+
+Für Windows öffne Apps → PC-Spiele → + EXE oder ZIP.
+Lokal ist der x64-Modus experimentell. Er benötigt Android ab 12, ARM64 und
+4-KiB-Speicherseiten. Große Pakete nutzen diesen Modus automatisch.
+Du brauchst genügend Platz für die entpackten Daten und die Installation.
+Maximal 256 GiB entpackt und 100.000 Einträge. Kleine 32-Bit-Spiele bis
+256 MiB können weiter den bisherigen Boxedwine-Modus nutzen.
+Installiere auf C und kehre über ‹ ZOCKO zurück. Wähle anschließend
+die installierte EXE. Weitere Details stehen in android/WINDOWS.md.
 
 PC-Spiele auf Android streamst du unter Apps → PC-Spiele in der integrierten
 Webansicht. Ein eigener PC benötigt eine passende Web-Streaming-Oberfläche
@@ -31,7 +42,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.9.0.zip
+   python3 ZOCKO-0.10.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +52,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.9.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.10.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.9.0_all.deb
+   sudo apt install ./zocko_0.10.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -85,7 +96,7 @@ lokalen Stand. Verwende nur eigene Sicherungen.
 
 SD-KARTE
 
-Entpacke ZOCKO-SD-0.9.0.zip. Wähle unter Retro → SD-Karte den Ordner
+Entpacke ZOCKO-SD-0.10.0.zip. Wähle unter Retro → SD-Karte den Ordner
 ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .gbc, .gba, .sms, .gg,
 .sg, .ch8 und .sc8. Die vier
 zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden

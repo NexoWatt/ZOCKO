@@ -39,6 +39,19 @@ public final class Pad {
     }
 
     // Display locally in the launcher. No device ID, serial or build fingerprint.
+    private boolean homeScreen() {
+        try {
+            if(Build.VERSION.SDK_INT>=29){
+                android.app.role.RoleManager m=host.getSystemService(android.app.role.RoleManager.class);
+                if(m!=null && m.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME))
+                    return m.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
+            }
+            Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo info=host.getPackageManager().resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            return info!=null&&info.activityInfo!=null&&host.getPackageName().equals(info.activityInfo.packageName);
+        }catch(RuntimeException ignored){return false;}
+    }
+
     private JSONObject hardware() throws JSONException {
         int ramMiB = 0;
         try {
@@ -53,7 +66,12 @@ public final class Pad {
         String model = Build.MODEL == null ? "" : Build.MODEL.trim();
         if (model.length() > 48) model = model.substring(0, Character.isHighSurrogate(model.charAt(47)) ? 47 : 48);
         JSONObject result = new JSONObject().put("arch", architecture()).put("ramMiB", ramMiB)
-                .put("model", model).put("cores", Runtime.getRuntime().availableProcessors());
+                .put("model", model).put("cores", Runtime.getRuntime().availableProcessors())
+                .put("homeScreen", homeScreen()).put("win64",WinLibrary.capable())
+                .put("sdk",Build.VERSION.SDK_INT).put("freeGiB",host.getFilesDir().getUsableSpace()/GameIO.GIB);
+        ActivityManager am=host.getSystemService(ActivityManager.class);
+        if(am!=null && am.getDeviceConfigurationInfo()!=null)
+            result.put("gl",am.getDeviceConfigurationInfo().reqGlEsVersion);
         if (Build.VERSION.SDK_INT >= 31) result.put("soc", Build.SOC_MODEL);
         try {
             android.view.Display display = host.getWindowManager().getDefaultDisplay();
@@ -72,6 +90,8 @@ public final class Pad {
                 Set<String> readable = library.grants();
                 JSONArray games = library.games(readable);
                 JSONObject sd = library.sd.append(games, readable);
+                NativeGames.decorate(host, games);
+                result.put("nativeSystems",NativeGames.supported(host));
                 return result.put("games", games).put("sd", sd).toString();
             } catch (RuntimeException | JSONException unavailable) {
                 return result.put("games", new JSONArray()).put("sd", new JSONObject()
@@ -80,6 +100,10 @@ public final class Pad {
         } catch (JSONException invalid) {
             return "{\"platform\":\"android\",\"apps\":[],\"games\":[]}";
         }
+    }
+
+    @JavascriptInterface public boolean playNative(String id) {
+        return active() && NativeGames.play(host,library,id);
     }
 
     @JavascriptInterface public String windows() {
@@ -97,6 +121,15 @@ public final class Pad {
     // Only catalog IDs and the explicit, locally configured PC origin are accepted.
     @JavascriptInterface public boolean launch(String id) {
         if (id == null || !active()) return false;
+        if ("home".equals(id) && Build.VERSION.SDK_INT>=29 && !homeScreen()) {
+            try {
+                android.app.role.RoleManager m=host.getSystemService(android.app.role.RoleManager.class);
+                if(m!=null && m.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+                    host.startActivity(m.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME));
+                    return true;
+                }
+            }catch(RuntimeException ignored){ /* Use the system chooser on older firmwares. */ }
+        }
         if ("settings".equals(id) || "home".equals(id)) {
             String action = "home".equals(id) ? Settings.ACTION_HOME_SETTINGS : Settings.ACTION_SETTINGS;
             try { host.startActivity(new Intent(action)); return true; }

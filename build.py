@@ -103,6 +103,7 @@ tokens = {
     'GB': read('retro/vendor/gameboy.js'),
     'LICENSES': markup.escape('\n\n'.join([read('LICENSE'), read('SPIELE.md'), sd_pack.ps2_notice(),
                                            *(read(f) for f in sorted(Path('windows').glob('*.txt'))),
+                                           *(read(f) for f in sorted(Path('windows64').glob('*.txt'))),
                                            *(read(f) for f in sorted(Path('third-party').glob('*.txt')))]))
 }
 html = read('design/layout.html')

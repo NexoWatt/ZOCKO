@@ -17,7 +17,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import launcher
 
 
-def release_fixture(version="0.10.0", prefix="v"):
+def release_fixture(version="0.11.0", prefix="v"):
     tag = prefix + version
     base = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/"
     return {"draft": False, "prerelease": False, "tag_name": tag,
@@ -147,26 +147,26 @@ class LaunchTests(unittest.TestCase):
     @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
     def test_update_checked_deb_and_expiry(self, _, connection):
         self.s.update = launcher.ReleaseCheck(Path("/usr/share/zocko"))
-        request = '{"version":"0.10.0"}'
+        request = '{"version":"0.11.0"}'
         self.assertEqual(self.call("api/update", headers={"Origin": "null"})[0], 403)
         self.assertEqual(self.call("api/update-open", request)[0], 400)
         connection.assert_not_called()
         result = self.update_response(connection, release_fixture())
-        self.assertEqual(result, {"ok": True, "state": "available", "version": "0.10.0", "format": "DEB"})
+        self.assertEqual(result, {"ok": True, "state": "available", "version": "0.11.0", "format": "DEB"})
         self.assertEqual(json.loads(self.call("api/update")[1]), result)
         connection.assert_called_once_with("api.github.com", timeout=5)
         call = connection.return_value.request.call_args
         self.assertEqual(call.args, ("GET", "/repos/NexoWatt/ZOCKO/releases/latest"))
         self.assertEqual(set(call.kwargs["headers"]), {"User-Agent", "Accept", "X-GitHub-Api-Version"})
         connection.return_value.close.assert_called_once()
-        for bad in [{"version": "0.4.0"}, {"version": "v0.10.0"}, {"version": "0.10.0", "url": "https://example.org"},
-                    {"version": ["0.10.0"]}, {"version": "0.10.0;echo"}, {"url": "file:///tmp/test"}]:
+        for bad in [{"version": "0.4.0"}, {"version": "v0.11.0"}, {"version": "0.11.0", "url": "https://example.org"},
+                    {"version": ["0.11.0"]}, {"version": "0.11.0;echo"}, {"url": "file:///tmp/test"}]:
             self.assertEqual(self.call("api/update-open", json.dumps(bad))[0], 400)
         self.assertEqual(self.call("api/update-open", request, {"Origin": "null"})[0], 403)
         self.spawn.assert_not_called()
         self.assertEqual(self.call("api/update-open", request)[0], 200)
         self.spawn.assert_called_once_with([
-            "/usr/bin/xdg-open", "https://github.com/NexoWatt/ZOCKO/releases/download/v0.10.0/zocko_0.10.0_all.deb"])
+            "/usr/bin/xdg-open", "https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/zocko_0.11.0_all.deb"])
         self.assertEqual(self.call("api/update-open", request)[0], 429)
         self.s.next_launch = 0
         self.s.update.expires = 0
@@ -201,10 +201,10 @@ class LaunchTests(unittest.TestCase):
 
     @patch.object(launcher, "HTTPSConnection")
     def test_update_does_not_change_installation_format(self, connection):
-        request = '{"version":"0.10.0"}'
+        request = '{"version":"0.11.0"}'
         release = release_fixture()
         self.assertEqual(self.update_response(connection, release),
-                         {"ok": True, "state": "available", "version": "0.10.0", "format": "SOURCE"})
+                         {"ok": True, "state": "available", "version": "0.11.0", "format": "SOURCE"})
         self.assertEqual(self.call("api/update-open", request)[0], 400)
         (self.s.web.parent / ".zocko-managed").touch()
         for root, missing in ((self.s.web.parent, 0), (Path("/usr/share/zocko"), 1)):
@@ -242,11 +242,11 @@ class LaunchTests(unittest.TestCase):
         for altered in (url.replace("github.com", "github.com.example.org"), url.replace("https:", "http:"),
                         url.replace("NexoWatt", "other"), url.replace("/v0.", "/0."), url + "?url=elsewhere"):
             bad.append(dict(release, assets=[dict(asset, browser_download_url=altered)]))
-        for altered in (dict(asset, state="starter"), dict(asset, name="zocko_0.10.0_all.sh")):
+        for altered in (dict(asset, state="starter"), dict(asset, name="zocko_0.11.0_all.sh")):
             bad.append(dict(release, assets=[altered]))
         for invalid in bad:
             self.assertEqual(self.update_response(connection, invalid)["state"], "error")
-            self.assertEqual(self.call("api/update-open", '{"version":"0.10.0"}')[0], 400)
+            self.assertEqual(self.call("api/update-open", '{"version":"0.11.0"}')[0], 400)
         self.spawn.assert_not_called()
 
     @patch.object(launcher, "HTTPSConnection")
@@ -257,7 +257,7 @@ class LaunchTests(unittest.TestCase):
             result = self.update_response(connection, b"private details", status)
             self.assertEqual(result["state"], "error")
             self.assertNotIn("private", result["error"])
-            self.assertEqual(self.call("api/update-open", '{"version":"0.10.0"}')[0], 400)
+            self.assertEqual(self.call("api/update-open", '{"version":"0.11.0"}')[0], 400)
         connection.reset_mock()
         connection.return_value.request.side_effect = TimeoutError("private details")
         error = self.update_response(connection, {})

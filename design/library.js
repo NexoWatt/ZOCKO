@@ -34,14 +34,14 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    return '';
  }
  function localGame(a){
-   if(a.localId||a.id==='jet'||a.native)return true;
+   if(a.localId||a.id==='jet'||a.native||host()==='android'&&a.internal&&hub.profile().nativeSystems?.includes(a.system))return true;
    if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb','gba','gbc','sms','sg1000','gamegear'].includes(a.system)||a.internal===false))return false;
-   if(a.id.startsWith('pack:'))return false;
+   if(a.id.startsWith('pack:'))return host()==='android'&&hub.profile().nativeSystems?.includes(a.system);
    return !!a.system&&a.available!==false;
  }
  function status(a){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
-   if(a.id.startsWith('win32:'))return 'Windows · 32 Bit';
+   if(a.id.startsWith('win32:'))return a.kind;
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';

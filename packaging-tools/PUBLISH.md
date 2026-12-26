@@ -6,12 +6,12 @@ Die App sucht im [neuesten stabilen Release](https://github.com/NexoWatt/ZOCKO/r
 
 Im Git-Arbeitsbaum werden Python 3.9 oder neuer, Git, `dpkg-deb`, `aapt2` und `apksigner` benötigt. Die Android-Werkzeuge können im Suchpfad oder unter `ANDROID_HOME/build-tools/35.0.0` liegen. Für andere Build Tools setze `BUILD_TOOLS_VERSION`.
 
-Baue und teste die Pakete auf dem Release-Rechner. Für `v0.9.0` erwartet das Skript in `dist/` genau diese vier Dateien.
+Baue und teste die Pakete auf dem Release-Rechner. Für `v0.10.0` erwartet das Skript in `dist/` genau diese vier Dateien.
 
-- `ZOCKO-0.9.0.apk`
-- `ZOCKO-0.9.0.zip`
-- `zocko_0.9.0_all.deb`
-- `ZOCKO-SD-0.9.0.zip`
+- `ZOCKO-0.10.0.apk`
+- `ZOCKO-0.10.0.zip`
+- `zocko_0.10.0_all.deb`
+- `ZOCKO-SD-0.10.0.zip`
 
 Im Projektordner ausführen.
 
@@ -47,3 +47,7 @@ python3 -B packaging-tools/publish.py --publish
 Das Skript prüft erneut, verwendet die vollständige Commit-ID von GitHub und erstellt einen [Entwurf](https://cli.github.com/manual/gh_release_create) mit den vier Paketen und `SHA256SUMS`. Es vergleicht für alle fünf [Uploads](https://docs.github.com/en/rest/releases/assets) Namen, Größen und SHA-256-Werte. Erst danach [veröffentlicht](https://cli.github.com/manual/gh_release_edit) es den Entwurf als neueste stabile Version.
 
 Bei einem Fehler vor der Freigabe kann ein Entwurf zurückbleiben. Prüfe ihn unter [Releases](https://github.com/NexoWatt/ZOCKO/releases), bevor du einen neuen Anlauf startest. Bestehende Releases und Entwürfe werden nicht überschrieben.
+
+## Android ab 0.10.0
+
+Vor einer öffentlichen Binärfreigabe die Windows-Lizenzen, die vollständigen korrespondierenden Quellen und die Bildrechte prüfen. Das Archiv mit den drei nativen Kernen und deren Quellständen muss zusammen mit dem passenden Quellstand verfügbar bleiben. Das Veröffentlichungsprogramm lädt dieses zusätzliche Archiv nicht automatisch mit hoch. Verwende für die Hardwareprüfung zuerst den lokalen Test-Build. Prüfe PS2-Grafikausgabe und Win64-Installation auf tatsächlichen Zielgeräten. Ältere APKs mit einem Downloadlimit von 128 MiB benötigen für den Wechsel auf 0.10.0 die manuelle Installation über die bisherige App mit identischer Signatur.

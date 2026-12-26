@@ -18,3 +18,10 @@ Icon=applications-games
 Terminal=false
 Categories=Game;
 DESKTOP
+
+# Optional for handheld images. Does not select a login user or enable automatic login.
+if [[ "${ZOCKO_HANDHELD:-0}" == 1 ]]; then
+    install -d -m 755 "${ROOTFS_DIR}/etc/xdg/autostart"
+    install -m 644 "${ROOTFS_DIR}/usr/share/applications/zocko.desktop" \
+        "${ROOTFS_DIR}/etc/xdg/autostart/zocko.desktop"
+fi

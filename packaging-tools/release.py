@@ -4,14 +4,19 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.9.0.apk'
-deb='zocko_0.9.0_all.deb'
-sd='ZOCKO-SD-0.9.0.zip'
-out=dist/'ZOCKO-0.9.0.zip'
+apk='ZOCKO-0.10.0.apk'
+deb='zocko_0.10.0_all.deb'
+sd='ZOCKO-SD-0.10.0.zip'
+out=dist/'ZOCKO-0.10.0.zip'
+subprocess.run([sys.executable,'-B',str(root/'windows64/tests/check_assets.py'),str(dist/apk)],check=True)
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
     assert not any(n.lower().endswith(('.apk','.xapk','.apks','.aab')) for n in az.namelist()), 'Zusatzpaket in der APK'
     assert az.testzip() is None and az.read('assets/index.html')==ui
+    for key in ('pcsx_rearmed','parallel_n64','play','zockoretro','box64','winlator'):
+        data=az.read(f'lib/arm64-v8a/lib{key}.so')
+        assert data[:5]==b'\x7fELF\x02' and data[18:20]==b'\xb7\x00',key
+    assert any(n.startswith('assets/win64/') for n in az.namelist())
     for file in ['index.html','boot.js']:
         assert az.read('assets/windows/'+file)==(root/'windows'/file).read_bytes()
     assert az.getinfo('assets/windows/boxedwine.wasm').file_size > 1000000
@@ -32,8 +37,8 @@ with tempfile.TemporaryDirectory() as td:
         assert (Path(td)/installed).read_bytes()==(root/'linux/console'/source).read_bytes()
     assert (Path(td)/'usr/bin/zocko-session').stat().st_mode & 0o111 == 0o111
 allowed={'.c','.h','.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md','.desktop'}
-sources=['web/starter.zip','SPIELE.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
-for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party','windows'):
+sources=['web/starter.zip','SPIELE.md','SYSTEM.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
+for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party','windows','windows64','nativecores'):
     for path in sorted((root/folder).rglob('*')):
         if path.is_file() and not path.is_symlink() and path.suffix in allowed and not {'build','__pycache__','.idea','.gradle'}.intersection(path.parts):
             sources.append(str(path.relative_to(root)))

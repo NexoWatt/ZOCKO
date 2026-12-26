@@ -19,7 +19,7 @@ from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.9.0.zip'
+ARCHIVE = 'ZOCKO-SD-0.10.0.zip'
 
 
 
@@ -53,15 +53,15 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.9.0  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.10.0  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
 Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt
 in ZOCKO spielen. Für eigene Spiele werden .nes, .gb, .gbc, .gba, .sms,
 .gg, .sg, .ch8 und .sc8 erkannt.
-Die Android-App startet ausschließlich integrierte Emulatoren. Sie kann
-weitere Formate auf der Karte anzeigen. Die vier PS1- und PS2-Titel
-benötigen einen passenden Emulator unter Linux.
+Die ARM64-APK enthält auch PS1-, PS2- und N64-Emulatoren. Die vier
+PlayStation-Titel des Starterpakets kannst du dort direkt auswählen.
+Unter Linux benötigen sie einen passenden externen Emulator.
 Zum Spielen genügt auch ein Ordner im internen Speicher deines Handys.
 
 Eigene Spiele hinzufügen
@@ -91,12 +91,13 @@ SG-1000         ZOCKO/ROMs/sg1000/Mein Spiel.sg
 CHIP-8          ZOCKO/ROMs/chip8/Mein Spiel.ch8
 SUPER-CHIP      ZOCKO/ROMs/schip/Mein Spiel.sc8
 
-Weitere Beispiele für Linux
+Weitere Beispiele für Android ARM64 und Linux
 PlayStation 1   ZOCKO/ROMs/psx/Mein Spiel.chd
 PlayStation 2   ZOCKO/ROMs/ps2/Mein Spiel.iso
 Nintendo 64     ZOCKO/ROMs/n64/Mein Spiel.z64
 
-Eine Disc kann aus mehreren Dateien bestehen. Bei einem PS1-Spiel mit
+Für Android verwende bei mehreren CD-Spuren eine einzelne CHD-Datei.
+Unter Linux kann eine Disc aus mehreren Dateien bestehen. Bei einem PS1-Spiel mit
 .cue und .bin kopierst du die .cue und alle zugehörigen .bin-Dateien
 zusammen in den Ordner psx. Starte die .cue. Behalte die Dateinamen und
 Unterordner bei. Bei mehreren Discs kopierst du auch alle Dateien, auf
@@ -135,8 +136,8 @@ Blitzlicht   Lade ps2/blitzlicht.elf im PS2-Emulator. Fotografiere in 45
              Sekunden acht Leuchtkäfer. Steuerkreuz zielt, Kreuz löst aus.
 
 Die vier Konsolenprogramme sind für den jeweiligen Emulator bestimmt.
-Öffne sie ausschließlich darin. Die App hat keinen eingebauten PS1- oder
-PS2-Emulator. Die eigene Steuerung des Emulators gilt auch für Touch.
+Auf Android öffnet Start + Select das Pausenmenü. Die Bildschirmtasten
+können während des Spiels ausgeblendet werden.
 
 Was brauche ich für andere Spiele?
 Nutze nur eigene oder zur Nutzung freigegebene Spieldateien. Für die

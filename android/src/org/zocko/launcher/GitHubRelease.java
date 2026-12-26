@@ -30,7 +30,7 @@ final class GitHubRelease {
     private static final String ROOT = "https://github.com/NexoWatt/ZOCKO/releases/download/";
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
     private static final Pattern VERSION = Pattern.compile(PART + "[.]" + PART + "[.]" + PART);
-    private static final int MAX_METADATA = 1024 * 1024, MAX_APK = 128 * 1024 * 1024;
+    private static final int MAX_METADATA = 1024 * 1024, MAX_APK = 768 * 1024 * 1024;
 
     final String version;
     private final String url;
@@ -126,7 +126,7 @@ final class GitHubRelease {
         FutureTask<Boolean> transfer = new FutureTask<>(() -> get(url, limit, out, metadata));
         new Thread(transfer, "ZockoReleaseTransfer").start();
         try {
-            return transfer.get(metadata ? 20 : 120, TimeUnit.SECONDS);
+            return transfer.get(metadata ? 20 : 1200, TimeUnit.SECONDS);
         } catch (TimeoutException | InterruptedException | ExecutionException failed) {
             transfer.cancel(true);
             if (failed instanceof InterruptedException) Thread.currentThread().interrupt();

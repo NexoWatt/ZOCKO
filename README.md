@@ -2,15 +2,15 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.9.0 · Testversion · [Lizenzen](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.10.0 · Testversion · [Lizenzen](LICENSE)
 
-Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
+Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier weitere PlayStation-Programme**. Nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
 | Bereich | Was du dort findest |
 |---|---|
 | Start | Jetstrom, drei Schnellstarts und sechs direkte Cloud-Kacheln |
 | Bibliothek | Eigene Spiele, Favoriten, Verlauf, Apps und Dienste |
-| Retro | 18 direkt spielbare Titel, SD-Karte, 56 Systemprofile, unter Linux vier weitere Titel für PS1 und PS2 |
+| Retro | 12 in Android integrierte Systeme, SD-Karte, 56 Systemprofile |
 | Store | Zwölf ausgewählte Retro-Neuauflagen für PC, Original-Cover und sechs offizielle Shops |
 | Cloud | 21 Xbox-Spielseiten und weitere Webdienste, abhängig von Konto, Land und Browserfreigabe |
 | Remote | Android mit Xbox-Webzugang und eigenem HTTPS-Streaming-Server. Linux unterstützt auch separate Clients. |
@@ -25,17 +25,21 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.9.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.10.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
-**Apps → PC-Spiele → Windows lokal** startet ältere 32-Bit-Programme mit Boxedwine und Wine 11 in der APK. Wähle **+ EXE oder ZIP**, importiere eine vertrauenswürdige eigene Datei und starte das Setup. Installiere auf Laufwerk C, schließe über **‹ ZOCKO** und wähle anschließend im Spieleintrag die installierte EXE. Ein Paket darf höchstens 128 MiB groß sein, entpackt 256 MiB. x64, Vulkan und Online-Installer sind nicht unterstützt. Der lokale Modus ist experimentell. [Details und Testprogramm](windows/README.md)
+**System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
-**Remote → Eigener Gaming-PC** verbindet eine kompatible HTTPS-Weboberfläche deines Streaming-Servers. Unter **Apps → PC-Spiele** findest du außerdem Cloud-Dienste. Sie öffnen in einer zweiten Webansicht der gleichen App ohne Zugriff auf die native ZOCKO-Schnittstelle. Eine erfolgreiche Anmeldung, Controller-Unterstützung und Videowiedergabe sind dienstabhängig. GameNative, Winlator und direktes PS4/PS5-Remote-Play sind in dieser APK nicht integriert. [Einrichtung und Grenzen](android/WINDOWS.md)
+**Retro → Emulatoren** enthält neben den neun bisherigen Systemen jetzt PCSX-ReARMed für PS1, Play! für PS2 und ParaLLEl für N64. Starte die vier PlayStation-Programme unter **Retro → Spiele** oder verknüpfe eigene Dateien über das gewünschte System. Für PS1 und N64 ist OpenGL ES 3.0 vorgesehen. Play! braucht OpenGL ES 3.2 und JIT-Unterstützung. [Steuerung und Spielstände](android/native/README.md)
+
+**Apps → PC-Spiele → Windows lokal** erkennt EXE-Dateien für x86 und x64. Kleine x86-Importe verwenden weiterhin Boxedwine. x64, gemischte Pakete und größere Importe nutzen experimentell Box64 und Proton Wine 11. Die bisherige Importgrenze von 128 MiB entfällt. Der Import ist durch den freien Speicher, 100.000 Einträge und 256 GiB entpackte Daten begrenzt. Die x64-Laufzeit benötigt Android ab 12, ARM64 und 4-KiB-Speicherseiten. Getestet wurden die Dateiverarbeitung und das Starten des Wine-Laders. Es gibt noch keinen vollständigen x64-Spieltest auf einem Android-Gerät. [Installation und Grenzen](android/WINDOWS.md)
+
+**Cloud** öffnet die Spielseite in der browserbasierten Vorschau im selben Tab. Die Android-App hat eine eigene Ansicht mit sichtbarer Anbieter-Domain und direkter Rückkehr über **‹ ZOCKO**, L1 + R1 + Start oder F10. Die Linux-Ausgabe startet zusätzliche Cloud-Dienste standardmäßig im Vollbild mit getrenntem Chromium-Profil. Der Kontozugang und die Wiedergabe hängen jeweils vom Anbieter ab. Für **Remote → Eigener Gaming-PC** brauchst du einen kompatiblen HTTPS-Streaming-Server. Einen nativen PS4/PS5-Client enthält die APK noch nicht.
 
 ## Titelbilder und Retro Store
 
 Der Store zeigt PC-Neuauflagen und Sammlungen. Die Produktnummer legt für jede Ausgabe das Bild fest. Die Bibliothek führt Überschneidungen bei Xbox und Steam zusammen. Eine Shop-Verknüpfung enthält weder das Spiel noch einen Offline-Installer. Die mitgelieferten Spiele haben eigene Motive oder eine Aufnahme ihrer Bildausgabe.
 
-Bei eigenen ROMs erzeugt ZOCKO nach mindestens 120 Bildern beim Verlassen eine erste lokale Aufnahme, sofern das Bild nicht leer ist. Mit **Pause → Titelbild setzen** wählst du selbst eine Szene. Bei Windows-Spielen gibt es dafür **Titelbild setzen** direkt in der oberen Leiste. Die Aufnahmen bleiben auf deinem Gerät. Unbekannte Titel ohne Bild erhalten ein neutrales Symbol.
+Bei eigenen ROMs erzeugt ZOCKO nach mindestens 120 Bildern beim Verlassen eine erste lokale Aufnahme, sofern das Bild nicht leer ist. Mit **Pause → Titelbild setzen** wählst du selbst eine Szene. Bei Windows-Spielen gibt es dafür **Titelbild setzen** oder **Cover** direkt in der oberen Leiste. Die Aufnahmen bleiben auf deinem Gerät. Unbekannte Titel ohne Bild erhalten ein neutrales Symbol.
 
 ## Gameplay und Spielprofile
 
@@ -67,7 +71,7 @@ Ein Kauf im verlinkten Store garantiert keine Kompatibilität mit ZOCKO. Die Liz
 
 ## Gleich spielen
 
-Öffne **Retro → Spiele**. Das [Spieleverzeichnis](SPIELE.md) nennt alle Titel und ihre Herkunft. 19 Spiele einschließlich Jetstrom sind direkt nutzbar. Vier weitere Homebrew-Spiele brauchen einen passenden Linux-Emulator.
+Öffne **Retro → Spiele**. Das [Spieleverzeichnis](SPIELE.md) nennt alle Titel und ihre Herkunft. 19 Spiele einschließlich Jetstrom sind direkt nutzbar. Für vier weitere Homebrew-Spiele enthält die ARM64-APK die Emulatoren. Unter Linux brauchst du dafür einen passenden externen Emulator.
 
 | Spiel | So geht es los |
 |---|---|
@@ -89,7 +93,7 @@ Touch, Tastatur und Controller lassen sich kombinieren. L bzw. Esc öffnet die E
 
 1. **Retro → Spiel hinzufügen** kopiert eigene unkomprimierte Dateien lokal in die Bibliothek. NES und klassische Game-Boy-Module werden bis 4 MiB geprüft. Hinzu kommen Game Boy Color (.gbc, 8 MiB), Game Boy Advance (.gba, 32 MiB), Master System (.sms, 1 MiB), Game Gear (.gg, 1 MiB) und SG-1000 (.sg, 64 KiB). CHIP-8 und SUPER-CHIP nutzen .ch8 und .sc8 bis 3584 Byte. Die Dateiendung allein garantiert keine Kompatibilität.
 2. Speichere das enthaltene Paket über **Retro → SD-Starterpaket → ZIP speichern** oder baue es mit `make sd` selbst. Entpacke es auf der Karte, behalte vorhandene Dateien und wähle in ZOCKO **Retro → SD-Karte → Ordner wählen**. Wähle genau `ZOCKO/ROMs` mit seinen Unterordnern. Über **Neu suchen** liest ZOCKO die Karte wieder ein. **Trennen** entfernt die Verknüpfung. Die Spiele auf der Karte bleiben erhalten.
-3. Der [Katalog](linux/catalog.json) umfasst 56 Systemordner. Die SD-Suche erkennt die neun integrierten Formate. Im SD-Paket laufen 14 Spiele direkt in ZOCKO. Weitere Plattformen sind unter Android als **Nur Katalog** gekennzeichnet. Die Dateiauswahl gewährt Zugriff auf die ausgewählten Ordner. Trennen löscht keine Dateien.
+3. Der [Katalog](linux/catalog.json) umfasst 56 Systemordner. Die ARM64-APK bietet für alle 18 Titel des SD-Pakets interne Startwege. Auf Linux laufen davon 14 ohne weitere Emulatoren. Eigene N64-Dateien können .z64, .v64 oder .n64 sein, PS1 akzeptiert .chd, .iso, Einzelspur-.bin, .pbp oder PS-X EXE und PS2 .iso, .chd, .cso, .isz oder .elf. CUE und M3U werden auf Android nicht als eigenständige Spiele gestartet. Beim Start einer Konsolendatei liest ZOCKO sie in einen lokalen Arbeitsordner. Die App behält maximal eine solche Arbeitskopie gleichzeitig. Spielstände liegen getrennt. Weitere Plattformen sind unter Android als **Nur Katalog** gekennzeichnet. Die Dateiauswahl gewährt Zugriff auf die ausgewählten Ordner. Trennen löscht keine Dateien.
 
 Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten Emulator oder RetroArch-Core wählen. Ist die gespeicherte Wahl nicht mehr verfügbar, prüft ZOCKO andere nutzbare Optionen. Beispiele sind DuckStation für PS1, PCSX2 für PS2, RetroArch mit geeignetem Core für N64, PPSSPP für PSP und Dolphin für GameCube und Wii. Die [Linux-Anleitung](linux/RETRO.md) erklärt Ordner und Core-Suche. Nutze ausschließlich Spiele und Firmware, für die du die erforderlichen Rechte hast.
 
@@ -100,7 +104,7 @@ Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten 
 - **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
 - **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
 - **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
-- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.9.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.10.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
 
 Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
@@ -154,18 +158,20 @@ python3 -B build.py
 python3 linux/launcher.py --windowed
 ```
 
-Die Emulatoren werden aus geprüften lokalen Modulen eingebettet. Für einen Neubau aus den Quellen siehe `retro/build_cores.py --rebuild`. Der Android-Build lädt beim ersten Mal die festgelegten Laufzeitdateien und prüft Größe und SHA-256. Die [Anleitung zur Windows-Laufzeit](windows/README.md) beschreibt den Offline-Cache und die Tests.
+Die Emulatoren werden aus geprüften lokalen Modulen eingebettet. Für einen Neubau aus den Quellen siehe `retro/build_cores.py --rebuild`. Der Android-Build lädt beim ersten Mal die festgelegten Laufzeitdateien und prüft Größe und SHA-256. Die [Anleitung zur 32-Bit-Laufzeit](windows/README.md) beschreibt den Offline-Cache und die Tests.
 
 Optional lädt `make covers` vor `make ui` bzw. `make release` die passenden Bilder für die private Offline-Nutzung in `build/covers/`. Ohne Cache fordert die Browseransicht die Bilder von den jeweiligen Microsoft- und Steam-Servern an, die dabei die IP-Adresse erhalten. Die Android-Startseite sperrt Netzwerkzugriffe und zeigt bei fehlenden Bildern Text. Die Originalbilder und die Rechte daran gehören den jeweiligen Rechteinhabern. Prüfe vor öffentlicher Verteilung die Bildrechte sowie die vollständigen Quellpakete und Lizenzpflichten der Laufzeitkomponenten.
+
+Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`), zstd und ein Linux-x86-64-Buildrechner benötigt. [Kerne und Offline-Cache](nativecores/README.md) und [Box64-Build](windows64/README.md) nennen geprüfte Paketstände. Der Build lädt die Abhängigkeiten und prüft ihre Prüfsummen. Falls der Libretro-Buildbot die Version gewechselt hat, verwende das zu diesem Stand gehörige Archiv `ZOCKO-Android-Kerne.zip`.
 
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.9.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.9.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.10.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.10.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.9.0.zip --verify
+python3 dist/ZOCKO-0.10.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
@@ -182,4 +188,4 @@ Die Prüfungen benötigen Python, Node.js ab 18, ein JDK und Playwright für Pyt
 
 ## Datenschutz und Grenzen
 
-Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die optionale automatische Updatesuche kontaktiert api.github.com ohne Anmeldung. GitHub erhält dabei die IP-Adresse. Die Android-App fragt den Netzstatus lokal ab. Bei Aufruf eines Dienstes wird dessen Website geladen. Sitzungsdaten und Cookies können in der Webansicht erhalten bleiben. Melde dich auf gemeinsam genutzten Geräten ab. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Die Liste installierter Programme und lokale Steam-Manifestdaten werden nicht hochgeladen. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Eigener Launcher-Code steht unter MIT. Ausnahmen und abweichende Lizenzen für mGBA, TotalSMS, Boxedwine und Wine stehen unter [Lizenzhinweise](LICENSE). Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.
+Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die optionale automatische Updatesuche kontaktiert api.github.com ohne Anmeldung. GitHub erhält dabei die IP-Adresse. Die Android-App fragt den Netzstatus lokal ab. Bei Aufruf eines Dienstes wird dessen Website geladen. Sitzungsdaten und Cookies können in der Webansicht erhalten bleiben. Melde dich auf gemeinsam genutzten Geräten ab. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Die Liste installierter Programme und lokale Steam-Manifestdaten werden nicht hochgeladen. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Eigener Launcher-Code steht unter MIT. Ausnahmen und abweichende Lizenzen für mGBA, TotalSMS, die Libretro-Kerne, Box64, Boxedwine und Wine stehen unter [Lizenzhinweise](LICENSE). Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.

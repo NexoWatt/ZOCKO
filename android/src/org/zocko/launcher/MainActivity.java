@@ -42,7 +42,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
-    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, SAVE_STATE = 36, PICK_WINDOWS = 37;
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, SAVE_STATE = 36, PICK_WINDOWS = 37, PLAY_WINDOWS = 38;
+    private boolean preferNative;
+    private String activeWin;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
     final ApkUpdater updates = new ApkUpdater(this);
@@ -64,6 +66,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         super.onCreate(state);
         try {
             library = new GameLibrary(this);
+            if (state!=null) {
+                preferNative=state.getBoolean("preferNative");
+                activeWin=state.getString("activeWin");
+            }
         } catch (IOException | JSONException brokenCatalog) {
             finish();
             return;
@@ -214,13 +220,26 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }, "ZockoSd").start();
     }
 
-    boolean winPick() {
+    boolean winPick(boolean nativeMode) {
         if (!picking.compareAndSet(false, true)) return false;
         runOnUiThread(() -> {
             pendingWin = true;
+            preferNative = nativeMode;
             showPicker(PICK_WINDOWS, false);
         });
         return true;
+    }
+
+    void winStart(String key, Intent request) {
+        activeWin=key;
+        startActivityForResult(request, PLAY_WINDOWS);
+    }
+
+    void winResult(String message) {
+        if (ready && ui!=null && !isDestroyed()) {
+            ui.evaluateJavascript("window.padNotice && window.padNotice(" + JSONObject.quote(message) + ")", null);
+            notifyResume();
+        }
     }
 
     void winDone(String message) { finishPicker(null, message); }
@@ -238,7 +257,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.9.0.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.10.0.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -262,6 +281,8 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("preferNative",preferNative);
+        out.putString("activeWin",activeWin);
         out.putBoolean("pendingWin", pendingWin);
         out.putBoolean("pendingTree", pendingTree);
         out.putBoolean("pendingExport", pendingExport);
@@ -270,10 +291,15 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PLAY_WINDOWS) {
+            WinLibrary.rescan(this, activeWin, false);
+            activeWin=null;
+            return;
+        }
         if (request == PICK_WINDOWS && pendingWin) {
             pendingWin = false;
             Uri target = result == RESULT_OK && data != null ? data.getData() : null;
-            if (target != null && "content".equals(target.getScheme())) WinLibrary.add(this, target);
+            if (target != null && "content".equals(target.getScheme())) WinLibrary.add(this, target, preferNative);
             else finishPicker(null, null);
             return;
         }
