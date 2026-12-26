@@ -2,7 +2,7 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.3.0 · Testversion · [MIT-Lizenz](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.4.0 · Testversion · [MIT-Lizenz](LICENSE)
 
 Starte **18 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
@@ -11,10 +11,10 @@ Starte **18 Spiele direkt offline**, nutze dein Handheld für Remote Play oder e
 | Start | Jetstrom und fünf Plätze für deinen Schnellstart |
 | Bibliothek | Eigene Spiele, Favoriten, Verlauf, Apps und Dienste |
 | Retro | 17 direkt spielbare Titel, vier weitere für PS1 und PS2, Dateiimport, SD-Karte und 54 Systemprofile |
-| Store | Sieben offizielle Shops und 20 weitere Angebote mit Suche, Anbieter und Plattform |
+| Store | Sieben offizielle Shops und 20 weitere Einträge mit Suche, Anbieter und Plattform |
 | Cloud | Xbox Cloud Gaming, Amazon Luna, GeForce NOW, Boosteroid, Shadow PC und Antstream Arcade |
 | Remote | Xbox Remote Play, PS4 / PS5, Steam Link bzw. Steam und Moonlight |
-| System | Controller testen, Tasten belegen, Geräteinformationen und Hilfe |
+| System | GitHub-Updates, Controller testen, Tasten belegen, Geräteinformationen und Hilfe |
 
 ## Gleich spielen
 
@@ -54,12 +54,18 @@ Android verwendet die Systemauswahl für Dateien oder einen Spieleordner. Die SD
 
 Über **Store → Shops** kommst du zum Nintendo eShop, PlayStation Store, Xbox Store, zu Google Play, Steam, Epic Games und GOG. Die Ansicht zeigt die Adresse und mögliche Spielwege. **Zum Shop** öffnet die Seite des Anbieters. Nur dort meldest du dich an und bestätigst einen Kauf. ZOCKO erfasst keine Zahlungsdaten, prüft keinen Kauf und synchronisiert keine Kontobibliotheken. Ein Kauf gilt für die beim Anbieter aufgeführten Geräte.
 
-- **Android** öffnet installierte Apps über die Bibliothek. Aktualisiere sie nach einer Installation. Für Super Mario Run und Mario Kart Tour gibt es unter **Store → Mario** Verknüpfungen zu den offiziellen Android-Apps.
+- **Android** öffnet installierte Apps über die Bibliothek. Aktualisiere sie nach einer Installation. **Store → Mario** verlinkt Super Mario Run. Bei Mario Kart Tour steht der [Hinweis zur Einstellung des Dienstes](https://faq.mariokarttour.com/hc/de/articles/55861637745305-Hinweise-zur-Beendigung-des-Service-f%C3%BCr-Mario-Kart-Tour).
 - **PlayStation und Xbox** lassen sich für geeignete Titel mit einer eigenen Konsole über Remote Play nutzen. Ein Xbox-Cloud-Zugang hängt zusätzlich von Spiel, Konto und Dienst ab.
 - **Nintendo** zeigt den eShop an. Switch-Käufe bleiben auf dafür vorgesehene Geräte beschränkt. ZOCKO enthält keinen Switch-Emulator.
 - **PC** nutzt je nach Gerät Steam unter Linux oder einen eigenen Streaming-Host mit Steam Link bzw. Moonlight. Vor dem Kauf die Systemanforderungen prüfen.
 
 Unter **Store** gibt es auch 13 Homebrew-Spiele von externen Entwicklern und Verweise auf Sammlungen. Bei den externen Quellen gelten die Bedingungen des jeweiligen Angebots. Die Suche filtert den ZOCKO-Katalog lokal. Für freigegebene Spieldateien zeigt die Detailansicht den Zielordner und passende Importmöglichkeiten. ZOCKO installiert keine externen Downloads automatisch.
+
+## Ohne eigene Konsole
+
+Unter **Cloud → Spiele** findest du sechs ausgewählte Titel mit Links zur jeweiligen Xbox-Spielseite. Die Suche filtert diese Auswahl. Für das vollständige Angebot öffnest du den Xbox-Katalog oder den GeForce-NOW-Katalog. **Cloud → Eigene Käufe** hilft dir vor dem Kauf zu prüfen, ob der Anbieter die richtige Fassung für dein Gerät unterstützt. Eine PlayStation-Lizenz beinhaltet keine automatische PC-Lizenz. Für [GTA VI](https://www.xbox.com/de-DE/games/store/p/9NP019G7NZXT) ist ein Cloud-Start auf Android und Linux ohne Xbox hier nicht bestätigt.
+
+Die Cloud-Anbieter übernehmen Anmeldung, Lizenzprüfung und Streaming. ZOCKO speichert keine Zugangsdaten dieser Dienste. Für Remote Play brauchst du eine eigene spielbereite Konsole oder einen eigenen PC.
 
 ## Streaming einrichten
 
@@ -69,6 +75,17 @@ ZOCKO startet Clients oder öffnet den externen Browser. Melde dich ausschließl
 - **PlayStation** · Aktiviere Remote Play auf der eigenen PS4 oder PS5. Wähle unter Android [PS Remote Play](https://www.playstation.com/de-de/support/games/playstation-remote-play-on-mobile-devices/) oder unter Linux den unabhängigen Client [chiaki-ng](https://streetpea.github.io/chiaki-ng/setup/installation/). Die Konsole wählst und koppelst du im Client.
 - **PC** · Verbinde Steam Link bzw. Steam mit dem Spiele-PC oder kopple [Moonlight](https://moonlight-stream.org/) mit einem Sunshine-Host.
 - **Weitere Spiele** · Unter Store → Sammlungen findest du die Angebote von [ScummVM](https://www.scummvm.org/games/), [MAME](https://www.mamedev.org/roms/) und dem CHIP-8 Community Archive. Beachte die jeweiligen Download- und Nutzungsbedingungen.
+
+## Updates ab 0.4.0
+
+Öffne **System → Updates → Jetzt prüfen**. Für ein Geräteupdate braucht es ein [stabiles GitHub-Release](https://github.com/NexoWatt/ZOCKO/releases) mit höherer Versionsnummer und dem passenden Installationspaket. Änderungen am Quellcode, Entwürfe und Vorabversionen lösen kein Geräteupdate aus.
+
+- **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
+- **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
+- **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
+- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.5.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+
+Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
 ## Schnellstart aus dem Quellcode
 
@@ -119,14 +136,14 @@ python3 -B build.py
 python3 linux/launcher.py --windowed
 ```
 
-Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Das Skript signiert mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
+Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.3.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.3.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.4.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.4.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.3.0.zip --verify
+python3 dist/ZOCKO-0.4.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
@@ -144,4 +161,4 @@ Der CHIP-8-Test nutzt Node.js ab Version 18. Die Oberflächentests brauchen Play
 
 ## Datenschutz und Grenzen
 
-Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die Android-App fragt den Netzstatus ab und öffnet Dienste extern. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Der Programmcode wird unter der MIT-Lizenz bereitgestellt. Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.
+Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die optionale automatische Updatesuche kontaktiert api.github.com ohne Anmeldung. GitHub erhält dabei die IP-Adresse. Die Android-App fragt den Netzstatus ab und öffnet Dienste extern. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Der Programmcode wird unter der MIT-Lizenz bereitgestellt. Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.

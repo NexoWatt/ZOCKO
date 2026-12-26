@@ -1,4 +1,4 @@
-ZOCKO 0.3.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.4.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.3.0.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.4.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -31,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.3.0.zip
+   python3 ZOCKO-0.4.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.3.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.4.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.3.0_all.deb
+   sudo apt install ./zocko_0.4.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -68,6 +68,21 @@ ERSTE SPIELRUNDE
   Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
   Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
 
+UPDATES AB VERSION 0.4.0
+
+  System → Updates → Jetzt prüfen sucht nach einer stabilen Veröffentlichung
+  auf GitHub. Eine Änderung am Quellcode genügt dafür noch nicht. Die Apps
+  für Android und Linux fragen api.github.com beim Start und etwa alle sechs
+  Stunden im Vordergrund ab. Du kannst Automatisch prüfen ausschalten.
+
+  Android prüft die APK und fragt vor der Installation nach. Bei einem
+  anderen Signaturschlüssel ist kein direktes Update möglich. Unter Linux
+  öffnet ZOCKO den passenden Download im Browser. Führe für eine persönliche
+  Installation den Befehl aus Abschnitt A mit dem neuen Dateinamen aus.
+  Für die systemweite Installation öffne das neue DEB im Paketmanager.
+  Überprüfe vorher die SHA-256-Summe aus dem Release.
+  Die Live-Vorschau installiert nichts. Lade die Seite für Änderungen neu.
+
 SPIELE KAUFEN UND STARTEN
 
   Unter Store → Shops stehen Nintendo eShop, PlayStation Store, Xbox Store,
@@ -75,6 +90,11 @@ SPIELE KAUFEN UND STARTEN
   Plattform. Der Shop des Anbieters übernimmt Anmeldung und Bezahlung.
   ZOCKO kann gekaufte Lizenzen nicht auf andere Plattformen übertragen.
   Käufe und Bibliotheken werden nicht automatisch synchronisiert.
+
+  Ohne eigene Konsole findest du unter Cloud → Spiele sechs Links zu
+  Xbox-Spielen. Über Eigene Käufe prüfst du beim Anbieter, welche Fassung
+  mit deinem Gerät und deinem Tarif funktioniert. Unterstützte Spiele
+  und Geräte können sich ändern.
 
   Installierte Android-Spiele findest du in der Bibliothek. Für ein Spiel
   auf einer eigenen Xbox oder PlayStation nutze Remote Play. PC-Spiele
@@ -103,7 +123,7 @@ RETRO UND SD-KARTE
 
   Unter Retro → Spiel hinzufügen kannst du eigene .nes- und .gb-Dateien
   importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
-  auch die mitgelieferte ZOCKO-SD-0.3.0.zip nutzen. Diese ZIP auf der
+  auch die mitgelieferte ZOCKO-SD-0.4.0.zip nutzen. Diese ZIP auf der
   SD-Karte oder im internen Speicher entpacken und anschließend
   unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
   Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ

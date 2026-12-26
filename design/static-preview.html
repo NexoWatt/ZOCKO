@@ -1,0 +1,87 @@
+<section id="file-preview" aria-label="ZOCKO – Vorschau" tabindex="0">
+<style>
+#file-preview~#frame{visibility:hidden}
+#file-preview{position:fixed;inset:0;z-index:999;overflow:auto;overscroll-behavior:contain;color:#f7f8ff;background:radial-gradient(ellipse at 68% -25%,#202638,transparent 58%),#0a0c12;--lime:#dfff54;--hint:#b3bcd2;--space:clamp(10px,1.3vw,20px);font:500 clamp(13px,1.12vw,18px)/1.4 Space,system-ui,sans-serif;user-select:text;-webkit-user-select:text}
+#file-preview .fp-wrap{width:92%;max-width:1430px;margin:auto;padding-bottom:max(32px,env(safe-area-inset-bottom))}
+#file-preview .fp-head,#file-preview .fp-brand,#file-preview .fp-line,#file-preview .fp-tail,#file-preview .fp-chip{display:flex;align-items:center;gap:.7em}
+#file-preview .fp-head{justify-content:space-between;padding:clamp(16px,2vw,30px) 0}
+#file-preview .fp-brand svg:first-child{width:clamp(30px,3.3vw,54px)}
+#file-preview .fp-brand svg+svg{width:clamp(88px,9vw,150px)}
+#file-preview .fp-head p,#file-preview .fp-line p,#file-preview .fp-tail{color:var(--hint);font-size:.94em}
+#file-preview .fp-head strong{color:var(--lime);margin-right:.5em}
+#file-preview .fp-poster{width:100%;display:flex;align-items:center;position:relative;overflow:hidden;isolation:isolate;border-radius:clamp(14px,1.8vw,28px);aspect-ratio:3.35;min-height:190px;background:#101831;box-shadow:0 12px 30px #0002}
+#file-preview .fp-poster>svg{position:absolute;width:100%;height:100%;inset:0;z-index:-1}
+#file-preview .fp-copy{margin-left:4.6%;text-shadow:0 2px 6px #0e152c}
+#file-preview .fp-copy b{font-size:.94em;letter-spacing:.14em;text-transform:uppercase;color:var(--lime)}
+#file-preview .fp-copy h1{font:400 clamp(42px,6.6vw,104px)/1.12 Race,Impact,sans-serif;margin:.07em 0;letter-spacing:-.043em;transform:skewX(-4deg);text-shadow:0 .045em 0 #536083}
+#file-preview .fp-copy p{font-size:clamp(13px,1.34vw,21px)}
+#file-preview .fp-line{justify-content:space-between;align-items:baseline;margin:clamp(20px,2.1vw,36px) 0 var(--space)}
+#file-preview h2{font-size:clamp(20px,2vw,32px);line-height:1.15;letter-spacing:-.04em}
+#file-preview .fp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space)}
+#file-preview .fp-grid>*{border:1px solid #ffffff1a;border-radius:clamp(11px,1.1vw,18px);overflow:hidden;background:#171d2a}
+#file-preview .fp-grid .fp-chip{background:linear-gradient(123deg,transparent 55%,#ffffff0c 55% 64%,transparent 64% 67%,#ffffff0c 67% 71%,transparent 71%),radial-gradient(ellipse at 90% 0%,var(--tone),transparent 90%),var(--low);justify-content:center;min-height:clamp(66px,7vw,114px);font-size:clamp(14px,1.5vw,24px);letter-spacing:-.035em;font-weight:700}
+#file-preview .fp-chip svg{width:1.95em;height:1.95em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#file-preview .fp-tail{margin-top:var(--space);flex-wrap:wrap;gap:.5em 1.15em}
+#file-preview .fp-tail b{color:#f2f4ff}
+#file-preview .fp-tail span{margin-left:auto}
+#file-preview figure{margin:0}
+#file-preview img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;image-rendering:pixelated;background:#090e1f}
+#file-preview figcaption{padding:.75em .95em 1em;color:var(--hint);font-size:.94em}
+#file-preview figcaption strong{display:flex;align-items:center;justify-content:space-between;font-size:1.2em;margin-bottom:.3em;color:#fff;letter-spacing:-.025em}
+#file-preview figcaption small{font-size:.67em;padding:.2em .5em;background:#30374a;color:#dde1f3;border-radius:.35em;letter-spacing:.04em}
+#file-preview .fp-local img{aspect-ratio:8/5}
+#file-preview .fp-local{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){
+ #file-preview .fp-head,#file-preview .fp-line{flex-direction:column;align-items:flex-start;gap:7px}
+ #file-preview .fp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #file-preview .fp-tail span{margin:0;flex-basis:100%}
+ #file-preview .fp-poster{aspect-ratio:2}
+ #file-preview .fp-poster>svg{width:132%;left:-27%}
+ #file-preview .fp-copy{align-self:flex-end;margin-bottom:4%;position:relative}
+ #file-preview .fp-poster:before{content:'';position:absolute;inset:0;background:linear-gradient(5deg,#091024 1%,#091024c9 20%,transparent 65%)}
+ #file-preview .fp-copy h1{font-size:clamp(36px,8.5vw,62px)}
+ #file-preview .fp-grid .fp-chip{gap:.52em;font-size:clamp(12px,3.27vw,17px)}
+ #file-preview .fp-local{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #file-preview .fp-local figcaption{padding:.6em .2em;text-align:center;font-size:clamp(10px,2.8vw,14px)}
+}
+</style>
+<div class="fp-wrap">
+ <div class="fp-head">
+  <div class="fp-brand">{{MARK}}{{TYPE}}</div>
+  <p><strong>Vorschau</strong> Zum Spielen die HTML-Datei im Browser mit aktiviertem JavaScript öffnen.</p>
+ </div>
+ <div class="fp-poster">
+  {{ART}}
+  <div class="fp-copy"><b>Offline spielbar</b><h1>JETSTROM</h1><p>Flieg durch die Ringe im Canyon.</p></div>
+ </div>
+ <div class="fp-line"><h2>Cloud-Gaming</h2><p>Für den Start brauchst du ein Konto beim Anbieter und je nach Spiel ein Abo.</p></div>
+ <div class="fp-grid">
+  <div class="fp-chip" style="--low:#242e19;--tone:#507d23">
+   <svg viewBox="0 0 24 24" aria-hidden="true" style="color:#b4fa64"><path d="M2 12q10-13 20 0-10 13-20 0Zm4.7.2q5-7.2 10.2-.5L12 16l-2.2-4"/></svg>GeForce NOW
+  </div>
+  <div class="fp-chip" style="--low:#103a29;--tone:#158a4a">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" fill-rule="evenodd" d="M12 1a11 11 0 1 0 .01 0M4.3 4.2Q6.6 3 12 6q5-3.1 7.7-1.8-3.2 2.1-5.3 4.6Q21 17 20 19 17 15 12 11.4 7 15 4 19 3 17 9.6 8.8 7.5 6.4 4.3 4.2"/></svg>Xbox Cloud Gaming
+  </div>
+  <div class="fp-chip" style="--low:#34255d;--tone:#8661f2">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" d="M4 15C.2 7 8.5-.6 16 3.3 9 4.5 9.5 11 15 11c5.8 0 7 5.3 2.1 8.6C11 24 6 19.7 4 15Z"/><path d="M16 15Q11 19 6.7 10" stroke="#7456de" stroke-width="1.15"/></svg>Amazon Luna
+  </div>
+  <div class="fp-chip" style="--low:#13325d;--tone:#117eb6">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19a5 5 0 0 1 1-9 7 7 0 0 1 14-1 5 5 0 0 1 1 10M13 8l-4 7h6l-4 7"/></svg>Boosteroid
+  </div>
+ </div>
+ <div class="fp-tail">PC-Shops <b>Steam</b><b>Epic Games Store</b><b>GOG</b><span>Prüfe beim Cloud-Anbieter, ob er deine Shop-Version unterstützt.</span></div>
+ <div class="fp-line"><h2>Retro für PlayStation</h2><p>Vier eigene Spiele für einen passenden PS1- oder PS2-Emulator.</p></div>
+ <div class="fp-grid">
+  <figure><img alt="Sternwache im Spiel" src="data:image/png;base64,{{SHOT_STERNWACHE}}"><figcaption><strong>Sternwache <small>PS1</small></strong>Fange zwölf goldene Sterne.</figcaption></figure>
+  <figure><img alt="Schaltwerk im Spiel" src="data:image/png;base64,{{SHOT_SCHALTWERK}}"><figcaption><strong>Schaltwerk <small>PS1</small></strong>Knacke drei Labyrinthe.</figcaption></figure>
+  <figure><img alt="Funkfeuer im Spiel" src="data:image/png;base64,{{SHOT_FUNKFEUER}}"><figcaption><strong>Funkfeuer <small>PS2</small></strong>Wechsle die Spur und fange Signale.</figcaption></figure>
+  <figure><img alt="Blitzlicht im Spiel" src="data:image/png;base64,{{SHOT_BLITZLICHT}}"><figcaption><strong>Blitzlicht <small>PS2</small></strong>Fotografiere acht Leuchtkäfer.</figcaption></figure>
+ </div>
+ <div class="fp-line"><h2>Direkt in ZOCKO</h2><p>Offline mit Touch, Tastatur oder Gamepad spielen.</p></div>
+ <div class="fp-grid fp-local">
+  <figure><img alt="Wolkensaat im Spiel" src="data:image/png;base64,{{SHOT_WOLKENSAAT}}"><figcaption><strong>Wolkensaat</strong>Jump ’n’ Run</figcaption></figure>
+  <figure><img alt="Kurvenwind im Spiel" src="data:image/png;base64,{{SHOT_KURVENWIND}}"><figcaption><strong>Kurvenwind</strong>Rallye</figcaption></figure>
+  <figure><img alt="Bogenbucht im Spiel" src="data:image/png;base64,{{SHOT_BOGENBUCHT}}"><figcaption><strong>Bogenbucht</strong>Minigolf</figcaption></figure>
+ </div>
+</div>
+</section>

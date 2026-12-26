@@ -133,6 +133,10 @@ public final class Pad {
         return active() && host.sdAction(action);
     }
 
+    @JavascriptInterface public boolean update(String action, String version) {
+        return active() && host.updates.request(action, version);
+    }
+
     @JavascriptInterface public String cart(String id) {
         return active() ? library.cart(id) : "";
     }

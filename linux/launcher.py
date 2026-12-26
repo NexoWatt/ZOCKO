@@ -4,6 +4,7 @@ import argparse
 import base64
 from contextlib import contextmanager
 import hashlib
+from http.client import HTTPSConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,9 @@ from urllib.parse import unquote
 import zipfile
 import zlib
 
+VERSION = "0.4.0"
+RELEASE_LIMIT = 256 * 1024
+UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
 PROFILE = Path.home() / ".local/share/zocko-profile"
 STARTER_CACHE = Path.home().resolve() / ".cache/zocko/starter"
@@ -462,6 +466,111 @@ def launch(argv):
     threading.Thread(target=proc.wait, daemon=True).start()
 
 
+class ReleaseRateLimit(HTTPException):
+    """GitHub refused additional requests for this client."""
+
+
+def installation_format(root):
+    """Keep package-manager and per-user installations on separate tracks."""
+    if root == Path("/usr/share/zocko"):
+        return "DEB"
+    if (root / ".zocko-managed").is_file():
+        return "ZIP"
+    return "SOURCE"
+
+
+def release_asset(release, channel):
+    """Only accept stable tags and package URLs reconstructed from fixed templates."""
+    if (not isinstance(release, dict) or release.get("draft") is not False
+            or release.get("prerelease") is not False):
+        raise ValueError
+    tag = release.get("tag_name")
+    if not isinstance(tag, str):
+        raise ValueError
+    version = tag.removeprefix("v")
+    parts = version.split(".")
+    if len(parts) != 3 or not all(re.fullmatch(r"0|[1-9][0-9]{0,8}", part) for part in parts):
+        raise ValueError
+    newer = tuple(map(int, parts)) > tuple(map(int, VERSION.split(".")))
+    assets = release.get("assets")
+    if not isinstance(assets, list):
+        raise ValueError
+    if channel == "SOURCE":
+        return ("available" if newer else "current", version, channel, None)
+    name = {"DEB": f"zocko_{version}_all.deb", "ZIP": f"ZOCKO-{version}.zip"}[channel]
+    url = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/{name}"
+    if any(isinstance(asset, dict) and asset.get("name") == name and asset.get("state") == "uploaded"
+           and asset.get("browser_download_url") == url for asset in assets):
+        return ("available" if newer else "current", version, channel, url if newer else None)
+    if newer:
+        raise ValueError
+    return "current", version, "", None
+
+
+def latest_release(channel):
+    """Anonymous release check over HTTPS. Never follow redirects or forward local data."""
+    connection = HTTPSConnection("api.github.com", timeout=5)
+    try:
+        connection.request("GET", "/repos/NexoWatt/ZOCKO/releases/latest", headers={
+            "User-Agent": "ZOCKO", "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2026-03-10",
+        })
+        with connection.getresponse() as response:
+            if response.status == 404:
+                return "none", "", "", None
+            if response.status in (403, 429):
+                raise ReleaseRateLimit
+            if response.status != 200:
+                raise HTTPException
+            raw = response.read(RELEASE_LIMIT + 1)
+            if len(raw) > RELEASE_LIMIT:
+                raise ValueError
+            return release_asset(json.loads(raw.decode("utf-8")), channel)
+    finally:
+        connection.close()
+
+
+class ReleaseCheck:
+    """Share a short-lived result between clicks and keep the URL out of the web UI."""
+    def __init__(self, root):
+        self.channel = installation_format(root)
+        self.lock = threading.RLock()
+        self.expires = 0.0
+        self.url = None
+        self.result = {}
+
+    def check(self):
+        with self.lock:
+            if time.monotonic() < self.expires:
+                return self.result
+            ttl = UPDATE_TTL
+            self.url = None
+            try:
+                state, version, kind, self.url = latest_release(self.channel)
+                self.result = {"ok": True, "state": state, "version": version, "format": kind}
+            except (OSError, HTTPException, ValueError, RecursionError) as exc:
+                if isinstance(exc, ReleaseRateLimit):
+                    ttl = 3600
+                    error = "GitHub hat die Abfrage begrenzt. Bitte in einer Stunde erneut prüfen."
+                elif isinstance(exc, (ValueError, RecursionError)):
+                    error = "GitHub hat keine gültigen Paketdaten geliefert."
+                else:
+                    ttl = 90
+                    error = "GitHub ist nicht erreichbar. Bitte später erneut prüfen."
+                self.result = {"ok": False, "state": "error", "version": "", "format": "", "error": error}
+            self.expires = time.monotonic() + ttl
+            return self.result
+
+    def download(self, version):
+        with self.lock:
+            if not self.url or self.result.get("version") != version:
+                return None
+            # Recheck an expired offer, never substitute a newer release on click.
+            offered = self.url
+            self.check()
+            return self.url if self.url == offered else None
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -470,6 +579,7 @@ class Server(ThreadingHTTPServer):
         self.stop_requested = threading.Event()
         self.next_launch = 0.0
         self.lock = threading.Lock()
+        self.update = ReleaseCheck(self.web.parent)
         self.session = "/" + secrets.token_urlsafe(32) + "/"
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
@@ -519,6 +629,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.error(403, "Zugriff verweigert")
         route = self.path[len(self.server.session):].partition("?")[0]
+        if route == "api/update":
+            return self.reply(200, self.server.update.check())
         if route == "api/sd":
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         if route == "api/apps":
@@ -571,7 +683,15 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             if route != "api/cart" and time.monotonic() < self.server.next_launch:
                 return self.error(429, "Bitte kurz warten")
-            if route == "api/launch" and set(data) == {"id"}:
+            if route == "api/update-open" and set(data) == {"version"}:
+                url = self.server.update.download(data["version"])
+                if not url:
+                    return self.error(400, "Bitte zuerst erneut nach einer Aktualisierung suchen.")
+                opener = executable("xdg-open")
+                if not opener:
+                    return self.error(404, "Zum Öffnen des Downloads fehlt xdg-open.")
+                argv = [opener, url]
+            elif route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
                 if app not in APPS and not SETUPS.get(app):
                     return self.error(400, "Unbekannte App")

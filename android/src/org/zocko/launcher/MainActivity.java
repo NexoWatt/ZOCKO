@@ -45,6 +45,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
+    final ApkUpdater updates = new ApkUpdater(this);
     private final Map<Integer, String> profiles = new HashMap<>();
     private InputManager devices;
     private boolean pendingTree, pendingExport;
@@ -205,7 +206,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.3.0.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.4.0.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -334,6 +335,17 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     private void notifyResume() {
         if (ready && ui != null) ui.evaluateJavascript("window.padResume && window.padResume()", null);
+    }
+
+    // Called on the UI thread. Only the local, foreground document may request an update.
+    boolean canUpdate() {
+        return ready && resumed && ui != null && !isFinishing() && !isDestroyed()
+                && INDEX.equals(ui.getUrl());
+    }
+
+    void updateResult(JSONObject result) {
+        if (ready && ui != null && INDEX.equals(ui.getUrl()) && !isFinishing())
+            ui.evaluateJavascript("window.padUpdate && window.padUpdate(" + result + ")", null);
     }
 
     @Override protected void onResume() {

@@ -202,11 +202,19 @@ def check(tmp):
             assert 'Kauf und Anmeldung' in p.inner_text('#popup')
             action('retro:source:'+shop)
         assert p.evaluate('lastStart.splice(0)')==shops
+        for game,entry in [('shop_xbox','xbox_owned'),('shop_steam','nvidia_games'),('shop_epic','nvidia_games'),('shop_gog','nvidia_games'),('shop_ps','ps_pc')]:
+            item(game)
+            assert p.locator('#popup button').first.get_attribute('data-action')=='retro:launch:'+entry
+            action('retro:launch:'+entry)
+            assert p.evaluate('lastStart.splice(0)')==[entry]
+        item('shop_epic')
+        action('retro:launch:boosteroid')
+        assert p.evaluate('lastStart.splice(0)')==['boosteroid']
         item('shop_ps')
         action('retro:launch:chiaki')
         assert p.evaluate('lastStart.splice(0)')==['chiaki']
         action('retro:group:Mario')
-        for game,label in [('pick_zara','App starten'), ('pick_zaka','Google Play')]:
+        for game,label in [('pick_zara','App starten'), ('pick_zaka','Hinweis von Nintendo')]:
             item(game)
             assert label in p.inner_text('#popup')
             action('retro:source:'+game)
@@ -216,6 +224,20 @@ def check(tmp):
         for name in ['chiaki','xboxremote']:
             item(name)
         action('page:2')
+        action('cloud:1')
+        p.locator('#cloud-search').fill('GTA VI')
+        assert 'nicht bestätigt' in p.inner_text('#cloud-grid')
+        action('cloud:gta')
+        assert 'Smart-TVs' in p.inner_text('#popup')
+        action('dismiss')
+        p.locator('#cloud-search').fill('Forza')
+        item('stream_forza')
+        action('retro:cloudplay:stream_forza')
+        assert p.evaluate('lastStart.pop()')=='stream_forza'
+        action('cloud:2')
+        item('xbox_owned')
+        assert p.evaluate('lastStart.pop()')=='xbox_owned'
+        action('cloud:0')
         for name in ['xbox','geforcenow','luna','boosteroid','shadow','antstream']:
             item(name)
         assert p.evaluate('lastStart') == ['chiaki','xboxremote','xbox','geforcenow','luna','boosteroid','shadow','antstream']
@@ -242,6 +264,7 @@ def check(tmp):
         with patch.object(launcher,'ROM_HOME',tmp/'no-local'),launcher.Server(port=0,config=config) as server:
             th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
             try:
+                server.update.check=lambda:dict(ok=True,state='none',version='',format='')
                 p.goto(server.origin+server.session)
                 p.wait_for_timeout(300);action('page:4')
                 until("""document.querySelectorAll('[data-item^="rom:"]').length===8""")

@@ -17,6 +17,14 @@ from zipfile import ZipFile, ZIP_DEFLATED
 import launcher
 
 
+def release_fixture(version="0.10.0", prefix="v"):
+    tag = prefix + version
+    base = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/"
+    return {"draft": False, "prerelease": False, "tag_name": tag,
+            "assets": [{"name": name, "state": "uploaded", "browser_download_url": base + name}
+                       for name in (f"ZOCKO-{version}.zip", f"zocko_{version}_all.deb")]}
+
+
 class LaunchTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -81,6 +89,139 @@ class LaunchTests(unittest.TestCase):
         for body in ["[]", "123", "{}", "x" * 555, '{"id":[]}', '{"id":"steam","args":"x"}',
                      '{"id":"https://example.org"}', '{"id":"moonlight;true"}']:
             self.assertEqual(self.call("api/launch", body)[0], 400)
+        self.spawn.assert_not_called()
+
+    def update_response(self, connection, data, status=200):
+        response = connection.return_value.getresponse.return_value.__enter__.return_value
+        response.status = status
+        response.read.return_value = data if isinstance(data, bytes) else json.dumps(data).encode()
+        self.s.update.expires = 0
+        code, result = self.call("api/update")
+        self.assertEqual(code, 200)
+        return json.loads(result)
+
+    @patch.object(launcher, "HTTPSConnection")
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_update_checked_deb_and_expiry(self, _, connection):
+        self.s.update = launcher.ReleaseCheck(Path("/usr/share/zocko"))
+        request = '{"version":"0.10.0"}'
+        self.assertEqual(self.call("api/update", headers={"Origin": "null"})[0], 403)
+        self.assertEqual(self.call("api/update-open", request)[0], 400)
+        connection.assert_not_called()
+        result = self.update_response(connection, release_fixture())
+        self.assertEqual(result, {"ok": True, "state": "available", "version": "0.10.0", "format": "DEB"})
+        self.assertEqual(json.loads(self.call("api/update")[1]), result)
+        connection.assert_called_once_with("api.github.com", timeout=5)
+        call = connection.return_value.request.call_args
+        self.assertEqual(call.args, ("GET", "/repos/NexoWatt/ZOCKO/releases/latest"))
+        self.assertEqual(set(call.kwargs["headers"]), {"User-Agent", "Accept", "X-GitHub-Api-Version"})
+        connection.return_value.close.assert_called_once()
+        for bad in [{"version": "0.4.0"}, {"version": "v0.10.0"}, {"version": "0.10.0", "url": "https://example.org"},
+                    {"version": ["0.10.0"]}, {"version": "0.10.0;echo"}, {"url": "file:///tmp/test"}]:
+            self.assertEqual(self.call("api/update-open", json.dumps(bad))[0], 400)
+        self.assertEqual(self.call("api/update-open", request, {"Origin": "null"})[0], 403)
+        self.spawn.assert_not_called()
+        self.assertEqual(self.call("api/update-open", request)[0], 200)
+        self.spawn.assert_called_once_with([
+            "/usr/bin/xdg-open", "https://github.com/NexoWatt/ZOCKO/releases/download/v0.10.0/zocko_0.10.0_all.deb"])
+        self.assertEqual(self.call("api/update-open", request)[0], 429)
+        self.s.next_launch = 0
+        self.s.update.expires = 0
+        self.assertEqual(self.call("api/update-open", request)[0], 200)
+        self.assertEqual(connection.call_count, 2)
+        self.assertEqual(self.spawn.call_count, 2)
+        self.assertEqual(self.spawn.call_args_list[0], self.spawn.call_args_list[1])
+        self.s.next_launch = 0
+        self.s.update.expires = 0
+        response = connection.return_value.getresponse.return_value.__enter__.return_value
+        response.read.return_value = json.dumps(release_fixture("1.0.0")).encode()
+        self.assertEqual(self.call("api/update-open", request)[0], 400)
+        self.assertEqual(connection.call_count, 3)
+        self.assertEqual(self.spawn.call_count, 2)
+        self.assertEqual(json.loads(self.call("api/update")[1])["version"], "1.0.0")
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_managed_zip_and_missing_opener(self, connection):
+        (self.s.web.parent / ".zocko-managed").touch()
+        self.s.update = launcher.ReleaseCheck(self.s.web.parent)
+        release = release_fixture("2.0.0", "")
+        self.assertEqual(self.update_response(connection, release),
+                         {"ok": True, "state": "available", "version": "2.0.0", "format": "ZIP"})
+        request = '{"version":"2.0.0"}'
+        with patch.object(launcher, "executable", return_value=None):
+            self.assertEqual(self.call("api/update-open", request)[0], 404)
+        self.spawn.assert_not_called()
+        with patch.object(launcher, "executable", return_value="/bin/xdg-open"):
+            self.assertEqual(self.call("api/update-open", request)[0], 200)
+        self.spawn.assert_called_once_with([
+            "/bin/xdg-open", "https://github.com/NexoWatt/ZOCKO/releases/download/2.0.0/ZOCKO-2.0.0.zip"])
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_does_not_change_installation_format(self, connection):
+        request = '{"version":"0.10.0"}'
+        release = release_fixture()
+        self.assertEqual(self.update_response(connection, release),
+                         {"ok": True, "state": "available", "version": "0.10.0", "format": "SOURCE"})
+        self.assertEqual(self.call("api/update-open", request)[0], 400)
+        (self.s.web.parent / ".zocko-managed").touch()
+        for root, missing in ((self.s.web.parent, 0), (Path("/usr/share/zocko"), 1)):
+            self.s.update = launcher.ReleaseCheck(root)
+            self.assertEqual(self.update_response(connection, release)["state"], "available")
+            partial = release_fixture()
+            partial["assets"].pop(missing)
+            response = connection.return_value.getresponse.return_value.__enter__.return_value
+            response.read.return_value = json.dumps(partial).encode()
+            self.s.update.expires = 0
+            self.assertEqual(self.call("api/update-open", request)[0], 400)
+            self.assertEqual(json.loads(self.call("api/update")[1])["state"], "error")
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_no_release_current_or_older(self, connection):
+        self.assertEqual(self.update_response(connection, {}, 404),
+                         {"ok": True, "state": "none", "version": "", "format": ""})
+        for version in (launcher.VERSION, "0.3.80"):
+            result = self.update_response(connection, release_fixture(version))
+            self.assertEqual(result["state"], "current")
+            self.assertEqual(self.call("api/update-open", json.dumps({"version": version}))[0], 400)
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_rejects_untrusted_release_data(self, connection):
+        self.s.update = launcher.ReleaseCheck(Path("/usr/share/zocko"))
+        release = release_fixture()
+        bad = [[], {}, b"invalid json", b" " * (launcher.RELEASE_LIMIT + 1),
+               dict(release, prerelease=True), dict(release, draft=True), dict(release, assets=None)]
+        for tag in ("v2", "V1.0.1", "v2.0.0-alpha", "v02.0.0", "1.1.1/../file", "1.0.0\n", [], 4):
+            bad.append(dict(release, tag_name=tag))
+        asset = release["assets"][1]
+        url = asset["browser_download_url"]
+        for altered in (url.replace("github.com", "github.com.example.org"), url.replace("https:", "http:"),
+                        url.replace("NexoWatt", "other"), url.replace("/v0.", "/0."), url + "?url=elsewhere"):
+            bad.append(dict(release, assets=[dict(asset, browser_download_url=altered)]))
+        for altered in (dict(asset, state="starter"), dict(asset, name="zocko_0.10.0_all.sh")):
+            bad.append(dict(release, assets=[altered]))
+        for invalid in bad:
+            self.assertEqual(self.update_response(connection, invalid)["state"], "error")
+            self.assertEqual(self.call("api/update-open", '{"version":"0.10.0"}')[0], 400)
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_failures_are_cached_and_clear_previous_link(self, connection):
+        self.s.update = launcher.ReleaseCheck(Path("/usr/share/zocko"))
+        self.update_response(connection, release_fixture())
+        for status in (301, 403, 429, 500):
+            result = self.update_response(connection, b"private details", status)
+            self.assertEqual(result["state"], "error")
+            self.assertNotIn("private", result["error"])
+            self.assertEqual(self.call("api/update-open", '{"version":"0.10.0"}')[0], 400)
+        connection.reset_mock()
+        connection.return_value.request.side_effect = TimeoutError("private details")
+        error = self.update_response(connection, {})
+        self.assertFalse(error["ok"])
+        self.assertNotIn("private", error["error"])
+        self.assertEqual(json.loads(self.call("api/update")[1]), error)
+        connection.assert_called_once()
         self.spawn.assert_not_called()
 
     @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")

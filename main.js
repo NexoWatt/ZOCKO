@@ -24,6 +24,7 @@ const symbols={
   moonlight:'<circle cx="12" cy="12" r="10"/><path d="M12 3a9 9 0 0 0 0 18q-8-9 0-18m2 3q7 6 0 12 3-6 0-12Z" fill="currentColor"/>',
   boosteroid:'<path d="M4 19a5 5 0 0 1 1-9 7 7 0 0 1 14-1 5 5 0 0 1 1 10M13 8l-4 7h6l-4 7"/>',
   shadow:'<path d="M2 6 20 2 17 7 9 10 19 13 16 19 3 22 5 17 12 15 2 12Z"/>',xboxremote:'<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M7 21h10m-5-4v4M9 10h6m-3-3v6"/>',
+  cloud:'<path d="M6 19a5 5 0 0 1-1-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 .5 9Z"/>',
   shop:'<path d="M5 8h14l2 13H3L5 8ZM9 10V6a3 3 0 0 1 6 0v4"/>',
   cart:'<path d="M3 3h18v18H3zM7 3v9h10V3M7 17h10M9 8h6"/>',
   chiaki:'<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M7 21h10m-5-4v4M6 10l3-3 3 3m3-1h1m1 3h1"/>',
@@ -116,7 +117,8 @@ async function refresh(){
   }catch{show('Geräteliste konnte nicht geladen werden.')}
 }
 function tile(a,tiny){
- const icon=a.system?ico('cart'):a.id.startsWith('pkg:')?'<span class="initial">'+esc([...a.name][0].toUpperCase())+'</span>':ico(a.id);
+ const thumb=window.ZScreens[a.port]||a.shot;
+ const icon=thumb?'<img class="game-photo" alt="" src="data:image/png;base64,'+thumb+'">':a.system?ico('cart'):a.id.startsWith('pkg:')?'<span class="initial">'+esc([...a.name][0].toUpperCase())+'</span>':ico(a.id);
  let detail=a.kind;
  if(!a.url&&a.id!=='jet'&&!a.available)detail=host==='browser'?'App benötigt':'Nicht installiert';
  if(a.system)detail=system(a.system).name+(a.available===false?' · Neu wählen':a.source==='sd'?' · SD':a.id.startsWith('rom:')?' · Extern':' · Intern');
@@ -125,26 +127,71 @@ function tile(a,tiny){
  if(a.kind==='Remote'&&a.id!=='chiaki'&&a.available)detail=a.url?'Eigene Konsole':'Installiert';
  if(a.id==='antstream'&&!(android&&a.available))detail='Zum Anbieter';
  if(a.id.startsWith('pack:'))detail=system(a.system).name+' · Emulator';
+ if(a.kind==='Stream')detail='Xbox Cloud';
  if(a.kind==='Tipp')detail=android&&a.available?'App starten':a.group+' · '+a.access;
  if(a.id==='jet')detail=readScore()?'Rekord · '+readScore():'Offline';
- return '<button data-action="run" data-item="'+attrib(a.id)+'" data-system="'+attrib(a.system||'')+'" class="tile" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(a.name)+'</strong>'+(tiny?'':'<small>'+esc(detail)+'</small>')+'</button>';
+ return '<button data-action="run" data-item="'+attrib(a.id)+'" data-system="'+attrib(a.system||'')+'" class="tile'+(thumb?' photo':'')+'" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(a.name)+'</strong>'+(tiny?'':'<small>'+esc(detail)+'</small>')+'</button>';
 }
 function readScore(){try{return Math.max(0,Number(localStorage.getItem('jetBest'))||0)}catch{return 0}}
 const btn=(a,t,c='')=>'<button class="'+c+'" data-action="'+a+'">'+t+'</button>';
 function home(){
- let quick=byIds([...new Set(fav.concat(['demo:wolkensaat','demo:kurvenwind','luna','geforcenow','xbox']))].filter(id=>id!=='jet')).slice(0,5);
+ let quick=byIds([...new Set(fav.concat(['demo:wolkensaat','demo:kurvenwind','demo:bogenbucht','xbox','luna']))].filter(id=>id!=='jet')).slice(0,5);
  const liked=fav.includes('jet');
- return '<section class="hero">'+art+'<div class="copy"><div class="pill">'+ico('pad')+' Offline spielbar</div><h1>JETSTROM</h1><p>'+(readScore()?'Dein Rekord · '+readScore()+' Punkte':'Flieg durch die Ringe im Canyon.')+'</p><div class="actions"><button class="main" data-action="run" data-item="jet">'+ico('play')+'Spielen</button><button aria-label="Favorit" aria-pressed="'+liked+'" class="fav '+(liked?'star':'')+'" data-action="favorite" data-item="jet">'+ico('star',liked)+'</button></div></div></section><div class="title"><h2>Schnellstart</h2>'+btn('page:1','Alle anzeigen '+ico('arrow'),'link')+'</div><div class="tiles">'+quick.map(a=>tile(a,true)).join('')+'</div>';
+ return '<section class="hero">'+art+'<div class="copy"><div class="pill">'+ico('pad')+' Offline spielbar</div><h1>JETSTROM</h1><p>'+(readScore()?'Dein Rekord · '+readScore()+' Punkte':'Flieg durch die Ringe im Canyon.')+'</p><div class="actions"><button class="main" data-action="run" data-item="jet">'+ico('play')+'Spielen</button><button class="cloud-button" data-action="page:2">'+ico('cloud')+' Cloud-Spiele</button><button aria-label="Favorit"  aria-pressed="'+liked+'" class="fav '+(liked?'star':'')+'" data-action="favorite" data-item="jet">'+ico('star',liked)+'</button></div></div></section><div class="title"><h2>Schnellstart</h2>'+btn('page:1','Alle anzeigen '+ico('arrow'),'link')+'</div><div class="tiles">'+quick.map(a=>tile(a,true)).join('')+'</div>';
 }
 const cards=list=>'<div class="grid">'+list.map(a=>tile(a,false)).join('')+'</div>';
+let cloudPage=0,cloudQuery='';
+const cloudViews=['Dienste','Spiele','Eigene Käufe'];
+function cloudCards(){
+ const groups=[catalog.filter(a=>a.kind==='Cloud'),catalog.filter(a=>a.kind==='Stream'),
+   ['xbox_owned','nvidia_games','boosteroid','shadow','ps_pc','pick_zara'].map(get)];
+ const match=cloudQuery.trim().toLocaleLowerCase('de');
+ const list=groups[cloudPage].filter(a=>[a.name,a.subtitle,a.info,a.search].join(' ').toLocaleLowerCase('de').includes(match));
+ return list.map(a=>{
+    const alt={
+     xbox_owned:['xbox','Xbox · freigegebene digitale Käufe'],
+     nvidia_games:['geforcenow','PC-Version bei NVIDIA prüfen'],
+     ps_pc:['chiaki','Separate PC-Lizenz erforderlich'],
+     pick_zara:['pad','Android · separat erhältlich']
+    }[a.id];
+    const game=a.kind==='Stream';
+    const line=alt?alt[1]:game?a.subtitle+' · Xbox Cloud':a.subtitle;
+    return '<button data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'" class="row find-game cloud-option">'+
+      '<b aria-hidden="true">'+ico(alt?alt[0]:game?'play':a.id)+'</b><span>'+esc(a.name)+'<small>'+esc(line)+'</small></span>'+
+      (fav.includes(a.id)?ico('star',true):'')+'</button>';
+ }).join('')+(cloudPage===1&&(!list.length||/gta|grand theft/i.test(match))?
+ '<p class="empty">'+(/gta|grand theft/i.test(match)?'GTA VI ist für Android und Linux ohne Konsole nicht bestätigt.':'Kein Treffer in der lokalen Auswahl. Suche den Titel im Katalog des Anbieters.')+'</p>':'')||
+ '<p class="empty">Kein Eintrag für diesen Suchbegriff.</p>';
+}
+function cloudShelf(){
+ const heads=cloudViews.map((v,i)=>btn('cloud:'+i,v,i===cloudPage?'active':'')).join('');
+ const hint=[
+  'Die Spiele laufen beim Anbieter. Öffne den Dienst und prüfe Spiel, Gerät und Tarif.',
+  'Auswahl aus dem Xbox-Katalog. Die Spielseite zeigt dir nach der Anmeldung deine Startoptionen.',
+  'Prüfe immer die genaue Shop-Version. Ein Kauf allein garantiert keinen Cloud-Zugang.'
+ ][cloudPage];
+ return '<div class="section"><h2>Ohne Konsole</h2><div class="filters">'+heads+'</div></div>'+
+ '<div class="cloud-tools"><input id="cloud-search" type="search" aria-label="Auswahl durchsuchen" placeholder="'+(cloudPage===1?'Spiel suchen …':'Anbieter suchen …')+'" maxlength="70" value="'+esc(cloudQuery)+'">'+
+ btn('retro:launch:xbox_all','Xbox-Katalog','plain')+btn('retro:launch:nvidia_games','GeForce NOW Katalog','plain')+
+ btn('cloud:gta','GTA VI','plain')+btn('retro:guide',ico('info')+' Einrichtung','link')+'</div>'+
+ '<div class="settings discover" id="cloud-grid">'+cloudCards()+'</div><p class="hint">'+hint+'</p>';
+}
+function cloudAction(id){
+ if(id==='gta')return dialog('GTA VI · Geräte prüfen','Microsoft nennt Xbox-Konsolen und unterstützte Smart-TVs für Cloud Gaming. Ein direkter Cloud-Start auf Android oder Linux ohne eigene Xbox ist für diesen Titel nicht bestätigt. Prüfe vor dem Kauf die Geräteliste bei Xbox.',[['retro:launch:xbox_gtavi','Geräteliste bei Xbox'],['dismiss','Zurück']]);
+ cloudPage=Number(id);cloudQuery='';render();
+}
+function streamInfo(a){
+ dialog(a.name,'Xbox Cloud Gaming · Ohne eigene Xbox. Öffne die offizielle Spielseite. Ob du auf diesem Gerät spielen kannst, hängt von Region, Konto, Tarif und gegebenenfalls einem Kauf ab.',[['retro:cloudplay:'+a.id,'Bei Xbox spielen'],['retro:launch:xbox_all','Xbox-Katalog'],['dismiss','Zurück']]);
+}
 function shelf(){
- if(tab===2||tab===5){
+ if(tab===2)return cloudShelf();
+ if(tab===5){
    const cloud=tab===2,kind=cloud?'Cloud':'Remote';
    const list=catalog.filter(a=>a.kind===kind);
    const guides=list.map(a=>'<button class="row service" data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'">'+ico(a.id)+'<span>'+esc(a.name)+'<small>'+esc(a.id==='chiaki'?(android?'PS Remote Play':host==='linux'?'chiaki-ng':'Android und Linux'):a.id==='xboxremote'?'Eigene Xbox · Web':a.id==='antstream'&&!(android&&a.available)?'Plattform auswählen':a.url?(android&&a.available?'App starten':'Web öffnen'):a.available?'App starten':'Einrichten')+'</small></span>'+ico('arrow')+'</button>');
    return '<div class="section"><h2>'+(cloud?'Cloud Gaming':'Remote Play')+'</h2>'+btn('retro:guide',ico('info')+' Einrichtung','link')+'</div><div class="settings services">'+guides.join('')+'</div><p class="hint">'+(cloud?'Anmeldung beim Anbieter. Katalog, Kosten und Geräteunterstützung hängen vom Dienst ab.':'Die Spiele laufen auf deiner Konsole oder deinem PC. Kopple das Gerät beim ersten Start im Client.')+'</p>';
  }
- let list=[base[0],...retroList(),...apps,...catalog.filter(a=>supported(a)&&(a.kind!=='Tipp'||(android&&a.available)))];
+ let list=[base[0],...retroList(),...apps,...catalog.filter(a=>supported(a)&&!['Katalog','Stream'].includes(a.kind)&&(a.kind!=='Tipp'||(android&&a.available)))];
  if(filter===1)list=byIds(fav);
  if(filter===2)list=list.filter(a=>a.system||a.id==='jet'||((!a.url||android&&a.kind==='Tipp')&&a.available));
  if(filter===3)list=byIds(recent);
@@ -159,16 +206,19 @@ function discover(){
  const sources=catalog.filter(a=>a.kind==='Tipp'||a.kind==='Spiele');
  return sources.filter(a=>(group==='Alle'||group===pickGroup(a))&&
    visibleText([a.name,provider(a),pickGroup(a),a.target,system(a.target)?.name,a.info,a.access].join(' '))).map(a=>{
-   const label=a.group==='Shops'?'Shop':a.target?system(a.target).name:a.android?'Android':pickGroup(a);
+   const label=a.closed?'Archiv':a.group==='Shops'?'Shop':a.target?system(a.target).name:a.android?'Android':pickGroup(a);
    const detail=a.kind==='Spiele'?'Sammlung · Extern':label+' · '+(android&&a.available?'Installiert':a.access);
    return '<button class="row find-game" data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'">'+
      '<b aria-hidden="true">'+ico(a.group==='Shops'?'shop':a.android?'pad':a.target?'cart':'info')+'</b><span>'+esc(a.name)+'<small>'+esc(detail)+'</small><small class="domain">'+esc(provider(a))+'</small></span>'+ico('arrow')+'</button>';
  }).join('')||'<p class="empty">Keine passenden Spiele gefunden.</p>';
 }
 function pickInfo(a){
- const s=system(a.target), actions=[['retro:source:'+a.id,a.group==='Shops'?'Zum Shop':android&&a.available?'App starten':a.android?'Google Play':'Zum Anbieter']];
+ const s=system(a.target), actions=[['retro:source:'+a.id,a.closed?'Hinweis von Nintendo':a.group==='Shops'?'Zum Shop':android&&a.available?'App starten':a.android?'Google Play':'Zum Anbieter']];
  let info=provider(a)+' · '+(a.access?a.access+' · ':'')+a.info;
+ if(a.closed)actions.unshift(['retro:launch:pick_zara','Super Mario Run']);
  if(a.group==='Shops'){
+   const paths=(a.routes||[]).map(get).filter(Boolean);
+   actions.unshift(...paths.map(dest=>['retro:launch:'+dest.id,dest.name]));
    info+=' Kauf und Anmeldung erfolgen beim Anbieter. ZOCKO übernimmt keine Lizenzen.';
    for(const id of a.clients){
      const client=get(id);
@@ -200,7 +250,7 @@ function retroGrid(){
  return games.map(a=>tile(a,false)).join('')||(query?'<p class="empty">Kein Spiel gefunden.</p>':'');
 }
 function retroShelf(){
- const header=tab===6?'<div class="section"><h2>Game Store</h2>'+btn('page:4','Eigene Spiele '+ico('arrow'),'link')+'</div>':'<div class="section"><h2>Retro</h2><div class="filters">'+['Spiele','Systeme','Emulatoren','Store'].map((name,i)=>btn('retro:tab:'+i,name,i===retroPage?'active':'')).join('')+'</div></div>';
+ const header=tab===6?'<div class="section"><h2>Game Store</h2>'+btn('page:2',ico('cloud')+' Ohne Konsole','link')+'</div>':'<div class="section"><h2>Retro</h2><div class="filters">'+['Spiele','Systeme','Emulatoren','Store'].map((name,i)=>btn('retro:tab:'+i,name,i===retroPage?'active':'')).join('')+'</div></div>';
  if(retroPage===1){
    const tags=['Alle',...new Set(systems.map(s=>s.group))].map(g=>btn('retro:group:'+g,g,g===group?'active':'')).join('');
    return header+'<div class="tools">'+searchBox()+'<div class="filters categories">'+tags+'</div></div><div class="grid sysgrid" id="rom-grid">'+retroGrid()+'</div>';
@@ -241,13 +291,18 @@ function paintCovers(){
  requestAnimationFrame(preview);
 }
 stage.addEventListener('input',e=>{
+ if(e.target.id==='cloud-search'){
+   cloudQuery=e.target.value;$('#cloud-grid').innerHTML=cloudCards();return;
+ }
  if(e.target.id!=='retro-search')return;
  query=e.target.value;
  $('#rom-grid').innerHTML=retroGrid();
 });
+const updates=window.ZUpdates({host:()=>host,android,call:hostAPI,open:id=>run(id),read,write,dialog,close,toast:show,
+ allowed:()=>modal.hidden&&!window.jetInput&&!Retro.active,online:()=>{clock();return online}});
 function settings(){
  const row=(id,ic,title,detail)=>btn(id,ico(ic)+'<span>'+title+'<small>'+detail+'</small></span>'+ico('arrow'),'row');
- return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.3.0</span></div><div class="settings">'+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
+ return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.4.0</span></div><div class="settings">'+row('update:show','refresh','Updates',updates.label())+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
 }
 function buttons(){
  const scope=modal.hidden?$('#frame'):modal;
@@ -263,8 +318,9 @@ function render(keep=false){
  const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
  $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
  stage.innerHTML=tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
+ updates.refresh();
  if(tab===4&&retroPage===0)paintCovers();
- $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.3.0':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
+ $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.4.0':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
  const scrollView=$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
  const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id);
  choose(next||preferred(),false);
@@ -277,7 +333,7 @@ function dialog(title,content,options=[['dismiss','Schließen']],special=''){
 function close(){
  sdPopup=false;controller.cancel();modal.hidden=true;modal.innerHTML='';testing=false;$('#frame').inert=false;choose(returnTarget?.isConnected?returnTarget:preferred(),false)
 }
-function changePage(i){tab=i;filter=0;retroPage=i===6?3:0;group='Alle';query='';render();$('#frame').scrollTop=0}
+function changePage(i){tab=i;cloudPage=0;cloudQuery='';filter=0;retroPage=i===6?3:0;group='Alle';query='';render();$('#frame').scrollTop=0}
 function pin(id){
  const a=get(id);if(!a)return show('Wähle zuerst ein Spiel oder eine App aus.');
  const like=!fav.includes(id);fav=like?[id,...fav]:fav.filter(v=>v!==id);
@@ -430,6 +486,7 @@ async function run(id){
  }
  if(a.system)return a.data||a.port?startCart(a):romMenu(a);
  if(a.kind==='Tipp'||a.kind==='Spiele')return pickInfo(a);
+ if(a.kind==='Stream')return streamInfo(a);
  clock();
  if(a.url&&!online)return openExternal(id,a.url);
  if(!a.url&&!a.available&&!id.startsWith('pkg:'))return setup(a);
@@ -469,8 +526,9 @@ async function retroAction(cmd){
   }
   case 'installed':
     close();await refresh();tab=1;filter=2;retroPage=0;query='';return render();
+  case 'cloudplay':
   case 'source':
-    if(!['Tipp','Spiele'].includes(a?.kind))return;
+    if(!['Tipp','Spiele','Stream'].includes(a?.kind))return;
     close();clock();
     try{
       if(await openExternal(a.id,android&&a.available?null:a.url))return logged(a.id);
@@ -534,6 +592,8 @@ async function act(action,el){
  const id=idOf(el);
  if(!action)return;
  if(action==='mapping')return controller.setup();
+ if(action.startsWith('update:'))return updates.action(action.slice(7));
+ if(action.startsWith('cloud:'))return cloudAction(action.slice(6));
  if(action.startsWith('pad:'))return controller.act(action);
  if(action.startsWith('retro:'))return retroAction(action.slice(6));
  if(action.startsWith('page:'))return changePage(+action.slice(5));
@@ -552,7 +612,7 @@ async function act(action,el){
   case 'help':return dialog('So spielst du','Tippe auf ein Spiel. Langes Drücken oder X speichert es als Favorit. Bis zu fünf Apps oder Dienste erscheinen im Schnellstart. Mit L/R oder Q/E wechselst du den Bereich. In Retro wechseln die Trigger die Unterseiten. In den integrierten Emulatoren öffnet L oder Esc die Pause. Start ist Enter, Select ist die Leertaste. Pfeiltasten bewegen die Auswahl, A oder Enter startet, B oder Esc führt zurück. Für Cloud-Spiele brauchst du Internet und gegebenenfalls ein Konto beim Anbieter. Dort gelten dessen Spiel- und Geräteanforderungen.');
   case 'reset':return dialog('Einträge löschen?','Favoriten und Verlauf werden auf diesem Gerät geleert. Dein Jetstrom-Rekord bleibt erhalten.',[['dismiss','Abbrechen'],['clear','Löschen']]);
   case 'clear':fav=[];recent=[];write('favorites',[]);write('recent',[]);close();render(true);show('Einträge gelöscht');return;
-  case 'about':return dialog('ZOCKO 0.3.0','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
+  case 'about':return dialog('ZOCKO 0.4.0','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
   case 'licenses':return dialog('Lizenzen','ZOCKO · JSNES · Game Boy · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
   case 'leave':return dialog('ZOCKO verlassen?',android?'Android schließt die App. Falls ZOCKO deine Start-App ist, wähle unter System zunächst einen anderen Startbildschirm.':'Die lokale Oberfläche wird geschlossen.',[['dismiss','Bleiben'],['quit','Verlassen']]);
   case 'quit':close();if(android)android.exit();else if(host==='linux'){try{await hostAPI('exit',{})}catch{}}return;
@@ -609,6 +669,7 @@ const keyDown=key=>{
  if(['up','down','left','right'].includes(key))return move(key);
  if(!modal.hidden)return;
  if(key==='l'||key==='r')return changePage(order[(order.indexOf(tab)+(key==='r'?1:-1)+order.length)%order.length]);
+ if(tab===2&&['lt','rt'].includes(key))return cloudAction((cloudPage+(key==='rt'?1:2))%3);
  if(tab===6&&['lt','rt'].includes(key)){
    const groups=[...stage.querySelectorAll('.categories button')],i=groups.findIndex(b=>b.classList.contains('active'));
    return groups[(i+(key==='rt'?1:-1)+groups.length)%groups.length]?.click();
@@ -642,8 +703,13 @@ const controller=ZPad.create({android:!!android,down:keyDown,up:keyUp,dialog,clo
 window.padKey=(key,profile)=>controller.input(key,true,profile);
 window.padKeyUp=(key,profile)=>controller.input(key,false,profile);
 let refreshTimer;
-window.padResume=()=>{clearTimeout(refreshTimer);clock();refreshTimer=setTimeout(async()=>{await refresh();if(modal.hidden&&!window.jetInput&&!Retro.active&&!document.activeElement?.matches('input'))render(true)},100)};
-clock();render();window.padResume();
+window.padResume=()=>{clearTimeout(refreshTimer);clock();refreshTimer=setTimeout(async()=>{await refresh();updates.poll();if(modal.hidden&&!window.jetInput&&!Retro.active&&!document.activeElement?.matches('input'))render(true)},100)};
+clock();render();
+$('#file-preview')?.remove();
+window.padResume();
+setInterval(updates.poll,300000);
+window.addEventListener('online',updates.poll);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updates.poll()});
 window.addEventListener('focus',()=>{if(host==='linux')window.padResume()});
 setInterval(clock,20000);
 window.addEventListener('online',clock);window.addEventListener('offline',clock);

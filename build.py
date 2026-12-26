@@ -41,6 +41,7 @@ apps = {a['id'] for a in catalog['apps']}
 for system in catalog['systems']:
     assert set(system['emulators']) <= apps and system['ext']
 for app in catalog['apps']:
+    assert set(app.get('routes', [])) <= apps
     if app.get('group') == 'Shops':
         assert set(app['clients']) <= apps and app['url'].startswith('https://')
     if app.get('target'):
@@ -56,11 +57,16 @@ shots = json.loads(read('retro/screens.json'))
 discs = [dict(id=row["id"], name=row["name"], description=row["description"], system=system,
               ext=filename.split(".")[-1], shot=shots[row["id"]])
          for system, row, filename, magic in sd_pack.programs()]
+local_shots = json.loads(read('design/games.json'))
+preview = read('design/static-preview.html')
+for key, data in {**shots, **local_shots}.items():
+    preview = preview.replace('{{SHOT_' + key.upper() + '}}', data)
 tokens = {
+    'STATIC_PREVIEW': preview, 'LOCAL_SHOTS': script_json(local_shots), 'UPDATE': read('updates.js'),
     'DISCS': script_json(discs),
     'CHIPGAMES': script_json([row for row, raw in sd_pack.community()]),
     'FONTS': ''.join(fonts()), 'MARK': read('design/mark.svg'), 'TYPE': read('design/type.svg'),
-    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css'),
+    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css'),
     'CONTROL': read('retro/controller.js'), 'LOGIC': read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
     'SDPACK': script_json(dict(name=sd_pack.ARCHIVE, data=base64.b64encode(sd_bytes).decode('ascii'))),
     'PORTS': read('retro/sprung.js') + '\n;\n' + read('retro/kurvenwind.js') + '\n;\n' +
@@ -76,6 +82,7 @@ for token, value in tokens.items():
     marker = '{{' + token + '}}'
     assert marker in html
     html = html.replace(marker, value)
+assert '{{SHOT_' not in html and '{{STATIC_PREVIEW}}' not in html
 for dst in ['web', 'android/assets']:
     Path(dst).mkdir(exist_ok=True, parents=True)
     Path(dst, 'index.html').write_text(html, encoding="utf-8")
