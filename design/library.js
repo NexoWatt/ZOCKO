@@ -1,5 +1,5 @@
 /* One record per game. A store listing, a stream and an installed game are different capabilities. */
-window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
+window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
   byIds,tile,items,systems,favorites,history,changePage,selectFilter})=>{
  const filters=['Alle','Favoriten','Lokal','Zuletzt','Installieren','Cloud'];
  const titles=catalog.filter(a=>a.playId||a.steamId||a.kind==='Stream');
@@ -46,6 +46,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
  }
  function status(a){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
+   if(a.pcLink)return a.kind+' · Verknüpft';
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
@@ -61,7 +62,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
  function selection(){
    const data=items();
    const extra=data.clients.filter(a=>!known(a));
-   const games=[...titles.filter(a=>a.localId),...local,...data.apps.filter(a=>a.isGame)];
+   const games=[...titles.filter(a=>a.localId),...local,...mobile().games(),...data.apps.filter(a=>a.isGame)];
    const builtin=data.roms.filter(a=>a.kind==='Offline');
    const own=data.roms.filter(a=>a.kind!=='Offline'&&!a.id.startsWith('pack:'));
    const ext=data.roms.filter(a=>a.id.startsWith('pack:'));
@@ -106,6 +107,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':'';
    const tools='<div class="book-tools"><input id="book-search" aria-label="Bibliothek durchsuchen" type="search" maxlength="70" placeholder="Spiel oder Plattform suchen …" value="'+esc(query)+'">'+
      btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
+     (mobile().allowed()?btn('apc:open',ico('proton')+' Windows-Spiele','plain pc-link'):'')+
      (p.os==='linux'&&p.arch==='x86_64'?btn('pc:open',ico('proton')+' PC einrichten','plain pc-link'):'')+
      (host()==='browser'?'':btn('book:refresh',ico('refresh')+' Neu suchen','plain'))+'</div>';
    return '<div class="section book-heading"><h2>Bibliothek</h2>'+device+'</div><div class="filters book-tabs">'+buttons+'</div>'+
@@ -132,10 +134,11 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
      hint+='Xbox prüft den Cloud-Zugang für dein Konto und Gerät. ';
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
-     hint+='Keine passende lokale Fassung für dieses Profil hinterlegt. ';
+     hint+=a.steamId&&mobile().allowed()?'Prüfe, ob die Windows-Version mit GameNative läuft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
      if(a.playId)options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
+   if(a.steamId&&mobile().allowed())options.push(['apc:title:'+a.id,'Windows über GameNative']);
    if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
    if(a.kind==='Stream')options.push(['book:remoteXbox:'+a.id,'Eigene Xbox']);
    if(route&&!a.localId)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu ZOCKO.';
@@ -170,7 +173,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
      return hub.details(a);
    }
    if(cmd==='add')return dialog('Spiele hinzufügen','Wähle die Quelle. Lokale Dateien bleiben auf deinem Gerät.',[
-     ['book:offers','Installierbare Titel'],['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
+     ...(mobile().allowed()?[['apc:open','Windows-Spiele']]:[]),['book:offers','Installierbare Titel'],['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
    if(cmd==='offers'){close();selectFilter(4);return}
    if(cmd==='shop'||cmd==='apps'){close();return changePage(cmd==='shop'?6:7)}
    const a=listed.get(arg);if(!a)return;
@@ -201,5 +204,5 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
      show('Der Store ist nicht erreichbar. Prüfe die Verbindung und die App.');
    }
  }
- return {sync,view,grid,action,details,known,start,local:()=>local,search:q=>{query=q},reset:()=>{query=''}};
+ return {sync,view,grid,action,details,known,start,local:()=>[...local,...mobile().games()],search:q=>{query=q},reset:()=>{query=''}};
 };

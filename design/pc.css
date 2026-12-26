@@ -80,3 +80,31 @@
  .pc-card{padding:.84em}
  .pc-card .pc-btn,.pc-card .pc-info{font-size:11px}
 }
+.apc .pc-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.apc .pc-card h3 small,.apc .pc-game strong small{font-size:.67em;color:#bed0e7;font-weight:500;letter-spacing:normal}
+.apc .pc-game strong small{display:block;font-size:.88em;margin-top:.25em}
+.apc .pc-owned p{color:#c1cada;line-height:1.4;margin-top:.85em;font-size:.92em}
+.apc .pc-card .pc-btn:first-child{background:#dfff54;color:#13212d;font-weight:700}
+.apc .pc-card h3{margin-top:.5em}
+.apc .pc-card p{margin-bottom:1em}
+.apc .pc-card>div:last-child{flex-wrap:wrap}
+.apc-progress{display:flex;flex-wrap:wrap;align-items:center;gap:.65em;overflow-wrap:anywhere}
+.apc-progress progress{accent-color:var(--acid);flex:1;min-width:80px}
+.apc-fields{display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:.6em;margin:.9em 0}
+.apc-fields label{min-width:0;font-size:.86em;color:#d9e3f1}
+.apc-fields input,.apc-fields select{display:block;font:inherit;width:100%;margin-top:.45em;padding:.7em;color:#fff;background:#101624;border:1px solid #576580;border-radius:.6em}
+.apc-fields :focus{outline:2px solid var(--acid)}
+#apc-help{font-size:.9em}
+#apc-error:empty{display:none}
+#apc-error{color:#ffaf95}
+@media (max-width:760px) and (orientation:landscape){
+ .book-tools:has(.pc-link) button{font-size:11.5px;padding:0 .6em}
+ .book-tools:has(.pc-link) button .ico{display:none}
+ .hub-filters:has(.pc-link) button{font-size:11.5px;padding-inline:.63em}
+}
+@media (max-width:530px){
+ .apc .pc-tiles,.apc-fields{grid-template-columns:1fr}
+ .apc .pc-game{gap:.65em}
+}
+.apc-fields select{appearance:none;padding-right:1.55em;background-image:linear-gradient(45deg,transparent 50%,#d9e3f1 50%),linear-gradient(135deg,#d9e3f1 50%,transparent 50%);background-size:.38em .38em;background-position:calc(100% - 1em) 50%,calc(100% - .62em) 50%;background-repeat:no-repeat}
+.apc .pc-card h3 small{margin-left:.22em}

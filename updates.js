@@ -1,7 +1,7 @@
 'use strict';
 /* Only the native host can start the system's package handler. */
 window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,online})=>{
- const current='0.6.0';
+ const current='0.7.0';
  let status='idle',version='',format='',note='',last=0,timer;
  const automatic=()=>read('updateAuto',true)===true;
  const labels={checking:'Suche nach neuer Version …',current:'Keine neuere Version',none:'Noch keine stabile Veröffentlichung',

@@ -76,7 +76,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    const shown=entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
-    '<div class="filters hub-filters">'+filters+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
+    '<div class="filters hub-filters">'+filters+(p.os==='android'?btn('apc:open','Windows-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
     '<p class="hint">'+(demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
  }
  function details(a){
@@ -84,6 +84,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    const options=[],installer=setup(a);
    if(native(a))options.push(['hub:launch:'+a.id,'App starten']);
    else if(installer)options.push(['hub:setup:'+a.id,clientLabel(a)]);
+   if(profile().os==='android'&&['app_steam','app_epic','app_gog'].includes(a.id))options.push(['apc:open','Windows-Spiele']);
    if(profile().os==='linux'&&profile().arch==='x86_64'&&['app_steam','app_heroic','app_epic','app_gog'].includes(a.id))options.push(['pc:open','Linux-PC einrichten']);
    if(a.url)options.push(['hub:web:'+a.id,webLabel(a)]);
    for(const id of a.links||[]){

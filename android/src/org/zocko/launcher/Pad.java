@@ -111,6 +111,8 @@ public final class Pad {
         try {
             JSONObject result = new JSONObject().put("platform", "android")
                     .put("apps", apps).put("hardware", hardware());
+            try { result.put("pc", pcState()); }
+            catch (RuntimeException | JSONException ignored) { /* Keep the rest of the library available. */ }
             try {
                 Set<String> readable = library.grants();
                 JSONArray games = library.games(readable);
@@ -219,6 +221,74 @@ public final class Pad {
         } catch (RuntimeException unavailable) {
             return false;
         }
+    }
+
+    // Only opaque launcher pins and strictly typed GameNative game ids cross the WebView boundary.
+    // In particular, never accept paths, commands, arbitrary APK URLs or launch parameters.
+    @JavascriptInterface public boolean pcGame(String key) {
+        if (!active() || key == null) return false;
+        if (key.startsWith("pin:")) return PcShortcuts.launch(host, key);
+        int id = PcTarget.appId(key);
+        if (id == 0) return false;
+        try {
+            if (launchers("app.gamenative").isEmpty()) return false;
+            return open(new Intent("app.gamenative.LAUNCH_GAME")
+                    .setClassName("app.gamenative", "app.gamenative.MainActivity")
+                    .putExtra("app_id", id).putExtra("game_source", PcTarget.source(key))
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface public boolean pcAction(String action) {
+        if (!active() || action == null || action.length() > 60) return false;
+        try {
+            if ("cancel-install".equals(action)) return PcInstaller.cancel();
+            if ("cancel-files".equals(action)) return PcFiles.cancel();
+            if ("compat".equals(action)) return browser("https://gamenative.app/compatibility", true);
+            if ("gamenative-web".equals(action)) return browser("https://gamenative.app/", true);
+            if ("winlator-web".equals(action)) return browser("https://github.com/brunodev85/winlator/releases", true);
+            if (action.startsWith("unpin:")) return PcShortcuts.unpin(host, action.substring(6));
+            if (PcFiles.status().optBoolean("busy") || PcInstaller.status().optBoolean("busy")) return false;
+            if ("files".equals(action)) return host.pcFiles();
+            if ("gamenative".equals(action)) return openPackage("app.gamenative");
+            if ("winlator".equals(action)) return openPackage("com.winlator");
+            if ("install-gamenative".equals(action) || "install-winlator".equals(action)) {
+                String runtime = action.substring(8);
+                String pkg = "gamenative".equals(runtime) ? "app.gamenative" : "com.winlator";
+                return launchers(pkg).isEmpty() && PcTarget.supports(runtime, Build.SUPPORTED_ABIS)
+                        && PcInstaller.request(host, runtime);
+            }
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        return false;
+    }
+
+    @JavascriptInterface public String pcStatus() {
+        try {
+            return new JSONObject().put("installer", PcInstaller.status()).put("files", PcFiles.status())
+                    .toString();
+        } catch (JSONException | RuntimeException ignored) { return "{}"; }
+    }
+
+    private JSONObject pcState() throws JSONException {
+        JSONObject pc = new JSONObject().put("sdk", Build.VERSION.SDK_INT)
+                .put("home", PcShortcuts.available(host)).put("pins", PcShortcuts.list(host));
+        for (String id : new String[]{"gamenative","winlator"}) {
+            String pkg = "gamenative".equals(id) ? "app.gamenative" : "com.winlator";
+            JSONObject state = new JSONObject().put("supported", PcTarget.supports(id, Build.SUPPORTED_ABIS))
+                    .put("installed", !launchers(pkg).isEmpty());
+            try {
+                String[] assets = host.getAssets().list("pc");
+                state.put("bundled", assets != null && java.util.Arrays.asList(assets).contains(id + ".apk"));
+            } catch (java.io.IOException ignored) { /* Small download build. */ }
+            try { state.put("version", packages.getPackageInfo(pkg, 0).versionName); }
+            catch (PackageManager.NameNotFoundException | RuntimeException ignored) { }
+            pc.put(id, state);
+        }
+        return pc;
     }
 
     @JavascriptInterface public boolean pick(String systemId) {

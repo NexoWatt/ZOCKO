@@ -4,10 +4,10 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.6.0.apk'
-deb='zocko_0.6.0_all.deb'
-sd='ZOCKO-SD-0.6.0.zip'
-out=dist/'ZOCKO-0.6.0.zip'
+apk='ZOCKO-0.7.0.apk'
+deb='zocko_0.7.0_all.deb'
+sd='ZOCKO-SD-0.7.0.zip'
+out=dist/'ZOCKO-0.7.0.zip'
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
     assert az.testzip() is None and az.read('assets/index.html')==ui

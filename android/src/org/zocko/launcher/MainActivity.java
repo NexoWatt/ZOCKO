@@ -42,13 +42,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
-    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34;
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, PICK_PC = 35;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
     final ApkUpdater updates = new ApkUpdater(this);
     private final Map<Integer, String> profiles = new HashMap<>();
     private InputManager devices;
-    private boolean pendingTree, pendingExport;
+    private boolean pendingTree, pendingExport, pendingPc;
     private GameLibrary library;
     private String pendingSystem;
     private ValueCallback<Uri[]> playerFiles;
@@ -77,6 +77,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }
         if (state != null && state.getBoolean("pendingExport")) {
             pendingExport = true;
+            picking.set(true);
+        }
+        if (state != null && state.getBoolean("pendingPc")) {
+            pendingPc = true;
             picking.set(true);
         }
         devices = getSystemService(InputManager.class);
@@ -163,6 +167,19 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         return true;
     }
 
+    boolean pcFiles() {
+        if (Build.VERSION.SDK_INT < 29 || !picking.compareAndSet(false, true)) return false;
+        runOnUiThread(() -> {
+            pendingPc = true;
+            showPicker(PICK_PC, true);
+        });
+        return true;
+    }
+
+    void pcFilesDone(String message) {
+        finishPicker(null, message);
+    }
+
     boolean sdAction(String action) {
         if ("starter".equals(action)) {
             if (!picking.compareAndSet(false, true)) return false;
@@ -206,7 +223,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.6.0.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.7.0.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -218,7 +235,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             }
             if (code != SAVE_STARTER) {
                 select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (code != PICK_PLAYER && code != PICK_PC) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             }
             try {
                 startActivityForResult(select, code);
@@ -230,6 +247,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("pendingPc", pendingPc);
         out.putBoolean("pendingTree", pendingTree);
         out.putBoolean("pendingExport", pendingExport);
         if (pendingSystem != null) out.putString("pendingSystem", pendingSystem);
@@ -266,7 +284,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else finishPicker(null, null);
             return;
         }
-        if (!(request == PICK_EXTERNAL && pendingSystem != null)
+        if (!(request == PICK_PC && pendingPc) && !(request == PICK_EXTERNAL && pendingSystem != null)
                 && !(request == PICK_PLAYER && playerFiles != null)) return;
         returningToPlayer = request == PICK_PLAYER && !resumed;
         if (result != RESULT_OK || data == null) {
@@ -281,6 +299,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 Uri uri = clips.getItemAt(i).getUri();
                 if (uri != null) uris.add(uri);
             }
+        }
+        if (request == PICK_PC) {
+            pendingPc = false;
+            PcFiles.copy(this, uris);
+            notifyResume();
+            return;
         }
         String system = pendingSystem;
         pendingSystem = null;
@@ -302,6 +326,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private void finishPicker(Uri[] selection, String message) {
         ValueCallback<Uri[]> callback = playerFiles;
         playerFiles = null;
+        pendingPc = false;
         pendingExport = false;
         pendingTree = false;
         pendingSystem = null;
@@ -380,6 +405,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     }
 
     @Override protected void onDestroy() {
+        PcInstaller.onDestroy(this);
         detach();
         super.onDestroy();
     }

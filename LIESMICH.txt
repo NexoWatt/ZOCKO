@@ -1,4 +1,4 @@
-ZOCKO 0.6.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.7.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.6.0.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.7.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -25,13 +25,27 @@ WebView. Die APK ist mit einem Testschlüssel signiert. Bei späteren Versionen
 mit anderem Schlüssel musst du die Test-App deinstallieren. Dann gehen die
 lokalen Kopien, Favoriten, Belegungen, Verknüpfungen und Spielstände verloren.
 
+WINDOWS-SPIELE AUF ANDROID
+
+Unter Apps → Windows-Spiele die gewünschte Komponente einrichten.
+Die Standardversion lädt sie erst nach Bestätigung herunter. Handheld
+enthält den Winlator-Installer. Komplett enthält beide Installer.
+
+GameNative öffnen, anmelden und das PC-Spiel dort installieren. Über
+„Spiel verknüpfen“ einen Namen und den Steam-Link oder die Spiel-ID
+eingeben. Die neue Kachel startet das Spiel über GameNative.
+
+Für Winlator einmal einen Container erstellen. Ab Android 10 die EXE
+samt BIN-Dateien in ZOCKO auswählen und anschließend im Container unter
+D:\ZOCKO öffnen. Weitere Hinweise stehen in android/WINDOWS.md.
+
 LINUX   /   Eine der folgenden Varianten wählen
 
 A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.6.0.zip
+   python3 ZOCKO-0.7.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +55,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.6.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.7.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.6.0_all.deb
+   sudo apt install ./zocko_0.7.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -163,7 +177,7 @@ RETRO UND SD-KARTE
 
   Unter Retro → Spiel hinzufügen kannst du eigene NES-, GB-, .ch8- und .sc8-Dateien
   importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
-  auch die mitgelieferte ZOCKO-SD-0.6.0.zip nutzen. Diese ZIP auf der
+  auch die mitgelieferte ZOCKO-SD-0.7.0.zip nutzen. Diese ZIP auf der
   SD-Karte oder im internen Speicher entpacken und anschließend
   unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
   Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ

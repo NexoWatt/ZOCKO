@@ -48,3 +48,7 @@ nav button{font-size:clamp(10px,1.34vw,27px)}
  .hub-item em{margin-top:.62em}
  .hub-item small{font-size:.78em}
 }
+/* Avoid shrinking launcher items below their text on wide, short screens. */
+.hub-grid{grid-auto-rows:max-content}
+.hub-grid .hub-item.row{min-height:max-content}
+.hub-filters{flex-wrap:wrap}

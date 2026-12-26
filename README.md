@@ -2,7 +2,7 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.6.0 · Testversion · [MIT-Lizenz](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.7.0 · Testversion · [MIT-Lizenz](LICENSE)
 
 Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
@@ -22,6 +22,15 @@ Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder e
 Auf einem Linux-PC mit x86-64 kannst du die [optionale ZOCKO-Sitzung](linux/console/README.md) ausprobieren. Installiere das Debian-Paket mit den empfohlenen Paketen auf einem vorhandenen X11-Desktop und wähle beim nächsten Anmelden **ZOCKO**. Das startet die Spieleoberfläche mit einem eigenen Fenstermanager. **Super + Z** holt das Menü nach vorne. Speichere offene Spiele, bevor du dich abmeldest. Dein anderer Desktop bleibt auswählbar. Auf Android wählst du unter **System → Start-App auswählen** die ZOCKO-App. Es handelt sich um eine App und eine experimentelle Linux-Sitzung. Ein bootfähiges Systemabbild ist nicht enthalten.
 
 Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favoriten und erkannte Spiele zur Auswahl. Die Cloud-Kacheln öffnen direkt die Seite des ausgewählten Spiels. Das Cloud-Menü beginnt mit der Spieleliste. Unter **Dienste** erreichst du die weiteren Anbieter. Ein Titel auf dem Startbildschirm bestätigt keine Lizenz und keine laufende Sitzung.
+
+## Windows-Spiele auf Android
+
+Unter **Apps → Windows-Spiele** kannst du GameNative und Winlator einrichten. Android bestätigt die Installation beider Apps einzeln. Über `#windows` lässt sich der Ablauf im Browser simulieren.
+
+- **GameNative** übernimmt die Anmeldung und Installation von PC-Spielen. Übernimm ein installiertes Spiel per Startbildschirm-Verknüpfung, Steam-Link oder Spiel-ID in die ZOCKO-Bibliothek. Tippe auf die Kachel, um den Start in GameNative anzufordern.
+- **Winlator** öffnet eigene Windows-Spiele. Ab Android 10 kopiert ZOCKO auf Wunsch die gewählte EXE mit den zugehörigen BIN-Dateien nach Downloads. Starte die EXE im Winlator-Container auf Laufwerk D. Winlator 11.3 unterstützt hier keinen direkten Aufruf einer einzelnen EXE von außen.
+
+[Einrichtung, Varianten, Kompatibilität und Build-Anleitung](android/WINDOWS.md)
 
 ## Windows-Spiele unter Linux
 
@@ -93,7 +102,7 @@ Android verwendet die Systemauswahl für Dateien oder einen Spieleordner. Die SD
 - **Android** öffnet installierte Apps über die Bibliothek. Aktualisiere sie nach einer Installation. **Store → Mario** verlinkt Super Mario Run. Bei Mario Kart Tour steht der [Hinweis zur Einstellung des Dienstes](https://faq.mariokarttour.com/hc/de/articles/55861637745305-Hinweise-zur-Beendigung-des-Service-f%C3%BCr-Mario-Kart-Tour).
 - **PlayStation und Xbox** lassen sich für geeignete Titel mit einer eigenen Konsole über Remote Play nutzen. Ein Xbox-Cloud-Zugang hängt zusätzlich von Spiel, Konto und Dienst ab.
 - **Nintendo** zeigt den eShop an. Switch-Käufe bleiben auf dafür vorgesehene Geräte beschränkt. ZOCKO enthält keinen Switch-Emulator.
-- **PC** nutzt je nach Gerät Steam unter Linux oder einen eigenen Streaming-Host mit Steam Link bzw. Moonlight. Vor dem Kauf die Systemanforderungen prüfen.
+- **PC** nutzt je nach Gerät GameNative oder Winlator unter Android, Steam unter Linux oder einen eigenen Streaming-Host mit Steam Link bzw. Moonlight. Vor dem Kauf die Systemanforderungen prüfen.
 
 Unter **Store** gibt es auch 13 Homebrew-Spiele von externen Entwicklern und Verweise auf Sammlungen. Bei den externen Quellen gelten die Bedingungen des jeweiligen Angebots. Die Suche filtert den ZOCKO-Katalog lokal. Für freigegebene Spieldateien zeigt die Detailansicht den Zielordner und passende Importmöglichkeiten. ZOCKO installiert keine externen Downloads automatisch.
 
@@ -121,7 +130,7 @@ ZOCKO startet den passenden Client oder öffnet ein Browserfenster. Melde dich a
 - **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
 - **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
 - **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
-- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.6.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.7.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
 
 Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
@@ -177,11 +186,11 @@ python3 linux/launcher.py --windowed
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.6.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.6.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.7.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.7.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.6.0.zip --verify
+python3 dist/ZOCKO-0.7.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
