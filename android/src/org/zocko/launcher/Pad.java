@@ -146,11 +146,13 @@ public final class Pad {
         try {
             Uri uri = library.document(id, emulatorId);
             if (uri == null) return false;
+            StarterProvider.Game starter = StarterProvider.find(id);
             JSONArray candidates = library.app(emulatorId).optJSONArray("android");
             if (candidates == null) return false;
             String mime = host.getContentResolver().getType(uri);
             for (int i = 0; i < candidates.length(); i++) {
                 String pkg = candidates.optString(i);
+                if (starter != null && !starter.allows(pkg)) continue;
                 if (pkg.isEmpty() || launchers(pkg).isEmpty()) continue;
                 // Some emulators match only a MIME type, others only URI schemes.
                 // No unrestricted chooser, raw filesystem path or blanket directory grant.

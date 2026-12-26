@@ -3,6 +3,8 @@ import base64
 import html as markup
 import json
 import os
+import sys
+import tempfile
 from pathlib import Path
 from design.art import poster
 from retro.homebrew import games
@@ -27,6 +29,11 @@ def script_json(obj):
     return json.dumps(obj, ensure_ascii=True, separators=(',', ':')).replace('<', r'\u003c')
 
 
+sys.path.insert(0, str(Path('packaging-tools').resolve()))
+import sd_pack
+
+with tempfile.TemporaryDirectory() as work:
+    sd_bytes = sd_pack.build(Path(work)).read_bytes()
 catalog = json.loads(read('linux/catalog.json'))
 for group in ('apps', 'systems'):
     assert len({a['id'] for a in catalog[group]}) == len(catalog[group])
@@ -34,6 +41,10 @@ apps = {a['id'] for a in catalog['apps']}
 for system in catalog['systems']:
     assert set(system['emulators']) <= apps and system['ext']
 for app in catalog['apps']:
+    if app.get('group') == 'Shops':
+        assert set(app['clients']) <= apps and app['url'].startswith('https://')
+    if app.get('target'):
+        assert app['target'] in {s['id'] for s in catalog['systems']} and app['kind'] == 'Tipp'
     for url in (app.get('url'), app.get('setup'), app.get('linux', {}).get('setup')):
         assert not url or url.startswith('https://')
 cartridges = []
@@ -41,14 +52,24 @@ for system, titles in [('nes', games()), ('gb', [game()])]:
     for row in titles:
         encoded = base64.b64encode(row['data']).decode('ascii')
         cartridges.append(dict(row, system=system, data=encoded))
+shots = json.loads(read('retro/screens.json'))
+discs = [dict(id=row["id"], name=row["name"], description=row["description"], system=system,
+              ext=filename.split(".")[-1], shot=shots[row["id"]])
+         for system, row, filename, magic in sd_pack.programs()]
 tokens = {
+    'DISCS': script_json(discs),
+    'CHIPGAMES': script_json([row for row, raw in sd_pack.community()]),
     'FONTS': ''.join(fonts()), 'MARK': read('design/mark.svg'), 'TYPE': read('design/type.svg'),
     'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css'),
     'CONTROL': read('retro/controller.js'), 'LOGIC': read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
+    'SDPACK': script_json(dict(name=sd_pack.ARCHIVE, data=base64.b64encode(sd_bytes).decode('ascii'))),
+    'PORTS': read('retro/sprung.js') + '\n;\n' + read('retro/kurvenwind.js') + '\n;\n' +
+             read('retro/bogenbucht.js') + '\n;\n' + read('retro/chip8.js'),
     'GAMES': script_json(cartridges), 'PLAYER': read('retro/player.js'),
     'NES': read('retro/vendor/jsnes.min.js').split('//# sourceMappingURL=')[0],
     'GB': read('retro/vendor/gameboy.js'),
-    'LICENSES': markup.escape('\n\n'.join(read(f) for f in [Path('LICENSE'), *sorted(Path('third-party').glob('*.txt'))]))
+    'LICENSES': markup.escape('\n\n'.join([read('LICENSE'), read('SPIELE.md'), sd_pack.ps2_notice(),
+                                           *(read(f) for f in sorted(Path('third-party').glob('*.txt')))]))
 }
 html = read('design/layout.html')
 for token, value in tokens.items():
@@ -59,3 +80,6 @@ for dst in ['web', 'android/assets']:
     Path(dst).mkdir(exist_ok=True, parents=True)
     Path(dst, 'index.html').write_text(html, encoding="utf-8")
 Path('android/assets/catalog.json').write_bytes(Path('linux/catalog.json').read_bytes())
+# Android exports only this fixed asset through the system's Save As dialog.
+Path('android/assets/starter.zip').write_bytes(sd_bytes)
+Path('web/starter.zip').write_bytes(sd_bytes)

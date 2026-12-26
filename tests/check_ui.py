@@ -37,8 +37,8 @@ def test():
         key('b');assert not p.locator('canvas').count()
         key('r');assert 'Bibliothek' in p.inner_text('.section h2')
         p.get_by_text('Lokal',exact=True).first.tap()
-        assert p.locator('.grid .tile').count()==5
-        assert p.locator('.grid [data-item^="demo:"]').count()==4
+        assert p.locator('.grid .tile').count()==22
+        assert p.locator('.grid [data-item^="demo:"]').count()==17
         key('b');tap('favorite')
         assert p.locator('.fav').get_attribute('aria-pressed')=='true'
         p.reload();p.wait_for_timeout(300);assert p.locator('.fav').get_attribute('aria-pressed')=='true'

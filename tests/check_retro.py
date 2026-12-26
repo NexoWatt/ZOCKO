@@ -1,5 +1,6 @@
 """Integration checks with the real local UI, bundled cartridges and Linux server."""
 from pathlib import Path
+import hashlib
 import os
 import sys
 import tempfile
@@ -18,6 +19,7 @@ window.lastStart=[];
 window.Pad={
  status:()=>JSON.stringify({online:true,battery:54}),
  apps:()=>JSON.stringify({platform:'android',apps:[
+   {id:'pkg:com.nintendo.zara',name:'Super Mario Run'},
    {id:'pkg:com.playstation.remoteplay',name:'PS Remote Play'},
    {id:'pkg:com.github.stenzek.duckstation',name:'DuckStation'},
    {id:'pkg:org.mupen64plusae.v3.fzurita',name:'M64Plus FZ'},
@@ -35,7 +37,12 @@ window.Pad={
 
 def check(tmp):
     archive = sd_pack.build(tmp)
+    assert archive.read_bytes()==(ROOT/'web/starter.zip').read_bytes()==(ROOT/'android/assets/starter.zip').read_bytes()
     with ZipFile(archive) as z:
+        assert len([n for n in z.namelist() if n.endswith(('.ch8','.exe','.elf','.nes','.gb'))])==18
+        for line in z.read('ZOCKO/SHA256SUMS').decode().splitlines():
+            digest,name=line.split('  ',1)
+            assert hashlib.sha256(z.read('ZOCKO/'+name)).hexdigest()==digest
         assert len([n for n in z.namelist() if n.endswith('/')]) == 54
         z.extractall(tmp)
     card = tmp / 'ZOCKO' / 'ROMs'
@@ -82,7 +89,7 @@ def check(tmp):
         p.wait_for_timeout(350)
         pad('r'); pad('r')
         p.wait_for_selector('.cover canvas')
-        assert p.locator('.cover').count() == 4
+        assert p.locator('.cover').count() == 21
         pad('a')
         visible()
         # Two simultaneous sources. A touch release must not clear an active pad.
@@ -114,6 +121,46 @@ def check(tmp):
             pad('a')
             tap('[data-fn="quit"]')
         print('OK · four emulated games, gamepad and touch together, NES save and restore')
+        for name in ['wolkensaat','kurvenwind','bogenbucht']:
+            item('demo:'+name)
+            visible()
+            assert p.locator('#console>canvas').evaluate('c=>c.width===384 && c.height===240')
+            tap('[data-key="a"]')
+            pad('right')
+            pad('l')
+            assert not p.locator('[data-fn="save"]').count()
+            tap('[data-fn="resume"]')
+            tap('[data-fn="quit"]')
+        until("document.querySelectorAll('.c8-games canvas').length===10")
+        for key in p.evaluate("window.ZChipGames.map(x=>x.id)"):
+            item('demo:chip8:'+key)
+            until("document.querySelector('#console>canvas')!==null")
+            p.wait_for_timeout(145)
+            pad('a')
+            pad('right')
+            pad('start')
+            pad('l')
+            assert 'CC0' in p.inner_text('.pausepanel p')
+            tap('.pausepanel [data-fn="quit"]')
+        action('retro:starter')
+        with p.expect_download() as downloading:
+            action('retro:export')
+        assert downloading.value.path().read_bytes()==archive.read_bytes()
+        print('OK · three original games, 10 CHIP-8 titles and byte-identical exported pack')
+        action('page:6')
+        assert 'Game Store' in p.inner_text('.section h2')
+        assert 'play.google.com' in p.inner_text('.discover')
+        assert p.locator('.find-game').count() == 27
+        action('retro:group:PS1')
+        assert p.locator('.find-game').count() == 5
+        p.locator('#retro-search').fill('arkham')
+        assert p.locator('.find-game').count() == 1
+        item('pick_arkham')
+        assert 'ZOCKO/ROMs/psx/' in p.inner_text('#popup')
+        action('retro:system:psx')
+        assert 'DuckStation' in p.inner_text('#popup')
+        action('dismiss')
+        action('page:4')
         action('retro:tab:1')
         assert p.locator('.system-card').count() == 54
         p.locator('#retro-search').fill('z64')
@@ -144,6 +191,27 @@ def check(tmp):
         print('OK · system library, search, import, persistence, invalid cartridge and removal')
         p.add_init_script("if(location.protocol==='file:'){"+ANDROID+"}")
         p.reload();p.wait_for_timeout(320)
+        action('page:4')
+        action('retro:tab:3')
+        action('retro:group:Shops')
+        shops=['shop_'+key for key in ('nintendo','ps','xbox','play','steam','epic','gog')]
+        assert p.locator('.find-game').count()==7
+        for shop in shops:
+            item(shop)
+            assert 'Zum Shop' in p.inner_text('#popup')
+            assert 'Kauf und Anmeldung' in p.inner_text('#popup')
+            action('retro:source:'+shop)
+        assert p.evaluate('lastStart.splice(0)')==shops
+        item('shop_ps')
+        action('retro:launch:chiaki')
+        assert p.evaluate('lastStart.splice(0)')==['chiaki']
+        action('retro:group:Mario')
+        for game,label in [('pick_zara','App starten'), ('pick_zaka','Google Play')]:
+            item(game)
+            assert label in p.inner_text('#popup')
+            action('retro:source:'+game)
+        assert p.evaluate('lastStart.splice(0)') == ['pick_zara','pick_zaka']
+        action('retro:tab:0')
         action('page:5')
         for name in ['chiaki','xboxremote']:
             item(name)
@@ -152,6 +220,11 @@ def check(tmp):
             item(name)
         assert p.evaluate('lastStart') == ['chiaki','xboxremote','xbox','geforcenow','luna','boosteroid','shadow','antstream']
         action('page:4')
+        for game,em in [('sternwache','duckstation'),('schaltwerk','duckstation'),('funkfeuer','playps2'),('blitzlicht','playps2')]:
+            uid='pack:'+game
+            item(uid)
+            action('retro:via:'+em+':'+uid)
+            assert p.evaluate('lastStart.at(-1)') == uid+'/'+em
         for i,em in enumerate(['duckstation','m64plus','playps2'],1):
             uid='rom:0'+str(i)
             item(uid)
@@ -171,9 +244,9 @@ def check(tmp):
             try:
                 p.goto(server.origin+server.session)
                 p.wait_for_timeout(300);action('page:4')
-                until("""document.querySelectorAll('[data-item^="rom:"]').length===4""")
+                until("""document.querySelectorAll('[data-item^="rom:"]').length===8""")
                 for i in range(4):
-                    p.locator('[data-item^="rom:"]').nth(i).tap()
+                    p.locator('[data-item^="rom:"]:is([data-system="gb"],[data-system="nes"])').nth(i).tap()
                     tap('[data-action^="retro:play:"]');visible();tap('[data-fn="quit"]')
                 action('retro:card');action('retro:sd:unlink');action('retro:sd:disconnect')
                 until("""document.querySelectorAll('[data-item^="rom:"]').length===0""")

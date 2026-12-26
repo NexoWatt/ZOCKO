@@ -1,6 +1,8 @@
 """Generate a portable SD card ZIP from the catalog and original ZOCKO games."""
 
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -12,14 +14,53 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retro.gbhome import game
 from retro.homebrew import games
+from retro.psxgame import game as psx
+from retro.psxmaze import game as maze
+from retro.ps2ziel import game as ziel
+from retro.ps2game import game as ps2, license_text
+
+ARCHIVE = 'ZOCKO-SD-0.3.0.zip'
+
+
+
+def programs():
+    return (("psx", psx(), "sternwache.exe", b"PS-X EXE"),
+            ("psx", maze(), "schaltwerk.exe", b"PS-X EXE"),
+            ("ps2", ps2(), "funkfeuer.elf", b"\x7fELF\x01\x01"),
+            ("ps2", ziel(), "blitzlicht.elf", b"\x7fELF\x01\x01"))
+
+
+def ps2_notice():
+    return license_text().replace("Funkfeuer (PS2)", "Funkfeuer, Blitzlicht (PS2)").replace(
+        "retro/ps2game.py", "retro/ps2game.py\nSource: https://github.com/NexoWatt/ZOCKO/blob/main/retro/ps2ziel.py")
+
+
+def community():
+    meta = json.loads((ROOT / "retro/archive8.json").read_text(encoding="utf-8"))
+    if meta["license"] != "CC0-1.0" or len(meta["games"]) != 10:
+        raise ValueError("Prüfe die Freigabe und Auswahl der CHIP-8-Programme.")
+    files = set()
+    for title in meta["games"]:
+        key = title["id"]
+        raw = base64.b64decode(title["data"], validate=True)
+        blob = b"blob %d\0" % len(raw) + raw
+        if (not re.fullmatch(r"[a-zA-Z0-9_-]+", key) or key in files
+                or not 1 <= len(raw) <= 3584
+                or hashlib.sha1(blob, usedforsecurity=False).hexdigest() != title["sourceBlob"]):
+            raise ValueError("Ungültige CHIP-8-Datei.")
+        files.add(key)
+        yield title, raw
 
 
 def guide(systems):
-    intro = """ZOCKO 0.2.0  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.3.0  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
-Die vier Spiele unten sind schon in ZOCKO eingebaut. Du kannst direkt
-loslegen. Auf der Karte findest du sie zusätzlich als einzelne Dateien.
+Drei NES-Spiele und ein Game-Boy-Spiel kannst du in ZOCKO sofort starten.
+Auf der Karte liegen sie auch einzeln. Vier weitere Spiele nutzen externe
+Emulatoren für PS1 und PS2. Zehn CHIP-8-Spiele liegen im Ordner CHIP-8
+und sind zur direkten Wiedergabe in der App enthalten.
+Zum Spielen genügt auch ein Ordner im internen Speicher deines Handys.
 
 Eigene Spiele hinzufügen
 1. Entpacke die ZIP-Datei. Kopiere den Ordner ZOCKO auf die SD-Karte.
@@ -49,7 +90,7 @@ Unterordner bei. Bei mehreren Discs kopierst du auch alle Dateien, auf
 die eine vorhandene .m3u-Liste verweist. Falls der Emulator nur die eine
 ausgewählte Datei lesen kann, öffne den Spielordner direkt im Emulator.
 
-Die vier ZOCKO-Spiele
+Die acht ZOCKO-Spiele auf dieser Karte
 Mondkurier   Fliege mit dem Steuerkreuz zu den Kristallen. Halte A für
              mehr Schub und weiche den roten Kometen aus.
 Tiefenlot    Steuere das Boot nach links oder rechts. Drücke über einer
@@ -67,6 +108,23 @@ Lichtspur    Betritt jedes Feld genau einmal. Das Steuerkreuz bewegt dich.
 Lichtspur braucht einen Game-Boy-Emulator, der ohne BIOS startet.
 Der eingebaute Emulator von ZOCKO kann das bereits.
 
+Sternwache   Steuere dein Schiff nach links oder rechts und fange zwölf
+             Sterne. Kreuz oder Start beginnt die Runde. Start pausiert.
+             Die Datei psx/sternwache.exe ist ein PS1-Programm. Lade sie
+             als PS-X EXE im PS1-Emulator, z. B. PCSX-ReARMed.
+Funkfeuer    Lade ps2/funkfeuer.elf als PS2-Programm in einem passenden
+             Emulator wie Play! oder PCSX2. Hinweise zur Steuerung stehen
+             unten. Die Kompatibilität hängt vom Gerät und Emulator ab.
+
+Schaltwerk   Lade psx/schaltwerk.exe im PS1-Emulator. Sammle die Schlüssel
+             und aktiviere die Schalter. Viereck setzt den Raum zurück.
+Blitzlicht   Lade ps2/blitzlicht.elf im PS2-Emulator. Fotografiere in 45
+             Sekunden acht Leuchtkäfer. Steuerkreuz zielt, Kreuz löst aus.
+
+Die vier Konsolenprogramme sind für den jeweiligen Emulator bestimmt.
+Öffne sie ausschließlich darin. Die App hat keinen eingebauten PS1- oder
+PS2-Emulator. Die eigene Steuerung des Emulators gilt auch für Touch.
+
 Was brauche ich für andere Spiele?
 Nutze nur eigene oder zur Nutzung freigegebene Spieldateien. Für die
 meisten Systeme brauchst du einen passenden externen Emulator. Manche
@@ -78,7 +136,7 @@ hängt vom Emulator, dem Dateiformat und deinem Gerät ab. Umbenennen
 ändert das Dateiformat nicht. Bei Arcade-Spielen bleibt das Archiv in
 der Regel gepackt.
 """
-    rows = [intro, f"Die {len(systems)} Ordner in ZOCKO/ROMs", "",
+    rows = [intro, ps2()["description"], "", f"Die {len(systems)} Ordner in ZOCKO/ROMs", "",
             f"{'Ordner':<14} {'System':<22} Dateiendungen"]
     group = None
     for system in systems:
@@ -93,11 +151,11 @@ der Regel gepackt.
 def build(dist):
     systems = json.loads((ROOT / "linux/catalog.json").read_text(encoding="utf-8"))["systems"]
     ids = [s["id"] for s in systems]
-    if (len(ids) != len(set(ids)) or not {"nes", "gb"} <= set(ids)
+    if (len(ids) != len(set(ids)) or not {"nes", "gb", "psx", "ps2"} <= set(ids)
             or not all(re.fullmatch(r"[a-z0-9_-]+", key) for key in ids)):
         raise ValueError("Ungültige oder doppelte Ordnerkennung im Katalog.")
 
-    # Only include the four generated cartridges, never a user's ROM folder.
+    # Only the named games from this project and the CC0 archive, never a user's ROM folder.
     entries = {f"ZOCKO/ROMs/{key}/": b"" for key in ids}
     entries["ZOCKO/START.txt"] = guide(systems)
     entries["ZOCKO/LICENSE"] = (ROOT / "LICENSE").read_bytes()
@@ -108,8 +166,22 @@ def build(dist):
         for title in titles:
             entries[f'ZOCKO/ROMs/{system}/{title["id"]}.{system}'] = title["data"]
 
+    for title, raw in community():
+        entries[f'ZOCKO/CHIP-8/{title["id"]}.ch8'] = raw
+    for system, title, filename, magic in programs():
+        files = title["files"]
+        if set(files) != {filename} or not files[filename].startswith(magic):
+            raise ValueError(f"Unerwartetes Konsolenprogramm für {system}.")
+        entries[f"ZOCKO/ROMs/{system}/{filename}"] = files[filename]
+
+    entries["ZOCKO/PS2-LIZENZEN.txt"] = ps2_notice().encode("utf-8")
+    entries["ZOCKO/SPIELE.md"] = (ROOT / "SPIELE.md").read_bytes()
+    entries["ZOCKO/SHA256SUMS"] = "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name[6:]}\n"
+        for name, data in entries.items() if not name.endswith("/")
+    ).encode("ascii")
     dist.mkdir(exist_ok=True, parents=True)
-    target = dist / "ZOCKO-SD-0.2.0.zip"
+    target = dist / ARCHIVE
     with tempfile.TemporaryDirectory(dir=dist) as work:
         archive = Path(work) / target.name
         with ZipFile(archive, "w") as z:

@@ -58,3 +58,9 @@ Der Desktop-Dienst akzeptiert Anfragen nur unter dem lokalen Sitzungspfad. `GET 
 | `POST api/launch` | `{"id":"setup:retroarch"}` | Öffnet die hinterlegte Hilfs- oder Installationsseite. |
 
 Pfade, Startoptionen, URLs und Programmdateien lassen sich bei diesen Aktionen nicht über die Anfrage vorgeben.
+
+## Spiele aus dem Starterpaket
+
+Bei einem direkten Start liest der Launcher eines der vier mitgelieferten PlayStation-Programme aus `web/starter.zip`. Er legt eine private Kopie in einem versionsabhängigen Unterordner von `~/.cache/zocko/starter` an. Damit kann der Emulator sie erneut öffnen. Du kannst diese Kopien nach dem Schließen des Emulators löschen. Die eigene Bibliothek und die SD-Karte werden dabei nicht verändert.
+
+Für PS-X EXE eignen sich DuckStation oder ein kompatibler RetroArch-Core. Für PS2-ELF verwendet der Linux-Launcher PCSX2. Eine frühe Formatprüfung weist Windows-Programme und ELF-Dateien mit unpassender Architektur ab. Nutze nur Programme aus vertrauenswürdigen Quellen.

@@ -30,6 +30,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -41,12 +42,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
-    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33;
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
     private final Map<Integer, String> profiles = new HashMap<>();
     private InputManager devices;
-    private boolean pendingTree;
+    private boolean pendingTree, pendingExport;
     private GameLibrary library;
     private String pendingSystem;
     private ValueCallback<Uri[]> playerFiles;
@@ -71,6 +72,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }
         if (state != null && state.getBoolean("pendingTree")) {
             pendingTree = true;
+            picking.set(true);
+        }
+        if (state != null && state.getBoolean("pendingExport")) {
+            pendingExport = true;
             picking.set(true);
         }
         devices = getSystemService(InputManager.class);
@@ -158,6 +163,14 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     }
 
     boolean sdAction(String action) {
+        if ("starter".equals(action)) {
+            if (!picking.compareAndSet(false, true)) return false;
+            runOnUiThread(() -> {
+                pendingExport = true;
+                showPicker(SAVE_STARTER, false);
+            });
+            return true;
+        }
         boolean choose = "pick".equals(action);
         if (!choose && (!("rescan".equals(action) || "disconnect".equals(action))
                 || !library.sd.connected())) return false;
@@ -189,7 +202,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             // ROM extensions often have no registered MIME type. Validate the returned
             // metadata against the trusted catalog instead of trusting the picker filter.
             Intent select;
-            if (code == PICK_TREE) {
+            if (code == SAVE_STARTER) {
+                select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.3.0.zip")
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                         .addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
             } else {
@@ -197,8 +215,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
             }
-            select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            if (code != SAVE_STARTER) {
+                select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            }
             try {
                 startActivityForResult(select, code);
                 return;
@@ -210,11 +230,35 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putBoolean("pendingTree", pendingTree);
+        out.putBoolean("pendingExport", pendingExport);
         if (pendingSystem != null) out.putString("pendingSystem", pendingSystem);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_STARTER && pendingExport) {
+            pendingExport = false;
+            Uri target = result == RESULT_OK && data != null ? data.getData() : null;
+            if (target == null || !"content".equals(target.getScheme())) {
+                finishPicker(null, null);
+                return;
+            }
+            // No destination or file contents come from the web view.
+            new Thread(() -> {
+                try (InputStream source = getAssets().open("starter.zip");
+                     OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                    if (out == null) throw new IOException("Kein Ziel");
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = source.read(buffer)) != -1) out.write(buffer, 0, count);
+                } catch (IOException | RuntimeException error) {
+                    runOnUiThread(() -> finishPicker(null, "Speichern fehlgeschlagen."));
+                    return;
+                }
+                runOnUiThread(() -> finishPicker(null, "ZIP gespeichert. Entpacke sie und wähle ZOCKO/ROMs."));
+            }, "ZockoStarter").start();
+            return;
+        }
         if (request == PICK_TREE && pendingTree) {
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 updateTree("pick", data.getData());
@@ -257,6 +301,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private void finishPicker(Uri[] selection, String message) {
         ValueCallback<Uri[]> callback = playerFiles;
         playerFiles = null;
+        pendingExport = false;
         pendingTree = false;
         pendingSystem = null;
         accept = null;

@@ -115,17 +115,26 @@
      save(){return nes.toJSON()},load(v){nes.fromJSON(v)}
    };
  }
+ function original(item,canvas){
+   const id=item.port;
+   if(id==='chip8')return window.ZChip.create(canvas,item);
+   if(id==='bogenbucht')return window.ZBogenbucht.create(canvas);
+   if(id==='wolkensaat')return window.ZSprung.create(canvas);
+   if(id==='kurvenwind')return window.ZKurvenwind.create(canvas);
+   throw Error('Unbekanntes Spiel');
+ }
  function preview(item){
    const gb=item.system==='gb',canvas=document.createElement('canvas');
-   canvas.width=gb?160:256;canvas.height=gb?144:240;
-   const engine=(gb?gbEngine:nesEngine)(unpack(item),canvas);
-   for(let i=0;i<18;i++)engine.frame();
+   canvas.width=item.port?384:gb?160:256;canvas.height=gb?144:240;
+   const engine=item.port?original(item,canvas):(gb?gbEngine:nesEngine)(unpack(item),canvas);
+   for(let i=0;i<(item.port==='chip8'?75:18);i++)engine.frame();
+   if(item.port)engine.destroy?.();
    return canvas;
  }
  let active=null;
  function start(item,bytes,exit){
    if(active)return;
-   check(item.system,bytes);
+   if(!item.port)check(item.system,bytes);
    const gb=item.system==='gb';
    const root=document.createElement('section');
    root.id='console';
@@ -135,20 +144,25 @@
     <div class="joy"><div class="arrows">
       <button data-key="up">▲</button><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="down">▼</button>
     </div></div>
-    <canvas width="${gb?160:256}" height="${gb?144:240}"></canvas>
+    <canvas width="${item.port?384:gb?160:256}" height="${gb?144:240}"></canvas>
     <div class="joy"><div class="letters"><button data-key="b">B</button><button data-key="a">A</button></div></div>
     <div class="deck-bottom"><button data-key="select">Select</button><button data-key="start">Start</button>
-      ${gb?'': '<button data-fn="sound">Ton aus</button>'}</div>
+      ${gb||item.port?'': '<button data-fn="sound">Ton aus</button>'}</div>
     <div class="pausepanel" hidden><div class="dialog"><h2>Pause</h2><p></p><div class="actions">
       <button class="main" data-fn="resume">Weiter</button>
-      ${gb?'':'<button class="plain" data-fn="save">Speichern</button><button class="plain" data-fn="load">Laden</button>'}
+      ${gb||item.port?'':'<button class="plain" data-fn="save">Speichern</button><button class="plain" data-fn="load">Laden</button>'}
       <button class="plain" data-fn="quit">Zum Menü</button></div><small role="status"></small></div></div>`;
    const find=selector=>root.querySelector(selector);
    const panel=find('.pausepanel'), title=find('strong'), screen=find('canvas');
    title.textContent=item.name;
-   find('p').textContent=(item.description||'Steuerkreuz, A und B, Start und Select.')+
-      (gb?' Game-Boy-Testmodus ohne Ton und Spielstände.':' Ein lokaler Speicherplatz pro Spiel.')+' Mit Esc oder L öffnest du die Pause.';
-   const engine=gb?gbEngine(bytes,screen):nesEngine(bytes,screen);
+   if(item.port){
+     root.classList.add('wide-game');
+     find('[data-key="select"]').hidden=item.key!=='octorancher';
+     find('[data-key="start"]').textContent=item.port==='wolkensaat'?'Zum Leuchtstein':'Neustart';
+   }
+   find('p').textContent=(item.port==='chip8'?item.authors.join(', ')+' · CC0. ':'')+(item.description||'Steuerkreuz, A und B, Start und Select.')+
+      (item.port?'':gb?' Game-Boy-Testmodus ohne Ton und Spielstände.':' Ein lokaler Speicherplatz pro Spiel.')+' Mit Esc oder L öffnest du die Pause.';
+   const engine=item.port?original(item,screen):gb?gbEngine(bytes,screen):nesEngine(bytes,screen);
    let running=true,paused=false,sound=false,last=0,request,slot=0;
    const controls=Array.from(panel.querySelectorAll('button'));
    const select=i=>{
@@ -244,7 +258,7 @@
    function tick(now){
      if(!running)return;
      if(!paused){
-       const period=1000/(gb?59.73:60.1);
+       const period=1000/(item.port?60:gb?59.73:60.1);
        if(!last||now-last>100)last=now-period;
        try{
          for(let skip=0;skip<3&&now-last>=period-.1;skip++){

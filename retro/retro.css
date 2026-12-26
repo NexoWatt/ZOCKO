@@ -15,7 +15,7 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
 .service small{color:#d5daec;font-size:.73em}
 .hint{font-size:max(12px,1.17vw);color:#bac2d5;padding-top:1.1vh}
 .retro-scroll{overflow:auto;margin:0 -.7vw;padding:.7vw}
-.covers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.3vw}
+.covers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1vw}
 .cover{border-radius:1.42vw;background:linear-gradient(120deg,var(--bg),#111624);overflow:hidden;position:relative;text-align:left;border:1px solid var(--line);display:flex;flex-direction:column}
 .cover .preview{aspect-ratio:1.62;width:100%;position:relative;overflow:hidden;background:linear-gradient(124deg,var(--hi),var(--bg));display:grid;place-items:center}
 .cover canvas{position:absolute;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
@@ -106,3 +106,44 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
  .tools button{padding:0 .8em}
  .tools{flex-wrap:wrap}
 }
+.find-game b{display:grid;place-items:center;background:linear-gradient(130deg,var(--hi),var(--bg));width:2.55em;height:2.55em;border-radius:.72em;flex:none}
+.find-game b .ico{font-size:1.25em}
+.find-game{gap:1em}
+.discover .empty{grid-column:1/-1}
+.system-picks button:first-child{color:var(--acid);display:flex;align-items:center;gap:.45em}
+@media(min-aspect-ratio:1001/1000){
+ .cover .caption strong{font-size:clamp(12px,1.42vw,29px)}
+ .cover .caption small{font-size:clamp(10px,1.04vw,21px)}
+ .cover .caption{padding:1vw .82vw}
+ #console.wide-game{grid-template-columns:1fr min(52vw,116vh) 1fr;--key:min(7vw,15vh)}
+}
+@media(max-width:720px) and (orientation:landscape){
+ .covers{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.shelf-label{font-size:1.04em;margin:1.1em 0 .7em;display:flex;gap:.75em;align-items:baseline}
+.shelf-label small{font-weight:500;color:#a6aec2;font-size:.82em}
+.ps-games .preview img{position:absolute;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.ps-games .preview{aspect-ratio:2}
+.c8-games .preview,.c8-games .preview canvas{aspect-ratio:2;object-fit:cover}
+.c8-games{padding-bottom:1em}
+.row .domain{color:#d7e5a9;font-size:.78em;overflow-wrap:anywhere}
+@media(min-aspect-ratio:1001/1000){
+ .covers{grid-template-columns:repeat(7,minmax(0,1fr))}
+ .covers.ps-games{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .covers.c8-games{grid-template-columns:repeat(5,minmax(0,1fr))}
+ nav{gap:1.56vw}
+ .cover .caption small{font-size:clamp(9px,1vw,21px)}
+ .cover .caption strong{font-size:clamp(11px,1.35vw,29px)}
+}
+@media(max-width:720px) and (orientation:landscape){
+ .covers,.covers.c8-games{grid-template-columns:repeat(4,minmax(0,1fr))}
+ nav button{font-size:clamp(10px,1.52vw,14px)}
+ nav{gap:1vw}
+}
+@media(max-aspect-ratio:1/1){
+ nav button{font-size:clamp(10px,3.04vw,16px)}
+ .shelf-label{flex-wrap:wrap}
+ .shelf-label small{font-size:.77em}
+}
+.discover{grid-auto-rows:max-content;min-height:0}
+.discover .find-game{min-height:5.6em;padding:.75em 1.15em}

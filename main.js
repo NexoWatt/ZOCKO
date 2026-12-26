@@ -24,21 +24,30 @@ const symbols={
   moonlight:'<circle cx="12" cy="12" r="10"/><path d="M12 3a9 9 0 0 0 0 18q-8-9 0-18m2 3q7 6 0 12 3-6 0-12Z" fill="currentColor"/>',
   boosteroid:'<path d="M4 19a5 5 0 0 1 1-9 7 7 0 0 1 14-1 5 5 0 0 1 1 10M13 8l-4 7h6l-4 7"/>',
   shadow:'<path d="M2 6 20 2 17 7 9 10 19 13 16 19 3 22 5 17 12 15 2 12Z"/>',xboxremote:'<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M7 21h10m-5-4v4M9 10h6m-3-3v6"/>',
+  shop:'<path d="M5 8h14l2 13H3L5 8ZM9 10V6a3 3 0 0 1 6 0v4"/>',
   cart:'<path d="M3 3h18v18H3zM7 3v9h10V3M7 17h10M9 8h6"/>',
   chiaki:'<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M7 21h10m-5-4v4M6 10l3-3 3 3m3-1h1m1 3h1"/>',
   antstream:'<path d="M3 19 11 4h3l7 15M6 14h12M9 19h6"/>',
   jet:'<path d="M21 3l-5 18-4-7-9-3Z"/><path d="M21 3l-9 11M4 20l3-3"/>'
 };
 function ico(name,filled=false){return '<svg aria-hidden="true" class="ico" viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(symbols[name]||symbols.pad)+'</svg>'}
-const {apps:catalog,systems}=window.ZCatalog, system=id=>systems.find(a=>a.id===id);
+const {apps:catalog,systems}=window.ZCatalog, system=id=>id==='zocko'?{id,name:'ZOCKO'}:id==='chip8'?{id,name:'CHIP-8'}:systems.find(a=>a.id===id);
 const bundled=window.ZGames.map((a,i)=>({...a,id:'demo:'+a.id,kind:'Offline',available:true,
  bg:['#201760','#053549','#4d1849','#193720'][i],hi:['#694abb','#098eaa','#ce3e88','#648c43'][i]}));
+for(const a of [
+ {port:'wolkensaat',name:'Wolkensaat',bg:'#193655',hi:'#239691',description:'Erreiche die Windblume in drei Himmelsgärten. Links und rechts laufen, A springen, nochmals A für einen Luftsprung und B zum Gleiten. Start bringt dich zum letzten Leuchtstein.'},
+ {port:'bogenbucht',name:'Bogenbucht',bg:'#1d4162',hi:'#1aa777',description:'Fünf Minigolfbahnen. Links und rechts zielen, hoch und runter die Stärke ändern. Mit A schlagen und weitergehen, mit B den letzten Schlag zurücknehmen. Start beginnt die Bahn neu.'},
+ {port:'kurvenwind',name:'Kurvenwind',bg:'#53233b',hi:'#cc5c39',description:'Schlage die Zielzeit auf drei Strecken. Links und rechts lenken, A oder hoch zum Beschleunigen, B oder runter zum Bremsen. Start wiederholt die Strecke. Nach dem Rennen geht es mit A weiter.'}
+])bundled.push({...a,id:'demo:'+a.port,kind:'Offline',system:'zocko',available:true});
+const primary=bundled.length;
+for(const a of window.ZChipGames)bundled.push({...a,key:a.id,id:'demo:chip8:'+a.id,port:'chip8',kind:'Offline',system:'chip8',available:true,bg:'#19283d',hi:'#405c78'});
+const pack=window.ZDiscs.map(a=>({...a,id:'pack:'+a.id,kind:'Spiel',bg:'#1e2140',hi:a.system==='psx'?'#4c43a3':'#17658a'}));
 const base=[{id:'jet',name:'Jetstrom',kind:'Offline',bg:'#653369',hi:'#fc7537',available:true},...catalog];
-const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote'],order=[0,1,4,2,5,3];
+const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote','Store'],order=[0,1,4,6,2,5,3];
 const filters=['Alle','Favoriten','Lokal','Zuletzt'];
 let retroPage=0,group='Alle',nativeGames=[],carts=[],query='',clipped=false;
 const supported=a=>!!a&&(a.url||host==='browser'||(host==='android'?a.android:a.linux));
-const retroList=()=>[...bundled,...carts,...nativeGames];
+const retroList=()=>[...bundled,...pack,...carts,...nativeGames];
 const romStyle=a=>({...a,name:String(a.name).slice(0,128),kind:'Spiel',bg:'#21314c',hi:'#42568d'});
 const read=(key,d)=>{try{return JSON.parse(localStorage.getItem('zocko.'+key))??d}catch{return d}};
 const write=(key,v)=>{try{localStorage.setItem('zocko.'+key,JSON.stringify(v))}catch{}};
@@ -84,7 +93,7 @@ async function refresh(){
     if(android)response=JSON.parse(android.apps());
     else if(location.hostname==='127.0.0.1' && /^\/[\w-]{25,}\//.test(location.pathname))response=await hostAPI('apps');
     else return;
-    nativeGames=(response.games||[]).filter(a=>/^rom:[a-f0-9-]{1,48}$/.test(a.id)&&system(a.system)).map(romStyle);
+    nativeGames=(response.games||[]).filter(a=>/^rom:[a-f0-9-]{1,48}$/.test(a.id)&&systems.some(s=>s.id===a.system)).map(romStyle);
     clipped=!!response.gamesTruncated;
     if(response.sd){sd=response.sd;trackSD()}
     if(response.platform==='linux'){
@@ -115,13 +124,15 @@ function tile(a,tiny){
  if(a.kind==='Emulator'&&a.available)detail='Installiert';
  if(a.kind==='Remote'&&a.id!=='chiaki'&&a.available)detail=a.url?'Eigene Konsole':'Installiert';
  if(a.id==='antstream'&&!(android&&a.available))detail='Zum Anbieter';
+ if(a.id.startsWith('pack:'))detail=system(a.system).name+' · Emulator';
+ if(a.kind==='Tipp')detail=android&&a.available?'App starten':a.group+' · '+a.access;
  if(a.id==='jet')detail=readScore()?'Rekord · '+readScore():'Offline';
- return '<button data-action="run" data-item="'+attrib(a.id)+'" class="tile" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(a.name)+'</strong>'+(tiny?'':'<small>'+esc(detail)+'</small>')+'</button>';
+ return '<button data-action="run" data-item="'+attrib(a.id)+'" data-system="'+attrib(a.system||'')+'" class="tile" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(a.name)+'</strong>'+(tiny?'':'<small>'+esc(detail)+'</small>')+'</button>';
 }
 function readScore(){try{return Math.max(0,Number(localStorage.getItem('jetBest'))||0)}catch{return 0}}
 const btn=(a,t,c='')=>'<button class="'+c+'" data-action="'+a+'">'+t+'</button>';
 function home(){
- let quick=byIds([...new Set(fav.concat(['luna','geforcenow','xbox','steam','moonlight']))].filter(id=>id!=='jet')).slice(0,5);
+ let quick=byIds([...new Set(fav.concat(['demo:wolkensaat','demo:kurvenwind','luna','geforcenow','xbox']))].filter(id=>id!=='jet')).slice(0,5);
  const liked=fav.includes('jet');
  return '<section class="hero">'+art+'<div class="copy"><div class="pill">'+ico('pad')+' Offline spielbar</div><h1>JETSTROM</h1><p>'+(readScore()?'Dein Rekord · '+readScore()+' Punkte':'Flieg durch die Ringe im Canyon.')+'</p><div class="actions"><button class="main" data-action="run" data-item="jet">'+ico('play')+'Spielen</button><button aria-label="Favorit" aria-pressed="'+liked+'" class="fav '+(liked?'star':'')+'" data-action="favorite" data-item="jet">'+ico('star',liked)+'</button></div></div></section><div class="title"><h2>Schnellstart</h2>'+btn('page:1','Alle anzeigen '+ico('arrow'),'link')+'</div><div class="tiles">'+quick.map(a=>tile(a,true)).join('')+'</div>';
 }
@@ -133,16 +144,51 @@ function shelf(){
    const guides=list.map(a=>'<button class="row service" data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'">'+ico(a.id)+'<span>'+esc(a.name)+'<small>'+esc(a.id==='chiaki'?(android?'PS Remote Play':host==='linux'?'chiaki-ng':'Android und Linux'):a.id==='xboxremote'?'Eigene Xbox · Web':a.id==='antstream'&&!(android&&a.available)?'Plattform auswählen':a.url?(android&&a.available?'App starten':'Web öffnen'):a.available?'App starten':'Einrichten')+'</small></span>'+ico('arrow')+'</button>');
    return '<div class="section"><h2>'+(cloud?'Cloud Gaming':'Remote Play')+'</h2>'+btn('retro:guide',ico('info')+' Einrichtung','link')+'</div><div class="settings services">'+guides.join('')+'</div><p class="hint">'+(cloud?'Anmeldung beim Anbieter. Katalog, Kosten und Geräteunterstützung hängen vom Dienst ab.':'Die Spiele laufen auf deiner Konsole oder deinem PC. Kopple das Gerät beim ersten Start im Client.')+'</p>';
  }
- let list=[base[0],...retroList(),...apps,...catalog.filter(supported)];
+ let list=[base[0],...retroList(),...apps,...catalog.filter(a=>supported(a)&&(a.kind!=='Tipp'||(android&&a.available)))];
  if(filter===1)list=byIds(fav);
- if(filter===2)list=list.filter(a=>a.system||a.id==='jet'||(!a.url&&a.available));
+ if(filter===2)list=list.filter(a=>a.system||a.id==='jet'||((!a.url||android&&a.kind==='Tipp')&&a.available));
  if(filter===3)list=byIds(recent);
  const heads='<div class="filters">'+filters.map((name,i)=>btn('filter:'+i,name,filter===i?'active':'')).join('')+'</div>';
  return '<div class="section"><h2>Bibliothek</h2>'+heads+'</div>'+(list.length?cards(list):'<p class="empty">'+(filter===1?'Tippe länger auf eine Kachel oder drücke X, um sie als Favorit zu speichern.':'Hier erscheinen deine zuletzt gestarteten Spiele und Apps.')+'</p>');
 }
 const searchBox=()=>'<input type="search" id="retro-search" placeholder="Suchen …" aria-label="Suchen" maxlength="60" value="'+esc(query)+'">';
 function visibleText(s){return String(s).toLowerCase().includes(query.trim().toLowerCase())}
+const pickGroup=a=>a.group||'Sammlungen';
+const provider=a=>new URL(a.url).hostname.replace(/^www\./,'');
+function discover(){
+ const sources=catalog.filter(a=>a.kind==='Tipp'||a.kind==='Spiele');
+ return sources.filter(a=>(group==='Alle'||group===pickGroup(a))&&
+   visibleText([a.name,provider(a),pickGroup(a),a.target,system(a.target)?.name,a.info,a.access].join(' '))).map(a=>{
+   const label=a.group==='Shops'?'Shop':a.target?system(a.target).name:a.android?'Android':pickGroup(a);
+   const detail=a.kind==='Spiele'?'Sammlung · Extern':label+' · '+(android&&a.available?'Installiert':a.access);
+   return '<button class="row find-game" data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'">'+
+     '<b aria-hidden="true">'+ico(a.group==='Shops'?'shop':a.android?'pad':a.target?'cart':'info')+'</b><span>'+esc(a.name)+'<small>'+esc(detail)+'</small><small class="domain">'+esc(provider(a))+'</small></span>'+ico('arrow')+'</button>';
+ }).join('')||'<p class="empty">Keine passenden Spiele gefunden.</p>';
+}
+function pickInfo(a){
+ const s=system(a.target), actions=[['retro:source:'+a.id,a.group==='Shops'?'Zum Shop':android&&a.available?'App starten':a.android?'Google Play':'Zum Anbieter']];
+ let info=provider(a)+' · '+(a.access?a.access+' · ':'')+a.info;
+ if(a.group==='Shops'){
+   info+=' Kauf und Anmeldung erfolgen beim Anbieter. ZOCKO übernimmt keine Lizenzen.';
+   for(const id of a.clients){
+     const client=get(id);
+     if(!supported(client))continue;
+     const name=id==='chiaki'?'PS Remote Play':id==='steam'&&host==='linux'?'Steam':client.name;
+     actions.push(['retro:launch:'+id,name]);
+   }
+   if(a.id==='shop_play'&&android)actions.push(['retro:installed','Meine Apps']);
+ }
+ if(s){
+   info+=' SD-Ordner ZOCKO/ROMs/'+s.id+'/' +(s.id==='psx'?' Bei CUE/BIN alle Dateien zusammen ablegen und die CUE öffnen.':'');
+   if(['nes','gb'].includes(s.id))actions.push(['retro:import:'+s.id,'Datei importieren']);
+   else if(host!=='browser')actions.push(['retro:pick:'+s.id,android?'Datei hinzufügen':'Spieleordner']);
+   actions.push(['retro:system:'+s.id,s.name+' einrichten']);
+ }
+ actions.push(['dismiss','Zurück']);
+ dialog(a.name,info,actions);
+}
 function retroGrid(){
+ if(retroPage===3)return discover();
  if(retroPage===1){
    return systems.filter(s=>(group==='Alle'||group===s.group)&&visibleText(s.name+' '+s.id+' '+s.ext.join(' '))).map(s=>{
      const count=retroList().filter(g=>g.system===s.id).length;
@@ -154,7 +200,7 @@ function retroGrid(){
  return games.map(a=>tile(a,false)).join('')||(query?'<p class="empty">Kein Spiel gefunden.</p>':'');
 }
 function retroShelf(){
- const header='<div class="section"><h2>Retro</h2><div class="filters">'+['Spiele','Systeme','Emulatoren','Neue Spiele'].map((name,i)=>btn('retro:tab:'+i,name,i===retroPage?'active':'')).join('')+'</div></div>';
+ const header=tab===6?'<div class="section"><h2>Game Store</h2>'+btn('page:4','Eigene Spiele '+ico('arrow'),'link')+'</div>':'<div class="section"><h2>Retro</h2><div class="filters">'+['Spiele','Systeme','Emulatoren','Store'].map((name,i)=>btn('retro:tab:'+i,name,i===retroPage?'active':'')).join('')+'</div></div>';
  if(retroPage===1){
    const tags=['Alle',...new Set(systems.map(s=>s.group))].map(g=>btn('retro:group:'+g,g,g===group?'active':'')).join('');
    return header+'<div class="tools">'+searchBox()+'<div class="filters categories">'+tags+'</div></div><div class="grid sysgrid" id="rom-grid">'+retroGrid()+'</div>';
@@ -163,13 +209,22 @@ function retroShelf(){
    const em=catalog.filter(a=>a.kind==='Emulator'&&supported(a));
    return header+'<div class="tools">'+btn('retro:system:nes','NES · integriert','plain')+btn('retro:system:gb','Game Boy · integriert','plain')+'</div>'+cards(em);
  }
- if(retroPage===3)return header+'<div class="settings">'+catalog.filter(a=>a.kind==='Spiele').map(a=>'<button class="row" data-action="run" data-item="'+a.id+'">'+ico('cart')+'<span>'+esc(a.name)+'<small>'+esc(a.info)+'</small></span>'+ico('arrow')+'</button>').join('')+'</div>';
+ if(retroPage===3){
+   const tags=['Alle','Shops','PS1','PS2','Mario','Nintendo','Sammlungen'].map(g=>btn('retro:group:'+g,g,g===group?'active':'')).join('');
+   return header+'<div class="tools">'+searchBox()+'<div class="filters categories">'+tags+'</div></div>'+
+     '<div class="settings discover" id="rom-grid">'+discover()+'</div><p class="hint">Anmeldung und Kauf beim Anbieter · Spielbarkeit und Geräte vor dem Kauf prüfen.</p>';
+ }
  const found=carts.length+nativeGames.length;
- const picks='<div class="system-picks">'+[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']].map(([id,label])=>btn('retro:system:'+id,label)).join('')+btn('retro:tab:1','Alle '+systems.length+' Systeme '+ico('arrow'))+'</div>';
- const covers=bundled.map((a,i)=>'<button data-action="run" data-item="'+a.id+'" data-cover="'+i+'" class="cover" style="--hi:'+a.hi+';--bg:'+a.bg+'"><div class="preview"></div><span class="caption"><strong>'+esc(a.name)+'</strong><small>'+esc(system(a.system).name)+' · Offline</small></span>'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+'</button>').join('');
+ const picks='<div class="system-picks">'+btn('retro:tab:3',ico('star')+' Zum Store')+btn('retro:starter','SD-Starterpaket')+[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']].map(([id,label])=>btn('retro:system:'+id,label)).join('')+btn('retro:tab:1','Alle '+systems.length+' Systeme '+ico('arrow'))+'</div>';
+ const cover=(a,i)=>'<button data-action="run" data-item="'+a.id+'" data-cover="'+i+'" class="cover" style="--hi:'+a.hi+';--bg:'+a.bg+'"><div class="preview"></div><span class="caption"><strong>'+esc(a.name)+'</strong><small>'+esc(system(a.system).name)+' · Offline</small></span>'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+'</button>';
+ const covers=bundled.slice(0,primary).map(cover).join('');
+ const mini=bundled.slice(primary).map((a,i)=>cover(a,i+primary)).join('');
+ const consoles=pack.map(a=>'<button class="cover" data-item="'+a.id+'" data-action="run" style="--bg:'+a.bg+';--hi:'+a.hi+'"><div class="preview"><img alt="" src="data:image/png;base64,'+a.shot+'"></div><span class="caption"><strong>'+esc(a.name)+'</strong><small>'+(a.system==='psx'?'PS1':'PS2')+' · Emulator</small></span>'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+'</button>').join('');
  return header+'<div class="retro-scroll"><div class="covers">'+covers+'</div><div class="tools">'+btn('retro:add','＋ Spiel hinzufügen','main')+btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:''),'plain')+btn('retro:rescan',ico('refresh')+' Neu laden','plain')+(found?searchBox():'')+'</div>'+picks+
  (clipped?'<p class="hint">Nur ein Teil der Dateien wird angezeigt. Hinweise in der Linux-Anleitung.</p>':'')+
- '<div class="grid library-rows" id="rom-grid">'+retroGrid()+'</div></div>';
+ '<div class="grid library-rows" id="rom-grid">'+retroGrid()+'</div>'+
+ '<h3 class="shelf-label">PlayStation <small>Mitgeliefert · externer Emulator nötig</small></h3><div class="covers ps-games">'+consoles+'</div>'+
+ '<h3 class="shelf-label">CHIP-8 <small>10 Community-Spiele · offline</small></h3><div class="covers c8-games">'+mini+'</div></div>';
 }
 const previews=[];
 function paintCovers(){
@@ -192,7 +247,7 @@ stage.addEventListener('input',e=>{
 });
 function settings(){
  const row=(id,ic,title,detail)=>btn(id,ico(ic)+'<span>'+title+'<small>'+detail+'</small></span>'+ico('arrow'),'row');
- return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.2.0</span></div><div class="settings">'+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
+ return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.3.0</span></div><div class="settings">'+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
 }
 function buttons(){
  const scope=modal.hidden?$('#frame'):modal;
@@ -205,12 +260,12 @@ function choose(el,scroll=true){
 }
 function preferred(){return stage.querySelector('[data-action="run"],.row,.system-card')||stage.querySelector('button.active,button')||$('nav .active')}
 function render(keep=false){
- const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.retro-scroll')||$('.grid'))?.scrollTop||0;
+ const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
  $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
- stage.innerHTML=tab===0?home():tab===3?settings():tab===4?retroShelf():shelf();
+ stage.innerHTML=tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
  if(tab===4&&retroPage===0)paintCovers();
- $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.2.0':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
- const scrollView=$('.retro-scroll')||$('.grid');if(keep&&scrollView)scrollView.scrollTop=pos;
+ $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.3.0':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
+ const scrollView=$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
  const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id);
  choose(next||preferred(),false);
 }
@@ -222,7 +277,7 @@ function dialog(title,content,options=[['dismiss','Schließen']],special=''){
 function close(){
  sdPopup=false;controller.cancel();modal.hidden=true;modal.innerHTML='';testing=false;$('#frame').inert=false;choose(returnTarget?.isConnected?returnTarget:preferred(),false)
 }
-function changePage(i){tab=i;filter=retroPage=0;group='Alle';query='';render();$('#frame').scrollTop=0}
+function changePage(i){tab=i;filter=0;retroPage=i===6?3:0;group='Alle';query='';render();$('#frame').scrollTop=0}
 function pin(id){
  const a=get(id);if(!a)return show('Wähle zuerst ein Spiel oder eine App aus.');
  const like=!fav.includes(id);fav=like?[id,...fav]:fav.filter(v=>v!==id);
@@ -230,14 +285,36 @@ function pin(id){
 }
 function logged(id){recent=[id,...recent.filter(x=>x!==id)].slice(0,30);write('recent',recent)}
 let sd={connected:false,busy:false,count:0},sdTimer=null,sdPopup=false;
-const romApps=s=>s.emulators.map(get).filter(supported);
+const romApps=(s,game)=>s.emulators.map(get).filter(a=>supported(a)&&!(game?.ext==='elf'&&a.id==='retroarch'));
 function showSD(){
  sdPopup=true;
  const state=sd.busy?'Ordnerauswahl oder Suche läuft …':sd.connected?'Ordner verknüpft · '+sd.count+' Spiele':'Noch kein Ordner verknüpft.';
  const advice=host==='browser'?'In der Browserfassung kannst du einzelne NES- und Game-Boy-Dateien importieren. Für den gesamten Ordner nutze die Android- oder Linux-App.':'Wähle den Ordner ZOCKO/ROMs auf deiner Speicherkarte. Darunter liegen z. B. psx, ps2 und n64. Die Originale bleiben auf der Karte.';
  const actions=host==='browser'||sd.busy?[]:[['retro:sd:pick','Ordner wählen']];
  if(sd.connected&&!sd.busy)actions.push(['retro:sd:rescan','Neu suchen'],['retro:sd:unlink','Trennen']);
+ if(!sd.busy)actions.push(['retro:starter','Starterpaket']);
  dialog('SD-Karte',state+' '+(sd.error||'')+' '+advice,[...actions,['dismiss','Schließen']]);
+}
+function showStarter(){
+ sdPopup=false;
+ const actions=[['retro:export','ZIP speichern']];
+ if(host!=='browser')actions.push(['retro:card','SD-Karte']);
+ actions.push(['dismiss','Zurück']);
+ dialog('SD-Starterpaket','Enthält 18 Spiele für PS1, PS2, NES, Game Boy und CHIP-8. Entpacke die ZIP auf der Karte oder im Gerätespeicher. Wähle in der Android- oder Linux-App unter SD-Karte den Ordner ZOCKO/ROMs. Für PS1 und PS2 brauchst du einen passenden externen Emulator.',actions);
+}
+function exportStarter(){
+ close();
+ try{
+   if(android){
+     if(!android.sd('starter'))show('Speichern ist gerade nicht verfügbar.');
+     return;
+   }
+   const link=document.createElement('a');
+   const bytes=Uint8Array.from(atob(window.ZStarter.data),c=>c.charCodeAt(0));
+   const url=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
+   link.href=url;link.download=window.ZStarter.name;document.body.append(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch{show('Starterpaket konnte nicht gespeichert werden.')}
 }
 function trackSD(){
  clearTimeout(sdTimer);
@@ -293,15 +370,21 @@ function inspectSystem(s){
    (android?' Mehrteilige Spiele im Emulator als Ordner öffnen.':''),options);
 }
 function romMenu(a){
- const s=system(a.system),options=[];
+ const s=system(a.system),options=[],packed=a.id.startsWith('pack:');
  if(a.id.startsWith('cart:')||(['nes','gb'].includes(s.id)&&a.internal!==false))
    options.push(['retro:play:'+a.id,'Intern spielen']);
- if(a.id.startsWith('rom:'))for(const em of romApps(s))options.push([em.available?'retro:via:'+em.id+':'+a.id:'retro:launch:'+em.id,em.name+(em.available?' starten':' einrichten')]);
+ if(packed||a.id.startsWith('rom:'))for(const em of romApps(s,a))options.push([em.available?'retro:via:'+em.id+':'+a.id:'retro:launch:'+em.id,em.name+(em.available?' starten':' einrichten')]);
+ if(packed){
+   options.push(['retro:starter','ZIP für SD-Karte'],['dismiss','Zurück']);
+   return dialog(a.name,s.name+' · '+a.description+' Für den Start brauchst du einen externen Emulator. '+(host==='browser'?'In der Browserfassung kannst du das SD-Paket speichern.':'Falls der Dateistart nicht klappt, entpacke das SD-Paket und öffne das Spiel im Emulator.'),options);
+ }
  if(a.id.startsWith('cart:')||(android&&a.source!=='sd'))options.push(['retro:forget:'+a.id,'Entfernen']);
  options.push(['dismiss','Zurück']);
  const where=a.id.startsWith('cart:')?'Interne Kopie auf diesem Gerät':a.source==='sd'?'SD-Karte':'Lokale Datei';
  dialog(a.name,s.name+' · '+where+(a.available===false?' · Zugriff abgelaufen. Bitte die Datei erneut auswählen.':
-   (a.id.startsWith('rom:')&&s.emulators.includes('retroarch')?' · Core '+s.cores.join(' / '):'')),options);
+   (a.ext==='elf'?' · PS2-Programm. Bei Bedarf direkt im Emulator laden.':
+    a.ext==='exe'?' · PS-X EXE. Öffne die Datei im PS1-Emulator.':
+    a.id.startsWith('rom:')&&s.emulators.includes('retroarch')?' · Core '+s.cores.join(' / '):'')),options);
 }
 async function startCart(a){
  try{
@@ -312,7 +395,7 @@ async function startCart(a){
      bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
      const hash=await crypto.subtle.digest('SHA-256',bytes);
      a={...a,saveId:'cart:'+Array.from(new Uint8Array(hash),c=>c.toString(16).padStart(2,'0')).join('')};
-   }else bytes=await Retro.unpack(a);
+   }else if(!a.port)bytes=await Retro.unpack(a);
    if(!modal.hidden)close();
    if(Retro.active||window.jetInput)return;
    Retro.start(a,bytes,error=>{
@@ -345,7 +428,8 @@ async function run(id){
  if(id==='jet'){
    logged(id);$('#frame').inert=true;window.jetStart(()=>{$('#frame').inert=false;render(true)});return;
  }
- if(a.system)return a.data?startCart(a):romMenu(a);
+ if(a.system)return a.data||a.port?startCart(a):romMenu(a);
+ if(a.kind==='Tipp'||a.kind==='Spiele')return pickInfo(a);
  clock();
  if(a.url&&!online)return openExternal(id,a.url);
  if(!a.url&&!a.available&&!id.startsWith('pkg:'))return setup(a);
@@ -356,7 +440,7 @@ async function run(id){
  dialog(a.name,'Der Start ist fehlgeschlagen. Prüfe, ob die App noch installiert ist.');
 }
 async function via(a,em){
- if(!a||!em||!romApps(system(a.system)).includes(em))return;
+ if(!a||!em||!romApps(system(a.system),a).includes(em))return;
  let why='Diese App nimmt den Dateilink nicht an. Öffne das Spiel direkt im Emulator und erlaube dort den Zugriff auf den Spieleordner.';
  try{
    const res=android?{ok:android.play(a.id,em.id)}:await hostAPI('rom',{id:a.id,emulator:em.id});
@@ -383,9 +467,21 @@ async function retroAction(cmd){
     const kind=tab===2?'Cloud':'Remote';
     return dialog(kind==='Cloud'?'Cloud Gaming':'Remote Play','Wähle einen Dienst für die Einrichtung.',[...catalog.filter(t=>t.kind===kind).map(t=>['retro:info:'+t.id,t.name]),['dismiss','Zurück']]);
   }
+  case 'installed':
+    close();await refresh();tab=1;filter=2;retroPage=0;query='';return render();
+  case 'source':
+    if(!['Tipp','Spiele'].includes(a?.kind))return;
+    close();clock();
+    try{
+      if(await openExternal(a.id,android&&a.available?null:a.url))return logged(a.id);
+      if(modal.hidden)show('Angebot konnte nicht geöffnet werden.');
+    }catch{show('Angebot konnte nicht geöffnet werden.')}
+    return;
   case 'info':return dialog(a.name,a.info,[['retro:launch:'+arg,'Öffnen'],['dismiss','Zurück']]);
   case 'sd':return sdAction(arg);
   case 'card':return showSD();
+  case 'starter':return showStarter();
+  case 'export':return exportStarter();
   case 'system':if(!modal.hidden)close();return inspectSystem(system(arg));
   case 'launch':if(!modal.hidden)close();return run(arg);
   case 'setup':
@@ -393,7 +489,7 @@ async function retroAction(cmd){
     try{if(!await openExternal('setup:'+arg,android?a.setup:a.linux?.setup||a.setup))show('Einrichtung nicht verfügbar.')}
     catch(e){show(e.message||'Einrichtung fehlgeschlagen.')}return;
   case 'add':return dialog('Spiel hinzufügen','Kopiere eigene .nes- oder .gb-Dateien in ZOCKO oder wähle für andere Formate das System. Nutze nur Spiele, für die du die nötigen Rechte hast.',[['retro:import:all','NES / Game Boy'],['retro:systems','Andere Systeme'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
-  case 'systems':close();retroPage=1;return render();
+  case 'systems':close();tab=4;retroPage=1;return render();
   case 'import':{
     const input=$('#import-cart');input.accept=arg==='all'?'.nes,.gb':'.'+arg;input.value='';
     if(!modal.hidden)close();
@@ -409,7 +505,7 @@ async function retroAction(cmd){
       const res=await hostAPI('folder',{system:arg});
       show(res.ok?'Dateien ablegen, dann unter Spiele neu laden.':res.error);
     }catch{show('Spieleordner nicht erreichbar.')}
-    retroPage=0;query='';return render();
+    tab=4;retroPage=0;query='';return render();
   }
   case 'via':return via(get(parts.slice(1).join(':')),get(parts[0]));
   case 'play':return startCart(a);
@@ -456,7 +552,7 @@ async function act(action,el){
   case 'help':return dialog('So spielst du','Tippe auf ein Spiel. Langes Drücken oder X speichert es als Favorit. Bis zu fünf Apps oder Dienste erscheinen im Schnellstart. Mit L/R oder Q/E wechselst du den Bereich. In Retro wechseln die Trigger die Unterseiten. In den integrierten Emulatoren öffnet L oder Esc die Pause. Start ist Enter, Select ist die Leertaste. Pfeiltasten bewegen die Auswahl, A oder Enter startet, B oder Esc führt zurück. Für Cloud-Spiele brauchst du Internet und gegebenenfalls ein Konto beim Anbieter. Dort gelten dessen Spiel- und Geräteanforderungen.');
   case 'reset':return dialog('Einträge löschen?','Favoriten und Verlauf werden auf diesem Gerät geleert. Dein Jetstrom-Rekord bleibt erhalten.',[['dismiss','Abbrechen'],['clear','Löschen']]);
   case 'clear':fav=[];recent=[];write('favorites',[]);write('recent',[]);close();render(true);show('Einträge gelöscht');return;
-  case 'about':return dialog('ZOCKO 0.2.0','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
+  case 'about':return dialog('ZOCKO 0.3.0','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
   case 'licenses':return dialog('Lizenzen','ZOCKO · JSNES · Game Boy · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
   case 'leave':return dialog('ZOCKO verlassen?',android?'Android schließt die App. Falls ZOCKO deine Start-App ist, wähle unter System zunächst einen anderen Startbildschirm.':'Die lokale Oberfläche wird geschlossen.',[['dismiss','Bleiben'],['quit','Verlassen']]);
   case 'quit':close();if(android)android.exit();else if(host==='linux'){try{await hostAPI('exit',{})}catch{}}return;
@@ -513,6 +609,10 @@ const keyDown=key=>{
  if(['up','down','left','right'].includes(key))return move(key);
  if(!modal.hidden)return;
  if(key==='l'||key==='r')return changePage(order[(order.indexOf(tab)+(key==='r'?1:-1)+order.length)%order.length]);
+ if(tab===6&&['lt','rt'].includes(key)){
+   const groups=[...stage.querySelectorAll('.categories button')],i=groups.findIndex(b=>b.classList.contains('active'));
+   return groups[(i+(key==='rt'?1:-1)+groups.length)%groups.length]?.click();
+ }
  if(tab===4&&['lt','rt'].includes(key))return retroAction('tab:'+((retroPage+(key==='rt'?1:3))%4));
  if(key==='x')return pin(idOf(selection));
  if(key==='start')return changePage(3);

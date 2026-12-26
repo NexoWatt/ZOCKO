@@ -111,6 +111,7 @@ final class GameLibrary {
             try {
                 result.put(new JSONObject().put("id", pair.getKey()).put("name", data.getString("name"))
                         .put("system", data.getString("system"))
+                        .put("ext", data.optString("ext"))
                         .put("internal", data.optBoolean("internal"))
                         .put("available", readable.contains(data.getString("uri"))));
             } catch (JSONException ignored) { }
@@ -135,6 +136,10 @@ final class GameLibrary {
         }
     }
 
+    static String extension(String name) {
+        return name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    }
+
     static boolean internal(String system, String name) {
         return ("nes".equals(system) || "gb".equals(system))
                 && name.toLowerCase(Locale.ROOT).endsWith("." + system);
@@ -145,7 +150,7 @@ final class GameLibrary {
                 || name.indexOf('\\') >= 0) return null;
         int dot = name.lastIndexOf('.');
         if (dot <= 0) return null;
-        String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        String ext = extension(name);
         if (systemId != null) {
             JSONObject system = systems.get(systemId);
             if (system == null || !contains(system.optJSONArray("ext"), ext)) return null;
@@ -212,7 +217,7 @@ final class GameLibrary {
                     String name = candidate.getValue();
                     JSONObject data = new JSONObject().put("uri", uri.toString())
                             .put("name", title(name, systemId, null)).put("system", systemId)
-                            .put("internal", internal(systemId, name));
+                            .put("ext", extension(name)).put("internal", internal(systemId, name));
                     batch.putString(id, data.toString());
                     added++;
                 } catch (RuntimeException | JSONException ignored) { /* No persistent grant. */ }
@@ -251,12 +256,54 @@ final class GameLibrary {
 
     Uri document(String id, String emulatorId) {
         if (!apps.containsKey(emulatorId)) return null;
+        if (id != null && id.startsWith("pack:")) {
+            StarterProvider.Game game = StarterProvider.find(id);
+            if (game == null) return null;
+            JSONObject system = systems.get(game.system);
+            if (system == null || !contains(system.optJSONArray("emulators"), emulatorId)
+                    || title(game.name, game.system, null) == null) return null;
+            return consoleDocument(game.uri, extension(game.name), emulatorId);
+        }
         JSONObject data = resolve(id);
         if (data == null) return null;
         JSONObject system = systems.get(data.optString("system"));
         if (system == null || !contains(system.optJSONArray("emulators"), emulatorId)) return null;
         Uri uri = Uri.parse(data.optString("uri"));
-        return checkedName(uri, data.optString("system"), null) == null ? null : uri;
+        String name = checkedName(uri, data.optString("system"), null);
+        if (name == null) return null;
+        String ext = extension(name);
+        if (!"exe".equals(ext) && !"elf".equals(ext)) return uri;
+        return consoleDocument(uri, ext, emulatorId);
+    }
+
+    private Uri consoleDocument(Uri uri, String ext, String emulatorId) {
+        if ("elf".equals(ext) && !"playps2".equals(emulatorId)) return null;
+        // These are console programs. Pass them only as data to the selected emulator.
+        FutureTask<Boolean> probe = new FutureTask<>(() -> consoleHeader(uri, ext));
+        if (!reading.compareAndSet(false, true)) return null;
+        new Thread(() -> {
+            try { probe.run(); }
+            finally { reading.set(false); }
+        }, "ZockoConsoleFormat").start();
+        try {
+            return probe.get(2, TimeUnit.SECONDS) ? uri : null;
+        } catch (ExecutionException | TimeoutException | InterruptedException unavailable) {
+            probe.cancel(true);
+            if (unavailable instanceof InterruptedException) Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    private boolean consoleHeader(Uri uri, String ext) throws IOException {
+        try (InputStream input = resolver.openInputStream(uri)) {
+            if (input == null) return false;
+            byte[] h = new byte[52];
+            new java.io.DataInputStream(input).readFully(h);
+            if ("exe".equals(ext))
+                return "PS-X EXE".equals(new String(h, 0, 8, StandardCharsets.US_ASCII));
+            return h[0] == 127 && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
+                    && h[4] == 1 && h[5] == 1 && h[18] == 8 && h[19] == 0;
+        }
     }
 
     // Only the two integrated engines can fetch bytes. Never accept a path or a URI from JS.

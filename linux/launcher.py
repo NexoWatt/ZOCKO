@@ -18,9 +18,18 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
+import zipfile
+import zlib
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 PROFILE = Path.home() / ".local/share/zocko-profile"
+STARTER_CACHE = Path.home().resolve() / ".cache/zocko/starter"
+STARTERS = {
+    "pack:sternwache": Path("psx/sternwache.exe"),
+    "pack:schaltwerk": Path("psx/schaltwerk.exe"),
+    "pack:funkfeuer": Path("ps2/funkfeuer.elf"),
+    "pack:blitzlicht": Path("ps2/blitzlicht.elf"),
+}
 PORT = 38764  # Keep the origin stable so Chromium retains localStorage.
 CATALOG = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
 SYSTEMS = {item["id"]: item for item in CATALOG["systems"]}
@@ -350,14 +359,77 @@ def core_paths(flatpak):
     return [p for p in paths if p.is_absolute()]
 
 
+def check_console_program(game, key, emulator):
+    """Only allow PS-X EXE and 32-bit MIPS ELF as data for compatible emulators."""
+    suffix = game.suffix.lower()
+    if suffix not in (".exe", ".elf"):
+        return
+    with directory(game.parent) as fd:
+        stream = os.open(game.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        with os.fdopen(stream, "rb") as src:
+            if not stat.S_ISREG(os.fstat(stream).st_mode):
+                raise ValueError("Keine reguläre Datei.")
+            header = src.read(52)
+    if suffix == ".exe":
+        if key != "psx" or not header.startswith(b"PS-X EXE"):
+            raise ValueError("Keine PS-X EXE. Windows-Programme werden nicht unterstützt.")
+    elif (key != "ps2" or emulator != "pcsx2" or len(header) < 52
+          or not header.startswith(b"\x7fELF\x01\x01") or header[18:20] != b"\x08\x00"):
+        raise ValueError("Wähle für eine PS2-ELF-Datei PCSX2 und prüfe das Format.")
+
+
+def starter_game(web, key):
+    """Materialize one allowlisted member. Never extract paths from the ZIP."""
+    entry = STARTERS[key]
+    member = "ZOCKO/ROMs/" + entry.as_posix()
+    try:
+        with directory(web) as fd:
+            src = os.open("starter.zip", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            with os.fdopen(src, "rb") as stream:
+                info = os.fstat(src)
+                if not stat.S_ISREG(info.st_mode) or info.st_size > 8 * CART_LIMIT:
+                    raise ValueError
+                with zipfile.ZipFile(stream) as archive:
+                    if archive.namelist().count(member) != 1:
+                        raise ValueError
+                    item = archive.getinfo(member)
+                    if (not 0 < item.file_size <= CART_LIMIT or
+                            item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
+                        raise ValueError
+                    data = archive.read(item)
+                    if len(data) != item.file_size:
+                        raise ValueError
+    except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
+        raise ValueError("Das Startpaket fehlt oder ist beschädigt. Installiere ZOCKO erneut.") from exc
+
+    # Keep versions separate so an emulator can reopen its game after ZOCKO exits.
+    root = STARTER_CACHE / hashlib.sha256(data).hexdigest()[:16]
+    with directory(root / entry.parent, create=True) as fd:
+        info = os.fstat(fd)
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("Der Spielecache ist nicht privat.")
+        name = ".game-" + secrets.token_hex(8)
+        out = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600, dir_fd=fd)
+        try:
+            with os.fdopen(out, "wb") as stream:
+                stream.write(data)
+            os.replace(name, entry.name, src_dir_fd=fd, dst_dir_fd=fd)
+        except OSError:
+            os.unlink(name, dir_fd=fd)
+            raise
+    return root, entry
+
+
 def rom_command(entry, emulator, root=None):
-    system = SYSTEMS[system_key(entry.parts[0])]
+    key = system_key(entry.parts[0])
+    system = SYSTEMS[key]
     if emulator not in ROM_APPS or emulator not in system["emulators"]:
         raise ValueError("Dieser Emulator ist für das gewählte System nicht eingerichtet.")
     argv = native_command(emulator)
     if not argv:
         raise ValueError("Installiere zuerst " + APPS[emulator]["name"] + ".")
     game = (root or ROM_HOME) / entry
+    check_console_program(game, key, emulator)
     flatpak = argv[2] if len(argv) == 3 else None
     if flatpak:
         if ":" in str(game.parent) or "\\" in str(game.parent):
@@ -455,7 +527,7 @@ class Handler(BaseHTTPRequestHandler):
             found, truncated = scan_games()
             sd, card, partial = self.server.sd.snapshot()
             games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
-                      "source": kind, "internal": internal_cart(path)}
+                      "source": kind, "ext": path.suffix[1:].lower(), "internal": internal_cart(path)}
                      for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
             games.sort(key=lambda game: game["name"].casefold())
             return self.reply(200, {"ok": True, "platform": "linux", "apps": apps,
@@ -517,14 +589,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Ordner nicht zugänglich. Prüfe Rechte und Verknüpfungen.")
             elif ((route == "api/rom" and set(data) == {"id", "emulator"})
                   or (route == "api/cart" and set(data) == {"id"})):
-                if not re.fullmatch(r"rom:[0-9a-f]{32}", data["id"]):
-                    return self.error(400, "Ungültige Spielkennung")
-                root, entry = self.server.sd.lookup(data["id"])
-                if not entry:
-                    root, entry = ROM_HOME, scan_games()[0].get(data["id"])
-                if not entry:
-                    return self.error(404, "Spiel nicht gefunden. Bitte die Bibliothek neu laden.")
                 try:
+                    if route == "api/rom" and data["id"] in STARTERS:
+                        root, entry = starter_game(self.server.web, data["id"])
+                    elif re.fullmatch(r"rom:[0-9a-f]{32}", data["id"]):
+                        root, entry = self.server.sd.lookup(data["id"])
+                        if not entry:
+                            root, entry = ROM_HOME, scan_games()[0].get(data["id"])
+                        if not entry:
+                            return self.error(404, "Spiel nicht gefunden. Bitte die Bibliothek neu laden.")
+                    else:
+                        return self.error(400, "Ungültige Spielkennung")
                     if route == "api/cart":
                         return self.reply(200, {"ok": True, "data": read_cart(root, entry)})
                     game = root / entry

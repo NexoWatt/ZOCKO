@@ -63,6 +63,7 @@ final class SdLibrary {
                 if (data == null || !library.supports(data.optString("system"))) continue;
                 games.put(new JSONObject().put("id", item.getKey()).put("source", "sd")
                         .put("name", data.getString("name")).put("system", data.getString("system"))
+                        .put("ext", data.optString("ext"))
                         .put("internal", data.optBoolean("internal")).put("available", available));
             }
         }
@@ -223,6 +224,7 @@ final class SdLibrary {
                         String id = "rom:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
                         JSONObject data = new JSONObject().put("doc", doc).put("name", title)
                                 .put("system", parent.system)
+                                .put("ext", GameLibrary.extension(name))
                                 .put("internal", GameLibrary.internal(parent.system, name));
                         next.putString(id, data.toString());
                         count++;

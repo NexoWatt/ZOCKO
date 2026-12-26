@@ -20,7 +20,7 @@
 <div role="status" id="toast" hidden></div>
 <template id="license">{{LICENSES}}</template>
 <input id="import-cart" type="file" accept=".nes,.gb" multiple hidden>
-<script>window.ZCatalog={{CATALOG}};window.ZGames={{GAMES}};</script>
+<script>window.ZCatalog={{CATALOG}};window.ZGames={{GAMES}};window.ZStarter={{SDPACK}};window.ZDiscs={{DISCS}};window.ZChipGames={{CHIPGAMES}};</script>
 <script>{{NES}}</script>
 <script>
 // Instantiate a fresh module per cartridge. Only ZOCKO receives input.
@@ -33,6 +33,7 @@ function zGameBoy(){
 }
 </script>
 <script>{{CONTROL}}</script>
+<script>{{PORTS}}</script>
 <script>{{PLAYER}}</script>
 <script>{{GAME}}</script>
 <script>{{LOGIC}}</script>

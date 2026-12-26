@@ -1,4 +1,4 @@
-ZOCKO 0.2.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.3.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.2.0.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.3.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -31,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.2.0.zip
+   python3 ZOCKO-0.3.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.2.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.3.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.2.0_all.deb
+   sudo apt install ./zocko_0.3.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -68,9 +68,28 @@ ERSTE SPIELRUNDE
   Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
   Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
 
+SPIELE KAUFEN UND STARTEN
+
+  Unter Store → Shops stehen Nintendo eShop, PlayStation Store, Xbox Store,
+  Steam, Epic Games, GOG und Google Play bereit. Prüfe vor dem Kauf die
+  Plattform. Der Shop des Anbieters übernimmt Anmeldung und Bezahlung.
+  ZOCKO kann gekaufte Lizenzen nicht auf andere Plattformen übertragen.
+  Käufe und Bibliotheken werden nicht automatisch synchronisiert.
+
+  Installierte Android-Spiele findest du in der Bibliothek. Für ein Spiel
+  auf einer eigenen Xbox oder PlayStation nutze Remote Play. PC-Spiele
+  lassen sich mit einem eigenen Spiele-PC über Steam Link oder Moonlight
+  streamen. Für Nintendo-Switch-Käufe brauchst du die passende Konsole.
+
+  Über die Store-Filter findest du einzelne Homebrew-Spiele und Sammlungen
+  externer Anbieter. Lade nur freigegebene Titel. Nach dem Download öffne
+  die Spielkachel erneut, um die Datei hinzuzufügen oder den Zielordner
+  zu finden. Entpacke die Dateien nach den Hinweisen auf der Spielseite.
+
 RETRO UND SD-KARTE
 
-  Tippe auf Retro und starte Mondkurier, Tiefenlot, Dachfunk oder Lichtspur.
+  In Retro findest du Wolkensaat, Kurvenwind, Bogenbucht, Mondkurier,
+  Tiefenlot, Dachfunk, Lichtspur und zehn Spiele der CHIP-8-Community.
   Die Spiele sind zusätzlich zu Jetstrom offline eingebaut. Nutze die
   Bildschirmtasten oder einen Controller. Ziehe auf dem Steuerkreuz auch
   diagonal. Die Schultertaste L oder die Pausetaste auf dem Bildschirm
@@ -83,11 +102,19 @@ RETRO UND SD-KARTE
   Apps hängt die Bedienung vom jeweiligen Anbieter ab.
 
   Unter Retro → Spiel hinzufügen kannst du eigene .nes- und .gb-Dateien
-  importieren. Für die Karte das separate SD-Starterpaket entpacken und
+  importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
+  auch die mitgelieferte ZOCKO-SD-0.3.0.zip nutzen. Diese ZIP auf der
+  SD-Karte oder im internen Speicher entpacken und anschließend
   unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
   Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ
   im Terminal zocko --sd-folder /Pfad/zur/Karte/ZOCKO/ROMs verwenden.
   Neue Titel werden über SD-Karte → Neu suchen erfasst.
+
+  Die vier mitgelieferten PlayStation-Spiele Sternwache, Schaltwerk,
+  Funkfeuer und Blitzlicht kannst du unter Retro an einen eingerichteten
+  Emulator übergeben. Im SD-Paket liegen sie auch einzeln. Für diese
+  Dateien den PS1- oder PS2-Emulator verwenden. PS-X EXE ist ein
+  PlayStation-Format. Die Dateien gehören nicht in einen Windows-Starter.
 
   Kopiere PS1-Spiele in psx, PS2-Spiele in ps2 und N64-Spiele in n64.
   Unter Retro → Systeme stehen weitere Dateiendungen und Emulatoren.
@@ -126,7 +153,7 @@ CLOUD UND LOKALE APPS
 OPTIONAL
 
   web/index.html öffnet die Oberfläche im Browser ohne Installation.
-  Dort laufen die fünf Spiele und die Weblinks. Installierte
+  Dort laufen 18 Spiele und die Weblinks. Installierte
   Apps werden nur über die Android- und Linux-Hostprogramme gestartet.
   Die Ordner design und fonts enthalten Logo, Oberflächencode und Schriften.
   Der Quellcode, die Tests und die Build-Anleitung liegen in diesem ZIP.

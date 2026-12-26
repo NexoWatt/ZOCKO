@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile, ZIP_DEFLATED
 
 import launcher
 
@@ -41,6 +42,10 @@ class LaunchTests(unittest.TestCase):
         root = patch.object(launcher, "ROM_HOME", self.roms)
         root.start()
         self.addCleanup(root.stop)
+        self.cache = web.parent / ".cache/zocko/starter"
+        cache = patch.object(launcher, "STARTER_CACHE", self.cache)
+        cache.start()
+        self.addCleanup(cache.stop)
 
     def call(self, route="", body=None, headers=None, raw=None):
         h = {"Content-Type": "application/json", "Origin": self.s.origin}
@@ -239,6 +244,81 @@ class LaunchTests(unittest.TestCase):
         self.assertRegex(self.games()[0]["id"], r"^rom:[a-f0-9]{32}$")
         self.assertEqual(self.call("../ZOCKO/ROMs/nes/Homebrew/D%C3%BCsenflug.NES")[0], 404)
 
+    def starter_zip(self, files):
+        with ZipFile(self.s.web / "starter.zip", "w", compression=ZIP_DEFLATED) as archive:
+            for name, data in files.items():
+                archive.writestr("ZOCKO/ROMs/" + name, data)
+
+    @patch.object(launcher, "native_command", side_effect=lambda app: ["/usr/bin/" + app])
+    def test_starter_launch_and_cache(self, _):
+        elf = b"\x7fELF\x01\x01" + bytes(12) + b"\x08\x00" + bytes(32)
+        files = {"psx/sternwache.exe": b"PS-X EXE 1", "psx/schaltwerk.exe": b"PS-X EXE 2",
+                 "ps2/funkfeuer.elf": elf + b"1", "ps2/blitzlicht.elf": elf + b"2"}
+        self.starter_zip(files)
+        self.assertEqual(self.call("starter.zip")[0], 404)
+        for name, data in files.items():
+            with self.subTest(name=name):
+                app = "duckstation" if name.startswith("psx/") else "pcsx2"
+                req = json.dumps({"id": "pack:" + Path(name).stem, "emulator": app})
+                self.s.next_launch = 0
+                self.spawn.reset_mock()
+                self.assertEqual(self.call("api/rom", req)[0], 200)
+                path = Path(self.spawn.call_args.args[0][-1])
+                self.assertTrue(path.is_relative_to(self.cache))
+                self.assertEqual(path.relative_to(path.parents[1]), Path(name))
+                self.assertEqual(path.read_bytes(), data)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+                self.spawn.assert_called_once_with(["/usr/bin/" + app, "-batch", "--", str(path)])
+                self.assertEqual(self.call("api/rom", req)[0], 429)
+        # A new build must not remove the file a running emulator still uses.
+        self.starter_zip({name: data + b"new"})
+        self.s.next_launch = 0
+        self.assertEqual(self.call("api/rom", req)[0], 200)
+        updated = Path(self.spawn.call_args.args[0][-1])
+        self.assertNotEqual(path, updated)
+        self.assertEqual(path.read_bytes(), data)
+        self.assertEqual(updated.read_bytes(), data + b"new")
+        self.assertFalse(self.roms.exists())
+        self.assertFalse(self.card.exists())
+
+    @patch.object(launcher, "native_command", side_effect=lambda app: ["/usr/bin/" + app])
+    def test_starter_invalid_requests_and_archives(self, _):
+        item = {"id": "pack:sternwache", "emulator": "duckstation"}
+        req = json.dumps(item)
+        name = "psx/sternwache.exe"
+        self.assertEqual(self.call("api/rom", req)[0], 400)
+        (self.s.web / "starter.zip").write_bytes(b"bad")
+        self.assertEqual(self.call("api/rom", req)[0], 400)
+        for files in ({"psx/../../../x.exe": b"PS-X EXE"}, {name: b"MZ"},
+                      {name: b"PS-X EXE" + bytes(launcher.CART_LIMIT)}):
+            self.starter_zip(files)
+            self.assertEqual(self.call("api/rom", req)[0], 400)
+        self.starter_zip({name: b"PS-X EXE", "ps2/funkfeuer.elf": b"\x7fELF" + bytes(48)})
+        for bad in (dict(item, id="pack:../sternwache"), dict(item, path="/tmp/something"),
+                    dict(item, emulator="pcsx2"), dict(item, emulator="steam"),
+                    {"id": "pack:funkfeuer", "emulator": "pcsx2"}):
+            self.assertEqual(self.call("api/rom", json.dumps(bad))[0], 400)
+        self.assertEqual(self.call("api/cart", '{"id":"pack:sternwache"}')[0], 400)
+        self.assertEqual(self.call("api/rom", req, {"Origin": "null"})[0], 403)
+        self.assertFalse((self.s.web / "x.exe").exists())
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "native_command", return_value=["/usr/bin/duckstation"])
+    def test_starter_rejects_symlink_cache_or_archive(self, _):
+        req = '{"id":"pack:sternwache","emulator":"duckstation"}'
+        self.starter_zip({"psx/sternwache.exe": b"PS-X EXE"})
+        self.cache.parent.mkdir(parents=True)
+        self.cache.symlink_to(self.s.web)
+        self.assertEqual(self.call("api/rom", req)[0], 404)
+        self.cache.unlink()
+        archive = self.s.web / "starter.zip"
+        outside = archive.rename(self.s.web.parent / "outside.zip")
+        archive.symlink_to(outside)
+        self.assertEqual(self.call("api/rom", req)[0], 400)
+        self.assertFalse(self.cache.exists())
+        self.spawn.assert_not_called()
+
     def test_internal_cart_local_and_sd(self):
         nes = self.roms / "NES/Test.NES"
         gb = self.card / "gb/Spiel.gb"
@@ -428,6 +508,8 @@ class InstallerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "web").mkdir()
             (root / "web/index.html").write_text("demo")
+            with ZipFile(root / "web/starter.zip", "w") as archive:
+                archive.writestr("ZOCKO/ROMs/psx/sternwache.exe", b"PS-X EXE")
             (root / "linux").mkdir()
             for script in ("launcher.py", "install.py", "catalog.json"):
                 shutil.copyfile(Path(__file__).with_name(script), root / "linux" / script)
@@ -441,6 +523,7 @@ class InstallerTests(unittest.TestCase):
                 subprocess.run(cli + [flag], env=env, check=True, stdout=subprocess.PIPE)
                 self.assertEqual(desktop.exists(), flag == "--autostart")
                 self.assertEqual((installed / "web/index.html").exists(), flag != "--uninstall")
+                self.assertEqual((installed / "web/starter.zip").exists(), flag != "--uninstall")
                 self.assertEqual((installed / "linux/catalog.json").exists(), flag != "--uninstall")
                 self.assertTrue(profile.exists())
 

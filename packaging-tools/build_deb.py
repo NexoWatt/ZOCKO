@@ -14,19 +14,20 @@ with TemporaryDirectory() as work:
         else:p.write_text(value,encoding='utf-8')
         p.chmod(mode)
     add('DEBIAN/control','''Package: zocko
-Version: 0.2.0
+Version: 0.3.0
 Section: games
 Priority: optional
 Architecture: all
 Maintainer: ZOCKO Development <dev@zocko.invalid>
 Depends: python3 (>= 3.9), chromium | chromium-browser, xdg-utils
 Recommends: zenity | kdialog
-Description: ZOCKO launcher with five offline games and retro emulation
+Description: ZOCKO launcher with offline games and retro emulation
  Start local game clients and cloud services from the same
  graphical interface as the Android edition. A graphical
  desktop session is required.
 ''')
     add('usr/share/zocko/web/index.html',src/'web/index.html')
+    add('usr/share/zocko/web/starter.zip',src/'web/starter.zip')
     add('usr/share/zocko/linux/catalog.json',src/'linux/catalog.json')
     add('usr/share/zocko/linux/launcher.py',src/'linux/launcher.py')
     add('usr/share/icons/hicolor/scalable/apps/zocko.svg',src/'design/mark.svg')
