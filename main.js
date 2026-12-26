@@ -44,7 +44,7 @@ const primary=bundled.length;
 for(const a of window.ZChipGames)bundled.push({...a,key:a.id,id:'demo:chip8:'+a.id,port:'chip8',kind:'Offline',system:'chip8',available:true,bg:'#19283d',hi:'#405c78'});
 const pack=window.ZDiscs.map(a=>({...a,id:'pack:'+a.id,kind:'Spiel',bg:'#1e2140',hi:a.system==='psx'?'#4c43a3':'#17658a'}));
 const base=[{id:'jet',name:'Jetstrom',kind:'Offline',bg:'#653369',hi:'#fc7537',available:true},...catalog];
-const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote','Store'],order=[0,1,4,6,2,5,3];
+const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote','Store','Apps'],order=[0,1,4,6,2,5,7,3];
 const filters=['Alle','Favoriten','Lokal','Zuletzt'];
 let retroPage=0,group='Alle',nativeGames=[],carts=[],query='',clipped=false;
 const supported=a=>!!a&&(a.url||host==='browser'||(host==='android'?a.android:a.linux));
@@ -94,21 +94,22 @@ async function refresh(){
     if(android)response=JSON.parse(android.apps());
     else if(location.hostname==='127.0.0.1' && /^\/[\w-]{25,}\//.test(location.pathname))response=await hostAPI('apps');
     else return;
+    hub.update(response.hardware);
     nativeGames=(response.games||[]).filter(a=>/^rom:[a-f0-9-]{1,48}$/.test(a.id)&&systems.some(s=>s.id===a.system)).map(romStyle);
     clipped=!!response.gamesTruncated;
     if(response.sd){sd=response.sd;trackSD()}
     if(response.platform==='linux'){
-      host='linux'; for(const app of response.apps){const data=get(app.id);if(data){data.available=app.available;data.name=app.name}}
+      host='linux'; for(const app of response.apps){const data=get(app.id);if(data){data.available=app.available;data.native=app.native===true;data.name=app.name}}
     }else if(response.platform==='android'){
       const mapping={};
       for(const app of catalog){
-        delete app.available;
+        delete app.available;delete app.native;
         for(const pkg of app.android||[])mapping['pkg:'+pkg]=app.id;
       }
       const newApps=[];
       for(const a of response.apps){
         if(!/^pkg:[a-zA-Z0-9_.]+$/.test(a.id))continue;
-        if(mapping[a.id]){get(mapping[a.id]).available=true;continue}
+        if(mapping[a.id]){get(mapping[a.id]).available=true;get(mapping[a.id]).native=true;continue}
         const h=[...a.id].reduce((n,c)=>(n*17+c.charCodeAt(0))%360,0);
         newApps.push({...a,name:String(a.name||a.id).slice(0,100),kind:'Lokal',hi:'hsl('+h+' 37% 40%)',bg:'hsl('+h+' 36% 18%)'});
       }
@@ -118,7 +119,7 @@ async function refresh(){
 }
 function tile(a,tiny){
  const thumb=window.ZScreens[a.port]||a.shot;
- const icon=thumb?'<img class="game-photo" alt="" src="data:image/png;base64,'+thumb+'">':a.system?ico('cart'):a.id.startsWith('pkg:')?'<span class="initial">'+esc([...a.name][0].toUpperCase())+'</span>':ico(a.id);
+ const icon=thumb?'<img class="game-photo" alt="" src="data:image/png;base64,'+thumb+'">':a.system?ico('cart'):a.id.startsWith('pkg:')?'<span class="initial">'+esc([...a.name][0].toUpperCase())+'</span>':ico(a.icon||a.id);
  let detail=a.kind;
  if(!a.url&&a.id!=='jet'&&!a.available)detail=host==='browser'?'App benötigt':'Nicht installiert';
  if(a.system)detail=system(a.system).name+(a.available===false?' · Neu wählen':a.source==='sd'?' · SD':a.id.startsWith('rom:')?' · Extern':' · Intern');
@@ -127,6 +128,7 @@ function tile(a,tiny){
  if(a.kind==='Remote'&&a.id!=='chiaki'&&a.available)detail=a.url?'Eigene Konsole':'Installiert';
  if(a.id==='antstream'&&!(android&&a.available))detail='Zum Anbieter';
  if(a.id.startsWith('pack:'))detail=system(a.system).name+' · Emulator';
+ if(a.kind==='Plattform')detail=hub.native(a)?'Installiert':'App und Store';
  if(a.kind==='Stream')detail='Xbox Cloud';
  if(a.kind==='Tipp')detail=android&&a.available?'App starten':a.group+' · '+a.access;
  if(a.id==='jet')detail=readScore()?'Rekord · '+readScore():'Offline';
@@ -191,9 +193,9 @@ function shelf(){
    const guides=list.map(a=>'<button class="row service" data-action="run" data-item="'+a.id+'" style="--hi:'+a.hi+';--bg:'+a.bg+'">'+ico(a.id)+'<span>'+esc(a.name)+'<small>'+esc(a.id==='chiaki'?(android?'PS Remote Play':host==='linux'?'chiaki-ng':'Android und Linux'):a.id==='xboxremote'?'Eigene Xbox · Web':a.id==='antstream'&&!(android&&a.available)?'Plattform auswählen':a.url?(android&&a.available?'App starten':'Web öffnen'):a.available?'App starten':'Einrichten')+'</small></span>'+ico('arrow')+'</button>');
    return '<div class="section"><h2>'+(cloud?'Cloud Gaming':'Remote Play')+'</h2>'+btn('retro:guide',ico('info')+' Einrichtung','link')+'</div><div class="settings services">'+guides.join('')+'</div><p class="hint">'+(cloud?'Anmeldung beim Anbieter. Katalog, Kosten und Geräteunterstützung hängen vom Dienst ab.':'Die Spiele laufen auf deiner Konsole oder deinem PC. Kopple das Gerät beim ersten Start im Client.')+'</p>';
  }
- let list=[base[0],...retroList(),...apps,...catalog.filter(a=>supported(a)&&!['Katalog','Stream'].includes(a.kind)&&(a.kind!=='Tipp'||(android&&a.available)))];
+ let list=[base[0],...retroList(),...apps,...catalog.filter(a=>supported(a)&&!['Katalog','Stream'].includes(a.kind)&&(a.kind!=='Plattform'||hub.native(a))&&(a.kind!=='Tipp'||(android&&a.available)))];
  if(filter===1)list=byIds(fav);
- if(filter===2)list=list.filter(a=>a.system||a.id==='jet'||((!a.url||android&&a.kind==='Tipp')&&a.available));
+ if(filter===2)list=list.filter(a=>a.system||a.id==='jet'||hub.native(a)||((!a.url||android&&a.kind==='Tipp')&&a.available));
  if(filter===3)list=byIds(recent);
  const heads='<div class="filters">'+filters.map((name,i)=>btn('filter:'+i,name,filter===i?'active':'')).join('')+'</div>';
  return '<div class="section"><h2>Bibliothek</h2>'+heads+'</div>'+(list.length?cards(list):'<p class="empty">'+(filter===1?'Tippe länger auf eine Kachel oder drücke X, um sie als Favorit zu speichern.':'Hier erscheinen deine zuletzt gestarteten Spiele und Apps.')+'</p>');
@@ -226,6 +228,11 @@ function pickInfo(a){
      const name=id==='chiaki'?'PS Remote Play':id==='steam'&&host==='linux'?'Steam':client.name;
      actions.push(['retro:launch:'+id,name]);
    }
+   const platformClient=get(a.id.replace('shop_','app_'));
+   if(platformClient&&(hub.compatible(platformClient)||host==='browser'))
+     actions.push(['hub:details:'+platformClient.id,hub.native(platformClient)?'Installierte App':'App und Spieloptionen']);
+   if(['shop_gog','shop_epic'].includes(a.id)&&hub.compatible(get('app_heroic')))
+     actions.push(['hub:details:app_heroic','Heroic']);
    if(a.id==='shop_play'&&android)actions.push(['retro:installed','Meine Apps']);
  }
  if(s){
@@ -298,11 +305,12 @@ stage.addEventListener('input',e=>{
  query=e.target.value;
  $('#rom-grid').innerHTML=retroGrid();
 });
+const hub=window.ZHub({host:()=>host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write});
 const updates=window.ZUpdates({host:()=>host,android,call:hostAPI,open:id=>run(id),read,write,dialog,close,toast:show,
  allowed:()=>modal.hidden&&!window.jetInput&&!Retro.active,online:()=>{clock();return online}});
 function settings(){
  const row=(id,ic,title,detail)=>btn(id,ico(ic)+'<span>'+title+'<small>'+detail+'</small></span>'+ico('arrow'),'row');
- return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.4.0</span></div><div class="settings">'+row('update:show','refresh','Updates',updates.label())+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
+ return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.4.1</span></div><div class="settings">'+row('update:show','refresh','Updates',updates.label())+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Tasten und Steuerkreuz prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps')+row('homepick','home','Start-App auswählen','Android-Startbildschirm ändern'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit','ZOCKO verlassen','Zurück zum System'))+'</div>';
 }
 function buttons(){
  const scope=modal.hidden?$('#frame'):modal;
@@ -315,13 +323,13 @@ function choose(el,scroll=true){
 }
 function preferred(){return stage.querySelector('[data-action="run"],.row,.system-card')||stage.querySelector('button.active,button')||$('nav .active')}
 function render(keep=false){
- const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
+ const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
  $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
- stage.innerHTML=tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
+ stage.innerHTML=tab===7?hub.view():tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
  updates.refresh();
  if(tab===4&&retroPage===0)paintCovers();
- $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.4.0':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
- const scrollView=$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
+ $('footer').innerHTML='<div class="mini">'+(tab===3?'ZOCKO · 0.4.1':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
+ const scrollView=$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
  const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id);
  choose(next||preferred(),false);
 }
@@ -485,13 +493,14 @@ async function run(id){
    logged(id);$('#frame').inert=true;window.jetStart(()=>{$('#frame').inert=false;render(true)});return;
  }
  if(a.system)return a.data||a.port?startCart(a):romMenu(a);
+ if(a.kind==='Plattform'&&!hub.native(a))return hub.details(a);
  if(a.kind==='Tipp'||a.kind==='Spiele')return pickInfo(a);
  if(a.kind==='Stream')return streamInfo(a);
  clock();
- if(a.url&&!online)return openExternal(id,a.url);
+ if(a.url&&!online&&!hub.native(a))return openExternal(id,a.url);
  if(!a.url&&!a.available&&!id.startsWith('pkg:'))return setup(a);
  try{
-   if(await openExternal(id,a.url))return logged(id);
+   if(await openExternal(id,hub.native(a)?null:a.url))return logged(id);
  }catch(e){if(a.url)return dialog(a.name,e.message||'Start fehlgeschlagen.')}
  if(a.info)return setup(a);
  dialog(a.name,'Der Start ist fehlgeschlagen. Prüfe, ob die App noch installiert ist.');
@@ -592,6 +601,7 @@ async function act(action,el){
  const id=idOf(el);
  if(!action)return;
  if(action==='mapping')return controller.setup();
+ if(action.startsWith('hub:'))return hub.action(action.slice(4));
  if(action.startsWith('update:'))return updates.action(action.slice(7));
  if(action.startsWith('cloud:'))return cloudAction(action.slice(6));
  if(action.startsWith('pad:'))return controller.act(action);
@@ -612,7 +622,7 @@ async function act(action,el){
   case 'help':return dialog('So spielst du','Tippe auf ein Spiel. Langes Drücken oder X speichert es als Favorit. Bis zu fünf Apps oder Dienste erscheinen im Schnellstart. Mit L/R oder Q/E wechselst du den Bereich. In Retro wechseln die Trigger die Unterseiten. In den integrierten Emulatoren öffnet L oder Esc die Pause. Start ist Enter, Select ist die Leertaste. Pfeiltasten bewegen die Auswahl, A oder Enter startet, B oder Esc führt zurück. Für Cloud-Spiele brauchst du Internet und gegebenenfalls ein Konto beim Anbieter. Dort gelten dessen Spiel- und Geräteanforderungen.');
   case 'reset':return dialog('Einträge löschen?','Favoriten und Verlauf werden auf diesem Gerät geleert. Dein Jetstrom-Rekord bleibt erhalten.',[['dismiss','Abbrechen'],['clear','Löschen']]);
   case 'clear':fav=[];recent=[];write('favorites',[]);write('recent',[]);close();render(true);show('Einträge gelöscht');return;
-  case 'about':return dialog('ZOCKO 0.4.0','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
+  case 'about':return dialog('ZOCKO 0.4.1','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote öffnen im Browser oder in einer installierten App. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT, JSNES unter Apache 2.0, Game-Boy-Emulator unter ISC und Schriften unter SIL OFL 1.1.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
   case 'licenses':return dialog('Lizenzen','ZOCKO · JSNES · Game Boy · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
   case 'leave':return dialog('ZOCKO verlassen?',android?'Android schließt die App. Falls ZOCKO deine Start-App ist, wähle unter System zunächst einen anderen Startbildschirm.':'Die lokale Oberfläche wird geschlossen.',[['dismiss','Bleiben'],['quit','Verlassen']]);
   case 'quit':close();if(android)android.exit();else if(host==='linux'){try{await hostAPI('exit',{})}catch{}}return;
@@ -625,7 +635,7 @@ document.addEventListener('pointerdown',e=>{
  const b=e.target.closest('button');
  if(!b||window.jetInput||Retro.active||b.closest('#console'))return;
  if(!b.closest('footer'))choose(b,false);
- if(idOf(b)&&b.dataset.action==='run'){
+ if(idOf(b)&&(b.dataset.action==='run'||b.dataset.action.startsWith('hub:details:'))){
   stopHold();held=[e.clientX,e.clientY];
   longTimer=setTimeout(()=>{if(held){prevent=true;pin(idOf(b));stopHold()}},560)
  }
@@ -669,6 +679,7 @@ const keyDown=key=>{
  if(['up','down','left','right'].includes(key))return move(key);
  if(!modal.hidden)return;
  if(key==='l'||key==='r')return changePage(order[(order.indexOf(tab)+(key==='r'?1:-1)+order.length)%order.length]);
+ if(tab===7&&['lt','rt'].includes(key))return hub.step(key==='rt'?1:-1);
  if(tab===2&&['lt','rt'].includes(key))return cloudAction((cloudPage+(key==='rt'?1:2))%3);
  if(tab===6&&['lt','rt'].includes(key)){
    const groups=[...stage.querySelectorAll('.categories button')],i=groups.findIndex(b=>b.classList.contains('active'));
@@ -704,7 +715,13 @@ window.padKey=(key,profile)=>controller.input(key,true,profile);
 window.padKeyUp=(key,profile)=>controller.input(key,false,profile);
 let refreshTimer;
 window.padResume=()=>{clearTimeout(refreshTimer);clock();refreshTimer=setTimeout(async()=>{await refresh();updates.poll();if(modal.hidden&&!window.jetInput&&!Retro.active&&!document.activeElement?.matches('input'))render(true)},100)};
-clock();render();
+function previewRoute(){
+ if(android||host!=='browser'||window.jetInput||Retro.active||!modal.hidden)return;
+ const match=/^#apps(?:\/(android|pc|pi|web))?$/.exec(location.hash);
+ if(match){hub.preview(match[1]);changePage(7)}
+}
+window.addEventListener('hashchange',previewRoute);
+clock();render();previewRoute();
 $('#file-preview')?.remove();
 window.padResume();
 setInterval(updates.poll,300000);

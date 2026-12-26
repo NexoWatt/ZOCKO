@@ -232,6 +232,63 @@ class LaunchTests(unittest.TestCase):
         self.spawn.assert_called_once_with(["/usr/bin/xdg-open", launcher.CLOUD["xbox"][1]])
         self.assertEqual(self.call("api/launch", '{"id":"steam"}')[0], 429)
 
+    @patch.object(os, "sysconf", side_effect={"SC_PHYS_PAGES": 2097152, "SC_PAGE_SIZE": 4096}.get)
+    @patch.object(os, "uname")
+    def test_device_class_only(self, uname, _):
+        board = self.s.web.parent / "model"
+        with patch.object(launcher, "BOARD_MODEL", board):
+            for machine, label, arch, model in [
+                ("aarch64", b"Raspberry Pi 5 Model B Rev 1.0\0private", "arm64", "Raspberry Pi 5"),
+                ("armv7l", b"Raspberry Pi 4 Model B Rev 1.4", "arm", "Raspberry Pi 4"),
+                ("arm64", b"Raspberry Pi Zero 2 W", "arm64", "Raspberry Pi"),
+                ("x86_64", b"Some vendor private 001", "x86_64", "Linux-PC"),
+                ("i686", b"", "x86", "Linux-PC"),
+                ("riscv64", b"Unknown", "other", "Linux-Gerät"),
+            ]:
+                with self.subTest(machine=machine):
+                    board.write_bytes(label)
+                    uname.return_value.machine = machine
+                    info = json.loads(self.call("api/apps")[1])["hardware"]
+                    self.assertEqual(info, {"arch": arch, "model": model, "ramMiB": 8192})
+            board.unlink()
+            uname.return_value.machine = "aarch64"
+            with patch.object(os, "sysconf", side_effect=OSError):
+                self.assertEqual(launcher.hardware_info(),
+                                 {"arch": "arm64", "model": "Linux-Gerät", "ramMiB": 0})
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    @patch.object(launcher, "native_command", side_effect=lambda app: ["/bin/steam"] if app == "steam" else None)
+    def test_installed_is_separate_from_browser_fallback(self, native, executable):
+        apps = {a["id"]: a for a in json.loads(self.call("api/apps")[1])["apps"]}
+        self.assertEqual(native.call_count, len(launcher.LOCAL))
+        executable.assert_called_once_with("xdg-open")
+        for key in ("xbox", "geforcenow"):
+            self.assertTrue(apps[key]["available"])
+            self.assertFalse(apps[key]["native"])
+        self.assertTrue(apps["steam"]["native"])
+        self.assertTrue(apps["steam"]["available"])
+        self.assertFalse(apps["duckstation"]["available"])
+        executable.return_value = None
+        apps = {a["id"]: a for a in json.loads(self.call("api/apps")[1])["apps"]}
+        self.assertFalse(apps["geforcenow"]["available"])
+        self.assertTrue(apps["steam"]["native"])
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    @patch.object(launcher, "native_command", return_value=["/usr/bin/client"])
+    def test_web_launch_bypasses_installed_client_and_only_accepts_catalog_ids(self, native, opener):
+        for key in ("web:https://example.org", "web:setup:steam", "web:geforcenow;id",
+                    "web:duckstation", "web:web:xbox", "web:../../"):
+            self.assertEqual(self.call("api/launch", json.dumps({"id": key}))[0], 400)
+        self.spawn.assert_not_called()
+        self.assertEqual(self.call("api/launch", '{"id":"web:geforcenow"}')[0], 200)
+        self.spawn.assert_called_once_with(["/usr/bin/xdg-open", launcher.CLOUD["geforcenow"][1]])
+        native.assert_not_called()
+        self.s.next_launch = 0
+        opener.return_value = None
+        self.assertEqual(self.call("api/launch", '{"id":"web:geforcenow"}')[0], 404)
+        self.assertEqual(self.call("api/launch", '{"id":"geforcenow"}')[0], 200)
+        self.spawn.assert_called_with(["/usr/bin/client"])
+
     @patch.object(launcher, "executable", return_value=None)
     def test_missing_app_and_exit(self, _):
         self.assertEqual(self.call("api/launch", '{"id":"steam"}')[0], 404)

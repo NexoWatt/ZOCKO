@@ -1,5 +1,6 @@
 package org.zocko.launcher;
 
+import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -9,6 +10,7 @@ import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
@@ -46,6 +48,36 @@ public final class Pad {
         return result;
     }
 
+    private static String architecture() {
+        String[] abis = Build.SUPPORTED_ABIS;
+        if (abis == null || abis.length == 0) return "other";
+        switch (abis[0]) {
+            case "arm64-v8a": return "arm64";
+            case "armeabi-v7a":
+            case "armeabi": return "arm";
+            case "x86_64": return "x86_64";
+            case "x86": return "x86";
+            default: return "other";
+        }
+    }
+
+    // Display locally in the launcher. No device ID, serial or build fingerprint.
+    private JSONObject hardware() throws JSONException {
+        int ramMiB = 0;
+        try {
+            ActivityManager manager = host.getSystemService(ActivityManager.class);
+            if (manager != null) {
+                ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+                manager.getMemoryInfo(memory);
+                long total = memory.totalMem / (1024 * 1024);
+                if (total > 0 && total <= Integer.MAX_VALUE) ramMiB = (int) total;
+            }
+        } catch (RuntimeException ignored) { /* RAM reporting is optional. */ }
+        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+        if (model.length() > 48) model = model.substring(0, Character.isHighSurrogate(model.charAt(47)) ? 47 : 48);
+        return new JSONObject().put("arch", architecture()).put("ramMiB", ramMiB).put("model", model);
+    }
+
     @JavascriptInterface public String apps() {
         JSONArray apps = new JSONArray();
         try {
@@ -62,14 +94,19 @@ public final class Pad {
             }
         } catch (RuntimeException | JSONException ignored) { /* List may change during enumeration. */ }
         try {
-            Set<String> readable = library.grants();
-            JSONArray games = library.games(readable);
-            JSONObject sd = library.sd.append(games, readable);
-            return new JSONObject().put("platform", "android").put("apps", apps)
-                    .put("games", games).put("sd", sd).toString();
-        } catch (RuntimeException | JSONException unavailable) {
-            return "{\"platform\":\"android\",\"apps\":" + apps + ",\"games\":[],"
-                    + "\"sd\":{\"connected\":false,\"busy\":false,\"count\":0}}";
+            JSONObject result = new JSONObject().put("platform", "android")
+                    .put("apps", apps).put("hardware", hardware());
+            try {
+                Set<String> readable = library.grants();
+                JSONArray games = library.games(readable);
+                JSONObject sd = library.sd.append(games, readable);
+                return result.put("games", games).put("sd", sd).toString();
+            } catch (RuntimeException | JSONException unavailable) {
+                return result.put("games", new JSONArray()).put("sd", new JSONObject()
+                        .put("connected", false).put("busy", false).put("count", 0)).toString();
+            }
+        } catch (JSONException invalid) {
+            return "{\"platform\":\"android\",\"apps\":[],\"games\":[]}";
         }
     }
 
@@ -93,10 +130,13 @@ public final class Pad {
         }
     }
 
-    private boolean browser(String url) {
+    private boolean browser(String url, boolean browserOnly) {
         Uri uri = Uri.parse(url);
-        return "https".equals(uri.getScheme()) && uri.getHost() != null
-                && open(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null) return false;
+        Intent view = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        // Ask for a browser rather than handing a verified App Link back to its native client.
+        if (browserOnly) view.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+        return open(view);
     }
 
     private boolean active() {
@@ -110,16 +150,17 @@ public final class Pad {
             if ("home".equals(id)) return open(new Intent(Settings.ACTION_HOME_SETTINGS));
             if (id.startsWith("pkg:")) return openPackage(id.substring(4));
             boolean setup = id.startsWith("setup:");
-            JSONObject app = library.app(setup ? id.substring(6) : id);
+            boolean web = id.startsWith("web:");
+            JSONObject app = library.app(setup ? id.substring(6) : web ? id.substring(4) : id);
             if (app == null) return false;
-            if (setup) return browser(app.optString("setup"));
+            if (setup || web) return browser(app.optString(setup ? "setup" : "url"), web);
             JSONArray candidates = app.optJSONArray("android");
             if (candidates != null) {
                 for (int i = 0; i < candidates.length(); i++) {
                     if (openPackage(candidates.optString(i))) return true;
                 }
             }
-            return browser(app.optString("url"));
+            return browser(app.optString("url"), false);
         } catch (RuntimeException unavailable) {
             return false;
         }

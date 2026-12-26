@@ -22,7 +22,7 @@ from urllib.parse import unquote
 import zipfile
 import zlib
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -40,8 +40,10 @@ SYSTEMS = {item["id"]: item for item in CATALOG["systems"]}
 APPS = {app["id"]: app for app in CATALOG["apps"]}
 LOCAL = {key: app["linux"] for key, app in APPS.items() if app.get("linux")}
 CLOUD = {key: (app["name"], app["url"]) for key, app in APPS.items() if app.get("url")}
+WEB_URLS = {"web:" + key: url for key, (_, url) in CLOUD.items() if url.startswith("https://")}
 SETUPS = {"setup:" + key: LOCAL.get(key, {}).get("setup") or app.get("setup")
           for key, app in APPS.items()}
+BOARD_MODEL = Path("/proc/device-tree/model")
 ROM_HOME = Path.home().resolve() / "ZOCKO" / "ROMs"
 DIR_FLAGS = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
 SD_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zocko/sd.json"
@@ -91,13 +93,58 @@ def native_command(app):
     return None
 
 
+def hardware_info():
+    """Expose only broad hardware classes to the local UI."""
+    machine = os.uname().machine.lower()
+    if machine in ("aarch64", "arm64"):
+        arch = "arm64"
+    elif machine.startswith("arm"):
+        arch = "arm"
+    elif machine in ("x86_64", "amd64"):
+        arch = "x86_64"
+    elif re.fullmatch(r"x86|i[3-6]86", machine):
+        arch = "x86"
+    else:
+        arch = "other"
+
+    model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"
+    try:
+        with BOARD_MODEL.open("rb") as board:
+            name = board.read(80).split(b"\0", 1)[0].split()
+        if name[:2] == [b"Raspberry", b"Pi"]:
+            model = "Raspberry Pi"
+            if len(name) > 2 and name[2] in (b"4", b"5"):
+                model += " " + name[2].decode("ascii")
+    except OSError:
+        pass
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        ram = pages * page_size // (1024 * 1024) if pages > 0 and page_size > 0 else 0
+    except (ValueError, OSError):
+        ram = 0
+    return {"arch": arch, "model": model, "ramMiB": ram}
+
+
+def app_inventory():
+    """Check each client once per refresh. Web access does not imply installation."""
+    opener = executable("xdg-open")
+    apps = []
+    for key, item in APPS.items():
+        native = key in LOCAL and bool(native_command(key))
+        web = bool(opener and "web:" + key in WEB_URLS)
+        apps.append({"id": key, "name": item["name"], "kind": item["kind"],
+                     "available": native or web, "native": native})
+    return apps
+
+
 def command(app):
     """No executable, option or URL is supplied by the browser."""
     if app in LOCAL:
         installed = native_command(app)
         if installed:
             return installed
-    url = CLOUD[app][1] if app in CLOUD else SETUPS.get(app)
+    url = CLOUD[app][1] if app in CLOUD else WEB_URLS.get(app) or SETUPS.get(app)
     if url and url.startswith("https://"):
         opener = executable("xdg-open")
         if opener:
@@ -634,15 +681,14 @@ class Handler(BaseHTTPRequestHandler):
         if route == "api/sd":
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         if route == "api/apps":
-            apps = [{"id": key, "name": item["name"], "kind": item["kind"],
-                     "available": bool(command(key))} for key, item in APPS.items()]
+            apps = app_inventory()
             found, truncated = scan_games()
             sd, card, partial = self.server.sd.snapshot()
             games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
                       "source": kind, "ext": path.suffix[1:].lower(), "internal": internal_cart(path)}
                      for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
             games.sort(key=lambda game: game["name"].casefold())
-            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps,
+            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps, "hardware": hardware_info(),
                                     "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
             path = (self.server.web / unquote(route or "index.html")).resolve()
@@ -693,7 +739,7 @@ class Handler(BaseHTTPRequestHandler):
                 argv = [opener, url]
             elif route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
-                if app not in APPS and not SETUPS.get(app):
+                if app not in APPS and app not in WEB_URLS and not SETUPS.get(app):
                     return self.error(400, "Unbekannte App")
                 argv = command(app)
                 if not argv:

@@ -2,7 +2,7 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.4.0 · Testversion · [MIT-Lizenz](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.4.1 · Testversion · [MIT-Lizenz](LICENSE)
 
 Starte **18 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
@@ -14,7 +14,16 @@ Starte **18 Spiele direkt offline**, nutze dein Handheld für Remote Play oder e
 | Store | Sieben offizielle Shops und 20 weitere Einträge mit Suche, Anbieter und Plattform |
 | Cloud | Xbox Cloud Gaming, Amazon Luna, GeForce NOW, Boosteroid, Shadow PC und Antstream Arcade |
 | Remote | Xbox Remote Play, PS4 / PS5, Steam Link bzw. Steam und Moonlight |
+| Apps | Plattformen, Geräteprofile und erkannte Clients |
 | System | GitHub-Updates, Controller testen, Tasten belegen, Geräteinformationen und Hilfe |
+
+## Apps je nach Gerät
+
+**Apps** zeigt die Zugänge für Xbox, PlayStation, Steam, Nintendo, Epic Games, GOG und Amazon Luna. Auf Android kommt Google Play hinzu. Für kompatible Linux-PCs ist zusätzlich der unabhängige Heroic Launcher vorgesehen. Die Schaltflächen öffnen installierte Clients, die jeweilige Bezugsquelle oder den Webdienst. Anmeldung und Installation erfolgen beim Anbieter. ZOCKO liefert keine fremden Apps oder Kundenkonten mit.
+
+In der Browser-Vorschau kannst du Android, einen Linux-PC mit x86-64, den Raspberry Pi 5 oder den Browser vergleichen. Die Endungen `#apps/android`, `#apps/pc`, `#apps/pi` und `#apps/web` am Seitenlink führen direkt zur gewünschten Ansicht. Die Auswahl simuliert nur die verfügbaren Zugänge. Sie installiert keine Apps.
+
+Android und Linux lesen Modell, Prozessorarchitektur, RAM und sichtbare Apps lokal aus. **Installiert** zeigt erkannte Clients aus dem ZOCKO-Katalog. **Neu suchen** aktualisiert die Liste. Langes Drücken oder X legt einen Favoriten an. Die Erkennung ist kein Leistungstest. Verwende bei einem Raspberry Pi für Steam Link die verlinkte [Anleitung von Valve](https://help.steampowered.com/en/faqs/view/6424-467A-31D9-C6CB). Manche Plattformen bieten nur Webzugänge oder Begleit-Apps. Eine App allein macht Konsolenspiele nicht auf anderer Hardware lauffähig.
 
 ## Gleich spielen
 
@@ -139,11 +148,11 @@ python3 linux/launcher.py --windowed
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.4.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.4.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.4.1.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.4.1_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.4.0.zip --verify
+python3 dist/ZOCKO-0.4.1.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
