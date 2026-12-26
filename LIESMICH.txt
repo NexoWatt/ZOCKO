@@ -1,4 +1,4 @@
-ZOCKO 0.5.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.6.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.5.0.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.6.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -31,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.5.0.zip
+   python3 ZOCKO-0.6.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.5.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.6.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.5.0_all.deb
+   sudo apt install ./zocko_0.6.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -55,6 +55,24 @@ Auf einer Raspberry-Pi-OS-Lite-Installation fehlt die grafische Sitzung.
 
 Alt+F4 schließt ZOCKO. Alt+Tab wechselt zurück zum Desktop. Das Profil
 bleibt nach der Deinstallation in ~/.local/share/zocko-profile erhalten.
+
+KONSOLENMODUS UND WINDOWS-SPIELE
+
+  Mit dem Debian-Paket kannst du beim Anmelden die Sitzung ZOCKO wählen.
+  Voraussetzung sind ein X11-Anmeldebildschirm und Openbox. Super + Z
+  holt ZOCKO nach vorn. Speichere offene Spiele vor dem Abmelden.
+  Auf Android ist ZOCKO als Start-App wählbar.
+
+  Linux-PC mit x86-64 → Apps → PC einrichten → Fehlende einrichten.
+  Prüfe die Schritte. Das System fragt bei Bedarf nach Freigabe. Melde
+  dich direkt in Steam oder Heroic an. Bestätige Proton in Steam.
+  Für eigene EXE-Dateien nutze Wine. Verwende nur vertrauenswürdige
+  Programme, da diese auf deine persönlichen Dateien zugreifen können.
+  Einzelheiten stehen im Linux-Handbuch im Ordner linux.
+
+  Remote → Xbox Remote Play nutzt den Browser. Für PS4 oder PS5 auf
+  Linux verbindest du deine Konsole in chiaki-ng. Aktiviere dort bei
+  Bedarf Auto Connect. Auf Android brauchst du dafür PS Remote Play.
 
 ERSTE SPIELRUNDE
 
@@ -113,7 +131,7 @@ SPIELE KAUFEN UND STARTEN
   ZOCKO kann gekaufte Lizenzen nicht auf andere Plattformen übertragen.
   Käufe und Bibliotheken werden nicht automatisch synchronisiert.
 
-  Ohne eigene Konsole findest du unter Cloud → Spiele sechs Links zu
+  Ohne eigene Konsole findest du unter Cloud → Spiele 21 Links zu
   Xbox-Spielen. Über Eigene Käufe prüfst du beim Anbieter, welche Fassung
   mit deinem Gerät und deinem Tarif funktioniert. Unterstützte Spiele
   und Geräte können sich ändern.
@@ -145,7 +163,7 @@ RETRO UND SD-KARTE
 
   Unter Retro → Spiel hinzufügen kannst du eigene NES-, GB-, .ch8- und .sc8-Dateien
   importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
-  auch die mitgelieferte ZOCKO-SD-0.5.0.zip nutzen. Diese ZIP auf der
+  auch die mitgelieferte ZOCKO-SD-0.6.0.zip nutzen. Diese ZIP auf der
   SD-Karte oder im internen Speicher entpacken und anschließend
   unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
   Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ

@@ -44,6 +44,7 @@ def test():
         p.reload();p.wait_for_timeout(300);assert p.locator('.fav').get_attribute('aria-pressed')=='true'
         p.add_init_script("if (location.protocol==='file:'){ "+mock+" }");p.reload();p.evaluate('padResume()');p.wait_for_timeout(240)
         assert '82%' in p.inner_text('#battery')
+        tap('page:2');tap('cloud:0')
         p.locator('[data-item="luna"]').first.tap()
         assert p.evaluate('lastStart')==['luna']
         p.evaluate('window.connected=false');p.locator('[data-item="luna"]').first.tap()
@@ -72,7 +73,8 @@ def test():
             s.update.check=lambda:dict(ok=True,state="none",version="",format="")
             p.goto(s.origin+s.session);p.wait_for_timeout(300)
             tap('page:3'); assert 'Linux' in p.inner_text('.section')
-            tap('page:0');p.locator('[data-item="xbox"]').tap()
+            tap('page:3');tap('screen');tap('screen-web')
+            tap('page:2');tap('cloud:0');p.locator('[data-item="xbox"]').tap()
             p.wait_for_timeout(200)
             launch.assert_called_once_with(['test'])
             tap('page:3');tap('leave');tap('quit');p.wait_for_timeout(180)

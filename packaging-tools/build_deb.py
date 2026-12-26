@@ -14,23 +14,29 @@ with TemporaryDirectory() as work:
         else:p.write_text(value,encoding='utf-8')
         p.chmod(mode)
     add('DEBIAN/control','''Package: zocko
-Version: 0.5.0
+Version: 0.6.0
 Section: games
 Priority: optional
 Architecture: all
 Maintainer: ZOCKO Development <dev@zocko.invalid>
 Depends: python3 (>= 3.9), chromium | chromium-browser, xdg-utils
-Recommends: zenity | kdialog
-Description: ZOCKO launcher with offline games and retro emulation
+Recommends: zenity | kdialog, openbox, dbus-user-session | dbus-x11, lxpolkit, pkexec
+Description: ZOCKO launcher and optional X11 gaming session
  Start local game clients and cloud services from the same
- graphical interface as the Android edition. A graphical
- desktop session is required.
+ graphical interface as the Android edition. Use the existing
+ desktop or select the Openbox session at an X11 login screen.
 ''')
     add('usr/share/zocko/web/index.html',src/'web/index.html')
     add('usr/share/zocko/web/starter.zip',src/'web/starter.zip')
     add('usr/share/zocko/linux/catalog.json',src/'linux/catalog.json')
-    add('usr/share/zocko/linux/launcher.py',src/'linux/launcher.py')
+    for module in ('launcher','pcsetup','winegames','heroicgames'):
+        add(f'usr/share/zocko/linux/{module}.py',src/f'linux/{module}.py')
     add('usr/share/icons/hicolor/scalable/apps/zocko.svg',src/'design/mark.svg')
+    console=src/'linux/console'
+    add('usr/bin/zocko-session',console/'session.py',0o755)
+    add('usr/share/xsessions/zocko.desktop',console/'zocko.desktop')
+    add('usr/share/zocko/linux/console/openbox.xml',console/'openbox.xml')
+    add('usr/share/doc/zocko/console.md',console/'README.md')
     add('usr/bin/zocko','''#!/bin/sh
 exec /usr/bin/python3 /usr/share/zocko/linux/launcher.py "$@"
 ''',0o755)

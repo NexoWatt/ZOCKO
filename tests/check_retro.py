@@ -232,7 +232,7 @@ def check(tmp):
         action('dismiss')
         p.locator('#cloud-search').fill('Forza')
         item('stream_forza')
-        action('retro:cloudplay:stream_forza')
+        assert not p.locator('#popup').is_visible()
         assert p.evaluate('lastStart.pop()')=='stream_forza'
         action('cloud:2')
         item('xbox_owned')

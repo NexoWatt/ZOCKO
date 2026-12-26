@@ -17,17 +17,18 @@ test-ui: ui
 	python3 -B tests/check_updates.py
 	python3 -B tests/check_apps.py
 	python3 -B tests/check_library.py
+	python3 -B tests/check_pc.py
 	python3 -B tests/check_retro.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.5.0.apk
+	bash android/build.sh ./dist/ZOCKO-0.6.0.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.5.0_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.6.0_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/release.py ./dist
-	python3 dist/ZOCKO-0.5.0.zip --verify
+	python3 dist/ZOCKO-0.6.0.zip --verify

@@ -1,4 +1,4 @@
-# ZOCKO 0.5.0 • Spiele und Herkunft
+# ZOCKO 0.6.0 • Spiele und Herkunft
 
 ZOCKO enthält 23 unterschiedliche Spiele. 19 laufen direkt im Launcher. Für vier weitere Titel brauchst du einen PS1- oder PS2-Emulator. Die ZIP-Datei für Speicherkarten enthält die acht einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
 

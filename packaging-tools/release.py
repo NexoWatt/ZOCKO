@@ -4,10 +4,10 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.5.0.apk'
-deb='zocko_0.5.0_all.deb'
-sd='ZOCKO-SD-0.5.0.zip'
-out=dist/'ZOCKO-0.5.0.zip'
+apk='ZOCKO-0.6.0.apk'
+deb='zocko_0.6.0_all.deb'
+sd='ZOCKO-SD-0.6.0.zip'
+out=dist/'ZOCKO-0.6.0.zip'
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
     assert az.testzip() is None and az.read('assets/index.html')==ui
@@ -18,8 +18,15 @@ with tempfile.TemporaryDirectory() as td:
     assert (Path(td)/'usr/share/zocko/linux/catalog.json').read_bytes()==(root/'linux/catalog.json').read_bytes()
     assert (Path(td)/'usr/share/zocko/web/starter.zip').read_bytes()==(root/'web/starter.zip').read_bytes()==(dist/sd).read_bytes()
     assert (Path(td)/'usr/share/zocko/web/index.html').read_bytes()==ui
-    assert (Path(td)/'usr/share/zocko/linux/launcher.py').read_bytes()==(root/'linux/launcher.py').read_bytes()
-allowed={'.c','.h','.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md'}
+    for module in ('launcher','pcsetup','winegames','heroicgames'):
+        name=f'linux/{module}.py'
+        assert (Path(td)/'usr/share/zocko'/name).read_bytes()==(root/name).read_bytes()
+    console={'usr/bin/zocko-session':'session.py', 'usr/share/xsessions/zocko.desktop':'zocko.desktop',
+             'usr/share/zocko/linux/console/openbox.xml':'openbox.xml','usr/share/doc/zocko/console.md':'README.md'}
+    for installed, source in console.items():
+        assert (Path(td)/installed).read_bytes()==(root/'linux/console'/source).read_bytes()
+    assert (Path(td)/'usr/bin/zocko-session').stat().st_mode & 0o111 == 0o111
+allowed={'.c','.h','.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md','.desktop'}
 sources=['web/starter.zip','SPIELE.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
 for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party'):
     for path in sorted((root/folder).rglob('*')):
@@ -32,4 +39,7 @@ with ZipFile(out,'w',compression=ZIP_DEFLATED,compresslevel=9) as z:
     z.writestr('SHA256SUMS',''.join(hashlib.sha256(z.read(n)).hexdigest()+'  '+n+'\n' for n in z.namelist()))
 with ZipFile(out) as z:
     assert z.testzip() is None
+    for source in console.values():
+        name='linux/console/'+source
+        assert z.read(name)==(root/name).read_bytes()
 print(out, out.stat().st_size, 'bytes. Shared UI SHA-256:',hashlib.sha256(ui).hexdigest())

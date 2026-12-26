@@ -1,0 +1,82 @@
+.pc-title{align-items:center;flex-direction:row;padding:.2em 0 .85em}
+.pc-title h2{font-size:max(20px,calc(2.85 * var(--unit)))}
+.pc-scroll{min-height:0;overflow:auto;padding:.66vw;margin:0 -.66vw;scroll-padding:.7vw}
+.pc-wrapper{display:grid;grid-template-columns:minmax(0,1fr);gap:1em;font-size:max(13px,calc(1.38 * var(--unit)))}
+.pc-head,.pc-head>div+div,.pc-foot,.pc-card>div,.pc-owned>div,.pc-game>div{display:flex;align-items:center;gap:.65em;flex-wrap:wrap}
+.pc-head,.pc-foot,.pc-game,.pc-top{justify-content:space-between}
+.pc-head,.pc-card,.pc-owned{border-radius:1em;border:1px solid var(--line);padding:1.28em}
+.pc-head{background:linear-gradient(126deg,#243245,#141b27 66%);padding:1.05em 1.3em}
+.pc-head strong,.pc-head small{display:block}
+.pc-head strong{font-size:1.12em}
+.pc-head small,.pc-foot p,.pc-card p{color:#c1cada;line-height:1.4;margin-top:.32em;font-size:.92em}
+.pc-btn,.pc-info{height:auto;min-height:max(36px,2.85em);padding:.53em 1.07em;border-radius:.72em;font-size:.94em;line-height:1.2}
+.pc-back{color:var(--muted);display:flex;align-items:center;gap:.5em}
+.pc-back .ico{transform:rotate(180deg)}
+.pc-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gap)}
+.pc-card{--tint:#228ddd;--shade:#1b334d;display:flex;flex-direction:column;align-items:stretch;background:radial-gradient(ellipse at 12% -25%,var(--shade),transparent 82%),#161b27}
+.pc-proton{--tint:#14a8af;--shade:#14464e}
+.pc-heroic{--tint:#9064de;--shade:#3a285c}
+.pc-wine{--tint:#dd586c;--shade:#53283e}
+.pc-card b{display:grid;place-items:center;width:2.86em;aspect-ratio:1;border-radius:.86em;background:linear-gradient(135deg,var(--tint),var(--shade));box-shadow:inset 0 0 0 1px #ffffff20}
+.pc-card b .ico{width:1.94em;height:1.94em}
+.pc-top span{display:flex;align-items:center;gap:.46em;color:#c9cfe0;font-size:.83em}
+.pc-top span:before{content:'';width:.55em;height:.55em;border-radius:100%;background:currentColor}
+.pc-top span.pc-ready{color:var(--acid)}
+.pc-card h3{margin-top:.85em;font-size:1.44em;letter-spacing:-.04em}
+.pc-card p{flex:1;margin-bottom:1.25em}
+.pc-card .pc-btn{flex:1;font-size:.89em;background:#ffffff13;white-space:normal}
+.pc-card .pc-info{padding:.32em .45em;color:var(--muted)}
+.pc-info .ico{width:1.45em;height:1.45em}
+.pc-info span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+.pc-message{font-size:.92em;color:#d4def2;padding-left:.9em;border-left:3px solid var(--acid)}
+.pc-error{border-color:#ff896d;color:#ffad98}
+.pc-owned{background:#141a26}
+.pc-owned h3{font-size:1.1em;margin-right:auto}
+.pc-game{margin-top:.85em;padding-top:.85em;border-top:1px solid var(--line)}
+.pc-game strong{overflow-wrap:anywhere;min-width:0}
+.pc-game .pc-btn{font-size:.85em}
+.pc-foot{padding:.2em 0}
+.pc-foot p{max-width:76ch;flex:1;min-width:min(100%,230px);margin:0;color:#a7b3cd;font-size:.87em}
+.pc-steps{font-size:.91em;padding-inline-start:1.4em}
+.pc-steps li{padding:.4em 0;color:#dce7f5}
+.pc-steps li::marker{font-weight:bold;color:var(--acid)}
+.book-tools .pc-link,.hub-filters .pc-link{color:var(--acid);border:1px solid #dfff543b;background:#dfff5410}
+@media (max-width:1020px) and (orientation:landscape){
+ .pc-wrapper{font-size:12px}
+ .pc-card{padding:1em}
+ .pc-card>div{gap:.38em}
+ .pc-card .pc-btn{font-size:11.5px;padding:.5em}
+ .pc-card .pc-info{padding:.2em}
+ .pc-card b{width:2.4em}
+ .pc-card h3{margin-top:.5em}
+ .pc-card p{margin-bottom:.75em}
+ .pc-head{padding:.86em 1em}
+ .pc-head>div+div{gap:.5em}
+}
+@media (max-width:730px),(max-aspect-ratio:1/1){
+ .pc-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.8em}
+ .pc-wrapper{gap:.82em}
+ .pc-title h2{line-height:1.1;max-width:70%}
+ .pc-card,.pc-head,.pc-owned{padding:1em}
+ .pc-card>div{gap:.35em}
+ .pc-card b{width:2.5em}
+ .pc-card .pc-btn,.pc-card .pc-info{padding:.42em}
+ .pc-card .pc-info{padding:.22em}
+ .pc-head .pc-btn,.pc-owned .pc-btn{font-size:.89em;padding:.6em .84em}
+ .pc-card h3{margin-top:.55em}
+ .pc-card p{margin-bottom:.88em}
+ .pc-owned h3{width:100%}
+ .pc-title .pc-back{padding:0 .2em}
+ .hub-filters:has(.pc-link){flex-wrap:wrap}
+}
+@media (max-aspect-ratio:1/1){
+ .pc-scroll{overflow:visible}
+ .pc-wrapper{font-size:14px}
+ .pc-title h2{font-size:22px}
+ .book-tools .pc-link{flex-basis:100%}
+}
+@media(max-width:365px){
+ .pc-wrapper{font-size:12px}
+ .pc-card{padding:.84em}
+ .pc-card .pc-btn,.pc-card .pc-info{font-size:11px}
+}

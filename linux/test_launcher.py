@@ -70,6 +70,49 @@ class LaunchTests(unittest.TestCase):
         finally:
             c.close()
 
+    @patch.object(launcher, "hardware_info", return_value={"arch": "x86_64"})
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_protondb_catalog_only(self, _, hardware):
+        for value in ("1240440", "app_heroic", "stream_halo?foo", "/etc", "https://example.org"):
+            self.assertEqual(self.call("api/launch", json.dumps({"id": "protondb:" + value}))[0], 400)
+        request = '{"id":"protondb:stream_halo"}'
+        hardware.return_value = {"arch": "arm64"}
+        self.assertEqual(self.call("api/launch", request)[0], 400)
+        self.spawn.assert_not_called()
+        hardware.return_value = {"arch": "x86_64"}
+        self.assertEqual(self.call("api/launch", request)[0], 200)
+        self.spawn.assert_called_once_with(["/usr/bin/xdg-open", "https://www.protondb.com/app/1240440"])
+
+    @patch.object(launcher, "executable", return_value="/usr/bin/chromium-browser")
+    def test_chromium_snap_profile(self, browser):
+        with patch.object(Path, "is_file", return_value=True), patch.object(os, "access", return_value=True):
+            self.assertEqual(launcher.chromium_profile(),
+                             ("/snap/bin/chromium", Path.home() / "snap/chromium/common/zocko-profile"))
+            browser.return_value = "/usr/bin/chromium"
+            self.assertEqual(launcher.chromium_profile(), ("/usr/bin/chromium", launcher.PROFILE))
+
+    @patch.object(launcher, "chromium_profile", return_value=("/usr/bin/chromium", Path("/test/profile")))
+    def test_console_stream_window(self, profile):
+        with patch.dict(os.environ, {"ZOCKO_SESSION":"1"}):
+            self.assertTrue(json.loads(self.call("api/apps")[1])["consoleSession"])
+            streams = [key for key, app in launcher.APPS.items() if app["kind"] == "Stream"]
+            self.assertEqual(len(streams), 21)
+            self.assertEqual(len({launcher.CLOUD[key][1] for key in streams}), len(streams))
+            for key in ("../file", "app_steam", "https://play.xbox.com/", "xboxremote?fake"):
+                self.assertEqual(self.call("api/launch", json.dumps({"id": "screen:" + key}))[0], 400)
+            self.spawn.assert_not_called()
+            for key in streams + ["xbox", "xbox_all", "xboxremote"]:
+                self.s.next_launch = 0
+                self.assertEqual(self.call("api/launch", json.dumps({"id": "screen:" + key}))[0], 200)
+                args = self.spawn.call_args.args[0]
+                self.assertIn("--user-data-dir=/test/zocko-xbox", args)
+                self.assertIn("--app=" + launcher.CLOUD[key][1], args)
+                self.assertIn("--ozone-platform=x11", args)
+                self.assertNotIn(self.s.session, " ".join(args))
+            profile.return_value = (None, Path("/test/profile"))
+            with self.assertRaises(ValueError):
+                launcher.stream_window("xboxremote")
+
     def test_static_scope(self):
         self.assertEqual(self.s.server_address[0], "127.0.0.1")
         self.assertEqual(self.call(), (200, b"<p>Hallo</p>"))
@@ -838,7 +881,7 @@ class InstallerTests(unittest.TestCase):
             with ZipFile(root / "web/starter.zip", "w") as archive:
                 archive.writestr("ZOCKO/ROMs/psx/sternwache.exe", b"PS-X EXE")
             (root / "linux").mkdir()
-            for script in ("launcher.py", "install.py", "catalog.json"):
+            for script in ("launcher.py", "install.py", "catalog.json", "winegames.py", "heroicgames.py", "pcsetup.py"):
                 shutil.copyfile(Path(__file__).with_name(script), root / "linux" / script)
             env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp + "/.config")
             desktop = root / ".config/autostart/zocko.desktop"
@@ -852,6 +895,9 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual((installed / "web/index.html").exists(), flag != "--uninstall")
                 self.assertEqual((installed / "web/starter.zip").exists(), flag != "--uninstall")
                 self.assertEqual((installed / "linux/catalog.json").exists(), flag != "--uninstall")
+                if flag != "--uninstall":
+                    subprocess.run([sys.executable, installed / "linux/launcher.py", "--help"],
+                                   env=env, check=True, stdout=subprocess.PIPE)
                 self.assertTrue(profile.exists())
 
 

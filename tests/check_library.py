@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     tap('book:device');tap('book:sample:pi')
     assert 'kein weiterer' in screen('#book-grid')
     tap('filter:5')
-    assert p.locator('.book-title').count()==6
+    assert p.locator('.book-title').count()==21
     tap('filter:2')
     title('demo:schip');visible()
     p.locator('[data-fn="quit"]').first.tap()

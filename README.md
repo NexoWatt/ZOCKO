@@ -2,13 +2,13 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.5.0 · Testversion · [MIT-Lizenz](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.6.0 · Testversion · [MIT-Lizenz](LICENSE)
 
 Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
 | Bereich | Was du dort findest |
 |---|---|
-| Start | Jetstrom und fünf Plätze für deinen Schnellstart |
+| Start | Jetstrom, drei Schnellstarts und sechs direkte Cloud-Kacheln |
 | Bibliothek | Eigene Spiele, Favoriten, Verlauf, Apps und Dienste |
 | Retro | 18 direkt spielbare Titel, vier weitere für PS1 und PS2, Dateiimport, SD-Karte und 56 Systemprofile |
 | Store | Sieben offizielle Shops und 20 weitere Einträge mit Suche, Anbieter und Plattform |
@@ -16,6 +16,20 @@ Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder e
 | Remote | Xbox Remote Play, PS4 / PS5, Steam Link bzw. Steam und Moonlight |
 | Apps | Plattformen, Geräteprofile und erkannte Clients |
 | System | GitHub-Updates, Controller testen, Tasten belegen, Geräteinformationen und Hilfe |
+
+## ZOCKO als Konsole nutzen
+
+Auf einem Linux-PC mit x86-64 kannst du die [optionale ZOCKO-Sitzung](linux/console/README.md) ausprobieren. Installiere das Debian-Paket mit den empfohlenen Paketen auf einem vorhandenen X11-Desktop und wähle beim nächsten Anmelden **ZOCKO**. Das startet die Spieleoberfläche mit einem eigenen Fenstermanager. **Super + Z** holt das Menü nach vorne. Speichere offene Spiele, bevor du dich abmeldest. Dein anderer Desktop bleibt auswählbar. Auf Android wählst du unter **System → Start-App auswählen** die ZOCKO-App. Es handelt sich um eine App und eine experimentelle Linux-Sitzung. Ein bootfähiges Systemabbild ist nicht enthalten.
+
+Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favoriten und erkannte Spiele zur Auswahl. Die Cloud-Kacheln öffnen direkt die Seite des ausgewählten Spiels. Das Cloud-Menü beginnt mit der Spieleliste. Unter **Dienste** erreichst du die weiteren Anbieter. Ein Titel auf dem Startbildschirm bestätigt keine Lizenz und keine laufende Sitzung.
+
+## Windows-Spiele unter Linux
+
+1. Wähle **Apps → PC einrichten**. ZOCKO erkennt auf x86-64 vorhandene Clients und zeigt RAM und, sofern prüfbar, Vulkan an. Im Browser öffnet `#linux` eine lokale Simulation mit Beispieldaten.
+2. Wähle eine Komponente oder **Fehlende einrichten**. Lies die Schritte vor dem Start. [Details zu Paketen und Berechtigungen](linux/README.md) findest du im Linux-Handbuch.
+3. **Steam** öffnet die Spielinstallation. [Proton](https://github.com/ValveSoftware/Proton) wird über Steam angefordert. Bestätige den Download im Client und prüfe anschließend die Erkennung. Die Kompatibilität kann pro Spiel eine Einstellung in Steam erfordern. Für die ausgewählten Steam-Angebote gibt es Berichte bei [ProtonDB](https://www.protondb.com/). Treiber, Kopierschutz, fehlende 32-Bit-Bibliotheken oder [Anti-Cheat](https://partner.steamgames.com/doc/steamhardware/proton) können einen Start verhindern.
+4. **[Heroic](https://heroicgameslauncher.com/)** verwaltet deine Konten und Spiele von Epic, GOG und Amazon. Melde dich dort an, installiere das Spiel und kehre zu **Bibliothek → Lokal** zurück. ZOCKO liest lokale Spieleinträge und prüft beim Start erneut den Installationsordner.
+5. **Wine** startet eigene vertrauenswürdige Windows-Dateien. Nutze **Installer wählen**, installiere auf Laufwerk C und wähle danach die eigentliche Spiel-EXE. Bei portablen Spielen reicht **Portable EXE wählen**. Wine hat Zugriff auf persönliche Dateien. Die getrennten Spielordner ersetzen keine Sandbox.
 
 ## Spielebibliothek und Konten
 
@@ -85,16 +99,18 @@ Unter **Store** gibt es auch 13 Homebrew-Spiele von externen Entwicklern und Ver
 
 ## Ohne eigene Konsole
 
-Unter **Cloud → Spiele** findest du sechs ausgewählte Titel mit Links zur jeweiligen Xbox-Spielseite. Die Suche filtert diese Auswahl. Für das vollständige Angebot öffnest du den Xbox-Katalog oder den GeForce-NOW-Katalog. **Cloud → Eigene Käufe** hilft dir vor dem Kauf zu prüfen, ob der Anbieter die richtige Fassung für dein Gerät unterstützt. Eine PlayStation-Lizenz beinhaltet keine automatische PC-Lizenz. Für [GTA VI](https://www.xbox.com/de-DE/games/store/p/9NP019G7NZXT) ist ein Cloud-Start auf Android und Linux ohne Xbox hier nicht bestätigt.
+Unter **Cloud → Spiele** findest du 21 ausgewählte Titel mit Links zur jeweiligen Xbox-Spielseite. Die Suche filtert diese Auswahl. Für das vollständige Angebot öffnest du den Xbox-Katalog oder den GeForce-NOW-Katalog. **Cloud → Eigene Käufe** hilft dir vor dem Kauf zu prüfen, ob der Anbieter die richtige Fassung für dein Gerät unterstützt. Eine PlayStation-Lizenz beinhaltet keine automatische PC-Lizenz. Für [GTA VI](https://www.xbox.com/de-DE/games/store/p/9NP019G7NZXT) ist ein Cloud-Start auf Android und Linux ohne Xbox hier nicht bestätigt.
+
+Auf Linux öffnet ZOCKO Xbox Remote Play und einzelne Xbox-Cloud-Spiele in einem eigenen Chromium-Fenster. Unter **System → Xbox-Streaming** kannst du stattdessen den Standardbrowser wählen. Android fordert dafür einen Browser-Tab an. Der Browser muss Xbox-Streaming unterstützen. Für Xbox Remote Play ist keine Xbox-App erforderlich.
 
 Die Cloud-Anbieter übernehmen Anmeldung, Lizenzprüfung und Streaming. ZOCKO speichert keine Zugangsdaten dieser Dienste. Für Remote Play brauchst du eine eigene spielbereite Konsole oder einen eigenen PC.
 
 ## Streaming einrichten
 
-ZOCKO startet Clients oder öffnet den externen Browser. Melde dich ausschließlich beim jeweiligen Dienst an. Verfügbarkeit, Preise, Spielekataloge, Touch-Overlay und Controller hängen vom Anbieter, der Region und dem Gerät ab.
+ZOCKO startet den passenden Client oder öffnet ein Browserfenster. Melde dich ausschließlich beim jeweiligen Dienst an. Verfügbarkeit, Preise, Spielekataloge, Touch-Overlay und Controller hängen vom Anbieter, der Region und dem Gerät ab.
 
 - **Xbox** · Unter [Remote Play](https://www.xbox.com/remoteplay) verwendest du die eigene Xbox mit aktivierten Remotefeatures. [Cloud Gaming](https://www.xbox.com/de-DE/play) ist ein separater Dienst.
-- **PlayStation** · Aktiviere Remote Play auf der eigenen PS4 oder PS5. Wähle unter Android [PS Remote Play](https://www.playstation.com/de-de/support/games/playstation-remote-play-on-mobile-devices/) oder unter Linux den unabhängigen Client [chiaki-ng](https://streetpea.github.io/chiaki-ng/setup/installation/). Die Konsole wählst und koppelst du im Client.
+- **PlayStation** · Aktiviere Remote Play auf der eigenen PS4 oder PS5. Wähle unter Android [PS Remote Play](https://www.playstation.com/de-de/support/games/playstation-remote-play-on-mobile-devices/) oder unter Linux den unabhängigen Client [chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/). Unter Linux-PC kannst du chiaki-ng direkt über **Remote → Mit ZOCKO einrichten** beziehen. Die Konsole wählst und koppelst du im Client. Für eine einzelne Konsole unterstützt er [Auto Connect](https://chiaki-ng.github.io/chiaki-ng/setup/configuration/).
 - **PC** · Verbinde Steam Link bzw. Steam mit dem Spiele-PC oder kopple [Moonlight](https://moonlight-stream.org/) mit einem Sunshine-Host.
 - **Weitere Spiele** · Unter Store → Sammlungen findest du die Angebote von [ScummVM](https://www.scummvm.org/games/), [MAME](https://www.mamedev.org/roms/) und dem CHIP-8 Community Archive. Beachte die jeweiligen Download- und Nutzungsbedingungen.
 
@@ -105,7 +121,7 @@ ZOCKO startet Clients oder öffnet den externen Browser. Melde dich ausschließl
 - **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
 - **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
 - **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
-- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.5.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.6.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
 
 Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
@@ -161,11 +177,11 @@ python3 linux/launcher.py --windowed
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.5.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.5.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.6.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.6.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.5.0.zip --verify
+python3 dist/ZOCKO-0.6.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

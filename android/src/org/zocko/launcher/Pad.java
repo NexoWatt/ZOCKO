@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
@@ -144,6 +145,25 @@ public final class Pad {
         }
     }
 
+    // Keep Microsoft sign-in and the stream in the user's browser, outside the JS bridge.
+    // Browsers without Custom Tabs support can open this as a normal HTTPS page.
+    private boolean streamTab(String url) {
+        if (!url.startsWith("https://play.xbox.com/") && !url.startsWith("https://www.xbox.com/"))
+            return false;
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
+        view.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
+        Bundle extras = new Bundle();
+        extras.putBinder("android.support.customtabs.extra.SESSION", null);
+        view.putExtras(extras);
+        view.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xff101521);
+        try {
+            host.startActivity(view);
+            return true;
+        } catch (RuntimeException unavailable) {
+            return browser(url, true);
+        }
+    }
+
     private boolean browser(String url, boolean browserOnly) {
         Uri uri = Uri.parse(url);
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null) return false;
@@ -186,6 +206,9 @@ public final class Pad {
             JSONObject app = library.app(setup ? id.substring(6) : web ? id.substring(4) : id);
             if (app == null) return false;
             if (setup || web) return browser(app.optString(setup ? "setup" : "url"), web);
+            if ("xboxremote".equals(id) || "xbox".equals(id) || "xbox_all".equals(id)
+                    || "Stream".equals(app.optString("kind")))
+                return streamTab(app.optString("url"));
             JSONArray candidates = app.optJSONArray("android");
             if (candidates != null) {
                 for (int i = 0; i < candidates.length(); i++) {

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ZOCKO
+Comment=Vollbild-Spielsitzung unter X11
+Exec=/usr/bin/zocko-session
+TryExec=/usr/bin/openbox
+Icon=zocko

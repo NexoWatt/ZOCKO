@@ -21,6 +21,16 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    }
    local=Array.from(installed.values(),a=>({id:a.id,name:String(a.name||a.id).slice(0,120),kind:'Steam',available:true,
        isGame:true,native:true,icon:'steam',bg:'#10213b',hi:'#1e6688'}));
+   if(data.platform==='linux'&&data.hardware?.arch==='x86_64'){
+     for(const a of data.heroicGames||[]){
+       if(/^heroic:[a-f0-9]{32}$/.test(a.id))local.push({id:a.id,name:String(a.name).slice(0,128),
+         kind:'Heroic · '+String(a.store),available:true,isGame:true,native:true,icon:'heroic',bg:'#251d41',hi:'#67539e'});
+     }
+     for(const a of data.wineGames||[]){
+       if(a.ready&&/^wine:[a-f0-9]{32}$/.test(a.id))local.push({id:a.id,name:String(a.name).slice(0,120),
+         kind:'Wine',available:true,isGame:true,native:true,icon:'wine',bg:'#352138',hi:'#9e4360'});
+     }
+   }
    return mapped;
  }
  function edition(a){
@@ -36,6 +46,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
  }
  function status(a){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
+   if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
    if(a.id.startsWith('pack:'))return 'Emulator erforderlich';
@@ -67,7 +78,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    if(current===4)list=titles.filter(canInstall);
    if(current===5)list=titles.filter(a=>a.kind==='Stream');
    const q=query.trim().toLocaleLowerCase('de');
-   return list.filter(a=>[a.name,a.genre,a.kind,status(a),systems(a.system)?.name,
+   return list.filter(a=>[a.name,a.genre,a.search,a.kind,status(a),systems(a.system)?.name,
      a.playId?'Android Google Play':'',a.steamId?'Steam PC':'',a.kind==='Stream'?'Cloud Xbox':''].join(' ').toLocaleLowerCase('de').includes(q));
  }
  function grid(){
@@ -95,6 +106,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':'';
    const tools='<div class="book-tools"><input id="book-search" aria-label="Bibliothek durchsuchen" type="search" maxlength="70" placeholder="Spiel oder Plattform suchen …" value="'+esc(query)+'">'+
      btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
+     (p.os==='linux'&&p.arch==='x86_64'?btn('pc:open',ico('proton')+' PC einrichten','plain pc-link'):'')+
      (host()==='browser'?'':btn('book:refresh',ico('refresh')+' Neu suchen','plain'))+'</div>';
    return '<div class="section book-heading"><h2>Bibliothek</h2>'+device+'</div><div class="filters book-tabs">'+buttons+'</div>'+
      tools+(label?'<p class="book-notice">'+label+'</p>':'')+'<div class="grid book-grid" id="book-grid">'+grid()+'</div>';
@@ -111,6 +123,7 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    }else if(route==='steam'){
      if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);
      options.push(['book:store:'+a.id,'Steam-Store']);
+     options.push(['pc:open',steamReady?'Proton einrichten':'Linux-PC einrichten'],['book:protondb:'+a.id,'Berichte bei ProtonDB']);
      if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);
      hint+=a.compatibility?'Prüfe vor dem Kauf die Unterstützung von Steam Play / Proton für dieses Spiel und dein Gerät. ':'Prüfe die Linux-Systemanforderungen bei Steam. ';
    }
@@ -161,6 +174,11 @@ window.ZLibrary=({get,catalog,host,hub,btn,esc,ico,dialog,close,run,openExternal
    if(cmd==='offers'){close();selectFilter(4);return}
    if(cmd==='shop'||cmd==='apps'){close();return changePage(cmd==='shop'?6:7)}
    const a=listed.get(arg);if(!a)return;
+   if(cmd==='protondb'&&edition(a)==='steam'){
+     close();
+     try{if(await openExternal('protondb:'+a.id,'https://www.protondb.com/app/'+a.steamId))return}catch{}
+     return show('ProtonDB konnte nicht geöffnet werden.');
+   }
    if(cmd==='remote')return dialog('Auf dem eigenen PC spielen','Das Spiel muss auf deinem eingeschalteten PC vorhanden sein. Kopple deinen PC im Client und wähle dort '+a.name+'.',
       [['hub:details:steam','Steam Link'],['hub:details:moonlight','Moonlight'],['book:details:'+a.id,'Zurück']]);
    if(cmd==='remoteXbox')return hub.details(get('xboxremote'));

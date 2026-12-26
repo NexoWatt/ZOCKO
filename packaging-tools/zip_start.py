@@ -9,10 +9,10 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-APK = 'ZOCKO-0.5.0.apk'
+APK = 'ZOCKO-0.6.0.apk'
 
 def install():
-    parser = argparse.ArgumentParser(description='ZOCKO 0.5.0 für den Linux-Desktop. Unter Android entpacken und die APK öffnen.')
+    parser = argparse.ArgumentParser(description='ZOCKO 0.6.0 für den Linux-Desktop. Unter Android entpacken und die APK öffnen.')
     mode = parser.add_mutually_exclusive_group()
     for flag, text in [('autostart','Für den Benutzer installieren und beim Anmelden starten'),
                        ('no-autostart','Installieren und automatischen Start ausschalten'),
@@ -26,7 +26,7 @@ def install():
     def read(name):
         if path.is_dir():return (path/name).read_bytes()
         with ZipFile(path) as archive:return archive.read(name)
-    files={name:read(name) for name in (APK,'linux/catalog.json','linux/launcher.py','linux/install.py','linux/mark.svg','web/index.html','web/starter.zip')}
+    files={name:read(name) for name in (APK,'linux/catalog.json','linux/launcher.py','linux/pcsetup.py','linux/winegames.py','linux/heroicgames.py','linux/install.py','linux/mark.svg','web/index.html','web/starter.zip')}
     with ZipFile(BytesIO(files[APK])) as apk:
         if (apk.read('assets/starter.zip')!=files['web/starter.zip'] or
                 apk.read('assets/index.html')!=files['web/index.html'] or

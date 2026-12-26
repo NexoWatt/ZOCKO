@@ -22,7 +22,11 @@ from urllib.parse import unquote
 import zipfile
 import zlib
 
-VERSION = "0.5.0"
+import heroicgames
+from pcsetup import PCSetup
+from winegames import WineGames
+
+VERSION = "0.6.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -129,16 +133,41 @@ def hardware_info():
 def app_inventory():
     """Check each client once per refresh. Web access does not imply installation."""
     opener = executable("xdg-open")
-    apps, steam = [], None
+    apps, steam, heroic = [], None, None
     for key, item in APPS.items():
         client = native_command(key) if key in LOCAL else None
         if key == "app_steam":
             steam = client
+        elif key == "app_heroic":
+            heroic = client
         native = bool(client)
         web = bool(opener and "web:" + key in WEB_URLS)
         apps.append({"id": key, "name": item["name"], "kind": item["kind"],
                      "available": native or web, "native": native})
-    return apps, steam
+    return apps, steam, heroic
+
+
+def console_session():
+    return os.environ.get("ZOCKO_SESSION") == "1"
+
+
+def stream_window(token):
+    """Use a separate browser profile. Xbox never shares the local shell's session."""
+    app = APPS.get(token, {})
+    if token not in ("xboxremote", "xbox", "xbox_all") and app.get("kind") != "Stream":
+        raise ValueError("Unbekanntes Streaming-Ziel.")
+    url = app.get("url", "")
+    if not url.startswith(("https://play.xbox.com/", "https://www.xbox.com/")):
+        raise ValueError("Unbekanntes Streaming-Ziel.")
+    browser, profile = chromium_profile()
+    if not browser:
+        raise ValueError("Chromium fehlt. Wähle den Standardbrowser im Systemmenü.")
+    args = [browser, "--user-data-dir=" + str(profile.with_name("zocko-xbox")),
+            "--no-first-run", "--no-default-browser-check", "--class=ZockoStream",
+            "--start-fullscreen", "--app=" + url]
+    if console_session():
+        args.append("--ozone-platform=x11")
+    return args
 
 
 def command(app):
@@ -781,6 +810,8 @@ class Server(ThreadingHTTPServer):
         self.host = f"127.0.0.1:{self.server_port}"
         self.origin = "http://" + self.host
         self.sd = SDLibrary(config)
+        self.pc = PCSetup(sys.modules[__name__])
+        self.wine = WineGames(sys.modules[__name__])
 
     def server_close(self):
         if hasattr(self, "sd"):
@@ -829,10 +860,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, self.server.update.check())
         if route == "api/sd":
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
+        if route in ("api/pc", "api/wine"):
+            service = self.server.pc if route == "api/pc" else self.server.wine
+            return self.reply(200, {"ok": True, **service.status()})
         if route == "api/apps":
-            apps, client = app_inventory()
+            apps, client, heroic_client = app_inventory()
             device = hardware_info()
             steam = steam_games(client) if client and device["arch"] == "x86_64" else {}
+            heroic, wine = {}, []
+            if device["arch"] == "x86_64":
+                heroic = heroicgames.games(heroic_client)
+                if self.server.wine.games:
+                    wine = [g for g in self.server.wine.status()["games"] if g["ready"]]
             found, truncated = scan_games()
             sd, card, partial = self.server.sd.snapshot()
             games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
@@ -840,7 +879,10 @@ class Handler(BaseHTTPRequestHandler):
                      for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
             games.sort(key=lambda game: game["name"].casefold())
             return self.reply(200, {"ok": True, "platform": "linux", "apps": apps, "hardware": device,
+                                    "consoleSession": console_session(),
                                     "steamGames": sorted(steam.values(), key=lambda row: row["name"].casefold()),
+                                    "heroicGames": sorted(heroic.values(), key=lambda row: row["name"].casefold()),
+                                    "wineGames": wine,
                                     "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
             path = (self.server.web / unquote(route or "index.html")).resolve()
@@ -870,6 +912,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not isinstance(data, dict) or not all(isinstance(s, str) for s in data.values()):
             return self.error(400, "Ungültige Aktion")
+        if route in ("api/pc", "api/wine") and set(data) == {"action"}:
+            service = self.server.pc if route == "api/pc" else self.server.wine
+            try:
+                status = service.start(data["action"])
+            except ValueError as exc:
+                return self.error(400, str(exc))
+            except (OSError, RuntimeError):
+                return self.error(503, "Der Desktop konnte den Vorgang nicht starten.")
+            return self.reply(200, {"ok": True, **status})
         if route == "api/sd" and set(data) == {"action"}:
             try:
                 self.server.sd.action(data["action"])
@@ -891,7 +942,28 @@ class Handler(BaseHTTPRequestHandler):
                 argv = [opener, url]
             elif route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
-                if app.startswith(("steam:", "install:")):
+                if app.startswith("screen:"):
+                    try:
+                        argv = stream_window(app.partition(":")[2])
+                    except ValueError as exc:
+                        return self.error(400, str(exc))
+                elif app.startswith("protondb:"):
+                    game = APPS.get(app.partition(":")[2], {})
+                    number = game.get("steamId")
+                    if not steam_id(number) or hardware_info()["arch"] != "x86_64":
+                        return self.error(400, "Unbekanntes PC-Spiel.")
+                    opener = executable("xdg-open")
+                    argv = [opener, "https://www.protondb.com/app/" + number] if opener else None
+                elif app.startswith("heroic:"):
+                    if hardware_info()["arch"] != "x86_64":
+                        return self.error(400, "Heroic benötigt hier einen Linux-PC mit x86-64.")
+                    try:
+                        argv = heroicgames.command(native_command("app_heroic"), app)
+                    except ValueError as exc:
+                        return self.error(400, str(exc))
+                    except FileNotFoundError as exc:
+                        return self.error(404, str(exc))
+                elif app.startswith(("steam:", "install:")):
                     try:
                         argv = steam_command(app)
                     except ValueError as exc:
@@ -948,6 +1020,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True})
 
 
+def chromium_profile():
+    browser = executable("chromium", "chromium-browser")
+    snap = Path("/snap/bin/chromium")
+    if (not browser or browser == "/usr/bin/chromium-browser") and snap.is_file() and os.access(snap, os.X_OK):
+        return str(snap), Path.home() / "snap/chromium/common/zocko-profile"
+    return browser, PROFILE
+
+
 def main():
     parser = argparse.ArgumentParser(description="ZOCKO auf dem Linux-Desktop starten")
     parser.add_argument("--windowed", action="store_true", help="Im Fenster starten")
@@ -969,18 +1049,20 @@ def main():
         sys.exit("SD-Verknüpfung fehlgeschlagen. Prüfe Ordner, Zugriffsrechte und Verknüpfungen.")
     if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
         sys.exit("Bitte in einer grafischen Desktop-Sitzung starten.")
-    browser = executable("chromium", "chromium-browser")
+    browser, profile = chromium_profile()
     if not browser or not (WEB / "index.html").is_file():
         sys.exit("Chromium oder web/index.html fehlt.")
-    PROFILE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         server = Server()
     except OSError as exc:
         sys.exit(f"Port {PORT} belegt oder nicht verfügbar. Läuft ZOCKO schon? {exc}")
     with server:
-        args_browser = [browser, "--user-data-dir=" + str(PROFILE), "--no-first-run",
+        args_browser = [browser, "--user-data-dir=" + str(profile), "--no-first-run",
                         "--no-default-browser-check", "--disable-session-crashed-bubble",
                         "--app=" + server.origin + server.session]
+        if console_session():
+            args_browser.extend(["--class=ZockoConsole", "--ozone-platform=x11"])
         if not args.windowed:
             args_browser.append("--kiosk")
         with subprocess.Popen(args_browser) as chrome:
