@@ -65,8 +65,7 @@ final class GameLibrary {
             index(catalog.getJSONArray("apps"), apps);
             index(catalog.getJSONArray("systems"), systems);
         }
-        extensions.add("ch8");
-        extensions.add("sc8");
+        extensions.add("zsave"); // Accept save backups only via the temporary file picker.
         for (JSONObject system : systems.values()) {
             JSONArray ext = system.getJSONArray("ext");
             for (int i = 0; i < ext.length(); i++) extensions.add(ext.getString(i));
@@ -142,9 +141,16 @@ final class GameLibrary {
         return name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
     }
 
+    private static String internalExtension(String system) {
+        if ("nes".equals(system) || "gb".equals(system)) return system;
+        if ("chip8".equals(system)) return "ch8";
+        if ("schip".equals(system)) return "sc8";
+        return null;
+    }
+
     static boolean internal(String system, String name) {
-        return ("nes".equals(system) || "gb".equals(system))
-                && name.toLowerCase(Locale.ROOT).endsWith("." + system);
+        String ext = internalExtension(system);
+        return ext != null && ext.equals(extension(name));
     }
 
     String title(String name, String systemId, Set<String> accept) {
@@ -256,73 +262,23 @@ final class GameLibrary {
         return readable.contains(data.optString("uri")) ? data : null;
     }
 
-    Uri document(String id, String emulatorId) {
-        if (!apps.containsKey(emulatorId)) return null;
-        if (id != null && id.startsWith("pack:")) {
-            StarterProvider.Game game = StarterProvider.find(id);
-            if (game == null) return null;
-            JSONObject system = systems.get(game.system);
-            if (system == null || !contains(system.optJSONArray("emulators"), emulatorId)
-                    || title(game.name, game.system, null) == null) return null;
-            return consoleDocument(game.uri, extension(game.name), emulatorId);
-        }
-        JSONObject data = resolve(id);
-        if (data == null) return null;
-        JSONObject system = systems.get(data.optString("system"));
-        if (system == null || !contains(system.optJSONArray("emulators"), emulatorId)) return null;
-        Uri uri = Uri.parse(data.optString("uri"));
-        String name = checkedName(uri, data.optString("system"), null);
-        if (name == null) return null;
-        String ext = extension(name);
-        if (!"exe".equals(ext) && !"elf".equals(ext)) return uri;
-        return consoleDocument(uri, ext, emulatorId);
-    }
-
-    private Uri consoleDocument(Uri uri, String ext, String emulatorId) {
-        if ("elf".equals(ext) && !"playps2".equals(emulatorId)) return null;
-        // These are console programs. Pass them only as data to the selected emulator.
-        FutureTask<Boolean> probe = new FutureTask<>(() -> consoleHeader(uri, ext));
-        if (!reading.compareAndSet(false, true)) return null;
-        new Thread(() -> {
-            try { probe.run(); }
-            finally { reading.set(false); }
-        }, "ZockoConsoleFormat").start();
-        try {
-            return probe.get(2, TimeUnit.SECONDS) ? uri : null;
-        } catch (ExecutionException | TimeoutException | InterruptedException unavailable) {
-            probe.cancel(true);
-            if (unavailable instanceof InterruptedException) Thread.currentThread().interrupt();
-            return null;
-        }
-    }
-
-    private boolean consoleHeader(Uri uri, String ext) throws IOException {
-        try (InputStream input = resolver.openInputStream(uri)) {
-            if (input == null) return false;
-            byte[] h = new byte[52];
-            new java.io.DataInputStream(input).readFully(h);
-            if ("exe".equals(ext))
-                return "PS-X EXE".equals(new String(h, 0, 8, StandardCharsets.US_ASCII));
-            return h[0] == 127 && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
-                    && h[4] == 1 && h[5] == 1 && h[18] == 8 && h[19] == 0;
-        }
-    }
-
-    // Only the two integrated engines can fetch bytes. Never accept a path or a URI from JS.
+    // Only the integrated engines can fetch bytes. Never accept a path or a URI from JS.
     private String readCart(String id, CancellationSignal signal) throws IOException {
         JSONObject data = resolve(id);
         if (data == null) return "";
         String system = data.optString("system");
-        if (!"nes".equals(system) && !"gb".equals(system)) return "";
+        String ext = internalExtension(system);
+        if (ext == null) return "";
+        int limit = ("ch8".equals(ext) || "sc8".equals(ext)) ? 3584 : CARTRIDGE_LIMIT;
         Uri uri = Uri.parse(data.optString("uri"));
         // NES also permits external .unf/.unif files. The built-in core accepts only .nes.
-        if (checkedName(uri, null, Collections.singleton(system), signal) == null) return "";
+        if (checkedName(uri, null, Collections.singleton(ext), signal) == null) return "";
         signal.throwIfCanceled();
         try (AssetFileDescriptor fd = resolver.openAssetFileDescriptor(uri, "r", signal)) {
-            if (fd == null || fd.getLength() > CARTRIDGE_LIMIT) return "";
+            if (fd == null || fd.getLength() > limit) return "";
             try (InputStream input = fd.createInputStream()) {
                 // A documents provider can return an unknown or inaccurate length.
-                byte[] bytes = new byte[CARTRIDGE_LIMIT];
+                byte[] bytes = new byte[limit];
                 int size = 0;
                 while (size < bytes.length) {
                     signal.throwIfCanceled();

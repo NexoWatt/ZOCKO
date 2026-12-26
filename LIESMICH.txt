@@ -1,51 +1,32 @@
-ZOCKO 0.7.0   /   Android und Linux   /   Vorabversion
+ZOCKO 0.8.0   /   Android und Linux   /   Testversion
 
-Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
-von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
+ANDROID
 
-Für den ersten Test genügt das Xiaomi Mi 10T Lite. Die gleiche App-Oberfläche
-läuft auf Android, dem MANGMI Air X unter Android sowie einem Linux-Desktop.
-Android und Linux erhalten jeweils eine eigene Anbindung an das Gerät.
-Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
+Installiere ausschließlich ZOCKO-0.8.0.apk. Du benötigst Android ab 8 mit
+aktueller System-WebView. Die APK ist mit einem Testschlüssel signiert.
+Bei gleichem Schlüssel kannst du die neue Version über die bisherige
+installieren. Sichere Spielstände vor einer eventuellen Deinstallation.
+ZOCKO installiert keine weiteren Apps und entfernt keine alten Programme.
+Die Updatesuche betrifft ausschließlich ZOCKO. Die Android-Bestätigung
+für Updates ist weiterhin erforderlich.
 
-ANDROID   /   Xiaomi und MANGMI
+Öffne ZOCKO zunächst als normale App. Ein Wechsel der Start-App ist
+optional. Unter System kannst du deine bisherige Start-App wieder wählen.
 
-1. ZIP entpacken und ZOCKO-0.7.0.apk antippen. Wenn du bereits die separate
-   APK heruntergeladen hast, reicht sie aus.
-2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
-   und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
-   eingeschaltet. Bei einer Warnung über Schadsoftware nicht fortfahren.
-3. ZOCKO wie eine normale App öffnen. Die bisherige Start-App zunächst
-   beibehalten. Weder Root noch ein entsperrter Bootloader sind nötig.
-4. Zum Entfernen die App über Android deinstallieren. Falls du später ZOCKO
-   als Start-App wählst, stelle vorher wieder die bisherige Start-App ein.
+PC-Spiele auf Android streamst du unter Apps → PC-Spiele in der integrierten
+Webansicht. Ein eigener PC benötigt eine passende Web-Streaming-Oberfläche
+mit gültigem HTTPS-Zertifikat. Die Verfügbarkeit von Cloud-Diensten,
+Konten und Controllersteuerung hängt vom jeweiligen Anbieter ab.
+Lokale Windows-Programme und PS4/PS5 Remote Play sind in dieser APK
+nicht enthalten. Weitere Hinweise stehen in android/WINDOWS.md.
 
-Vorausgesetzt sind Android 8 oder neuer mit einer aktuellen Android System
-WebView. Die APK ist mit einem Testschlüssel signiert. Bei späteren Versionen
-mit anderem Schlüssel musst du die Test-App deinstallieren. Dann gehen die
-lokalen Kopien, Favoriten, Belegungen, Verknüpfungen und Spielstände verloren.
-
-WINDOWS-SPIELE AUF ANDROID
-
-Unter Apps → Windows-Spiele die gewünschte Komponente einrichten.
-Die Standardversion lädt sie erst nach Bestätigung herunter. Handheld
-enthält den Winlator-Installer. Komplett enthält beide Installer.
-
-GameNative öffnen, anmelden und das PC-Spiel dort installieren. Über
-„Spiel verknüpfen“ einen Namen und den Steam-Link oder die Spiel-ID
-eingeben. Die neue Kachel startet das Spiel über GameNative.
-
-Für Winlator einmal einen Container erstellen. Ab Android 10 die EXE
-samt BIN-Dateien in ZOCKO auswählen und anschließend im Container unter
-D:\ZOCKO öffnen. Weitere Hinweise stehen in android/WINDOWS.md.
-
-LINUX   /   Eine der folgenden Varianten wählen
+LINUX
 
 A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.7.0.zip
+   python3 ZOCKO-0.8.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -55,10 +36,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.7.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.8.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.7.0_all.deb
+   sudo apt install ./zocko_0.8.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -84,150 +65,23 @@ KONSOLENMODUS UND WINDOWS-SPIELE
   Programme, da diese auf deine persönlichen Dateien zugreifen können.
   Einzelheiten stehen im Linux-Handbuch im Ordner linux.
 
-  Remote → Xbox Remote Play nutzt den Browser. Für PS4 oder PS5 auf
-  Linux verbindest du deine Konsole in chiaki-ng. Aktiviere dort bei
-  Bedarf Auto Connect. Auf Android brauchst du dafür PS Remote Play.
+ERSTE RUNDE
 
-ERSTE SPIELRUNDE
+Starte Jetstrom oder wähle Retro → Spiele → Kurvenwind. Der linke Stick
+lenkt, RT gibt Gas und LT bremst. Auf dem Touchscreen nutzt du die Pfeile
+sowie A und B. Kalibriere Sticks und Trigger unter System → Controller testen.
+Unter System → Gameplay findest du Leistungsprofile und FPS-Anzeige.
+Für einzelne Titel nutze Bibliothek → Spielprofile.
 
-  Start > Jetstrom > Spielen > Start. Auf die linke oder rechte Hälfte
-  tippen, gelbe Ringe durchfliegen und roten Sperren ausweichen.
-  Über das Pausensymbol und Menü geht es zurück. Das geht ohne Internet.
-  Unter System > Gerätetest siehst du die lokale Anzeige und den Netzstatus.
-  Tippe länger auf eine Kachel, um sie zu den Favoriten hinzuzufügen.
+NES und Game Boy unterstützen Speichern, Laden und den vorherigen Stand.
+In der Pause kannst du den aktuellen Zustand als .zsave exportieren.
+Öffne zum Import dasselbe Spiel. Erst Speichern überschreibt den letzten
+lokalen Stand. Verwende nur eigene Sicherungen.
 
-  Mit Controller sind A und B für Auswahl und Zurück vorgesehen, X für
-  Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
-  Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
+SD-KARTE
 
-BIBLIOTHEK UND ANMELDUNG
-
-  Wähle Bibliothek → Installieren. ZOCKO öffnet Google Play oder übergibt
-  den Wunsch an Steam für Linux-PCs mit x86-64. Der Store prüft die
-  Lizenz und fragt vor dem Download. Prüfe die Spielanforderungen.
-  Kehre danach zur Bibliothek zurück und tippe bei Bedarf auf Neu suchen.
-  Erkanntes Spiel antippen, um es zu starten. Über Konten meldest du
-  dich direkt beim Anbieter an. Remote → Kopplung erklärt die Einrichtung.
-  Die Browser-Vorschau zeigt die Auswahl und öffnet nur die Produktseiten.
-
-APPS UND GERÄTE
-
-  Öffne Apps und wähle Plattformen, Cloud, Remote oder Emulatoren.
-  In der Browser-Vorschau kannst du Android, Linux-PC, Pi 5 oder Browser
-  vergleichen. Auf dem Gerät zeigt Installiert die erkannten Clients.
-  Mit Neu suchen aktualisierst du die Liste. Halte die Kachel gedrückt
-  oder drücke X, um die App zum Schnellstart hinzuzufügen.
-
-  ZOCKO öffnet Apps oder führt zum jeweiligen Anbieter. Eine Begleit-App
-  kann keine Konsolenspiele lokal ausführen. Die Geräteangaben und die
-  Liste installierter Programme bleiben lokal.
-
-UPDATES AB VERSION 0.4.0
-
-  System → Updates → Jetzt prüfen sucht nach einer stabilen Veröffentlichung
-  auf GitHub. Eine Änderung am Quellcode genügt dafür noch nicht. Die Apps
-  für Android und Linux fragen api.github.com beim Start und etwa alle sechs
-  Stunden im Vordergrund ab. Du kannst Automatisch prüfen ausschalten.
-
-  Android prüft die APK und fragt vor der Installation nach. Bei einem
-  anderen Signaturschlüssel ist kein direktes Update möglich. Unter Linux
-  öffnet ZOCKO den passenden Download im Browser. Führe für eine persönliche
-  Installation den Befehl aus Abschnitt A mit dem neuen Dateinamen aus.
-  Für die systemweite Installation öffne das neue DEB im Paketmanager.
-  Überprüfe vorher die SHA-256-Summe aus dem Release.
-  Die Live-Vorschau installiert nichts. Lade die Seite für Änderungen neu.
-
-SPIELE KAUFEN UND STARTEN
-
-  Unter Store → Shops stehen Nintendo eShop, PlayStation Store, Xbox Store,
-  Steam, Epic Games, GOG und Google Play bereit. Prüfe vor dem Kauf die
-  Plattform. Der Shop des Anbieters übernimmt Anmeldung und Bezahlung.
-  ZOCKO kann gekaufte Lizenzen nicht auf andere Plattformen übertragen.
-  Käufe und Bibliotheken werden nicht automatisch synchronisiert.
-
-  Ohne eigene Konsole findest du unter Cloud → Spiele 21 Links zu
-  Xbox-Spielen. Über Eigene Käufe prüfst du beim Anbieter, welche Fassung
-  mit deinem Gerät und deinem Tarif funktioniert. Unterstützte Spiele
-  und Geräte können sich ändern.
-
-  Installierte Android-Spiele findest du in der Bibliothek. Für ein Spiel
-  auf einer eigenen Xbox oder PlayStation nutze Remote Play. PC-Spiele
-  lassen sich mit einem eigenen Spiele-PC über Steam Link oder Moonlight
-  streamen. Für Nintendo-Switch-Käufe brauchst du die passende Konsole.
-
-  Über die Store-Filter findest du einzelne Homebrew-Spiele und Sammlungen
-  externer Anbieter. Lade nur freigegebene Titel. Nach dem Download öffne
-  die Spielkachel erneut, um die Datei hinzuzufügen oder den Zielordner
-  zu finden. Entpacke die Dateien nach den Hinweisen auf der Spielseite.
-
-RETRO UND SD-KARTE
-
-  In Retro findest du Wolkensaat, Kurvenwind, Bogenbucht, Mondkurier,
-  Tiefenlot, Dachfunk, Lichtspur, Leuchtfang und zehn CHIP-8-Communityspiele.
-  Die Spiele sind zusätzlich zu Jetstrom offline eingebaut. Nutze die
-  Bildschirmtasten oder einen Controller. Ziehe auf dem Steuerkreuz auch
-  diagonal. Die Schultertaste L oder die Pausetaste auf dem Bildschirm
-  öffnet die Spielanleitung und bei NES auch Speichern und Laden.
-  Lichtspur läuft im Game-Boy-Emulator ohne Ton oder Spielstandspeicher.
-
-  Unter System → Tasten belegen kannst du die Steuerung für das aktuelle
-  Gerät anpassen. Teste sie unter Controller testen. L/R wechseln im Menü
-  die Bereiche. LT/RT schalten in Retro die Unterseiten um. In externen
-  Apps hängt die Bedienung vom jeweiligen Anbieter ab.
-
-  Unter Retro → Spiel hinzufügen kannst du eigene NES-, GB-, .ch8- und .sc8-Dateien
-  importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
-  auch die mitgelieferte ZOCKO-SD-0.7.0.zip nutzen. Diese ZIP auf der
-  SD-Karte oder im internen Speicher entpacken und anschließend
-  unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
-  Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ
-  im Terminal zocko --sd-folder /Pfad/zur/Karte/ZOCKO/ROMs verwenden.
-  Neue Titel werden über SD-Karte → Neu suchen erfasst.
-
-  Die vier mitgelieferten PlayStation-Spiele Sternwache, Schaltwerk,
-  Funkfeuer und Blitzlicht kannst du unter Retro an einen eingerichteten
-  Emulator übergeben. Im SD-Paket liegen sie auch einzeln. Für diese
-  Dateien den PS1- oder PS2-Emulator verwenden. PS-X EXE ist ein
-  PlayStation-Format. Die Dateien gehören nicht in einen Windows-Starter.
-
-  Kopiere PS1-Spiele in psx, PS2-Spiele in ps2 und N64-Spiele in n64.
-  Unter Retro → Systeme stehen weitere Dateiendungen und Emulatoren.
-  Die 54 Profile helfen bei der Zuordnung zu den passenden Programmen.
-  Außer für die eingebauten NES- und Game-Boy-Emulatoren installierst du
-  die Programme oder RetroArch mit den passenden Cores selbst. Es werden
-  keine kommerziellen Spiele oder BIOS-Dateien mitgeliefert. Verwende nur
-  Dateien, die du nutzen darfst. Falls ein Emulator den Dateilink nicht
-  annimmt, wähle dort den Spieleordner aus.
-
-REMOTE PLAY
-
-  Für Xbox die Remotefeatures auf der Konsole freigeben. Für PS4 oder
-  PS5 Remote Play in den Konsoleneinstellungen aktivieren und im passenden
-  Client koppeln. Unter Android ist das PS Remote Play, unter Linux
-  chiaki-ng. Steam und Moonlight benötigen einen eingerichteten Spiele-PC.
-
-CLOUD UND LOKALE APPS
-
-  Für den ersten Streaming-Test unter Cloud den gewünschten Anbieter öffnen.
-  ZOCKO öffnet eine App oder die Seite des Anbieters im externen Browser.
-  Eine Anmeldung erfolgt dort. Für manche Titel brauchst du ein Abo, eine
-  Spiellizenz, eine eigene Konsole oder einen Controller. Die Verfügbarkeit
-  der Spiele, Streamingqualität und Unterstützung des Geräts bestimmt der
-  jeweilige Anbieter. Die Kacheln belegen keine Freigabe einzelner Spiele.
-
-  Android listet sichtbare installierte Apps. Unter Linux erkennt ZOCKO
-  Steam, Moonlight und RetroArch in unterstützten Installationspfaden.
-  Moonlight benötigt einen passend eingerichteten Host wie Sunshine.
-  Die App startet Anbieter direkt oder öffnet deren Einrichtungsseite.
-
-  Die Oberfläche, die Favoritenverwaltung und Jetstrom sind für alle
-  Versionen identisch. Daten liegen lokal je Gerät. Es gibt keinen
-  automatischen Abgleich zwischen Geräten und keinen eigenen Cloud-Server.
-
-OPTIONAL
-
-  web/index.html öffnet die Oberfläche im Browser ohne Installation.
-  Dort laufen 19 Spiele und die Weblinks. Installierte
-  Apps werden nur über die Android- und Linux-Hostprogramme gestartet.
-  Die Ordner design und fonts enthalten Logo, Oberflächencode und Schriften.
-  Der Quellcode, die Tests und die Build-Anleitung liegen in diesem ZIP.
+Entpacke ZOCKO-SD-0.8.0.zip. Wähle unter Retro → SD-Karte den Ordner
+ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .ch8 und .sc8. Die vier
+zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden
+Emulator. Die weiteren Systemordner dienen auf Android nur als Katalog.
+Die vollständige Anleitung und Grenzen findest du in README.md.

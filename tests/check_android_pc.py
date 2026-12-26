@@ -1,115 +1,72 @@
-"""Simulate the Android bridge and exercise the real offline UI without installing anything."""
-from pathlib import Path
+"""One Android app. Check real packaging constraints and exercise the offline UI with a mock host."""
 import os
-from playwright.sync_api import sync_playwright, expect
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from playwright.sync_api import sync_playwright
 
-url=(Path(__file__).resolve().parents[1]/'web/index.html').as_uri()
+root = Path(__file__).resolve().parents[1]
+src = root/'android/src/org/zocko/launcher'
+name = '{http://schemas.android.com/apk/res/android}'
+manifest = ET.parse(root/'android/AndroidManifest.xml')
+activities = {a.get(name+'name'): a.get(name+'exported') for a in manifest.findall('.//activity')}
+assert activities == {'.MainActivity':'true','.StreamActivity':'false'}
+assert not manifest.findall('.//queries')
+assert [r.get(name+'name') for r in manifest.findall('.//receiver')]==['.ApkUpdater$Result']
+assert not list((root/'android/assets').rglob('*.apk'))
+for path in src.glob('*.java'):
+    if path.name!='ApkUpdater.java':
+        assert 'PackageInstaller' not in path.read_text(),path.name
+    assert 'ACTION_VIEW' not in path.read_text(),path.name
+assert 'addJavascriptInterface' not in (src/'StreamActivity.java').read_text()
+assert 'setDownloadListener' in (src/'StreamActivity.java').read_text()
+assert 'installed.packageName.equals(candidate.packageName)' in (src/'ApkUpdater.java').read_text()
+url=(root/'web/index.html').as_uri()
 with sync_playwright() as pw:
     path=os.getenv('ZOCKO_CHROMIUM')
     b=pw.chromium.launch(**({'executable_path':path} if path else {}))
     p=b.new_page(viewport={'width':880,'height':390},has_touch=True)
-    p.set_default_timeout(3700)
+    p.set_default_timeout(3900)
     errors=[]
-    p.on('pageerror',lambda error:errors.append(str(error)))
-    def button(key):
-        return p.locator('[data-action="'+key+'"]').first
+    p.on('pageerror',lambda e: errors.append(e.stack))
     def tap(key):
-        button(key).tap()
-    def last():
-        return p.evaluate('calls.at(-1)')
-    def size():
-        for w,h in [(320,640),(390,844),(568,320),(800,360),(896,414),(1366,936)]:
-            p.set_viewport_size({'width':w,'height':h})
-            clipped=p.evaluate("""()=>[...document.querySelectorAll('#stage button,.pc-card,.pc-owned')].filter(el=>{
-                 const r=el.getBoundingClientRect();return r.left < -1 || r.right > innerWidth+1 ||
-                 el.scrollWidth>el.clientWidth+1 || r.height<=0 || r.width<=0}).map(el=>el.innerText)""")
-            assert not clipped,(w,h,clipped)
+        p.locator('[data-action="'+key+'"]').first.tap()
     p.goto(url+'#windows')
-    expect(p.locator('.apc')).to_contain_text('Simulation')
-    size()
-    tap('apc:install:gamenative')
-    tap('apc:install:winlator')
-    size()
-    tap('apc:add')
-    p.fill('#apc-name','Test')
-    p.fill('#apc-id','123')
-    tap('apc:save')
-    tap('apc:play:gn:STEAM:123')
-    assert 'Simulation' in p.inner_text('#toast')
-    assert p.evaluate("localStorage.getItem('zocko.pcLinks')") is None
-    tap('apc:refresh')
-    p.evaluate("window.padKey('b')")
-    expect(p.locator('.apc')).to_have_count(0)
-    p.goto(url+'#apps/pi')
-    assert not button('apc:open').count()
-    p.add_init_script("""window.calls=[];window.ps={};window.pc={home:false,sdk:33,pins:[],
-        gamenative:{supported:true,installed:false,bundled:true},
-        winlator:{supported:true,installed:false,bundled:false}};
-      window.Pad={launch:k=>{calls.push(k);return true},status:()=>JSON.stringify({online:false,battery:53}),
-        apps:()=>JSON.stringify({platform:'android',hardware:{arch:'arm64',model:'Mi 10T Lite',ramMiB:6144},apps:[],pc}),
-        pcStatus:()=>JSON.stringify(ps),pcAction:k=>{calls.push(k);return true},pcGame:k=>{calls.push(k);return true}};""")
-    p.set_viewport_size({'width':850,'height':390})
+    assert 'Vorschau' in p.inner_text('.pc-head')
+    p.add_init_script("""if(location.protocol==='file:'){
+      window.calls=[];window.Pad={
+        status:()=>JSON.stringify({online:true,battery:65}),
+        apps:()=>JSON.stringify({platform:'android',hardware:{arch:'arm64',model:'Handheld',ramMiB:11444},
+          apps:[{id:'pkg:app.gamenative',name:'GameNative'},{id:'pkg:com.winlator',name:'Winlator'}],
+          pc:{gamenative:{installed:true},winlator:{bundled:true,installed:true}}}),
+        pc:()=>{throw Error('Legacy PC bridge invoked')},
+        pcGame:()=>{throw Error('Legacy shortcut invoked')},
+        launch:id=>{calls.push(id);return true},
+        remotePC:origin=>{calls.push(origin);return true}
+      }
+    }""")
     p.reload()
-    p.wait_for_timeout(300)
-    tap('page:7')
-    tap('apc:open')
-    assert 'In der APK' in p.inner_text('.apc') and 'Download' in p.inner_text('.apc')
-    tap('apc:install:gamenative')
-    assert last()=='install-gamenative'
-    p.evaluate("ps.installer={busy:true,message:'Testlauf',percent:45};window.padResume()")
-    expect(p.locator('.apc progress')).to_have_attribute('value','45')
-    tap('apc:cancel-install')
-    assert last()=='cancel-install'
-    p.evaluate("""ps={};pc.gamenative.installed=true;pc.winlator.installed=true;window.padResume()""")
-    tap('apc:files')
-    tap('apc:copy')
-    assert last()=='files'
-    p.evaluate("ps.files={message:'Datei bereit',folder:'D:'};window.padResume()")
-    expect(p.locator('.apc')).to_contain_text('Datei bereit')
-    tap('apc:use:winlator')
-    assert last()=='winlator'
-    tap('apc:add')
-    p.fill('#apc-name','<b>Spiel</b>')
-    for bad in ['0','01','2147483648','-7','123a','https://bad.example/app/153','123:arg']:
-        p.fill('#apc-id',bad)
-        tap('apc:save')
-        expect(p.locator('#apc-error')).to_contain_text('gültige')
-    p.fill('#apc-id','https://store.steampowered.com/app/504230/Celeste/')
-    tap('apc:save')
-    assert not p.locator('.pc-game strong b').count()
-    tap('apc:play:gn:STEAM:504230')
-    assert last()=='gn:STEAM:504230'
-    tap('apc:pin')
-    tap('apc:home')
-    assert last()=='home'
-    pin='pin:'+'e'*32
-    p.evaluate("""id=>{pc.home=true;pc.pins=[{id,name:'Pinned',runtime:'gamenative'},{id:'invalid',name:'Oops',runtime:'winlator'}];window.padResume()}""",pin)
-    expect(p.locator('.pc-game')).to_have_count(2)
-    tap('apc:play:'+pin)
-    assert last()==pin
-    tap('apc:unlink:'+pin)
-    tap('apc:remove:'+pin)
-    assert last()=='unpin:'+pin
-    tap('page:1')
-    p.locator('[data-item="gn:STEAM:504230"]').first.tap()
-    assert last()=='gn:STEAM:504230'
-    p.fill('#book-search','Stardew')
-    p.locator('[data-item="game_stardew"]').first.tap()
-    tap('apc:title:game_stardew')
-    tap('apc:use:gamenative')
-    assert last()=='gamenative'
-    p.locator('[data-item="game_stardew"]').first.tap()
-    tap('apc:title:game_stardew')
-    tap('apc:play:gn:STEAM:413150')
-    assert last()=='gn:STEAM:413150'
-    p.reload()
-    p.wait_for_timeout(260)
+    p.wait_for_timeout(240)
     tap('page:3');tap('apc:open')
-    tap('apc:unlink:gn:STEAM:504230')
-    tap('apc:remove:gn:STEAM:504230')
-    assert not button('apc:play:gn:STEAM:504230').count()
-    p.evaluate("pc.gamenative.supported=false;pc.winlator.supported=false;window.padResume()")
-    expect(button('apc:install:winlator')).to_have_count(0)
+    for w,h in [(390,844),(568,320),(800,360),(896,414),(1280,720)]:
+        p.set_viewport_size(dict(width=w,height=h))
+        assert not p.locator('[data-action^="apc:install"]').count()
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+        assert p.evaluate("[...document.querySelectorAll('.pc-wrapper button, #remote-origin')].every(b=>b.getBoundingClientRect().right<=innerWidth+1)")
+    for bad in ['http://pc.example.org','https://user:test@pc.example.org','https://pc.example.org/?token=1',
+                'https://pc.example.org/game.apk','https://127.0.0.1','https://play.google.com/','intent://start']:
+        p.fill('#remote-origin',bad);tap('apc:save')
+        assert not p.locator('[data-action="apc:connect"]').count()
+    p.fill('#remote-origin','https://PC.example.org:8443/');tap('apc:save')
+    tap('apc:connect')
+    tap('apc:web:geforcenow')
+    assert p.evaluate('calls')==['https://pc.example.org:8443','web:geforcenow']
+    p.reload();tap('page:5');tap('apc:open')
+    assert p.input_value('#remote-origin')=='https://pc.example.org:8443'
+    tap('apc:forget');tap('apc:back')
+    assert 'Remote Play' in p.inner_text('#stage')
+    for i in [1,2,4,5,6,7,3]:
+        tap('page:'+str(i))
+        assert not p.locator('[data-action^="apc:install"],[data-action^="book:install"],[data-item^="pkg:"]').count()
     assert not errors,errors
     b.close()
-    print('OK · GameNative, Winlator, six layouts, controller, import, shortcuts, validation, storage and Steam handoff')
+    print('OK · single Android application, self-updater only, no legacy client launches, PC streaming preferences')

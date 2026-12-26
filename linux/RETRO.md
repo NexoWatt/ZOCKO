@@ -2,7 +2,9 @@
 
 ## Erstes Spiel starten
 
-Für unterstützte NES- und Game-Boy-Spiele ist ein interner Spieler eingebaut. Lege eine eigene `.nes`- oder `.gb`-Datei im passenden Systemordner ab, lade die Bibliothek neu und wähle den internen Spieler. Die Grenze liegt bei 4 MiB pro Datei. Andere Formate und nicht unterstützte Module benötigen einen externen Emulator.
+NES, klassischer Game Boy, CHIP-8 und SUPER-CHIP haben eigene interne Spieler. Für die beiden CHIP-Systeme lege .ch8 bzw. .sc8 in chip8 bzw. schip ab. Lege eine eigene `.nes`- oder `.gb`-Datei im passenden Systemordner ab, lade die Bibliothek neu und wähle den internen Spieler. Die Grenze liegt bei 4 MiB pro Datei. Andere Formate und nicht unterstützte Module benötigen einen externen Emulator.
+
+Unter Retro → Systeme kannst du einen erkannten Emulator als Standard festlegen. Bei einem einzelnen Spiel lässt sich diese Wahl überschreiben. ZOCKO prüft den hinterlegten Emulator und Core beim Start erneut.
 
 Für den Start über einen externen Emulator gehst du so vor.
 
@@ -53,7 +55,7 @@ Der Desktop-Dienst akzeptiert Anfragen nur unter dem lokalen Sitzungspfad. `GET 
 | `POST api/sd` | `{"action":"pick"}` | Öffnet einen lokalen Ordnerdialog und durchsucht nach Bestätigung die Karte. |
 | `POST api/sd` | `{"action":"rescan"}` | Liest den ausgewählten Ordner erneut ein. |
 | `POST api/sd` | `{"action":"disconnect"}` | Entfernt die gespeicherte Verknüpfung. |
-| `POST api/cart` | `{"id":"rom:…"}` | Liest eine erfasste .nes- oder .gb-Datei nach Prüfung von System, Dateityp, Größe und Kopfbereich. Die Antwort enthält die Base64-Daten unter `data`. |
+| `POST api/cart` | `{"id":"rom:…"}` | Liest eine erfasste .nes-, .gb-, .ch8- oder .sc8-Datei nach Prüfung von System, Dateityp, Größe und Kopfbereich. Die Antwort enthält die Base64-Daten unter `data`. |
 | `POST api/rom` | `{"id":"rom:…","emulator":"retroarch"}` | Prüft die Spielkennung erneut und startet den passenden Emulator. |
 | `POST api/launch` | `{"id":"setup:retroarch"}` | Öffnet die hinterlegte Hilfs- oder Installationsseite. |
 

@@ -32,9 +32,6 @@ for file in "$tools"/{aapt2,d8,zipalign,apksigner,core-lambda-stubs.jar} "$platf
 done
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zocko.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
-if [[ -n ${ZOCKO_PC_BUNDLE-} ]]; then
-    pc_bundle=$(cd "$ZOCKO_PC_BUNDLE" && pwd -P)
-fi
 cd "$tmp"
 mkdir generated classes dex
 "$tools/aapt2" compile --dir "$here/res" -o resources.zip
@@ -47,9 +44,6 @@ javac -source 8 -target 8 -Xlint:-options -proc:none -encoding UTF-8 \
 (cd classes && zip -qr ../bytecode.jar .)
 "$tools/d8" --min-api 26 --lib "$platform" --output dex bytecode.jar
 (cd dex && zip -q -0 ../base.apk classes*.dex)
-if [[ -n ${pc_bundle-} ]]; then
-    python3 "$here/embed_pc.py" base.apk "$pc_bundle" "${ZOCKO_PC_MODE:-full}"
-fi
 "$tools/zipalign" -P 16 4 base.apk aligned.apk
 if [[ -n ${ZOCKO_KEYSTORE-} ]]; then
     sign=(--ks "$ZOCKO_KEYSTORE" --ks-key-alias "$ZOCKO_KEY_ALIAS" --ks-pass "file:$ZOCKO_KEYSTORE_PASS_FILE")

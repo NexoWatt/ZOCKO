@@ -7,14 +7,9 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
  const listed=new Map(titles.map(a=>[a.id,a]));
  let query='',current=0,local=[];
  function sync(data){
-   const packages=new Set((data.apps||[]).map(a=>a.id));
    const installed=new Map((data.steamGames||[]).filter(a=>/^steam:[1-9][0-9]{0,9}$/.test(a.id)).map(a=>[a.id,a]));
-   const mapped=new Set();
    for(const a of titles){
      a.localId='';
-     if(data.platform==='android'&&a.playId&&packages.has('pkg:'+a.playId)){
-       a.localId='game:'+a.id;mapped.add('pkg:'+a.playId);
-     }
      if(data.platform==='linux'&&a.steamId&&installed.has('steam:'+a.steamId)){
        a.localId='steam:'+a.steamId;installed.delete(a.localId);
      }
@@ -31,30 +26,29 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
          kind:'Wine',available:true,isGame:true,native:true,icon:'wine',bg:'#352138',hi:'#9e4360'});
      }
    }
-   return mapped;
  }
  function edition(a){
    const {os,arch}=hub.profile();
-   if(os==='android'&&a.playId)return 'play';
    if(os==='linux'&&arch==='x86_64'&&a.steamId)return 'steam';
    return '';
  }
  function localGame(a){
-   if(a.localId||a.id==='jet'||a.native||a.id.startsWith('pkg:'))return true;
+   if(a.localId||a.id==='jet'||a.native)return true;
+   if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb'].includes(a.system)||a.internal===false))return false;
    if(a.id.startsWith('pack:'))return false;
    return !!a.system&&a.available!==false;
  }
  function status(a){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
-   if(a.pcLink)return a.kind+' · Verknüpft';
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
    if(a.id.startsWith('pack:'))return 'Emulator erforderlich';
    const cloud=a.kind==='Stream',route=edition(a);
-   if(route==='play')return cloud?'Google Play + Cloud':'Google Play';
+
    if(route==='steam')return (a.compatibility?'Steam prüfen':'Steam')+(cloud?' + Cloud':'');
    if(cloud)return 'Xbox Cloud';
+   if(mobile().allowed()&&a.steamId)return 'PC · Streaming prüfen';
    if(a.kind==='Titel'||a.playId)return a.playId&&a.steamId?'Android · PC':a.playId?'Android':'PC';
    return a.system?systems(a.system)?.name||a.kind:a.kind;
  }
@@ -62,7 +56,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
  function selection(){
    const data=items();
    const extra=data.clients.filter(a=>!known(a));
-   const games=[...titles.filter(a=>a.localId),...local,...mobile().games(),...data.apps.filter(a=>a.isGame)];
+   const games=[...titles.filter(a=>a.localId),...local,...data.apps.filter(a=>a.isGame)];
    const builtin=data.roms.filter(a=>a.kind==='Offline');
    const own=data.roms.filter(a=>a.kind!=='Offline'&&!a.id.startsWith('pack:'));
    const ext=data.roms.filter(a=>a.id.startsWith('pack:'));
@@ -79,6 +73,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    if(current===4)list=titles.filter(canInstall);
    if(current===5)list=titles.filter(a=>a.kind==='Stream');
    const q=query.trim().toLocaleLowerCase('de');
+   if(mobile().allowed())list=list.filter(a=>!a.playId||a.kind==='Stream'||a.steamId);
    return list.filter(a=>[a.name,a.genre,a.search,a.kind,status(a),systems(a.system)?.name,
      a.playId?'Android Google Play':'',a.steamId?'Steam PC':'',a.kind==='Stream'?'Cloud Xbox':''].join(' ').toLocaleLowerCase('de').includes(q));
  }
@@ -101,13 +96,14 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
  }
  function view(filter){
    current=filter;
-   const buttons=[0,2,4,5,1,3].map(i=>btn('filter:'+i,filters[i],current===i?'active':'')).join('');
+   if(current===4&&mobile().allowed())current=0;
+   const buttons=(mobile().allowed()?[0,2,5,1,3]:[0,2,4,5,1,3]).map(i=>btn('filter:'+i,filters[i],current===i?'active':'')).join('');
    const p=hub.profile(),model=esc(p.model||p.os);
    const device=btn('book:device',ico('tune')+' '+(host()==='browser'?'Vorschau · ':'')+model,'book-device');
    const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':'';
    const tools='<div class="book-tools"><input id="book-search" aria-label="Bibliothek durchsuchen" type="search" maxlength="70" placeholder="Spiel oder Plattform suchen …" value="'+esc(query)+'">'+
-     btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
-     (mobile().allowed()?btn('apc:open',ico('proton')+' Windows-Spiele','plain pc-link'):'')+
+     btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('quality:list','Spielprofile','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
+     (mobile().allowed()?btn('apc:open',ico('proton')+' PC-Spiele','plain pc-link'):'')+
      (p.os==='linux'&&p.arch==='x86_64'?btn('pc:open',ico('proton')+' PC einrichten','plain pc-link'):'')+
      (host()==='browser'?'':btn('book:refresh',ico('refresh')+' Neu suchen','plain'))+'</div>';
    return '<div class="section book-heading"><h2>Bibliothek</h2>'+device+'</div><div class="filters book-tabs">'+buttons+'</div>'+
@@ -119,10 +115,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    const steamReady=host()==='linux'&&hub.native(get('app_steam'));
    let hint=preview?'Vorschau · '+p.model+'. ':'';
    if(a.localId)options.push(['book:play:'+a.id,'Jetzt spielen']);
-   else if(route==='play'){
-     options.push(['book:install:'+a.id,preview?'Bei Google Play ansehen':'Über Google Play installieren']);
-     hint+='Google Play prüft Gerät und Lizenz. ';
-   }else if(route==='steam'){
+   else if(route==='steam'){
      if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);
      options.push(['book:store:'+a.id,'Steam-Store']);
      options.push(['pc:open',steamReady?'Proton einrichten':'Linux-PC einrichten'],['book:protondb:'+a.id,'Berichte bei ProtonDB']);
@@ -134,21 +127,21 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
      hint+='Xbox prüft den Cloud-Zugang für dein Konto und Gerät. ';
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
-     hint+=a.steamId&&mobile().allowed()?'Prüfe, ob die Windows-Version mit GameNative läuft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
-     if(a.playId)options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
+     hint+=a.steamId&&mobile().allowed()?'Auf Android ist dieser PC-Titel nur über einen kompatiblen Stream spielbar. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
+     if(a.playId&&!mobile().allowed())options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
-   if(a.steamId&&mobile().allowed())options.push(['apc:title:'+a.id,'Windows über GameNative']);
-   if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
+   if(a.steamId&&mobile().allowed())options.push(['apc:open','Eigener PC und Cloud']);
+   else if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
    if(a.kind==='Stream')options.push(['book:remoteXbox:'+a.id,'Eigene Xbox']);
    if(route&&!a.localId)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu ZOCKO.';
-   options.push(['dismiss','Schließen']);
+   options.push(['quality:title:'+a.id,'Spielprofil'],['dismiss','Schließen']);
    dialog(a.name,hint.trim()||'Installiertes Spiel auf diesem Gerät.',options);
  }
  function accountPanel(){
    const service=['app_xbox','app_ps','app_steam','app_nintendo','app_epic','app_gog','app_play','luna','geforcenow','boosteroid','shadow','antstream'];
-   dialog('Konten & Dienste','Öffne den Anbieter und melde dich dort an. Dein Konto bleibt in der App oder im Browser. ZOCKO speichert keine Passwörter und liest keine Käufe aus.',
-     [...service.filter(id=>id!=='app_play'||hub.profile().os!=='linux').map(id=>['book:account:'+id,get(id).name]),['dismiss','Schließen']]);
+   dialog('Konten & Dienste','Öffne den Anbieter und melde dich dort an. Sitzungen bleiben auf dem Gerät gespeichert. Melde dich nach der Nutzung beim Anbieter ab. ZOCKO speichert keine Passwörter und liest keine Käufe aus.',
+     [...service.filter(id=>id!=='app_play'&&(!mobile().allowed()||id!=='antstream')).map(id=>['book:account:'+id,get(id).name]),['dismiss','Schließen']]);
  }
  async function start(a){
    if(!a?.localId)return details(a);
@@ -160,8 +153,8 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    const [cmd,arg]=key.split(':');
    if(cmd==='device'){
      if(host()==='browser')return dialog('Gerät vergleichen','Die Vorschau zeigt die möglichen Spielwege. Eine echte Erkennung erfolgt erst auf dem Gerät.',
-        [['book:sample:android','Mi 10T Lite'],['book:sample:pc','Linux-PC'],['book:sample:pi','Raspberry Pi 5'],['book:sample:web','Browser'],['dismiss','Zurück']]);
-     return dialog('Gerät und Apps','Die App-Liste wird lokal ermittelt. Prozessor und Arbeitsspeicher allein garantieren keine Spielbarkeit.',[['book:apps','Apps und Gerät anzeigen'],['dismiss','Zurück']]);
+        [['book:sample:android','Mi 10T Lite'],['book:sample:rp6','Retroid Pocket 6'],['book:sample:pc','Linux-PC'],['book:sample:pi','Raspberry Pi 5'],['book:sample:web','Browser'],['dismiss','Zurück']]);
+     return dialog('Gerät und Apps','Die Hardware wird lokal ermittelt. Prozessor und Arbeitsspeicher allein garantieren keine Spielbarkeit.',[['book:apps','Apps und Gerät anzeigen'],['dismiss','Zurück']]);
    }
    if(cmd==='sample'&&host()==='browser'){close();return hub.action('sample:'+arg)}
    if(cmd==='refresh'){await refresh();render(true);show('Bibliothek aktualisiert.');return}
@@ -173,8 +166,8 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
      return hub.details(a);
    }
    if(cmd==='add')return dialog('Spiele hinzufügen','Wähle die Quelle. Lokale Dateien bleiben auf deinem Gerät.',[
-     ...(mobile().allowed()?[['apc:open','Windows-Spiele']]:[]),['book:offers','Installierbare Titel'],['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
-   if(cmd==='offers'){close();selectFilter(4);return}
+     ...(mobile().allowed()?[['apc:open','PC-Spiele']]:[['book:offers','Installierbare Titel']]),['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
+   if(cmd==='offers'&&!mobile().allowed()){close();selectFilter(4);return}
    if(cmd==='shop'||cmd==='apps'){close();return changePage(cmd==='shop'?6:7)}
    const a=listed.get(arg);if(!a)return;
    if(cmd==='protondb'&&edition(a)==='steam'){
@@ -189,7 +182,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    if(cmd==='play')return start(a);
    if(cmd==='store'&&a.steamId){close();return run('shopfor_'+a.id)}
    const route=edition(a);
-   if(cmd==='storePlay'||cmd==='install'){
+   if(!mobile().allowed()&&(cmd==='storePlay'||cmd==='install')){
      if(cmd==='install'&&!canInstall(a))return;
      if(cmd==='storePlay'){
        if(!a.playId)return;
@@ -204,5 +197,5 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
      show('Der Store ist nicht erreichbar. Prüfe die Verbindung und die App.');
    }
  }
- return {sync,view,grid,action,details,known,start,local:()=>[...local,...mobile().games()],search:q=>{query=q},reset:()=>{query=''}};
+ return {sync,view,grid,action,details,known,start,local:()=>[...local],search:q=>{query=q},reset:()=>{query=''}};
 };

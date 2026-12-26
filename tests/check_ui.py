@@ -51,12 +51,10 @@ def test():
         assert 'Keine Verbindung' in p.inner_text('#popup');key('b')
         p.evaluate('window.connected=true')
         tap('page:1')
-        p.locator('[data-item="pkg:org.test.local"]').tap()
-        assert p.evaluate('lastStart')[-1]=='pkg:org.test.local'
+        assert not p.locator('[data-item^="pkg:"]').count()
         assert p.locator('.grid script').count()==0
-        assert p.locator('[data-item="moonlight"]').count()==1
-        p.locator('[data-item="retroarch"]').tap()
-        assert 'Installiere RetroArch' in p.inner_text('#popup');tap('dismiss')
+        assert p.locator('[data-item="moonlight"]').count()==0
+        assert p.locator('[data-item="retroarch"]').count()==0
         tap('page:3');tap('device');assert 'Android' in p.inner_text('.facts');tap('dismiss')
         tap('test');key('left');assert 'Links' in p.inner_text('.testkey');key('b')
         tap('reset');tap('clear');key('y');assert p.locator('.empty').is_visible()

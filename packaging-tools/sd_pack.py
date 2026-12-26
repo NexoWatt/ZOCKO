@@ -19,7 +19,7 @@ from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.7.0.zip'
+ARCHIVE = 'ZOCKO-SD-0.8.0.zip'
 
 
 
@@ -53,13 +53,14 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.7.0  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.8.0  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
-Drei NES-Spiele und ein Game-Boy-Spiel kannst du in ZOCKO sofort starten.
-Auf der Karte liegen sie auch einzeln. Vier weitere Spiele nutzen externe
-Emulatoren für PS1 und PS2. Zehn CHIP-8-Spiele liegen im Ordner CHIP-8
-und sind zur direkten Wiedergabe in der App enthalten.
+Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt
+in ZOCKO spielen. Für eigene Spiele werden .nes, .gb, .ch8 und .sc8 erkannt.
+Die Android-App startet ausschließlich integrierte Emulatoren. Sie kann
+weitere Formate auf der Karte anzeigen. Die vier PS1- und PS2-Titel
+benötigen einen passenden Emulator unter Linux.
 Zum Spielen genügt auch ein Ordner im internen Speicher deines Handys.
 
 Eigene Spiele hinzufügen
@@ -78,7 +79,13 @@ Unter Linux nutzt die Ordnerwahl Zenity oder KDialog. Alternativ
 kannst du den Ordner ZOCKO in deinen persönlichen Ordner
 kopieren. Lade danach in der App unter System die Bibliothek neu.
 
-Drei Beispiele
+Beispiele für Android und Linux
+NES             ZOCKO/ROMs/nes/Mein Spiel.nes
+Game Boy        ZOCKO/ROMs/gb/Mein Spiel.gb
+CHIP-8          ZOCKO/ROMs/chip8/Mein Spiel.ch8
+SUPER-CHIP      ZOCKO/ROMs/schip/Mein Spiel.sc8
+
+Weitere Beispiele für Linux
 PlayStation 1   ZOCKO/ROMs/psx/Mein Spiel.chd
 PlayStation 2   ZOCKO/ROMs/ps2/Mein Spiel.iso
 Nintendo 64     ZOCKO/ROMs/n64/Mein Spiel.z64
@@ -113,7 +120,7 @@ Sternwache   Steuere dein Schiff nach links oder rechts und fange zwölf
              Die Datei psx/sternwache.exe ist ein PS1-Programm. Lade sie
              als PS-X EXE im PS1-Emulator, z. B. PCSX-ReARMed.
 Funkfeuer    Lade ps2/funkfeuer.elf als PS2-Programm in einem passenden
-             Emulator wie Play! oder PCSX2. Hinweise zur Steuerung stehen
+             Emulator wie PCSX2. Hinweise zur Steuerung stehen
              unten. Die Kompatibilität hängt vom Gerät und Emulator ab.
 
 Schaltwerk   Lade psx/schaltwerk.exe im PS1-Emulator. Sammle die Schlüssel
@@ -167,7 +174,7 @@ def build(dist):
             entries[f'ZOCKO/ROMs/{system}/{title["id"]}.{system}'] = title["data"]
 
     for title, raw in community():
-        entries[f'ZOCKO/CHIP-8/{title["id"]}.ch8'] = raw
+        entries[f'ZOCKO/ROMs/chip8/{title["id"]}.ch8'] = raw
     for system, title, filename, magic in programs():
         files = title["files"]
         if set(files) != {filename} or not files[filename].startswith(magic):

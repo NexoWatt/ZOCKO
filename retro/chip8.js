@@ -235,13 +235,13 @@
         }
       }
     }
-    function frame(){
-      if(stopped)return;
+    function frame(present=true){
+      if(stopped){if(present)draw();return}
       for(let cycle=0;cycle<ticks;cycle++)if(!step())break;
       if(delay)delay--;
       if(sound)sound--;
       tapped=0;released=-1;
-      draw();
+      if(present)draw();
     }
     reset();frame();
     return {input,frame,destroy(){held.clear();stopped=true}};

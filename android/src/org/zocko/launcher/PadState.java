@@ -7,8 +7,10 @@ import java.util.Map;
 /** Track every physical source separately. Some controllers report both a key and an axis. */
 final class PadState {
     interface Sink { void changed(int device, String key, boolean pressed); }
+    interface AnalogSink { void changed(int device, float[] axes); }
 
     private final Map<Long, String> held = new HashMap<>();
+    private final Map<Integer, float[]> pending = new HashMap<>();
     private final Sink sink;
 
     PadState(Sink listener) { sink = listener; }
@@ -53,13 +55,41 @@ final class PadState {
         update(id, next);
     }
 
+    // Buttons keep their immediate edges. For continuous values, only the newest
+    // sample per device is needed at the next display refresh.
+    void sample(int device, float lx, float ly, float rx, float ry, float lt, float rt) {
+        float[] axes = pending.get(device);
+        if (axes == null) {
+            axes = new float[6];
+            pending.put(device, axes);
+        }
+        axes[0] = bounded(lx, -1);
+        axes[1] = bounded(ly, -1);
+        axes[2] = bounded(rx, -1);
+        axes[3] = bounded(ry, -1);
+        axes[4] = bounded(lt, 0);
+        axes[5] = bounded(rt, 0);
+    }
+
+    private static float bounded(float v, float min) {
+        return Float.isNaN(v) || Float.isInfinite(v) ? 0f : Math.max(min, Math.min(1f, v));
+    }
+
+    void flush(AnalogSink output) {
+        for (Map.Entry<Integer, float[]> pad : pending.entrySet())
+            output.changed(pad.getKey(), pad.getValue());
+        pending.clear();
+    }
+
     void releaseDevice(int device) {
+        pending.remove(device);
         for (long id : new ArrayList<>(held.keySet())) {
             if ((int) (id >> 32) == device) update(id, null);
         }
     }
 
     void releaseAll() {
+        pending.clear();
         for (long id : new ArrayList<>(held.keySet())) update(id, null);
     }
 }

@@ -139,6 +139,8 @@ final class SdLibrary {
             case "ps1": case "playstation": key = "psx"; break;
             case "playstation 2": key = "ps2"; break;
             case "nintendo 64": key = "n64"; break;
+            case "chip-8": key = "chip8"; break;
+            case "super-chip": key = "schip"; break;
             default: break;
         }
         return library.supports(key) ? key : null;

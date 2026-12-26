@@ -760,7 +760,11 @@ class LaunchTests(unittest.TestCase):
             directory.mkdir(parents=True)
             (directory / ("sample." + profile["ext"][0])).touch()
             self.assertTrue(set(profile["emulators"]).issubset(launcher.APPS))
-            self.assertTrue(set(profile["emulators"]) & launcher.ROM_APPS)
+            if profile.get("internalOnly"):
+                self.assertEqual(profile["emulators"], [])
+                self.assertTrue(launcher.internal_cart(Path(system) / ("sample." + profile["ext"][0])))
+            else:
+                self.assertTrue(set(profile["emulators"]) & launcher.ROM_APPS)
             if "retroarch" in profile["emulators"]:
                 (cores / (profile["cores"][0] + "_libretro.so")).touch()
         found, truncated = launcher.scan_games()

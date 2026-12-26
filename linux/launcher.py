@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -61,7 +61,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/j
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg",
          ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon"}
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+       "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.xbox.com/; object-src 'none'; "
        "frame-ancestors 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'")
 
 
@@ -144,6 +144,10 @@ def app_inventory():
         web = bool(opener and "web:" + key in WEB_URLS)
         apps.append({"id": key, "name": item["name"], "kind": item["kind"],
                      "available": native or web, "native": native})
+        if key == "retroarch" and client:
+            paths = core_paths(client[2] if len(client) == 3 else None)
+            names = dict.fromkeys(name for system in SYSTEMS.values() for name in system["cores"])
+            apps[-1]["cores"] = [name for name in names if installed_core(name, paths)]
     return apps, steam, heroic
 
 
@@ -186,7 +190,8 @@ def command(app):
 
 def system_key(name):
     key = name.strip().lower()
-    return {"ps1": "psx", "playstation": "psx", "playstation 2": "ps2", "nintendo 64": "n64"}.get(key, key)
+    return {"ps1": "psx", "playstation": "psx", "playstation 2": "ps2", "nintendo 64": "n64",
+            "chip-8": "chip8", "super-chip": "schip"}.get(key, key)
 
 
 @contextmanager
@@ -406,11 +411,13 @@ def scan_games(folder=None):
 
 def internal_cart(entry):
     key = system_key(entry.parts[0])
-    return key in ("nes", "gb") and entry.suffix.lower() == "." + key
+    return entry.suffix.lower() == {"nes": ".nes", "gb": ".gb", "chip8": ".ch8", "schip": ".sc8"}.get(key)
 
 
 def supported_cart(system, data):
-    """Keep these restrictions aligned with the two built-in players in retro/player.js."""
+    """Only allow bounded bytecode. The built-in CHIP player also checks opcodes."""
+    if system in ("chip8", "schip"):
+        return 2 <= len(data) <= 3584
     if system == "nes":
         if len(data) < 16 or not data.startswith(b"NES\x1a"):
             return False
@@ -427,7 +434,8 @@ def supported_cart(system, data):
 
 def read_cart(root, entry):
     if not internal_cart(entry):
-        raise ValueError("Der interne Spieler unterstützt nur .nes- und .gb-Dateien.")
+        raise ValueError("Der interne Spieler unterstützt .nes, .gb, .ch8 und .sc8.")
+    limit = 3584 if entry.suffix.lower() in (".ch8", ".sc8") else CART_LIMIT
     game = root / entry
     with directory(game.parent) as fd:
         before = os.stat(game.name, dir_fd=fd, follow_symlinks=False)
@@ -438,9 +446,9 @@ def read_cart(root, entry):
             current = os.fstat(source)
             if not stat.S_ISREG(current.st_mode) or not os.path.samestat(before, current):
                 raise ValueError("Die Spieldatei hat sich geändert.")
-            if not 0 < current.st_size <= CART_LIMIT:
-                raise ValueError("Die Spieldatei ist leer oder größer als 4 MiB.")
-            data = file.read(CART_LIMIT + 1)
+            if not 0 < current.st_size <= limit:
+                raise ValueError("Die Spieldatei ist leer oder zu groß für dieses System.")
+            data = file.read(limit + 1)
     if len(data) != current.st_size or not supported_cart(system_key(entry.parts[0]), data):
         raise ValueError("Ungültige oder nicht unterstützte Spieldatei.")
     return base64.b64encode(data).decode("ascii")
@@ -588,6 +596,19 @@ def core_paths(flatpak):
     return [p for p in paths if p.is_absolute()]
 
 
+def installed_core(name, paths):
+    """Use only the configured RetroArch directories, never a path from the UI."""
+    if re.fullmatch(r"[a-zA-Z0-9_+-]+", name):
+        for folder in paths:
+            candidate = folder / (name + "_libretro.so")
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:
+                continue
+    return None
+
+
 def check_console_program(game, key, emulator):
     """Only allow PS-X EXE and 32-bit MIPS ELF as data for compatible emulators."""
     suffix = game.suffix.lower()
@@ -649,9 +670,11 @@ def starter_game(web, key):
     return root, entry
 
 
-def rom_command(entry, emulator, root=None):
+def rom_command(entry, emulator, root=None, selected_core=None):
     key = system_key(entry.parts[0])
     system = SYSTEMS[key]
+    if selected_core is not None and (emulator != "retroarch" or selected_core not in system.get("cores", [])):
+        raise ValueError("Dieser Core ist für das ausgewählte System nicht zugelassen.")
     if emulator not in ROM_APPS or emulator not in system["emulators"]:
         raise ValueError("Dieser Emulator ist für das gewählte System nicht eingerichtet.")
     argv = native_command(emulator)
@@ -665,15 +688,12 @@ def rom_command(entry, emulator, root=None):
             raise ValueError("Verschiebe das Spiel in einen Ordner ohne Doppelpunkt oder Backslash.")
         argv = [*argv[:2], "--filesystem=" + str(game.parent) + ":ro", flatpak]
     if emulator == "retroarch":
-        names = system.get("cores", [])
+        names = [selected_core] if selected_core else system.get("cores", [])
         paths = core_paths(flatpak)
         for name in names:
-            if not re.fullmatch(r"[a-zA-Z0-9_+-]+", name):
-                continue
-            for folder in paths:
-                core = folder / (name + "_libretro.so")
-                if core.is_file():
-                    return argv + ["-L", str(core), str(game)]
+            core = installed_core(name, paths)
+            if core:
+                return argv + ["-L", str(core), str(game)]
         raise ValueError("In RetroArch fehlt ein passender Core für " + system["name"]
                          + (". Zur Auswahl stehen " + ", ".join(names) if names else "") + ".")
     if emulator == "mame":
@@ -985,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
                         argv = [opener, str(ROM_HOME / data["system"])]
                 except (ValueError, OSError):
                     return self.error(400, "Ordner nicht zugänglich. Prüfe Rechte und Verknüpfungen.")
-            elif ((route == "api/rom" and set(data) == {"id", "emulator"})
+            elif ((route == "api/rom" and set(data) in ({"id", "emulator"}, {"id", "emulator", "core"}))
                   or (route == "api/cart" and set(data) == {"id"})):
                 try:
                     if route == "api/rom" and data["id"] in STARTERS:
@@ -1005,7 +1025,7 @@ class Handler(BaseHTTPRequestHandler):
                         info = os.stat(game.name, dir_fd=fd, follow_symlinks=False)
                         if not stat.S_ISREG(info.st_mode):
                             return self.error(404, "Spiel nicht mehr verfügbar.")
-                    argv = rom_command(entry, data["emulator"], root)
+                    argv = rom_command(entry, data["emulator"], root, data.get("core"))
                 except ValueError as exc:
                     return self.error(400, str(exc))
                 except (RuntimeError, OSError):

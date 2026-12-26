@@ -3,6 +3,8 @@
   'use strict';
   window.jetStart = function (onExit) {
     if (window.jetInput) return;
+    let cfg=window.ZockoQuality?.settings()||{limit:60,mode:'balanced'};
+    let due=0, measured=0, probe=0, sample=[], note='';
     const canvas = document.createElement('canvas');
     const g = canvas.getContext('2d', {alpha: false});
     const sky = document.createElement('canvas');
@@ -40,7 +42,7 @@
       const box=canvas.getBoundingClientRect();
       W=box.width; H=box.height;
       if(W<1||H<1) return;
-      const scale=Math.min(devicePixelRatio||1,1600/Math.max(W,H),2.5);
+      const scale=Math.min(devicePixelRatio||1,({eco:960,balanced:1600,performance:2160}[cfg.mode]||1600)/Math.max(W,H),2.5);
       canvas.width=sky.width=Math.ceil(W*scale);
       canvas.height=sky.height=Math.ceil(H*scale);
       g.setTransform(scale,0,0,scale,0,0);
@@ -289,8 +291,29 @@
     function tick(now){
       frame=0;
       if(mode!=='flight')return;
-      update(Math.min(.055,Math.max(0,(now-last)/1000))); last=now;
+      if(now-probe>5000&&window.ZockoQuality){
+        const next=window.ZockoQuality.settings();probe=now;
+        if(next.mode!==cfg.mode){cfg=next;resize()}
+      }
+      if(now+.35<due){frame=requestAnimationFrame(tick);return}
+      const stepMs=1000/cfg.limit;
+      due=due&&now-due<stepMs?due+stepMs:now+stepMs;
+      const elapsed=Math.max(0,now-last);
+      update(Math.min(.055,elapsed/1000));last=now;
       draw();
+      if(elapsed>0)sample.push(elapsed);
+      if(now-measured>=1000&&sample.length){
+        const fps=1000*sample.length/(now-measured);
+        const p95=sample.sort((a,b)=>a-b)[Math.ceil(.95*sample.length)-1];
+        note=Math.round(fps)+' FPS · P95 '+Math.round(p95)+' ms';
+        window.ZockoQuality?.record(fps,p95);
+        sample=[];measured=now;
+      }
+      if(cfg.metrics&&mode==='flight'){
+        const sz=Math.max(11,Math.min(17,W/55));
+        g.fillStyle='#0a102ad9';g.fillRect(7,H-sz*2.7,sz*12,sz*2);
+        text(note||'FPS …',15,H-sz*1.65,sz,cyan,'left');
+      }
       if(mode==='flight')frame=requestAnimationFrame(tick);
     }
     function play(){
@@ -299,7 +322,7 @@
         lane=target=roll=distance=time=flash=0;
         oldBest=best; next=1.48; gates=[];fill();
       }
-      mode='flight';last=performance.now();frame=requestAnimationFrame(tick);draw();
+      mode='flight';last=measured=performance.now();sample=[];due=last;frame=requestAnimationFrame(tick);draw();
     }
     function pause(){
       if(mode!=='flight')return;

@@ -11,8 +11,29 @@
  const arrows=new Set(['up','down','left','right']);
  const stick=new Map([['axis0-','left'],['axis0+','right'],['axis1-','up'],['axis1+','down']]);
  const storage='zocko.pad.v1.';
+ const analogStorage='zocko.sticks.v1.';
+ const defaults={dead:12,sens:100};
+ const neutral={lx:0,ly:0,rx:0,ry:0,lt:0,rt:0};
  const validRaw=s=>typeof s==='string'&&(standard.includes(s)||/^(btn\d{1,3}|axis\d{1,3}[+-])$/.test(s));
 
+ function calibration(id){
+   try{
+     const {dead,sens}=JSON.parse(localStorage.getItem(analogStorage+id));
+     if(Number.isInteger(dead)&&dead>=0&&dead<=40&&Number.isInteger(sens)&&sens>=50&&sens<=200)
+       return {dead,sens};
+   }catch{}
+   return {...defaults};
+ }
+ // Radial dead zone preserves diagonal angles. The response curve retains full
+ // travel at every sensitivity and stays independent of digital menu navigation.
+ function calibrated([lx,ly,rx,ry,lt,rt],{dead,sens}){
+   function scale(x,y){
+     const r=Math.hypot(x,y),limit=dead/100;
+     return r<=limit?0:Math.pow((Math.min(1,r)-limit)/(1-limit),100/sens)/r;
+   }
+   const l=scale(lx,ly),r=scale(rx,ry);
+   return {lx:lx*l,ly:ly*l,rx:rx*r,ry:ry*r,lt,rt};
+ }
  // Store only user choices. Swapping two controls keeps even partial setups navigable.
  function bindings(web,choices){
    const map=new Map(web?stick:[]);
@@ -50,12 +71,42 @@
      if(d&&d.id!==id){disconnect(slot);d=null}
      if(!d){
        const choices=load(id);
-       d={id,label,web,choices,map:bindings(web,choices),held:new Map(),rest:[],first:true};
+       d={id,label,web,choices,map:bindings(web,choices),held:new Map(),rest:[],first:true,
+         tune:calibration(id),raw:[0,0,0,0,0,0],axes:neutral,triggerSeen:[false,false]};
        slots.set(slot,d);
      }
      return d;
    }
    const current=()=>last||slots.values().next().value;
+   function read(index){
+     const d=index===undefined?current():[...slots.values()][index];
+     if(asleep||!d)return {...neutral};
+     const v={...d.axes};
+     if(!d.choices.length)return v;
+     // Never issue an extra analog command for a direction reassigned to a
+     // button. The button mapping still goes through the normal digital path.
+     for(const [i,name] of ['lx','ly','rx','ry'].entries()){
+       const axis='axis'+i+(v[name]<0?'-':'+'),key=stick.get(axis);
+       if(d.map.get(!d.web&&key?key:axis)!==key)v[name]=0;
+     }
+     v.lt=v.rt=0;
+     for(const name of ['lt','rt']){
+       const key=d.map.get(d.web?'btn'+standard.indexOf(name):name);
+       if(key==='lt'||key==='rt')v[key]=d.axes[name];
+     }
+     return v;
+   }
+   function sample(d,values){
+     let changed=false;
+     for(let i=0;i<6;i++){
+       const value=Number.isFinite(values[i])?Math.min(1,Math.max(i<4?-1:0,values[i])):0;
+       if(d.raw[i]!==value){d.raw[i]=value;changed=true}
+     }
+     if(!changed)return;
+     const v=d.axes=calibrated(d.raw,d.tune);
+     if(v.lx||v.ly||v.rx||v.ry||v.lt>.02||v.rt>.02)last=d;
+     if(wizard?.step==='test'||wizard?.step==='tune')drawTest();
+   }
    const held=key=>[...slots.values()].some(d=>[...d.held.values()].includes(key));
    function stopRepeat(){
      if(repeat)clearTimeout(repeat.timer);
@@ -85,7 +136,9 @@
    }
    function press(d,raw){
      if(asleep||d.held.has(raw))return;
+     if(wizard?.step==='tune'&&wizard.pad!==d){d.held.set(raw,null);return}
      last=d;
+     if(wizard?.step==='test')drawTest();
      if(wizard?.step==='listen'){
        d.held.set(raw,null);
        if(!wizard.pad)wizard.pad=d;
@@ -98,6 +151,15 @@
      const map=wizard?.step==='review'&&wizard.pad===d?wizard.preview:d.map;
      const key=map.get(raw);
      if(!key){d.held.set(raw,null);return}
+     if(wizard?.step==='test'&&key==='start'){
+       d.held.set(raw,null);return tune();
+     }
+     if(wizard?.step==='tune'){
+       d.held.set(raw,null);
+       const action={l:'dead-',r:'dead+',x:'sens-',y:'sens+',a:'keep',b:'abort',select:'defaults'}[key];
+       if(action)act('pad:'+action);
+       return;
+     }
      const busy=held(key);
      d.held.set(raw,key);
      if(busy)return;
@@ -105,17 +167,39 @@
      if(arrows.has(key)&&(d.web||android))repeating(key);
      down(key);
    }
+   function native(profile,create){
+     const token=typeof profile==='string'&&profile?profile.slice(0,160):'default';
+     const slot='native/'+token;
+     if(!create)return slots.get(slot);
+     // Android supplies a transient device ID after '#'. Never persist that suffix.
+     const stable=token.replace(/#-?\d+$/,'');
+     const suffix=token.startsWith('android:')?' · '+stable.slice(8).slice(-4):'';
+     return device(slot,'native/'+stable,'Android-Controller'+suffix,false);
+   }
+   function nativeAxes(profile,values){
+     if(asleep||!Array.isArray(values)||values.length!==6)return;
+     const d=native(profile,true);
+     for(let i=0;i<2;i++){
+       if(values[i+4]>0)d.triggerSeen[i]=true;
+       else if(!d.triggerSeen[i]&&d.held.has(i?'rt':'lt'))values[i+4]=1;
+     }
+     sample(d,values);
+   }
    function input(raw,pressed,profile){
      if(!validRaw(raw)||asleep)return;
-     const token=typeof profile==='string'&&profile?profile.slice(0,160):'default';
-     const id='native/'+token;
-     if(!pressed){
-       const d=slots.get(id);
-       if(d)lift(d,raw);
-       return;
+     const d=native(profile,pressed);
+     if(!d)return;
+     // On digital-only pads an LT/RT button supplies zero or full travel.
+     if(raw==='lt'||raw==='rt'){
+       const i=raw==='lt'?0:1;
+       if(!d.triggerSeen[i]){
+         const values=d.raw.slice();
+         values[4+i]=pressed?1:0;sample(d,values);
+       }
      }
-     const suffix=token.startsWith('android:')?' · '+token.slice(-4):'';
-     const d=device(id,id,'Android-Controller'+suffix,false);
+     if(!pressed){
+       return lift(d,raw);
+     }
      if(d.held.has(raw)&&!isGame()&&wizard?.step!=='listen')lift(d,raw);
      press(d,raw);
    }
@@ -125,12 +209,17 @@
      for(const raw of [...d.held.keys()])lift(d,raw);
      slots.delete(slot);
      if(last===d)last=null;
-     if(wizard?.pad===d){cancel();close();show('Controller getrennt. Belegung bleibt unverändert.')}
+     if(wizard?.pad===d){cancel();close();show('Controller getrennt. Einstellungen bleiben unverändert.')}
+     if(wizard?.step==='test')drawTest();
    }
    function release(profile){
      if(typeof profile==='string')return disconnect('native/'+profile.slice(0,160));
      stopRepeat();
-     for(const d of slots.values())for(const raw of [...d.held.keys()])lift(d,raw);
+     for(const d of slots.values()){
+       for(const raw of [...d.held.keys()])lift(d,raw);
+       d.raw.fill(0);d.axes=neutral;
+     }
+     if(wizard?.step==='test'||wizard?.step==='tune')drawTest();
    }
 
    function readPad(d,pad){
@@ -149,6 +238,11 @@
        const raw='axis'+i+(amount<0?'-':'+');
        if(Math.abs(amount)>(d.held.has(raw)?.36:.60))keys.add(raw);
      }
+     const trigger=b=>typeof b==='number'?b:(b?.value??(b?.pressed?1:0));
+     // Unmapped axes resting at -1 are often triggers. Preserve their original
+     // digital bindings while avoiding a spurious full right-stick deflection.
+     sample(d,[axes[0],axes[1],d.rest[2]===-1?0:axes[2],d.rest[3]===-1?0:axes[3],
+       trigger(buttons[6]),trigger(buttons[7])]);
      d.first=false;
      for(const raw of [...d.held.keys()])if(!keys.has(raw))lift(d,raw);
      for(const raw of keys)press(d,raw);
@@ -188,6 +282,84 @@
    function cancel(){
      if(wizard)stopRepeat();
      wizard=null;
+   }
+   function test(){
+     stopRepeat();
+     wizard={step:'test'};
+     dialog('Controller testen','Bewege beide Sticks und drücke die Auslöser. Start öffnet die Einstellungen.',
+       [['pad:tune','Sticks anpassen'],['dismiss','Schließen · B']],
+       monitor()+'<div class="testkey" aria-live="polite">Drücke eine Taste …</div>');
+     connectTest();
+   }
+   function monitor(){
+     return '<div class="pad-meter">'+['L','R'].map(name=>
+       '<div><div class="pad-disc"><i></i></div><div class="pad-values">'+
+       '<b>'+name+' · Stick</b><span></span><label>'+name+'T <output></output></label>'+
+       '<div class="pad-track"><i></i></div></div></div>').join('')+
+       '</div><small class="pad-label"><span></span><span></span></small>';
+   }
+   function connectTest(){
+     const root=document.querySelector('#popup .dialog');
+     // Keep the native keyboard activation of focused buttons in this test dialog.
+     root.addEventListener('keydown',e=>{
+       if(e.target.matches('button')&&(e.key==='Enter'||e.key===' '))e.stopPropagation();
+     });
+     wizard.meters=[...root.querySelectorAll('.pad-meter>div')].map(box=>({
+       stick:box.querySelector('.pad-disc i'),value:box.querySelector('span'),
+       bar:box.querySelector('.pad-track i'),trigger:box.querySelector('output')
+     }));
+     [wizard.name,wizard.caption]=root.querySelectorAll('.pad-label span');
+     drawTest();
+   }
+   function drawTest(){
+     if(!wizard?.meters)return;
+     const d=wizard.pad||current(),settings=wizard.preview||d?.tune;
+     const v=!d?neutral:wizard.preview?calibrated(d.raw,settings):d.axes;
+     const percent=x=>Math.round(x*100)+' %';
+     const name=d?.label||'Noch kein Controller verbunden';
+     if(wizard.name.textContent!==name)wizard.name.textContent=name;
+     const caption=d?'Totzone '+settings.dead+' % · Empfindlichkeit '+settings.sens+' %':'';
+     if(wizard.caption.textContent!==caption)wizard.caption.textContent=caption;
+     for(const [i,m] of wizard.meters.entries()){
+       const x=i?v.rx:v.lx,y=i?v.ry:v.ly,t=i?v.rt:v.lt;
+       m.stick.style.left=(50+x*42)+'%';m.stick.style.top=(50+y*42)+'%';
+       m.bar.style.transform='scaleX('+t+')';
+       const text='X '+Math.round(x*100)+' · Y '+Math.round(y*100);
+       if(m.value.textContent!==text)m.value.textContent=text;
+       if(m.trigger.textContent!==percent(t))m.trigger.textContent=percent(t);
+     }
+   }
+   function tune(){
+     const pad=current();
+     if(!pad)return show('Drücke zuerst eine Taste am Controller.');
+     wizard={step:'tune',pad,preview:{...pad.tune}};
+     const row=(title,key,minus,plus)=>
+       '<div><button class="plain" data-action="pad:'+key+'-" aria-label="'+title+' senken">'+minus+' −</button>'+
+       '<span>'+title+'</span><button class="plain" data-action="pad:'+key+'+" aria-label="'+title+' erhöhen">+ '+plus+'</button></div>';
+     dialog('Sticks anpassen','Vorschau für beide Sticks in ZOCKO. Eine größere Totzone gleicht leichtes Abdriften aus.',
+       [['pad:keep','Speichern · A'],['pad:defaults','Standard'],['pad:abort','Abbrechen · B']],
+       monitor()+'<div class="pad-tune">'+row('Totzone','dead','L','R')+row('Empfindlichkeit','sens','X','Y')+
+       '</div><div class="testkey" hidden></div>');
+     connectTest();
+   }
+   function adjust(action){
+     const {pad,preview}=wizard;
+     switch(action){
+       case 'pad:dead-':preview.dead=Math.max(0,preview.dead-2);break;
+       case 'pad:dead+':preview.dead=Math.min(40,preview.dead+2);break;
+       case 'pad:sens-':preview.sens=Math.max(50,preview.sens-5);break;
+       case 'pad:sens+':preview.sens=Math.min(200,preview.sens+5);break;
+       case 'pad:defaults':Object.assign(preview,defaults);break;
+       case 'pad:abort':return close();
+       case 'pad:keep':
+         try{localStorage.setItem(analogStorage+pad.id,JSON.stringify(preview))}
+         catch{return show('Stick-Einstellungen konnten nicht gespeichert werden.')}
+         for(const d of slots.values())if(d.id===pad.id){
+           d.tune={...preview};d.axes=calibrated(d.raw,d.tune);
+         }
+         close();return show('Stick-Einstellungen gespeichert.');
+     }
+     drawTest();
    }
    function setup(){
      stopRepeat();
@@ -242,6 +414,8 @@
    }
    function act(action){
      if(!wizard)return;
+     if(wizard.step==='tune')return adjust(action);
+     if(wizard.step==='test')return action==='pad:tune'&&tune();
      switch(action){
        case 'pad:start':
          stopRepeat();
@@ -267,12 +441,18 @@
    }
    function destroy(){
      cancelAnimationFrame(frame);release();cancel();
+     if(window.padAxes===nativeAxes)delete window.padAxes;
+     if(window.padRelease===release)delete window.padRelease;
+     if(window.ZPad.read===read)delete window.ZPad.read;
      window.removeEventListener('blur',blur);
      window.removeEventListener('focus',focus);
      window.removeEventListener('gamepaddisconnected',unplug);
      document.removeEventListener('visibilitychange',visibility);
    }
-   return {setup,act,cancel,input,release,destroy};
+   window.padAxes=nativeAxes;
+   window.padRelease=release;
+   window.ZPad.read=read;
+   return {setup,test,act,cancel,input,release,read,destroy};
  }
  window.ZPad={create};
 })();

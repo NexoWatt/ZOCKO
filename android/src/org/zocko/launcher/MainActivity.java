@@ -42,13 +42,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
-    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, PICK_PC = 35;
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, SAVE_STATE = 36;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
     final ApkUpdater updates = new ApkUpdater(this);
     private final Map<Integer, String> profiles = new HashMap<>();
     private InputManager devices;
-    private boolean pendingTree, pendingExport, pendingPc;
+    private boolean pendingTree, pendingExport;
+    private byte[] checkpoint;
     private GameLibrary library;
     private String pendingSystem;
     private ValueCallback<Uri[]> playerFiles;
@@ -77,10 +78,6 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }
         if (state != null && state.getBoolean("pendingExport")) {
             pendingExport = true;
-            picking.set(true);
-        }
-        if (state != null && state.getBoolean("pendingPc")) {
-            pendingPc = true;
             picking.set(true);
         }
         devices = getSystemService(InputManager.class);
@@ -167,17 +164,15 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         return true;
     }
 
-    boolean pcFiles() {
-        if (Build.VERSION.SDK_INT < 29 || !picking.compareAndSet(false, true)) return false;
+    boolean saveCheckpoint(String json) {
+        if (json == null || json.length() > 2097152 || !json.startsWith("{")) return false;
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > 2097152 || !picking.compareAndSet(false, true)) return false;
         runOnUiThread(() -> {
-            pendingPc = true;
-            showPicker(PICK_PC, true);
+            checkpoint = bytes;
+            showPicker(SAVE_STATE, false);
         });
         return true;
-    }
-
-    void pcFilesDone(String message) {
-        finishPicker(null, message);
     }
 
     boolean sdAction(String action) {
@@ -220,10 +215,15 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             // ROM extensions often have no registered MIME type. Validate the returned
             // metadata against the trusted catalog instead of trusting the picker filter.
             Intent select;
-            if (code == SAVE_STARTER) {
+            if (code == SAVE_STATE) {
+                select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-Spielstand.zsave")
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.7.0.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.8.0.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -233,9 +233,9 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
             }
-            if (code != SAVE_STARTER) {
+            if (code != SAVE_STARTER && code != SAVE_STATE) {
                 select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                if (code != PICK_PLAYER && code != PICK_PC) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             }
             try {
                 startActivityForResult(select, code);
@@ -247,7 +247,6 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("pendingPc", pendingPc);
         out.putBoolean("pendingTree", pendingTree);
         out.putBoolean("pendingExport", pendingExport);
         if (pendingSystem != null) out.putString("pendingSystem", pendingSystem);
@@ -255,6 +254,26 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_STATE) {
+            byte[] dataCopy = checkpoint;
+            checkpoint = null;
+            Uri target = result == RESULT_OK && data != null ? data.getData() : null;
+            if (dataCopy == null || target == null || !"content".equals(target.getScheme())) {
+                finishPicker(null, "Export abgebrochen.");
+                return;
+            }
+            new Thread(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                    if (out == null) throw new IOException("Kein Ziel");
+                    out.write(dataCopy);
+                } catch (IOException | RuntimeException error) {
+                    runOnUiThread(() -> finishPicker(null, "Export fehlgeschlagen."));
+                    return;
+                }
+                runOnUiThread(() -> finishPicker(null, "Spielstand exportiert."));
+            }, "ZockoSave").start();
+            return;
+        }
         if (request == SAVE_STARTER && pendingExport) {
             pendingExport = false;
             Uri target = result == RESULT_OK && data != null ? data.getData() : null;
@@ -284,7 +303,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else finishPicker(null, null);
             return;
         }
-        if (!(request == PICK_PC && pendingPc) && !(request == PICK_EXTERNAL && pendingSystem != null)
+        if (!(request == PICK_EXTERNAL && pendingSystem != null)
                 && !(request == PICK_PLAYER && playerFiles != null)) return;
         returningToPlayer = request == PICK_PLAYER && !resumed;
         if (result != RESULT_OK || data == null) {
@@ -299,12 +318,6 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 Uri uri = clips.getItemAt(i).getUri();
                 if (uri != null) uris.add(uri);
             }
-        }
-        if (request == PICK_PC) {
-            pendingPc = false;
-            PcFiles.copy(this, uris);
-            notifyResume();
-            return;
         }
         String system = pendingSystem;
         pendingSystem = null;
@@ -326,7 +339,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private void finishPicker(Uri[] selection, String message) {
         ValueCallback<Uri[]> callback = playerFiles;
         playerFiles = null;
-        pendingPc = false;
+        checkpoint = null;
         pendingExport = false;
         pendingTree = false;
         pendingSystem = null;
@@ -368,6 +381,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 && INDEX.equals(ui.getUrl());
     }
 
+    void probeResult(org.json.JSONArray values) {
+        if (canUpdate()) ui.evaluateJavascript("window.ZockoQuality?.probeResult(" + values + ")", null);
+    }
+
     void updateResult(JSONObject result) {
         if (ready && ui != null && INDEX.equals(ui.getUrl()) && !isFinishing())
             ui.evaluateJavascript("window.padUpdate && window.padUpdate(" + result + ")", null);
@@ -378,6 +395,14 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         resumed = true;
         if (devices != null) devices.registerInputDeviceListener(this, null);
         if (ui != null) ui.onResume();
+        if (ready && ui != null) {
+            // A controller could have been unplugged while another app was running.
+            if (devices != null) for (int id : new LinkedHashSet<>(profiles.keySet())) {
+                if (devices.getInputDevice(id) == null || !profiles.get(id).equals(profileName(id)))
+                    onInputDeviceRemoved(id);
+            }
+            ui.evaluateJavascript("window.dispatchEvent(new Event('focus'))", null);
+        }
         // The HTML file input already owns its callback. Do not rebuild its UI on return.
         if (!returningToPlayer && playerFiles == null && !picking.get()) notifyResume();
         returningToPlayer = false;
@@ -386,7 +411,11 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override protected void onPause() {
         if (devices != null) devices.unregisterInputDeviceListener(this);
         controls.releaseAll();
-        profiles.clear();
+        if (ui != null) {
+            ui.removeCallbacks(flushAxes);
+            if (ready) ui.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null);
+        }
+        axesPosted = false;
         resumed = false;
         if (ui != null) ui.onPause();
         super.onPause();
@@ -405,32 +434,49 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     }
 
     @Override protected void onDestroy() {
-        PcInstaller.onDestroy(this);
         detach();
         super.onDestroy();
     }
 
     @Override public void onInputDeviceRemoved(int id) {
         controls.releaseDevice(id);
-        profiles.remove(id);
+        String old = profiles.remove(id);
+        if (old != null && ready && ui != null)
+            ui.evaluateJavascript("window.padRelease && window.padRelease(" + JSONObject.quote(old) + ")", null);
     }
     @Override public void onInputDeviceChanged(int id) { onInputDeviceRemoved(id); }
     @Override public void onInputDeviceAdded(int id) { }
 
-    // Send an opaque, stable local profile ID, never a device name or raw descriptor.
-    private void send(int device, String key, boolean pressed) {
-        if (!ready || !resumed || ui == null) return;
+    // Keep saved bindings stable. The temporary suffix distinguishes two identical pads.
+    private String profileName(int device) {
+        InputDevice input = devices == null ? null : devices.getInputDevice(device);
+        String descriptor = input == null ? "unknown-" + device : input.getDescriptor();
+        return "android:" + UUID.nameUUIDFromBytes(descriptor.getBytes(StandardCharsets.UTF_8)) + "#" + device;
+    }
+
+    private String profile(int device) {
         String profile = profiles.get(device);
         if (profile == null) {
-            InputDevice input = devices == null ? null : devices.getInputDevice(device);
-            String descriptor = input == null ? "unknown-" + device : input.getDescriptor();
-            profile = "android:" + UUID.nameUUIDFromBytes(descriptor.getBytes(StandardCharsets.UTF_8));
+            profile = profileName(device);
             profiles.put(device, profile);
         }
+        return JSONObject.quote(profile);
+    }
+
+    private void send(int device, String key, boolean pressed) {
+        if (!ready || !resumed || ui == null) return;
         String fn = pressed ? "window.padKey" : "window.padKeyUp";
         ui.evaluateJavascript(fn + " && " + fn + "(" + JSONObject.quote(key)
-                + "," + JSONObject.quote(profile) + ")", null);
+                + "," + profile(device) + ")", null);
     }
+
+    private boolean axesPosted;
+    private final Runnable flushAxes = () -> {
+        axesPosted = false;
+        if (!ready || !resumed || ui == null) return;
+        controls.flush((id, axes) -> ui.evaluateJavascript(
+                "window.padAxes && window.padAxes(" + profile(id) + "," + java.util.Arrays.toString(axes) + ")", null));
+    };
 
     @Override public void onBackPressed() {
         if (ready && ui != null) {
@@ -483,8 +529,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         return true;
     }
 
-    private void axis(MotionEvent event, int axis, String negative, String positive) {
-        controls.axis(event.getDeviceId(), axis, event.getAxisValue(axis), negative, positive);
+    private float axis(MotionEvent event, int axis, String negative, String positive) {
+        float value = event.getAxisValue(axis);
+        controls.axis(event.getDeviceId(), axis, value, negative, positive);
+        return value;
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
@@ -493,12 +541,24 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             return super.dispatchGenericMotionEvent(e);
         axis(e, MotionEvent.AXIS_HAT_X, "left", "right");
         axis(e, MotionEvent.AXIS_HAT_Y, "up", "down");
-        axis(e, MotionEvent.AXIS_X, "left", "right");
-        axis(e, MotionEvent.AXIS_Y, "up", "down");
-        axis(e, MotionEvent.AXIS_LTRIGGER, null, "lt");
-        axis(e, MotionEvent.AXIS_RTRIGGER, null, "rt");
-        axis(e, MotionEvent.AXIS_BRAKE, null, "lt");
-        axis(e, MotionEvent.AXIS_GAS, null, "rt");
+        float lx = axis(e, MotionEvent.AXIS_X, "left", "right");
+        float ly = axis(e, MotionEvent.AXIS_Y, "up", "down");
+        InputDevice device = e.getDevice();
+        boolean alternate = device != null && device.getMotionRange(MotionEvent.AXIS_Z) == null
+                && device.getMotionRange(MotionEvent.AXIS_RZ) == null
+                && device.getMotionRange(MotionEvent.AXIS_RX) != null
+                && device.getMotionRange(MotionEvent.AXIS_RY) != null;
+        float rx = axis(e, alternate ? MotionEvent.AXIS_RX : MotionEvent.AXIS_Z, "axis2-", "axis2+");
+        float ry = axis(e, alternate ? MotionEvent.AXIS_RY : MotionEvent.AXIS_RZ, "axis3-", "axis3+");
+        float lt = Math.max(axis(e, MotionEvent.AXIS_LTRIGGER, null, "lt"),
+                axis(e, MotionEvent.AXIS_BRAKE, null, "lt"));
+        float rt = Math.max(axis(e, MotionEvent.AXIS_RTRIGGER, null, "rt"),
+                axis(e, MotionEvent.AXIS_GAS, null, "rt"));
+        controls.sample(e.getDeviceId(), lx, ly, rx, ry, lt, rt);
+        if (!axesPosted && ui != null) {
+            axesPosted = true;
+            ui.postOnAnimation(flushAxes);
+        }
         return true;
     }
 }

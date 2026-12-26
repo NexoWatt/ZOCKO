@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     tap('page:0')
     tap('page:7')
     assert 'Mi 10T Lite' in p.inner_text('.hub-heading')
-    assert 'PlayStation App' in grid() and 'Heroic' not in grid()
+    assert 'PlayStation Store' in grid() and 'Heroic' not in grid()
     for w,h in [(320,640),(390,844),(568,320),(800,360),(896,414),(1366,936)]:
         p.set_viewport_size({'width':w,'height':h})
         assert p.evaluate("""() => {
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
           return edges.every(b=>b.left>=-1&&b.right<=innerWidth+1)&&nav.every((b,i)=>!i||b.left>=nav[i-1].right-1);
         }"""),(w,h)
     tap('hub:details:app_xbox')
-    assert has('hub:setup:app_xbox') and has('hub:web:app_xbox') and not has('hub:launch:app_xbox')
+    assert not has('hub:setup:app_xbox') and has('hub:web:app_xbox') and not has('hub:launch:app_xbox')
     tap('hub:details:xbox')
     assert has('hub:web:xbox') and 'Xbox Cloud' in panel()
     tap('dismiss')
@@ -73,15 +73,18 @@ with sync_playwright() as pw:
     tap('page:7')
     assert '6 GiB' in p.inner_text('.hub-heading') and not p.locator('.hub-heading b').count()
     assert not has('hub:sample:pc')
-    tap('hub:filter:4')
-    assert p.locator('.hub-item').count()==2
-    for target in ['launch:app_xbox','web:app_xbox','launch:geforcenow','web:geforcenow']:
-        tap('hub:details:'+target.split(':')[1])
-        tap('hub:'+target)
+    assert not has('hub:filter:4')
+    tap('hub:details:app_xbox')
+    assert not has('hub:setup:app_xbox') and not has('hub:launch:app_xbox')
+    tap('hub:web:app_xbox')
+    tap('hub:filter:1')
+    tap('hub:details:geforcenow')
+    tap('hub:web:geforcenow')
     tap('hub:filter:0')
     tap('hub:details:app_ps')
-    tap('hub:setup:app_ps')
-    assert p.evaluate('calls')==['app_xbox','web:app_xbox','geforcenow','web:geforcenow','setup:app_ps']
+    assert not has('hub:setup:app_ps')
+    tap('hub:web:app_ps')
+    assert p.evaluate('calls')==['web:app_xbox','web:geforcenow','web:app_ps']
     prefix='http://127.0.0.1:38764/'+'t'*30+'/'
     p.route(prefix,lambda r:r.fulfill(path=root/'web/index.html',content_type='text/html'))
     p.route(prefix+'api/apps',lambda r:r.fulfill(json={'platform':'linux','hardware':{'model':'Raspberry Pi 5','arch':'arm64','ramMiB':7544},

@@ -1,0 +1,34 @@
+.pad-meter,.pad-tune{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8em}
+.pad-meter>div,.pad-tune>div{display:flex;align-items:center;justify-content:space-between;gap:.8em}
+.pad-meter>div{background:#0e1420;border:1px solid var(--line);border-radius:1em;padding:.75em}
+.pad-disc{width:clamp(50px,13vh,108px);aspect-ratio:1;border:1px solid #49556b;border-radius:50%;position:relative;
+ background:radial-gradient(circle,#ffffff0a 40%,transparent 42%),linear-gradient(to right,transparent 49%,#ffffff20 49% 51%,transparent 51%),linear-gradient(to bottom,transparent 49%,#ffffff20 49% 51%,transparent 51%)}
+.pad-disc i{position:absolute;background:var(--acid);border-radius:50%;width:17%;aspect-ratio:1;transform:translate(-50%,-50%)}
+.pad-values{flex:1;font-size:.92em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pad-values span,.pad-label{display:block;color:var(--muted)}
+.pad-values label{display:flex;justify-content:space-between;margin-top:.4em;font-size:.92em}
+.pad-track{margin-top:.16em;background:#384257;height:.4em;border-radius:1em;overflow:hidden}
+.pad-track i{display:block;height:100%;background:var(--acid);transform-origin:left}
+.pad-label{display:flex;justify-content:space-between;gap:.5em;margin:.65em 0;white-space:nowrap}
+.pad-label span:first-child{min-width:0;text-overflow:ellipsis;overflow:hidden}
+.pad-tune>div{gap:.3em;font-size:.91em}
+.pad-tune .plain{padding:0 .65em;min-width:3.5em}
+@media(max-width:940px){
+ .pad-tune{grid-template-columns:1fr;gap:.5em}
+ .pad-tune .plain{height:2.55em}
+}
+@media(max-width:575px) and (orientation:portrait){
+ .pad-meter>div{flex-direction:column;gap:.45em}
+ .pad-values{width:100%;text-align:center}
+ .pad-label{display:block}
+ .pad-label span{display:block}
+}
+@media(max-width:620px) and (orientation:landscape){
+ .dialog:has(.pad-meter){width:90vw}
+}
+@media(max-height:440px) and (orientation:landscape){
+ .pad-meter>div{padding:.45em .75em}
+ .pad-values label{margin-top:.08em}
+ .pad-tune{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pad-tune .plain{padding:0 .34em;min-width:3em;font-size:.92em}
+}

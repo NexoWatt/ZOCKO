@@ -2,7 +2,7 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.7.0 · Testversion · [MIT-Lizenz](LICENSE)
+**Spiele-Launcher für Android und Linux** · Version 0.8.0 · Testversion · [MIT-Lizenz](LICENSE)
 
 Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
@@ -10,12 +10,12 @@ Starte **19 Spiele direkt offline**, nutze dein Handheld für Remote Play oder e
 |---|---|
 | Start | Jetstrom, drei Schnellstarts und sechs direkte Cloud-Kacheln |
 | Bibliothek | Eigene Spiele, Favoriten, Verlauf, Apps und Dienste |
-| Retro | 18 direkt spielbare Titel, vier weitere für PS1 und PS2, Dateiimport, SD-Karte und 56 Systemprofile |
-| Store | Sieben offizielle Shops und 20 weitere Einträge mit Suche, Anbieter und Plattform |
-| Cloud | Xbox Cloud Gaming, Amazon Luna, GeForce NOW, Boosteroid, Shadow PC und Antstream Arcade |
-| Remote | Xbox Remote Play, PS4 / PS5, Steam Link bzw. Steam und Moonlight |
-| Apps | Plattformen, Geräteprofile und erkannte Clients |
-| System | GitHub-Updates, Controller testen, Tasten belegen, Geräteinformationen und Hilfe |
+| Retro | 18 direkt spielbare Titel, SD-Karte, 56 Systemprofile, unter Linux vier weitere Titel für PS1 und PS2 |
+| Store | Links zu den offiziellen Anbietern. Käufe gelten nur für freigegebene Geräte und Plattformen. |
+| Cloud | 21 Xbox-Spielseiten und weitere Webdienste, abhängig von Konto, Land und Browserfreigabe |
+| Remote | Android mit Xbox-Webzugang und eigenem HTTPS-Streaming-Server. Linux unterstützt auch separate Clients. |
+| Apps | Webangebote, integrierte Emulatoren und Geräteprofile |
+| System | Gameplay, Updates, Tastenbelegung, Kalibrierung, Gerätetest und Hilfe |
 
 ## ZOCKO als Konsole nutzen
 
@@ -23,14 +23,20 @@ Auf einem Linux-PC mit x86-64 kannst du die [optionale ZOCKO-Sitzung](linux/cons
 
 Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favoriten und erkannte Spiele zur Auswahl. Die Cloud-Kacheln öffnen direkt die Seite des ausgewählten Spiels. Das Cloud-Menü beginnt mit der Spieleliste. Unter **Dienste** erreichst du die weiteren Anbieter. Ein Titel auf dem Startbildschirm bestätigt keine Lizenz und keine laufende Sitzung.
 
-## Windows-Spiele auf Android
+## Android mit einer einzigen APK
 
-Unter **Apps → Windows-Spiele** kannst du GameNative und Winlator einrichten. Android bestätigt die Installation beider Apps einzeln. Über `#windows` lässt sich der Ablauf im Browser simulieren.
+Installiere **ZOCKO-0.8.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
-- **GameNative** übernimmt die Anmeldung und Installation von PC-Spielen. Übernimm ein installiertes Spiel per Startbildschirm-Verknüpfung, Steam-Link oder Spiel-ID in die ZOCKO-Bibliothek. Tippe auf die Kachel, um den Start in GameNative anzufordern.
-- **Winlator** öffnet eigene Windows-Spiele. Ab Android 10 kopiert ZOCKO auf Wunsch die gewählte EXE mit den zugehörigen BIN-Dateien nach Downloads. Starte die EXE im Winlator-Container auf Laufwerk D. Winlator 11.3 unterstützt hier keinen direkten Aufruf einer einzelnen EXE von außen.
+**Remote → Eigener Gaming-PC** verbindet eine kompatible HTTPS-Weboberfläche deines Streaming-Servers. Unter **Apps → PC-Spiele** findest du außerdem Cloud-Dienste. Sie öffnen in einer zweiten Webansicht der gleichen App ohne Zugriff auf die native ZOCKO-Schnittstelle. Eine erfolgreiche Anmeldung, Controller-Unterstützung und Videowiedergabe sind dienstabhängig. Lokale Windows-EXE-Dateien, GameNative, Winlator und direktes PS4/PS5-Remote-Play sind in dieser APK nicht integriert. [Einrichtung und Grenzen](android/WINDOWS.md)
 
-[Einrichtung, Varianten, Kompatibilität und Build-Anleitung](android/WINDOWS.md)
+## Gameplay und Spielprofile
+
+- Unter **System → Gameplay** wählst du Automatik, Akku, Ausgewogen oder Leistung. Jetstrom begrenzt Auflösung und Bildrate je nach Profil auf maximal 960, 1600 oder 2160 Pixel an der langen Seite und 30, 60 oder 120 Bilder pro Sekunde. Das sind Obergrenzen. Die tatsächliche Leistung hängt vom Gerät ab.
+- Die Automatik berücksichtigt gemeldete Displayfrequenz, RAM, Energiesparmodus, Ladestatus und Wärmelast. Bei hoher Wärmelast oder niedrigem Akkustand ohne Ladekabel schaltet sie auf Akku. Die integrierten Retro-Spiele berechnen weiterhin ihr ursprüngliches Spieltempo und zeichnen im Akkumodus normalerweise jedes zweite Bild. Einstellungen externer Linux-Programme und Webstreams bleiben beim jeweiligen Anbieter.
+- **Bibliothek → Spielprofile** oder **Select** auf einem Spiel zeigt dessen Einstellungen und deine lokale Bewertung pro Geräteprofil. Bei mehreren verfügbaren Wegen bevorzugt die Automatik installierte Spiele. Ein ausdrücklicher Start aus der Cloud-Ansicht führt zur Spielseite. Fehlt bei der Wahl „Cloud“ die Verbindung, kann die lokale Version übernehmen.
+- **FPS-Anzeige** misst die von den integrierten Spielen gezeichneten Bilder. Im Profil steht nach dem Beenden der Mittelwert der Messintervalle und der höchste P95-Wert. In dessen Intervall lagen 95 Prozent der Bildabstände höchstens bei diesem Wert. Ein kurzer Test ist kein Nachweis dauerhaft flüssiger Wiedergabe.
+- **Streaming testen** sendet auf Wunsch sechs HTTPS-Anfragen an www.xbox.com. Die Web-Antwortzeit und ihre Schwankung sind Anhaltspunkte. Damit lassen sich weder der Paketverlust noch die Verzögerung am Spielserver bestimmen.
+- **System → Controller testen** zeigt beide Analogsticks und Trigger. Passe Totzone und Empfindlichkeit je Controller an. In **Kurvenwind** lenkst du mit dem linken Stick, gibst mit RT Gas und bremst mit LT.
 
 ## Windows-Spiele unter Linux
 
@@ -42,27 +48,18 @@ Unter **Apps → Windows-Spiele** kannst du GameNative und Winlator einrichten. 
 
 ## Spielebibliothek und Konten
 
-**Bibliothek** bündelt lokal installierte Spiele, Importe, Offline-Spiele, Plattformen und ausgewählte Store-Titel. Über das Suchfeld findest du Namen und Plattformen. Unter **Installieren** steht eine erste Auswahl von zehn Einträgen für Android und zehn für den Linux-PC mit x86-64 zur Verfügung. Einträge können sich überschneiden. Der Store prüft den Kauf und das Gerät.
+Die **Bibliothek** bündelt integrierte und importierte Spiele, Favoriten, Verlauf und Streaming-Angebote.
 
-- **Android** öffnet die konkrete Produktseite in Google Play oder im Browser. Nach der Installation startet ZOCKO das erkannte Android-Paket direkt. Weitere installierte Spiele werden über die für ZOCKO sichtbaren Start-Apps erkannt. Die Kategorie kann herstellerabhängig fehlen.
+- **Android** nutzt die integrierten Spiele und Webansichten. Kontodaten gibst du ausschließlich auf der Seite des Anbieters ein. Kontrolliere die angezeigte Domain.
 - **Linux** liest lokale Steam-Bibliotheken einschließlich Flatpak und zusätzlicher Laufwerke. ZOCKO erkennt vollständig installierte Titel anhand der Manifestdateien. Über **Steam installieren** öffnet sich die Installationsanfrage im eingerichteten [Steam-Client](https://store.steampowered.com/about/linux). Prüfe vor dem Kauf Linux-Unterstützung, Proton und Systemanforderungen. Ein PC-Spiel kann auch an fehlendem Anti-Cheat-Support scheitern.
-- **Bibliothek → Konten** öffnet die jeweilige App oder Anbieter-Webseite. Nur dort gibst du deine Anmeldedaten ein. Die Spielebibliothek deines Online-Kontos wird nicht synchronisiert. Die Verknüpfungen bleiben vom Zugriff auf die jeweiligen Dienste abhängig.
-- **Remote** startet installierte Clients oder hilft beim Einrichten. Die Kopplung erfolgt im jeweiligen Dienst. Bei Xbox öffnet sich die Remote-Webseite. Für PlayStation, Steam und Moonlight sind die passenden Clients erforderlich. Das Spiel wählst du auf dem Zielgerät oder im Client.
-- **Browser-Vorschau** zeigt die installierbaren Fassungen für das ausgewählte Profil. Sie öffnet Store-Seiten und installiert keine Programme. Direktlinks sind etwa `#bibliothek/android`, `#installieren/pc`, `#remote` und `#konten`.
+- **Linux** unterstützt je nach Installation Steam Link, Moonlight und chiaki-ng. Kopple das Gerät einmal im jeweiligen Client. Einzelheiten stehen im [Linux-Handbuch](linux/README.md).
+- **Browser** simuliert Geräteprofile. Mit `#gameplay/rp6` öffnest du das Beispielprofil für den Retroid Pocket 6, mit `#gameplay/android` das Xiaomi. Das sind Beispielwerte und keine Messungen.
 
-Unter **Apps → Emulatoren** kannst du die integrierten Spieler mit einem mitgelieferten Spiel testen. Eigene unkomprimierte .ch8- oder .sc8-Dateien mit 2 bis 3584 Byte importierst du über **Bibliothek → Hinzufügen → Eigene Spieldateien**. Select öffnet bei diesen Importen das Tastenfeld 0 bis F. Manche Varianten der Interpreter verwenden abweichende Befehle. Kompatibilität ist titelabhängig.
-
-## Apps je nach Gerät
-
-**Apps** zeigt die Zugänge für Xbox, PlayStation, Steam, Nintendo, Epic Games, GOG und Amazon Luna. Auf Android kommt Google Play hinzu. Für kompatible Linux-PCs ist zusätzlich der unabhängige Heroic Launcher vorgesehen. Die Schaltflächen öffnen installierte Clients, die jeweilige Bezugsquelle oder den Webdienst. Anmeldung und Installation erfolgen beim Anbieter. ZOCKO liefert keine fremden Apps oder Kundenkonten mit.
-
-In der Browser-Vorschau kannst du Android, einen Linux-PC mit x86-64, den Raspberry Pi 5 oder den Browser vergleichen. Die Endungen `#apps/android`, `#apps/pc`, `#apps/pi` und `#apps/web` am Seitenlink führen direkt zur gewünschten Ansicht. Die Auswahl simuliert nur die verfügbaren Zugänge. Sie installiert keine Apps.
-
-Android und Linux lesen Modell, Prozessorarchitektur, RAM und sichtbare Apps lokal aus. **Installiert** zeigt erkannte Clients aus dem ZOCKO-Katalog. **Neu suchen** aktualisiert die Liste. Langes Drücken oder X legt einen Favoriten an. Die Erkennung ist kein Leistungstest. Verwende bei einem Raspberry Pi für Steam Link die verlinkte [Anleitung von Valve](https://help.steampowered.com/en/faqs/view/6424-467A-31D9-C6CB). Manche Plattformen bieten nur Webzugänge oder Begleit-Apps. Eine App allein macht Konsolenspiele nicht auf anderer Hardware lauffähig.
+Ein Kauf im verlinkten Store garantiert keine Kompatibilität mit ZOCKO. Die Lizenz- und Geräteprüfung bleibt beim Anbieter. Die Spielebibliothek eines Online-Kontos wird nicht synchronisiert.
 
 ## Gleich spielen
 
-Öffne **Retro → Spiele**. Die [Spieleliste](SPIELE.md) nennt alle 23 Titel und ihre Herkunft. Mondkurier, Tiefenlot und Dachfunk sind [eigene NES-Spiele](retro/HOMEBREW.md). Im Game-Boy-Rätsel Lichtspur betrittst du jedes Feld genau einmal. B nimmt einen Zug zurück, A startet das Rätsel neu und Start öffnet das nächste der acht Rätsel. Die Module werden aus Python-Quellcode erzeugt. Die beiden Emulatoren sind im Paket enthalten. Der Jetstrom-Flug auf der Startseite läuft direkt in der Oberfläche.
+Öffne **Retro → Spiele**. Das [Spieleverzeichnis](SPIELE.md) nennt alle Titel und ihre Herkunft. 19 Spiele einschließlich Jetstrom sind direkt nutzbar. Vier weitere Homebrew-Spiele brauchen einen passenden Linux-Emulator.
 
 | Spiel | So geht es los |
 |---|---|
@@ -74,54 +71,19 @@ Android und Linux lesen Modell, Prozessorarchitektur, RAM und sichtbare Apps lok
 | PS1 | [Sternwache](retro/PSX.md) und [Schaltwerk](retro/PSXMAZE.md) als PS-X EXE im externen Emulator öffnen. |
 | PS2 | [Funkfeuer](retro/PS2.md) und [Blitzlicht](retro/PS2ZIEL.md) als ELF in Play! oder PCSX2 öffnen. |
 
-Die vier PlayStation-Programme sind im Paket enthalten. Wähle die Kachel und einen kompatiblen, bereits eingerichteten Emulator. Eine SD-Karte ist dafür optional. Falls die direkte Übergabe scheitert, entpacke das Starterpaket und lade das Spiel über das Dateimenü des Emulators. Eine PS-X EXE ist ein Programm für die erste PlayStation. Öffne sie ausschließlich im passenden Emulator. Das ZOCKO-Paket enthält kein BIOS.
+Die vier PlayStation-Programme sind im SD-Paket enthalten. Unter Linux kannst du einen erkannten Emulator verwenden. Eine PS-X EXE ist ein Programm für die erste PlayStation. Das Paket enthält kein BIOS.
 
-Touch, Tastatur und Controller lassen sich kombinieren. Das Bildschirm-Steuerkreuz reagiert auch auf Ziehen und Diagonalen. Ein Druck auf L öffnet die Emulatorpause. Auf der Tastatur entsprechen Z/X den Spieltasten A/B, Enter ist Start, die Leertaste Select und Esc die Pause. NES bietet pro Spiel einen lokalen Speicherplatz über **Pause → Speichern / Laden** und optionalen Ton. Der eingebaute Game-Boy-Emulator läuft vorerst ohne Ton und ohne Spielstandspeicher. Für Handhelds gibt es **System → Controller testen** und **System → Tasten belegen**. Ändere Tasten in externen Apps jeweils dort.
+Touch, Tastatur und Controller lassen sich kombinieren. L bzw. Esc öffnet die Emulatorpause. Z/X entsprechen A/B, Enter ist Start, die Leertaste Select. NES und Game Boy bieten optionalen Ton. Einzelne Titel wie Lichtspur erzeugen selbst keinen Ton.
+
+**Pause → Speichern** schreibt den aktuellen Stand. Beim nächsten Speichern bleibt der frühere unter **Vorheriger** erhalten. Mit **Exportieren** sicherst du den aktuellen Zustand als `.zsave`. Öffne zum Import das gleiche Spiel und wähle in der Pause die gesicherte Datei. Importiere nur eigene Sicherungen. Der Import verändert zunächst die laufende Sitzung. **Speichern** übernimmt den Stand dauerhaft. Die Sicherung enthält keine vollständige Spieldatei.
 
 ## Eigene Spiele und SD-Karte
 
-1. Über **Retro → Spiel hinzufügen → Spieldateien auswählen** legst du eine lokale Kopie einer eigenen kompatiblen Datei an. Unterstützt werden unkomprimierte .nes- und .gb-Dateien bis 4 MiB, unter anderem Game-Boy-Module mit ROM, MBC1 oder MBC3. Die Größe allein sichert keine Kompatibilität. Für andere Module kannst du externe Emulatoren nutzen.
+1. **Retro → Spiel hinzufügen** kopiert eigene unkomprimierte Dateien lokal in die Bibliothek. NES und klassische Game-Boy-Module werden bis 4 MiB geprüft. CHIP-8 und SUPER-CHIP nutzen .ch8 und .sc8 bis 3584 Byte. Die Dateiendung allein garantiert keine Kompatibilität.
 2. Speichere das enthaltene Paket über **Retro → SD-Starterpaket → ZIP speichern** oder baue es mit `make sd` selbst. Entpacke es auf der Karte, behalte vorhandene Dateien und wähle in ZOCKO **Retro → SD-Karte → Ordner wählen**. Wähle genau `ZOCKO/ROMs` mit seinen Unterordnern. Über **Neu suchen** liest ZOCKO die Karte wieder ein. **Trennen** entfernt die Verknüpfung. Die Spiele auf der Karte bleiben erhalten.
-3. Der [Katalog](linux/catalog.json) beschreibt Dateiendungen und Emulatoren für 54 Systeme, darunter auch Heimcomputer und Arcade. Für eigene Spieldateien sind NES und der klassische Game Boy direkt integriert. Dazu kommen die zwei internen Profile CHIP-8 und SUPER-CHIP für manuelle Importe mit .ch8 und .sc8. Die SD-Suche verwendet weiterhin die 54 Ordner des Katalogs. Alle anderen Einträge sind Profile für installierte Emulatoren oder RetroArch mit dem passenden Core. Einzelne Titel erfordern zusätzlich ein eigenes BIOS. Nutze nur Spiele und Firmware, für die du die erforderlichen Rechte hast.
+3. Der [Katalog](linux/catalog.json) umfasst 56 Systemordner. Die SD-Suche erkennt die vier integrierten Formate. Im SD-Paket laufen 14 Spiele direkt in ZOCKO. Weitere Plattformen sind unter Android als **Nur Katalog** gekennzeichnet. Die Dateiauswahl gewährt Zugriff auf die ausgewählten Ordner. Trennen löscht keine Dateien.
 
-| System | SD-Unterordner | Beispiele für Emulatoren |
-|---|---|---|
-| PS1 / PSX | `psx` | DuckStation oder RetroArch mit passendem Core |
-| PS2 | `ps2` | Play! unter Android, PCSX2 unter Linux |
-| Nintendo 64 | `n64` | M64Plus FZ unter Android oder RetroArch mit Mupen64Plus-Next |
-| Nintendo DS | `nds` | melonDS |
-| PSP | `psp` | PPSSPP |
-| GameCube, Wii | `gc`, `wii` | Dolphin |
-
-Android verwendet die Systemauswahl für Dateien oder einen Spieleordner. Die SD-Suche ist auf 2.000 Treffer und vier Ebenen innerhalb jedes Systems begrenzt. Einige Dateianbieter erlauben keine dauerhafte Freigabe. Nicht jeder Emulator nimmt einzelne Dateien per Android-Link entgegen. Öffne in diesem Fall den Spieleordner im Emulator, insbesondere bei Discs mit mehreren Dateien. Unter Linux findest du Details zur [Ordnerwahl, lokalen Ablage und Core-Suche](linux/RETRO.md). Das reine HTML öffnet lokale NES- und Game-Boy-Dateien, die native SD-Suche und externe Programme brauchen die jeweilige App.
-
-## Spiele kaufen und starten
-
-Über **Store → Shops** kommst du zum Nintendo eShop, PlayStation Store, Xbox Store, zu Google Play, Steam, Epic Games und GOG. Die Ansicht zeigt die Adresse und mögliche Spielwege. **Zum Shop** öffnet die Seite des Anbieters. Nur dort meldest du dich an und bestätigst einen Kauf. ZOCKO erfasst keine Zahlungsdaten, prüft keinen Kauf und synchronisiert keine Kontobibliotheken. Ein Kauf gilt für die beim Anbieter aufgeführten Geräte.
-
-- **Android** öffnet installierte Apps über die Bibliothek. Aktualisiere sie nach einer Installation. **Store → Mario** verlinkt Super Mario Run. Bei Mario Kart Tour steht der [Hinweis zur Einstellung des Dienstes](https://faq.mariokarttour.com/hc/de/articles/55861637745305-Hinweise-zur-Beendigung-des-Service-f%C3%BCr-Mario-Kart-Tour).
-- **PlayStation und Xbox** lassen sich für geeignete Titel mit einer eigenen Konsole über Remote Play nutzen. Ein Xbox-Cloud-Zugang hängt zusätzlich von Spiel, Konto und Dienst ab.
-- **Nintendo** zeigt den eShop an. Switch-Käufe bleiben auf dafür vorgesehene Geräte beschränkt. ZOCKO enthält keinen Switch-Emulator.
-- **PC** nutzt je nach Gerät GameNative oder Winlator unter Android, Steam unter Linux oder einen eigenen Streaming-Host mit Steam Link bzw. Moonlight. Vor dem Kauf die Systemanforderungen prüfen.
-
-Unter **Store** gibt es auch 13 Homebrew-Spiele von externen Entwicklern und Verweise auf Sammlungen. Bei den externen Quellen gelten die Bedingungen des jeweiligen Angebots. Die Suche filtert den ZOCKO-Katalog lokal. Für freigegebene Spieldateien zeigt die Detailansicht den Zielordner und passende Importmöglichkeiten. ZOCKO installiert keine externen Downloads automatisch.
-
-## Ohne eigene Konsole
-
-Unter **Cloud → Spiele** findest du 21 ausgewählte Titel mit Links zur jeweiligen Xbox-Spielseite. Die Suche filtert diese Auswahl. Für das vollständige Angebot öffnest du den Xbox-Katalog oder den GeForce-NOW-Katalog. **Cloud → Eigene Käufe** hilft dir vor dem Kauf zu prüfen, ob der Anbieter die richtige Fassung für dein Gerät unterstützt. Eine PlayStation-Lizenz beinhaltet keine automatische PC-Lizenz. Für [GTA VI](https://www.xbox.com/de-DE/games/store/p/9NP019G7NZXT) ist ein Cloud-Start auf Android und Linux ohne Xbox hier nicht bestätigt.
-
-Auf Linux öffnet ZOCKO Xbox Remote Play und einzelne Xbox-Cloud-Spiele in einem eigenen Chromium-Fenster. Unter **System → Xbox-Streaming** kannst du stattdessen den Standardbrowser wählen. Android fordert dafür einen Browser-Tab an. Der Browser muss Xbox-Streaming unterstützen. Für Xbox Remote Play ist keine Xbox-App erforderlich.
-
-Die Cloud-Anbieter übernehmen Anmeldung, Lizenzprüfung und Streaming. ZOCKO speichert keine Zugangsdaten dieser Dienste. Für Remote Play brauchst du eine eigene spielbereite Konsole oder einen eigenen PC.
-
-## Streaming einrichten
-
-ZOCKO startet den passenden Client oder öffnet ein Browserfenster. Melde dich ausschließlich beim jeweiligen Dienst an. Verfügbarkeit, Preise, Spielekataloge, Touch-Overlay und Controller hängen vom Anbieter, der Region und dem Gerät ab.
-
-- **Xbox** · Unter [Remote Play](https://www.xbox.com/remoteplay) verwendest du die eigene Xbox mit aktivierten Remotefeatures. [Cloud Gaming](https://www.xbox.com/de-DE/play) ist ein separater Dienst.
-- **PlayStation** · Aktiviere Remote Play auf der eigenen PS4 oder PS5. Wähle unter Android [PS Remote Play](https://www.playstation.com/de-de/support/games/playstation-remote-play-on-mobile-devices/) oder unter Linux den unabhängigen Client [chiaki-ng](https://chiaki-ng.github.io/chiaki-ng/setup/installation/). Unter Linux-PC kannst du chiaki-ng direkt über **Remote → Mit ZOCKO einrichten** beziehen. Die Konsole wählst und koppelst du im Client. Für eine einzelne Konsole unterstützt er [Auto Connect](https://chiaki-ng.github.io/chiaki-ng/setup/configuration/).
-- **PC** · Verbinde Steam Link bzw. Steam mit dem Spiele-PC oder kopple [Moonlight](https://moonlight-stream.org/) mit einem Sunshine-Host.
-- **Weitere Spiele** · Unter Store → Sammlungen findest du die Angebote von [ScummVM](https://www.scummvm.org/games/), [MAME](https://www.mamedev.org/roms/) und dem CHIP-8 Community Archive. Beachte die jeweiligen Download- und Nutzungsbedingungen.
+Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten Emulator oder RetroArch-Core wählen. Ist die gespeicherte Wahl nicht mehr verfügbar, prüft ZOCKO andere nutzbare Optionen. Beispiele sind DuckStation für PS1, PCSX2 für PS2, RetroArch mit geeignetem Core für N64, PPSSPP für PSP und Dolphin für GameCube und Wii. Die [Linux-Anleitung](linux/RETRO.md) erklärt Ordner und Core-Suche. Nutze ausschließlich Spiele und Firmware, für die du die erforderlichen Rechte hast.
 
 ## Updates ab 0.4.0
 
@@ -130,7 +92,7 @@ ZOCKO startet den passenden Client oder öffnet ein Browserfenster. Melde dich a
 - **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
 - **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
 - **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
-- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.7.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.8.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
 
 Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
@@ -168,7 +130,7 @@ Mit GNU Make kannst du unter Linux die folgenden Ziele verwenden. Die einzelnen 
 | `retro/` | NES, Game Boy und CHIP-8, Touch, Tastenbelegung, eigene Programme und Archivspiele |
 | `linux/catalog.json` | Gemeinsame Quelle für Dienste, Programme und Systemprofile |
 | `build.py` | Erstellt aus denselben Quelldateien genau eine HTML-Datei und schreibt sie für beide Systeme |
-| `android/` | Lokale WebView, Dateiauswahl, Paket- und Controller-Erkennung und optionale Android-Startseite |
+| `android/` | Offline-Oberfläche, Webdienste, Dateiauswahl, Updates und Controller |
 | `linux/` | Chromium im App-Modus, lokaler Dienst, Einrichtung und optionale Integration in pi-gen |
 | `packaging-tools/` | Gemeinsames ZIP, Überprüfung der Versionen und Debian-Paket |
 | `design/ZOCKO.png` | Quadratisches Motiv mit Schriftzug für die Marke |
@@ -186,11 +148,11 @@ python3 linux/launcher.py --windowed
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.7.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.7.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.8.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.8.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.7.0.zip --verify
+python3 dist/ZOCKO-0.8.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
@@ -198,14 +160,13 @@ Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben
 ## Prüfen
 
 ```sh
-python3 -B -m unittest discover -s linux -v
-node tests/check_chip8.js
-python3 -B tests/check_ui.py
-python3 -B tests/check_retro.py
+make test
+make test-java
+make test-ui
 ```
 
-Der CHIP-8-Test nutzt Node.js ab Version 18. Die Oberflächentests brauchen Playwright für Python und Chromium. Optional lässt sich mit ZOCKO_CHROMIUM der Pfad zur Browserdatei festlegen. Die Tests simulieren die Android-Schnittstelle und externe Programme. Sie prüfen unter anderem die echte lokale Linux-HTTP-Anbindung, alle integrierten Retro-Spiele, die vier externen Startwege, die sieben Shop-Verknüpfungen, Controller- und Touch-Eingaben, NES-Spielstände sowie eine SD-Verzeichnisstruktur. Die native Installation, Videowiedergabe, Controllerbelegung, Latenz und Rückkehr aus einer Cloud-Sitzung müssen auf dem jeweiligen Gerät geprüft werden.
+Die Prüfungen benötigen Python, Node.js ab 18, ein JDK und Playwright für Python mit Chromium. Optional legt ZOCKO_CHROMIUM die Browserdatei fest. Die Suite prüft die Linux-HTTP-Anbindung, Spiele, Speicherstände, Bildausgabe, Controller, Netzwerklogik und den Installationsumfang. Android-Aufrufe und externe Programme werden simuliert. Vor einer Gerätefreigabe müssen echte Sitzungen mit Eingaben, Ton, Speichern, Wiedereinstieg und mindestens 30 Minuten Spielzeit geprüft werden. Persönliche Bewertungen sind keine allgemeine Zertifizierung.
 
 ## Datenschutz und Grenzen
 
-Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die optionale automatische Updatesuche kontaktiert api.github.com ohne Anmeldung. GitHub erhält dabei die IP-Adresse. Die Android-App fragt den Netzstatus ab und öffnet Dienste extern. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Die Liste installierter Programme und lokale Steam-Manifestdaten werden nicht hochgeladen. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Der Programmcode wird unter der MIT-Lizenz bereitgestellt. Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.
+Kein ZOCKO-Konto, keine Analyse- oder Werbeintegration. Die optionale automatische Updatesuche kontaktiert api.github.com ohne Anmeldung. GitHub erhält dabei die IP-Adresse. Die Android-App fragt den Netzstatus lokal ab. Bei Aufruf eines Dienstes wird dessen Website geladen. Sitzungsdaten und Cookies können in der Webansicht erhalten bleiben. Melde dich auf gemeinsam genutzten Geräten ab. Die Oberfläche speichert Favoriten, Verlauf und Rekord lokal. Die Liste installierter Programme und lokale Steam-Manifestdaten werden nicht hochgeladen. Linux bindet ausschließlich an die Loopback-Adresse. Fremde Dienste haben ihre eigenen Bedingungen. Dienstnamen dienen der Orientierung. ZOCKO ist ein unabhängiges Projekt. Markenrechte wurden nicht geprüft. Der Programmcode wird unter der MIT-Lizenz bereitgestellt. Das [Spieleverzeichnis](SPIELE.md) nennt auch die abweichenden Lizenzen für CHIP-8 und PS2SDK. Für die [Emulatoren für NES und Game Boy](retro/vendor/README.md) gelten Apache-2.0 bzw. ISC. Die beiden Schriften werden mit ihren OFL-Texten ausgeliefert.

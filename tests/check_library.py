@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     def visible():
         p.wait_for_selector('#console>canvas')
     p.goto(url+'#installieren/android')
-    assert p.locator('#book-grid .tile').count()==10
+    assert not has('filter:4')
     for w,h in [(320,640),(390,844),(568,320),(800,360),(896,414),(1366,936)]:
         p.set_viewport_size({'width':w,'height':h})
         assert p.evaluate("""() => [...document.querySelectorAll('.book-tools input,.book-tools button,.book-heading button,.book-tabs button,.book-title')].every(b=>{
@@ -34,11 +34,11 @@ with sync_playwright() as pw:
     find('fortnite')
     assert p.locator('.book-title').count()==1
     title('stream_fortnite')
-    confirm('Google Play')
-    assert has('book:install:stream_fortnite') and has('retro:cloudplay:stream_fortnite')
+    confirm('Cloud')
+    assert not has('book:install:stream_fortnite') and has('retro:cloudplay:stream_fortnite')
     tap('dismiss')
-    tap('filter:4')
     tap('book:device');tap('book:sample:pc')
+    tap('filter:4')
     assert p.locator('.book-title').count()==10
     title('game_stardew')
     assert has('book:store:game_stardew') and not has('book:install:game_stardew')
@@ -89,22 +89,23 @@ with sync_playwright() as pw:
     p.reload()
     p.wait_for_timeout(400)
     tap('page:1')
-    tap('filter:4');title('game_stardew');tap('book:install:game_stardew')
-    assert p.evaluate('calls')==['install:game_stardew']
+    assert not has('filter:4')
     p.evaluate('owned=true')
     tap('book:refresh')
     tap('filter:2')
-    assert p.locator('[data-item="game_stardew"]').count()==1
-    assert not p.locator('[data-item="pkg:com.chucklefish.stardewvalley"]').count()
+    assert not p.locator('[data-item="game_stardew"],[data-item^="pkg:"]').count()
+    tap('filter:0')
     title('game_stardew')
-    title('pkg:org.test.play')
+    assert has('apc:open') and not has('book:install:game_stardew')
+    tap('dismiss')
     tap('book:accounts');tap('book:account:app_xbox')
-    assert p.evaluate('calls.slice(-3)')==['game:game_stardew','pkg:org.test.play','app_xbox']
+    assert p.evaluate('calls')==['web:app_xbox']
     tap('page:5')
-    for key in ['xboxremote','chiaki','steam','moonlight']:
-        title(key)
-    assert p.evaluate('calls.slice(-4)')==['xboxremote','chiaki','steam','moonlight']
-    print('OK · Android install → rescan → play, deduplication, accounts and four remote actions')
+    title('xboxremote')
+    assert p.evaluate('calls')==['web:app_xbox','xboxremote']
+    title('moonlight')
+    assert p.locator('#remote-origin').is_visible()
+    print('OK · single-package Android, no installed clients, web services and PC server configuration')
     prefix='http://127.0.0.1:38764/'+'t'*30+'/'
     def appdata():
         return dict(platform='linux',hardware=dict(model='Linux-PC',arch='x86_64',ramMiB=8192),

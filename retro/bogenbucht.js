@@ -288,7 +288,7 @@
    init(0);draw();
    return {
      input,
-     frame(){simulate();pressed.clear();draw()},
+     frame(present=true){simulate();pressed.clear();if(present)draw()},
      destroy(){held.clear();pressed.clear();base=null;layers.length=0}
    };
  }

@@ -177,6 +177,8 @@
     {"id": "msx", "name": "MSX", "group": "Computer", "ext": ["rom", "mx1", "mx2", "dsk", "cas"], "cores": ["bluemsx", "fmsx"], "emulators": ["retroarch"]},
     {"id": "zxspectrum", "name": "ZX Spectrum", "group": "Computer", "ext": ["z80", "sna", "tzx", "tap"], "cores": ["fuse"], "emulators": ["retroarch"]},
     {"id": "dos", "name": "DOS", "group": "Computer", "ext": ["dosz", "zip"], "cores": ["dosbox_pure"], "emulators": ["retroarch"]},
-    {"id": "scummvm", "name": "ScummVM", "group": "Computer", "ext": ["scummvm"], "cores": ["scummvm"], "emulators": ["scummvm", "retroarch"]}
+    {"id": "scummvm", "name": "ScummVM", "group": "Computer", "ext": ["scummvm"], "cores": ["scummvm"], "emulators": ["scummvm", "retroarch"]},
+    {"id": "chip8", "name": "CHIP-8", "group": "Homebrew", "ext": ["ch8"], "cores": [], "emulators": [], "internalOnly": true},
+    {"id": "schip", "name": "SUPER-CHIP", "group": "Homebrew", "ext": ["sc8"], "cores": [], "emulators": [], "internalOnly": true}
   ]
 }

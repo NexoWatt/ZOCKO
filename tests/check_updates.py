@@ -36,10 +36,10 @@ with sync_playwright() as pw:
     cors={'Access-Control-Allow-Origin':'*'}
     github_reply(lambda r:r.fulfill(status=404,headers=cors))
     expect('Noch keine stabile')
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.7.11','draft':False,'prerelease':False}))
-    expect('0.7.11 verfügbar')
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.8.11','draft':False,'prerelease':False}))
+    expect('0.8.11 verfügbar')
     assert page.locator('[data-action="update:install"]').count()==0
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.7.0','draft':False,'prerelease':True}))
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.8.0','draft':False,'prerelease':True}))
     expect('nicht möglich')
     page.add_init_script("""
        window.historyActions=[];
@@ -49,7 +49,7 @@ with sync_playwright() as pw:
         update:(action,version)=>{
           historyActions.push([action,version]);
           setTimeout(()=>window.padUpdate(action==='check'?
-            {state:'available',version:'0.7.10',format:'APK'}:
+            {state:'available',version:'0.8.10',format:'APK'}:
             {state:'installing',message:'Android bestätigt'}),80);
           return true;
         }
@@ -60,17 +60,17 @@ with sync_playwright() as pw:
     assert page.evaluate('historyActions')==[['check','']]
     tap('page:3')
     tap('update:show')
-    expect('0.7.10')
+    expect('0.8.10')
     tap('update:install')
     expect('Android bestätigt')
-    assert page.evaluate('historyActions.at(-1)')==['install','0.7.10']
-    for value in ['0.7.0','0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
+    assert page.evaluate('historyActions.at(-1)')==['install','0.8.10']
+    for value in ['0.8.0','0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
         page.evaluate("version=>window.padUpdate({state:'available',version})",value)
         assert not page.locator('[data-action="update:install"]').count()
     page.evaluate("window.padUpdate({state:'none'})")
     expect('Noch keine')
     tap('update:check')
-    expect('0.7.10')
+    expect('0.8.10')
     tap('update:toggle')
     expect('Automatisch prüfen · Aus')
     page.reload()

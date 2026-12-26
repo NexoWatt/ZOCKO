@@ -1,0 +1,135 @@
+"""Chromium controller checks with mocked Android input and a standard Web Gamepad."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+URL = (Path(__file__).resolve().parents[1] / "web/index.html").as_uri()
+JAVA_MOCK = """
+window.Pad={
+  apps(){return JSON.stringify({platform:'android',apps:[]})},
+  status(){return JSON.stringify({battery:82,online:true,charging:false})}
+};
+"""
+WEB_MOCK = """
+window.pads=[{index:2,id:'Gamepad',mapping:'standard',connected:true,
+  buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]}];
+Object.defineProperty(navigator,'getGamepads',{value:()=>[null,null,...pads]});
+"""
+
+
+def run():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**({'executable_path':os.environ['ZOCKO_CHROMIUM']}
+                                       if 'ZOCKO_CHROMIUM' in os.environ else {}))
+        errors = []
+        def until(p,condition):
+            for _ in range(120):
+                if p.evaluate(condition):
+                    return
+                p.wait_for_timeout(25)
+            raise AssertionError((condition, errors))
+
+        def page(script):
+            p = browser.new_page(viewport=dict(width=800,height=360),has_touch=True)
+            p.on('pageerror',lambda e: errors.append(str(e)))
+            p.set_default_timeout(3900)
+            p.add_init_script(script)
+            p.goto(URL)
+            until(p,"typeof window.ZPad?.read==='function'")
+            return p
+
+        p = page(JAVA_MOCK)
+        def tap(action):
+            p.locator('[data-action="'+action+'"]').first.tap()
+        def key(name):
+            p.evaluate("k=>{padKey(k,'android:abcd#3');padKeyUp(k,'android:abcd#3')}",name)
+        tap('page:3');tap('test')
+        p.evaluate("padAxes('android:abcd#3',[.1,0,-.56,0,.25,.71])")
+        state = p.evaluate('ZPad.read()')
+        assert state['lx']==0 and abs(state['rx']+.5)<1e-6 and state['lt']==.25 and state['rt']==.71
+        assert p.locator('.pad-values output').all_inner_texts()==['25 %','71 %']
+        key('start');key('r');key('y')
+        assert '14 %' in p.inner_text('.pad-label') and '105 %' in p.inner_text('.pad-label')
+        for w,h in [(640,360),(800,360),(1280,720),(390,844)]:
+            p.set_viewport_size(dict(width=w,height=h))
+            assert p.locator('#popup .dialog').evaluate(
+                'b=>b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1')
+        key('b')
+        assert not p.locator('#popup').is_visible()
+        tap('test');tap('pad:tune')
+        assert '12 %' in p.inner_text('.pad-label') and '100 %' in p.inner_text('.pad-label')
+        tap('pad:dead+');tap('pad:sens+');key('a')
+        p.reload()
+        p.evaluate("padAxes('android:abcd#30',[.13,0,0,0,.1,.7])")
+        assert p.evaluate("ZPad.read().lx===0")
+        p.evaluate("padAxes('android:abcd#31',[0,.4,.6,.8,.2,.3])")
+        assert p.evaluate("ZPad.read(0).rt===.7 && ZPad.read(1).rt===.3")
+        p.evaluate("padRelease('android:abcd#31')")
+        assert p.evaluate('ZPad.read().rt===.7')
+        tap('page:3');tap('test')
+        assert '14 %' in p.inner_text('.pad-label') and '105 %' in p.inner_text('.pad-label')
+        p.evaluate("padAxes('android:efgh#4',[.13,0,0,0,0,0])")
+        assert p.evaluate("ZPad.read().lx>0")
+        tap('pad:tune')
+        p.evaluate("padRelease('android:efgh#4')")
+        assert not p.locator('#popup').is_visible()
+        p.evaluate("window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'))")
+        assert not any(p.evaluate("Object.values(ZPad.read())"))
+        p.evaluate("""()=>{
+          localStorage.setItem('zocko.pad.v1.native/android:alt',JSON.stringify([['rt','a'],['left','x']]));
+          padAxes('android:alt#1',[-1,0,0,0,.7,1]);
+        }""")
+        assert p.evaluate("ZPad.read().lx===0&&ZPad.read().rt===0&&ZPad.read().lt===.7")
+        p.evaluate("padKey('rt','android:digital#2')")
+        assert p.evaluate("ZPad.read().rt===1")
+        p.evaluate("padKeyUp('rt','android:digital#2')")
+        assert p.evaluate("ZPad.read().rt===0")
+        print('OK · Android samples, dead zones, calibration, persistence, duplicate pads and disconnect')
+
+        # Use the actual game's canvas transform for steering and the number of
+        # active gold HUD segments for speed, without exposing test-only game state.
+        result = p.evaluate("""()=>{
+          function drive(lx,rt,lt=0,preview=false){
+            padAxes('android:race#1',[lx,0,0,0,0,rt]);
+            const c=document.createElement('canvas');
+            if(!preview)document.body.append(c);
+            const game=ZKurvenwind.create(c),ctx=c.getContext('2d');
+            let x,segments=0;
+            const move=ctx.translate.bind(ctx),rect=ctx.fillRect.bind(ctx);
+            ctx.translate=(a,b)=>{x=a;move(a,b)};
+            ctx.fillRect=(a,b,w,h)=>{
+              if(a>=69&&a<=105&&b>=214&&w===3&&ctx.fillStyle==='#ffd352')segments++;
+              rect(a,b,w,h);
+            };
+            for(let i=0;i<36;i++)game.frame(false);
+            if(lt){
+              padAxes('android:race#1',[0,0,0,0,lt,0]);
+              for(let i=0;i<14;i++)game.frame(false);
+            }
+            game.frame();game.destroy();c.remove();
+            return [x,segments];
+          }
+          return [drive(.35,1),drive(1,1),drive(0,.35),drive(0,1),drive(0,1,.5),drive(0,1,1),drive(1,1,0,true)];
+        }""")
+        assert 192 < result[0][0] < result[1][0],result
+        assert 0 < result[2][1] < result[3][1] and result[3][1]>result[4][1]>result[5][1],result
+        assert result[6]==[192,0],result
+        p.close()
+        print('OK · Kurvenwind steering, acceleration, braking and isolated previews')
+
+        p = page(WEB_MOCK)
+        tap('page:3');tap('test')
+        p.evaluate("pads[0].axes=[.44,0,1,-1];pads[0].buttons[6].value=.42;pads[0].buttons[7].value=.92")
+        until(p,'ZPad.read().rt===.92')
+        state = p.evaluate('ZPad.read()')
+        assert state['lt']==.42 and .35<state['lx']<.38 and .70<state['rx']<.71 and -.71<state['ry']<-.70
+        p.evaluate('pads[0].connected=false')
+        until(p,'Object.values(ZPad.read()).every(n=>n===0)')
+        p.close()
+        browser.close()
+        assert not errors,errors
+        print('OK · Standard Gamepad API, proportional triggers and diagonal normalization')
+
+
+if __name__=='__main__':
+    run()

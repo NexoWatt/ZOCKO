@@ -2,10 +2,12 @@
 window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
  const samples={
    android:{label:'Android',model:'Mi 10T Lite',os:'android',arch:'arm64'},
+   rp6:{label:'Retroid',model:'Retroid Pocket 6',os:'android',arch:'arm64',ramMiB:12288,refresh:120,width:1920,height:1080},
    pc:{label:'Linux-PC',model:'Linux-PC',os:'linux',arch:'x86_64'},
    pi:{label:'Pi 5',model:'Raspberry Pi 5',os:'linux',arch:'arm64'},
    web:{label:'Browser',model:'Webzugänge',os:'browser',arch:''}
  };
+ const inside=()=>profile().os==='android';
  const types=['Plattform','Cloud','Remote','Emulator','Lokal'];
  const tabs=['Plattformen','Cloud','Remote','Emulatoren','Installiert'];
  let sample=read('appsProfile','android'),page=0,hardware={};
@@ -16,11 +18,12 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
  function compatible(a){
    const {os,arch}=profile();
    if(native(a))return true;
-   if(os==='android')return !!a?.android?.length;
+   if(os==='android')return false;
    if(os!=='linux'||!a?.linux)return false;
    return !a.linux.arches||a.linux.arches.includes(arch);
  }
  const entries=()=>catalog.filter(a=>types.includes(a.kind)&&
+    (!inside()||a.url&&!['app_play','antstream'].includes(a.id)&&a.kind!=='Emulator')&&
     (native(a)||compatible(a)||a.url)&&!(a.id==='app_play'&&profile().os==='linux'));
  function setup(a){
    if(!compatible(a))return null;
@@ -34,11 +37,12 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    if(a.id==='chiaki')return profile().os==='linux'?'chiaki-ng':'PS Remote Play';
    if(a.id==='app_ps')return compatible(a)?'PlayStation App':'PlayStation Store';
    if(a.id==='app_nintendo')return compatible(a)?'Nintendo Switch App':'Nintendo eShop';
-   if(a.id==='app_steam'&&profile().os==='android')return 'Steam Mobile';
+   if(a.id==='app_steam'&&inside())return 'Steam';
    if(a.id==='app_epic'&&!compatible(a))return 'Epic Games Store';
    return a.name;
  }
  function webLabel(a){
+   if(inside())return demo()?'Zur Anbieter-Website':'In ZOCKO öffnen';
    if(a.kind==='Plattform')return 'Zum Web-Store';
    return a.id==='antstream'?'Zum Anbieter':'Im Browser öffnen';
  }
@@ -50,12 +54,12 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
  }
  function description(a){
    if(a.id==='app_nintendo')return compatible(a)?'Begleit-App · keine Switch-Spiele':'Shop für Nintendo-Konsolen';
-   if(a.id==='app_steam'&&profile().os==='android')return 'Store und Steam Guard';
+   if(a.id==='app_steam'&&inside())return 'PC-Store';
    if(a.id==='app_steam'&&profile().os==='linux'&&compatible(a))return 'PC-Spiele auf Linux';
    if(a.id==='app_xbox')return 'Konto, Store und Xbox Cloud';
-   if(a.id==='app_ps')return 'Store und Remote Play';
+   if(a.id==='app_ps')return inside()?'PlayStation Store':'Store und Remote Play';
    if(a.id==='luna')return 'Cloud-Spiele von Amazon';
-   if(a.id==='app_epic'&&profile().os!=='android')return 'PC-Spiele und Cloud';
+   if(a.id==='app_epic')return 'PC-Spiele und Cloud';
    if(a.kind==='Remote')return a.id==='chiaki'?'Eigene PS4 oder PS5':a.id==='xboxremote'?'Eigene Xbox':'Eigener Spiele-PC';
    if(a.kind==='Cloud')return a.id==='shadow'?'Gemieteter PC':'Ohne eigene Konsole';
    return a.desc||'Externer Emulator';
@@ -66,41 +70,42 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
      '</small><em class="'+(native(a)?'ready':'')+'">'+ico(native(a)?'play':setup(a)?'tune':'cloud')+clientLabel(a)+'</em></span></button>';
  }
  function view(){
+   if(page===4&&inside())page=0;
    const p=profile(), arch={arm64:'ARM64',arm:'ARM',x86_64:'x86-64',x86:'x86'}[p.arch];
    const spec=[p.model||p.os,arch,p.ramMiB>0?(p.ramMiB/1024).toLocaleString('de-DE',{maximumFractionDigits:1})+' GiB RAM':''].filter(Boolean).join(' · ');
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
-   const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()?4:5).join('');
+   const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()||inside()?4:5).join('');
    const integrated=page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang']].map(([id,title,game])=>
      '<button class="hub-item row" data-action="retro:system:'+id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+title+'</strong><small>Mit '+game+'</small><em class="ready">'+ico('play')+'Eingebaut</em></span></button>').join(''):'';
    const shown=entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
-    '<div class="filters hub-filters">'+filters+(p.os==='android'?btn('apc:open','Windows-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
-    '<p class="hint">'+(demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
+    '<div class="filters hub-filters">'+filters+(p.os==='android'?btn('apc:open','PC-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
+    '<p class="hint">'+(inside()?'Webdienste öffnen in der Android-App in einer getrennten Ansicht. Manche Anbieter erlauben dort keine Anmeldung oder Wiedergabe.':demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
  }
  function details(a){
    if(!a)return;
    const options=[],installer=setup(a);
    if(native(a))options.push(['hub:launch:'+a.id,'App starten']);
    else if(installer)options.push(['hub:setup:'+a.id,clientLabel(a)]);
-   if(profile().os==='android'&&['app_steam','app_epic','app_gog'].includes(a.id))options.push(['apc:open','Windows-Spiele']);
+   if(profile().os==='android'&&['app_steam','app_epic','app_gog'].includes(a.id))options.push(['apc:open','PC-Spiele']);
    if(profile().os==='linux'&&profile().arch==='x86_64'&&['app_steam','app_heroic','app_epic','app_gog'].includes(a.id))options.push(['pc:open','Linux-PC einrichten']);
    if(a.url)options.push(['hub:web:'+a.id,webLabel(a)]);
    for(const id of a.links||[]){
      const target=get(id);
-     if(!target||id==='pick_zara'&&profile().os!=='android')continue;
+     if(!target||id==='pick_zara'||inside()&&target.url?.startsWith('https://play.google.com'))continue;
      if(types.includes(target.kind)){
        if(entries().includes(target))options.push(['hub:details:'+id,name(target)]);
      }else options.push(['retro:launch:'+id,target.name]);
    }
-   if(a.kind==='Remote'){
+   if(a.kind==='Remote'&&!inside()){
      if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);
      const help={chiaki:profile().os==='linux'?'chiaki_help':'ps_help',steam:'steam_help',moonlight:'moon_help',xboxremote:'xb_help'};
      options.push(['retro:launch:'+help[a.id],'Kopplung erklären']);
    }
    const text=demo()?'Vorschau für '+profile().model+'. ':native(a)?'App auf diesem Gerät erkannt. ':'';
-   dialog(name(a),text+a.info,options.concat([['dismiss','Schließen']]));
+   dialog(name(a),text+(inside()?(a.id==='xboxremote'?'Aktiviere Remote Play auf deiner Xbox. Melde dich auf der Xbox-Seite an.':'Anmeldung und Verfügbarkeit hängen vom Anbieter ab. ZOCKO installiert keine weitere App.'):a.info),options.concat([['dismiss','Schließen']]));
  }
  async function action(key){
    const [cmd,arg]=key.split(':');
@@ -124,6 +129,6 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    page=0;
    if(demo()&&Object.hasOwnProperty.call(samples,key))sample=key;
  },update:h=>{hardware=h||{}},step:delta=>{
-   const n=demo()?4:5;page=(page+delta+n)%n;render();
+   const n=demo()||inside()?4:5;page=(page+delta+n)%n;render();
  }};
 };

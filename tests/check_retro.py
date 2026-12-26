@@ -43,7 +43,7 @@ def check(tmp):
         for line in z.read('ZOCKO/SHA256SUMS').decode().splitlines():
             digest,name=line.split('  ',1)
             assert hashlib.sha256(z.read('ZOCKO/'+name)).hexdigest()==digest
-        assert len([n for n in z.namelist() if n.endswith('/')]) == 54
+        assert len([n for n in z.namelist() if n.endswith('/')]) == 56
         z.extractall(tmp)
     card = tmp / 'ZOCKO' / 'ROMs'
     config = tmp / 'local' / 'sd.json'
@@ -85,7 +85,7 @@ def check(tmp):
             }""")
 
         url = (ROOT / 'web/index.html').as_uri()
-        p.goto(url)
+        p.goto(url+'#start/pc')
         p.wait_for_timeout(350)
         pad('r'); pad('r')
         p.wait_for_selector('.cover canvas')
@@ -166,7 +166,7 @@ def check(tmp):
         p.locator('#retro-search').fill('z64')
         assert p.locator('.system-card').count() == 1
         action('retro:system:n64')
-        assert 'M64Plus FZ' in p.inner_text('#popup')
+        assert 'RetroArch' in p.inner_text('#popup')
         action('dismiss'); action('retro:tab:0')
         action('retro:add')
         with p.expect_file_chooser() as picker:
@@ -194,8 +194,8 @@ def check(tmp):
         action('page:4')
         action('retro:tab:3')
         action('retro:group:Shops')
-        shops=['shop_'+key for key in ('nintendo','ps','xbox','play','steam','epic','gog')]
-        assert p.locator('.find-game').count()==7
+        shops=['shop_'+key for key in ('nintendo','ps','xbox','steam','epic','gog')]
+        assert p.locator('.find-game').count()==6
         for shop in shops:
             item(shop)
             assert 'Zum Shop' in p.inner_text('#popup')
@@ -211,18 +211,18 @@ def check(tmp):
         action('retro:launch:boosteroid')
         assert p.evaluate('lastStart.splice(0)')==['boosteroid']
         item('shop_ps')
-        action('retro:launch:chiaki')
-        assert p.evaluate('lastStart.splice(0)')==['chiaki']
+        assert not p.locator('[data-action="retro:launch:chiaki"]').count()
+        action('dismiss')
         action('retro:group:Mario')
-        for game,label in [('pick_zara','App starten'), ('pick_zaka','Hinweis von Nintendo')]:
-            item(game)
-            assert label in p.inner_text('#popup')
-            action('retro:source:'+game)
-        assert p.evaluate('lastStart.splice(0)') == ['pick_zara','pick_zaka']
+        assert not p.locator('[data-item="pick_zara"]').count()
+        item('pick_zaka')
+        assert 'Hinweis von Nintendo' in p.inner_text('#popup')
+        action('retro:source:pick_zaka')
+        assert p.evaluate('lastStart.splice(0)') == ['pick_zaka']
         action('retro:tab:0')
         action('page:5')
-        for name in ['chiaki','xboxremote']:
-            item(name)
+        assert not p.locator('[data-item="chiaki"]').count()
+        item('xboxremote')
         action('page:2')
         action('cloud:1')
         p.locator('#cloud-search').fill('GTA VI')
@@ -238,21 +238,20 @@ def check(tmp):
         item('xbox_owned')
         assert p.evaluate('lastStart.pop()')=='xbox_owned'
         action('cloud:0')
-        for name in ['xbox','geforcenow','luna','boosteroid','shadow','antstream']:
+        for name in ['xbox','geforcenow','luna','boosteroid','shadow']:
             item(name)
-        assert p.evaluate('lastStart') == ['chiaki','xboxremote','xbox','geforcenow','luna','boosteroid','shadow','antstream']
+        assert p.evaluate('lastStart') == ['xboxremote','xbox','geforcenow','luna','boosteroid','shadow']
         action('page:4')
-        for game,em in [('sternwache','duckstation'),('schaltwerk','duckstation'),('funkfeuer','playps2'),('blitzlicht','playps2')]:
-            uid='pack:'+game
-            item(uid)
-            action('retro:via:'+em+':'+uid)
-            assert p.evaluate('lastStart.at(-1)') == uid+'/'+em
-        for i,em in enumerate(['duckstation','m64plus','playps2'],1):
-            uid='rom:0'+str(i)
-            item(uid)
-            assert not p.locator('#popup b').count()
-            action('retro:via:'+em+':'+uid)
-            assert p.evaluate('lastStart.at(-1)') == uid+'/'+em
+        # Catalog-only titles never open external apps on Android, even if a legacy
+        # bridge advertises compatible apps or supplies markup in a game name.
+        p.evaluate("lastStart.splice(0)")
+        assert not p.locator('[data-item^="pack:"]').count()
+        for i in [1,2,3]:
+            item('rom:0'+str(i))
+            assert 'Nur Katalog' in p.inner_text('#popup')
+            assert not p.locator('#popup b, #popup [data-action^="retro:via:"]').count()
+            action('dismiss')
+        assert not p.evaluate('lastStart')
         item('rom:04');action('retro:play:rom:04');visible();tap('[data-fn="quit"]')
         action('page:3');action('mapping');action('pad:start')
         pad('x');pad('y');action('pad:finish');action('pad:save')
@@ -260,21 +259,28 @@ def check(tmp):
         assert p.locator('#jetstrom-flight').count()==1
         pad('y')
         assert not p.locator('#jetstrom-flight').count()
-        print('OK · Android mock, PS1/2, N64, SD game, cloud and remote dispatch, remapping')
+        print('OK · Android mock, catalog-only PS1/2 and N64, SD game, cloud and remote dispatch, remapping')
         with patch.object(launcher,'ROM_HOME',tmp/'no-local'),launcher.Server(port=0,config=config) as server:
             th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
             try:
                 server.update.check=lambda:dict(ok=True,state='none',version='',format='')
                 p.goto(server.origin+server.session)
                 p.wait_for_timeout(300);action('page:4')
-                until("""document.querySelectorAll('[data-item^="rom:"]').length===8""")
+                until("""document.querySelectorAll('[data-item^="rom:"]').length===18""")
                 for i in range(4):
                     p.locator('[data-item^="rom:"]:is([data-system="gb"],[data-system="nes"])').nth(i).tap()
                     tap('[data-action^="retro:play:"]');visible();tap('[data-fn="quit"]')
+                for i in range(10):
+                    p.locator('[data-item^="rom:"][data-system="chip8"]').nth(i).tap()
+                    tap('[data-action^="retro:play:"]')
+                    until("document.querySelector('#console>canvas')!==null")
+                    pad('l')
+                    assert 'CC0' in p.inner_text('.pausepanel p')
+                    tap('.pausepanel [data-fn="quit"]')
                 action('retro:card');action('retro:sd:unlink');action('retro:sd:disconnect')
                 until("""document.querySelectorAll('[data-item^="rom:"]').length===0""")
                 assert (card/'gb/lichtspur.gb').is_file()
-                print('OK · all four cartridges played via Linux SD service, linked folder safely removed')
+                print('OK · all 14 internal cartridges via Linux SD service, linked folder safely removed')
             finally:
                 server.shutdown();th.join()
         assert not tests,tests

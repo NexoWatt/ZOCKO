@@ -95,22 +95,26 @@
        else if(pressed.has('a')||pressed.has('up'))start((index+1)%tracks.length);
        return;
      }
-     const gas=held.has('a')||held.has('up')||pressed.has('a')||pressed.has('up');
+     // Cover previews render on a detached canvas and must ignore player input.
+     const pad=canvas.isConnected?window.ZPad?.read?.():null;
+     const throttle=pad?.rt>.025?pad.rt:0,brake=pad?.lt>.025?pad.lt:0;
+     const gas=held.has('a')||held.has('up')||pressed.has('a')||pressed.has('up')?1:throttle;
      if(state==='ready'){
        if(!gas)return;
        state='race';
      }
      ticks++;
-     const h=car,dir=Number(held.has('right'))-Number(held.has('left'));
-     h.brake=held.has('down')||held.has('b');
+     const h=car,dir=pad?.lx||(Number(held.has('right'))-Number(held.has('left')));
+     const pressure=held.has('down')||held.has('b')?1:brake;
+     h.brake=pressure>0;
      h.rough=Math.abs(h.x-road[Math.floor(h.d)])>track.radius-7;
      if(h.boost)h.boost--;
      if(h.rough)h.boost=0;
      const limit=h.rough?1.52:h.boost?5.25:4;
-     if(h.brake)h.v=Math.max(0,h.v-.136);
+     if(h.brake)h.v=Math.max(0,h.v-(.043+.093*pressure));
      else if(!gas)h.v=Math.max(0,h.v-.043);
      else if(h.v>limit)h.v=Math.max(limit,h.v-.115);
-     else h.v=Math.min(limit,h.v+(h.boost ? .142 : .058));
+     else h.v=Math.min(limit,h.v+gas*(h.boost ? .142 : .058));
      h.vx+=(dir*Math.min(3.92,h.v*1.25)-h.vx)*(dir ? .225 : .31);
      h.x=clamp(h.x+h.vx,16,W-16);
      h.d+=h.v;
@@ -235,7 +239,7 @@
        panel(82,47,220,52);
        text('KURVENWIND',192,57,gold,2,true);
        text('GOLD IN '+track.target+' S   TURBO AUF PFEILEN',192,83,cyan,1,true);
-       panel(58,210,268,22);text('A  GAS     LINKS / RECHTS     B  BREMSEN',192,218,paper,1,true);
+       panel(58,210,268,22);text('A/RT GAS    LINKS / RECHTS    B/LT BREMSEN',192,218,paper,1,true);
      }else{
        panel(8,210,107,21);text(String(Math.round(car.v*35))+' KM/H',16,217);
        for(let j=0;j<10;j++)rect(69+j*4,223-j,3,3+j,j*5.25<car.v*10?(car.boost?cyan:gold):'#4c4e6a');
@@ -248,7 +252,7 @@
    start(0);draw();
    return {
      input,
-     frame(){simulate();pressed.clear();draw()},
+     frame(present=true){simulate();pressed.clear();if(present)draw()},
      destroy(){held.clear();pressed.clear();wake=[]}
    };
  }
