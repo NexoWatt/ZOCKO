@@ -82,6 +82,14 @@ public final class Pad {
         }
     }
 
+    @JavascriptInterface public String windows() {
+        return active() ? WinLibrary.list(host) : "{}";
+    }
+
+    @JavascriptInterface public boolean winAction(String action, String key, int index) {
+        return active() && WinLibrary.action(host, action, key, index);
+    }
+
     private boolean active() {
         return !host.isFinishing() && !host.isDestroyed();
     }

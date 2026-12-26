@@ -20,14 +20,64 @@
    });
  }
  const read=(store,key)=>transaction([store],'readonly',s=>s(store).get(key));
- const list=()=>transaction(['titles'],'readonly',s=>s('titles').getAll());
+ // Covers use a separate key space in the existing store. Never run imported
+ // ROMs during a library scan. Only capture a canvas the player already saw.
+ const covers=new Map();
+ const ownTitle=id=>typeof id==='string'&&/^(cart:[a-f0-9]{64}|rom:[a-f0-9-]{1,48})$/.test(id);
+ const cover=id=>covers.get(id);
+ async function list(){
+   const titles=await transaction(['titles'],'readonly',s=>s('titles').getAll());
+   if(!covers.size&&window.IDBKeyRange){
+     const range=IDBKeyRange.bound(['cover'],['cover',[]]);
+     const saved=await transaction(['data'],'readonly',s=>s('data').getAll(range,256));
+     for(const {id,png} of saved){
+       if(ownTitle(id)&&typeof png==='string'&&png.length<150000&&/^iVBORw0KGgo[a-zA-Z0-9+/]+=*$/.test(png))
+         covers.set(id,png);
+     }
+   }
+   return titles;
+ }
+ async function setCover(id,screen,automatic=false){
+   const image=document.createElement('canvas');
+   image.width=Math.min(192,screen.width);
+   image.height=Math.round(image.width*screen.height/screen.width);
+   const ctx=image.getContext('2d',{alpha:false});
+   ctx.imageSmoothingEnabled=false;
+   ctx.drawImage(screen,0,0,image.width,image.height);
+   if(automatic){
+     // Skip loading screens. The user can still explicitly choose any frame.
+     const pixels=new Uint32Array(ctx.getImageData(0,0,image.width,image.height).data.buffer);
+     let different=0;
+     for(const pixel of pixels)if(pixel!==pixels[0])different++;
+     if(different<pixels.length/100)return;
+   }
+   const png=image.toDataURL('image/png').split(',')[1];
+   if(!png||png.length>=150000)throw Error('Titelbild zu groß.');
+   const old=covers.get(id);
+   covers.set(id,png);
+   try{
+     await transaction(['data'],'readwrite',s=>s('data').put({id,png},['cover',id]));
+   }catch(error){
+     if(old)covers.set(id,old);else covers.delete(id);
+     throw error;
+   }
+ }
+ async function forgetCover(id){
+   await transaction(['data'],'readwrite',s=>s('data').delete(['cover',id]));
+   covers.delete(id);
+ }
  const forget=id=>transaction(['titles','data','states'],'readwrite',s=>{
    for(const table of ['data','titles','states'])s(table).delete(id);
    s('states').delete([id,'previous']);
+   s('data').delete(['cover',id]);covers.delete(id);
  });
  const unpack=title=>title.data?Uint8Array.from(atob(title.data),c=>c.charCodeAt(0)):read('data',title.id);
  function check(system,data){
    const invalid=()=>{throw Error('Ungültige oder nicht unterstützte Spieldatei.')};
+   if(window.ZCores?.get(system)){
+     if(!window.ZCores.valid(system,data))invalid();
+     return;
+   }
    if(!(data instanceof Uint8Array)||data.length>4*1024*1024)invalid();
    if(system==='nes'){
      if(data.length<16||data[0]!==78||data[1]!==69||data[2]!==83||data[3]!==26||
@@ -44,17 +94,19 @@
    }else invalid();
  }
  async function add(file){
-   const ext=/\.(nes|gb|ch8|sc8)$/i.exec(file.name)?.[1]?.toLowerCase();
-   const system=ext==='ch8'?'chip8':ext==='sc8'?'schip':ext;
+   const suffix=/\.(nes|gb|gbc|gba|sms|gg|sg|ch8|sc8)$/i;
+   const ext=suffix.exec(file.name)?.[1]?.toLowerCase();
+   const system=({ch8:'chip8',sc8:'schip',gg:'gamegear',sg:'sg1000'})[ext]||ext;
    const chip=system==='chip8'||system==='schip';
-   if(!ext||file.size>(chip?3584:4194304)||(chip&&file.size<2))throw Error('Format oder Größe nicht unterstützt.');
+   const limit=window.ZCores?.get(system)?.limit||(chip?3584:4194304);
+   if(!ext||file.size>limit||(chip&&file.size<2))throw Error('Format oder Größe nicht unterstützt.');
    const bytes=new Uint8Array(await file.arrayBuffer());
    check(system,bytes);
    // The same bytecode can be loaded in either dialect with different semantics.
    const material=chip?Uint8Array.of(system==='schip'?83:67,...bytes):bytes;
    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',material));
    const id='cart:'+Array.from(digest,c=>c.toString(16).padStart(2,'0')).join('');
-   const name=file.name.replace(/\.(nes|gb|ch8|sc8)$/i,'').trim().slice(0,100)||'Spiel';
+   const name=file.name.replace(suffix,'').trim().slice(0,100)||'Spiel';
    await transaction(['data','titles'],'readwrite',s=>{
      s('titles').put({id,system,name},id);
      s('data').put(bytes,id);
@@ -291,7 +343,10 @@
    const ownChip=!item.port&&(item.system==='chip8'||item.system==='schip');
    if(ownChip)item={...item,port:'chip8',bytes,ticks:item.system==='schip'?30:12,
      ink:'#dfff54',paper:'#101728',description:'Links 7, rechts 9, hoch 5, runter 8, A 6 und B 4. Mit Select öffnest du die 16 Tasten. Tippe eine Zahl an oder wähle sie mit dem Steuerkreuz und drücke A. B schließt die Tastatur. Ohne Ton.'};
-   const gb=item.system==='gb';
+   const own=ownTitle(item.id);
+   const gb=item.system==='gb',core=!item.port&&window.ZCores?.get(item.system);
+   const gba=item.system==='gba'&&core,sega=core?.core==='sms';
+   const activeKeys=gba?keys.concat(['lt','rt']):keys;
    const root=document.createElement('section');
    root.id='console';
    root.innerHTML=`
@@ -300,10 +355,13 @@
     <div class="joy"><div class="arrows">
       <button data-key="up">▲</button><button data-key="left">◀</button><button data-key="right">▶</button><button data-key="down">▼</button>
     </div></div>
-    <canvas width="${item.port?384:gb?160:256}" height="${gb?144:240}"></canvas>
+    <canvas width="${core?.width||(item.port?384:gb?160:256)}" height="${core?.height||(gb?144:240)}"></canvas>
     <div class="joy"><div class="letters"><button data-key="b">B</button><button data-key="a">A</button></div></div>
-    <div class="deck-bottom"><button data-key="select">Select</button><button data-key="start">Start</button>
-      ${item.port?'': '<button data-fn="sound">Ton aus</button>'}</div>
+    <div class="deck-bottom">
+      ${gba?'<button data-key="lt">L</button>':''}
+      <button data-key="select">Select</button><button data-key="start">Start</button>
+      ${item.port?'': '<button data-fn="sound">Ton aus</button>'}
+      ${gba?'<button data-key="rt">R</button>':''}</div>
     <div class="pausepanel" hidden><div class="dialog" style="width:min(88vw,850px)"><h2>Pause</h2><p></p>
       <div data-summary style="color:var(--acid);font-variant-numeric:tabular-nums"></div>
       <div class="actions">
@@ -315,6 +373,7 @@
       <button class="plain" data-fn="import">Datei laden</button>
       <input type="file" accept=".zsave" hidden>
       <button class="plain" data-fn="audio" aria-pressed="false">Ton aus</button>`}
+      ${own?'<button class="plain" data-fn="cover">Titelbild setzen</button>':''}
       <button class="plain" data-fn="metrics"></button>
       <button class="plain" data-fn="quit">Zum Menü</button></div><small role="status"></small></div></div>`;
    const find=selector=>root.querySelector(selector);
@@ -331,15 +390,25 @@
      toggle.textContent=metrics?'FPS an':'FPS aus';toggle.setAttribute('aria-pressed',String(metrics));
    }
    refreshTitle();
+   if(gba)root.classList.add('gba-game');
+   if(sega){
+     find('[data-key="select"]').hidden=true;
+     find('[data-key="a"]').textContent='1';
+     find('[data-key="b"]').textContent='2';
+     if(item.system!=='gamegear')find('[data-key="start"]').textContent='Pause (Spiel)';
+   }
    if(item.port){
      root.classList.add('wide-game');
      find('[data-key="select"]').hidden=!ownChip&&item.key!=='octorancher';
      find('[data-key="start"]').textContent=item.port==='wolkensaat'?'Zum Leuchtstein':'Neustart';
    }
-   find('p').textContent=(item.port==='chip8'&&item.system==='chip8'&&!ownChip?item.authors.join(', ')+' · CC0. ':'')+(item.description||'Steuerkreuz, A und B, Start und Select.')+
+   find('p').textContent=(item.port==='chip8'&&item.system==='chip8'&&!ownChip?item.authors.join(', ')+' · CC0. ':'')+(item.description||
+      (sega?'Steuerkreuz, A für 1, B für 2 und Start für Start oder Spielpause.':
+       'Steuerkreuz, A und B, Start und Select.'+(gba?' L und R über Trigger oder Q und E.':'')))+
       (item.port?'':' Nur eigene .zsave-Dateien laden. Erst „Speichern“ ersetzt den lokalen Stand.')+
       (eco?' Sparmodus mit halber Bildrate.':'')+' Weiter mit Esc oder L.';
-   const engine=item.port?original(item,screen):gb?gbEngine(bytes,screen):nesEngine(bytes,screen);
+   const engine=core?window.ZCores.create(item.system,bytes,screen,audioQueue(48000),encodeBytes):
+     item.port?original(item,screen):gb?gbEngine(bytes,screen):nesEngine(bytes,screen);
    let running=true,paused=false,sound=false,last=null,request,slot=0,busy=false,switching=false;
    const controls=Array.from(panel.querySelectorAll('button'));
    const select=i=>{
@@ -374,7 +443,7 @@
      find('[data-key="select"]').textContent=keypad?'A / B':'0–F';locate();
    }
    function input(k,down,source='pad'){
-     if(!running||(!keys.includes(k)&&!(ownChip&&padKeys.includes(k))))return;
+     if(!running||(!activeKeys.includes(k)&&!(ownChip&&padKeys.includes(k))))return;
      const key=source+'_'+k;
      if(ownChip&&down&&!paused){
        if(k==='select'||keypad&&k==='b')return togglePad();
@@ -391,12 +460,13 @@
      else if(paused||!latch.has(k))engine.input(k,false);
      find('[data-key="'+k+'"]').classList.toggle('lit',held);
    }
-   function fail(){stop('Das Modul konnte nicht weiterlaufen. Versuche einen externen Emulator.')}
+   function fail(){stop('Das Modul konnte nicht weiterlaufen. Prüfe die Spieldatei und das ausgewählte System.')}
    function stop(error){
      if(!running)return;
      running=false;cancelAnimationFrame(request);
      document.removeEventListener('visibilitychange',hidden);
      window.removeEventListener('blur',blur);
+     if(own&&!error&&!cover(item.id)&&count>=120)setCover(item.id,screen,true).catch(()=>{});
      engine.destroy?.();active=null;root.remove();exit(error);
    }
    function soundLabels(){
@@ -427,7 +497,7 @@
      if(paused){
        cancelAnimationFrame(request);
        latch.clear();presses.clear();
-       for(const k of (ownChip?keys.concat(padKeys):keys))input(k,false);
+       for(const k of (ownChip?activeKeys.concat(padKeys):activeKeys))input(k,false);
        find('small').textContent='';
        const stat=frames.latest;
        find('[data-summary]').textContent=stat?
@@ -455,7 +525,7 @@
    });
    function restore(state){
      engine.load(state);
-     for(const key of keys)engine.input(key,false);
+     for(const key of activeKeys)engine.input(key,false);
      pause(false);
    }
    async function action(fn){
@@ -467,7 +537,17 @@
        metrics=!metrics;refreshTitle(frames.latest);
        return;
      }
-     if(!paused||busy||!engine.save)return;
+     if(!paused||busy)return;
+     if(fn==='cover'&&own){
+       busy=true;
+       try{
+         await setCover(item.id,screen);
+         notice('Diese Spielszene ist jetzt dein Titelbild auf diesem Gerät.');
+       }catch{notice('Titelbild konnte nicht gespeichert werden.')}
+       finally{busy=false}
+       return;
+     }
+     if(!engine.save)return;
      if(fn==='import')return picker.click();
      busy=true;
      try{
@@ -518,7 +598,7 @@
      const fn=e.target.closest('button')?.dataset.fn;
      if(fn)action(fn);
    });
-   const period=1000/(item.port?60:gb?4194304/70224:60.1);
+   const period=1000/(item.port||sega?60:gb||core?4194304/70224:60.1);
    let count=0;
    function tick(now){
      if(!running||paused)return;
@@ -562,5 +642,5 @@
    };
    document.body.append(root);request=requestAnimationFrame(tick);
  }
- window.Retro={preview,list,add,forget,unpack,start,get active(){return active}};
+ window.Retro={preview,cover,forgetCover,list,add,forget,unpack,start,get active(){return active}};
 })();

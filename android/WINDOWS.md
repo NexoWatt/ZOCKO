@@ -1,6 +1,15 @@
 # PC-Spiele in der Android-App
 
-Ab 0.8.0 installiert ZOCKO ausschließlich bestätigte Updates für das eigene Paket. Es gibt eine APK. Die bisherigen Installer und Verknüpfungen zu GameNative und Winlator entfallen. Bereits installierte Apps bleiben unverändert. Diese Version hat keine integrierte Wine-Laufzeit. Eine Windows-EXE lässt sich unter Android deshalb nicht lokal ausführen.
+ZOCKO benötigt nur seine eigene APK. Es installiert ausschließlich bestätigte Updates des eigenen Pakets. Bereits vorhandene Apps bleiben unverändert.
+
+## Windows lokal
+
+1. Gehe zu **Apps → PC-Spiele → + EXE oder ZIP**. Wähle eine eigene vertrauenswürdige 32-Bit-EXE oder eine ZIP mit Setup und Spieldaten. Bei Bedarf kannst du im Android-Dateidialog deine SD-Karte auswählen. ZOCKO kopiert das Paket in seinen privaten Speicher.
+2. Tippe auf den neuen Eintrag. Starte die portable EXE oder das Setup und installiere auf C. Mit **Windows-Desktop** kannst du die virtuelle Umgebung öffnen.
+3. Beende das Programm und wähle **‹ ZOCKO**. Warte auf die Rückkehr zur Bibliothek. Beim nächsten Aufruf listet ZOCKO auch neu installierte Programme auf. **Titelbild setzen** speichert eine Aufnahme für genau dieses Paket.
+4. Über **Spiel entfernen** löschst du nach Bestätigung Import, Installation, Titelbild und zugehörige Windows-Spielstände. Die Originaldatei bleibt am ursprünglichen Speicherort.
+
+[Technik, Eingaben, Grenzen und Funktionstest](../windows/README.md) beschreiben den eingebetteten Win32-Player. GameNative und Winlator sind keine Bestandteile der APK. Für moderne Windows-Spiele kannst du Streaming verwenden.
 
 ## Eigener PC
 

@@ -9,7 +9,7 @@ src = root/'android/src/org/zocko/launcher'
 name = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root/'android/AndroidManifest.xml')
 activities = {a.get(name+'name'): a.get(name+'exported') for a in manifest.findall('.//activity')}
-assert activities == {'.MainActivity':'true','.StreamActivity':'false'}
+assert activities == {'.MainActivity':'true','.StreamActivity':'false','.WinActivity':'false'}
 assert not manifest.findall('.//queries')
 assert [r.get(name+'name') for r in manifest.findall('.//receiver')]==['.ApkUpdater$Result']
 assert not list((root/'android/assets').rglob('*.apk'))

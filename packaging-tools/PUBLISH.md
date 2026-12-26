@@ -6,12 +6,12 @@ Die App sucht im [neuesten stabilen Release](https://github.com/NexoWatt/ZOCKO/r
 
 Im Git-Arbeitsbaum werden Python 3.9 oder neuer, Git, `dpkg-deb`, `aapt2` und `apksigner` benötigt. Die Android-Werkzeuge können im Suchpfad oder unter `ANDROID_HOME/build-tools/35.0.0` liegen. Für andere Build Tools setze `BUILD_TOOLS_VERSION`.
 
-Baue und teste die Pakete auf dem Release-Rechner. Für `v0.8.0` erwartet das Skript in `dist/` genau diese vier Dateien.
+Baue und teste die Pakete auf dem Release-Rechner. Für `v0.9.0` erwartet das Skript in `dist/` genau diese vier Dateien.
 
-- `ZOCKO-0.8.0.apk`
-- `ZOCKO-0.8.0.zip`
-- `zocko_0.8.0_all.deb`
-- `ZOCKO-SD-0.8.0.zip`
+- `ZOCKO-0.9.0.apk`
+- `ZOCKO-0.9.0.zip`
+- `zocko_0.9.0_all.deb`
+- `ZOCKO-SD-0.9.0.zip`
 
 Im Projektordner ausführen.
 

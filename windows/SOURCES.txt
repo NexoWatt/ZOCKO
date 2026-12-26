@@ -1,0 +1,22 @@
+ZOCKO • Offline Windows runtime
+
+Boxedwine 26.1.1 (26R2 web build 28), ST-JIT, unmodified player
+Copyright Boxedwine contributors. GPL version 2 or later.
+Release https://github.com/danoon2/Boxedwine/releases/tag/26.1.1
+Source https://github.com/danoon2/Boxedwine/tree/f64bb0bcf24df3cba50a2fce06ee60f9c9631622
+See Boxedwine.txt and the notices for AsmJit, Emscripten, SDL, SIMDe,
+SoftFloat, libudfread and zlib in this directory.
+
+TinyCore15Wine11.0-web.zip (revision 67), stored unchanged as wine.zip
+Wine 11.0, Copyright (c) 1993-2026 the Wine project authors, LGPL-2.1-or-later.
+See Wine-LICENSE.txt and the LGPL text in libudfread.txt.
+Source https://github.com/wine-mirror/wine/tree/db11d0fe6a169c457e23d007e20404643d067aa8
+Patches and build recipes for Wine, supporting libraries and web filesystem
+https://github.com/danoon2/Boxedwine/tree/f64bb0bcf24df3cba50a2fce06ee60f9c9631622/tools/buildWine
+https://github.com/danoon2/Boxedwine/tree/f64bb0bcf24df3cba50a2fce06ee60f9c9631622/tools/d3dToWebGL
+Tiny Core Linux 15 and individual packages retain their respective licenses.
+See TinyCore.txt and the GPL text in Boxedwine.txt.
+http://www.tinycorelinux.net/15.x/x86/
+
+The ZOCKO adapter, asset pins and build instructions are in windows/
+of https://github.com/NexoWatt/ZOCKO . No Boxedwine demo game is bundled.

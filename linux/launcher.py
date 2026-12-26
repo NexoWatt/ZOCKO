@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -60,8 +60,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/j
          ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg",
          ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon"}
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://www.xbox.com/; object-src 'none'; "
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob: https://shared.fastly.steamstatic.com https://store-images.s-microsoft.com; font-src 'self' data:; connect-src 'self' https://www.xbox.com/; object-src 'none'; "
        "frame-ancestors 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'")
 
 
@@ -409,15 +409,43 @@ def scan_games(folder=None):
     return games, truncated
 
 
+INTERNAL_CARTS = {
+    "nes": (".nes", CART_LIMIT), "gb": (".gb", CART_LIMIT),
+    "chip8": (".ch8", 3584), "schip": (".sc8", 3584),
+    "gbc": (".gbc", 8 << 20), "gba": (".gba", 32 << 20),
+    "sms": (".sms", 1 << 20), "gamegear": (".gg", 1 << 20),
+    "sg1000": (".sg", 64 << 10),
+}
+
+
 def internal_cart(entry):
     key = system_key(entry.parts[0])
-    return entry.suffix.lower() == {"nes": ".nes", "gb": ".gb", "chip8": ".ch8", "schip": ".sc8"}.get(key)
+    return key in INTERNAL_CARTS and entry.suffix.lower() == INTERNAL_CARTS[key][0]
 
 
 def supported_cart(system, data):
     """Only allow bounded bytecode. The built-in CHIP player also checks opcodes."""
+    if system not in INTERNAL_CARTS or len(data) > INTERNAL_CARTS[system][1]:
+        return False
     if system in ("chip8", "schip"):
         return 2 <= len(data) <= 3584
+    if system == "gbc":
+        return (len(data) >= 32768 and bool(data[0x143] & 128) and data[0x148] <= 8
+                and len(data) == 32768 << data[0x148]
+                and data[0x14d] == (-25 - sum(data[0x134:0x14d])) & 255)
+    if system == "gba":
+        return (len(data) >= 192 and data[3] == 0xea and data[0xb2] == 0x96
+                and data[0xbd] == (-25 - sum(data[0xa0:0xbd])) & 255)
+    if system in ("sms", "gamegear", "sg1000"):
+        if len(data) < 8192 or len(data) % 1024 or data.count(data[0]) == len(data):
+            return False
+        if system != "sg1000":
+            for offset in (0x7ff0, 0x3ff0, 0x1ff0):
+                if data[offset:offset+8] == b"TMR SEGA":
+                    region = data[offset+15] >> 4
+                    return region in ((3, 4) if system == "sms" else (5, 6, 7))
+        # TotalSMS has a database of older, headerless cartridges.
+        return True
     if system == "nes":
         if len(data) < 16 or not data.startswith(b"NES\x1a"):
             return False
@@ -434,8 +462,8 @@ def supported_cart(system, data):
 
 def read_cart(root, entry):
     if not internal_cart(entry):
-        raise ValueError("Der interne Spieler unterstützt .nes, .gb, .ch8 und .sc8.")
-    limit = 3584 if entry.suffix.lower() in (".ch8", ".sc8") else CART_LIMIT
+        raise ValueError("Kein interner Spieler für diese Dateiendung.")
+    limit = INTERNAL_CARTS[system_key(entry.parts[0])][1]
     game = root / entry
     with directory(game.parent) as fd:
         before = os.stat(game.name, dir_fd=fd, follow_symlinks=False)

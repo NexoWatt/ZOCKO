@@ -87,7 +87,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
  function title(a){
    if(!isGame(a))return show('Wähle zuerst ein Spiel aus.');
    const v=recordFor(a.id), cap=capabilities(a), route=preferred(a);
-   const internal=a.id==='jet'||a.kind==='Offline'||a.system&&['nes','gb','chip8','schip'].includes(a.system);
+   const internal=a.id==='jet'||a.kind==='Offline'||a.system&&['nes','gb','chip8','schip','gba','gbc','sms','gamegear','sg1000'].includes(a.system);
    const info=[['Startweg',({local:'Lokal',cloud:'Cloud-Seite',none:'Kein Direktstart',offline:'Offline'})[route]],['Eigener Test',label(a)]];
    if(v.last&&Number.isFinite(v.last.fps)&&Number.isFinite(v.last.p95))info.push(['Letzter Lauf · '+(v.last.intervals||1)+' Messungen',v.last.fps+' FPS · P95 max. '+v.last.p95+' ms']);
    if(internal)info.push(['Profil',modes[settings(a.id).mode]]);

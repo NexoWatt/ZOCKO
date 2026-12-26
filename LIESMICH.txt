@@ -1,8 +1,8 @@
-ZOCKO 0.8.0   /   Android und Linux   /   Testversion
+ZOCKO 0.9.0   /   Android und Linux   /   Testversion
 
 ANDROID
 
-Installiere ausschließlich ZOCKO-0.8.0.apk. Du benötigst Android ab 8 mit
+Installiere ausschließlich ZOCKO-0.9.0.apk. Du benötigst Android ab 8 mit
 aktueller System-WebView. Die APK ist mit einem Testschlüssel signiert.
 Bei gleichem Schlüssel kannst du die neue Version über die bisherige
 installieren. Sichere Spielstände vor einer eventuellen Deinstallation.
@@ -13,12 +13,17 @@ für Updates ist weiterhin erforderlich.
 Öffne ZOCKO zunächst als normale App. Ein Wechsel der Start-App ist
 optional. Unter System kannst du deine bisherige Start-App wieder wählen.
 
+Für ältere Windows-Spiele öffne Apps → PC-Spiele → + EXE oder ZIP.
+Importiere ein vertrauenswürdiges 32-Bit-Setup oder den Spielordner als ZIP.
+Maximal 128 MiB pro Paket, entpackt 256 MiB. Installiere auf C und kehre über
+‹ ZOCKO zurück. Wähle beim nächsten Mal die installierte EXE. Windows x64
+und Online-Installer werden nicht unterstützt. Siehe android/WINDOWS.md.
+
 PC-Spiele auf Android streamst du unter Apps → PC-Spiele in der integrierten
 Webansicht. Ein eigener PC benötigt eine passende Web-Streaming-Oberfläche
 mit gültigem HTTPS-Zertifikat. Die Verfügbarkeit von Cloud-Diensten,
 Konten und Controllersteuerung hängt vom jeweiligen Anbieter ab.
-Lokale Windows-Programme und PS4/PS5 Remote Play sind in dieser APK
-nicht enthalten. Weitere Hinweise stehen in android/WINDOWS.md.
+Direktes PS4/PS5 Remote Play ist in dieser APK nicht enthalten.
 
 LINUX
 
@@ -26,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.8.0.zip
+   python3 ZOCKO-0.9.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -36,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.8.0_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.9.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.8.0_all.deb
+   sudo apt install ./zocko_0.9.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -80,8 +85,9 @@ lokalen Stand. Verwende nur eigene Sicherungen.
 
 SD-KARTE
 
-Entpacke ZOCKO-SD-0.8.0.zip. Wähle unter Retro → SD-Karte den Ordner
-ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .ch8 und .sc8. Die vier
+Entpacke ZOCKO-SD-0.9.0.zip. Wähle unter Retro → SD-Karte den Ordner
+ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .gbc, .gba, .sms, .gg,
+.sg, .ch8 und .sc8. Die vier
 zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden
 Emulator. Die weiteren Systemordner dienen auf Android nur als Katalog.
 Die vollständige Anleitung und Grenzen findest du in README.md.

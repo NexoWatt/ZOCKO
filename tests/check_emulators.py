@@ -133,13 +133,13 @@ def test(p, root):
     p.wait_for_selector('#console>canvas')
     p.locator('[data-fn="quit"]').first.tap()
     action('retro:tab:2')
-    assert p.locator('.system-card').count() == 4
+    assert p.locator('.system-card').count() == 9
     action('retro:tab:1')
     action('retro:system:psx')
     assert 'Nur Katalog' in p.inner_text('#popup')
     assert not p.locator('#popup [data-action^="retro:launch:"]').count()
     p.locator('#popup [data-action="retro:tab:2"]').tap()
-    assert p.locator('.system-card').count() == 4
+    assert p.locator('.system-card').count() == 9
     assert not p.evaluate('dispatched')
     assert not errors, errors
     print('OK · Android mock only exposes built-in emulators and plays SD CHIP-8 directly')

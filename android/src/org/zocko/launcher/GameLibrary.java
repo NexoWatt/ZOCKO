@@ -142,10 +142,26 @@ final class GameLibrary {
     }
 
     private static String internalExtension(String system) {
-        if ("nes".equals(system) || "gb".equals(system)) return system;
+        if ("nes".equals(system) || "gb".equals(system) || "gba".equals(system)
+                || "gbc".equals(system) || "sms".equals(system)) return system;
+        if ("gamegear".equals(system)) return "gg";
+        if ("sg1000".equals(system)) return "sg";
         if ("chip8".equals(system)) return "ch8";
         if ("schip".equals(system)) return "sc8";
         return null;
+    }
+
+    private static int cartLimit(String extension) {
+        switch (extension) {
+            case "ch8":
+            case "sc8": return 3584;
+            case "gba": return 32 << 20;
+            case "gbc": return 8 << 20;
+            case "sms":
+            case "gg": return 1 << 20;
+            case "sg": return 64 << 10;
+            default: return CARTRIDGE_LIMIT;
+        }
     }
 
     static boolean internal(String system, String name) {
@@ -269,16 +285,19 @@ final class GameLibrary {
         String system = data.optString("system");
         String ext = internalExtension(system);
         if (ext == null) return "";
-        int limit = ("ch8".equals(ext) || "sc8".equals(ext)) ? 3584 : CARTRIDGE_LIMIT;
+        int limit = cartLimit(ext);
         Uri uri = Uri.parse(data.optString("uri"));
         // NES also permits external .unf/.unif files. The built-in core accepts only .nes.
         if (checkedName(uri, null, Collections.singleton(ext), signal) == null) return "";
         signal.throwIfCanceled();
         try (AssetFileDescriptor fd = resolver.openAssetFileDescriptor(uri, "r", signal)) {
-            if (fd == null || fd.getLength() > limit) return "";
+            if (fd == null) return "";
+            long length = fd.getLength();
+            if (length == 0 || length > limit) return "";
             try (InputStream input = fd.createInputStream()) {
-                // A documents provider can return an unknown or inaccurate length.
-                byte[] bytes = new byte[limit];
+                // Bound even providers of unknown length. Reject trailing bytes
+                // instead of passing truncated cartridges to the WebView.
+                byte[] bytes = new byte[length < 0 ? limit : (int) length];
                 int size = 0;
                 while (size < bytes.length) {
                     signal.throwIfCanceled();
@@ -303,7 +322,7 @@ final class GameLibrary {
             finally { reading.set(false); }
         }, "ZockoCartridge").start();
         try {
-            return job.get(2, TimeUnit.SECONDS);
+            return job.get(4, TimeUnit.SECONDS);
         } catch (ExecutionException unavailable) {
             return "";
         } catch (InterruptedException | TimeoutException slow) {

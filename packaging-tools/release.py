@@ -4,14 +4,18 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.8.0.apk'
-deb='zocko_0.8.0_all.deb'
-sd='ZOCKO-SD-0.8.0.zip'
-out=dist/'ZOCKO-0.8.0.zip'
+apk='ZOCKO-0.9.0.apk'
+deb='zocko_0.9.0_all.deb'
+sd='ZOCKO-SD-0.9.0.zip'
+out=dist/'ZOCKO-0.9.0.zip'
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
     assert not any(n.lower().endswith(('.apk','.xapk','.apks','.aab')) for n in az.namelist()), 'Zusatzpaket in der APK'
     assert az.testzip() is None and az.read('assets/index.html')==ui
+    for file in ['index.html','boot.js']:
+        assert az.read('assets/windows/'+file)==(root/'windows'/file).read_bytes()
+    assert az.getinfo('assets/windows/boxedwine.wasm').file_size > 1000000
+    assert hashlib.sha256(az.read('assets/windows/wine.zip')).hexdigest()=='68190b470ffc5147927166bb1caa061cfda7b3207d1aa4e94bef0a7401fc1415'
     assert az.read('assets/starter.zip')==(dist/sd).read_bytes()
     assert az.read('assets/catalog.json')==(root/'linux/catalog.json').read_bytes()
 with tempfile.TemporaryDirectory() as td:
@@ -29,7 +33,7 @@ with tempfile.TemporaryDirectory() as td:
     assert (Path(td)/'usr/bin/zocko-session').stat().st_mode & 0o111 == 0o111
 allowed={'.c','.h','.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md','.desktop'}
 sources=['web/starter.zip','SPIELE.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
-for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party'):
+for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party','windows'):
     for path in sorted((root/folder).rglob('*')):
         if path.is_file() and not path.is_symlink() and path.suffix in allowed and not {'build','__pycache__','.idea','.gradle'}.intersection(path.parts):
             sources.append(str(path.relative_to(root)))

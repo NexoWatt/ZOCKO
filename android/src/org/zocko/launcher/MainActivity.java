@@ -42,13 +42,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** An offline, single-document UI. Nothing from an incoming Intent is loaded. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String INDEX = "https://appassets.androidplatform.net/index.html";
-    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, SAVE_STATE = 36;
+    private static final int PICK_EXTERNAL = 31, PICK_PLAYER = 32, PICK_TREE = 33, SAVE_STARTER = 34, SAVE_STATE = 36, PICK_WINDOWS = 37;
     private final AtomicBoolean picking = new AtomicBoolean();
     private final PadState controls = new PadState(this::send);
     final ApkUpdater updates = new ApkUpdater(this);
     private final Map<Integer, String> profiles = new HashMap<>();
     private InputManager devices;
-    private boolean pendingTree, pendingExport;
+    private boolean pendingTree, pendingExport, pendingWin;
     private byte[] checkpoint;
     private GameLibrary library;
     private String pendingSystem;
@@ -78,6 +78,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }
         if (state != null && state.getBoolean("pendingExport")) {
             pendingExport = true;
+            picking.set(true);
+        }
+        if (state != null && state.getBoolean("pendingWin")) {
+            pendingWin = true;
             picking.set(true);
         }
         devices = getSystemService(InputManager.class);
@@ -210,6 +214,17 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }, "ZockoSd").start();
     }
 
+    boolean winPick() {
+        if (!picking.compareAndSet(false, true)) return false;
+        runOnUiThread(() -> {
+            pendingWin = true;
+            showPicker(PICK_WINDOWS, false);
+        });
+        return true;
+    }
+
+    void winDone(String message) { finishPicker(null, message); }
+
     private void showPicker(int code, boolean many) {
         if (ready && resumed && ui != null && INDEX.equals(ui.getUrl())) {
             // ROM extensions often have no registered MIME type. Validate the returned
@@ -223,7 +238,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.8.0.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.9.0.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -235,7 +250,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             }
             if (code != SAVE_STARTER && code != SAVE_STATE) {
                 select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                if (code != PICK_PLAYER) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (code != PICK_PLAYER && code != PICK_WINDOWS) select.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             }
             try {
                 startActivityForResult(select, code);
@@ -247,6 +262,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("pendingWin", pendingWin);
         out.putBoolean("pendingTree", pendingTree);
         out.putBoolean("pendingExport", pendingExport);
         if (pendingSystem != null) out.putString("pendingSystem", pendingSystem);
@@ -254,6 +270,13 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_WINDOWS && pendingWin) {
+            pendingWin = false;
+            Uri target = result == RESULT_OK && data != null ? data.getData() : null;
+            if (target != null && "content".equals(target.getScheme())) WinLibrary.add(this, target);
+            else finishPicker(null, null);
+            return;
+        }
         if (request == SAVE_STATE) {
             byte[] dataCopy = checkpoint;
             checkpoint = null;
@@ -340,6 +363,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         ValueCallback<Uri[]> callback = playerFiles;
         playerFiles = null;
         checkpoint = null;
+        pendingWin = false;
         pendingExport = false;
         pendingTree = false;
         pendingSystem = null;

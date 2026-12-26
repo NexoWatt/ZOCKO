@@ -148,17 +148,14 @@ def check(tmp):
         assert downloading.value.path().read_bytes()==archive.read_bytes()
         print('OK · three original games, 10 CHIP-8 titles and byte-identical exported pack')
         action('page:6')
-        assert 'Game Store' in p.inner_text('.section h2')
-        assert 'play.google.com' in p.inner_text('.discover')
-        assert p.locator('.find-game').count() == 27
-        action('retro:group:PS1')
-        assert p.locator('.find-game').count() == 5
-        p.locator('#retro-search').fill('arkham')
-        assert p.locator('.find-game').count() == 1
-        item('pick_arkham')
-        assert 'ZOCKO/ROMs/psx/' in p.inner_text('#popup')
-        action('retro:system:psx')
-        assert 'DuckStation' in p.inner_text('#popup')
+        assert 'Retro Store' in p.inner_text('.section h2')
+        assert p.locator('.store-release').count() == 12
+        action('retro:group:3D-Klassiker')
+        assert p.locator('.store-release').count() == 3
+        p.locator('#retro-search').fill('Tomb Raider')
+        assert p.locator('.store-release').count() == 1
+        item('classic_raider')
+        assert 'Erweiterungen' in p.inner_text('#popup')
         action('dismiss')
         action('page:4')
         action('retro:tab:1')
@@ -195,7 +192,7 @@ def check(tmp):
         action('retro:tab:3')
         action('retro:group:Shops')
         shops=['shop_'+key for key in ('nintendo','ps','xbox','steam','epic','gog')]
-        assert p.locator('.find-game').count()==6
+        assert p.locator('.store-shop').count()==6
         for shop in shops:
             item(shop)
             assert 'Zum Shop' in p.inner_text('#popup')
@@ -213,12 +210,11 @@ def check(tmp):
         item('shop_ps')
         assert not p.locator('[data-action="retro:launch:chiaki"]').count()
         action('dismiss')
-        action('retro:group:Mario')
-        assert not p.locator('[data-item="pick_zara"]').count()
-        item('pick_zaka')
-        assert 'Hinweis von Nintendo' in p.inner_text('#popup')
-        action('retro:source:pick_zaka')
-        assert p.evaluate('lastStart.splice(0)') == ['pick_zaka']
+        action('retro:group:Arcade')
+        item('classic_slug')
+        assert 'Android' in p.inner_text('#popup')
+        action('retro:launch:gogfor_classic_slug')
+        assert p.evaluate('lastStart.splice(0)') == ['gogfor_classic_slug']
         action('retro:tab:0')
         action('page:5')
         assert not p.locator('[data-item="chiaki"]').count()

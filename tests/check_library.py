@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     tap('dismiss')
     tap('book:device');tap('book:sample:pc')
     tap('filter:4')
-    assert p.locator('.book-title').count()==10
+    assert p.locator('.book-title').count()==22
     title('game_stardew')
     assert has('book:store:game_stardew') and not has('book:install:game_stardew')
     tap('dismiss')

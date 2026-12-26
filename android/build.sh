@@ -37,6 +37,9 @@ mkdir generated classes dex
 "$tools/aapt2" compile --dir "$here/res" -o resources.zip
 "$tools/aapt2" link -I "$platform" --manifest "$here/AndroidManifest.xml" \
     --java generated -A "$here/assets" -o base.apk resources.zip
+python3 -B "$here/../windows/prepare.py" "$tmp/runtime/assets/windows" \
+    --cache "${ZOCKO_WINDOWS_CACHE:-$HOME/.cache/zocko/boxedwine-26r2}"
+(cd runtime && zip -q -0 -r ../base.apk assets/windows)
 sources=()
 while IFS= read -r -d '' file; do sources+=("$file"); done < <(find "$here/src" generated -name '*.java' -type f -print0)
 javac -source 8 -target 8 -Xlint:-options -proc:none -encoding UTF-8 \

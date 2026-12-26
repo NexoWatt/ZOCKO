@@ -108,3 +108,17 @@
 }
 .apc-fields select{appearance:none;padding-right:1.55em;background-image:linear-gradient(45deg,transparent 50%,#d9e3f1 50%),linear-gradient(135deg,#d9e3f1 50%,transparent 50%);background-size:.38em .38em;background-position:calc(100% - 1em) 50%,calc(100% - .62em) 50%;background-repeat:no-repeat}
 .apc .pc-card h3 small{margin-left:.22em}
+.win-area{min-width:0;background:linear-gradient(115deg,#203b4f,#131f2f);padding:1.05em 1.25em;border-radius:1em;border:1px solid #7ac5e537}
+.win-area .pc-head,.stream-head{display:flex;align-items:center;justify-content:space-between;gap:.8em;flex-wrap:wrap}
+.win-area .pc-head{padding:0;border:0;background:none}
+.win-area .pc-head strong,.stream-head strong{font-size:1.25em;letter-spacing:-.03em}
+.win-area small,.stream-head small{display:block;color:#a8c8dd;font-size:.83em;margin-top:.32em}
+.win-area p{color:#d5e5f1;font-size:.9em;margin:.9em 0 0;line-height:1.5;max-width:76ch}
+.stream-head{padding:.75em .2em .25em}
+.win-titles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18em),1fr));gap:.6em;margin-top:1em}
+.win-tile{min-width:0;display:flex;align-items:center;gap:.85em;background:#0a1422aa;padding:.7em;border-radius:.8em;text-align:left}
+.win-tile>span{min-width:0;flex:1}
+.win-tile strong{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.win-tile>img.official-cover{position:static;width:5em;height:3.75em;object-fit:contain}
+.win-tile svg{width:1.5em;height:1.5em}
+#popup .actions button[data-action^="apc:run:"]{overflow-wrap:anywhere;white-space:normal;height:auto;max-width:100%}

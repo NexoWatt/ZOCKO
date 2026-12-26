@@ -7,8 +7,8 @@ Falls Android zuerst die Einstellungen für unbekannte Apps öffnet, kannst du d
 ## Was die App prüft
 
 - Die native App fragt ausschließlich [das letzte öffentliche GitHub-Release](https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest) ab. Die eingebettete Webansicht bleibt für Netzwerkzugriffe gesperrt. Die Oberfläche kann eine Version auswählen und keine Downloadadresse oder Dateipfade übergeben.
-- Die Versionsnummer besteht aus drei Dezimalzahlen, beispielsweise `0.8.0`. Das Git-Tag darf zusätzlich mit `v` beginnen. Entwürfe und Vorabversionen werden übersprungen.
-- Das Release muss genau eine passende APK mit dem Namen `ZOCKO-0.8.0.apk` für das Beispiel enthalten. Der Download ist auf 128 MiB und 120 Sekunden begrenzt. Für die Metadaten gelten 1 MiB und 20 Sekunden. Weiterleitungen für die APK sind nur über HTTPS an die GitHub-Hosts `release-assets.githubusercontent.com` und `objects.githubusercontent.com` erlaubt.
+- Die Versionsnummer besteht aus drei Dezimalzahlen, beispielsweise `0.9.0`. Das Git-Tag darf zusätzlich mit `v` beginnen. Entwürfe und Vorabversionen werden übersprungen.
+- Das Release muss genau eine passende APK mit dem Namen `ZOCKO-0.9.0.apk` für das Beispiel enthalten. Der Download ist auf 128 MiB und 120 Sekunden begrenzt. Für die Metadaten gelten 1 MiB und 20 Sekunden. Weiterleitungen für die APK sind nur über HTTPS an die GitHub-Hosts `release-assets.githubusercontent.com` und `objects.githubusercontent.com` erlaubt.
 - ZOCKO vergleicht Länge und SHA-256-Prüfsumme mit den beim Prüfen erhaltenen GitHub-Metadaten. Anschließend prüft Android die APK. Paketname, Versionsname und aktuelle Signaturzertifikate müssen passen. Versionsnummer und Android-Versionscode müssen höher sein als bei der installierten App.
 - Die APK wird im privaten Cache zwischengespeichert. Nach der Übergabe an Android oder einem Fehler entfernt ZOCKO die temporäre Datei. Schließt du ZOCKO vor dem Bestätigungsdialog, prüfe beim nächsten Start erneut.
 

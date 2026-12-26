@@ -154,3 +154,10 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
 @media(max-aspect-ratio:1/1){
  .hex-pad{width:min(43vw,28vh)}
 }
+#console.gba-game .deck-bottom{width:100%;justify-content:center;gap:clamp(4px,1.3vw,16px)}
+#console.gba-game [data-key="lt"]{margin-right:auto}
+#console.gba-game [data-key="rt"]{margin-left:auto}
+#console.gba-game .deck-bottom button{min-width:42px}
+@media (max-width:440px){
+ #console.gba-game .deck-bottom button{padding:0 .62em;letter-spacing:0}
+}

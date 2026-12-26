@@ -16,6 +16,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    }
    local=Array.from(installed.values(),a=>({id:a.id,name:String(a.name||a.id).slice(0,120),kind:'Steam',available:true,
        isGame:true,native:true,icon:'steam',bg:'#10213b',hi:'#1e6688'}));
+   if(data.platform==='android')local.push(...mobile().games());
    if(data.platform==='linux'&&data.hardware?.arch==='x86_64'){
      for(const a of data.heroicGames||[]){
        if(/^heroic:[a-f0-9]{32}$/.test(a.id))local.push({id:a.id,name:String(a.name).slice(0,128),
@@ -34,12 +35,13 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
  }
  function localGame(a){
    if(a.localId||a.id==='jet'||a.native)return true;
-   if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb'].includes(a.system)||a.internal===false))return false;
+   if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb','gba','gbc','sms','sg1000','gamegear'].includes(a.system)||a.internal===false))return false;
    if(a.id.startsWith('pack:'))return false;
    return !!a.system&&a.available!==false;
  }
  function status(a){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
+   if(a.id.startsWith('win32:'))return 'Windows · 32 Bit';
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
@@ -90,7 +92,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
      const mark=a.kind==='Stream'?'xbox':a.localId||a.isGame?'play':edition(a)==='steam'?'steam':'shop';
      const color=a.kind==='Stream'?'#09724c':a.hi||'#385281';
      return '<button class="tile book-title" data-action="run" data-item="'+esc(a.id)+'" style="--hi:'+color+';--bg:#101927">'+
-       '<span class="book-mark">'+ico(mark)+'</span>'+(favorites().includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+
+       window.ZArt.image(a)+'<span class="book-mark">'+ico(mark)+'</span>'+(favorites().includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+
        '<strong>'+esc(a.name)+'</strong><small>'+esc(status(a))+'</small></button>';
    }).join('');
  }
@@ -127,7 +129,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
      hint+='Xbox prüft den Cloud-Zugang für dein Konto und Gerät. ';
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
-     hint+=a.steamId&&mobile().allowed()?'Auf Android ist dieser PC-Titel nur über einen kompatiblen Stream spielbar. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
+     hint+=a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
      if(a.playId&&!mobile().allowed())options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }

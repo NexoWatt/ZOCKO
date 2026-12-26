@@ -19,7 +19,7 @@ from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.8.0.zip'
+ARCHIVE = 'ZOCKO-SD-0.9.0.zip'
 
 
 
@@ -53,11 +53,12 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.8.0  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.9.0  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
 Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt
-in ZOCKO spielen. Für eigene Spiele werden .nes, .gb, .ch8 und .sc8 erkannt.
+in ZOCKO spielen. Für eigene Spiele werden .nes, .gb, .gbc, .gba, .sms,
+.gg, .sg, .ch8 und .sc8 erkannt.
 Die Android-App startet ausschließlich integrierte Emulatoren. Sie kann
 weitere Formate auf der Karte anzeigen. Die vier PS1- und PS2-Titel
 benötigen einen passenden Emulator unter Linux.
@@ -82,6 +83,11 @@ kopieren. Lade danach in der App unter System die Bibliothek neu.
 Beispiele für Android und Linux
 NES             ZOCKO/ROMs/nes/Mein Spiel.nes
 Game Boy        ZOCKO/ROMs/gb/Mein Spiel.gb
+Game Boy Color  ZOCKO/ROMs/gbc/Mein Spiel.gbc
+Game Boy Advance ZOCKO/ROMs/gba/Mein Spiel.gba
+Master System   ZOCKO/ROMs/sms/Mein Spiel.sms
+Game Gear       ZOCKO/ROMs/gamegear/Mein Spiel.gg
+SG-1000         ZOCKO/ROMs/sg1000/Mein Spiel.sg
 CHIP-8          ZOCKO/ROMs/chip8/Mein Spiel.ch8
 SUPER-CHIP      ZOCKO/ROMs/schip/Mein Spiel.sc8
 
