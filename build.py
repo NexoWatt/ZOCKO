@@ -42,6 +42,10 @@ for system in catalog['systems']:
     assert set(system['emulators']) <= apps and system['ext']
 assert len(apps) == len(catalog['apps'])
 for app in catalog['apps']:
+    if app.get('steamId'):
+        assert app['steamId'].isascii() and app['steamId'].isdecimal() and 'shopfor_'+app['id'] in apps
+    if app.get('playId'):
+        assert 'playfor_'+app['id'] in apps
     assert set(app.get('links', [])) <= apps
     assert set(app.get('routes', [])) <= apps
     if app.get('group') == 'Shops':
@@ -68,11 +72,11 @@ tokens = {
     'DISCS': script_json(discs),
     'CHIPGAMES': script_json([row for row, raw in sd_pack.community()]),
     'FONTS': ''.join(fonts()), 'MARK': read('design/mark.svg'), 'TYPE': read('design/type.svg'),
-    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css') + '\n' + read('design/apps.css'),
-    'CONTROL': read('retro/controller.js'), 'LOGIC': read('design/apps.js') + '\n' + read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
+    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css') + '\n' + read('design/apps.css') + '\n' + read('design/library.css'),
+    'CONTROL': read('retro/controller.js'), 'LOGIC': read('design/library.js') + '\n' + read('design/apps.js') + '\n' + read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
     'SDPACK': script_json(dict(name=sd_pack.ARCHIVE, data=base64.b64encode(sd_bytes).decode('ascii'))),
     'PORTS': read('retro/sprung.js') + '\n;\n' + read('retro/kurvenwind.js') + '\n;\n' +
-             read('retro/bogenbucht.js') + '\n;\n' + read('retro/chip8.js'),
+             read('retro/bogenbucht.js') + '\n;\n' + read('retro/chip8.js') + '\n;\n' + read('retro/schip-demo.js'),
     'GAMES': script_json(cartridges), 'PLAYER': read('retro/player.js'),
     'NES': read('retro/vendor/jsnes.min.js').split('//# sourceMappingURL=')[0],
     'GB': read('retro/vendor/gameboy.js'),

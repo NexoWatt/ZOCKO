@@ -22,7 +22,7 @@ from urllib.parse import unquote
 import zipfile
 import zlib
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -129,13 +129,16 @@ def hardware_info():
 def app_inventory():
     """Check each client once per refresh. Web access does not imply installation."""
     opener = executable("xdg-open")
-    apps = []
+    apps, steam = [], None
     for key, item in APPS.items():
-        native = key in LOCAL and bool(native_command(key))
+        client = native_command(key) if key in LOCAL else None
+        if key == "app_steam":
+            steam = client
+        native = bool(client)
         web = bool(opener and "web:" + key in WEB_URLS)
         apps.append({"id": key, "name": item["name"], "kind": item["kind"],
                      "available": native or web, "native": native})
-    return apps
+    return apps, steam
 
 
 def command(app):
@@ -176,6 +179,152 @@ def directory(path, create=False):
         yield fd
     finally:
         os.close(fd)
+
+
+def steam_id(value):
+    return (isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,9}", value) is not None
+            and int(value) < 0xffffffff)
+
+
+def steam_vdf(fd, name, section):
+    """Read Valve's quoted KeyValues subset. No includes, unbounded files or special files."""
+    limit = 1024 * 1024
+    try:
+        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            return {}
+        handle = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+        with os.fdopen(handle, "rb") as f:
+            if not stat.S_ISREG(os.fstat(handle).st_mode):
+                return {}
+            raw = f.read(limit + 1)
+            if len(raw) > limit:
+                return {}
+        source = raw.decode("utf-8-sig")
+    except (OSError, ValueError):
+        return {}
+    stack, key = [{}], None
+    for token in re.finditer(r'\s+|//[^\n]*|"(?:[^"\\]|\\.)*"|.', source):
+        item = token[0]
+        if item.isspace() or item.startswith("//"):
+            continue
+        if item == "{":
+            if key is None or len(stack) >= 16:
+                return {}
+            child = {}
+            stack[-1][key] = child
+            stack.append(child)
+            key = None
+        elif item == "}":
+            if key is not None or len(stack) == 1:
+                return {}
+            stack.pop()
+        elif item.startswith('"') and len(item) >= 2:
+            value = re.sub(r'\\(["\\])', r'\1', item[1:-1])
+            if key is None:
+                key = value.lower()
+                if key in stack[-1]:
+                    return {}
+            else:
+                stack[-1][key] = value
+                key = None
+        else:
+            return {}
+    result = stack[0].get(section)
+    return result if len(stack) == 1 and key is None and isinstance(result, dict) else {}
+
+
+def steam_libraries(client):
+    """Only inspect the chosen client's own manifests and libraries registered with it."""
+    home = Path.home().resolve()
+    if client[-1] == "com.valvesoftware.Steam":
+        home = home / ".var/app/com.valvesoftware.Steam"
+    roots = [home / ".local/share/Steam", home / ".steam/debian-installation"]
+    if client[-1] == "com.valvesoftware.Steam":
+        roots.append(home / "data/Steam")
+    # Steam installs these aliases as symlinks. Do not follow links in external libraries.
+    for alias in (home / ".steam/root", home / ".steam/steam"):
+        try:
+            target = alias.resolve(strict=True)
+            if target.is_relative_to(home):
+                roots.append(target)
+        except (OSError, RuntimeError):
+            pass
+    libraries = dict.fromkeys(roots)
+    for root in tuple(libraries):
+        for folder in ("steamapps", "config"):
+            try:
+                with directory(root / folder) as fd:
+                    entries = steam_vdf(fd, "libraryfolders.vdf", "libraryfolders")
+            except (OSError, ValueError):
+                continue
+            for key, spec in entries.items():
+                value = spec.get("path") if isinstance(spec, dict) else spec
+                if key.isdecimal() and isinstance(value, str) and value.startswith("/") and value.isprintable():
+                    libraries[Path(value)] = None
+                    if len(libraries) >= 64:
+                        return libraries
+            if entries:
+                break
+    return libraries
+
+
+def steam_games(client, requested=None):
+    """Return display names and numeric IDs only. Never use LaunchOptions, executables or account IDs."""
+    games = {}
+    checked = 0
+    for root in steam_libraries(client):
+        apps = root / "steamapps"
+        try:
+            with directory(apps) as fd, directory(apps / "common") as common, os.scandir(fd) as entries:
+                for entry in entries:
+                    checked += 1
+                    if checked > ENTRY_LIMIT or len(games) >= GAME_LIMIT:
+                        return games
+                    if requested and entry.name != f"appmanifest_{requested}.acf":
+                        continue
+                    match = re.fullmatch(r"appmanifest_([0-9]+)\.acf", entry.name)
+                    if not match or not steam_id(match[1]):
+                        continue
+                    spec = steam_vdf(fd, entry.name, "appstate")
+                    title, folder = spec.get("name"), spec.get("installdir")
+                    if (spec.get("appid") != match[1] or spec.get("stateflags") != "4"
+                            or not isinstance(title, str) or not title.strip() or not title.isprintable()
+                            or not isinstance(folder, str) or not folder or not folder.isprintable()
+                            or "/" in folder or folder in (".", "..") or "\\" in folder
+                            or folder.startswith(("SteamLinuxRuntime", "Steamworks Shared", "Proton "))):
+                        continue
+                    try:
+                        info = os.stat(folder, dir_fd=common, follow_symlinks=False)
+                    except (OSError, ValueError):
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        key = "steam:" + match[1]
+                        games[key] = {"id": key, "name": title.strip()[:128], "kind": "Steam",
+                                      "available": True, "native": True}
+                        if requested:
+                            return games
+        except (OSError, ValueError):
+            continue
+    return games
+
+
+def steam_command(action):
+    installing = action.startswith("install:")
+    token = action.partition(":")[2]
+    app_id = APPS.get(token, {}).get("steamId") if installing else token
+    if not steam_id(app_id):
+        raise ValueError("Unbekannte Steam-Spielkennung.")
+    if hardware_info()["arch"] != "x86_64":
+        raise ValueError("Lokale Steam-Spiele benötigen hier einen Linux-PC mit x86-64.")
+    client = native_command("app_steam")
+    if not client:
+        raise FileNotFoundError("Steam fehlt. Richte den Desktop-Client unter Apps ein.")
+    if installing:
+        return client + ["steam://install/" + app_id]
+    if action not in steam_games(client, app_id):
+        raise FileNotFoundError("Spiel nicht installiert. Bitte die Bibliothek aktualisieren.")
+    return client + ["-applaunch", app_id]
 
 
 def scan_games(folder=None):
@@ -681,14 +830,17 @@ class Handler(BaseHTTPRequestHandler):
         if route == "api/sd":
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         if route == "api/apps":
-            apps = app_inventory()
+            apps, client = app_inventory()
+            device = hardware_info()
+            steam = steam_games(client) if client and device["arch"] == "x86_64" else {}
             found, truncated = scan_games()
             sd, card, partial = self.server.sd.snapshot()
             games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
                       "source": kind, "ext": path.suffix[1:].lower(), "internal": internal_cart(path)}
                      for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
             games.sort(key=lambda game: game["name"].casefold())
-            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps, "hardware": hardware_info(),
+            return self.reply(200, {"ok": True, "platform": "linux", "apps": apps, "hardware": device,
+                                    "steamGames": sorted(steam.values(), key=lambda row: row["name"].casefold()),
                                     "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
             path = (self.server.web / unquote(route or "index.html")).resolve()
@@ -739,9 +891,17 @@ class Handler(BaseHTTPRequestHandler):
                 argv = [opener, url]
             elif route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
-                if app not in APPS and app not in WEB_URLS and not SETUPS.get(app):
-                    return self.error(400, "Unbekannte App")
-                argv = command(app)
+                if app.startswith(("steam:", "install:")):
+                    try:
+                        argv = steam_command(app)
+                    except ValueError as exc:
+                        return self.error(400, str(exc))
+                    except FileNotFoundError as exc:
+                        return self.error(404, str(exc))
+                else:
+                    if app not in APPS and app not in WEB_URLS and not SETUPS.get(app):
+                        return self.error(400, "Unbekannte App")
+                    argv = command(app)
                 if not argv:
                     return self.error(404, "App oder Browserstarter fehlt")
             elif route == "api/folder" and set(data) == {"system"} and data["system"] in SYSTEMS:

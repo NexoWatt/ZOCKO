@@ -147,3 +147,10 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
 }
 .discover{grid-auto-rows:max-content;min-height:0}
 .discover .find-game{min-height:5.6em;padding:.75em 1.15em}
+/* Complete CHIP-8 keypad on the right, with a separate controller cursor. */
+.hex-pad{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);width:min(21vw,56vh);aspect-ratio:1;gap:.22em}
+.hex-pad button{border-radius:20%;background:#252f49;border:1px solid #ffffff24;font-size:1.04em}
+.hex-pad button.hex-focus{box-shadow:inset 0 0 0 2px var(--acid)}
+@media(max-aspect-ratio:1/1){
+ .hex-pad{width:min(43vw,28vh)}
+}

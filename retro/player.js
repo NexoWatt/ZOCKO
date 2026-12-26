@@ -38,16 +38,22 @@
      let sum=0;
      for(let i=0x134;i<=0x14c;i++)sum=(sum-data[i]-1)&255;
      if(data[0x14d]!==sum)invalid();
+   }else if(system==='chip8'||system==='schip'){
+     if(!window.ZChip.validate(data,system==='schip'))invalid();
    }else invalid();
  }
  async function add(file){
-   const system=file.name.split('.').pop().toLowerCase();
-   if(file.size>4194304||!['nes','gb'].includes(system))throw Error('Format oder Größe nicht unterstützt.');
+   const ext=/\.(nes|gb|ch8|sc8)$/i.exec(file.name)?.[1]?.toLowerCase();
+   const system=ext==='ch8'?'chip8':ext==='sc8'?'schip':ext;
+   const chip=system==='chip8'||system==='schip';
+   if(!ext||file.size>(chip?3584:4194304)||(chip&&file.size<2))throw Error('Format oder Größe nicht unterstützt.');
    const bytes=new Uint8Array(await file.arrayBuffer());
    check(system,bytes);
-   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+   // The same bytecode can be loaded in either dialect with different semantics.
+   const material=chip?Uint8Array.of(system==='schip'?83:67,...bytes):bytes;
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',material));
    const id='cart:'+Array.from(digest,c=>c.toString(16).padStart(2,'0')).join('');
-   const name=file.name.replace(/\.(nes|gb)$/i,'').trim().slice(0,100)||'Spiel';
+   const name=file.name.replace(/\.(nes|gb|ch8|sc8)$/i,'').trim().slice(0,100)||'Spiel';
    await transaction(['data','titles'],'readwrite',s=>{
      s('titles').put({id,system,name},id);
      s('data').put(bytes,id);
@@ -135,6 +141,9 @@
  function start(item,bytes,exit){
    if(active)return;
    if(!item.port)check(item.system,bytes);
+   const ownChip=!item.port&&(item.system==='chip8'||item.system==='schip');
+   if(ownChip)item={...item,port:'chip8',bytes,ticks:item.system==='schip'?30:12,
+     ink:'#dfff54',paper:'#101728',description:'Links 7, rechts 9, hoch 5, runter 8, A 6 und B 4. Mit Select öffnest du die 16 Tasten. Tippe eine Zahl an oder wähle sie mit dem Steuerkreuz und drücke A. B schließt die Tastatur. Ohne Ton.'};
    const gb=item.system==='gb';
    const root=document.createElement('section');
    root.id='console';
@@ -157,10 +166,10 @@
    title.textContent=item.name;
    if(item.port){
      root.classList.add('wide-game');
-     find('[data-key="select"]').hidden=item.key!=='octorancher';
+     find('[data-key="select"]').hidden=!ownChip&&item.key!=='octorancher';
      find('[data-key="start"]').textContent=item.port==='wolkensaat'?'Zum Leuchtstein':'Neustart';
    }
-   find('p').textContent=(item.port==='chip8'?item.authors.join(', ')+' · CC0. ':'')+(item.description||'Steuerkreuz, A und B, Start und Select.')+
+   find('p').textContent=(item.port==='chip8'&&item.system==='chip8'&&!ownChip?item.authors.join(', ')+' · CC0. ':'')+(item.description||'Steuerkreuz, A und B, Start und Select.')+
       (item.port?'':gb?' Game-Boy-Testmodus ohne Ton und Spielstände.':' Ein lokaler Speicherplatz pro Spiel.')+' Mit Esc oder L öffnest du die Pause.';
    const engine=item.port?original(item,screen):gb?gbEngine(bytes,screen):nesEngine(bytes,screen);
    let running=true,paused=false,sound=false,last=0,request,slot=0;
@@ -171,9 +180,43 @@
      controls[slot].scrollIntoView({block:'nearest'});
    };
    const presses=new Map(),latch=new Map();
+   // A complete hexadecimal pad, also navigable with a physical controller.
+   const padKeys=Array.from('123c456d789ea0bf',c=>'hex'+c);
+   let keypad=false,cursor=0;
+   const pad=document.createElement('div'),letters=find('.letters');
+   if(ownChip){
+     pad.className='hex-pad';pad.hidden=true;
+     for(const key of padKeys){
+       const button=document.createElement('button');
+       button.dataset.key=key;button.textContent=key.slice(-1).toUpperCase();
+       pad.appendChild(button);
+     }
+     letters.after(pad);
+     find('[data-key="select"]').textContent='0–F';
+   }
+   const locate=()=>{
+     Array.from(pad.children).forEach((el,i)=>el.classList.toggle('hex-focus',i===cursor));
+   };
+   function togglePad(){
+     for(const k of new Set([...presses.values(),...latch.keys()])){
+       engine.input(k,false);find('[data-key="'+k+'"]').classList.remove('lit');
+     }
+     presses.clear();latch.clear();
+     keypad=!keypad;pad.hidden=!keypad;letters.hidden=keypad;
+     find('[data-key="select"]').textContent=keypad?'A / B':'0–F';locate();
+   }
    function input(k,down,source='pad'){
-     if(!keys.includes(k)||!running)return;
+     if(!running||(!keys.includes(k)&&!(ownChip&&padKeys.includes(k))))return;
      const key=source+'_'+k;
+     if(ownChip&&down&&!paused){
+       if(k==='select'||keypad&&k==='b')return togglePad();
+       if(keypad&&['left','right','up','down'].includes(k)){
+         const delta={left:-1,right:1,up:-4,down:4}[k];
+         cursor=(cursor+delta+16)%16;locate();return;
+       }
+       if(keypad&&k==='a')k=presses.get(key)||padKeys[cursor];
+     }
+     if(!down)k=presses.get(key)||k;
      if(down&&!paused)presses.set(key,k);else presses.delete(key);
      const held=[...presses.values()].includes(k);
      if(held){engine.input(k,true);latch.set(k,2)}
@@ -191,7 +234,7 @@
    function pause(value){
      paused=value;panel.hidden=!value;last=0;
      if(paused){
-       latch.clear();presses.clear();for(const k of keys)input(k,false);
+       latch.clear();presses.clear();for(const k of (ownChip?keys.concat(padKeys):keys))input(k,false);
        find('small').textContent='';select(0);
      }
      if(sound)engine.sound(!paused).catch(()=>{});

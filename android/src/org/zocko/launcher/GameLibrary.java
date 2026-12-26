@@ -65,6 +65,8 @@ final class GameLibrary {
             index(catalog.getJSONArray("apps"), apps);
             index(catalog.getJSONArray("systems"), systems);
         }
+        extensions.add("ch8");
+        extensions.add("sc8");
         for (JSONObject system : systems.values()) {
             JSONArray ext = system.getJSONArray("ext");
             for (int i = 0; i < ext.length(); i++) extensions.add(ext.getString(i));

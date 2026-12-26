@@ -295,6 +295,135 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(self.call("api/exit", "{}")[0], 200)
         self.assertTrue(self.s.stop_requested.wait(1))
 
+    def steam_home(self, flatpak=False):
+        home = self.s.web.parent / "home"
+        home.mkdir()
+        client = (["/usr/bin/flatpak", "run", "com.valvesoftware.Steam"] if flatpak else
+                  ["/usr/games/steam"])
+        for stub in (patch.object(Path, "home", return_value=home),
+                     patch.object(launcher, "hardware_info", return_value={"arch": "x86_64"}),
+                     patch.object(launcher, "native_command",
+                                  side_effect=lambda app: client if app == "app_steam" else None)):
+            stub.start()
+            self.addCleanup(stub.stop)
+        if flatpak:
+            home /= ".var/app/com.valvesoftware.Steam"
+        steam = home / ".local/share/Steam/steamapps"
+        steam.mkdir(parents=True)
+        return steam, client
+
+    @staticmethod
+    def manifest(steam, number, name="Testspiel", state="4", folder="Spielordner", appid=None):
+        path = steam / f"appmanifest_{number}.acf"
+        path.write_text(f'''// Steam manifest
+"AppState"
+{{
+    "appid" "{appid or number}"
+    "name" "{name}"
+    "StateFlags" "{state}"
+    "installdir" "{folder}"
+    "LastOwner" "PRIVATE_USER_ID"
+    "LauncherPath" "/untrusted/program"
+    "InstalledDepots" {{ "111" {{ "manifest" "333" }} }}
+}}
+''', encoding="utf-8")
+        return path
+
+    def test_steam_libraries_launch_and_rescan(self):
+        steam, client = self.steam_home()
+        second = self.s.web.parent / "Spiele SSD/steamapps"
+        for folder in (steam, second):
+            (folder / "common/Spielordner").mkdir(parents=True)
+        (steam / "libraryfolders.vdf").write_text(
+            '"libraryfolders" { "0" { "path" "' + str(steam.parent) + '" } "1" { "path" "' +
+            str(second.parent) + '" "apps" { "456" "1000" } } }', encoding="utf-8")
+        self.manifest(steam, 123, "Zweiter Titel")
+        path = self.manifest(second, 456, 'Abenteuer & Rätsel')
+        status, response = self.call("api/apps")
+        self.assertEqual(status, 200)
+        for private in [os.fsencode(steam), os.fsencode(second), b"PRIVATE_USER_ID", b"/untrusted/program"]:
+            self.assertNotIn(private, response)
+        games = json.loads(response)["steamGames"]
+        self.assertEqual([game["id"] for game in games], ["steam:456", "steam:123"])
+        self.assertEqual(games[0], {"id": "steam:456", "name": "Abenteuer & Rätsel",
+                                    "available": True, "native": True, "kind": "Steam"})
+        self.assertEqual(self.call("api/launch", '{"id":"steam:456"}')[0], 200)
+        self.spawn.assert_called_once_with(client + ["-applaunch", "456"])
+        path.unlink()
+        self.s.next_launch = 0
+        self.assertEqual(self.call("api/launch", '{"id":"steam:456"}')[0], 404)
+        self.spawn.assert_called_once()
+
+    def test_steam_catalog_installations(self):
+        _, client = self.steam_home()
+        titles = [a for a in launcher.APPS.values() if "steamId" in a]
+        self.assertTrue(titles)
+        for game in titles:
+            with self.subTest(title=game["id"]):
+                self.s.next_launch = 0
+                req = json.dumps({"id": "install:" + game["id"]})
+                self.assertEqual(self.call("api/launch", req)[0], 200)
+                self.spawn.assert_called_with(client + ["steam://install/" + game["steamId"]])
+
+    def test_flatpak_steam_install_and_play(self):
+        steam, client = self.steam_home(flatpak=True)
+        with patch.dict(launcher.APPS, {"sample": {"steamId": "123"}}):
+            self.assertEqual(self.call("api/launch", '{"id":"install:sample"}')[0], 200)
+            self.spawn.assert_called_once_with(client + ["steam://install/123"])
+        self.s.next_launch = 0
+        self.assertEqual(self.call("api/launch", '{"id":"steam:123"}')[0], 404)
+        (steam / "common/Spielordner").mkdir(parents=True)
+        self.manifest(steam, 123)
+        self.assertEqual(json.loads(self.call("api/apps")[1])["steamGames"][0]["id"], "steam:123")
+        self.assertEqual(self.call("api/launch", '{"id":"steam:123"}')[0], 200)
+        self.spawn.assert_called_with(client + ["-applaunch", "123"])
+
+    def test_steam_rejects_bad_manifests_and_paths(self):
+        steam, _ = self.steam_home()
+        real = steam / "common/Spielordner"
+        real.mkdir(parents=True)
+        (real.parent / "link").symlink_to(real)
+        self.manifest(steam, 101, state="6")
+        self.manifest(steam, 102, appid=111)
+        self.manifest(steam, 103, folder="..")
+        self.manifest(steam, 104, folder="link")
+        self.manifest(steam, 105, folder="fehlend")
+        self.manifest(steam, 106, folder=str(real))
+        (steam / "appmanifest_107.acf").symlink_to(self.manifest(steam, 108, appid=107))
+        os.mkfifo(steam / "appmanifest_109.acf")
+        with self.manifest(steam, 110).open("ab") as huge:
+            huge.truncate(1024 * 1024 + 1)
+        with self.manifest(steam, 111).open("ab") as broken:
+            broken.write(b'"AppState" {')
+        other = self.s.web.parent / "other/steamapps"
+        (other / "common/Spielordner").mkdir(parents=True)
+        self.manifest(other, 112)
+        link = other.parent.with_name("extern")
+        link.symlink_to(other.parent)
+        (steam / "libraryfolders.vdf").write_text(
+            '"LibraryFolders" { "1" "' + str(link) + '" "2" "' + str(other / "..") + '" }')
+        self.assertEqual(json.loads(self.call("api/apps")[1])["steamGames"], [])
+        self.assertEqual(self.call("api/launch", '{"id":"steam:112"}')[0], 404)
+        self.spawn.assert_not_called()
+
+    def test_steam_rejects_invalid_ids_and_unavailable_clients(self):
+        self.steam_home()
+        for action in ("install:12345678", "install:app_steam", "install:../../a", "steam:",
+                       "steam:0", "steam:012", "steam:123;bad", "steam:4294967295", "steam:-123",
+                       "steam:１２", "steam:123 -foo", "steam:steam://install/123"):
+            self.assertEqual(self.call("api/launch", json.dumps({"id": action}))[0], 400)
+        for appid in (123, None, "01", "123?bad", "123\n", "1/2", "4294967296"):
+            with patch.dict(launcher.APPS, {"sample": {"steamId": appid}}):
+                self.assertEqual(self.call("api/launch", '{"id":"install:sample"}')[0], 400)
+        with patch.dict(launcher.APPS, {"sample": {"steamId": "123"}}):
+            with patch.object(launcher, "native_command", return_value=None):
+                self.assertEqual(self.call("api/launch", '{"id":"install:sample"}')[0], 404)
+                self.assertEqual(self.call("api/launch", '{"id":"steam:123"}')[0], 404)
+            with patch.object(launcher, "hardware_info", return_value={"arch": "arm64"}):
+                self.assertEqual(self.call("api/launch", '{"id":"install:sample"}')[0], 400)
+                self.assertEqual(self.call("api/launch", '{"id":"steam:123"}')[0], 400)
+        self.spawn.assert_not_called()
+
     def games(self):
         status, body = self.call("api/apps")
         self.assertEqual(status, 200)

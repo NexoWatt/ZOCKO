@@ -9,10 +9,10 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-APK = 'ZOCKO-0.4.1.apk'
+APK = 'ZOCKO-0.5.0.apk'
 
 def install():
-    parser = argparse.ArgumentParser(description='ZOCKO 0.4.1 für den Linux-Desktop. Unter Android entpacken und die APK öffnen.')
+    parser = argparse.ArgumentParser(description='ZOCKO 0.5.0 für den Linux-Desktop. Unter Android entpacken und die APK öffnen.')
     mode = parser.add_mutually_exclusive_group()
     for flag, text in [('autostart','Für den Benutzer installieren und beim Anmelden starten'),
                        ('no-autostart','Installieren und automatischen Start ausschalten'),

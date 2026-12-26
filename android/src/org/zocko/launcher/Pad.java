@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.ConnectivityManager;
@@ -22,9 +23,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Only annotated methods are callable by the bundled document. */
 public final class Pad {
+    private static final Pattern PLAY_ID =
+            Pattern.compile("[a-zA-Z][a-zA-Z0-9_]*(?:[.][a-zA-Z][a-zA-Z0-9_]*)+");
+    private static final String PLAY_DETAILS = "https://play.google.com/store/apps/details?id=";
     private final MainActivity host;
     private final GameLibrary library;
     private final PackageManager packages;
@@ -41,7 +46,8 @@ public final class Pad {
         List<ResolveInfo> result = new ArrayList<>();
         for (ResolveInfo match : packages.queryIntentActivities(query, 0)) {
             ActivityInfo info = match.activityInfo;
-            if (info == null || !info.exported || !info.enabled || !info.applicationInfo.enabled
+            if (info == null || !info.exported || !info.enabled || info.applicationInfo == null
+                    || !info.applicationInfo.enabled
                     || host.getPackageName().equals(info.packageName)) continue;
             if (onlyPackage == null || onlyPackage.equals(info.packageName)) result.add(match);
         }
@@ -78,6 +84,13 @@ public final class Pad {
         return new JSONObject().put("arch", architecture()).put("ramMiB", ramMiB).put("model", model);
     }
 
+    // Older titles can still advertise android:isGame without an app category.
+    @SuppressWarnings("deprecation")
+    private static boolean isGame(ApplicationInfo info) {
+        return info.category == ApplicationInfo.CATEGORY_GAME
+                || (info.flags & ApplicationInfo.FLAG_IS_GAME) != 0;
+    }
+
     @JavascriptInterface public String apps() {
         JSONArray apps = new JSONArray();
         try {
@@ -90,6 +103,7 @@ public final class Pad {
                 CharSequence label = entry.loadLabel(packages);
                 apps.put(new JSONObject().put("id", "pkg:" + pkg)
                         .put("name", label == null ? pkg : label.toString())
+                        .put("isGame", isGame(entry.activityInfo.applicationInfo))
                         .put("kind", "local").put("available", true));
             }
         } catch (RuntimeException | JSONException ignored) { /* List may change during enumeration. */ }
@@ -133,10 +147,26 @@ public final class Pad {
     private boolean browser(String url, boolean browserOnly) {
         Uri uri = Uri.parse(url);
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null) return false;
+        if (!browserOnly && url.startsWith(PLAY_DETAILS)) {
+            // Both game and client installation go through the store UI.
+            if (open(new Intent(Intent.ACTION_VIEW, uri).setPackage("com.android.vending")))
+                return true;
+            browserOnly = true;
+        }
         Intent view = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
         // Ask for a browser rather than handing a verified App Link back to its native client.
         if (browserOnly) view.setSelector(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER));
         return open(view);
+    }
+
+    // Only the packaged catalog supplies the game ID. Never accept a URL or APK.
+    private boolean catalogGame(String key, boolean install) {
+        JSONObject app = library.app(key);
+        Object value = app == null ? null : app.opt("playId");
+        if (!(value instanceof String)) return false;
+        String pkg = (String) value;
+        if (pkg.length() > 255 || !PLAY_ID.matcher(pkg).matches()) return false;
+        return install ? browser(PLAY_DETAILS + pkg, false) : openPackage(pkg);
     }
 
     private boolean active() {
@@ -149,6 +179,8 @@ public final class Pad {
             if ("settings".equals(id)) return open(new Intent(Settings.ACTION_SETTINGS));
             if ("home".equals(id)) return open(new Intent(Settings.ACTION_HOME_SETTINGS));
             if (id.startsWith("pkg:")) return openPackage(id.substring(4));
+            if (id.startsWith("install:")) return catalogGame(id.substring(8), true);
+            if (id.startsWith("game:")) return catalogGame(id.substring(5), false);
             boolean setup = id.startsWith("setup:");
             boolean web = id.startsWith("web:");
             JSONObject app = library.app(setup ? id.substring(6) : web ? id.substring(4) : id);

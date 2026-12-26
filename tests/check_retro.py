@@ -89,7 +89,7 @@ def check(tmp):
         p.wait_for_timeout(350)
         pad('r'); pad('r')
         p.wait_for_selector('.cover canvas')
-        assert p.locator('.cover').count() == 21
+        assert p.locator('.cover').count() == 22
         pad('a')
         visible()
         # Two simultaneous sources. A touch release must not clear an active pad.
@@ -131,7 +131,7 @@ def check(tmp):
             assert not p.locator('[data-fn="save"]').count()
             tap('[data-fn="resume"]')
             tap('[data-fn="quit"]')
-        until("document.querySelectorAll('.c8-games canvas').length===10")
+        until("document.querySelectorAll('.c8-games canvas').length===11")
         for key in p.evaluate("window.ZChipGames.map(x=>x.id)"):
             item('demo:chip8:'+key)
             until("document.querySelector('#console>canvas')!==null")
@@ -162,7 +162,7 @@ def check(tmp):
         action('dismiss')
         action('page:4')
         action('retro:tab:1')
-        assert p.locator('.system-card').count() == 54
+        assert p.locator('.system-card').count() == 56
         p.locator('#retro-search').fill('z64')
         assert p.locator('.system-card').count() == 1
         action('retro:system:n64')

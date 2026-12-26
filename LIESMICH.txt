@@ -1,4 +1,4 @@
-ZOCKO 0.4.1   /   Android und Linux   /   Vorabversion
+ZOCKO 0.5.0   /   Android und Linux   /   Vorabversion
 
 Diese Anleitung gilt für das gebaute Installationspaket. Wer den Quellcode
 von GitHub herunterlädt, beginnt mit README.md und python3 -B build.py.
@@ -10,7 +10,7 @@ Das Archiv ersetzt keine Firmware und ist kein Image für eine Speicherkarte.
 
 ANDROID   /   Xiaomi und MANGMI
 
-1. ZIP entpacken und ZOCKO-0.4.1.apk antippen. Wenn du bereits die separate
+1. ZIP entpacken und ZOCKO-0.5.0.apk antippen. Wenn du bereits die separate
    APK heruntergeladen hast, reicht sie aus.
 2. Falls nötig, die Installation für den verwendeten Dateimanager erlauben
    und danach die Erlaubnis wieder entziehen. Lass die Sicherheitsprüfung
@@ -31,7 +31,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.4.1.zip
+   python3 ZOCKO-0.5.0.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -41,10 +41,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   ZIP entpacken, dann zocko_0.4.1_all.deb im Paketmanager öffnen.
+   ZIP entpacken, dann zocko_0.5.0_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.4.1_all.deb
+   sudo apt install ./zocko_0.5.0_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -67,6 +67,16 @@ ERSTE SPIELRUNDE
   Mit Controller sind A und B für Auswahl und Zurück vorgesehen, X für
   Favoriten, Y für die Favoritenliste, L und R für die Menübereiche.
   Auf der Tastatur funktionieren Pfeile, Enter, Esc, X, Y, Q und E.
+
+BIBLIOTHEK UND ANMELDUNG
+
+  Wähle Bibliothek → Installieren. ZOCKO öffnet Google Play oder übergibt
+  den Wunsch an Steam für Linux-PCs mit x86-64. Der Store prüft die
+  Lizenz und fragt vor dem Download. Prüfe die Spielanforderungen.
+  Kehre danach zur Bibliothek zurück und tippe bei Bedarf auf Neu suchen.
+  Erkanntes Spiel antippen, um es zu starten. Über Konten meldest du
+  dich direkt beim Anbieter an. Remote → Kopplung erklärt die Einrichtung.
+  Die Browser-Vorschau zeigt die Auswahl und öffnet nur die Produktseiten.
 
 APPS UND GERÄTE
 
@@ -121,7 +131,7 @@ SPIELE KAUFEN UND STARTEN
 RETRO UND SD-KARTE
 
   In Retro findest du Wolkensaat, Kurvenwind, Bogenbucht, Mondkurier,
-  Tiefenlot, Dachfunk, Lichtspur und zehn Spiele der CHIP-8-Community.
+  Tiefenlot, Dachfunk, Lichtspur, Leuchtfang und zehn CHIP-8-Communityspiele.
   Die Spiele sind zusätzlich zu Jetstrom offline eingebaut. Nutze die
   Bildschirmtasten oder einen Controller. Ziehe auf dem Steuerkreuz auch
   diagonal. Die Schultertaste L oder die Pausetaste auf dem Bildschirm
@@ -133,9 +143,9 @@ RETRO UND SD-KARTE
   die Bereiche. LT/RT schalten in Retro die Unterseiten um. In externen
   Apps hängt die Bedienung vom jeweiligen Anbieter ab.
 
-  Unter Retro → Spiel hinzufügen kannst du eigene .nes- und .gb-Dateien
+  Unter Retro → Spiel hinzufügen kannst du eigene NES-, GB-, .ch8- und .sc8-Dateien
   importieren. Wähle Retro → SD-Starterpaket → ZIP speichern. Du kannst
-  auch die mitgelieferte ZOCKO-SD-0.4.1.zip nutzen. Diese ZIP auf der
+  auch die mitgelieferte ZOCKO-SD-0.5.0.zip nutzen. Diese ZIP auf der
   SD-Karte oder im internen Speicher entpacken und anschließend
   unter Retro → SD-Karte → Ordner wählen den Ordner ZOCKO/ROMs auswählen.
   Unter Linux braucht der Auswahldialog Zenity oder KDialog. Alternativ
@@ -185,7 +195,7 @@ CLOUD UND LOKALE APPS
 OPTIONAL
 
   web/index.html öffnet die Oberfläche im Browser ohne Installation.
-  Dort laufen 18 Spiele und die Weblinks. Installierte
+  Dort laufen 19 Spiele und die Weblinks. Installierte
   Apps werden nur über die Android- und Linux-Hostprogramme gestartet.
   Die Ordner design und fonts enthalten Logo, Oberflächencode und Schriften.
   Der Quellcode, die Tests und die Build-Anleitung liegen in diesem ZIP.

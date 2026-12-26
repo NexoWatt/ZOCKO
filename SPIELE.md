@@ -1,6 +1,6 @@
-# ZOCKO 0.4.1 • Spiele und Herkunft
+# ZOCKO 0.5.0 • Spiele und Herkunft
 
-ZOCKO enthält 22 unterschiedliche Spiele. 18 laufen direkt im Launcher. Für vier weitere Titel brauchst du einen PS1- oder PS2-Emulator. Die ZIP-Datei für Speicherkarten enthält die acht einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
+ZOCKO enthält 23 unterschiedliche Spiele. 19 laufen direkt im Launcher. Für vier weitere Titel brauchst du einen PS1- oder PS2-Emulator. Die ZIP-Datei für Speicherkarten enthält die acht einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
 
 ## ZOCKO-Spiele
 
@@ -9,6 +9,7 @@ Der Quelltext steht unter https://github.com/NexoWatt/ZOCKO. Für den eigenen Co
 | Titel | Format | Quelle im Projekt |
 |---|---|---|
 | Jetstrom | App | game.js |
+| Leuchtfang | SUPER-CHIP | retro/schip-demo.js |
 | Wolkensaat | App | retro/sprung.js |
 | Kurvenwind | App | retro/kurvenwind.js |
 | Bogenbucht | App | retro/bogenbucht.js |
@@ -45,3 +46,7 @@ Die CHIP-8-Dateien liegen zur Weiterverwendung im Ordner CHIP-8 auf der Karte. I
 ## Externer Store
 
 Die Einträge im Store sind Verweise auf unabhängige Angebote. Ihre Spiele, Grafiken und Musik gehören nicht zum ZOCKO-Paket. Die Lizenz von ZOCKO erstreckt sich nicht auf diese Angebote. Änderungen an den Angeboten und ihren Bedingungen sind möglich.
+
+## Externe Spiele
+
+Die Bibliothek enthält zusätzlich Verweise auf Google Play, Steam und Xbox Cloud. Diese Titel sind nicht Teil des Spielepakets. Installation, Lizenz und gegebenenfalls ein Abonnement werden beim Anbieter verwaltet.

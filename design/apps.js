@@ -71,10 +71,12 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
    const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()?4:5).join('');
+   const integrated=page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang']].map(([id,title,game])=>
+     '<button class="hub-item row" data-action="retro:system:'+id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+title+'</strong><small>Mit '+game+'</small><em class="ready">'+ico('play')+'Eingebaut</em></span></button>').join(''):'';
    const shown=entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
-    '<div class="filters hub-filters">'+filters+'</div><div class="hub-grid">'+(shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
+    '<div class="filters hub-filters">'+filters+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
     '<p class="hint">'+(demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
  }
  function details(a){
@@ -89,6 +91,10 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
      if(types.includes(target.kind)){
        if(entries().includes(target))options.push(['hub:details:'+id,name(target)]);
      }else options.push(['retro:launch:'+id,target.name]);
+   }
+   if(a.kind==='Remote'){
+     const help={chiaki:profile().os==='linux'?'chiaki_help':'ps_help',steam:'steam_help',moonlight:'moon_help',xboxremote:'xb_help'};
+     options.push(['retro:launch:'+help[a.id],'Kopplung erklären']);
    }
    const text=demo()?'Vorschau für '+profile().model+'. ':native(a)?'App auf diesem Gerät erkannt. ':'';
    dialog(name(a),text+a.info,options.concat([['dismiss','Schließen']]));
@@ -111,7 +117,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    }catch{}
    show('Der Anbieter konnte nicht geöffnet werden.');
  }
- return {view,action,details,native,compatible,preview:key=>{
+ return {view,action,details,native,compatible,profile,setup,name,preview:key=>{
    page=0;
    if(demo()&&Object.hasOwnProperty.call(samples,key))sample=key;
  },update:h=>{hardware=h||{}},step:delta=>{
