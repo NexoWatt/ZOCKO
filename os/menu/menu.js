@@ -37,6 +37,7 @@ function osPassword(network){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd.startsWith('ota-'))return osUpdate(cmd);
  const field=$('#os-secret');
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);
  if(cmd.startsWith('select:'))return osPassword(wifiChoices[Number(cmd.slice(7))]);
@@ -70,3 +71,61 @@ function osAction(cmd){
    });
  }
 }
+
+// Only the privileged OS service selects and verifies packages.
+let osUpdateVersion='', osAnnounced='';
+function osUpdate(cmd){
+ if(cmd==='ota-ask')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
+  'Schließe alle Spiele und schließe das Netzteil an. Der Download wird geprüft und auf die zweite Systempartition geschrieben. Du bestimmst den Neustart.',
+  [['os:ota-status','Zurück'],['os:ota-install','Installieren']]);
+ if(cmd==='ota-test')return dialog('Neues System testen?',
+  'Speichere zuerst deinen Spielstand. Erst wenn die Spieleauswahl geladen ist, wird das neue System übernommen.',
+  [['dismiss','Später'],['os:ota-apply','Jetzt neu starten']]);
+ if(cmd==='ota-expand')return dialog('Speicher erweitern?',
+  'Der freie Bereich am Ende des ZOCKO-Startmediums wird dauerhaft der Spielepartition hinzugefügt. Nur auf einem für ZOCKO reservierten Medium durchführen. Vorher sichern und Stromversorgung anschließen.',
+  [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
+ const payload={action:cmd};
+ if(['ota-install','ota-grow','ota-apply'].includes(cmd))payload.confirm='yes';
+ if(cmd==='ota-install')payload.version=osUpdateVersion;
+ const storage=['ota-storage','ota-grow'].includes(cmd);
+ osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
+   cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
+    if(storage)return dialog('Speicherplatz',data.free+' von '+data.total+' GiB frei für Profile, Spielstände und installierte Spiele. '+
+      (data.expand?'Auf dem Startmedium sind bis zu '+data.max+' GiB nutzbar.':'Der verfügbare Platz wird genutzt.'),
+      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['dismiss','Schließen']]);
+    if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
+    osUpdateVersion=data.version;
+    const actions=data.ready?[['os:ota-test','Neustart zum Testen']]:data.busy?[]:[
+     ...(data.version?[['os:ota-ask','Version '+data.version+' installieren']]:[]),
+     ['os:ota-check','Jetzt prüfen'],['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
+     ['os:ota-auto','Automatisch prüfen · '+(data.auto?'An':'Aus')]];
+    dialog('Softwareupdate','ZOCKO OS '+data.current+' · System '+data.slot+' · '+data.message,
+       [...actions,['dismiss','Schließen']]);
+    if(data.busy){
+     const current=modal.firstChild;
+     setTimeout(()=>{if(modal.firstChild===current&&!modal.hidden)osUpdate('ota-status')},1700);
+    }
+ });
+}
+async function osBoot(){
+ try{
+  if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
+  const healthy=await hostAPI('os',{action:'ota-healthy'});
+  if(!healthy?.ok)throw Error();
+  const poll=async()=>{
+    try{
+     if(document.hidden)return;
+     let data=await hostAPI('os',{action:'ota-poll'});
+     for(let i=0;i<20&&data?.busy;i++){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      data=await hostAPI('os',{action:'ota-status'});
+     }
+     if(data?.version&&data.version!==osAnnounced){
+       osAnnounced=data.version;show('ZOCKO OS '+data.version+' verfügbar · System → Softwareupdate');
+     }
+    }catch{}
+  };
+  setTimeout(poll,12000);setInterval(poll,300000);
+ }catch{setTimeout(osBoot,6000)}
+}
+setTimeout(osBoot,3500);

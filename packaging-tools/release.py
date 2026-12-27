@@ -4,10 +4,10 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.10.0.apk'
-deb='zocko_0.10.0_all.deb'
-sd='ZOCKO-SD-0.10.0.zip'
-out=dist/'ZOCKO-0.10.0.zip'
+apk='ZOCKO-0.11.0.apk'
+deb='zocko_0.11.0_all.deb'
+sd='ZOCKO-SD-0.11.0.zip'
+out=dist/'ZOCKO-0.11.0.zip'
 subprocess.run([sys.executable,'-B',str(root/'windows64/tests/check_assets.py'),str(dist/apk)],check=True)
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:
@@ -28,16 +28,18 @@ with tempfile.TemporaryDirectory() as td:
     assert (Path(td)/'usr/share/zocko/linux/catalog.json').read_bytes()==(root/'linux/catalog.json').read_bytes()
     assert (Path(td)/'usr/share/zocko/web/starter.zip').read_bytes()==(root/'web/starter.zip').read_bytes()==(dist/sd).read_bytes()
     assert (Path(td)/'usr/share/zocko/web/index.html').read_bytes()==ui
-    for module in ('launcher','pcsetup','winegames','heroicgames'):
+    for module in ('launcher','pcsetup','winegames','heroicgames','secureupdate'):
         name=f'linux/{module}.py'
         assert (Path(td)/'usr/share/zocko'/name).read_bytes()==(root/name).read_bytes()
+    assert (Path(td)/'usr/share/zocko/linux/update-public.pem').read_bytes()==(root/'linux/update-public.pem').read_bytes()
+    assert (Path(td)/'usr/lib/zocko/update-deb').read_bytes()==(root/'linux/secureupdate.py').read_bytes()
     console={'usr/bin/zocko-session':'session.py', 'usr/share/xsessions/zocko.desktop':'zocko.desktop',
              'usr/share/zocko/linux/console/openbox.xml':'openbox.xml','usr/share/doc/zocko/console.md':'README.md'}
     for installed, source in console.items():
         assert (Path(td)/installed).read_bytes()==(root/'linux/console'/source).read_bytes()
     assert (Path(td)/'usr/bin/zocko-session').stat().st_mode & 0o111 == 0o111
 allowed={'.c','.h','.json','.js','.svg','.png','.woff2','.txt','.html','.java','.xml','.css','.py','.sh','.md','.desktop'}
-sources=['web/starter.zip','SPIELE.md','SYSTEM.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
+sources=['linux/update-public.pem','web/starter.zip','SPIELE.md','SYSTEM.md','build.py','game.js','main.js','updates.js','LICENSE','README.md','LIESMICH.txt','CONTRIBUTING.md','Makefile']
 for folder in ('retro','fonts','design','android','linux','web','packaging-tools','tests','third-party','windows','windows64','nativecores'):
     for path in sorted((root/folder).rglob('*')):
         if path.is_file() and not path.is_symlink() and path.suffix in allowed and not {'build','__pycache__','.idea','.gradle'}.intersection(path.parts):

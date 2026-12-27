@@ -18,13 +18,27 @@ Ohne `--windowed` öffnet sich die Oberfläche im Vollbild. Mit Alt+F4 im ZOCKO-
 python3 linux/install.py --autostart
 ```
 
-Das kopiert die Dateien nach `~/.local/share/zocko/` und erstellt einen Menüeintrag und einen XDG-Autostart für deine Desktop-Anmeldung. Ohne Schalter legt die erste Installation nur den Menüeintrag an. Wiederhole die Installation nach einem Update. Mit `--no-autostart` entfernst du den automatischen Start. Ob der Desktop XDG-Autostart ausführt, hängt von der Sitzung ab.
+Das kopiert die Dateien nach `~/.local/share/zocko/` und erstellt einen Menüeintrag und einen XDG-Autostart für deine Desktop-Anmeldung. Ohne Schalter legt die erste Installation nur den Menüeintrag an. Mit `--no-autostart` entfernst du den automatischen Start. Ob der Desktop XDG-Autostart ausführt, hängt von der Sitzung ab.
 
 ```sh
 python3 linux/install.py --uninstall
 ```
 
 Das separate Chromium-Profil unter `~/.local/share/zocko-profile/` bleibt mit deinen Einstellungen erhalten. Zum Zurücksetzen kannst du diesen Ordner bei geschlossenem ZOCKO umbenennen.
+
+## Updates ab 0.11.0
+
+Öffne **System → Updates**. Standardmäßig sucht ZOCKO beim Start und danach im Vordergrund ungefähr alle sechs Stunden. Du kannst die automatische Prüfung ausschalten und weiterhin **Jetzt prüfen** verwenden. Der stabile Kanal fragt das jüngste stabile GitHub-Release ab. Der Beta-Kanal berücksichtigt die höchste gültige Versionsnummer unter den letzten 20 Veröffentlichungen einschließlich Testversionen. Der Wechsel zurück zu Stabil belässt die vorhandene Version bis zum nächsten höheren stabilen Release.
+
+Erst **Update installieren** lädt die Datei aus dem Projekt NexoWatt/ZOCKO. ZOCKO prüft mit OpenSSL die abgetrennte SHA-256-Signatur an der mitgelieferten öffentlichen Schlüsseldatei und kontrolliert die Versionsnummer im Paket. Lass die App während der Aktualisierung geöffnet und starte sie nach der Erfolgsmeldung neu.
+
+- **DEB** benötigt eine grafische Polkit-Freigabe. Der Systemhelfer prüft eine private Kopie erneut und erlaubt nur ein neueres Paket namens `zocko` für die Architektur `all`. APT installiert es ohne Entfernen anderer Pakete.
+- **ZIP** aktualisiert die von ZOCKO verwaltete Installation im eigenen Benutzerkonto. Der Menüeintrag und die Autostart-Einstellung bleiben erhalten. Installiere für die erste Einrichtung mit `python3 ZOCKO-0.11.0.zip` und bei Bedarf dem Zusatz `--autostart`. Für die Updateprüfung und Installation müssen die CA-Zertifikate und `/usr/bin/openssl` verfügbar sein.
+- **Quellordner** zeigt verfügbare Versionen an. Aktualisiere den Projektordner wie bisher mit Git und führe `python3 -B build.py` aus.
+
+Die Linux-App ersetzt ihre eigenen Programmdateien. Bewahre eigene Spiele und Spielstände außerhalb des Installationsordners auf. Das getrennte Browserprofil, der Ordner `~/ZOCKO/ROMs` und die SD-Karten-Verknüpfung bleiben bestehen.
+
+Für einen eigenständigen Linux-Build ohne Android-Anteil kannst du nach `python3 -B build.py` den Befehl `python3 -B packaging-tools/linux_zip.py dist` verwenden. Eine bereits vorhandene ZIP desselben Namens wird nicht überschrieben. Für ein Update müssen das gewählte ZIP oder DEB und die jeweils passende Signatur mit zusätzlicher Endung `.sig` im selben Release liegen.
 
 ## Spielen über die PC-Einrichtung
 

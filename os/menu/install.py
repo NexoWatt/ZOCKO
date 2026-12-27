@@ -1,10 +1,11 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.10.0."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.0."""
 from pathlib import Path
 import json
 import shutil
 import sys
 
 HERE = Path(__file__).resolve().parent
+STEAM = HERE.parent / "steam"
 
 
 def change(source, before, after):
@@ -20,14 +21,22 @@ def replace_part(source, start, end, value):
 
 
 def backend(text):
-    text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os')
+    text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck')
+    text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
+                  'self.pc = PCSetup(sys.modules[__name__])\n        self.deck = zocko_deck.SteamSetup(sys.modules[__name__])')
+    text = change(text, 'def native_command(app):',
+                  'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
+    text = change(text, '            return installed\n    url = CLOUD',
+                  '            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
-                  'model = "ZOCKO PC" if arch in ("x86_64", "x86") else "ZOCKO"')
+                  'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
     # Preserve the launcher's random session path, POST Origin + Host checks,
     # JSON Content-Type requirement and 512-byte body limit.
     text = replace_part(text, '        if route == "api/exit" and data == {}:',
                         '        if not isinstance(data, dict)', '''        if route in ("api/exit", "api/pc", "api/wine", "api/update-open"):
             return self.error(403, "In ZOCKO OS nicht verfügbar")
+        if route == "api/deck":
+            return self.reply(200, self.server.deck.request(data))
         if route == "api/os":
             return self.reply(200, zocko_os.request(data))
 ''')
@@ -36,7 +45,10 @@ def backend(text):
 
 def frontend(text):
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '</style>\n</head>')
-    text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\n' +
+                  (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
+                  "if(action.startsWith('deck:'))return deckAction(action.slice(5));")
     text = change(text, "if(action.startsWith('quality:'))return quality.action(action.slice(8));",
                   "if(action.startsWith('os:'))return osAction(action.slice(3));\n if(action.startsWith('quality:'))return quality.action(action.slice(8));")
     text = change(text, "if(e.target.matches('.apc-fields input')){",
@@ -48,8 +60,11 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.10.0</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.0</span></div><div class="settings">'+
+ row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
+ row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
+ (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
  row('console','home','Vollbild','Zurück zu ZOCKO und Spiele beenden')""")
@@ -64,13 +79,11 @@ def frontend(text):
     text = text.replace("read('streamWindow',true)", "true")
     text = change(text, "const allowed=()=>hub.profile().os==='linux'&&hub.profile().arch==='x86_64'&&(demo()||host()==='linux');",
                   "const allowed=()=>false;")
-    text = change(text, "if(os==='linux'&&arch==='x86_64'&&a.steamId)return 'steam';",
-                  "if(os==='linux'&&arch==='x86_64'&&a.steamId&&hub.native(get('app_steam')))return 'steam';")
-    text = change(text, "const pc=host()==='linux'&&hub().profile().arch==='x86_64';",
-                  "const pc=host()==='linux'&&hub().native(get('app_steam'));")
     text = change(text, "if(os!=='linux'||!a?.linux)return false;", "if(!native(a))return false;")
-    text = text.replace("(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open'", "(false?btn('pc:open'")
-    text = text.replace("if(profile().os==='linux'&&profile().arch==='x86_64'&&['app_steam','app_heroic','app_epic','app_gog'].includes(a.id))options.push(['pc:open','Linux-PC einrichten']);", "")
+    text = text.replace("['app_steam','app_heroic','app_epic','app_gog'].includes(a.id)", "a.id==='app_steam'")
+    text = text.replace("'pc:open'", "'deck:status'").replace("'Linux-PC einrichten'", "'Steam einrichten'")
+    text = text.replace("'PC einrichten'", "'Steam und Proton'").replace("' PC einrichten'", "' Steam und Proton'")
+    text = text.replace("if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);", "")
     text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
     text = text.replace("mobile().allowed()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
     text = text.replace("insideOnly()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
@@ -139,6 +152,8 @@ def install(target):
     server.write_text(source)
     ui.write_text(page)
     shutil.copyfile(HERE / "zocko_os.py", server.with_name("zocko_os.py"))
+    for name in ("zocko_deck.py", "flathub.flatpakrepo"):
+        shutil.copyfile(STEAM / name, server.with_name(name))
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as raw, ZipFile(args.output,'w',ZIP_DEFLATED)
                  '-Wl,-e,entry,--no-insert-timestamp','-s',source,'-o',exe,'-luser32','-lkernel32'],check=True)
         z.write(exe,exe.name)
     z.write(source,source.name)
-    z.writestr('LIESMICH.txt',"""ZOCKO 0.10.0 · Optionaler 64-Bit-Funktionstest
+    z.writestr('LIESMICH.txt',"""ZOCKO 0.11.0 · Optionaler 64-Bit-Funktionstest
 
 Importiere die komplette ZIP in ZOCKO unter Apps → PC-Spiele.
 Starte Setup64.exe. Das Testprogramm kopiert Test64.exe nach C:\\ZockoTest64

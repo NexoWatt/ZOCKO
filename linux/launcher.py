@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -754,41 +754,48 @@ def installation_format(root):
     return "SOURCE"
 
 
-def release_asset(release, channel):
-    """Only accept stable tags and package URLs reconstructed from fixed templates."""
+def release_version(release, beta):
     if (not isinstance(release, dict) or release.get("draft") is not False
-            or release.get("prerelease") is not False):
+            or not isinstance(release.get("prerelease"), bool)
+            or (release["prerelease"] and not beta)):
         raise ValueError
     tag = release.get("tag_name")
     if not isinstance(tag, str):
         raise ValueError
-    version = tag.removeprefix("v")
-    parts = version.split(".")
+    parts = tag.removeprefix("v").split(".")
     if len(parts) != 3 or not all(re.fullmatch(r"0|[1-9][0-9]{0,8}", part) for part in parts):
         raise ValueError
-    newer = tuple(map(int, parts)) > tuple(map(int, VERSION.split(".")))
+    return tuple(map(int, parts))
+
+
+def release_asset(release, channel, beta=False):
+    """Select the package for this installation, with one detached signature."""
+    newer = release_version(release, beta) > tuple(map(int, VERSION.split(".")))
+    tag = release["tag_name"]
+    version = tag.removeprefix("v")
     assets = release.get("assets")
     if not isinstance(assets, list):
         raise ValueError
-    if channel == "SOURCE":
+    if not newer or channel == "SOURCE":
         return ("available" if newer else "current", version, channel, None)
     name = {"DEB": f"zocko_{version}_all.deb", "ZIP": f"ZOCKO-{version}.zip"}[channel]
-    url = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/{name}"
-    if any(isinstance(asset, dict) and asset.get("name") == name and asset.get("state") == "uploaded"
-           and asset.get("browser_download_url") == url for asset in assets):
-        return ("available" if newer else "current", version, channel, url if newer else None)
-    if newer:
-        raise ValueError
-    return "current", version, "", None
+    base = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/"
+    for filename in (name, name+".sig"):
+        matches = [a for a in assets if isinstance(a, dict) and a.get("name") == filename]
+        if (len(matches) != 1 or matches[0].get("state") != "uploaded"
+                or matches[0].get("browser_download_url") != base+filename):
+            raise ValueError
+    return "available", version, channel, base+name
 
 
-def latest_release(channel):
-    """Anonymous release check over HTTPS. Never follow redirects or forward local data."""
+def latest_release(channel, beta=False):
+    """Anonymous metadata check. Only the download stage permits GitHub's CDN."""
     connection = HTTPSConnection("api.github.com", timeout=5)
     try:
-        connection.request("GET", "/repos/NexoWatt/ZOCKO/releases/latest", headers={
+        path = "/repos/NexoWatt/ZOCKO/releases"+("?per_page=20" if beta else "/latest")
+        connection.request("GET", path, headers={
             "User-Agent": "ZOCKO", "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2026-03-10",
+            "X-GitHub-Api-Version": "2022-11-28",
         })
         with connection.getresponse() as response:
             if response.status == 404:
@@ -797,38 +804,57 @@ def latest_release(channel):
                 raise ReleaseRateLimit
             if response.status != 200:
                 raise HTTPException
-            raw = response.read(RELEASE_LIMIT + 1)
-            if len(raw) > RELEASE_LIMIT:
+            limit = RELEASE_LIMIT*(20 if beta else 1)
+            raw = response.read(limit + 1)
+            if len(raw) > limit:
                 raise ValueError
-            return release_asset(json.loads(raw.decode("utf-8")), channel)
+            record = json.loads(raw.decode("utf-8"))
+            if beta:
+                if not isinstance(record, list) or len(record) > 20:
+                    raise ValueError
+                candidates = {}
+                for item in record:
+                    try:
+                        candidates[release_version(item, True)] = item
+                    except ValueError:
+                        continue
+                if not candidates:
+                    return "none", "", "", None
+                record = candidates[max(candidates)]
+            return release_asset(record, channel, beta)
     finally:
         connection.close()
 
 
 class ReleaseCheck:
-    """Share a short-lived result between clicks and keep the URL out of the web UI."""
+    """Cache per channel. Installation always requires a fresh, matching offer."""
     def __init__(self, root):
         self.channel = installation_format(root)
+        self.beta = False
         self.lock = threading.RLock()
         self.expires = 0.0
         self.url = None
         self.result = {}
+        self.job = {}
 
-    def check(self):
+    def check(self, beta=False):
         with self.lock:
-            if time.monotonic() < self.expires:
+            if self.job.get("state") in ("loading", "installed"):
+                return self.job
+            if self.beta == beta and time.monotonic() < self.expires:
                 return self.result
+            self.beta = beta
             ttl = UPDATE_TTL
             self.url = None
             try:
-                state, version, kind, self.url = latest_release(self.channel)
+                state, version, kind, self.url = latest_release(self.channel, beta)
                 self.result = {"ok": True, "state": state, "version": version, "format": kind}
             except (OSError, HTTPException, ValueError, RecursionError) as exc:
                 if isinstance(exc, ReleaseRateLimit):
                     ttl = 3600
                     error = "GitHub hat die Abfrage begrenzt. Bitte in einer Stunde erneut prüfen."
                 elif isinstance(exc, (ValueError, RecursionError)):
-                    error = "GitHub hat keine gültigen Paketdaten geliefert."
+                    error = "Ungültige GitHub-Paketdaten oder fehlende Signatur."
                 else:
                     ttl = 90
                     error = "GitHub ist nicht erreichbar. Bitte später erneut prüfen."
@@ -836,14 +862,39 @@ class ReleaseCheck:
             self.expires = time.monotonic() + ttl
             return self.result
 
-    def download(self, version):
+    def start(self, version, beta):
         with self.lock:
-            if not self.url or self.result.get("version") != version:
-                return None
-            # Recheck an expired offer, never substitute a newer release on click.
+            if self.job.get("state") in ("loading", "installed"):
+                return 409, {"ok": False, "error": "Das Update wurde bereits gestartet."}
             offered = self.url
-            self.check()
-            return self.url if self.url == offered else None
+            if (not offered or beta != self.beta or self.result.get("version") != version
+                    or self.check(beta).get("state") != "available" or self.url != offered):
+                return 400, {"ok": False, "error": "Bitte zuerst erneut nach einer Aktualisierung suchen."}
+            self.job = {"ok": True, "state": "loading", "message": "Paket wird vorbereitet …"}
+            # Keep the process alive through the package manager transaction.
+            threading.Thread(target=self._install, args=(version, offered), daemon=False).start()
+            return 202, self.job
+
+    def _install(self, version, url):
+        def progress(message):
+            with self.lock:
+                self.job = {"ok": True, "state": "loading", "message": message}
+
+        try:
+            import secureupdate
+            try:
+                secureupdate.install(self.channel, version, url, progress)
+                result = {"ok": True, "state": "installed", "version": version,
+                          "message": f"ZOCKO {version} ist installiert. Starte die App neu."}
+            except secureupdate.UpdateError as error:
+                result = {"ok": False, "state": "error", "error": str(error)}
+        except (OSError, HTTPException, ValueError, ImportError, subprocess.SubprocessError, RuntimeError):
+            result = {"ok": False, "state": "error",
+                      "error": "Update fehlgeschlagen. Prüfe Verbindung, Speicher und Paketverwaltung."}
+        with self.lock:
+            self.job = result
+            self.url = None
+            self.expires = 0
 
 
 class Server(ThreadingHTTPServer):
@@ -906,8 +957,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.error(403, "Zugriff verweigert")
         route = self.path[len(self.server.session):].partition("?")[0]
-        if route == "api/update":
-            return self.reply(200, self.server.update.check())
+        if route in ("api/update", "api/update-beta"):
+            return self.reply(200, self.server.update.check(route == "api/update-beta"))
+        if route == "api/update-status":
+            return self.reply(200, self.server.update.job)
         if route == "api/sd":
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
         if route in ("api/pc", "api/wine"):
@@ -979,18 +1032,16 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self.error(503, "Ordnerauswahl oder Speichern der Verknüpfung fehlgeschlagen.")
             return self.reply(200, {"ok": True, "sd": self.server.sd.snapshot()[0]})
+        if route == "api/update-open" and set(data) in ({"version"}, {"version", "channel"}):
+            channel = data.get("channel", "stable")
+            if channel not in ("stable", "beta"):
+                return self.error(400, "Ungültiger Updatekanal")
+            code, result = self.server.update.start(data["version"], channel == "beta")
+            return self.reply(code, result)
         with self.server.lock:
             if route != "api/cart" and time.monotonic() < self.server.next_launch:
                 return self.error(429, "Bitte kurz warten")
-            if route == "api/update-open" and set(data) == {"version"}:
-                url = self.server.update.download(data["version"])
-                if not url:
-                    return self.error(400, "Bitte zuerst erneut nach einer Aktualisierung suchen.")
-                opener = executable("xdg-open")
-                if not opener:
-                    return self.error(404, "Zum Öffnen des Downloads fehlt xdg-open.")
-                argv = [opener, url]
-            elif route == "api/launch" and set(data) == {"id"}:
+            if route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
                 if app.startswith("screen:"):
                     try:

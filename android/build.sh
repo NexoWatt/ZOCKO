@@ -43,7 +43,10 @@ python3 -B "$here/../windows64/prepare.py" "$tmp/runtime" --cache "${ZOCKO_WIN64
     --java generated -A "$here/assets" -o base.apk resources.zip
 python3 -B "$here/../windows/prepare.py" "$tmp/runtime/assets/windows" \
     --cache "${ZOCKO_WINDOWS_CACHE:-$HOME/.cache/zocko/boxedwine-26r2}"
-(cd runtime && zip -q -0 -r ../base.apk assets/windows && zip -q -r ../base.apk lib assets/win64)
+mkdir -p runtime/assets/licenses
+cp "$here"/../third-party/*.txt "$here/../LICENSE" runtime/assets/licenses/
+cp "$here/../windows64/libmap.json" "$here/../windows64/sources.json" runtime/assets/win64/
+(cd runtime && zip -q -0 -r ../base.apk assets/windows && zip -q -r ../base.apk lib assets/win64 assets/licenses)
 sources=()
 while IFS= read -r -d '' file; do sources+=("$file"); done < <(find "$here/src" generated runtime/java -name '*.java' -type f -print0)
 javac -source 8 -target 8 -Xlint:-options -proc:none -encoding UTF-8 \

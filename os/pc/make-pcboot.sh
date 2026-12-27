@@ -32,8 +32,26 @@ if [ -f /splash.png ]; then
   fi
 fi
 set gfxpayload=keep
-linux /vmlinuz $flags
-initrd /initramfs
+set active=A
+set trial=
+load_env -f /grubenv active trial
+set testing=0
+set selected=\$active
+if [ "\$trial" = "A" -o "\$trial" = "B" ]; then
+  set candidate=\$trial
+  set trial=
+  if save_env -f /grubenv trial; then
+    set selected=\$candidate
+    set testing=1
+  fi
+fi
+if linux /\$selected/vmlinuz $flags zocko.slot=\$selected zocko.test=\$testing; then
+  if initrd /\$selected/initramfs; then
+    boot
+  fi
+fi
+linux /\$active/vmlinuz $flags zocko.slot=\$active
+initrd /\$active/initramfs
 boot
 CFG
 if [ -f "$here/splash.png" ]; then
@@ -47,7 +65,7 @@ grub-script-check "$dest/boot.cfg"
 build() {
     fmt=$1 out=$2 moddir=$3; shift 3
     grub-mkimage -O "$fmt" -o "$out" -d "$moddir" -p / -c "$work/early.cfg" \
-      "$@" part_msdos fat normal configfile linux search search_fs_file test echo terminal gfxterm gfxterm_background font png
+      "$@" part_msdos fat loadenv normal configfile linux search search_fs_file test echo terminal gfxterm gfxterm_background font png
 }
 build x86_64-efi "$dest/EFI/BOOT/BOOTX64.EFI" "$GRUB_DIR/x86_64-efi" efi_gop efi_uga
 python3 "$here/brand-bios.py" "$GRUB_DIR/i386-pc" "$work/i386-pc"

@@ -37,36 +37,39 @@ public final class ApkUpdater {
     private volatile GitHubRelease offer;
     private volatile int sessionId = -1;
     private String current = "";
+    private boolean betaChannel;
 
     ApkUpdater(MainActivity host) { this.host = host; }
 
     /** Single flight, with an explicit second action bound to the exact checked asset. */
     boolean request(String action, String version) {
-        boolean check = "check".equals(action) && "".equals(version);
+        boolean beta = "check-beta".equals(action);
+        boolean check = (beta || "check".equals(action)) && "".equals(version);
         GitHubRelease selected = offer;
-        if (!check && !("install".equals(action) && GitHubRelease.stable(version)
-                && selected != null && selected.version.equals(version))) return false;
+        if (!check && (selected == null || !selected.matches(action, version))) return false;
         if (!busy.compareAndSet(false, true)) return false;
         host.runOnUiThread(() -> {
+            betaChannel = check ? beta : selected.betaChannel;
             if (!host.canUpdate() || (!check && selected != offer)) {
                 fail("Öffne ZOCKO und prüfe erneut auf Updates.");
                 return;
             }
             if (check) offer = null;
-            new Thread(() -> run(check ? null : selected), "ZockoUpdate").start();
+            new Thread(() -> run(check ? null : selected, beta), "ZockoUpdate").start();
         });
         return true;
     }
 
-    private void run(GitHubRelease selected) {
+    private void run(GitHubRelease selected, boolean beta) {
         try {
             PackageManager manager = host.getPackageManager();
             PackageInfo installed = manager.getPackageInfo(host.getPackageName(), SIGNERS);
             current = installed.versionName;
             if (selected == null) {
-                GitHubRelease latest = GitHubRelease.latest();
+                GitHubRelease latest = GitHubRelease.latest(beta);
                 if (latest == null) {
-                    finish("none", current, "Noch keine stabile APK auf GitHub verfügbar.");
+                    finish("none", current, beta ? "Noch keine passende APK auf GitHub verfügbar."
+                            : "Noch keine stabile APK auf GitHub verfügbar.");
                 } else if (!latest.newerThan(current)) {
                     finish("current", current, "Du hast die aktuelle Version.");
                 } else {
@@ -211,6 +214,7 @@ public final class ApkUpdater {
     private void send(String state, String version, String message) {
         try {
             host.updateResult(new JSONObject().put("state", state).put("version", version)
+                    .put("channel", betaChannel ? "beta" : "stable")
                     .put("format", "APK").put("message", message));
         } catch (JSONException impossible) { throw new AssertionError(impossible); }
     }

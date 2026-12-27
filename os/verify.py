@@ -2,7 +2,7 @@
 import hashlib,sys,struct
 from pathlib import Path
 src,work,image=map(Path,sys.argv[1:])
-assert image.stat().st_size==6144*1024**2
+assert image.stat().st_size==7168*1024**2
 def digest(file,n):
     h=hashlib.sha256()
     while n:
@@ -20,11 +20,17 @@ with image.open('rb') as f:
         assert any(mbr[:440])
         assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
     else:
-        assert (work/'boot/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
+        assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
         assert (work/'boot/config.txt').is_file()
     cursor=2048
-    for i,name in enumerate(('boot.fat','rootfs','data.ext4')):
+    for i,name in enumerate(('boot.fat','rootfs',None,'data.ext4')):
         start,count=struct.unpack_from('<II',mbr,454+16*i)
+        if name is None:
+            assert start==cursor and count==1024*2048
+            f.seek(start*512)
+            assert f.read(4096)==bytes(4096)
+            cursor=start+count
+            continue
         p=work/name
         assert start==cursor and 0<p.stat().st_size<=count*512
         f.seek(start*512)

@@ -1,0 +1,75 @@
+"""Disk and OTA format shared by the image builder and the system service."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import zipfile
+
+VERSION = "0.11.0"
+MODELS = {"aarch64": "RPi5-arm64", "x86_64": "PC-x86_64"}
+PARTS = ((1,3072,12), (3073,1024,131), (4097,1024,131), (5121,2047,131))
+MIB = 1024**2
+SLOTS = {"A": 2, "B": 3}
+FLAGS = "quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 panic=10"
+
+def marker(arch):
+    return hashlib.sha256(("ZOCKO OS / AB1 / "+arch).encode()).hexdigest()[:32]
+
+def name(arch, version=VERSION):
+    return f"ZOCKO-OS-{version}-{MODELS[arch]}.ota.zip"
+
+def env(active, trial=""):
+    assert active in SLOTS and (not trial or trial in SLOTS)
+    return f"# GRUB Environment Block\nactive={active}\ntrial={trial}\n".encode().ljust(1024,b"#")
+
+def config(slot):
+    assert slot in SLOTS
+    return (f"# ZOCKO OS\n[all]\nos_prefix={slot}/\narm_64bit=1\nkernel=kernel_2712.img\n"
+            "initramfs initramfs followkernel\ncmdline=cmdline.txt\ndisable_splash=1\n"
+            "disable_overscan=1\ndisplay_auto_detect=1\ndtoverlay=vc4-kms-v3d\n"
+            "max_framebuffers=2\ndisable_fw_kms_setup=1\n#").encode().ljust(511,b" ")+b"\n"
+
+def cmdline(slot):
+    assert slot in SLOTS
+    return f"{FLAGS} zocko.slot={slot}\n".encode()
+
+def bundle(work, arch, dest):
+    start = work/"boot/A"
+    with zipfile.ZipFile(dest,"x",compression=zipfile.ZIP_STORED) as z:
+        z.writestr("system.json", json.dumps(dict(layout=1, arch=arch, version=VERSION)))
+        z.write(work/"rootfs","rootfs")
+        for p in sorted(start.rglob("*")):
+            if p.is_file() and p.name not in ("cmdline.txt","config.txt"):
+                z.write(p,"boot/"+p.relative_to(start).as_posix())
+    with zipfile.ZipFile(dest) as z:
+        validate(z,arch,VERSION)
+        if z.testzip(): raise ValueError("OTA-Archiv beschädigt")
+
+def validate(z,arch,version):
+    names=set(z.namelist())
+    if (len(names)!=len(z.infolist()) or not 4<=len(names)<=2000 or
+            any(t.compress_type!=zipfile.ZIP_STORED or t.flag_bits&1 for t in z.infolist())):
+        raise ValueError("Invalid layout")
+    if z.getinfo("system.json").file_size>512 or json.loads(z.read("system.json"))!=dict(layout=1,arch=arch,version=version):
+        raise ValueError("Wrong target")
+    if not 96<z.getinfo("rootfs").file_size<PARTS[1][1]*MIB:
+        raise ValueError("Slot size")
+    with z.open("rootfs") as f:
+        if f.read(4)!=b"hsqs": raise ValueError("Invalid system")
+    items=names-{"rootfs","system.json"}
+    required={"boot/initramfs","boot/vmlinuz"}
+    if arch=="aarch64":
+        required={"boot/initramfs","boot/kernel_2712.img","boot/bcm2712-rpi-5-b.dtb",
+                  "boot/overlays/vc4-kms-v3d-pi5.dtbo","boot/overlays/overlay_map.dtb","boot/overlays/README"}
+    if not required<=items or sum(z.getinfo(n).file_size for n in items)>128*MIB:
+        raise ValueError("Boot files")
+    for n in items:
+        if not re.fullmatch(r"boot/(?:vmlinuz|initramfs|kernel_2712\.img|bcm2712[\w.-]*\.dtb|overlays/[\w.+-]+)",n) or ".." in n:
+            raise ValueError("Invalid boot path")
+    return sorted(items)
+
+if __name__=="__main__":
+    import sys
+    work, arch, dest=sys.argv[1:]
+    bundle(Path(work),arch,Path(dest)/name(arch))

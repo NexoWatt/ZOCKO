@@ -1,4 +1,5 @@
 #!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 killall5 -TERM
 sleep 1
 killall5 -KILL
@@ -6,3 +7,8 @@ sync
 umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
 umount /data || mount -o remount,ro /data
 sync
+# BusyBox reboot has no RESTART2 argument. Request Pi tryboot only
+# after terminating the session and unmounting persistent storage.
+if [ -f /etc/pi5 ] && [ -f /run/tryboot ]; then
+  /usr/bin/python3 -I -B -c 'import ctypes; ctypes.CDLL(None).syscall(142, 0xfee1dead, 672274793, 0xa1b2c3d4, b"0 tryboot")'
+fi

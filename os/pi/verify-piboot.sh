@@ -6,6 +6,7 @@ cd "$1"
 test -s kernel_2712.img
 test -s initramfs
 test -s cmdline.txt
+test -s overlays/README
 test "$(wc -l < cmdline.txt)" -eq 1
 grep -qx 'initramfs initramfs followkernel' config.txt
 grep -qx 'kernel=kernel_2712\.img' config.txt

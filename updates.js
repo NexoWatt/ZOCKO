@@ -1,12 +1,15 @@
 'use strict';
-/* Only the native host can start the system's package handler. */
+/* Only the native host can download, verify and install a package. */
 window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,online})=>{
- const current='0.10.0';
- let status='idle',version='',format='',note='',last=0,timer;
+ const current='0.11.0';
+ let status='idle',version='',format='',note='',last=0,timer,generation=0;
  const automatic=()=>read('updateAuto',true)===true;
+ const beta=()=>read('updateChannel','stable')==='beta';
  const labels={checking:'Suche nach neuer Version …',current:'Keine neuere Version',none:'Noch keine stabile Veröffentlichung',
-   error:'Erneut versuchen',loading:'Paket wird vorbereitet …',installing:'Installation angefordert',idle:'Version '+current+' · GitHub Releases'};
- const label=()=>status==='available'?'Version '+version+' verfügbar':labels[status];
+   error:'Erneut versuchen',loading:'Paket wird vorbereitet …',installing:'Installation angefordert',
+   installed:'Update installiert · Neustart nötig',idle:'Version '+current+' · GitHub Releases'};
+ const label=()=>status==='available'?'Version '+version+' verfügbar':
+   status==='none'&&beta()?'Noch keine Veröffentlichung':labels[status];
  const shown=()=>document.querySelector('#update-panel');
  const refresh=()=>{
    const row=document.querySelector('[data-action="update:show"] small');
@@ -15,14 +18,15 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    if(tab)tab.classList.toggle('has-update',status==='available');
  };
  const valid=v=>/^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.test(v);
- const newer=v=>{
-   if(!valid(v))return false;
-   const nums=v.split('.').map(Number),local=current.split('.').map(Number);
-   for(let i=0;i<3;i++)if(nums[i]!==local[i])return nums[i]>local[i];
-   return false;
+ const compare=(v,w)=>{
+   const nums=v.split('.').map(Number),other=w.split('.').map(Number);
+   for(let i=0;i<3;i++)if(nums[i]!==other[i])return nums[i]-other[i];
+   return 0;
  };
+ const newer=v=>valid(v)&&compare(v,current)>0;
+ const busy=()=>['checking','loading','installed'].includes(status);
  function panel(){
-   const browser=host()==='browser',busy=status==='checking'||status==='loading';
+   const browser=host()==='browser';
    const actions=[], ready=status==='available';
    let text=note||label();
    if(ready){
@@ -33,26 +37,30 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
      }else if(format==='SOURCE'){
        text+='. Quellinstallation. Aktualisiere den Projektordner und baue ZOCKO neu.';
      }else{
-       text+=format==='ZIP'?'. Starte nach dem Download im Downloadordner python3 ZOCKO-'+version+'.zip':'. Öffne nach dem Download das DEB-Paket zur Installation.';
-       actions.push(['update:install',format+' herunterladen']);
+       text+='. ZOCKO prüft die Signatur und installiert das Update'+(format==='DEB'?' nach deiner Systemfreigabe.':' im Benutzerkonto.');
+       actions.push(['update:install','Update installieren · '+format]);
      }
    }
-   if(!busy)actions.push(['update:check','Jetzt prüfen']);
+   if(!busy()){
+     actions.push(['update:check','Jetzt prüfen'],['update:channel','Kanal · '+(beta()?'Beta':'Stabil')]);
+     if(beta())text+=' Beta schließt Testversionen ein. Zurück zu Stabil erfolgt ohne Downgrade.';
+   }
    actions.push(['update:releases','GitHub Releases']);
    if(browser){
      if(location.protocol==='https:')actions.push(['update:reload','Live-Version neu laden']);
      text+=' Diese Vorschau installiert nichts auf deinem Gerät.';
-   }else if(!busy){
+   }else if(!busy()){
      actions.push(['update:toggle','Automatisch prüfen · '+(automatic()?'An':'Aus')]);
      text+=' Bei automatischer Suche fragt ZOCKO beim Start und danach alle sechs Stunden GitHub ab.';
    }
    actions.push(['dismiss','Schließen']);
    dialog('Updates · ZOCKO '+current,text,actions,'<span id="update-panel" hidden></span>');
  }
- function receive(data){
+ function receive(data,id=generation){
+   if(id!==generation)return;
    clearTimeout(timer);
    const from=data?.state;
-   status=['error','current','none','installing','available'].includes(from)?from:'error';
+   status=['error','current','none','installing','installed','available'].includes(from)?from:'error';
    note=String(data?.message||data?.error||'').slice(0,240);
    if(status==='error'&&!note)note='Die Prüfung ist gerade nicht möglich. Prüfe deine Internetverbindung.';
    version=String(data?.version||'');
@@ -62,37 +70,63 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    refresh();
    if(shown())panel();
    else if(status==='available'&&allowed())toast('ZOCKO '+version+' verfügbar · System → Updates');
+   else if(status==='installed'&&allowed())toast(note||label());
  }
- if(android)window.padUpdate=receive;
+ if(android)window.padUpdate=data=>{
+   if((status==='loading'&&['available','none','current'].includes(data?.state))||
+      (status==='checking'&&data?.state==='installing')||
+      (data?.channel&&data.channel!==(beta()?'beta':'stable')))return;
+   receive(data);
+ };
  async function check(install=false){
-   if(['checking','loading'].includes(status))return;
+   if(busy())return;
    if(install&&(status!=='available'||!newer(version)||host()==='browser'||format==='SOURCE'))return;
+   const id=++generation,preview=beta(),done=data=>receive(data,id);
    last=Date.now();
-   if(!online())return receive({state:'error',message:'Du bist offline. Verbinde dein Gerät für die Updateprüfung.'});
+   if(!online())return done({state:'error',message:'Du bist offline. Verbinde dein Gerät für die Updateprüfung.'});
    status=install?'loading':'checking';note='';refresh();if(shown())panel();
-   timer=setTimeout(()=>receive({state:'error',message:'Zeitüberschreitung. Bitte versuche es erneut.'}),install?180000:35000);
+   timer=setTimeout(()=>{
+     done({state:'error',message:'Zeitüberschreitung. Bitte prüfe den Stand erneut.'});
+     if(generation===id)generation++;
+   },install?1500000:35000);
    try{
      if(android){
-       if(!android.update?.(install?'install':'check',install?version:''))receive({state:'error'});
+       const action=(install?'install':'check')+(preview?'-beta':'');
+       if(!android.update?.(action,install?version:''))done({state:'error'});
        return;
      }
      if(host()==='linux'){
-       if(!install)return receive(await call('update'));
-       const hint=format==='ZIP'?'Starte im Downloadordner python3 ZOCKO-'+version+'.zip':'Öffne das DEB-Paket zum Installieren.';
-       const res=await call('update-open',{version});
-       return receive(res.ok?{state:'installing',message:'Download im Browser geöffnet. '+hint}:res);
+       let result=install?await call('update-open',{version,channel:preview?'beta':'stable'}):
+         await call(preview?'update-beta':'update');
+       while(result.state==='loading'&&generation===id){
+         const message=String(result.message||labels.loading).slice(0,240);
+         if(status!=='loading'||message!==note){
+           status='loading';note=message;refresh();if(shown())panel();
+         }
+         await new Promise(resolve=>setTimeout(resolve,1500));
+         if(generation!==id)return;
+         result=await call('update-status');
+       }
+       return done(result);
      }
      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12500);
      try{
-       const resp=await fetch('https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest',{
+       const resp=await fetch('https://api.github.com/repos/NexoWatt/ZOCKO/releases'+(preview?'?per_page=20':'/latest'),{
          credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:controller.signal});
-       if(resp.status===404)return receive({state:'none'});
+       if(resp.status===404)return done({state:'none'});
        if(!resp.ok)throw Error();
-       const record=await resp.json(),v=String(record.tag_name||'').replace(/^v/,'');
-       if(record.draft!==false||record.prerelease!==false||!valid(v))throw Error();
-       receive({state:newer(v)?'available':'current',version:v});
+       const data=await resp.json(),records=preview?data:[data];
+       if(!Array.isArray(records))throw Error();
+       const versions=records.filter(r=>r?.draft===false&&(r.prerelease===false||(preview&&r.prerelease===true)))
+         .map(r=>String(r.tag_name||'').replace(/^v/,'')).filter(valid).sort(compare);
+       if(!versions.length){
+         if(records.length)throw Error();
+         return done({state:'none'});
+       }
+       const v=versions[versions.length-1];
+       done({state:newer(v)?'available':'current',version:v});
      }finally{clearTimeout(timeout)}
-   }catch{receive({state:'error'})}
+   }catch{done({state:'error'})}
  }
  function poll(){
    if(host()!=='browser'&&(!android||android.update)&&automatic()&&online()&&
@@ -100,7 +134,12 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
  }
  async function action(key){
    if(key==='check'||key==='install')return check(key==='install');
-   if(key==='toggle'){write('updateAuto',!automatic());return panel()}
+   if(key==='channel'&&!busy()){
+     write('updateChannel',beta()?'stable':'beta');
+     status='idle';version='';format='';note='';last=0;
+     return check();
+   }
+   if(key==='toggle'&&!busy()){write('updateAuto',!automatic());return panel()}
    if(key==='releases'){close();return open('releases')}
    if(key==='reload'&&host()==='browser'){location.reload();return}
    panel();

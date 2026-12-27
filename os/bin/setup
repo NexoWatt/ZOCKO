@@ -5,6 +5,11 @@ exec </dev/null >/run/start.log 2>&1
 case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)" in *QEMU*) exec >/dev/ttyS0 2>&1;; esac
 blocked() { echo "ZOCKO OS / $1" >/dev/tty1; chvt 1; while :; do sleep 60; done; }
 echo 'ZOCKO OS - data'
+# The boot manager already consumed the one-shot selection. If the kiosk
+# fails to render during a trial, the next boot uses the last known system.
+if grep -q "zocko.test=1" /proc/cmdline || [ "$(od -An -tu1 /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d " ")" = "0001" ]; then touch /run/trial; fi
+( sleep 240; [ ! -e /run/trial ] || [ -e /run/healthy ] || reboot -f ) &
+
 mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
 mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /var
 mkdir -p /var/log /var/cache /var/lib /var/lib/dbus /run/lock /run/dbus /var/empty /dev/pts /dev/shm /run/etc /run/user/1000
@@ -18,7 +23,8 @@ mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
 mount -t cgroup2 none /sys/fs/cgroup || :
 p=$(cat /run/medium)
 mount -t vfat -o ro,iocharset=iso8859-1,utf8,umask=022,noexec,nodev,nosuid "${p}1" /media/zocko || blocked 'Karte nicht lesbar'
-mount -t ext4 -o nosuid,nodev,noatime "${p}3" /data || blocked 'Spielstand-Partition pruefen'
+mount -t ext4 -o nosuid,nodev,noatime "${p}4" /data || blocked 'Spielstand-Partition pruefen'
+if [ -f /data/ota/trial ] && [ "$(cat /data/ota/trial)" = "$(cat /run/slot)" ]; then touch /run/trial; fi
 mkdir -p /data/home /data/network /data/NetworkManager
 chmod 700 /data/network /data/home /data/NetworkManager /run/user/1000
 chown 1000:1000 /data/home /run/user/1000
@@ -42,6 +48,7 @@ case "$(uname -m)" in
  aarch64) modprobe vc4 || :; modprobe v3d || :; modprobe brcmfmac || :;;
 esac
 for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo; do modprobe "$m" 2>/dev/null || :; done
+[ ! -x /usr/lib/zocko/deck-setup ] || /usr/lib/zocko/deck-setup
 udevadm settle --timeout=10 || :
 dbus-daemon --system --fork || echo "Keine Netzwerkverwaltung"
 wpa_supplicant -u -s -B || :

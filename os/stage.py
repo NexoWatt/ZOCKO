@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Populate the immutable filesystem. Only touches paths in the target tree."""
+import slots
 import hashlib, json, os, re, shutil, subprocess as sp, sys
 from pathlib import Path
 src=Path(__file__).resolve().parent
@@ -38,7 +39,7 @@ for line in (root/'etc/group').read_text().splitlines():
     lines.append(line)
 write('etc/group','\n'.join(lines)+'\n')
 write('etc/shadow',re.sub(r'^root:[^:]*:', 'root:!:',(root/'etc/shadow').read_text(),flags=re.M),0o600)
-write('etc/zocko-id',hashlib.sha256(('ZOCKO OS / 0.10.0 / 1 / '+arch).encode()).hexdigest()[:32])
+write('etc/zocko-id',slots.marker(arch))
 if arch=='aarch64':write('etc/pi5','5\n')
 write('etc/motd','ZOCKO OS\n')
 write('etc/hostname','zocko\n')
@@ -90,7 +91,12 @@ system_directory = "/media/zocko/BIOS"
 ''')
 for item in ['setup','display','kiosk','shutdown','pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
+if arch=='x86_64':
+    sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
+for name in ['slots.py','ota.py']:
+    shutil.copyfile(src/name,base/'linux'/name)
+shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')
 for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:
     shutil.copyfile(repo/name,base/name)
 shutil.copyfile(src/'pc/splash.png',base/'splash.png')
@@ -98,6 +104,7 @@ shutil.copyfile(src/'pc/splash.png',base/'splash.png')
 p=base/'linux/console/session.py'
 p.write_text(p.read_text().replace('monotonic() + 12','monotonic() + 40').replace('"/usr/bin/zocko"','"/usr/local/bin/zocko"').replace('"/usr/bin/touch"','"/bin/touch"').replace('"/usr/bin/touch ','"/bin/touch '))
 sp.run([sys.executable,'-B',str(src/'menu/install.py'),str(base)],check=True)
+if arch=='x86_64':sp.run([sys.executable,'-B',str(src/'steam/controls.py'),str(base)],check=True)
 p=base/'linux/launcher.py'
 p.write_text(p.read_text().replace('"--disable-session-crashed-bubble",','"--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-background-networking", "--disk-cache-size=67108864",'))
 # No shared browser profiles, desktop shell, login, package installation or remote administration.

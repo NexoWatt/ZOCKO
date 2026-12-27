@@ -9,10 +9,10 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-APK = 'ZOCKO-0.10.0.apk'
+APK = 'ZOCKO-0.11.0.apk'
 
 def install():
-    parser = argparse.ArgumentParser(description='ZOCKO 0.10.0 für den Linux-Desktop. Unter Android entpacken und die APK öffnen.')
+    parser = argparse.ArgumentParser(description='ZOCKO 0.11.0 für den Linux-Desktop.'+(' Unter Android entpacken und die APK öffnen.' if APK else ''))
     mode = parser.add_mutually_exclusive_group()
     for flag, text in [('autostart','Für den Benutzer installieren und beim Anmelden starten'),
                        ('no-autostart','Installieren und automatischen Start ausschalten'),
@@ -26,12 +26,14 @@ def install():
     def read(name):
         if path.is_dir():return (path/name).read_bytes()
         with ZipFile(path) as archive:return archive.read(name)
-    files={name:read(name) for name in (APK,'linux/catalog.json','linux/launcher.py','linux/pcsetup.py','linux/winegames.py','linux/heroicgames.py','linux/install.py','linux/mark.svg','web/index.html','web/starter.zip')}
-    with ZipFile(BytesIO(files[APK])) as apk:
-        if (apk.read('assets/starter.zip')!=files['web/starter.zip'] or
+    files={name:read(name) for name in ('linux/secureupdate.py','linux/update-public.pem','linux/catalog.json','linux/launcher.py','linux/pcsetup.py','linux/winegames.py','linux/heroicgames.py','linux/install.py','linux/mark.svg','web/index.html','web/starter.zip')}
+    if APK:
+        files[APK]=read(APK)
+        with ZipFile(BytesIO(files[APK])) as apk:
+            if (apk.read('assets/starter.zip')!=files['web/starter.zip'] or
                 apk.read('assets/index.html')!=files['web/index.html'] or
                 apk.read('assets/catalog.json')!=files['linux/catalog.json']):
-            sys.exit('Unterschiedliche Versionen im Paket. Installation abgebrochen.')
+                sys.exit('Unterschiedliche Versionen im Paket. Installation abgebrochen.')
     if args.verify:
         manifest=read('SHA256SUMS').decode('utf-8').splitlines()
         checked=set()
@@ -52,10 +54,10 @@ def install():
                 names=archive.namelist()
                 if len(names)!=len(set(names)) or set(names)!=checked|{'SHA256SUMS'}:
                     sys.exit('Inhalt stimmt nicht mit dem Verzeichnis überein.')
-        print('ZOCKO ·',len(checked),'Dateien geprüft. Android und Linux enthalten dieselbe Oberfläche.')
+        print('ZOCKO ·',len(checked),'Dateien geprüft.', 'Android und Linux enthalten dieselbe Oberfläche.' if APK else 'Linux-Benutzerinstallation.')
         return
     if not sys.platform.startswith('linux') or hasattr(sys,'getandroidapilevel'):
-        sys.exit('Android: Paket entpacken, dann '+APK+' antippen. Dieses Hilfsprogramm ist für Linux bestimmt.')
+        sys.exit('Dieses Hilfsprogramm ist für Linux bestimmt.')
     if os.getuid()==0:sys.exit('Bitte ohne sudo im eigenen Benutzerkonto starten.')
     with tempfile.TemporaryDirectory(prefix='zocko-') as tmp:
         base=Path(tmp)

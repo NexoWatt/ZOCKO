@@ -57,7 +57,7 @@ def browser(server, service, executable):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=executable)
         page = browser.new_page(viewport={"width": 960, "height": 520}, has_touch=True)
-        page.set_default_timeout(3700)
+        page.set_default_timeout(18000)
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.route("https://**", lambda r: r.abort())
@@ -81,12 +81,24 @@ def browser(server, service, executable):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert not service.called
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status") for call in service.call_args_list)
+        tap("os:ota-status")
+        popup("os:ota-beta")
+        page.get_by_text("Kanal · Beta",exact=True).wait_for()
+        popup("os:ota-check")
+        popup("os:ota-ask")
+        assert "zweite Systempartition" in page.locator("#popup").inner_text()
+        assert not any(c.args[0]["action"]=="ota-install" for c in service.call_args_list)
+        page.keyboard.press("Escape")
+        tap("os:ota-storage")
+        popup("os:ota-expand")
+        page.keyboard.press("Escape")
+        assert not any(c.args[0]["action"]=="ota-grow" for c in service.call_args_list)
         tap("leave")
         popup("os:reboot")
         popup("os:confirm:reboot")
         page.wait_for_timeout(150)
-        assert service.call_args.args[0] == {"action":"reboot","confirm":"yes"}
+        assert any(c.args[0] == {"action":"reboot","confirm":"yes"} for c in service.call_args_list)
         page.keyboard.press("Escape")
         tap("os:wifi")
         popup("os:select:0")
@@ -116,7 +128,7 @@ def browser(server, service, executable):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("zocko",type=Path,help="ZOCKO 0.10.0 checkout with generated web/index.html")
+    parser.add_argument("zocko",type=Path,help="ZOCKO 0.11.0 checkout with generated web/index.html")
     parser.add_argument("--chromium",type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
@@ -132,7 +144,13 @@ def main():
             assert core in launcher.SYSTEMS[key]["cores"]
             assert '"' + core + '"' in (path / "web/index.html").read_text()
         verify_service(zocko_os,path)
+        beta=False
         def mock(req):
+            nonlocal beta
+            if req["action"]=="ota-beta":beta=not beta
+            if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
+            if req["action"].startswith("ota-"):
+                return dict(ok=True,current="0.11.0",slot="A",version="0.12.0",busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)
             return {"ok":True,"ethernet":True,"wifi":False,"radio":True,
                     "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:

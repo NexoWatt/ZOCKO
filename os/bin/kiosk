@@ -2,6 +2,7 @@
 set -u
 umask 077
 xset s off
+[ ! -x /usr/lib/zocko/deck-display ] || /usr/lib/zocko/deck-display
 feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png
 unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
 mkdir -p .config/zocko .config/retroarch .local/share .cache

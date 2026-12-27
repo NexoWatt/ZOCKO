@@ -24,21 +24,23 @@ import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Fixed public release channel. No URL, filename or hash is supplied by the UI. */
+/** Two fixed public release feeds. No URL, filename or hash is supplied by the UI. */
 final class GitHubRelease {
-    private static final String API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest";
+    private static final String API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases";
     private static final String ROOT = "https://github.com/NexoWatt/ZOCKO/releases/download/";
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
     private static final Pattern VERSION = Pattern.compile(PART + "[.]" + PART + "[.]" + PART);
     private static final int MAX_METADATA = 1024 * 1024, MAX_APK = 768 * 1024 * 1024;
 
     final String version;
+    final boolean betaChannel;
     private final String url;
     private final int size;
     private final String digest;
 
-    private GitHubRelease(String version, String url, int size, String digest) {
+    private GitHubRelease(String version, String url, int size, String digest, boolean betaChannel) {
         this.version = version;
+        this.betaChannel = betaChannel;
         this.url = url;
         this.size = size;
         this.digest = digest;
@@ -58,8 +60,12 @@ final class GitHubRelease {
         return false;
     }
 
-    static GitHubRelease parse(JSONObject meta) throws JSONException {
-        if (meta.getBoolean("draft") || meta.getBoolean("prerelease")) return null;
+    boolean matches(String action, String requested) {
+        return (betaChannel ? "install-beta" : "install").equals(action) && version.equals(requested);
+    }
+
+    static GitHubRelease parse(JSONObject meta, boolean beta) throws JSONException {
+        if (meta.getBoolean("draft") || (meta.getBoolean("prerelease") && !beta)) return null;
         String tag = meta.getString("tag_name");
         String version = tag.startsWith("v") ? tag.substring(1) : tag;
         if (!stable(version)) return null;
@@ -76,15 +82,27 @@ final class GitHubRelease {
                     || !url.equals(asset.optString("browser_download_url"))
                     || bytes <= 0 || bytes > MAX_APK || !digest.matches("sha256:[0-9a-f]{64}"))
                 throw new JSONException("Invalid APK metadata");
-            release = new GitHubRelease(version, url, (int) bytes, digest.substring(7));
+            release = new GitHubRelease(version, url, (int) bytes, digest.substring(7), beta);
         }
         return release;
     }
 
-    static GitHubRelease latest() throws IOException, JSONException {
+    static GitHubRelease latest(boolean beta) throws IOException, JSONException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        if (!fetch(API, MAX_METADATA, bytes, true)) return null;
-        return parse(new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8)));
+        if (!fetch(API + (beta ? "?per_page=20" : "/latest"), MAX_METADATA, bytes, true)) return null;
+        String metadata = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+        if (!beta) return parse(new JSONObject(metadata), false);
+        // Creation order is not version order. A beta user can also move to a newer stable build.
+        JSONArray records = new JSONArray(metadata);
+        GitHubRelease newest = null;
+        for (int i = 0; i < records.length(); i++) {
+            GitHubRelease candidate = parse(records.getJSONObject(i), true);
+            if (candidate == null) continue;
+            if (newest != null && newest.version.equals(candidate.version))
+                throw new JSONException("Ambiguous release version");
+            if (newest == null || candidate.newerThan(newest.version)) newest = candidate;
+        }
+        return newest;
     }
 
     void download(File target) throws IOException {

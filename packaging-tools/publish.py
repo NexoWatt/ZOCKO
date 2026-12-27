@@ -6,15 +6,28 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, BadZipFile
 
+import linux_zip
+
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "os"))
+import slots
+
 REPO = "NexoWatt/ZOCKO"
+PUBLIC = ROOT / "linux/update-public.pem"
 TEST_CERT = "c25cac48b92e8dba4b115c194910a0750c0fabd68ce4c3cdad807babc014565a"
-VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}"
+VERSION = r"(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}"
+SUMS = "SHA256SUMS"
+CORES = "ZOCKO-Android-Kerne.zip"
+ANDROID_SRC = "ZOCKO-Android-Quellen.zip"
+OS_SRC = "ZOCKO-OS-Quellen.zip"
+COMPRESSION = {"x86_64": "zst", "aarch64": "xz"}
 
 
 def require(ok, message):
@@ -35,82 +48,231 @@ def android_tool(name):
     return name
 
 
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
+def digest(stream):
+    sha = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        sha.update(chunk)
+    return sha.hexdigest()
+
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        return digest(stream)
 
 
 def check_zip(z, prefix=""):
     names = z.namelist()
     require(len(names) == len(set(names)), "Doppelter ZIP-Eintrag")
-    sums = prefix + "SHA256SUMS"
+    sums = prefix + SUMS
     expected = []
     for name in names:
-        require(name.startswith(prefix) and not name.startswith("/") and ".." not in name.split("/"),
-                "Ungültiger ZIP-Pfad")
+        require(name.startswith(prefix) and not name.startswith("/") and ".." not in name.split("/")
+                and not any(c in name for c in "\\\r\n"), "Ungültiger ZIP-Pfad")
         if not name.endswith("/") and name != sums:
-            expected.append(f"{digest(z.read(name))}  {name[len(prefix):]}")
-    require(expected and sorted(expected) == sorted(z.read(sums).decode("ascii").splitlines()),
+            with z.open(name) as stream:
+                expected.append(f"{digest(stream)}  {name[len(prefix):]}")
+    require(expected and sorted(expected) == sorted(z.read(sums).decode("utf-8").splitlines()),
             f"Prüfsummen fehlerhaft in {z.filename}")
 
 
-def prepare(folder, publishing=False):
+def version():
     manifest = ET.parse(ROOT / "android/AndroidManifest.xml").getroot()
     ns = "{http://schemas.android.com/apk/res/android}"
     ver, code = manifest.attrib[ns+"versionName"], manifest.attrib[ns+"versionCode"]
     require(re.fullmatch(VERSION, ver) and code.isdigit(), "Ungültige Versionsnummer")
+    require(ver == slots.VERSION == linux_zip.VERSION, "OS-, ZIP- und Android-Version weichen ab")
     linux = (ROOT / "linux/launcher.py").read_text(encoding="utf-8")
     require(f"const current='{ver}';" in (ROOT / "updates.js").read_text(encoding="utf-8"),
             "Update-Ansicht und Android-Version weichen voneinander ab")
     require(re.search(r'^VERSION\s*=\s*"' + re.escape(ver) + r'"\s*$', linux, re.M),
             "Linux- und Android-Version weichen voneinander ab")
-    apk, bundle = f"ZOCKO-{ver}.apk", f"ZOCKO-{ver}.zip"
-    deb, sd = f"zocko_{ver}_all.deb", f"ZOCKO-SD-{ver}.zip"
-    # Work on private copies so a parallel build cannot replace checked uploads.
-    files = [folder / n for n in (apk, bundle, deb, sd)]
-    for dest in files:
-        src = ROOT / "dist" / dest.name
-        require(src.is_file() and not src.is_symlink() and src.stat().st_size, f"Fehlt oder ungültig: {src}")
-        shutil.copyfile(src, dest)
+    return ver, code
 
-    certs = run(android_tool("apksigner"), "verify", "--print-certs", folder / apk)
+
+def os_pair(arch, ver):
+    return (f"ZOCKO-OS-{ver}-{slots.MODELS[arch]}.img.{COMPRESSION[arch]}", slots.name(arch, ver))
+
+
+def names(ver):
+    signed = [f"ZOCKO-{ver}.zip", f"zocko_{ver}_all.deb", f"ZOCKO-SD-{ver}.zip"]
+    for arch in COMPRESSION:
+        signed.extend(os_pair(arch, ver))
+    return signed + [f"ZOCKO-{ver}.apk", CORES, ANDROID_SRC, OS_SRC], signed
+
+
+def check_android(folder, ver, code, releasing):
+    apk = folder / f"ZOCKO-{ver}.apk"
+    require(apk.stat().st_size <= 768 << 20, "APK überschreitet das Downloadlimit")
+    certs = run(android_tool("apksigner"), "verify", "--print-certs", apk)
     expected = os.getenv("ZOCKO_RELEASE_CERT_SHA256", "")
     actual = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)", certs, re.M)
     require(len(actual) == 1, "Genau ein Signaturzertifikat erforderlich.")
-    if publishing or expected:
+    if releasing or expected:
         require(re.fullmatch("[0-9a-f]{64}", expected), "ZOCKO_RELEASE_CERT_SHA256 fehlt oder ist ungültig.")
         require(actual == [expected], "Die APK hat nicht das erwartete Signaturzertifikat.")
         require(expected != TEST_CERT and "CN=ZOCKO Local Test" not in certs,
                 "Testzertifikate sind für die Veröffentlichung gesperrt.")
     else:
-        print("Nur lokaler Test. APK-Signatur gültig, kein Freigabezertifikat vorgegeben.")
-    info = run(android_tool("aapt2"), "dump", "badging", folder / apk)
+        print("APK-Signatur gültig. Kein unabhängiger Zertifikat-Fingerabdruck angegeben.")
+    info = run(android_tool("aapt2"), "dump", "badging", apk)
     require(info.startswith(f"package: name='org.zocko.launcher' versionCode='{code}' versionName='{ver}'"),
             "APK-Paket oder Android-Version abweichend")
-    fields = run("dpkg-deb", "--show", "--showformat=${Package} ${Version} ${Architecture}", folder / deb)
+    with ZipFile(folder / ANDROID_SRC) as src:
+        check_zip(src)
+        require(src.read("APK.sha256").decode() == f"{file_digest(apk)}  {apk.name}\n",
+                "Android-Quellen passen nicht zur APK")
+        for name in ("android/AndroidManifest.xml", "windows64/sources.json", "windows64/server.py"):
+            require(src.read(name) == (ROOT / name).read_bytes(), f"Veraltete Android-Quelle {name}")
+        for name, sha in json.loads(src.read("windows64/sources.json")).items():
+            require(hashlib.sha256(src.read("winlator/" + name)).hexdigest() == sha, name)
+    with ZipFile(folder / CORES) as cores, ZipFile(apk) as app:
+        require(cores.read("cores.json") == (ROOT / "nativecores/cores.json").read_bytes(),
+                "Veraltetes Kernarchiv")
+        for key, spec in json.loads(cores.read("cores.json")).items():
+            for z, name, field in ((cores, key+".zip", "archive_sha256"),
+                                   (cores, spec["source"], "source_sha256"),
+                                   (app, f"lib/arm64-v8a/lib{key}.so", "so_sha256")):
+                with z.open(name) as stream:
+                    require(digest(stream) == spec[field], f"Kernarchiv oder APK weicht ab: {name}")
+
+
+def check_desktop(folder, ver):
+    deb = folder / f"zocko_{ver}_all.deb"
+    sd = folder / f"ZOCKO-SD-{ver}.zip"
+    bundle = folder / f"ZOCKO-{ver}.zip"
+    require(deb.stat().st_size <= 256 << 20 and bundle.stat().st_size <= 1024 << 20,
+            "Linux-Paket überschreitet das Downloadlimit")
+    fields = run("dpkg-deb", "--show", "--showformat=${Package} ${Version} ${Architecture}", deb)
     require(fields == f"zocko {ver} all", "Falsches Debian-Paket oder falsche Version")
-    with ZipFile(folder / sd) as z:
+    with ZipFile(sd) as z:
         check_zip(z, "ZOCKO/")
-    with ZipFile(folder / bundle) as z, ZipFile(folder / apk) as app:
+    with ZipFile(bundle) as z, ZipFile(folder / f"ZOCKO-{ver}.apk") as app:
         check_zip(z)
-        for name in (apk, deb, sd):
-            require(z.read(name) == (folder / name).read_bytes(), f"Abweichung im Gesamtpaket: {name}")
-        require(z.read("web/starter.zip") == app.read("assets/starter.zip") == z.read(sd),
-                "SD-Pakete weichen voneinander ab")
-        require(z.read("web/index.html") == z.read("android/assets/index.html") == app.read("assets/index.html"),
-                "Oberflächen weichen voneinander ab")
-        require(z.read("linux/catalog.json") == z.read("android/assets/catalog.json") == app.read("assets/catalog.json"),
-                "Systemkataloge weichen voneinander ab")
-        require(z.read("__main__.py") == z.read("packaging-tools/zip_start.py"), "ZIP-Starter weicht ab")
-        generated = {"web/index.html", "android/assets/index.html", "web/starter.zip", "android/assets/catalog.json"}
-        sources = set(z.namelist()) - generated - {apk, deb, sd, "__main__.py", "SHA256SUMS"}
-        tracked = set(run("git", "ls-files", "-z", "--others", "--cached", "--exclude-standard").split("\0"))
-        require(sources <= tracked and "android/AndroidManifest.xml" in sources, "Unerwartete ZIP-Quellen")
-        for name in sources:
+        files = set(linux_zip.FILES) | {f"third-party/{p.name}" for p in (ROOT/"third-party").glob("*.txt")}
+        require(set(z.namelist()) == files | {"__main__.py", SUMS}, "Falscher Linux-ZIP-Inhalt")
+        starter = (ROOT / "packaging-tools/zip_start.py").read_text()
+        require(z.read("__main__.py").decode() == starter.replace(f"APK = 'ZOCKO-{ver}.apk'", "APK = None"),
+                "ZIP-Starter weicht ab")
+        for name in files:
             require(z.read(name) == (ROOT / name).read_bytes(), f"Veraltete ZIP-Quelle: {name}")
-    checksum = folder / "SHA256SUMS"
-    checksum.write_text("".join(f"{digest(p.read_bytes())}  {p.name}\n" for p in files), encoding="ascii")
-    print(checksum.read_text(encoding="ascii"), end="")
-    return "v"+ver, files+[checksum]
+        require(z.read("web/starter.zip") == app.read("assets/starter.zip") == sd.read_bytes(),
+                "SD-Pakete weichen voneinander ab")
+        require(z.read("web/index.html") == app.read("assets/index.html"), "Oberflächen weichen ab")
+        require(z.read("linux/catalog.json") == app.read("assets/catalog.json"), "Kataloge weichen ab")
+        # No package scripts are executed. Compare files, including the privileged helper.
+        with tempfile.TemporaryDirectory() as work:
+            run("dpkg-deb", "--extract", deb, work)
+            for name in files:
+                if name.startswith(("linux/", "web/")) and not name.endswith((".md", ".svg", "/install.py")):
+                    require((Path(work)/"usr/share/zocko"/name).read_bytes() == z.read(name),
+                            f"Abweichung im DEB: {name}")
+            require((Path(work)/"usr/lib/zocko/update-deb").read_bytes() == z.read("linux/secureupdate.py"),
+                    "Abweichender DEB-Installationshelfer")
+
+
+def consume(stream, count, other=None):
+    while count:
+        block = stream.read(min(count, slots.MIB))
+        require(block, "Abbild unvollständig")
+        if other is not None:
+            require(block == other.read(len(block)), "System in Image und OTA-Paket weicht ab")
+        count -= len(block)
+
+
+def check_system(folder, arch, ver):
+    image, ota = (folder / n for n in os_pair(arch, ver))
+    require(ota.stat().st_size <= 1153 * slots.MIB, "OTA zu groß")
+    with ZipFile(ota) as z:
+        boot_files = slots.validate(z, arch, ver)
+        for name in boot_files:
+            z.read(name)  # CRC, bounded by slots.validate
+        # Stream the compressed image exactly once. Never write an extracted disk image.
+        tool = "xz" if arch == "aarch64" else "zstd"
+        with subprocess.Popen([tool, "-dc", image], stdout=subprocess.PIPE) as proc:
+            stream = proc.stdout
+            header = stream.read(slots.MIB)
+            require(len(header) == slots.MIB and header[510:512] == b"\x55\xaa"
+                    and header[2047*512:2047*512+32] == slots.marker(arch).encode(),
+                    f"Falsches Startmedium: {image.name}")
+            for i, (start, size, kind) in enumerate(slots.PARTS):
+                require(struct.unpack_from("<B3xII", header, 450+i*16) == (kind, start*2048, size*2048),
+                        f"Falsche Partitionsdaten: {image.name}")
+            start = slots.PARTS[0][1] * slots.MIB
+            consume(stream, start)
+            size = z.getinfo("rootfs").file_size
+            with z.open("rootfs") as system:
+                consume(stream, size, system)
+            consume(stream, sum(p[1] for p in slots.PARTS[1:]) * slots.MIB - size)
+            require(not stream.read(1) and proc.wait() == 0, f"Fehler beim Entpacken: {image.name}")
+
+
+def check_packages(folder, ver, code, releasing):
+    check_android(folder, ver, code, releasing)
+    check_desktop(folder, ver)
+    with ZipFile(folder / OS_SRC) as src:
+        check_zip(src)
+        for name in ("linux/update-public.pem", "os/slots.py", "os/ota.py"):
+            require(src.read("ZOCKO/" + name) == (ROOT / name).read_bytes(), f"Veraltete OS-Quelle {name}")
+        for name in ("Pakete.tsv", "Distfiles.tsv", "abrufen.py"):
+            require(src.getinfo(name).file_size > 0, f"Fehlende Quellreferenz {name}")
+    for arch in COMPRESSION:
+        print("Prüfe Image und OTA", arch, flush=True)
+        check_system(folder, arch, ver)
+
+
+def verify(path, signature):
+    require(0 < signature.stat().st_size <= 1024, "Ungültige Signaturlänge")
+    run("openssl", "dgst", "-sha256", "-verify", PUBLIC, "-signature", signature, path)
+
+
+def sign(path, dest, key):
+    run("openssl", "dgst", "-sha256", "-sign", key, "-out", dest, path)
+    verify(path, dest)
+
+
+def stamp(path):
+    require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**31,
+            f"Datei fehlt, ist leer, ungültig oder zu groß: {path.name}")
+    s = path.stat()
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+
+
+def manifest(paths):
+    return "".join(f"{file_digest(p)}  {p.name}\n" for p in sorted(paths, key=lambda p:p.name))
+
+
+def prepare(folder, signing=False, publishing=False):
+    ver, code = version()
+    base, signed = names(ver)
+    files = [folder / n for n in base]
+    sigs = [folder / (n+".sig") for n in signed]
+    checksum = folder / SUMS
+    complete = files + sigs + [checksum, folder / (SUMS+".sig")]
+    original = {p:stamp(p) for p in (files if signing else complete)}
+    if not signing:
+        verify(checksum, complete[-1])
+        require(sorted(manifest(files + sigs).splitlines()) == sorted(checksum.read_text("ascii").splitlines()),
+                "SHA256SUMS passt nicht zum vollständigen Release")
+        for name, sig in zip(signed, sigs):
+            verify(folder / name, sig)
+    check_packages(folder, ver, code, signing or publishing)
+    if signing:
+        key = Path(os.environ.get("ZOCKO_UPDATE_KEY", ""))
+        require(key.is_absolute() and key.is_file() and not key.resolve().is_relative_to(ROOT),
+                "ZOCKO_UPDATE_KEY muss ein absoluter Pfad zum privaten PEM außerhalb des Projekts sein.")
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            temporary = [Path(temp) / p.name for p in sigs]
+            for name, sig in zip(signed, temporary):
+                sign(folder / name, sig, key)
+            sums = Path(temp) / SUMS
+            sums.write_text(manifest(files + temporary), encoding="ascii")
+            sums_sig = Path(temp) / (SUMS+".sig")
+            sign(sums, sums_sig, key)
+            require(all(stamp(p) == before for p, before in original.items()), "Build parallel geändert")
+            for path in temporary + [sums, sums_sig]:
+                path.replace(folder / path.name)
+    require(all(stamp(p) == before for p, before in original.items()), "Build parallel geändert")
+    return "v"+ver, complete
 
 
 def api(path):
@@ -127,47 +289,75 @@ def target(tag):
     return commit["sha"]
 
 
-def publish(tag, files):
+def check_upload(release, tag, sha, expected, beta, draft):
+    require(release["draft"] is draft and release["prerelease"] is beta and release["tag_name"] == tag
+            and release["target_commitish"] == sha, "Unerwarteter Entwurf, Kanal oder Ziel-Commit")
+    uploaded = [(a["name"], a["size"], a["digest"]) for a in release["assets"] if a["state"] == "uploaded"]
+    require(len(release["assets"]) == len(expected) and sorted(uploaded) == sorted(expected),
+            "Upload unvollständig oder Prüfsummen falsch")
+    if not draft:
+        base = f"https://github.com/{REPO}/releases/download/{tag}/"
+        require(all(a["browser_download_url"] == base+a["name"] for a in release["assets"]),
+                "Öffentliche Downloadadressen weichen ab")
+
+
+def publish(tag, files, beta):
     require(not run("git", "status", "--porcelain"), "Bitte im sauberen Git-Arbeitsbaum veröffentlichen.")
     sha = target(tag)
     repo = ["--repo", "github.com/"+REPO]
-    stable = run("gh", "api", "--hostname", "github.com", "--paginate", f"repos/{REPO}/releases",
-                   "--jq", '.[] | select(.draft == false and .prerelease == false) | .tag_name')
-    for prior in stable.splitlines():
+    releases = run("gh", "api", "--hostname", "github.com", "--paginate", f"repos/{REPO}/releases",
+                   "--jq", '.[] | select(.draft == false) | .tag_name')
+    for prior in releases.splitlines():
         if re.fullmatch("v?"+VERSION, prior):
             require(tuple(map(int, prior.lstrip("v").split("."))) < tuple(map(int, tag[1:].split("."))),
                     f"Bereits eine gleiche oder neuere Veröffentlichung vorhanden: {prior}")
+
     def release_id():
         return run("gh", "api", "--hostname", "github.com", "--paginate", f"repos/{REPO}/releases",
                    "--jq", f'.[] | select(.tag_name == "{tag}") | .id')
 
+    expected = [(p.name, p.stat().st_size, "sha256:"+file_digest(p)) for p in files]
     require(not release_id(), "Für diesen Tag existiert bereits ein Release oder Entwurf.")
-    run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", "--title", "ZOCKO "+tag,
-        "--notes", "Android, Linux, SD-Karte und Gesamtpaket. Prüfsummen in SHA256SUMS.", *files)
+    channel = ["--prerelease"] if beta else []
+    run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
+        "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
+        "--notes", "Android für ARM64, Linux, SD-Karte, ZOCKO OS für PC und Raspberry Pi 5. "
+        "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
+        "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
+        *files)
     rid = release_id()
     require(rid.isdigit(), "Ungültige Entwurfs-ID")
-    draft = api("releases/"+rid)
-    require(draft["draft"] and not draft["prerelease"] and draft["tag_name"] == tag
-            and draft["target_commitish"] == sha, "Unerwarteter Entwurf oder Ziel-Commit")
-    uploaded = [(a["name"], a["size"], a["digest"]) for a in draft["assets"] if a["state"] == "uploaded"]
-    expected = [(p.name, p.stat().st_size, "sha256:"+digest(p.read_bytes())) for p in files]
-    require(len(draft["assets"]) == len(files) and sorted(uploaded) == sorted(expected),
-            "Entwurf unvollständig oder Prüfsummen falsch")
+    check_upload(api("releases/"+rid), tag, sha, expected, beta, True)
     require(target(tag) == sha, "Ziel-Commit hat sich während des Uploads geändert")
-    run("gh", "release", "edit", tag, *repo, "--target", sha, "--draft=false", "--latest")
+    run("gh", "release", "edit", tag, *repo, "--target", sha, "--draft=false",
+        "--prerelease" if beta else "--latest")
+    check_upload(api("releases/"+rid), tag, sha, expected, beta, False)
     print(f"https://github.com/{REPO}/releases/tag/{tag}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--publish", action="store_true", help="Geprüften Build auf GitHub veröffentlichen")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--sign", action="store_true", help="Signaturen und SHA256SUMS lokal erstellen")
+    action.add_argument("--publish", action="store_true", help="Geprüften Build auf GitHub veröffentlichen")
+    parser.add_argument("--beta", action="store_true", help="Bei --publish eine Vorabversion veröffentlichen")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as work:
-        tag, files = prepare(Path(work), publishing=args.publish)
-        if args.publish:
-            publish(tag, files)
-        else:
-            print(f"{tag} lokal geprüft. Kein Kontakt zu GitHub.")
+    if args.beta and not args.publish:
+        parser.error("--beta nur zusammen mit --publish verwenden")
+    folder = ROOT / "dist"
+    if args.publish:
+        # Only real publication needs isolated byte-for-byte copies to prevent build races.
+        with tempfile.TemporaryDirectory(dir=folder) as work:
+            ver, _ = version()
+            base, signed = names(ver)
+            for name in base + [n+".sig" for n in signed] + [SUMS, SUMS+".sig"]:
+                stamp(folder / name)
+                shutil.copyfile(folder / name, Path(work) / name)
+            tag, files = prepare(Path(work), publishing=True)
+            publish(tag, files, args.beta)
+    else:
+        tag, files = prepare(folder, signing=args.sign)
+        print(f"{tag} · {len(files)} Dateien lokal geprüft. Kein Kontakt zu GitHub.")
 
 
 if __name__ == "__main__":

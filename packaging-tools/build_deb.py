@@ -14,13 +14,13 @@ with TemporaryDirectory() as work:
         else:p.write_text(value,encoding='utf-8')
         p.chmod(mode)
     add('DEBIAN/control','''Package: zocko
-Version: 0.10.0
+Version: 0.11.0
 Section: games
 Priority: optional
 Architecture: all
 Maintainer: ZOCKO Development <dev@zocko.invalid>
-Depends: python3 (>= 3.9), chromium | chromium-browser, xdg-utils
-Recommends: zenity | kdialog, openbox, dbus-user-session | dbus-x11, lxpolkit, pkexec
+Depends: python3 (>= 3.9), chromium | chromium-browser, xdg-utils, openssl, pkexec, ca-certificates
+Recommends: zenity | kdialog, openbox, dbus-user-session | dbus-x11, lxpolkit
 Description: ZOCKO launcher and optional X11 gaming session
  Start local game clients and cloud services from the same
  graphical interface as the Android edition. Use the existing
@@ -29,8 +29,10 @@ Description: ZOCKO launcher and optional X11 gaming session
     add('usr/share/zocko/web/index.html',src/'web/index.html')
     add('usr/share/zocko/web/starter.zip',src/'web/starter.zip')
     add('usr/share/zocko/linux/catalog.json',src/'linux/catalog.json')
-    for module in ('launcher','pcsetup','winegames','heroicgames'):
+    for module in ('launcher','pcsetup','winegames','heroicgames','secureupdate'):
         add(f'usr/share/zocko/linux/{module}.py',src/f'linux/{module}.py')
+    add('usr/share/zocko/linux/update-public.pem',src/'linux/update-public.pem')
+    add('usr/lib/zocko/update-deb',src/'linux/secureupdate.py',0o755)
     add('usr/share/icons/hicolor/scalable/apps/zocko.svg',src/'design/mark.svg')
     console=src/'linux/console'
     add('usr/bin/zocko-session',console/'session.py',0o755)

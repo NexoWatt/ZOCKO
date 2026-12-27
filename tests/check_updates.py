@@ -36,10 +36,10 @@ with sync_playwright() as pw:
     cors={'Access-Control-Allow-Origin':'*'}
     github_reply(lambda r:r.fulfill(status=404,headers=cors))
     expect('Noch keine stabile')
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.10.11','draft':False,'prerelease':False}))
-    expect('0.10.11 verfügbar')
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.11.11','draft':False,'prerelease':False}))
+    expect('0.11.11 verfügbar')
     assert page.locator('[data-action="update:install"]').count()==0
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.10.0','draft':False,'prerelease':True}))
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.11.0','draft':False,'prerelease':True}))
     expect('nicht möglich')
     page.add_init_script("""
        window.historyActions=[];
@@ -48,8 +48,8 @@ with sync_playwright() as pw:
         apps:()=>JSON.stringify({platform:'android',apps:[]}),
         update:(action,version)=>{
           historyActions.push([action,version]);
-          setTimeout(()=>window.padUpdate(action==='check'?
-            {state:'available',version:'0.10.10',format:'APK'}:
+          setTimeout(()=>window.padUpdate(action.startsWith('check')?
+            {state:'available',version:'0.11.10',format:'APK'}:
             {state:'installing',message:'Android bestätigt'}),80);
           return true;
         }
@@ -60,17 +60,23 @@ with sync_playwright() as pw:
     assert page.evaluate('historyActions')==[['check','']]
     tap('page:3')
     tap('update:show')
-    expect('0.10.10')
+    expect('0.11.10')
     tap('update:install')
     expect('Android bestätigt')
-    assert page.evaluate('historyActions.at(-1)')==['install','0.10.10']
-    for value in ['0.10.0','0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
+    assert page.evaluate('historyActions.at(-1)')==['install','0.11.10']
+    for value in ['0.11.0','0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
         page.evaluate("version=>window.padUpdate({state:'available',version})",value)
         assert not page.locator('[data-action="update:install"]').count()
     page.evaluate("window.padUpdate({state:'none'})")
     expect('Noch keine')
     tap('update:check')
-    expect('0.10.10')
+    expect('0.11.10')
+    tap('update:channel')
+    expect('Kanal · Beta')
+    assert page.evaluate('historyActions.at(-1)')==['check-beta','']
+    tap('update:install')
+    expect('Android bestätigt')
+    assert page.evaluate('historyActions.at(-1)')==['install-beta','0.11.10']
     tap('update:toggle')
     expect('Automatisch prüfen · Aus')
     page.reload()

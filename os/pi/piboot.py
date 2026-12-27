@@ -64,6 +64,7 @@ def build(root, initramfs, dest, cmdline):
     for name in DTBS:
         shutil.copyfile(boot / name, dest / name)
     shutil.copytree(overlays, dest / "overlays")
+    (dest / "overlays/README").write_text("ZOCKO OS / Pi 5 KMS overlays")
     (dest / "cmdline.txt").write_text(cmdline.strip() + "\n", encoding="ascii")
     (dest / "config.txt").write_text(CONFIG, encoding="ascii")
     print(f"Pi 5 / {release}: ARM64, {len(DTBS)} DTBs, VC4 KMS")

@@ -4,3 +4,4 @@ xorg-server xf86-input-libinput xkeyboard-config xauth xdpyinfo xset xrandr xset
 font-dejavu fontconfig alsa-utils alsa-ucm-conf pulseaudio pulseaudio-utils pulseaudio-alsa
 chromium python3 retroarch retroarch-joypad-autoconfig libretro-beetle-psx libretro-mgba libretro-fceumm libretro-gambatte libretro-nestopia libretro-beetle-bsnes
 feh xdotool unclutter-xfixes
+openssl sfdisk partx

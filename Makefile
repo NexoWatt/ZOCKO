@@ -13,6 +13,8 @@ preview: ui
 test: ui
 	python3 -B -m unittest discover -s linux -v
 	cmp web/index.html android/assets/index.html
+	python3 -B os/test_ota.py
+	python3 -B os/steam/check.py
 
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
@@ -43,14 +45,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.10.0.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.0.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.10.0_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.0_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
-	python3 -B packaging-tools/release.py ./dist
-	python3 dist/ZOCKO-0.10.0.zip --verify
+	python3 -B packaging-tools/linux_zip.py ./dist
+	python3 dist/ZOCKO-0.11.0.zip --verify

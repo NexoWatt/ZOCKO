@@ -2,7 +2,7 @@
 
 # ZOCKO
 
-**Spiele-Launcher für Android und Linux** · Version 0.10.0 · Testversion · [Lizenzen](LICENSE)
+**ZOCKO OS für PC und Pi 5 und ZOCKO für Android und Linux** · [0.11.0 · Testversion](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.11.0) · [Lizenzen](LICENSE)
 
 Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier weitere PlayStation-Programme**. Nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
@@ -19,7 +19,7 @@ Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier wei
 
 ## ZOCKO OS für microSD und USB
 
-Die [Startabbilder für Raspberry Pi 5 und x86-64-PCs](os/README.md) starten vom Wechseldatenträger direkt in die Spieleauswahl. Der Build ist ein eigener Testzweig der Linux-Oberfläche mit WLAN-Einrichtung und Energiemenü. Die Android-APK und das Debian-Paket bleiben separat nutzbar.
+Die [Startabbilder für Raspberry Pi 5 und x86-64-PCs](os/README.md) starten vom Wechseldatenträger direkt in die Spieleauswahl. Auf dem [Steam Deck](os/steam/README.md) und anderen x86-64-PCs richtet **System → Steam und Proton** den Steam-Client im eigenen Benutzerprofil ein. Gehe zuvor auf **System → Speicherplatz → Speicher erweitern**. Für den Umstieg von OS 0.10.0 verwende ein separates Medium. Ab 0.11.0 gibt es zwei Systempartitionen für Updates. Die Android-APK und das Debian-Paket bleiben separat nutzbar.
 
 ## ZOCKO als Konsole nutzen
 
@@ -29,7 +29,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.10.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.11.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -101,14 +101,17 @@ Touch, Tastatur und Controller lassen sich kombinieren. L bzw. Esc öffnet die E
 
 Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten Emulator oder RetroArch-Core wählen. Ist die gespeicherte Wahl nicht mehr verfügbar, prüft ZOCKO andere nutzbare Optionen. Beispiele sind DuckStation für PS1, PCSX2 für PS2, RetroArch mit geeignetem Core für N64, PPSSPP für PSP und Dolphin für GameCube und Wii. Die [Linux-Anleitung](linux/RETRO.md) erklärt Ordner und Core-Suche. Nutze ausschließlich Spiele und Firmware, für die du die erforderlichen Rechte hast.
 
-## Updates ab 0.4.0
+## Updates in 0.11.0
 
-Öffne **System → Updates → Jetzt prüfen**. Für ein Geräteupdate braucht es ein [stabiles GitHub-Release](https://github.com/NexoWatt/ZOCKO/releases) mit höherer Versionsnummer und dem passenden Installationspaket. Änderungen am Quellcode, Entwürfe und Vorabversionen lösen kein Geräteupdate aus.
+Unter **System → Updates** bzw. **System → Softwareupdate** kannst du automatisch suchen lassen oder selbst prüfen. **Stabil** berücksichtigt reguläre [GitHub Releases](https://github.com/NexoWatt/ZOCKO/releases). **Beta** berücksichtigt auch Vorabversionen. Es muss eine höhere Versionsnummer und ein geeignetes Paket veröffentlicht sein. Der Beta-Kanal führt bei der Rückkehr zu Stabil keinen Downgrade durch. Ein Commit, ein Tag oder ein Entwurf startet kein Update.
 
+- **ZOCKO OS** überprüft das signierte Paket für PC oder Pi 5 und schreibt es in das jeweils inaktive System. Die Umstellung erfolgt nach Bestätigung mit einem Teststart. Details und Grenzen stehen in der [OS-Anleitung](os/README.md).
 - **Browser** prüft nur auf Wunsch. Die gehostete Vorschau lässt sich über **Live-Version neu laden** aktualisieren. Sie installiert nichts. Eine lokale HTML-Datei bleibt beim Neuladen auf ihrem Dateistand.
 - **Android und Linux** fragen beim Start und anschließend etwa alle sechs Stunden im Vordergrund die öffentliche GitHub-API ab. Während eines Spiels wartet die Prüfung. **Automatisch prüfen** schaltet die Suche aus oder ein. Das Angebot erscheint unter **System**. Erst deine Auswahl startet den Download.
 - **Android** prüft Dateigröße, Prüfsumme, Paketname, Versionsnummer, Versionscode und Signatur. Die [Android-Installation](android/UPDATES.md) muss bestätigt werden. Eine lokal signierte APK kann nur mit demselben Zertifikat aktualisiert werden.
-- **Linux** öffnet den passenden Download im Browser. Bei der persönlichen Installation führst du im Downloadordner z. B. `python3 ZOCKO-0.10.0.zip` aus. Bei der systemweiten Installation öffnest du das DEB-Paket im Paketmanager. Prüfe vor dem Start die SHA-256-Summe anhand der Veröffentlichung. Quellinstallationen zeigen nur den Versionshinweis.
+- **Linux** überprüft die separate RSA-Signatur von DEB und ZIP und startet die passende Installation. Das DEB benötigt eine Systembestätigung über Polkit. Bei einer Benutzerinstallation bleibt die Autostart-Einstellung erhalten. Quellinstallationen zeigen den Versionshinweis.
+
+Beim ersten Wechsel von einer anders signierten Android-Testversion sichere deine Daten. Android akzeptiert nur Updates mit passendem Schlüssel. Das Freigabezertifikat von 0.11.0 hat den SHA-256-Fingerabdruck `4fe3c2c29ab18386ae959e61b7c50baff637a6898fec5d9d5cf3ca3ede6118f8`.
 
 Für Maintainer gibt es eine [Anleitung zur Paketprüfung und Veröffentlichung](packaging-tools/PUBLISH.md).
 
@@ -135,7 +138,7 @@ Mit GNU Make kannst du unter Linux die folgenden Ziele verwenden. Die einzelnen 
 | `make android` | Lokal signierte Test-APK |
 | `make deb` | Debian-Paket |
 | `make sd` | Starterpaket für eine eigene SD-Karte |
-| `make release` | Beide Pakete, SD-Starterpaket, gemeinsames ZIP und Prüfsummentest |
+| `make release` | Android, Linux-DEB und Linux-ZIP, SD-Starterpaket und ZIP-Prüfung |
 
 ## Architektur
 
@@ -171,11 +174,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.10.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.10.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.11.0.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.0_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
-python3 -B packaging-tools/release.py ./dist
-python3 dist/ZOCKO-0.10.0.zip --verify
+python3 -B packaging-tools/linux_zip.py ./dist
+python3 dist/ZOCKO-0.11.0.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

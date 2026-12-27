@@ -1,5 +1,6 @@
 """Write a new regular, sparse raw image. No loop devices, mounts or elevated privileges."""
 from pathlib import Path
+import slots
 import hashlib, json, os, shutil, struct, subprocess as sp, sys
 src=Path(__file__).resolve().parent
 repo=src.parent
@@ -7,15 +8,19 @@ root,work,image=[Path(p).absolute() for p in sys.argv[1:]]
 arch=root.name
 assert arch in ('x86_64','aarch64') and image.suffix=='.img'
 def run(*a):sp.run(list(map(str,a)),check=True)
-flags='quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 panic=10'
+flags=slots.FLAGS
 boot=work/'boot'
 if boot.exists():shutil.rmtree(boot)
 if arch=='x86_64':
     run(src/'pc/make-pcboot.sh',boot,flags,work/'bios')
-    shutil.copyfile(root/'boot/vmlinuz-lts',boot/'vmlinuz')
-    shutil.copyfile(work/'initramfs',boot/'initramfs')
+    (boot/'A').mkdir()
+    shutil.copyfile(root/'boot/vmlinuz-lts',boot/'A/vmlinuz')
+    shutil.copyfile(work/'initramfs',boot/'A/initramfs')
+    (boot/'grubenv').write_bytes(slots.env('A'))
 else:
-    run(sys.executable,src/'pi/piboot.py',root,work/'initramfs',boot,flags)
+    run(sys.executable,src/'pi/piboot.py',root,work/'initramfs',boot/'A',flags+' zocko.slot=A')
+    (boot/'config.txt').write_bytes(slots.config('A'))
+    (boot/'tryboot.txt').write_bytes(slots.config('B'))
 (boot/'BIOS').mkdir()
 (boot/'ROMs').mkdir()
 catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
@@ -26,11 +31,11 @@ for s in catalog['systems']:
 for name in ['Alpine.tsv','GRUB.txt','GPL-3.txt']:
     if (work/name).is_file():shutil.copyfile(work/name,boot/name)
 unit=1024**2
-parts=[(1,3072,0x0c),(3073,864,0x83),(3937,2207,0x83)]
+parts=slots.PARTS
 assert (work/'rootfs').stat().st_size < parts[1][1]*unit
 fat=work/'boot.fat'
 data=work/'data.ext4'
-for p,(_,mb,_) in zip([fat,data],[parts[0],parts[2]]):
+for p,(_,mb,_) in zip([fat,data],[parts[0],parts[3]]):
     p.unlink(missing_ok=True)
     with p.open('xb') as f:f.truncate(mb*unit)
 run('mkfs.vfat','-F','32','-h','2048','-n','ZOCKO',fat)
@@ -45,11 +50,11 @@ for i,(start,mb,typ) in enumerate(parts):
     struct.pack_into('<B3sB3sII',mbr,446+16*i,0 if i else 128,b'\xfe\xff\xff',typ,b'\xfe\xff\xff',start*2048,mb*2048)
 mbr[-2:]=b'\x55\xaa'
 with image.open('xb') as out:
-    out.truncate(6144*unit)
+    out.truncate(7168*unit)
     out.write(mbr)
     out.seek(2047*512)
     out.write(tag)
-    for path,(start,_,_) in zip([fat,work/'rootfs',data],parts):
+    for path,(start,_,_) in zip([fat,work/'rootfs',data],[parts[0],parts[1],parts[3]]):
         with path.open('rb') as s:
             # Keep zero and never-written regions sparse.
             pos=0

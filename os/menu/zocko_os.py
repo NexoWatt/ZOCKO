@@ -9,6 +9,7 @@ import struct
 import subprocess
 import uuid
 
+updates = None
 USER = 1000
 SOCKET = Path("/run/zocko-os.sock")
 NETWORKS = Path("/etc/NetworkManager/system-connections")
@@ -103,11 +104,18 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if updates is not None and action and action.startswith("ota-"):
+        try:
+            return updates.handle(request)
+        except ota.Failure as exc:
+            return {"ok":False,"error":str(exc)}
     if set(request) == {"action"} and action == "status":
         return status()
     if set(request) == {"action", "ssid", "password", "kind"} and action == "connect":
         return connect(request["ssid"], request["password"], request["kind"])
     if action in POWER and request == {"action": action, "confirm": "yes"}:
+        if updates is not None and updates.busy:
+            return {"ok": False, "error":"Die Updateprüfung oder Installation läuft noch."}
         os.sync()
         subprocess.run([POWER[action]], check=True, timeout=8, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -133,7 +141,13 @@ def handle(client):
 def serve():
     if os.getuid() != 0:
         raise SystemExit("OS-Dienst benötigt Systemrechte.")
+    global updates, ota
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import ota
+    os.environ["PATH"]="/sbin:/bin:/usr/sbin:/usr/bin"
     os.umask(0o077)
+    updates = ota.Updater()
     SOCKET.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(str(SOCKET))
@@ -148,9 +162,10 @@ def serve():
 
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
+    if type(data) is not dict: return {"ok":False}
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
-            channel.settimeout(65)
+            channel.settimeout(360 if isinstance(data, dict) and data.get("action")=="ota-grow" else 65)
             channel.connect(str(SOCKET))
             channel.sendall(json.dumps(data, ensure_ascii=False).encode("utf-8"))
             return json.loads(channel.recv(8192))

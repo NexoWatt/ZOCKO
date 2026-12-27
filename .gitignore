@@ -63,3 +63,4 @@ secrets/
 *.img.xz
 *.ext4
 *.fat
+!/linux/update-public.pem
