@@ -2,7 +2,15 @@
 
 # ZOCKO
 
-**ZOCKO OS für PC und Pi 5 und ZOCKO für Android und Linux** · [0.11.0 · Testversion](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.11.0) · [Lizenzen](LICENSE)
+## [ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)
+
+| Ausgabe | Für dein Gerät |
+|---|---|
+| [ZOCKO OS](https://nexowatt.github.io/ZOCKO/#os) | Steam Deck, PC oder Raspberry Pi 5 mit eigenem Startmedium |
+| [ZOCKO Mobile](https://nexowatt.github.io/ZOCKO/#mobile) | Android-Handheld oder Smartphone mit ARM64 |
+| [ZOCKO Desktop](https://nexowatt.github.io/ZOCKO/#desktop) | Bestehender Linux-Desktop, als DEB oder ZIP |
+
+[Installation und Updates](https://nexowatt.github.io/ZOCKO/#installation) · [Alle Versionen](https://github.com/NexoWatt/ZOCKO/releases) · [Lizenzen](LICENSE)
 
 Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier weitere PlayStation-Programme**. Nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 

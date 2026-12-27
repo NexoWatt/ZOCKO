@@ -1,0 +1,123 @@
+'use strict';
+
+const repo = 'https://github.com/NexoWatt/ZOCKO/releases';
+const api = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases';
+const byId = id => document.getElementById(id);
+const links = [...document.querySelectorAll('a[data-asset]')];
+const change = byId('switch');
+
+function filenames(v) {
+  return {
+    pc: `ZOCKO-OS-${v}-PC-x86_64.img.zst`,
+    pi: `ZOCKO-OS-${v}-RPi5-arm64.img.xz`,
+    apk: `ZOCKO-${v}.apk`,
+    deb: `zocko_${v}_all.deb`,
+    zip: `ZOCKO-${v}.zip`
+  };
+}
+
+function compare(a, b) {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+// A release is shown as one unit. Never mix packages from different tags
+// or forward an arbitrary target from the API to a download link.
+function validate(r) {
+  if (r?.draft !== false || typeof r.prerelease !== 'boolean' || !Array.isArray(r.assets)
+      || typeof r.tag_name !== 'string'
+      || !/^v(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/.test(r.tag_name)) return null;
+  const v = r.tag_name.slice(1);
+  if (compare(v, '0.11.0') < 0) return null;
+  const names = filenames(v);
+  const signed = [names.pc, names.pi, names.deb, names.zip,
+    `ZOCKO-OS-${v}-PC-x86_64.ota.zip`, `ZOCKO-OS-${v}-RPi5-arm64.ota.zip`,
+    `ZOCKO-SD-${v}.zip`, 'SHA256SUMS'];
+  const expected = [...signed, ...signed.map(n => n + '.sig'), names.apk,
+    'ZOCKO-Android-Kerne.zip', 'ZOCKO-Android-Quellen.zip', 'ZOCKO-OS-Quellen.zip'];
+  const sizes = new Map();
+  for (const asset of r.assets) {
+    if (!expected.includes(asset?.name)) continue;
+    if (sizes.has(asset.name) || asset.state !== 'uploaded'
+        || !Number.isSafeInteger(asset.size) || asset.size <= 0
+        || asset.browser_download_url !== `${repo}/download/v${v}/${asset.name}`) return null;
+    sizes.set(asset.name, asset.size);
+  }
+  return sizes.size === expected.length ? {v, beta: r.prerelease, names, sizes} : null;
+}
+
+function filesize(bytes) {
+  const mb = bytes / 1e6;
+  if (mb < 1) return Math.ceil(bytes / 1000) + ' kB';
+  return mb.toLocaleString('de-DE', { maximumFractionDigits: mb < 10 ? 1 : 0 }) + ' MB';
+}
+
+function show(release, alternative) {
+  const {v, beta, names, sizes} = release;
+  for (const link of links) {
+    const name = names[link.dataset.asset];
+    link.href = `${repo}/download/v${v}/${name}`;
+    link.querySelector('small').textContent = filesize(sizes.get(name));
+  }
+  byId('channel').textContent = beta ? 'Beta' : 'Stabil';
+  byId('channel').classList.toggle('stable', !beta);
+  byId('version').textContent = v;
+  byId('notes').href = `${repo}/tag/v${v}`;
+  byId('notes').setAttribute('aria-label', 'Versionshinweise zu ZOCKO ' + v + (beta ? ' Beta' : ' Stabil'));
+  byId('command').textContent = 'python3 ' + names.zip;
+  if (alternative) {
+    change.hidden = false;
+    change.textContent = beta ? 'Zur stabilen Version' : 'Beta testen';
+    change.onclick = () => show(alternative, release);
+  }
+}
+
+async function refresh() {
+  document.querySelector(".products").setAttribute("aria-busy", "true");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6500);
+  const read = async url => {
+    const response = await fetch(url, {
+      signal: controller.signal, credentials: 'omit', redirect: 'error',
+      referrerPolicy: 'no-referrer', cache: 'no-cache'
+    });
+    if (!response.ok) throw new Error('GitHub API');
+    return response.json();
+  };
+  try {
+    const list = await read(api + '?per_page=20');
+    if (!Array.isArray(list)) throw new Error('Release list');
+    const choices = list.map(validate).filter(Boolean).sort((a, b) => compare(b.v, a.v));
+    let stable = choices.find(r => !r.beta);
+    const beta = choices.find(r => r.beta);
+    if (!stable && list.length === 20) {
+      // The most recent stable release can precede a long sequence of betas.
+      const last = await read(api + '/latest').then(validate).catch(() => null);
+      if (last && !last.beta) stable = last;
+    }
+    if (stable) {
+      show(stable, beta && compare(beta.v, stable.v) > 0 ? beta : null);
+    } else if (beta) {
+      show(beta);
+    } else {
+      byId('status').textContent = 'Derzeit ist keine vollständige Version verfügbar. Sieh bitte auf GitHub unter „Alle Versionen“ nach.';
+      for (const link of links) link.hidden = true;
+      byId('notes').hidden = true;
+    }
+  } catch {
+    // Preserve the explicitly versioned static links under an API rate limit.
+    byId('status').textContent = 'Die Versionssuche ist gerade nicht erreichbar. Hier findest du die Beta 0.11.0. Für den Download brauchst du Internet.';
+  } finally {
+    clearTimeout(timer);
+    document.querySelector('.products').setAttribute('aria-busy', 'false');
+  }
+}
+
+function openGuide() {
+  const box = byId(location.hash.slice(1));
+  if (box instanceof HTMLDetailsElement) box.open = true;
+}
+addEventListener('hashchange', openGuide);
+openGuide();
+refresh();
