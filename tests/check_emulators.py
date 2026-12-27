@@ -58,7 +58,7 @@ def test(p, root):
     with patch.object(launcher, 'ROM_HOME', games), patch.object(launcher, 'core_paths', return_value=[cores]), \
             patch.object(launcher, 'native_command', side_effect=fixture), patch.object(launcher, 'launch') as launch, \
             launcher.Server(port=0, config=root / 'sd.json') as server:
-        server.update.check = lambda: dict(ok=True, state='none', version='', format='')
+        server.update.check = lambda beta=False: dict(ok=True, state='none', version='', format='')
         th = threading.Thread(target=server.serve_forever, daemon=True)
         th.start()
         try:

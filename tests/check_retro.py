@@ -39,7 +39,7 @@ def check(tmp):
     archive = sd_pack.build(tmp)
     assert archive.read_bytes()==(ROOT/'web/starter.zip').read_bytes()==(ROOT/'android/assets/starter.zip').read_bytes()
     with ZipFile(archive) as z:
-        assert len([n for n in z.namelist() if n.endswith(('.ch8','.exe','.elf','.nes','.gb'))])==18
+        assert len([n for n in z.namelist() if n.endswith(('.ch8','.exe','.elf','.nes','.gb'))])==20
         for line in z.read('ZOCKO/SHA256SUMS').decode().splitlines():
             digest,name=line.split('  ',1)
             assert hashlib.sha256(z.read('ZOCKO/'+name)).hexdigest()==digest
@@ -56,6 +56,20 @@ def check(tmp):
         p.set_default_timeout(6000)
         p.on('pageerror', lambda e: tests.append(str(e)))
         p.on('console', lambda m: tests.append(m.text) if m.type == 'error' else None)
+
+        # Cover CDN availability is independent of cartridge loading. Leave local
+        # image requests and the real Linux API untouched, report other traffic.
+        def cover(route):
+            request = route.request
+            if request.resource_type == 'image' and request.url.startswith((
+                    'https://store-images.s-microsoft.com/image/',
+                    'https://shared.fastly.steamstatic.com/store_item_assets/')):
+                return route.fulfill(content_type='image/svg+xml',
+                    body='<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"/>')
+            tests.append('Unexpected external request: ' + request.url)
+            route.abort()
+
+        p.route('https://**/*', cover)
 
         def tap(selector):
             p.locator(selector).first.tap()
@@ -259,12 +273,14 @@ def check(tmp):
         with patch.object(launcher,'ROM_HOME',tmp/'no-local'),launcher.Server(port=0,config=config) as server:
             th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
             try:
-                server.update.check=lambda:dict(ok=True,state='none',version='',format='')
+                server.update.check=lambda beta=False:dict(ok=True,state='none',version='',format='')
                 p.goto(server.origin+server.session)
                 p.wait_for_timeout(300);action('page:4')
-                until("""document.querySelectorAll('[data-item^="rom:"]').length===18""")
-                for i in range(4):
-                    p.locator('[data-item^="rom:"]:is([data-system="gb"],[data-system="nes"])').nth(i).tap()
+                until("""document.querySelectorAll('[data-item^="rom:"]').length===20""")
+                cartridges = p.locator('[data-item^="rom:"]:is([data-system="gb"],[data-system="nes"])')
+                assert cartridges.count() == 6
+                for i in range(6):
+                    cartridges.nth(i).tap()
                     tap('[data-action^="retro:play:"]');visible();tap('[data-fn="quit"]')
                 for i in range(10):
                     p.locator('[data-item^="rom:"][data-system="chip8"]').nth(i).tap()
@@ -276,7 +292,7 @@ def check(tmp):
                 action('retro:card');action('retro:sd:unlink');action('retro:sd:disconnect')
                 until("""document.querySelectorAll('[data-item^="rom:"]').length===0""")
                 assert (card/'gb/lichtspur.gb').is_file()
-                print('OK · all 14 internal cartridges via Linux SD service, linked folder safely removed')
+                print('OK · all 16 internal cartridges via Linux SD service, linked folder safely removed')
             finally:
                 server.shutdown();th.join()
         assert not tests,tests

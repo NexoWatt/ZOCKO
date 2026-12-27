@@ -28,6 +28,10 @@ def release_fixture(version="0.11.1", prefix="v"):
 
 class LaunchTests(unittest.TestCase):
     def setUp(self):
+        # The mocked GitHub responses describe an installation at 0.11.0.
+        installed = patch.object(launcher, "VERSION", "0.11.0")
+        installed.start()
+        self.addCleanup(installed.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         web = Path(tmp.name) / "web"

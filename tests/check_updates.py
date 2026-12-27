@@ -1,9 +1,17 @@
 """Offline checks for a standalone preview and simulated native GitHub release events."""
 from pathlib import Path
 import os
+import xml.etree.ElementTree as ET
 from playwright.sync_api import sync_playwright
 
-url = (Path(__file__).resolve().parents[1] / 'web/index.html').as_uri()
+root = Path(__file__).resolve().parents[1]
+url = (root / 'web/index.html').as_uri()
+# Exercise the generated UI as shipped, with newer mock replies on every release.
+manifest = ET.parse(root / 'android/AndroidManifest.xml').getroot()
+current = manifest.attrib['{http://schemas.android.com/apk/res/android}versionName']
+major, minor, micro = map(int, current.split('.'))
+web_version = f'{major}.{minor}.{micro + 11}'
+native_version = f'{major}.{minor}.{micro + 10}'
 with sync_playwright() as pw:
     path = os.environ.get('ZOCKO_CHROMIUM')
     browser = pw.chromium.launch(**({'executable_path':path} if path else {}))
@@ -27,6 +35,7 @@ with sync_playwright() as pw:
     tap('page:3')
     tap('update:show')
     expect('Vorschau')
+    expect('Updates · ZOCKO ' + current)
     assert page.locator('[data-action="update:install"]').count()==0
     api='https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest'
     def github_reply(handler):
@@ -36,10 +45,10 @@ with sync_playwright() as pw:
     cors={'Access-Control-Allow-Origin':'*'}
     github_reply(lambda r:r.fulfill(status=404,headers=cors))
     expect('Noch keine stabile')
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.11.11','draft':False,'prerelease':False}))
-    expect('0.11.11 verfügbar')
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v'+web_version,'draft':False,'prerelease':False}))
+    expect(web_version + ' verfügbar')
     assert page.locator('[data-action="update:install"]').count()==0
-    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v0.11.0','draft':False,'prerelease':True}))
+    github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v'+current,'draft':False,'prerelease':True}))
     expect('nicht möglich')
     page.add_init_script("""
        window.historyActions=[];
@@ -49,34 +58,34 @@ with sync_playwright() as pw:
         update:(action,version)=>{
           historyActions.push([action,version]);
           setTimeout(()=>window.padUpdate(action.startsWith('check')?
-            {state:'available',version:'0.11.10',format:'APK'}:
+            {state:'available',version:'__AVAILABLE__',format:'APK'}:
             {state:'installing',message:'Android bestätigt'}),80);
           return true;
         }
        }
-    """)
+    """.replace('__AVAILABLE__', native_version))
     page.reload()
     page.wait_for_selector('nav .has-update')
     assert page.evaluate('historyActions')==[['check','']]
     tap('page:3')
     tap('update:show')
-    expect('0.11.10')
+    expect(native_version)
     tap('update:install')
     expect('Android bestätigt')
-    assert page.evaluate('historyActions.at(-1)')==['install','0.11.10']
-    for value in ['0.11.0','0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
+    assert page.evaluate('historyActions.at(-1)')==['install',native_version]
+    for value in [current,'0.4.1','0.3.8','0.4.1-rc','../file','1x5x7']:
         page.evaluate("version=>window.padUpdate({state:'available',version})",value)
         assert not page.locator('[data-action="update:install"]').count()
     page.evaluate("window.padUpdate({state:'none'})")
     expect('Noch keine')
     tap('update:check')
-    expect('0.11.10')
+    expect(native_version)
     tap('update:channel')
     expect('Kanal · Beta')
     assert page.evaluate('historyActions.at(-1)')==['check-beta','']
     tap('update:install')
     expect('Android bestätigt')
-    assert page.evaluate('historyActions.at(-1)')==['install-beta','0.11.10']
+    assert page.evaluate('historyActions.at(-1)')==['install-beta',native_version]
     tap('update:toggle')
     expect('Automatisch prüfen · Aus')
     page.reload()

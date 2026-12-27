@@ -14,6 +14,10 @@ import slots
 
 class Updates(unittest.TestCase):
     def setUp(self):
+        # Model a fixed upgrade path even after the checkout moves past 0.12.0.
+        installed=patch.object(slots,"VERSION","0.11.0")
+        installed.start()
+        self.addCleanup(installed.stop)
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.work=Path(tmp.name)

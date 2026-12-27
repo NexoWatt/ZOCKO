@@ -12,7 +12,11 @@
 
 [Installation und Updates](https://nexowatt.github.io/ZOCKO/#installation) · [Alle Versionen](https://github.com/NexoWatt/ZOCKO/releases) · [Lizenzen](LICENSE)
 
-Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier weitere PlayStation-Programme**. Nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
+## Game Center ab Version 0.11.1
+
+Öffne **Retro → Game Center** und wähle **Module**, um Prismapuls oder Nebelwacht zu installieren. Für ältere Versionen kannst du [beide Spiele herunterladen](https://nexowatt.github.io/ZOCKO/#game-center) und als eigene NES-Dateien importieren.
+
+Die Bibliothek enthält **19 direkt startbare Offline-Spiele, zwei installierbare NES-Module und vier PlayStation-Programme**. Nutze dein Handheld für Remote Play oder ergänze deine Bibliothek über eine SD-Karte. ZOCKO ist ein Launcher für ein vorhandenes Android oder einen Linux-Desktop. Die Bibliothek und die Tastenbelegung bleiben auf dem jeweiligen Gerät.
 
 | Bereich | Was du dort findest |
 |---|---|
@@ -37,7 +41,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.11.0.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.11.1.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -83,6 +87,8 @@ Ein Kauf im verlinkten Store garantiert keine Kompatibilität mit ZOCKO. Die Liz
 
 ## Gleich spielen
 
+Unter **Retro → Game Center** und im **Store** kannst du Prismapuls und Nebelwacht direkt aus dem mitgelieferten Paket installieren. ZOCKO prüft den Inhalt vor dem Speichern. Beide Spiele erscheinen in deiner lokalen Bibliothek und laufen mit dem eingebauten NES-Emulator. Die Installation benötigt weder ein Konto noch Internet. Für die Speicherkarte stehen die Originaldateien im [Game Center](https://nexowatt.github.io/ZOCKO/#game-center). Du kannst dieselben Dateien in älteren Versionen als eigene NES-Spiele importieren.
+
 Öffne **Retro → Spiele**. Das [Spieleverzeichnis](SPIELE.md) nennt alle Titel und ihre Herkunft. 19 Spiele einschließlich Jetstrom sind direkt nutzbar. Für vier weitere Homebrew-Spiele enthält die ARM64-APK die Emulatoren. Unter Linux brauchst du dafür einen passenden externen Emulator.
 
 | Spiel | So geht es los |
@@ -105,7 +111,7 @@ Touch, Tastatur und Controller lassen sich kombinieren. L bzw. Esc öffnet die E
 
 1. **Retro → Spiel hinzufügen** kopiert eigene unkomprimierte Dateien lokal in die Bibliothek. NES und klassische Game-Boy-Module werden bis 4 MiB geprüft. Hinzu kommen Game Boy Color (.gbc, 8 MiB), Game Boy Advance (.gba, 32 MiB), Master System (.sms, 1 MiB), Game Gear (.gg, 1 MiB) und SG-1000 (.sg, 64 KiB). CHIP-8 und SUPER-CHIP nutzen .ch8 und .sc8 bis 3584 Byte. Die Dateiendung allein garantiert keine Kompatibilität.
 2. Speichere das enthaltene Paket über **Retro → SD-Starterpaket → ZIP speichern** oder baue es mit `make sd` selbst. Entpacke es auf der Karte, behalte vorhandene Dateien und wähle in ZOCKO **Retro → SD-Karte → Ordner wählen**. Wähle genau `ZOCKO/ROMs` mit seinen Unterordnern. Über **Neu suchen** liest ZOCKO die Karte wieder ein. **Trennen** entfernt die Verknüpfung. Die Spiele auf der Karte bleiben erhalten.
-3. Der [Katalog](linux/catalog.json) umfasst 56 Systemordner. Die ARM64-APK bietet für alle 18 Titel des SD-Pakets interne Startwege. Auf Linux laufen davon 14 ohne weitere Emulatoren. Eigene N64-Dateien können .z64, .v64 oder .n64 sein, PS1 akzeptiert .chd, .iso, Einzelspur-.bin, .pbp oder PS-X EXE und PS2 .iso, .chd, .cso, .isz oder .elf. CUE und M3U werden auf Android nicht als eigenständige Spiele gestartet. Beim Start einer Konsolendatei liest ZOCKO sie in einen lokalen Arbeitsordner. Die App behält maximal eine solche Arbeitskopie gleichzeitig. Spielstände liegen getrennt. Weitere Plattformen sind unter Android als **Nur Katalog** gekennzeichnet. Die Dateiauswahl gewährt Zugriff auf die ausgewählten Ordner. Trennen löscht keine Dateien.
+3. Der [Katalog](linux/catalog.json) umfasst 56 Systemordner. Die ARM64-APK bietet für alle 20 Titel des SD-Pakets interne Startwege. Auf Linux laufen davon 16 ohne weitere Emulatoren. Eigene N64-Dateien können .z64, .v64 oder .n64 sein, PS1 akzeptiert .chd, .iso, Einzelspur-.bin, .pbp oder PS-X EXE und PS2 .iso, .chd, .cso, .isz oder .elf. CUE und M3U werden auf Android nicht als eigenständige Spiele gestartet. Beim Start einer Konsolendatei liest ZOCKO sie in einen lokalen Arbeitsordner. Die App behält maximal eine solche Arbeitskopie gleichzeitig. Spielstände liegen getrennt. Weitere Plattformen sind unter Android als **Nur Katalog** gekennzeichnet. Die Dateiauswahl gewährt Zugriff auf die ausgewählten Ordner. Trennen löscht keine Dateien.
 
 Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten Emulator oder RetroArch-Core wählen. Ist die gespeicherte Wahl nicht mehr verfügbar, prüft ZOCKO andere nutzbare Optionen. Beispiele sind DuckStation für PS1, PCSX2 für PS2, RetroArch mit geeignetem Core für N64, PPSSPP für PSP und Dolphin für GameCube und Wii. Die [Linux-Anleitung](linux/RETRO.md) erklärt Ordner und Core-Suche. Nutze ausschließlich Spiele und Firmware, für die du die erforderlichen Rechte hast.
 
@@ -184,11 +190,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.11.0.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.0_all.deb
+bash android/build.sh ./dist/ZOCKO-0.11.1.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.1_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/linux_zip.py ./dist
-python3 dist/ZOCKO-0.11.0.zip --verify
+python3 dist/ZOCKO-0.11.1.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

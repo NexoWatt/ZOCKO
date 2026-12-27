@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -55,7 +55,9 @@ GAME_LIMIT, ENTRY_LIMIT, MAX_DEPTH = 2048, 8192, 4
 CART_LIMIT = 4 * 1024 * 1024
 ROM_FLAGS = {"ppsspp": [], "dolphin": ["-b", "-e"], "duckstation": ["-batch", "--"],
              "pcsx2": ["-batch", "--"], "flycast": [], "melonds": [], "mgba": []}
-ROM_APPS = set(ROM_FLAGS) | {"retroarch", "mame", "scummvm"}
+MEDNAFEN_MODULES = {"megadrive": "md", "sms": "sms", "gamegear": "gg", "saturn": "ss",
+                    "pce": "pce", "pcecd": "pce", "pcfx": "pcfx"}
+ROM_APPS = set(ROM_FLAGS) | {"retroarch", "mame", "scummvm", "mednafen"}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
          ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml",
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg",
@@ -178,6 +180,10 @@ def stream_window(token):
 
 def command(app):
     """No executable, option or URL is supplied by the browser."""
+    if app == "mednafen":
+        # Mednafen requires a game argument. Its separate GUI configures controllers.
+        gui = executable("mednaffe")
+        return [gui] if gui else None
     if app in LOCAL:
         installed = native_command(app)
         if installed:
@@ -733,6 +739,16 @@ def rom_command(entry, emulator, root=None, selected_core=None):
         return argv + ["-rompath", str(game.parent), game.stem]
     if emulator == "scummvm":
         return argv + ["-p", str(game.parent), "--auto-detect"]
+    if emulator == "mednafen":
+        if key not in MEDNAFEN_MODULES:
+            raise ValueError("Für dieses System ist kein Mednafen-Modul eingerichtet.")
+        if game.suffix.lower() == ".chd":
+            raise ValueError("Mednafen braucht eine CUE-Datei mit den zugehörigen Tracks oder eine M3U-Liste.")
+        # Select the module explicitly. Several consoles use the same CD or BIN suffix.
+        options = ["-force_module", MEDNAFEN_MODULES[key]]
+        if Path("/etc/zocko-id").is_file():
+            options += ["-video.fs", "1", "-filesys.path_firmware", "/media/zocko/BIOS"]
+        return argv + options + [str(game)]
     return argv + ROM_FLAGS[emulator] + [str(game)]
 
 
@@ -1075,6 +1091,8 @@ class Handler(BaseHTTPRequestHandler):
                     if app not in APPS and app not in WEB_URLS and not SETUPS.get(app):
                         return self.error(400, "Unbekannte App")
                     argv = command(app)
+                    if app == "mednafen" and not argv:
+                        return self.error(404, "Wähle ein Spiel in der Bibliothek oder installiere Mednaffe für die Einstellungen.")
                 if not argv:
                     return self.error(404, "App oder Browserstarter fehlt")
             elif route == "api/folder" and set(data) == {"system"} and data["system"] in SYSTEMS:

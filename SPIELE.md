@@ -1,6 +1,6 @@
-# ZOCKO 0.11.0 • Spiele und Herkunft
+# ZOCKO 0.11.1 • Spiele und Herkunft
 
-ZOCKO enthält 23 unterschiedliche Spiele. 19 laufen direkt im Launcher. Für vier weitere Titel bringt die ARM64-APK die PS1- und PS2-Emulatoren mit. Unter Linux verwendest du dafür externe Emulatoren. Die ZIP-Datei für Speicherkarten enthält die acht einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
+ZOCKO enthält 25 unterschiedliche Spiele. 19 laufen direkt im Launcher. Zwei weitere NES-Module installiert das Game Center offline. Für vier weitere Titel bringt die ARM64-APK die PS1- und PS2-Emulatoren mit. Unter Linux verwendest du dafür externe Emulatoren. Die ZIP-Datei für Speicherkarten enthält die zehn einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
 
 ## ZOCKO-Spiele
 
@@ -16,6 +16,8 @@ Der Quelltext steht unter https://github.com/NexoWatt/ZOCKO. Für den eigenen Co
 | Mondkurier | NES | retro/homebrew.py |
 | Tiefenlot | NES | retro/homebrew.py |
 | Dachfunk | NES | retro/homebrew.py |
+| Prismapuls | NES | retro/center_games.py |
+| Nebelwacht | NES | retro/center_games.py |
 | Lichtspur | Game Boy | retro/gbhome.py |
 | Sternwache | PS-X EXE | retro/psxgame.py |
 | Schaltwerk | PS-X EXE | retro/psxmaze.py |

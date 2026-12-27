@@ -93,7 +93,7 @@
      if(!window.ZChip.validate(data,system==='schip'))invalid();
    }else invalid();
  }
- async function add(file){
+ async function add(file,expectedId){
    const suffix=/\.(nes|gb|gbc|gba|sms|gg|sg|ch8|sc8)$/i;
    const ext=suffix.exec(file.name)?.[1]?.toLowerCase();
    const system=({ch8:'chip8',sc8:'schip',gg:'gamegear',sg:'sg1000'})[ext]||ext;
@@ -106,6 +106,7 @@
    const material=chip?Uint8Array.of(system==='schip'?83:67,...bytes):bytes;
    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',material));
    const id='cart:'+Array.from(digest,c=>c.toString(16).padStart(2,'0')).join('');
+   if(expectedId!==undefined&&id!==expectedId)throw Error('Prüfsumme stimmt nicht überein.');
    const name=file.name.replace(suffix,'').trim().slice(0,100)||'Spiel';
    await transaction(['data','titles'],'readwrite',s=>{
      s('titles').put({id,system,name},id);

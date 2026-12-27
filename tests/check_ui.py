@@ -68,7 +68,7 @@ def test():
         print('OK · touch/game, pause, controls, favorites, persistence, screen sizes and simulated Android bridge')
         with launcher.Server(port=0) as s,patch.object(launcher,'command',return_value=['test']),patch.object(launcher,'launch') as launch:
             th=Thread(target=s.serve_forever,daemon=True);th.start()
-            s.update.check=lambda:dict(ok=True,state="none",version="",format="")
+            s.update.check=lambda beta=False:dict(ok=True,state="none",version="",format="")
             p.goto(s.origin+s.session);p.wait_for_timeout(300)
             tap('page:3'); assert 'Linux' in p.inner_text('.section')
             tap('page:3');tap('screen');tap('screen-web')

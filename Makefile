@@ -26,6 +26,9 @@ test-java:
 
 test-ui: ui
 	node tests/check_chip8.js
+	node tests/check_center_nes.js
+	python3 -B tests/check_center.py
+	python3 -B tests/check_downloads.py
 	node tests/check_schip.js
 	python3 -B tests/check_ui.py
 	python3 -B tests/check_updates.py
@@ -45,14 +48,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.0.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.1.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.0_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.1_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.0.zip --verify
+	python3 dist/ZOCKO-0.11.1.zip --verify

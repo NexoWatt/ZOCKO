@@ -12,7 +12,7 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
  function heading(group){
    const context=group==='Shops'?'Kauf und Anmeldung beim Anbieter':
      hub().profile().os==='android'?'PC-Spiele · Kein Offline-Installer von Steam':'PC-Ausgaben · Preise im Shop';
-   return '<div class="section store-heading"><h2>Retro Store</h2><span class="store-context">'+context+'</span></div>';
+   return '<div class="section store-heading"><h2>Retro Store</h2>'+btn('retro:tab:4','Game Center','link')+'<span class="store-context">'+context+'</span></div>';
  }
  function filters(group,query){
    const tabs=groups.map(g=>btn('retro:group:'+g,esc(g),g===group?'active':'')).join('');

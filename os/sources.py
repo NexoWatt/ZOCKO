@@ -33,7 +33,7 @@ SPDX = "https://codeload.github.com/spdx/license-list-data/tar.gz/refs/tags/v3.2
 SPDX_HASH = "71eb720dffab6a8fd7a0d61f38bf6e8b4ce72cf05e6d21e7be34b8a47a16cd62"
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
-linux-firmware busybox retroarch""".split())
+linux-firmware busybox retroarch mednafen mednaffe ppsspp dolphin-emu""".split())
 
 
 def grub_from_apt():
@@ -251,7 +251,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.11.0 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.11.1 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -285,7 +285,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.11.0 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.11.1 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der

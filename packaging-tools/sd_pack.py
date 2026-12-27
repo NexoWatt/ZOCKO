@@ -13,13 +13,14 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retro.gbhome import game
+from retro.center_games import games as center_games
 from retro.homebrew import games
 from retro.psxgame import game as psx
 from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.11.0.zip'
+ARCHIVE = 'ZOCKO-SD-0.11.1.zip'
 
 
 
@@ -53,7 +54,7 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.11.0  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.11.1  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
 Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt
@@ -104,7 +105,7 @@ Unterordner bei. Bei mehreren Discs kopierst du auch alle Dateien, auf
 die eine vorhandene .m3u-Liste verweist. Falls der Emulator nur die eine
 ausgewählte Datei lesen kann, öffne den Spielordner direkt im Emulator.
 
-Die acht ZOCKO-Spiele auf dieser Karte
+Die zehn ZOCKO-Spiele auf dieser Karte
 Mondkurier   Fliege mit dem Steuerkreuz zu den Kristallen. Halte A für
              mehr Schub und weiche den roten Kometen aus.
 Tiefenlot    Steuere das Boot nach links oder rechts. Drücke über einer
@@ -114,6 +115,9 @@ Dachfunk     Laufe nach links oder rechts. Springe mit A über die Drohnen
 
 Bei diesen drei NES-Spielen sammelst du je zwölf Ziele. Start pausiert
 und setzt die Runde fort. Nach Spielende beginnt mit Start eine neue Runde.
+
+Prismapuls   Lenke die Plattform mit links und rechts. A startet den Ball.
+Nebelwacht   Bewege dich mit links und rechts. Schieße mit A.
 
 Lichtspur    Betritt jedes Feld genau einmal. Das Steuerkreuz bewegt dich.
              B nimmt einen Zug zurück. A startet das Rätsel neu.
@@ -162,6 +166,17 @@ der Regel gepackt.
     return ("\n".join(rows) + "\n").replace("\n", "\r\n").encode("utf-8")
 
 
+def center_modules():
+    items = list(center_games())
+    if (len(items) != 2 or {row[0] for row in items} != {"prismapuls","nebelwacht"}
+            or len({hashlib.sha256(row[3]).digest() for row in items}) != len(items)):
+        raise ValueError("Unbekanntes Modul im Game Center")
+    for key, name, description, data in items:
+        if not (data.startswith(b"NES\x1a") and len(data) <= 4 << 20 and name and description):
+            raise ValueError(f"Ungültiges NES-Modul {key}")
+    return items
+
+
 def build(dist):
     systems = json.loads((ROOT / "linux/catalog.json").read_text(encoding="utf-8"))["systems"]
     ids = [s["id"] for s in systems]
@@ -180,6 +195,8 @@ def build(dist):
         for title in titles:
             entries[f'ZOCKO/ROMs/{system}/{title["id"]}.{system}'] = title["data"]
 
+    for slug, _, _, data in center_modules():
+        entries[f"ZOCKO/ROMs/nes/{slug}.nes"] = data
     for title, raw in community():
         entries[f'ZOCKO/ROMs/chip8/{title["id"]}.ch8'] = raw
     for system, title, filename, magic in programs():
