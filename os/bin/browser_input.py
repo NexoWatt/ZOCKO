@@ -20,6 +20,18 @@ _COMMANDS = {
     "Ctrl+minus": ("Control_L", "minus"), "Ctrl+0": ("Control_L", "0"),
     "Ctrl+j": ("Control_L", "j"), "Ctrl+l": ("Control_L", "l"),
 }
+# Keep tab and page operations explicit. Never turn arbitrary UI text into
+# a sequence of X keysyms (especially clipboard or system shortcuts).
+_BROWSER_SHORTCUTS = {
+    "Ctrl+t": ("Control_L", "t"),
+    "Ctrl+w": ("Control_L", "w"),
+    "Ctrl+Page_Up": ("Control_L", "Page_Up"),
+    "Ctrl+Page_Down": ("Control_L", "Page_Down"),
+    "Ctrl+f": ("Control_L", "f"),
+    "Ctrl+h": ("Control_L", "h"),
+    "Ctrl+d": ("Control_L", "d"),
+    "Ctrl+Shift+t": ("Control_L", "Shift_L", "t"),
+}
 _U = c.c_ulong
 _PTR = c.c_void_p
 
@@ -107,6 +119,8 @@ def _deliver(x, xt, display, xid, key):
     with _atomic(x, display):
         if not _active(x, display, xid):
             return False
+        if key in _BROWSER_SHORTCUTS:
+            return _press(xt, display, [code_for(name) for name in _BROWSER_SHORTCUTS[key]])
         mods = []
         if key in _COMMANDS:
             modifier, name = _COMMANDS[key]
@@ -253,7 +267,8 @@ def _dispatch(fn, xid, *args):
 
 def send(xid, key):
     """Send exactly one printable character or one supported browser action."""
-    if type(key) is not str or key not in _COMMANDS and not (len(key) == 1 and key.isprintable()):
+    if type(key) is not str or not (key in _COMMANDS or key in _BROWSER_SHORTCUTS or
+                                    len(key) == 1 and key.isprintable()):
         return False
     return _dispatch(_deliver, xid, key)
 

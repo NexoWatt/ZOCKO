@@ -183,6 +183,14 @@ class PadTests(unittest.TestCase):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_contiguous_usb_face_buttons_without_guide(self):
+        face = {304, 305, 306, 307}
+        self.assertTrue(pad.gamepad(bits(face)))
+        for key in (30, 44, 272, 273):
+            self.assertFalse(pad.gamepad(bits(face | {key})))
+        for keys in (face - {306}, set(), {102, 172, 316}, {288, 290}):
+            self.assertFalse(pad.gamepad(bits(keys)))
+
     def test_capability_filter_and_sysfs_word_order(self):
         for inputs in ({30, 44, 102}, {272, 273, 172}, CAPS | {30}, CAPS | {272}, {304}):
             self.assertFalse(pad.gamepad(bits(inputs)))
@@ -198,6 +206,57 @@ class DiscoveryTests(unittest.TestCase):
              patch.object(pad.os, "lstat", side_effect=[info, Mock(st_mode=stat.S_IFLNK), FileNotFoundError()]):
             self.assertEqual(list(pad.devices()), [(PATH, (6, 12, 14))])
             paths.assert_called_once_with("/dev/input/event[0-9]*")
+
+
+class WatchTests(unittest.TestCase):
+    def setUp(self):
+        self.watch = pad.DockWatch()
+        self.addCleanup(self.watch.close)
+        patcher = patch.object(pad.time, 'clock_gettime')
+        self.boot_clock = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.new_child()
+
+    def new_child(self):
+        self.writer = self.watch.open()
+        self.addCleanup(os.close, self.writer)
+
+    def tick(self, now, beat=False, suspended=0):
+        self.boot_clock.return_value = now + suspended
+        if beat:
+            os.write(self.writer, b'.')
+        return self.watch.stalled(now)
+
+    def test_slow_boot_and_no_heartbeat_are_not_a_freeze(self):
+        for now in range(60):
+            self.assertFalse(self.tick(now))
+        # A queued beat from a previous helper cannot arm a replacement.
+        os.write(self.writer, b'.')
+        self.new_child()
+        for now in range(60, 120):
+            self.assertFalse(self.tick(now))
+
+    def test_missing_pulses_only_rearm_after_sustained_activity(self):
+        for now in range(15):
+            self.assertFalse(self.tick(now, now == 0))
+        self.assertTrue(self.tick(15))
+        # Single startup pulses must not turn a broken replacement into
+        # a restart loop, even if a process or descriptor number is reused.
+        self.new_child()
+        for now in range(16, 100):
+            self.assertFalse(self.tick(now, now in (16, 50, 79, 82, 85)))
+        self.assertTrue(self.tick(100))
+
+    def test_suspend_clock_reset_and_scheduling_delay_grant_fresh_grace(self):
+        for now in range(15):
+            self.assertFalse(self.tick(now, now == 0))
+        for now in range(15, 30):
+            self.assertFalse(self.tick(now, suspended=120))
+        for now in range(170, 185):
+            self.assertFalse(self.tick(now, suspended=120))
+        for now in range(1, 16):
+            self.assertFalse(self.tick(now, suspended=120))
+        self.assertTrue(self.tick(16, suspended=120))
 
 
 class HelperTests(unittest.TestCase):
@@ -230,11 +289,45 @@ class HelperTests(unittest.TestCase):
             pad.supervise(13)
         self.assertEqual([c.args[0][-2] for c in launch.call_args_list],
                          ["pad.py", "nintendo.py", "browser_bar.py", "pad.py"])
-        self.assertEqual([len(c.kwargs["pass_fds"]) for c in launch.call_args_list], [1, 0, 0, 1])
+        self.assertEqual([len(c.kwargs["pass_fds"]) for c in launch.call_args_list], [1, 0, 1, 1])
         listener.terminate.assert_not_called()
         for proc in (mapper, dock, replacement):
             proc.terminate.assert_called_once_with()
             proc.kill.assert_not_called()
+
+    def test_stalled_bar_restarts_once_without_activating_console(self):
+        started = []
+        stopped = []
+        clock = [0]
+
+        def launch(argv, pass_fds):
+            name = argv[-2]
+            started.append(name)
+            if name == "browser_bar.py":
+                self.assertEqual(pass_fds, (int(argv[-1]),))
+                os.write(pass_fds[0], b".")  # GTK responds once, then freezes.
+            proc = Mock()
+            proc.poll.return_value = None
+
+            def terminate():
+                stopped.append((name, clock[0]))
+                proc.poll.return_value = 0
+            proc.terminate.side_effect = terminate
+            return proc
+
+        def sleep(delay):
+            clock[0] += delay
+
+        with patch.object(pad.os, 'getppid', side_effect=lambda: 13 if clock[0] < 60 else 1), \
+                patch.object(pad.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(pad.time, 'clock_gettime', side_effect=lambda _: clock[0]), \
+                patch.object(pad.time, 'sleep', side_effect=sleep), \
+                patch.object(pad.subprocess, 'Popen', side_effect=launch), \
+                patch.object(pad.subprocess, 'run') as command:
+            pad.supervise(13)
+        self.assertEqual(started, [*pad.HELPERS, 'browser_bar.py'])
+        self.assertEqual([row for row in stopped if row[1] < 60], [('browser_bar.py', 15.25)])
+        command.assert_not_called()
 
     def test_child_cannot_run_a_user_path_or_outlive_supervisor(self):
         with self.assertRaises(ValueError):

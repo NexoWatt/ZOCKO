@@ -322,19 +322,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.11.9 · Pi 5 und PC**\n\n"
-           "Im Browser steuert der linke Stick die Maus, der rechte scrollt. Kreuz oder A klickt. "
-           "Steuerkreuz nach oben öffnet die Leiste. Share öffnet die Tastatur. "
-           "Vor dem Cloud-Spiel R3 drücken. Zum Webmodus Start eine Sekunde halten und loslassen. "
-           "Wenn die Leiste hängt, PS oder Home zwei Sekunden allein halten und loslassen. "
-           "Die Steuerung versucht, ZOCKO wieder nach vorn zu holen. Bei einem blockierten Betriebssystem "
-           "kann weiterhin ein Neustart nötig sein. Die Funktion der Cloud-Dienste hängt vom Anbieter ab.\n\n"
+        + ("\n\n**ZOCKO OS 0.11.10 · Pi 5 und PC**\n\n"
+           "**Apps → ZOCKO Web** öffnet den Browser oder holt mit **Weiter surfen** ein offenes Fenster zurück. "
+           "Das Menü in der Leiste bietet Tabs, Suche, Zoom, Downloads und D-Pad als Maus. "
+           "Die Chromium-Übersetzung ist in allen OS-Profilen abgeschaltet. "
+           "Eine blockierte Leiste startet nach etwa 15 Sekunden neu, wenn das System noch reagiert. "
+           "PS oder Home zwei Sekunden allein halten und loslassen für die manuelle Rückkehr. "
+           "Die Funktion der Cloud-Dienste hängt vom Anbieter ab.\n\n"
            "Unter **System → Softwareupdate** den Kanal **Beta** wählen und die Installation bestätigen. "
-           "Nach dem Wechsel von 0.11.7 oder 0.11.8 ist **Zur Vorversion** für das geprüfte vorherige System verfügbar. "
+           "Nach dem Wechsel von 0.11.7, 0.11.8 oder 0.11.9 ist **Zur Vorversion** für das geprüfte vorherige System verfügbar. "
            "Die öffentlichen Downloads enthalten die 13 persönlichen Zusatzarchive nicht. "
-           "[Anleitung für Pi 5 und PC](https://github.com/NexoWatt/ZOCKO/blob/v0.11.9/os/README.md)\n\n"
+           "[Anleitung für Pi 5 und PC](https://github.com/NexoWatt/ZOCKO/blob/v0.11.10/os/README.md)\n\n"
            "Die Tests verwenden simulierte Eingaben und Systemwechsel. Ein Test am physischen Pi steht noch aus.\n\n"
-           if tag == "v0.11.9" else "")
+           if tag == "v0.11.10" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

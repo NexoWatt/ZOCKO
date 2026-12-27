@@ -38,7 +38,7 @@ def gamepad(bits):
         return False
     # Several generic USB pads have neither Guide nor both shoulders.
     # Require a full face-button group on those devices.
-    if all(map(has, (304, 305, 307, 308))) or all(map(has, range(288, 292))):
+    if any(all(map(has, group)) for group in ((304, 305, 307, 308), range(304, 308), range(288, 292))):
         return True
     return (has(304) or (has(288) and has(289))) and (
         all(map(has, CHORD)) or any(map(has, GUIDE)))
@@ -229,9 +229,18 @@ def child(parent, name, outgoing):
         return
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
-    if name == "pad.py":
+    if outgoing >= 0:
         os.set_inheritable(outgoing, False)
+    if name == "pad.py":
         listen(lambda: os.write(outgoing, b"R"))
+    elif name == "browser_bar.py":
+        from browser_bar import main
+        def beat():
+            try:
+                os.write(outgoing, b".")
+            except BlockingIOError:
+                pass  # A delayed reader already has a pulse queued.
+        main(heartbeat=beat)
     else:
         runpy.run_path(str(here / name), run_name="__main__")
 
@@ -265,29 +274,88 @@ def recover_console(children):
         pass
 
 
+class DockWatch:
+    """Supervise GTK's 3-second tick, independently of the diagnostic file."""
+    TIMEOUT = 15
+
+    def __init__(self):
+        self.fd = None
+        self.rearming = False
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def open(self):
+        # A fresh pipe per child. A stale heartbeat, PID reuse or a writable
+        # status file can never implicate an unrelated process.
+        self.close()
+        self.previous = self.last = self.first = None
+        self.fd, writer = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+        return writer
+
+    def stalled(self, now):
+        boot = time.clock_gettime(time.CLOCK_BOOTTIME)
+        if self.previous is not None:
+            mono_before, boot_before = self.previous
+            # Grant a full new grace period after suspend or if the supervisor
+            # was itself delayed. Never use wall time (NTP may set it at boot).
+            if not (0 <= now - mono_before <= 2 and 0 <= boot - boot_before <= 2):
+                if self.last is not None:
+                    self.last = now
+                self.first = None
+        self.previous = now, boot
+        try:
+            if os.read(self.fd, 4096):
+                if self.first is None or now - self.last > 6:
+                    self.first = now
+                if now - self.first >= 5:
+                    self.rearming = False
+                self.last = now
+        except BlockingIOError:
+            pass
+        # Never kill a slow starter or a replacement stuck on its first
+        # pulse. After a stall, require sustained activity before rearming.
+        if not self.rearming and self.last is not None and now - self.last >= self.TIMEOUT:
+            self.rearming = True
+            return True
+        return False
+
+
 def supervise(owner):
     # kiosk execs session.py without changing PID. Tie helper lifetimes
     # to this exact parent even if a failed X display is respawned.
     incoming, outgoing = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     children, retry = {}, {}
+    watch = DockWatch()
     try:
         while owner > 1 and os.getppid() == owner:
             now = time.monotonic()
             for name in HELPERS:
                 proc = children.get(name)
                 if proc is not None and proc.poll() is None:
+                    if name == "browser_bar.py" and watch.stalled(now):
+                        # No console activation here. Keep the current site,
+                        # games, downloads and all other helpers untouched.
+                        stop(proc)
                     continue
-                if now < retry.get(name, 0):
+                if 0 < retry.get(name, now) - now <= 2:
                     continue
                 retry[name] = now + 2
-                fds = (outgoing,) if name == "pad.py" else ()
+                fd = outgoing if name == "pad.py" else -1
                 try:
+                    if name == "browser_bar.py":
+                        fd = watch.open()
                     children[name] = subprocess.Popen(
                         [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
-                         "--child", str(os.getpid()), name, str(outgoing if fds else -1)],
-                        pass_fds=fds)
+                         "--child", str(os.getpid()), name, str(fd)],
+                        pass_fds=(fd,) if fd >= 0 else ())
                 except OSError:
                     continue
+                finally:
+                    if name == "browser_bar.py" and fd >= 0:
+                        os.close(fd)
             try:
                 if os.read(incoming, 4096):
                     recover_console(children)
@@ -295,6 +363,7 @@ def supervise(owner):
                 pass
             time.sleep(.25)
     finally:
+        watch.close()
         os.close(incoming)
         os.close(outgoing)
         for proc in children.values():

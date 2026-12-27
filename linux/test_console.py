@@ -35,7 +35,7 @@ class ExternalWindows(unittest.TestCase):
             self.assertIn("--user-data-dir=" + work + "/.local/share/zocko-browser", flags)
             self.assertIn("--class=ZockoCatalog", flags)
             self.assertIn("--start-maximized", flags)
-            self.assertIn("--new-window", flags)
+            self.assertNotIn("--new-window", flags)  # keep one window per profile
             self.assertFalse(any(f.startswith(("--app=", "--kiosk", "--start-fullscreen")) for f in flags))
             for args in [(), (url, "--kiosk"), ("file:///tmp",), ("javascript:void(0)",)]:
                 self.assertNotEqual(open_link(*args).returncode, 0)
@@ -95,6 +95,41 @@ class ExternalWindows(unittest.TestCase):
             for act in ('mode','toggle','up','down','right','close','enter','delete','shift','prev','ok'):
                 self.assertIsNone(route(act))
             self.assertEqual(route('hold-start'),'switch')
+
+    def test_web_tools_grid_focus_and_confirmation(self):
+        dock = runpy.run_path(str(self.bin_dir / 'browser_bar.py'))
+        for width in (480, 640, 800, 1280, 1920, 3840):
+            items = [key for _,key in dock['toolbar'](width)]
+            nav = dock['Navigation']()
+            def press(what):
+                return nav.route(what, items)
+            self.assertIn('tools', items)
+            nav.virtual = True
+            press('shift')
+            while items[nav.index] != 'tools':
+                press('right')
+            self.assertEqual(press('ok'), 'tools')
+            tools = dock['Tools']
+            self.assertEqual(len(tools.items), 16)
+            for i, (_, key) in enumerate(tools.items):
+                nav.tools = tools()
+                for _ in range(i // 4):
+                    press('down')
+                for _ in range(i % 4):
+                    press('right')
+                if key == 'Ctrl+w':
+                    self.assertIsNone(press('ok'))
+                    self.assertTrue(nav.tools.confirm)
+                self.assertEqual(press('ok'), key)
+                self.assertIsNone(nav.tools)
+            nav.tools = tools()
+            press('left')
+            self.assertIsNone(press('ok'))
+            self.assertTrue(nav.tools.confirm)
+            press('up')
+            self.assertFalse(nav.tools.confirm)
+            self.assertEqual(press('close'), 'dismiss')
+            self.assertIsNone(nav.tools)
 
     def test_onscreen_keyboard(self):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))

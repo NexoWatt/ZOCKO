@@ -15,6 +15,7 @@ for module in ("downloads.py", "transfers.py", "download_progress.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 import json
 policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
+assert policy["TranslateEnabled"] is False
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
 menu = (src/"usr/share/zocko/web/index.html").read_text()
 assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu

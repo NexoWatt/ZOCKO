@@ -45,7 +45,7 @@ write('etc/motd','ZOCKO OS\n')
 write('etc/hostname','zocko\n')
 # Save to the writable ext4 profile on the boot medium, not /tmp or boot FAT.
 write('etc/chromium/policies/managed/zocko-downloads.json',
-      '{"PromptForDownloadLocation":false,"DownloadDirectory":"/home/zocko/ZOCKO/Downloads"}\n')
+      '{"TranslateEnabled":false,"PromptForDownloadLocation":false,"DownloadDirectory":"/home/zocko/ZOCKO/Downloads"}\n')
 write('etc/hosts','127.0.0.1 localhost zocko\n::1 localhost zocko\n')
 write('etc/resolv.conf','')
 write('etc/timezone','Europe/Berlin\n')

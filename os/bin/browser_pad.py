@@ -16,6 +16,7 @@ DPAD = {UP: "up", DOWN: "down", LEFT: "left", RIGHT: "right"}
 # hid-wiimote exposes KEY_PREVIOUS / KEY_NEXT for minus / plus.
 WII = {412: "toggle", 407: "enter", 257: "delete", 258: "shift"}
 WII_DPAD = {103: "up", 108: "down", 105: "left", 106: "right"}
+XPAD_DPAD = {704: "left", 705: "right", 706: "up", 707: "down"}
 STICKS = (X, Y, RX, RY)
 AXES = STICKS + (HX, HY)
 MODE_US = 800_000
@@ -31,19 +32,29 @@ def speed(value):
 
 
 class Controls:
-    def __init__(self, fd, caps, actions, pointer=False):
+    def __init__(self, fd, caps, actions, pointer=False, virtual=False):
         self.fd = fd
         self.actions = actions
         self.pointer = pointer
+        self.virtual = virtual
         self.buttons = BUTTONS.copy()
         self.dpad = DPAD.copy()
+        for group in (WII_DPAD, XPAD_DPAD):
+            if all(caps & (1 << k) for k in group):
+                self.dpad.update(group)
         if all(caps & (1 << k) for k in REQUIRED["Wii"]):
             self.buttons.update(WII)
-            self.dpad.update(WII_DPAD)
         elif not caps & (1 << SOUTH):
             # Linux legacy joystick buttons for common USB DirectInput pads.
             self.buttons.update({288: "ok", 289: "close", 290: "delete", 291: "shift",
                                  292: "prev", 293: "next", 296: "toggle", 297: "enter"})
+        elif caps & (1 << 306) and not caps & (1 << WEST):
+            # Some USB controllers report four consecutive BTN_A/B/C/X codes.
+            self.buttons[306] = "delete"
+        self.no_start = not any(caps & (1 << k) for k, v in self.buttons.items() if v == "enter")
+        self.modifiers = pad.GUIDE | {k for k, v in self.buttons.items() if v in ("prev", "next", "enter")}
+        self.scroll_keys = {k for k, v in self.buttons.items() if v == "delete"}
+        self.has_dpad = any(caps & (1 << k) for k in self.dpad)
         self.sync()
 
     def sync(self):
@@ -60,6 +71,8 @@ class Controls:
                 if hi > lo:
                     self.limits[axis] = lo, hi, flat
                     self.values[axis] = normalized(value, lo, hi, flat)
+        # Retro USB pads often expose the D-pad as their only "stick".
+        self.xy_only = not self.has_dpad and set(self.limits) == {X, Y}
         self.reset()
 
     def reset(self):
@@ -72,19 +85,47 @@ class Controls:
             if not self.blocked.isdisjoint(pair):
                 self.blocked.update(pair)
         self.scroll_sign = self.scroll_wait = 0
+        self.travel = (0, 0)
+        self.ticks = 0
+        self.nudge = set()
+        self.wheel_tap = 0
+        self.scroll_active = False
+
+    def virtual_motion(self):
+        # Keep a single small nudge for taps pressed and released within
+        # one frame. A sustained direction accelerates for long distances.
+        directions = set(self.directions.values()) or self.nudge
+        self.nudge = set()
+        horizontal = ("right" in directions) - ("left" in directions)
+        vertical = ("down" in directions) - ("up" in directions)
+        wheel = self.wheel_tap
+        self.wheel_tap = 0
+        if self.scroll_active:
+            wheel = vertical or wheel
+            horizontal = vertical = 0
+        if self.travel != (horizontal, vertical):
+            self.travel = horizontal, vertical
+            self.ticks = 0
+        step = 1 + self.ticks * self.ticks // 12
+        self.ticks = min(self.ticks + 1, 20)
+        if horizontal and vertical:
+            step = round(step / math.sqrt(2))
+        return horizontal * step, vertical * step, wheel * 26000
 
     def motion(self):
-        if not self.pointer or self.dropped or not self.held.isdisjoint(pad.GUIDE | pad.CHORD):
+        if not self.pointer or self.dropped or not self.held.isdisjoint(self.modifiers):
             return IDLE
 
         def position(axis):
             return 0 if axis in self.blocked else self.values.get(axis, 0)
 
-        dx, dy = speed(position(X)), speed(position(Y))
+        dx, dy, scroll = self.virtual_motion() if self.virtual else IDLE
+        if not (dx or dy) and not (self.virtual and self.xy_only):
+            dx, dy = speed(position(X)), speed(position(Y))
         scale = max(1, math.hypot(dx, dy) / 44)
         # One notch even on a short flick, then repeat at most every 120 ms
         # at full deflection. Never synthesize a burst after a slow frame.
-        scroll = position(RY)
+        scroll = scroll or position(RY)
         # A lower release threshold prevents jitter from restarting repeats.
         threshold = DEAD_ZONE if self.scroll_sign else 11000
         sign = (scroll > threshold) - (scroll < -threshold)
@@ -101,9 +142,14 @@ class Controls:
         # A sideways Joy-Con can report the same move as a stick and a hat.
         if self.directions.get(code) == name:
             return  # Small movements of a held stick shouldn't cancel OK.
-        if (name not in self.directions.values() and
-                self.held.isdisjoint(pad.GUIDE | pad.CHORD)):
-            self.actions.append(name)
+        if name not in self.directions.values() and self.held.isdisjoint(self.modifiers):
+            if self.pointer and self.virtual:
+                if not self.scroll_active:
+                    self.nudge.add(name)
+                elif name in ("up", "down"):
+                    self.wheel_tap = 1 if name == "down" else -1
+            else:
+                self.actions.append(name)
         self.directions[code] = name
         self.tap = None
 
@@ -116,7 +162,7 @@ class Controls:
                 if all(abs(self.values.get(axis, 0)) <= DEAD_ZONE for axis in pair):
                     self.blocked.difference_update(pair)
                 return
-            if self.pointer:
+            if self.pointer and not (self.virtual and self.xy_only):
                 return
         if abs(pos) <= 10000:
             self.blocked.discard(code)
@@ -146,6 +192,14 @@ class Controls:
                 return
             previous = self.tap
             self.tap = None
+            if self.pointer and self.virtual:
+                if key in self.modifiers:
+                    self.reset()
+                elif key in self.scroll_keys:
+                    self.scroll_active = True
+                    if self.directions:
+                        self.held.add(key)
+                        return
             if key in self.dpad:
                 self.direction(key, self.dpad[key])
             elif previous and {previous[0], key} == {L, NORTH}:
@@ -162,11 +216,17 @@ class Controls:
             if self.tap and self.tap[0] == key:
                 action = self.buttons[key]
                 duration = stamp - self.tap[1]
-                if action == "enter" and duration >= MODE_US:
+                if duration >= MODE_US and (action == "enter" or (action == "shift" and self.no_start)):
                     action = "hold-start"
                 if duration >= 0 and (action != "toggle" or duration <= pad.SHORT_US):
                     self.actions.append(action)
                 self.tap = None
+            if self.pointer and self.virtual and (key in self.modifiers or key in self.scroll_keys):
+                # Discard held directions on modifier release. Only an
+                # unconsumed wheel tap can survive to the end of this frame.
+                wheel = self.wheel_tap if key in self.scroll_keys else 0
+                self.reset()
+                self.wheel_tap = wheel
 
 
 class BrowserPads(pad.Monitor):
@@ -177,27 +237,38 @@ class BrowserPads(pad.Monitor):
         self.deadline = 0
         self.last_poll = 0
         self.pointer = False
+        self.virtual = False
 
     def attach(self, fd, kind):
         caps = pad.bitmap(fd, pad.EVIOCGBIT_KEY)
         if pad.gamepad(caps):
-            return Controls(fd, caps, self.actions, self.pointer)
+            return Controls(fd, caps, self.actions, self.pointer, self.virtual)
 
     def set_pointer(self, enabled):
-        if self.pointer != enabled:
-            self.pointer = enabled
+        self._set_modes(enabled, self.virtual)
+
+    def set_virtual_pointer(self, enabled):
+        """Use the D-pad as a mouse only while web pointer input is active."""
+        self._set_modes(self.pointer, enabled)
+
+    def _set_modes(self, pointer, virtual):
+        if (self.pointer, self.virtual) != (pointer, virtual):
+            self.pointer, self.virtual = pointer, virtual
             for _, controls in self.pads.values():
-                controls.pointer = enabled
+                controls.pointer, controls.virtual = pointer, virtual
                 controls.reset()
 
     def motion(self):
         """One 30 ms tick in 1080p pixels and wheel notches (+ down)."""
+        first = IDLE
         if self.pointer:
+            # Consume all taps in this frame even if another player moved
+            # first. Never sum their speeds or defer motion to a later page.
             for _, controls in self.pads.values():
                 movement = controls.motion()
-                if movement != IDLE:
-                    return movement  # Never add up drift or speed across pads.
-        return IDLE
+                if first == IDLE:
+                    first = movement
+        return first
 
     def poll(self):
         if self.selector is None:

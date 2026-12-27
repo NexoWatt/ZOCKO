@@ -1,4 +1,4 @@
-"""OS-only X11 return button. Never inspect a page, title or browser session."""
+"""ZOCKO Web, the native OS browser interface. Never inspect a page, title or browser session."""
 import re
 import subprocess
 import os
@@ -93,10 +93,17 @@ class Navigation:
 
     def __init__(self):
         self.game = False
+        self.virtual = False
+        self.tools = None
         self.index = None
         self.link = False
 
     def route(self, action, items):
+        if self.tools is not None:
+            selection, command = self.tools.route(action)
+            if not selection:
+                self.tools = None
+            return command
         if action == 'hold-start' or (action == 'mode' and not self.game):
             return 'switch'
         if self.game:
@@ -128,16 +135,46 @@ class Navigation:
             return {'close': 'Alt+Left', 'down': 'Page_Down', 'delete': 'Ctrl+r'}.get(action)
 
 
+class Tools:
+    """One native action grid for all screen sizes. Never read or duplicate an URL."""
+    items = (
+        ('Neuer Tab', 'Ctrl+t'), ('Tab zurück', 'Ctrl+Page_Up'), ('Tab weiter', 'Ctrl+Page_Down'), ('Tab schließen', 'Ctrl+w'),
+        ('Wieder öffnen', 'Ctrl+Shift+t'), ('Adresse', 'address'), ('Auf Seite suchen', 'find'), ('Verlauf', 'Ctrl+h'),
+        ('Verkleinern', 'Ctrl+minus'), ('Originalgröße', 'Ctrl+0'), ('Vergrößern', 'Ctrl+plus'), ('Downloads', 'Ctrl+j'),
+        ('Zurück', 'Alt+Left'), ('Vorwärts', 'Alt+Right'), ('D-Pad als Maus', 'virtual'), ('Zur Webseite', 'dismiss'),
+    )
+
+    def __init__(self):
+        self.cursor = 0
+        self.confirm = False
+
+    def route(self, action):
+        if action in ('ok', 'enter'):
+            cmd = self.items[self.cursor][1]
+            if cmd == 'Ctrl+w' and not self.confirm:
+                self.confirm = True
+                return True, None
+            return False, cmd
+        self.confirm = False
+        if action in ('close', 'shift', 'toggle', 'mode', 'hold-start'):
+            return False, 'dismiss'
+        row, col = divmod(self.cursor, 4)
+        row += (action == 'down') - (action == 'up')
+        col += (action in ('right', 'next')) - (action in ('left', 'prev'))
+        self.cursor = (row % 4) * 4 + col % 4
+        return True, None
+
+
 def toolbar(width):
     items = [('←  ZOCKO', 'home')]
-    for label, key, threshold in [('←', 'Alt+Left', 510), ('→', 'Alt+Right', 880),
-                                  ('Neu laden' if width >= 920 else '↻', 'Ctrl+r', 440),
-                                  ('Adresse', 'address', 630), ('−', 'Ctrl+minus', 790),
-                                  ('+', 'Ctrl+plus', 790), ('100 %', 'Ctrl+0', 1180),
-                                  ('Downloads', 'Ctrl+j', 1030)]:
+    for label, key, threshold in [('←', 'Alt+Left', 620), ('→', 'Alt+Right', 880),
+                                  ('Neu laden' if width >= 980 else '↻', 'Ctrl+r', 0),
+                                  ('Adresse', 'address', 630), ('−', 'Ctrl+minus', 1040),
+                                  ('+', 'Ctrl+plus', 1040), ('Downloads', 'Ctrl+j', 1240)]:
         if width >= threshold:
             items.append((label, key))
-    items.extend([('Tastatur', 'keyboard'), ('Web', 'switch')])
+    items.extend([('Tabs & mehr' if width >= 630 else 'Menü', 'tools'),
+                  ('Tastatur', 'keyboard'), ('Web', 'switch')])
     return items
 
 
@@ -166,7 +203,7 @@ def pulse(count, now):
         pass  # Diagnostics must never interfere with input.
 
 
-def main():
+def main(heartbeat=None):
     import sys
     from pathlib import Path
     import gi
@@ -205,6 +242,8 @@ def main():
     target = None
     buttons = []
     controls = {}
+    tool_buttons = []
+    grid = None
     nav = Navigation()
     hint = None
 
@@ -212,7 +251,23 @@ def main():
         if not controls:
             return
         panel_up = panel.get_visible()
-        pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up)
+        tools = nav.tools
+        pads.set_virtual_pointer(nav.virtual)
+        pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
+        grid.set_visible(tools is not None)
+        if tools:
+            for i, button in enumerate(tool_buttons):
+                label, cmd = Tools.items[i]
+                if cmd == 'virtual' and nav.virtual:
+                    label = 'D-Pad als Tasten'
+                elif cmd == 'Ctrl+w' and tools.confirm:
+                    label = 'Jetzt schließen?'
+                button.set_label(label)
+                style = button.get_style_context()
+                if i == tools.cursor:
+                    style.add_class('selected')
+                else:
+                    style.remove_class('selected')
         for i, (command, widget) in enumerate(controls.items()):
             context = widget.get_style_context()
             if i == nav.index or (nav.index is None and command == ('keyboard' if panel_up else 'switch')):
@@ -221,7 +276,16 @@ def main():
                 context.remove_class('selected')
         controls['keyboard'].set_label('Fertig' if panel_up else 'Tastatur')
         controls['switch'].set_label('Spiel' if nav.game else 'Web')
-        hint.set_text(help_text(screen.get_width(), nav.game, panel_up, nav.index is not None))
+        width = screen.get_width()
+        if tools:
+            message = 'Tab wirklich schließen?   × / A  Ja    Kreis / B  Abbrechen' if tools.confirm else 'Steuerkreuz  Auswählen     × / A  Öffnen     Kreis / B  Zur Webseite'
+        elif nav.virtual and not nav.game and not panel_up and nav.index is None:
+            message = 'Steuerkreuz  Maus    □ / X + ↑ ↓  Scrollen    △ / Y  Menü' if width >= 570 else 'Kreuz  Maus    Y  Menü'
+        else:
+            message = help_text(width, nav.game, panel_up, nav.index is not None)
+        if width < 560 and len(message)>50:
+            message = 'A  Bestätigen    B  Abbrechen'
+        hint.set_text(message)
 
 
     def xid_for(window):
@@ -251,6 +315,9 @@ def main():
         x, y = safe_area(w, h)
         bottom = panel.get_preferred_height().natural_height if panel.get_visible() else y
         top = bar.get_preferred_height().natural_height
+        if nav.tools is not None:
+            # The tools temporarily overlay the page without resizing it.
+            top -= grid.get_preferred_height().natural_height + grid.get_row_spacing()
         scale = bar.get_scale_factor()
         strut = ', '.join(str(v * scale) for v in (x, x, top, bottom))
         panel.move(0, h - bottom)
@@ -295,14 +362,25 @@ def main():
         if not target or target != xid_for(screen.get_active_window()):
             return
         nav.index = None
+        nav.tools = None
         if command not in ('Tab', 'Shift+Tab', 'Return'):
             nav.link = False
         if command == 'home':
             go_home()
         elif command == 'keyboard':
             toggle()
-        elif command == 'address':
-            if deliver('Ctrl+l') and not panel.get_visible():
+        elif command == 'tools':
+            nav.game = False
+            if panel.get_visible():
+                hide()
+            nav.tools = Tools()
+        elif command == 'virtual':
+            nav.virtual = not nav.virtual
+        elif command == 'dismiss':
+            pass
+        elif command in ('address', 'find', 'Ctrl+t'):
+            key = {'address': 'Ctrl+l', 'find': 'Ctrl+f', 'Ctrl+t': 'Ctrl+t'}[command]
+            if deliver(key) and not panel.get_visible():
                 toggle()
         elif command == 'switch':
             nav.game = not nav.game
@@ -320,7 +398,7 @@ def main():
             command = nav.route(what, list(controls))
             if command:
                 perform(command)
-            elif nav.index != previous:
+            elif nav.tools or nav.index != previous:
                 paint()
         elif what == 'toggle':
             hide()
@@ -338,9 +416,18 @@ def main():
         keyboard.row, keyboard.column = row, col
         act('ok')
 
+    def select_tool(_, index):
+        if nav.tools:
+            if nav.tools.cursor != index:
+                nav.tools.confirm = False
+            nav.tools.cursor = index
+            act('ok')
+
     def layout(*_):
-        nonlocal hint
+        nonlocal hint, grid
+        tool_buttons.clear()
         controls.clear()
+        nav.tools = None
         nav.index = None
         buttons.clear()
         for window in (bar, panel):
@@ -358,6 +445,8 @@ def main():
               border-radius: {gap+3}px; padding: 0 {gap}px; min-height: {size}px;
               min-width: 0; font: bold {font}px sans-serif; box-shadow: none; text-shadow: none; }}
             button:hover {{background: #384967;}}
+            button.tool {{padding: 0; font-size: {min(font,max(9,w//95))}px;}}
+            button.brand {{color: #82e1ed; border-color: #3a6470; background: #10313e;}}
             button.key {{padding: 0; min-height: {max(20, size-5)}px;}}
             button.selected {{background: #e4ff52; border-color: #e4ff52; color: #090f17;}}
             button.selected:hover, button:active {{background: #f5ffa6; color: #070b13;}}
@@ -374,6 +463,10 @@ def main():
         for label, command in toolbar(w):
             widget = button(label, lambda _, cmd: perform(cmd), command)
             controls[command] = widget
+            if command == 'home':
+                widget.get_style_context().add_class('brand')
+            if command == 'tools':
+                widget.set_label('ZOCKO Web  ▾' if w >= 800 else label)
             if command == 'keyboard':
                 row.pack_start(Gtk.Box(), True, True, 0)
             row.pack_start(widget, False, False, 0)
@@ -381,6 +474,15 @@ def main():
         hint = Gtk.Label()
         hint.get_style_context().add_class('hint')
         column.pack_start(hint, False, False, 0)
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=gap, row_spacing=gap)
+        grid.set_no_show_all(True)
+        for i, (label, _) in enumerate(Tools.items):
+            item = button(label, select_tool, i)
+            item.get_style_context().add_class('tool')
+            item.show()
+            grid.attach(item, i % 4, i // 4, 1, 1)
+            tool_buttons.append(item)
+        column.pack_start(grid, False, False, 0)
         box.pack_start(column, True, True, 0)
         bar.add(box)
         paint()
@@ -435,6 +537,8 @@ def main():
             actions = pads.poll()
             now = time.monotonic()
             if now >= next_pulse:
+                if heartbeat is not None:
+                    heartbeat()
                 pulse(len(pads.pads), now)
                 next_pulse = now + 3
             if not target or target != xid_for(screen.get_active_window()):
@@ -442,7 +546,7 @@ def main():
             for action in actions:
                 act(action)
             dx, dy, wheel = pads.motion()
-            if (dx or dy or wheel) and not nav.game and nav.index is None and not panel.get_visible():
+            if (dx or dy or wheel) and not nav.game and nav.index is None and not nav.tools and not panel.get_visible():
                 nav.link = False
                 scale = max(1, screen.get_height() * bar.get_scale_factor() / 1080)
                 pointer(target, dx=round(dx * scale), dy=round(dy * scale), wheel=wheel)

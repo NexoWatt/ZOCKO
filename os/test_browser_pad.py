@@ -142,6 +142,123 @@ class PollTests(unittest.TestCase):
         self.assertEqual(self.send(w, tap(407, 900000), tap(106), tap(304)), ('hold-start', 'right', 'ok'))
         self.assertEqual(self.pads.motion(), (0, 0, 0))
 
+    def test_virtual_pointer_four_face_buttons_no_sticks_or_shoulders(self):
+        self.axes.clear()
+        self.buttons = {304, 305, 306, 307, *bp.DPAD}
+        self.pads.set_pointer(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, tap(bp.UP)), ('up',))
+        self.pads.set_virtual_pointer(True)
+        self.assertEqual(self.send(w, tap(bp.LEFT)), ())
+        self.assertEqual(self.pads.motion(), (-1, 0, 0))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, event(bp.RIGHT), event(bp.DOWN)), ())
+        for _ in range(25):
+            self.pads.set_virtual_pointer(True)
+            dx, dy, scroll = self.pads.motion()
+            self.assertEqual((dx, scroll), (dy, 0))
+        self.assertTrue(10 < dx < 30)
+        self.assertEqual(self.send(w, event(bp.DOWN, 0), event(bp.RIGHT, 0)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, *(tap(k) for k in (304, 305, 306, 307)), tap(307, 900000)),
+                         ('ok', 'close', 'delete', 'shift', 'hold-start'))
+        self.assertEqual(self.send(w, event(306), tap(bp.UP), event(306, 0)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, -1))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, event(306), event(bp.DOWN)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 1))
+        self.assertEqual(self.send(w, event(306, 0)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, event(bp.DOWN, 0), tap(304)), ('ok',))
+
+    def test_virtual_pointer_xbox360_wired_axes_triggers_hats_and_shortcuts(self):
+        self.axes.update({bp.X: (0, -32768, 32767), bp.Y: (0, -32768, 32767),
+                          2: (0, 0, 255), 5: (0, 0, 255)})
+        self.pads.set_virtual_pointer(True)
+        self.pads.set_pointer(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(2, 255), axis(5, 65)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.X, 32767), axis(bp.RY, -32768)), ())
+        dx, dy, wheel = self.pads.motion()
+        self.assertGreater(dx, 20)
+        self.assertEqual((dy, wheel), (0, -1))
+        self.assertEqual(self.send(w, axis(bp.X, 0), axis(bp.RY, 0), axis(bp.HY, 1)), ())
+        self.assertEqual(self.pads.motion(), (0, 1, 0))
+        self.assertEqual(self.send(w, event(310), event(311), tap(315), event(310, 0),
+                                   event(311, 0)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.HY, 0), tap(310), tap(311), tap(304)),
+                         ('prev', 'next', 'ok'))
+
+    def test_virtual_pointer_ps4_keyboard_and_stale_hat(self):
+        self.axes[bp.RX] = self.axes[bp.RY] = (127, 0, 255)
+        w = self.plug()
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        self.assertEqual(self.send(w, event(308), axis(bp.HY, -1)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, -1))
+        self.assertEqual(self.send(w, axis(bp.HY, 0), event(308, 0), tap(314)), ('toggle',))
+        self.pads.set_pointer(False)
+        self.assertEqual(self.send(w, axis(bp.HX, -1), tap(304)), ('left', 'ok'))
+        self.pads.set_pointer(True)
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.HX, 0), axis(bp.HX, 1)), ())
+        self.assertEqual(self.pads.motion(), (1, 0, 0))
+        self.pads.set_virtual_pointer(False)
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.HX, 0), axis(bp.HX, -1)), ('left',))
+
+    def test_virtual_pointer_generic_abs_xy_only_and_dropped_events(self):
+        self.buttons = set(range(288, 292))
+        self.axes = {bp.X: (127, 0, 255), bp.Y: (127, 0, 255)}
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.X, 255)), ())
+        self.assertEqual(self.pads.motion(), (1, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.X, 127), event(290), axis(bp.Y, 255)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 1))
+        self.assertEqual(self.send(w, event(pad.SYN_DROPPED, kind=pad.EV_SYN)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, event(290, 0), event(pad.SYN_REPORT, kind=pad.EV_SYN)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, tap(291), tap(291, 800000)), ('shift', 'hold-start'))
+
+    def test_virtual_pointer_key_layouts_and_hotplug(self):
+        self.axes.clear()
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        for group in (bp.WII_DPAD, bp.XPAD_DPAD):
+            self.buttons = {304, 305, 307, 308, *group}
+            w = self.plug()
+            right = next(k for k in group if group[k] == 'right')
+            self.assertEqual(self.send(w, event(right)), ())
+            self.assertEqual(self.pads.motion(), (1, 0, 0))
+            self.devices.clear()
+            self.now += 1
+            self.pads.poll()
+            self.assertEqual(self.pads.motion(), (0, 0, 0))
+
+    def test_virtual_pointer_no_delayed_taps_or_held_modifiers(self):
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        self.buttons.update(bp.DPAD)
+        a = self.plug()
+        b = self.plug('/dev/input/event8')
+        self.send(a, event(bp.RIGHT))
+        self.send(b, tap(bp.UP))
+        self.assertEqual(self.pads.motion(), (1, 0, 0))
+        self.send(a, event(bp.RIGHT, 0))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.send(a, event(308))
+        self.pads.set_pointer(False)
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(a, tap(bp.DOWN)), ())
+        self.assertEqual(self.pads.motion(), (0, 1, 0))
+        self.assertEqual(self.send(a, event(308, 0)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+
     def test_controller_mode_on_release_and_never_on_home_chord(self):
         w = self.plug()
         self.assertEqual(self.send(w, event(317), event(317, 2)), ())

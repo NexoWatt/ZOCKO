@@ -448,10 +448,34 @@ def diagnostics(runtime=Path('/run/user/1000'), proc=Path('/proc'), thermal=Path
     return result
 
 
+def resume_web():
+    """Only raise our own web windows. No page titles, form text or history."""
+    try:
+        # Openbox re-parents windows. Search visible clients in stacking
+        # order first, then allow restoring a minimized window.
+        options = dict(stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        for flags in (["--onlyvisible"], []):
+            result = subprocess.run(["xdotool", "search", *flags, "--class",
+                                     "^Zocko(Browser|Stream|Catalog)$"],
+                                    stdout=subprocess.PIPE, **options)
+            windows = result.stdout.splitlines()
+            if result.returncode or not windows or not re.fullmatch(rb"[1-9][0-9]{0,9}", windows[-1]):
+                continue
+            if not subprocess.run(["xdotool", "windowactivate", windows[-1].decode("ascii")],
+                                  stdout=subprocess.DEVNULL, **options).returncode:
+                return {"ok": True}
+            break
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {"ok": False, "error": "Kein offenes Browserfenster. Gib eine Webadresse ein."}
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action == "web-resume":
+        return resume_web() if set(data) == {"action"} else {"ok":False}
     if action == "diagnostics":
         return diagnostics() if set(data) == {"action"} else {"ok":False}
     if action in ("input-status", "input-done"):

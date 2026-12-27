@@ -1,4 +1,4 @@
-# ZOCKO 0.11.9 • Spiele und Herkunft
+# ZOCKO 0.11.10 • Spiele und Herkunft
 
 ZOCKO enthält 25 unterschiedliche Spiele. 19 laufen direkt im Launcher. Zwei weitere NES-Module installiert das Game Center offline. Für vier weitere Titel bringt die ARM64-APK die PS1- und PS2-Emulatoren mit. Auch die gehostete Webfassung enthält PS1 und experimentell PS2. Unter Linux kannst du lokale Emulatoren oder den Web-Player verwenden. Die ZIP-Datei für Speicherkarten enthält die zehn einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
 

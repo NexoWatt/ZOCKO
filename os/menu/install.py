@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.9."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.10."""
 from pathlib import Path
 import json
 import shutil
@@ -79,6 +79,9 @@ def stock_core(name, paths):''')
     text = change(text, '        if route == "api/update-status":', """        if route in ("api/downloads", "api/download-status"):
             return self.reply(200, {"ok": True, **self.server.transfers.status(route == "api/downloads")})
         if route == "api/update-status":""")
+    # Reuse an existing window in the same profile. A streaming provider
+    # never receives the browser's session or the local console profile.
+    text = change(text, '"--start-maximized", "--new-window"]', '"--start-maximized"]')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
     return text
@@ -128,7 +131,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.9</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.10</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
@@ -213,8 +216,25 @@ function showStarter(){showSD()}
     text = change(text, "for(const a of romApps(s))options.push(",
                   "for(const a of romApps(s))if(a.id!=='retroarch')options.push(")
     text = change(text, "Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.",
-                  "Downloads landen auf dem Startmedium. Mit Share oder Select öffnest du die Tastatur. PS oder Home führt zurück.")
-    text = change(text, "['browser:open','Öffnen'],['browser:save'", "['browser:open','Öffnen'],['os:downloads','Downloads'],['browser:save'")
+                  "Weiter surfen holt das letzte offene Fenster zurück. Im Browser öffnet ↑ die Leiste. Unter ZOCKO Web findest du Tabs, Suche und Zoom. Share oder Back öffnet die Tastatur. Downloads bleiben auf dem Startmedium.")
+    text = change(text, '<strong>Webbrowser</strong><small>', '<strong>ZOCKO Web</strong><small>')
+    text = change(text, "dialog('Webbrowser',note,", "dialog('ZOCKO Web',note,")
+    text = change(text, "['browser:open','Öffnen'],['browser:save'",
+                  "['browser:open','Öffnen'],['browser:resume','Weiter surfen'],['os:downloads','Downloads'],['browser:save'")
+    text = change(text, "if(cmd==='show')return editor();", """if(cmd==='show')return editor();
+   if(cmd==='resume'){
+     if(pending||!field())return;
+     const origin=field();
+     pending=true;
+     try{
+       const reply=await call('os',{action:'web-resume'});
+       if(field()!==origin)return;
+       if(reply?.ok)close();
+       else error(reply?.error||'Kein offenes Browserfenster.');
+     }catch{if(field()===origin)error('Browser ist nicht erreichbar.')}
+     finally{pending=false}
+     return;
+   }""")
     text = change(text, "btn('retro:rescan',ico('refresh')+' Neu laden','plain')",
                   """btn('os:downloads','Downloads<span class="dl-count"></span>','plain')+btn('retro:rescan',ico('refresh')+' Neu laden','plain')""")
     return text

@@ -38,7 +38,9 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 ## ZOCKO OS für Pi 5 und PC
 
-**Neu in der Beta 0.11.9** · Der Browser lässt sich [mit dem Controller bedienen](os/README.md). Der linke Stick bewegt den Mauszeiger, der rechte scrollt. Mit dem Steuerkreuz nach oben erreichst du die Leiste. Drücke R3 vor dem Cloud-Spiel und halte zum Zurückwechseln Start eine Sekunde. Hängt die Leiste, halte PS oder Home zwei Sekunden allein gedrückt und lasse los.
+**Neu in der Beta 0.11.10** · Auf dem Pi 5 und PC bündelt [ZOCKO Web](os/README.md#zocko-web) Tabs, Seitensuche, Zoom und Downloads in einem Menü für Controller und Touch. Auch ohne Analogsticks kannst du den Mauszeiger steuern. Chromium stellt die Seiten dar. Die Übersetzung ist in ZOCKO OS abgeschaltet. Eine Überwachung startet die Browserleiste bei einem Stillstand neu.
+
+**Seit der Beta 0.11.9** · Der Browser lässt sich [mit dem Controller bedienen](os/README.md). Der linke Stick bewegt den Mauszeiger, der rechte scrollt. Mit dem Steuerkreuz nach oben erreichst du die Leiste. Drücke R3 vor dem Cloud-Spiel und halte zum Zurückwechseln Start eine Sekunde. Hängt die Leiste, halte PS oder Home zwei Sekunden allein gedrückt und lasse los.
 
 **Seit der Beta 0.11.8** · Auf dem Pi 5 und dem PC kannst du unter **System → Softwareupdate → Zur Vorversion** zum vorherigen System zurückkehren, wenn ein geprüfter Vorgänger vorhanden ist. Eine neue Karte hat zwei Systempartitionen. Updates wechseln zwischen A und B, normale Neustarts bleiben auf dem zuletzt bestätigten System. [Wie die Rückkehr funktioniert](os/README.md#zur-vorversion)
 
@@ -54,7 +56,7 @@ Unter **System → Steam-Konto** kannst du deine Steam-ID mit dem Gerät verknü
 
 Beim Einschalten erscheint das animierte ZOCKO-Logo. Unter **System → Startlogo & Ton** kannst du die Animation oder den Ton abschalten. Die WLAN-Einrichtung bietet eine einblendbare Passwortkontrolle, mehr Zeit für die Adressvergabe und gezielte Wiederholungen. [WLAN einrichten und ältere Versionen aktualisieren](os/README.md#wlan-und-update-von-0113).
 
-Das öffentliche Basisabbild 0.11.9 enthält lokale Emulatoren für **39 der 56 Systemprofile**. Dazu gehören N64 auf beiden Geräten, DOSBox Pure, Atari 5200 und ColecoVision. Weitere 17 Systeme teilen sich 13 optionale Kerne. Du kannst sie [auf der SD-Karte für den ersten Start vorbereiten](os/README.md#die-56-systemprofile) oder in **System → Retro-Emulatoren** direkt vom jeweiligen Anbieter beziehen. Die Verfügbarkeit einzelner Spieletitel hängt von den eigenen Dateien, der Firmware und der Hardware ab.
+Das öffentliche Basisabbild 0.11.10 enthält lokale Emulatoren für **39 der 56 Systemprofile**. Dazu gehören N64 auf beiden Geräten, DOSBox Pure, Atari 5200 und ColecoVision. Weitere 17 Systeme teilen sich 13 optionale Kerne. Du kannst sie [auf der SD-Karte für den ersten Start vorbereiten](os/README.md#die-56-systemprofile) oder in **System → Retro-Emulatoren** direkt vom jeweiligen Anbieter beziehen. Die Verfügbarkeit einzelner Spieletitel hängt von den eigenen Dateien, der Firmware und der Hardware ab.
 
 ## Controller beim ersten Start
 
@@ -112,7 +114,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.11.9.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.11.10.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -268,11 +270,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.11.9.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.9_all.deb
+bash android/build.sh ./dist/ZOCKO-0.11.10.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.10_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/linux_zip.py ./dist
-python3 dist/ZOCKO-0.11.9.zip --verify
+python3 dist/ZOCKO-0.11.10.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

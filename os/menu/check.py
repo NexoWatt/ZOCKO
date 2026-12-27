@@ -37,6 +37,21 @@ def verify_remote(server, launcher):
 
 
 def verify_service(osmenu, path):
+    with patch.object(osmenu.subprocess, "run") as call:
+        assert not osmenu.request({"action":"web-resume", "xid":123})["ok"]
+        call.assert_not_called()
+        call.return_value.stdout = b""
+        call.return_value.returncode = 1
+        assert not osmenu.request({"action":"web-resume"})["ok"]
+        call.return_value.returncode = 0
+        call.return_value.stdout = b"10\n--invalid\n"
+        assert not osmenu.request({"action":"web-resume"})["ok"]
+        call.return_value.stdout = b"10\n4567\n"
+        assert osmenu.request({"action":"web-resume"}) == {"ok":True}
+        assert call.call_args.args[0] == ["xdotool", "windowactivate", "4567"]
+        assert "^Zocko(Browser|Stream|Catalog)$" in call.call_args_list[-2].args[0]
+        call.side_effect = subprocess.TimeoutExpired("xdotool", 1.5)
+        assert not osmenu.request({"action":"web-resume"})["ok"]
     with patch.object(osmenu, "nm", side_effect=[
             "ethernet:disconnected:eth0\nwifi:connected:wlan0\n", "IP4.ADDRESS[1]:192.0.2.7/24\n",
             "*:75:WPA2:2412 MHz:Home\\:LAN\n:3:WPA2:2412 MHz:Home\\:LAN\n:80:WPA3:5180 MHz:Gaming\n:90::2412 MHz:Cafe\n:100:WPA2 802.1X:2412 MHz:Firm\n"]):
@@ -235,6 +250,15 @@ def browser(server, service, executable, launch):
             page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
 
         check_power_button(page, tap, pad)
+        tap("page:7")
+        tap("browser:show")
+        assert "ZOCKO Web" in page.locator("#popup").inner_text()
+        popup("browser:resume")
+        page.wait_for_function("() => !document.querySelector('#browser-url') || document.querySelector('.web-controls small').textContent")
+        if page.locator("#browser-url").count():
+            popup("dismiss")
+        assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="web-resume"] == [{"action":"web-resume"}]
+        print("OK · ZOCKO Web start and resume response")
         tap("page:5")
         page.get_by_text("Installiert", exact=True).first.wait_for()
         assert "Webzugang" in page.locator("main").inner_text()
@@ -308,7 +332,7 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done") for call in service.call_args_list)
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume") for call in service.call_args_list)
         rollback = page.locator('#popup [data-action="os:ota-rollback-ask"]')
         tap("os:ota-status")
         rollback.wait_for()
