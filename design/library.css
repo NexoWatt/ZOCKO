@@ -55,3 +55,13 @@
  .remote-grid{grid-template-columns:1fr;overflow:visible}
  .remote-card>div{font-size:13px}
 }
+.os-remote .remote-card>div small{margin-left:auto;color:#d9e3ee;font-size:.95em}
+.remote-steps{padding-left:1.55em;line-height:1.45;color:#edf2ff}
+.remote-steps li{padding-left:.2em;margin-bottom:.65em}
+.remote-steps li::marker{font-weight:700;color:var(--acid)}
+@media(max-height:440px) and (orientation:landscape){
+ .os-remote{gap:.65em}
+ .os-remote .remote-card{padding:.5em .9em;gap:.45em}
+ .os-remote .remote-card>div{gap:.55em}
+ .os-remote .remote-card>div small{font-size:.9em}
+}

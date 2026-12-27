@@ -33,6 +33,18 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 - Die Systempartition ist schreibgeschützt. Das Gerät bindet die FAT32-Partition mit den ROMs im Betrieb lesend ein und öffnet sie zum Schreiben der Startdateien eines Updates kurzzeitig für den Systemdienst. Das Profil, Spielstände und WLAN-Daten bleiben auf der separaten ext4-Partition des Startmediums. Behandle den Datenträger wie ein Gerät mit angemeldeten Konten. Es gibt keine Verschlüsselung oder Benutzertrennung für mehrere Spieler.
 - Das Abbild belegt 7 GiB. Für Bootdateien und Spiele sind 3 GiB vorgesehen, für beide Systempartitionen je 1 GiB und für den persönlichen Bereich zunächst 2.047 MiB. **System → Speicherplatz → Speicher erweitern** vergrößert nach Bestätigung nur die letzte Partition auf dem ZOCKO-Startmedium. Nutze dafür einen ausschließlich für ZOCKO vorgesehenen Datenträger mit 512 Byte logischer Sektorgröße und ohne weitere Daten am Ende. Maximal werden knapp 2 TiB adressiert. Für Steam empfehlen wir eine externe SSD ab 128 GB.
 
+## Remote Play
+
+Auf PC und Raspberry Pi 5 sind **Moonlight Qt** und **Chiaki** bereits installiert. Unter **Remote** öffnet ZOCKO den jeweiligen Client. Zur ersten Kopplung sollten beide Geräte im selben Heimnetz sein.
+
+- **PC über Moonlight** · Richte Sunshine auf dem Spiele-PC ein. Wähle den Rechner in Moonlight oder trage seine lokale Adresse ein. Bestätige die angezeigte PIN auf dem PC. Danach kannst du die von Sunshine freigegebenen Programme starten.
+- **PS4 oder PS5 über Chiaki** · Aktiviere Remote Play auf der eigenen Konsole. Wähle in den Remote-Play-Einstellungen der PS4 „Gerät hinzufügen“ beziehungsweise auf der PS5 „Gerät verknüpfen“. Registriere die Konsole in Chiaki mit der angezeigten PIN und deiner PSN-Konto-ID. Die Konto-ID ist bei neueren Konsolen eine Kennung im Base64-Format und unterscheidet sich vom sichtbaren Spielernamen. Die Ermittlung der Kennung gehört nicht zur ZOCKO-Anmeldung. Die mitgelieferte unabhängige Chiaki-Version kann bei neueren Firmwareständen eingeschränkt sein.
+- **Xbox** · Die vorhandene Browserfunktion benötigt eine geeignete eigene Konsole mit aktivierten Remotefunktionen, ein Konto und einen unterstützten Browser. Für **Steam Remote Play** auf x86-64 richte zuerst Steam ein.
+
+Die Clients speichern ihre Kopplungen und Einstellungen im persönlichen Bereich auf dem Startmedium. Diese Daten bleiben bei einem regulären Systemupdate erhalten. Vor der Weitergabe des Geräts musst du die Konten und Kopplungen entfernen. Bei Problemen mit dem Controller teste zuerst einen USB-Anschluss. Als Ausgangspunkt für den Pi 5 eignen sich 720p und H.264. Auf dem PC enthält das Abbild zusätzliche VA-API-Treiber für Intel- und AMD-Grafik. Die nutzbare Beschleunigung hängt von Hardware, Treiber und Client ab.
+
+Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Die Clients können im Hintergrund weiterlaufen. Beende die Übertragung im jeweiligen Client. Die tatsächliche Kopplung, Ton, Controller und Bildrate sind am Zielgerät zu prüfen.
+
 ## Softwareupdate
 
 **Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.11.2 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.

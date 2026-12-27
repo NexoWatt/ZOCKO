@@ -2,6 +2,10 @@
 
 # ZOCKO
 
+**[♥ ZOCKO über PayPal unterstützen](https://paypal.me/dManteufel)**
+
+Wenn dir ZOCKO gefällt, hilfst du mit einer freiwilligen Spende bei der Weiterentwicklung der Oberfläche und bei Tests auf verschiedenen Geräten. Du bestimmst den Betrag selbst. Alle Funktionen von ZOCKO bleiben auch ohne Spende zugänglich. Vielen Dank!
+
 ## [ZOCKO im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/)
 
 [Spieleauswahl](https://nexowatt.github.io/ZOCKO/spielen/) · [Emulatoren](https://nexowatt.github.io/ZOCKO/spielen/#emulatoren) · [Game Center](https://nexowatt.github.io/ZOCKO/spielen/#game-center) · [Webbrowser](https://nexowatt.github.io/ZOCKO/spielen/#webbrowser)
@@ -31,6 +35,12 @@ Die Webfassung folgt dem Entwicklungsstand auf main. Geräteprofile sind Vorscha
 ## Spiele auswählen und starten
 
 Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel mit A oder durch Antippen. ZOCKO verwendet den gespeicherten oder einen passenden verfügbaren Emulator. Das Reglersymbol an eigenen Spielen öffnet die Optionen. Unter Linux kannst du dort den bevorzugten Emulator pro Titel ändern. Bei fehlender Unterstützung zeigt ZOCKO die verfügbaren Möglichkeiten. **Start** führt weiter zum bisherigen Hauptbildschirm.
+
+## Remote Play in ZOCKO OS
+
+[Remote-Menü im Browser ansehen](https://nexowatt.github.io/ZOCKO/spielen/#remote/os) · [Kopplung und Voraussetzungen](os/README.md#remote-play)
+
+Wähle **Remote** und öffne bei der ersten Verbindung die Anleitung **Kopplung**. ZOCKO OS für PC und Raspberry Pi 5 bringt Chiaki für PS4 und PS5 sowie Moonlight für deinen Spiele-PC mit. Für PlayStation brauchst du den Kopplungscode und je nach System die PSN-Account-ID in Base64. Auf dem Spiele-PC richtest du Sunshine ein. Xbox Remote Play nutzt den Webzugang von Microsoft. Auf dem PC und Steam Deck kannst du zusätzlich Steam einrichten. Für Remote Play muss das jeweilige Gerät erreichbar sein. Die Browser-Vorschau zeigt die Einrichtung. Die beiden lokalen Clients laufen im installierten OS.
 
 ## Browser und Speicherort
 

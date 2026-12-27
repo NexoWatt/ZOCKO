@@ -21,6 +21,8 @@ done
 echo 'ZOCKO OS - X11 ready'
 unset MESA_SHADER_CACHE_DIR
 export HOME=/home/zocko USER=zocko LOGNAME=zocko XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=x11
+# Keep Qt settings and paired hosts on the persistent user partition, including after OTA.
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
 export LANG=de_DE.UTF-8 TZ=Europe/Berlin XDG_CURRENT_DESKTOP=ZOCKO
 export GSETTINGS_SCHEMA_DIR=/run/schemas PYTHONDONTWRITEBYTECODE=1
 cd /home/zocko || exit 1

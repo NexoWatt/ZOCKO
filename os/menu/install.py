@@ -44,6 +44,12 @@ def backend(text):
 
 
 def frontend(text):
+    text = change(text, "const image=false; // replaced only in the OS staging copy",
+                  "const image=true; // ZOCKO OS")
+    text = change(text, "if(a.id==='chiaki')return profile().os==='linux'?'chiaki-ng':'PS Remote Play';",
+                  "if(a.id==='chiaki')return 'Chiaki';")
+    text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
+                  "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '</style>\n</head>')
     text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
@@ -101,7 +107,7 @@ def frontend(text):
  const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
  const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
  const note='Im Webbrowser unter Persönlicher Ordner → ZOCKO → ROMs im Systemordner speichern, z. B. ZOCKO/ROMs/snes/. Danach hier neu laden. Am PC bei ausgeschaltetem Gerät auf der ersten Partition ROMs/snes/ oder BIOS/ verwenden.';
- dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
+ dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
 }
 function showStarter(){showSD()}
 """)

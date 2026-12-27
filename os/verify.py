@@ -1,8 +1,10 @@
 """Read back the image, comparing partition contents to the staged build."""
 import hashlib,sys,struct
 from pathlib import Path
+from verify_remote import verify_remote
 src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
+verify_remote(src)
 def digest(file,n):
     h=hashlib.sha256()
     while n:

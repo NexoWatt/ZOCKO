@@ -15,6 +15,27 @@ from unittest.mock import patch
 import install
 
 
+def verify_remote(server, launcher):
+    def available(*names):
+        return next(("/usr/bin/" + name for name in names if name in ("chiaki", "moonlight")), None)
+
+    with patch.object(launcher, "executable", side_effect=available), patch.object(launcher, "launch") as launch:
+        apps, _, _ = launcher.app_inventory()
+        assert {app["id"] for app in apps if app["native"]} >= {"chiaki", "moonlight"}
+        for client in ("chiaki", "moonlight"):
+            server.next_launch = 0
+            conn = http.client.HTTPConnection(server.host)
+            conn.request("POST", server.session + "api/launch", json.dumps({"id": client}),
+                         {"Content-Type": "application/json", "Origin": server.origin})
+            reply = conn.getresponse()
+            assert reply.status == 200 and json.load(reply)["ok"]
+            conn.close()
+            launch.assert_called_once_with(["/usr/bin/" + client])
+            launch.reset_mock()
+    server.next_launch = 0
+    print("OK · OS inventory and local Remote Play launch for Chiaki and Moonlight")
+
+
 def verify_service(osmenu, path):
     with patch.object(osmenu, "nm", side_effect=[
             "ethernet:disconnected\nwifi:connected\n",
@@ -52,7 +73,7 @@ def verify_service(osmenu, path):
     print("OK · NM scan, profile permissions, failure cleanup, fixed power commands, local socket")
 
 
-def browser(server, service, executable):
+def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=executable)
@@ -67,6 +88,23 @@ def browser(server, service, executable):
         def popup(action):
             page.locator('#popup [data-action="'+action+'"]').first.tap()
 
+        tap("page:5")
+        page.get_by_text("Installiert", exact=True).first.wait_for()
+        assert "Webzugang" in page.locator("main").inner_text()
+        assert "chiaki-ng" not in page.locator("main").inner_text().lower()
+        for key, command in (('chiaki','/usr/bin/chiaki'), ('moonlight','/usr/bin/moonlight'),
+                             ('xboxremote','screen:xboxremote')):
+            tap('remote:help:'+key)
+            assert page.locator('.remote-steps li').count()==3
+            if key=='chiaki':
+                assert 'Base64' in page.locator('#popup').inner_text()
+            popup('dismiss')
+            server.next_launch = 0
+            with page.expect_response(server.origin+server.session+'api/launch') as response:
+                tap('remote:start:'+key)
+            assert response.value.ok and launch.call_args.args[0]==[command],key
+        assert launch.call_count==3
+        print("OK · Chiaki, Moonlight and Xbox Remote Play commands through the OS menu")
         tap("page:4")
         tap("retro:add")
         assert "ZOCKO/ROMs/snes/" in page.locator("#popup").inner_text()
@@ -169,8 +207,14 @@ def main():
                 conn.close()
             assert not service.called
             print("OK · wrong session and external origin denied")
+            verify_remote(server, launcher)
             if args.chromium:
-                browser(server,service,str(args.chromium.resolve()))
+                def fake_executable(*names):
+                    return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open')),None)
+                with patch.object(launcher,'executable',side_effect=fake_executable), \
+                     patch.object(launcher,'launch') as launch, \
+                     patch.object(launcher,'stream_window',side_effect=lambda key:['screen:'+key]):
+                    browser(server,service,str(args.chromium.resolve()),launch)
             server.shutdown()
 
 

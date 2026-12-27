@@ -1,6 +1,7 @@
 """Restore pinned dependencies only. Never run scripts or application code from a release."""
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -90,17 +91,28 @@ def runtime(directory, destination, arch):
     print(f"{arch} restored from verified {APK}")
 
 
+def extra_recipes(directory, recipes):
+    with ZipFile(recipes) as archive:
+        for name in archive.namelist():
+            if not re.fullmatch(r"[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
+                raise ValueError("Invalid Alpine recipe path")
+            copy(archive, name, directory / "sources" / name)
+
+
 def system(directory):
     # Extra build recipes for the new console packages, pinned by Alpine's
     # source revisions. No APKBUILD script is executed or imported.
     recipes = ROOT / "packaging-tools/alpine-recipes.zip"
     if publish.file_digest(recipes) != "6737e46f384bc628bd4751dc65dcdd6a6ce89f59a065865e84afb86261cec953":
         raise ValueError("Unexpected Alpine recipes")
-    with ZipFile(recipes) as archive:
-        for name in archive.namelist():
-            if not re.fullmatch(r"[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
-                raise ValueError("Invalid Alpine recipe path")
-            copy(archive, name, directory / "sources" / name)
+    extra_recipes(directory, recipes)
+    # Original Alpine aports archives for Chiaki, Moonlight, Qt/SDL and the
+    # optional PC video decoders. No executables or credentials in this cache.
+    encoded = (ROOT / "packaging-tools/alpine-remote.b64").read_bytes()
+    remote = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(remote).hexdigest() != "e56541511cd1cc5c6a2fd19f870461f5c7c27d64bdc81fce2de8deb1181c73fb":
+        raise ValueError("Unexpected Alpine Remote Play recipes")
+    extra_recipes(directory, io.BytesIO(remote))
     # The OS return bar adds one source recipe. Preserve Alpine's original
     # main/py3-gobject3 archive as text so CI does not depend on GitLab access.
     # os/sources.py selects it only for this exact signed APK index revision.

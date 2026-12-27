@@ -31,9 +31,11 @@ GRUB = {
 }
 SPDX = "https://codeload.github.com/spdx/license-list-data/tar.gz/refs/tags/v3.26.0"
 SPDX_HASH = "71eb720dffab6a8fd7a0d61f38bf6e8b4ce72cf05e6d21e7be34b8a47a16cd62"
+REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
-linux-firmware busybox retroarch mednafen mednaffe ppsspp dolphin-emu""".split())
+linux-firmware busybox retroarch mednafen mednaffe ppsspp dolphin-emu
+intel-gmmlib intel-media-driver libva-intel-driver""".split()) | REMOTE_SOURCES
 
 
 def grub_from_apt():
@@ -274,6 +276,13 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   waren bei der Erstellung im Index des Alpine-Mirrors verzeichnet.
   Archivierte Quellpakete können Firmware enthalten, die Hersteller nur als
   Binärdatei veröffentlichen.
+* distfiles/ enthält die geprüften Originalarchive von Chiaki, Moonlight Qt
+  mit den im Rezept genannten Unterprojekten und der verwendeten OpenSSL-Version.
+  Die dazugehörigen Build-Rezepte und Patches stehen unter aports/.
+  Für Chiaki 2.2.0 gilt laut Originaldatei Lizenzen/chiaki/chiaki/COPYING
+  die GNU AGPL Version 3 mit zusätzlicher OpenSSL-Erlaubnis. Der Eintrag
+  in Pakete.tsv gibt die abweichenden Metadaten von Alpine unverändert wieder.
+  Die Originaltexte zu Moonlight stehen unter Lizenzen/moonlight-qt/.
 * Lizenzen/ enthält SPDX-Standardtexte sowie konkrete Hinweise aus ausgewählten
   Projekten, darunter Linux-Firmware einschließlich WHENCE und LICENSES,
   zusätzliche Raspberry-Pi-Firmware und Emulatoren. Geprüfte-Archive.tsv nennt
@@ -301,6 +310,7 @@ einer vertrauenswürdigen Referenz. Führe dann im entpackten Ordner aus.
 
 ```sh
 sha256sum -c SHA256SUMS
+python3 abrufen.py --check chiaki moonlight-qt openssl
 python3 abrufen.py busybox libretro-fceumm
 python3 abrufen.py --check busybox libretro-fceumm
 ```
@@ -361,6 +371,8 @@ def build(args):
         if not name or (origin not in NOTICES and not (origin.startswith("libretro-") and origin!="libretro-database")):
             continue
         path = obtain(cache/"upstream"/name,url,expected,"sha512")
+        if origin in REMOTE_SOURCES:
+            entries["distfiles/"+name] = path.read_bytes()
         if name.startswith("linux-firmware-") and (cache/"fw-notices.zip").exists() and digest(
                 cache/"fw-notices.zip") == "5eb0e9950d1112b70c9ec8dc140661def935d11325bd96167b4f1efe4a2fc9eb":
             with ZipFile(cache/"fw-notices.zip") as notices:
@@ -371,6 +383,12 @@ def build(args):
         checked.append(row)
     if not any("/WHENCE" in name for name in entries) or not any("/LICENSES/" in name for name in entries):
         raise ValueError("Missing Linux firmware license files")
+    if (not REMOTE_SOURCES.issubset({row[0] for row in checked})
+            or b"Additional permission under GNU AGPL version 3 section 7" not in
+            entries.get("Lizenzen/chiaki/chiaki/COPYING", b"")
+            or not any(name.startswith("Lizenzen/moonlight-qt/moonlight-qt-") and name.endswith("/LICENSE")
+                       for name in entries)):
+        raise ValueError("Check Remote Play sources and license notices")
     entries["Geprüfte-Archive.tsv"] = tsv([header,*checked])
     for name in ["LICENSE","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
                  "linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",

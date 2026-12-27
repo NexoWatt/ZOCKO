@@ -8,5 +8,6 @@ libretro-bsnes libretro-desmume libretro-freechaf libretro-gearboy libretro-gpsp
 libretro-melonds libretro-meteor libretro-o2em libretro-pokemini libretro-prosystem libretro-quicknes libretro-sameboy
 libretro-stella2014 libretro-tgbdual libretro-vba-next libretro-vbam libretro-vecx libretro-virtualjaguar
 mednafen mednaffe ppsspp dolphin-emu
+chiaki moonlight-qt qt5-qtbase-x11 qt6-qtbase-x11 qt6-qtdeclarative sdl2-compat
 feh xdotool unclutter-xfixes gtk+3.0 py3-gobject3 xprop
 openssl sfdisk partx

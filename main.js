@@ -186,6 +186,7 @@ function cloudAction(id){
  cloudPage=Number(id);cloudQuery='';render();
 }
 function shelf(){
+ if(tab===5&&remote.applies())return remote.view();
  if(tab===5&&insideOnly())return '<div class="section"><h2>Remote Play</h2>'+btn('quality:network','Streaming testen','link')+'</div><div class="settings remote-grid">'+
     '<section class="remote-card" style="--hi:#21865c;--bg:#173932"><button class="remote-start row" data-action="run" data-item="xboxremote">'+ico('xboxremote')+'<span><strong>Xbox Remote Play</strong><small>Eigene Xbox · Webzugang</small></span></button><div>'+btn('hub:details:xboxremote','Hinweise','plain')+'</div></section>'+
     '<section class="remote-card" style="--hi:#166598;--bg:#11233c"><button class="remote-start row" data-action="apc:open" data-item="moonlight">'+ico('moonlight')+'<span><strong>Eigener Gaming-PC</strong><small>Web-Streaming · HTTPS</small></span></button><div>'+btn('apc:open','Server einrichten','plain')+'</div></section></div>'+
@@ -343,6 +344,8 @@ const portal=window.ZPortal({host:()=>host,android,dialog,close,choose,btn,esc,m
 const webplay=window.ZWebPlay({portal,system,pack,dialog,close,btn,esc,show,logged});
 const browser=window.ZBrowser({host:()=>host,android,portal,call:hostAPI,read,write,btn,esc,ico,dialog,close,choose,render,show});
 const hub=window.ZHub({browser,webplay,webSystems:()=>profiles.filter(s=>isIntegrated(s)),host:()=>host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write});
+const remote=window.ZRemote({host:()=>host,hub,btn,esc,ico,get,dialog,close,run,show,refresh,render,
+ steamSetup:()=>act(hub.native(get('app_steam'))?'deck:open':'deck:status')});
 const book=window.ZLibrary({get,catalog,webplay,mobile:()=>apc,host:()=>host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
  byIds,tile,items:()=>({apps,roms:retroList(),clients:catalog.filter(a=>supported(a)&&!['Katalog','Stream','Titel'].includes(a.kind)&&(a.kind!=='Plattform'||hub.native(a))&&(a.kind!=='Tipp'||(android&&a.available)))}),
  systems:system,favorites:()=>fav,history:()=>recent,changePage,selectFilter:i=>{filter=i;book.reset();render()}});
@@ -786,8 +789,8 @@ async function retroAction(cmd){
     catch(e){show(e.message||'Einrichtung fehlgeschlagen.')}return;
   case 'add':
     if(webplay.active())return dialog('Spiel hinzufügen','NES, Game Boy, GBC, GBA, Master System, Game Gear, SG-1000, CHIP-8 und SUPER-CHIP lassen sich hier offline speichern. Für weitere Konsolen wählst du zuerst das System und dann eine eigene Datei.',
-      [['retro:tab:2','System und Datei wählen'],['retro:import:all','Offline importieren'],['dismiss','Zurück']]);
-    return dialog('Spiel hinzufügen','Kopiere eigene Dateien mit .nes, .gb, .gbc, .gba, .sms, .gg, .sg, .ch8, .sc8 in ZOCKO. Weitere Formate findest du unter Systeme. Nutze nur Spiele, für die du die nötigen Rechte hast.',[['retro:import:all','Module auswählen'],...['psx','ps2','n64'].filter(nativeSystem).map(s=>['retro:system:'+s,system(s).name]),['retro:systems','Andere Systeme'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
+      [['retro:tab:2','System und Datei wählen'],['retro:import:all','Offline importieren'],['browser:show','Webbrowser'],['dismiss','Zurück']]);
+    return dialog('Spiel hinzufügen','Kopiere eigene Dateien mit .nes, .gb, .gbc, .gba, .sms, .gg, .sg, .ch8, .sc8 in ZOCKO. Weitere Formate findest du unter Systeme. Nutze nur Spiele, für die du die nötigen Rechte hast.',[['retro:import:all','Module auswählen'],...['psx','ps2','n64'].filter(nativeSystem).map(s=>['retro:system:'+s,system(s).name]),['retro:systems','Andere Systeme'],['retro:card','SD-Karte'],['browser:show','Webbrowser'],['dismiss','Zurück']]);
   case 'systems':close();tab=4;retroPage=1;return render();
   case 'import':{
     const input=$('#import-cart');input.accept=arg==='all'?'.nes,.gb,.gbc,.gba,.sms,.gg,.sg,.ch8,.sc8':'.'+(system(arg)?.ext[0]||arg);input.value='';
@@ -836,6 +839,11 @@ function back(){
 async function act(action,el){
  const id=idOf(el);
  if(!action)return;
+ if(action.startsWith('remote:'))return remote.action(action.slice(7));
+ if(remote.applies()&&action.startsWith('hub:details:')&&get(action.slice(12))?.kind==='Remote'){
+   const key=action.slice(12);
+   return remote.action('help:'+(key==='steam'&&!remote.supported(key)?'moonlight':key));
+ }
  if(action==='portal:tab')return portal.tab();
  if(action==='portal:licenses')return portal.navigate(new URL('cores/licenses.html',location.href));
  if(action.startsWith('webplay:'))return webplay.action(action.slice(8));
@@ -1006,6 +1014,7 @@ function previewRoute(){
  if(webplay.active()&&requested&&profiles.some(s=>s.id===requested[1])){
    retroAction('tab:2');inspectSystem(system(requested[1]));return;
  }
+ if(location.hash==='#remote/os'){changePage(5);return}
  if(location.hash==='#emulatoren'){retroAction('tab:2');return}
  if(location.hash==='#webbrowser'){changePage(7);browser.action('show');return}
  if(webplay.active()&&/^#spiel\/(sternwache|schaltwerk|funkfeuer|blitzlicht)$/.test(location.hash)){

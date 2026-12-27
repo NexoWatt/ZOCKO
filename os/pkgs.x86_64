@@ -2,3 +2,4 @@ linux-lts linux-firmware-none linux-firmware-i915 linux-firmware-xe linux-firmwa
 libretro-mupen64plus
 flatpak xdg-desktop-portal xdg-desktop-portal-gtk fuse3 xinput steam-devices xdg-user-dirs mesa-vulkan-ati mesa-vulkan-intel vulkan-loader linux-firmware-mediatek
 linux-firmware-ath11k
+mesa-va-gallium intel-media-driver libva-intel-driver

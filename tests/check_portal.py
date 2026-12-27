@@ -70,6 +70,13 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         click('dismiss')
         click('retro:system:psx')
         assert page.locator('[data-action="retro:launch:pack:sternwache"]').is_visible()
+        click('dismiss')
+        page.goto(address+'#remote/os')
+        assert page.locator('.os-remote .remote-card').count()==4
+        for client, term in [('chiaki','Base64'),('moonlight','Sunshine'),('steam','Steam')]:
+            click('remote:start:'+client)
+            assert term in page.locator('.remote-steps').inner_text()
+            click('dismiss')
         assert not errors, errors
         print('OK · return, explicit bookmark, isolated frame, emulator links',width,height)
         ctx.close()
