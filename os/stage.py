@@ -134,6 +134,11 @@ shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')
 for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:
     shutil.copyfile(repo/name,base/name)
 shutil.copyfile(src/'pc/splash.png',base/'splash.png')
+(base/'intro').mkdir(exist_ok=True)
+for asset in ('boot.py', 'start.wav', 'badge.svg'):
+    shutil.copyfile(src/'intro'/asset, base/'intro'/asset)
+for asset in ('mark.svg', 'type.svg'):
+    shutil.copyfile(repo/'design'/asset, base/'intro'/asset)
 # The OS uses /usr/local/bin for launchers. Avoid the Debian-only path.
 p=base/'linux/console/session.py'
 p.write_text(p.read_text().replace('monotonic() + 12','monotonic() + 40').replace('"/usr/bin/zocko"','"/usr/local/bin/zocko"').replace('"/usr/bin/touch"','"/bin/touch"').replace('"/usr/bin/touch ','"/bin/touch '))

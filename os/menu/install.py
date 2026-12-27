@@ -103,7 +103,8 @@ def frontend(text):
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
  row('console','home','Zurück zu ZOCKO','Fenster wechseln und Spiele beenden')""")
-    text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}", "")
+    text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}",
+                        "+row('os:intro','play','Startlogo &amp; Ton','Animation und Ton beim Einschalten')")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Tippe über dem Browser auf „Zurück zu ZOCKO“. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only

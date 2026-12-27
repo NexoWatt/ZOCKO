@@ -17,6 +17,24 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 4. Stecke den Datenträger ins ausgeschaltete Gerät. Schließe für den ersten Test möglichst HDMI, Netzwerkkabel und eine USB-Tastatur oder ein USB-Gamepad an. Wähle am PC im einmaligen Startmenü den USB-Stick. Die interne Festplatte wird vom Startskript weder partitioniert noch als Spielelaufwerk eingebunden.
 5. Richte deinen Controller ein oder wähle **Weiter zu ZOCKO**. Starte zuerst ein mitgeliefertes Offline-Spiel. Über **System → Netzwerk** richtest du ein unterstütztes WLAN mit Passwort ein. **System → Energie** bietet Neustart und Ausschalten mit Bestätigung. Warte vor dem Entfernen des Datenträgers, bis das Gerät ausgeschaltet ist. Anschließend startet der PC wieder vom üblichen Laufwerk.
 
+## Startlogo und Ton
+
+Im Entwicklungsstand nach 0.11.3 startet nach der Grafik- und Audioeinrichtung
+eine dreisekündige Animation. Sie läuft auf dem Pi 5 und am PC parallel zum
+Laden der Oberfläche. Bis dahin kann das Gerät ein statisches Bild anzeigen.
+Die veröffentlichte Beta 0.11.3 zeigt weiterhin das unbewegte Logo ohne Ton.
+
+Unter **System → Startlogo & Ton** wählst du **Animation mit Ton** (Standard),
+**Animation ohne Ton** oder **Standbild ohne Ton**. Die Auswahl gilt ab dem
+nächsten Systemstart. Sie bleibt im Benutzerprofil auf der Datenpartition
+erhalten. Das Öffnen des Menüs und ein Neustart der Oberfläche lösen keinen
+erneuten Ton aus.
+
+Für den ersten Test den Bildschirm mit Lautsprechern vor dem Einschalten an
+HDMI 0 anschließen. ZOCKO verwendet den dann verfügbaren Standardausgang und
+ändert weder Lautstärke noch Stummschaltung. Später verbundene
+Bluetooth-Kopfhörer können den Startton verpassen. Auch ohne Audioausgang startet ZOCKO.
+
 ## Controller und Bluetooth
 
 Für die erste Auswahl brauchst du eine Eingabe am Gerät. Schließe eine USB-Maus, eine Tastatur oder ein kabelgebundenes Gamepad an oder nutze einen erkannten Touchscreen. Der Assistent erscheint einmal pro Profil. Unter **System → Controller & Bluetooth** kannst du ihn jederzeit erneut öffnen. Die Auswahl funktioniert mit Pfeiltasten und Enter, mit dem Steuerkreuz und A oder per Klick und Berührung. B oder Esc überspringt die Einrichtung.

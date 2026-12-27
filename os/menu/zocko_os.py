@@ -7,6 +7,7 @@ import re
 import socket
 import struct
 import subprocess
+import tempfile
 import time
 import uuid
 
@@ -14,6 +15,9 @@ updates = None
 bluetooth = None
 last_usb = 0
 USER = 1000
+OS_ID = Path("/etc/zocko-id")
+INTRO_MODE = Path.home() / ".config/zocko/intro-mode"
+INTRO_MODES = ("sound", "silent", "static")
 REAL_WII = Path.home() / ".config/zocko/real-wii-remote"
 SOCKET = Path("/run/zocko-os.sock")
 NETWORKS = Path("/etc/NetworkManager/system-connections")
@@ -25,7 +29,7 @@ POWER = {"reboot": "/sbin/reboot", "off": "/sbin/poweroff"}
 def start_bluetooth():
     """Runs only in the OS launcher, with normal user permissions."""
     global bluetooth
-    if bluetooth is None and os.getuid() == USER and Path("/etc/zocko-id").is_file():
+    if bluetooth is None and os.getuid() == USER and OS_ID.is_file():
         from zocko_bluetooth import Bluetooth
         bluetooth = Bluetooth()
         bluetooth.start()
@@ -197,7 +201,7 @@ def serve():
 def set_real_wii(data):
     """Only the kiosk user writes this opt-in. Never forward it to the root service."""
     if (set(data) != {"action", "enabled"} or type(data["enabled"]) is not bool
-            or os.getuid() != USER or not Path("/etc/zocko-id").is_file()):
+            or os.getuid() != USER or not OS_ID.is_file()):
         return {"ok": False}
     try:
         if data["enabled"]:
@@ -211,10 +215,44 @@ def set_real_wii(data):
         return {"ok": False, "error": "Die Wii-Einstellung konnte nicht gespeichert werden."}
 
 
+def intro_setting(data):
+    """The kiosk reads this user preference once at startup. Never invoke a player here."""
+    if os.getuid() != USER or os.geteuid() != USER or not OS_ID.is_file():
+        return {"ok": False}
+    try:
+        if data == {"action": "intro-status"}:
+            mode = "sound"
+            if not INTRO_MODE.is_symlink() and INTRO_MODE.is_file():
+                with INTRO_MODE.open("rb") as source:
+                    value = source.read(8).removesuffix(b"\n").decode("ascii", "replace")
+                if value in INTRO_MODES:
+                    mode = value
+            return {"ok": True, "mode": mode}
+        if (set(data) != {"action", "mode"} or data["action"] != "intro-set"
+                or data["mode"] not in INTRO_MODES):
+            return {"ok": False}
+        INTRO_MODE.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        # A restart or write error must leave the previous preference intact.
+        out = tempfile.NamedTemporaryFile(dir=INTRO_MODE.parent, delete=False)
+        try:
+            with out:
+                out.write(data["mode"].encode("ascii") + b"\n")
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(out.name, INTRO_MODE)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+        return {"ok": True, "mode": data["mode"]}
+    except OSError:
+        return {"ok": False, "error": "Die Einstellung für das Startlogo ist nicht verfügbar."}
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if isinstance(action, str) and action.startswith("intro-"):
+        return intro_setting(data)
     if action == "bt-real-wii":
         return set_real_wii(data)
     if isinstance(action, str) and action.startswith("bt-"):

@@ -73,6 +73,39 @@ def verify_service(osmenu, path):
     print("OK · NM scan, profile permissions, failure cleanup, fixed power commands, local socket")
 
 
+def verify_intro(osmenu, path):
+    setting = path / ".config/zocko/intro-mode"
+    identity = path / "zocko-id"
+    state = {"action": "intro-status"}
+    save = {"action": "intro-set", "mode": "silent"}
+    with patch.object(osmenu, "INTRO_MODE", setting), patch.object(osmenu, "OS_ID", identity), \
+         patch.object(osmenu, "_system") as rpc, patch.object(osmenu, "os", wraps=os) as user:
+        user.getuid.return_value = user.geteuid.return_value = osmenu.USER
+        assert not osmenu.request(save)["ok"]
+        identity.touch()
+        user.geteuid.return_value = 0
+        assert not osmenu.request(save)["ok"]
+        user.geteuid.return_value = osmenu.USER
+        assert osmenu.request(state) == {"ok": True, "mode": "sound"}
+        for invalid in (dict(state, mode="sound"), {"action": "intro-set"}, {"action": "intro-play"},
+                        dict(save, path="/tmp"), dict(save, mode="sound\n"), dict(save, mode=[])):
+            assert not osmenu.request(invalid)["ok"]
+        assert not setting.exists()
+        assert not osmenu.dispatch(save)["ok"] and not osmenu.dispatch(state)["ok"]
+        for mode in ("silent", "sound", "static"):
+            assert osmenu.request(dict(save, mode=mode)) == osmenu.request(state) == {"ok": True, "mode": mode}
+            assert setting.read_bytes() == (mode + "\n").encode() and setting.stat().st_mode & 0o777 == 0o600
+        user.replace.side_effect = OSError("read-only")
+        assert not osmenu.request(save)["ok"] and osmenu.request(state)["mode"] == "static"
+        assert list(setting.parent.iterdir()) == [setting]
+        setting.write_bytes(b"silent")
+        assert osmenu.request(state)["mode"] == "silent"
+        setting.write_bytes(b"silent\ninvalid")
+        assert osmenu.request(state)["mode"] == "sound"
+        rpc.assert_not_called()
+    print("OK · Startup modes, atomic user setting, no privileged calls")
+
+
 def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -151,6 +184,26 @@ def browser(server, service, executable, launch):
         page.wait_for_timeout(150)
         assert any(c.args[0] == {"action":"reboot","confirm":"yes"} for c in service.call_args_list)
         page.keyboard.press("Escape")
+        tap("os:intro")
+        def active(mode):
+            page.locator('#popup [data-action="os:intro:'+mode+'"].sel small').wait_for()
+            assert page.locator('#popup .os-list small').count() == 1
+            assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1')
+        active("sound")
+        assert page.locator("#modal-title").inner_text() == "Startlogo & Ton"
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        active("silent")
+        page.keyboard.press("Escape")
+        tap("os:intro")
+        active("silent")
+        popup("os:intro:static")
+        active("static")
+        popup("os:intro:sound")
+        active("sound")
+        popup("dismiss")
+        assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
+        assert launch.call_count == 3
         tap("os:wifi")
         popup("os:select:0")
         assert not page.locator("#popup img").count()
@@ -197,9 +250,16 @@ def main():
         assert "bin" not in launcher.SYSTEMS["ps2"]["ext"] and "cue" in launcher.SYSTEMS["ps2"]["ext"]
         assert launcher.SYSTEMS["3ds"]["ext"] == ["3ds", "3dsx"]
         verify_service(zocko_os,path)
+        verify_intro(zocko_os,path)
+        local = zocko_os.request
         beta=False
         def mock(req):
             nonlocal beta
+            if req["action"].startswith("intro-"):
+                with patch.object(zocko_os, "INTRO_MODE", path / "ui-intro-mode"), \
+                     patch.object(zocko_os, "OS_ID", path / "zocko-id"), patch.object(zocko_os, "os", wraps=os) as user:
+                    user.getuid.return_value = user.geteuid.return_value = zocko_os.USER
+                    return local(req)
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
             if req["action"].startswith("ota-"):

@@ -3,7 +3,7 @@ set -u
 umask 077
 xset s off
 [ ! -x /usr/lib/zocko/deck-display ] || /usr/lib/zocko/deck-display
-feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png
+xsetroot -solid '#070b13'
 unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
 mkdir -p .config/zocko .config/retroarch .local/share .cache Downloads
 if [ ! -f .config/zocko/sd.json ]; then
@@ -13,6 +13,14 @@ if [ ! -e .config/retroarch/retroarch.cfg ]; then
   cp /usr/share/zocko/retroarch.cfg .config/retroarch/retroarch.cfg
 fi
 pulseaudio --start --exit-idle-time=-1
+# /run is fresh at power-on and survives a respawn of the display service.
+# Run in parallel with controller setup, SD import and the console session.
+(
+  if mkdir "$XDG_RUNTIME_DIR/zocko-intro" 2>/dev/null; then
+    timeout -s KILL 5 /usr/bin/python3 -I -B /usr/share/zocko/intro/boot.py && exit 0
+  fi
+  feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png
+) &
 /usr/bin/python3 -B /usr/lib/zocko/pad.py &
 /usr/bin/python3 -B /usr/lib/zocko/nintendo.py &
 /usr/bin/python3 -I -B /usr/lib/zocko/browser_bar.py &

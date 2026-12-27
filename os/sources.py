@@ -399,7 +399,7 @@ def build(args):
                        for name in entries)):
         raise ValueError("Check Remote Play sources and license notices")
     entries["Geprüfte-Archive.tsv"] = tsv([header,*checked])
-    for name in ["LICENSE","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
+    for name in ["LICENSE","design/mark.svg","design/type.svg","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
                  "linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
                  "linux/console/openbox.xml","linux/secureupdate.py","main.js","game.js","updates.js"]:
         entries["ZOCKO/"+name] = (HERE.parent/name).read_bytes()

@@ -12,6 +12,17 @@ async function osRequest(payload,title,info,done){
   ...(payload.action==='connect'||payload.action==='status'?[['os:wifi','Netzwerk']]:[]),['dismiss','Schließen']]);
  done(response)
 }
+function osIntro(mode){
+ const payload=mode?{action:'intro-set',mode}:{action:'intro-status'};
+ osRequest(payload,'Startlogo & Ton',mode?'Einstellung wird gespeichert …':'Einen Moment …',data=>{
+   const modes=[['sound','Animation mit Ton'],['silent','Animation ohne Ton'],['static','Standbild ohne Ton']];
+   const rows=modes.map(([key,label])=>btn('os:intro:'+key,'<b>'+label+'</b>'+
+     (key===data.mode?'<small>Aktiv</small>':''),'plain')).join('');
+   dialog('Startlogo & Ton',mode?'Gespeichert. Die Auswahl gilt ab dem nächsten Start.':'Wie soll ZOCKO beim Einschalten starten?',
+     [['dismiss','Zurück']],'<div class="os-list">'+rows+'</div>');
+   choose(modal.querySelector('.os-list small')?.closest('button'),false);
+ });
+}
 function osNetworks(data){
  wifiChoices=data.networks;
  const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):''].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
@@ -37,6 +48,7 @@ function osPassword(network){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
  if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');

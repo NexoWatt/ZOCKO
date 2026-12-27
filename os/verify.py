@@ -7,6 +7,14 @@ src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 verify_remote(src)
 verify_bluetooth(src)
+for dependency in ('usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay',
+                   'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
+    item = src / dependency
+    assert item.is_symlink() or item.is_file(), dependency
+for asset in ('boot.py', 'start.wav', 'badge.svg', 'mark.svg', 'type.svg'):
+    base = Path(__file__).parent
+    source = base.parent/'design' if asset in ('mark.svg', 'type.svg') else base/'intro'
+    assert (src/'usr/share/zocko/intro'/asset).read_bytes() == (source/asset).read_bytes(), asset
 sys.path.insert(0, str(Path(__file__).parent / "extra-cores"))
 from verify_profiles import verify_profiles
 verify_profiles(src)

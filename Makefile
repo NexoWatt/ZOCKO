@@ -20,6 +20,7 @@ test: ui
 	cmp web/index.html android/assets/index.html
 	python3 -B os/test_ota.py
 	python3 -B os/test_pad.py
+	python3 -B os/intro/test_boot.py
 	python3 -B os/test_nintendo.py
 	python3 -B os/extra-cores/test_cores.py
 	python3 -B os/menu/test_bluetooth.py
