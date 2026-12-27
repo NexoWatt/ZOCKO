@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<link rel="icon" href="data:,">
+<title>ZOCKO · Startdateien für Raspberry Pi 5 prüfen</title>
+<style>
+:root{color-scheme:dark;font:16px/1.53 system-ui,sans-serif;--lime:#dfff54;--muted:#bcc6d8;--line:#ffffff22;background:#090b11;color:#f5f7ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% -5%,#202738aa,transparent 58%)}
+main{width:min(920px,91vw);margin:auto;padding:1.6rem 0 3rem}
+header,.buttons,li{display:flex;align-items:center;gap:.8rem}
+header{border-bottom:1px solid var(--line);padding-bottom:1.2rem}
+header b{font-size:1.45rem;font-weight:900;letter-spacing:-.05em;transform:skewX(-11deg)}
+header svg{width:2.45rem;flex:none}
+header small{margin-left:auto;color:var(--lime);font-weight:680}
+h1,h2{letter-spacing:-.035em;line-height:1.13}
+h1{font-size:clamp(2rem,4.7vw,3rem);margin:2rem 0 .85rem}
+h2{font-size:1.18rem;margin:.1rem 0 .75rem}
+p{color:var(--muted);max-width:76ch;margin:.45rem 0}
+strong{color:#fff}
+.buttons{flex-wrap:wrap;margin:1.35rem 0 1rem}
+button{color:#fff;cursor:pointer;background:#242a38;border:1px solid var(--line);font:inherit;font-weight:700;border-radius:.8rem;padding:.77rem 1.15rem}
+.buttons button:first-of-type:not([hidden]),button.main{background:var(--lime);color:#0a0c12}
+button:hover{filter:brightness(1.13)}
+button:disabled{opacity:.6;cursor:progress}
+button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+section,article{background:#161c28;border:1px solid var(--line);border-radius:1rem;padding:1.1rem}
+#report{margin-top:1.6rem}
+#slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:.9rem;margin-top:.9rem}
+article{min-width:0}
+ul{list-style:none;padding:0;margin:1rem 0 0}
+li{font-size:.875rem;justify-content:space-between;padding:.52rem 0;border-top:1px solid var(--line)}
+li span{font-weight:650;text-align:right}
+code{font: .85rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere;min-width:0}
+.ok{color:#adf2cb}.warn{color:#ffd47c}.bad{color:#ffaca8}
+#status{font-size:1.04rem;font-weight:650;margin:1rem 0}
+details{margin-top:1.25rem;color:var(--muted);font-size:.94rem}
+summary{cursor:pointer;color:#eef3ff;font-weight:650}
+@media(max-width:500px){.buttons button{width:100%}header{gap:.5rem}header small{font-size:.74rem}article{padding:.95rem}li{flex-wrap:wrap;gap:.25rem}}
+</style>
+</head>
+<body>
+<main>
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="274 267 721 529" role="img" aria-label="ZOCKO"><path fill="#dfff54" fill-rule="evenodd" d="M466 272H932C978 272 1003 317 982 359L948 429 Q940 445 922 457L672 625 926 624C966 624 987 662 970 697L943 754Q925 791 881 791H335C294 791 266 748 286 709L320 644Q329 626 351 615L630 462C643 455 641 445 628 445H400C362 445 346 416 363 382L395 317Q419 272 466 272ZM709 321L684 376C662 425 726 435 744 395L768 345Q771 337 764 335ZM893 320L840 333Q833 335 830 341L813 377C792 426 854 435 873 396L902 332Q907 316 893 320Z"/></svg><b>ZOCKO</b><small>Raspberry Pi 5 · Nur lesen</small></header>
+<h1>Startdateien prüfen</h1>
+<p>Fahre den Pi herunter und trenne ihn vom Strom. Stecke die microSD-Karte in den PC. Lehnt Windows eine Partition ab, schließe die Meldung mit <strong>Abbrechen</strong>.</p>
+<p>Wähle in Edge oder Chrome das Laufwerk <strong>ZOCKO</strong> mit <strong>config.txt</strong>. Falls der Browser das Laufwerk sperrt, wähle nur den Ordner <strong>B</strong> oder <strong>A</strong>.</p>
+<div class="buttons">
+<button id="card" type="button">ZOCKO-Laufwerk prüfen</button>
+<button id="folder" type="button">Nur A oder B prüfen</button>
+<input hidden id="files" type="file" webkitdirectory multiple>
+</div>
+<p id="privacy">Die Prüfung liest lokal nur die benötigten Startdateien. Es werden keine Daten übertragen oder geändert. Nutze bei der Ordnerauswahl nur A oder B, damit der Browser keine weiteren Ordner auflistet.</p>
+<noscript>Für die lokale Prüfung benötigst du JavaScript.</noscript>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="report" hidden>
+<section>
+<h2 id="summary"></h2>
+<p id="route"></p>
+<p id="advice"></p>
+</section>
+<div id="slots"></div>
+</div>
+<details><summary>Was sagt die Prüfung aus?</summary>
+<p>Das Werkzeug prüft die Dateinamen, Größen und ausgewählte Dateikennungen der Startpartition. Es bestätigt weder die Signatur noch den Inhalt der Linux-Systempartitionen. Auch ein unauffälliges Ergebnis garantiert keinen erfolgreichen Start am Pi.</p>
+<p>Bei einer Meldung wie „B/bcm2712-rpi-5-b.dtb not found“ prüfe zuerst B. Lass die funktionierende Version unverändert. Für die Fehlersuche reichen der angezeigte Startbereich und die markierten Dateinamen.</p>
+</details>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const text=(tag,value,className='')=>{
+  const node=document.createElement(tag);node.textContent=value;node.className=className;return node;
+};
+const decode=bytes=>new TextDecoder().decode(bytes);
+const models=['bcm2712-rpi-5-b.dtb','bcm2712-d-rpi-5-b.dtb','bcm2712d0-rpi-5-b.dtb'];
+const overlays=['overlays/vc4-kms-v3d-pi5.dtbo','overlays/vc4-kms-v3d.dtbo','overlays/overlay_map.dtb'];
+const files=[...models,'kernel_2712.img','initramfs','cmdline.txt',...overlays,'overlays/README'];
+const known=new Set(files.map(s=>s.toLowerCase()));
+function check(name,file,data,slot){
+  if(!file.size)return 'Leer';
+  if(name.endsWith('.dtb')||name.endsWith('.dtbo')){
+    if(data.length<40)return 'Zu kurz';
+    const u=i=>new DataView(data.buffer).getUint32(i);
+    if(u(0)!==0xd00dfeed||u(4)!==file.size||u(8)<40||u(12)<40||u(16)<40||u(16)>=file.size||
+       u(8)+u(36)>file.size||u(12)+u(32)>file.size||u(20)<17)return 'DTB-Kopf ungültig';
+    if(models.includes(name)&&(file.size<1024||!decode(data).includes('raspberrypi,5-model-b')))return 'Pi-5-Kennung fehlt';
+    if(name==='overlays/overlay_map.dtb'&&!decode(data).includes('vc4-kms-v3d-pi5'))return 'KMS-Zuordnung fehlt';
+  }else if(name==='kernel_2712.img'){
+    if(file.size<1048576||decode(data.slice(56,60))!=='ARM\x64')return 'Kein ARM64-Kernel';
+  }else if(name==='initramfs'){
+    if(file.size<4096||data[0]!==31||data[1]!==139||data[2]!==8)return 'Startarchiv auffällig';
+  }else if(name==='cmdline.txt'){
+    const line=decode(data).trim(), slots=line.split(/\s+/).filter(t=>t.startsWith('zocko.slot='));
+    if(file.size>4096||/[\r\n]/.test(line)||slots.length!==1||slots[0]!=='zocko.slot='+slot)return 'Startbereich falsch';
+  }
+  return '';
+}
+// Never enumerate the volume. Read fixed names and bounded slices only.
+function direct(root){
+  return async name=>{
+    const parts=name.split('/'), leaf=parts.pop();
+    let dir=root;
+    for(const part of parts)dir=await dir.getDirectoryHandle(part);
+    return (await dir.getFileHandle(leaf)).getFile();
+  };
+}
+async function selector(reader,file){
+  try{
+    const f=await reader(file);
+    if(f.size!==512)return '?';
+    const src=await f.text();
+    const matches=src.split(/\r?\n/).filter(s=>/^\s*os_prefix\s*=/.test(s));
+    if(matches.length!==1||!src.startsWith('# ZOCKO OS')||!src.includes('kernel=kernel_2712.img'))return '?';
+    return /^os_prefix=([AB])\/$/.exec(matches[0])?.[1]||'?';
+  }catch{return '?'}
+}
+async function inspect(slot,reader){
+  const card=text('article','');
+  card.dataset.slot=slot;
+  card.append(text('h2','Startbereich '+slot));
+  if(!reader){
+    card.append(text('p','Ordner '+slot+' fehlt.','warn'));
+    return {slot,card,missing:true,errors:0};
+  }
+  const list=text('ul','');
+  let errors=0, trees=0, missing=0;
+  for(const name of files){
+    let error='';
+    try{
+      const f=await reader(name);
+      if(!f)error='Fehlt';
+      else{
+        const data=new Uint8Array(await f.slice(0,name.endsWith('.dtb')?131072:4096).arrayBuffer());
+        error=check(name,f,data,slot);
+      }
+    }catch(e){error=e.name==='NotFoundError'?'Fehlt':'Nicht lesbar'}
+    if(error)errors++;
+    if(models.includes(name)&&!error)trees++;
+    if(error==='Fehlt')missing++;
+    const row=text('li','');
+    row.append(text('code',slot+'/'+name),text('span',error||'OK',error?'bad':'ok'));
+    list.append(row);
+  }
+  // A fresh Pi card may reserve the three long board filenames in inactive B.
+  if(trees===models.length&&missing===files.length-models.length){
+    card.append(text('p','Nur die drei Modell-Dateien sind vorhanden. Auf einer frischen Karte kann dieser Bereich als Reserve dienen.','warn'));
+    return {slot,card,missing:true,errors:0};
+  }
+  card.append(text('p',errors?errors+' von '+files.length+' Dateien auffällig':files.length+' Startdateien unauffällig',errors?'bad':'ok'),list);
+  return {slot,card,errors};
+}
+function render(results,normal,trial){
+  const partial=results.length===1;
+  const uncertain=!partial&&[normal,trial].includes('?');
+  const absent=results.find(s=>s.missing);
+  const bad=results.some(s=>s.errors>0)||!!absent&&absent.slot===normal;
+  const reserve=absent&&!partial&&normal===trial&&normal!==absent.slot&&!uncertain&&!bad;
+  const heading=reserve?'Startbereich '+normal+' unauffällig · '+absent.slot+' in Reserve':bad?'Auffällige Startdateien':uncertain?'Startziel nicht eindeutig':absent?'Unvollständiger Startbereich '+absent.slot:'Keine Auffälligkeiten in den geprüften Dateien';
+  byId('status').textContent='';
+  byId('summary').textContent=heading;
+  byId('summary').className=bad?'bad':(uncertain||absent)&&!reserve?'warn':'ok';
+  byId('route').textContent=partial?'Einzelprüfung · Die Startauswahl der Karte wurde nicht gelesen.':
+    'Normalstart (config.txt) → '+normal+'  ·  Teststart (tryboot.txt) → '+trial;
+  const hints=[];
+  if(reserve)hints.push('Beide Startdateien wählen denselben Bereich. Der andere Bereich wird aktuell nicht zum Start benötigt.');
+  else if(uncertain)hints.push('Prüfe, ob du das richtige Laufwerk gewählt hast. Ein Fragezeichen bedeutet, dass die zugehörige Datei fehlt, unlesbar oder unerwartet ist.');
+  else if(absent&&!partial&&absent.slot!==normal)hints.push('Auf einer frisch eingerichteten Karte kann der zweite Bereich fehlen. Ältere Karten nennen teilweise schon B als Testziel.');
+  if(bad||absent&&(absent.slot===trial||partial))hints.push('Bei einem fehlgeschlagenen Update keinen weiteren Teststart auslösen. Lass die funktionierende Version unverändert und notiere den betroffenen Bereich und die Dateinamen.');
+  else if(!uncertain)hints.push('Bei einem Startfehler weitere ZOCKO-Startmedien abziehen und die Meldung des Pi mit den geprüften Pfaden vergleichen.');
+  byId('advice').textContent=hints.join(' ');
+  byId('slots').replaceChildren(...results.sort((a,b)=>b.errors-a.errors).map(s=>s.card));
+  byId('report').hidden=false;
+}
+async function run(load){
+  const buttons=[byId('card'),byId('folder')];
+  for(const b of buttons)b.disabled=true;
+  byId('report').hidden=true;
+  byId('status').textContent='Startdateien werden geprüft …';
+  try{await load()}
+  catch(e){byId('status').textContent=e.name==='AbortError'?'Auswahl abgebrochen.':'Bitte wähle das ZOCKO-Laufwerk oder direkt den Ordner A oder B. Prüfe, ob der Kartenleser verbunden ist.'}
+  finally{for(const b of buttons)b.disabled=false}
+}
+const card=byId('card'),input=byId('files');
+if(typeof window.showDirectoryPicker!=='function'){
+  card.hidden=true;
+  byId('folder').className='main';
+}
+card.onclick=()=>run(async()=>{
+  const root=await window.showDirectoryPicker({mode:'read'});
+  const selected=root.name.toUpperCase();
+  if(['A','B'].includes(selected))return render([await inspect(selected,direct(root))]);
+  const read=direct(root);
+  const normal=await selector(read,'config.txt'),trial=await selector(read,'tryboot.txt');
+  const results=[];
+  for(const slot of ['A','B']){
+    let handle;
+    try{handle=await root.getDirectoryHandle(slot)}
+    catch(e){if(e.name!=='NotFoundError')throw e}
+    results.push(await inspect(slot,handle?direct(handle):null));
+  }
+  if(results.every(s=>s.missing))throw Error();
+  render(results,normal,trial);
+});
+byId('folder').onclick=()=>{input.value='';input.click()};
+input.onchange=()=>run(async()=>{
+  const slot=input.files[0]?.webkitRelativePath.split('/')[0].toUpperCase();
+  if(!['A','B'].includes(slot)){input.value='';throw Error()}
+  const index=new Map();
+  for(const f of input.files){
+    const path=f.webkitRelativePath.split('/').slice(1).join('/').toLowerCase();
+    if(known.has(path))index.set(path,f);
+  }
+  input.value='';
+  render([await inspect(slot,name=>index.get(name.toLowerCase()))]);
+});
+</script>
+</html>

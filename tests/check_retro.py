@@ -220,7 +220,17 @@ def check(tmp):
         assert p.evaluate('lastStart.splice(0)')==shops
         for game,entry in [('shop_xbox','xbox_owned'),('shop_steam','nvidia_games'),('shop_epic','nvidia_games'),('shop_gog','nvidia_games'),('shop_ps','ps_pc')]:
             item(game)
-            assert p.locator('#popup button').first.get_attribute('data-action')=='retro:launch:'+entry
+            buttons=p.locator('#popup button')
+            # Steam now puts account access first. Retain the first streaming
+            # destination and verify that account access doesn't launch a game.
+            if game=='shop_steam':
+                assert buttons.first.get_attribute('data-action')=='book:steam'
+                action('book:steam')
+                assert p.locator('[data-action="retro:launch:steam_login"]').is_visible()
+                assert p.evaluate('lastStart.length')==0
+                action('dismiss')
+                item(game)
+            assert buttons.nth(1 if game=='shop_steam' else 0).get_attribute('data-action')=='retro:launch:'+entry
             action('retro:launch:'+entry)
             assert p.evaluate('lastStart.splice(0)')==[entry]
         item('shop_epic')

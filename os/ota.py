@@ -195,6 +195,60 @@ def copy_system(source,target,total,progress=lambda message:None):
     check(readback.digest()==digest.digest(),"Schreibprüfung des Systems fehlgeschlagen.")
     progress("System prüfen 100 %")
 
+PI_TREES=("bcm2712-rpi-5-b.dtb","bcm2712-d-rpi-5-b.dtb","bcm2712d0-rpi-5-b.dtb")
+PI_FILES=PI_TREES+("kernel_2712.img","initramfs","overlays/README","overlays/overlay_map.dtb",
+                   "overlays/vc4-kms-v3d.dtbo","overlays/vc4-kms-v3d-pi5.dtbo")
+
+def pi_file(name,data):
+    ok=bool(data)
+    if name.endswith((".dtb",".dtbo")):
+        ok=len(data)>=40 and struct.unpack_from(">II",data)==(0xd00dfeed,len(data))
+        if name in PI_TREES:
+            ok=ok and b"raspberrypi,5-model-b" in data
+    elif name=="kernel_2712.img":
+        ok=data[56:60]==b"ARM\x64"
+    elif name=="initramfs":
+        ok=data.startswith(b"\x1f\x8b")
+    check(ok,f"Pi-Startdatei ungültig: {name}. Kein Teststart.")
+    return hashlib.sha256(data).hexdigest()
+
+def pi_expected(z):
+    names=set(z.namelist())
+    values={}
+    for name in PI_FILES:
+        check("boot/"+name in names,f"Pi-Startdatei fehlt im Paket: {name}.")
+        values[name]=pi_file(name,z.read("boot/"+name))
+    return values
+
+def pi_read(path,limit):
+    with path.open("rb") as source:
+        check(0<os.fstat(source.fileno()).st_size<=limit,"Unpassende Größe der Pi-Startdatei.")
+        if hasattr(os,"posix_fadvise") and hasattr(os,"POSIX_FADV_DONTNEED"):
+            with contextlib.suppress(OSError):
+                os.posix_fadvise(source.fileno(),0,0,os.POSIX_FADV_DONTNEED)
+        return source.read(limit+1)
+
+def pi_check(target,expected):
+    # Re-open by the exact firmware paths after the FAT has returned to
+    # read-only mode. Repeat immediately before requesting a trial boot.
+    for name in PI_FILES:
+        try:
+            actual=pi_file(name,pi_read(BOOT/target/name,128*MIB))
+        except OSError as exc:
+            raise Failure(f"{target}/{name} fehlt oder ist nicht lesbar. Kein Teststart.") from exc
+        check(actual==expected.get(name),f"{target}/{name} stimmt nicht mit dem Update überein.")
+    check(pi_read(BOOT/target/"cmdline.txt",512)==slots.cmdline(target),"Falscher Pi-Startbereich.")
+    check(pi_read(BOOT/"tryboot.txt",512)==slots.config(target),"Teststart-Datei passt nicht zum Update.")
+
+def prepare_pi_directory(dest):
+    # Keep existing DTB entries in place. In particular retain the long
+    # filenames and short aliases created by mtools on factory media.
+    dest.mkdir(exist_ok=True)
+    for item in dest.iterdir():
+        if item.name in PI_TREES and item.is_file():continue
+        if item.is_dir():shutil.rmtree(item)
+        else:item.unlink()
+
 def write_firmware(z,names,dest,progress):
     # Hundreds of tiny Pi overlays used to incur one SD flush per file.
     # Batch only the inactive slot. Keep exact byte comparison after each
@@ -211,7 +265,9 @@ def write_firmware(z,names,dest,progress):
                 file.parent.mkdir()
                 directories.add(file.parent)
             data=z.read(item)
-            check(file.write_bytes(data)==len(data))
+            if not (item[5:] in PI_TREES and file.is_file() and
+                    file.stat().st_size==len(data) and file.read_bytes()==data):
+                check(file.write_bytes(data)==len(data))
             pending.append((file,data))
             size+=len(data)
             if size>=4*MIB or i==len(names):
@@ -247,18 +303,26 @@ def install(path,version,progress=lambda message:None):
     check(numeric(version)>numeric(slots.VERSION))
     with zipfile.ZipFile(path) as z:
         names=slots.validate(z,ARCH,version)
+        if ARCH=="aarch64":
+            expected=pi_expected(z)
         check(shutil.disk_usage(BOOT).free > sum(z.getinfo(n).file_size for n in names)+16*MIB,
               "Zu wenig Platz auf der Startpartition. Verschiebe einige ROMs.")
         with z.open("rootfs") as src:
             copy_system(src,parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size,progress)
         with writable():
             dest=BOOT/target
-            if dest.exists(): shutil.rmtree(dest)
-            dest.mkdir()
+            if ARCH=="aarch64":
+                prepare_pi_directory(dest)
+            else:
+                if dest.exists(): shutil.rmtree(dest)
+                dest.mkdir()
             write_firmware(z,names,dest,progress)
             if ARCH=="aarch64":
                 write(dest/"cmdline.txt",slots.cmdline(target))
                 write(BOOT/"tryboot.txt",slots.config(target),True)
+        if ARCH=="aarch64":
+            pi_check(target,expected)
+            write(STATE/"pi-boot.json",json.dumps(expected,sort_keys=True).encode())
     # Arm the one-shot boot only upon explicit restart, never on power loss.
     publish_ready(target)
 
@@ -266,10 +330,19 @@ def arm():
     _,_,active,_,_=devices()
     target=(STATE/"ready").read_text()
     check(target in slots.SLOTS and target!=active)
+    if ARCH=="aarch64":
+        try:
+            expected=json.loads((STATE/"pi-boot.json").read_bytes())
+            check(type(expected) is dict,"Startdateiliste fehlt.")
+            pi_check(target,expected)
+        except (OSError,ValueError,Failure) as exc:
+            # Do not get stuck in the ready state or touch the working slot.
+            (STATE/"ready").unlink(missing_ok=True)
+            detail=str(exc) if isinstance(exc,Failure) else "Startdateien nicht lesbar."
+            raise Failure(detail+" Bitte Update erneut laden.") from exc
     os.replace(STATE/"ready",STATE/"trial")
     os.sync()
     if ARCH=="aarch64":
-        check((BOOT/"tryboot.txt").read_bytes()==slots.config(target))
         Path("/run/tryboot").touch()
     else:
         with writable():
@@ -289,6 +362,11 @@ def confirm():
                 write(BOOT/"grubenv",slots.env(active),True)
         msg="Teststart bestätigt. Neues System aktiv."
     else:
+        if ARCH=="aarch64":
+            # A failed test needs no further attempts until a new full
+            # package is installed. Keep the known-good config unchanged.
+            with writable():
+                write(BOOT/"tryboot.txt",slots.config(active),True)
         msg="Teststart fehlgeschlagen. Vorheriges System wieder aktiv."
     (STATE/"trial").unlink()
     os.sync()
@@ -424,7 +502,11 @@ class Updater:
             check(req==dict(action=action,confirm="yes") and not self.busy and self.ok)
             if action=="ota-apply":
                 check(ready)
-                arm()
+                try:
+                    arm()
+                except Failure as err:
+                    self.message=str(err)
+                    raise
                 sp.run(["/sbin/reboot"],check=True,timeout=10)
                 return {"ok":True}
             check(not ready)

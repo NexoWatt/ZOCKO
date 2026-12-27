@@ -6,6 +6,8 @@ import time
 
 BASE = Path(__file__).resolve().parent
 DURATION = 3.0
+HDMI_LEAD = 2.0
+FINAL_HOLD = .65
 DARK, LIME = "#070b13", "#dfff54"
 
 
@@ -41,6 +43,18 @@ def sparkle(x, y, radius):
 def frame(t, art, width, height, view='240 120 800 480'):
     """Monotonic seconds, with a final pose matching pc/splash.png (1280×720)."""
     mark, word, badge = art
+    if t < 0:
+        # A short, silent lead-in while the TV locks on to the new video mode.
+        # The main logo and its sound always start together after this step.
+        phase = ease(t, -HDMI_LEAD, 0)
+        spread = 12 + 235 * phase
+        opacity = .72 * sin(pi * phase)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{view}">'
+                f'<rect width="1280" height="720" fill="{DARK}"/>'
+                f'<g opacity="{opacity:.3f}" fill="{LIME}">'
+                f'<rect x="{640-spread:.1f}" y="267" width="{spread*2:.1f}" height="2"/>'
+                + sparkle(640-spread, 268, 5) + sparkle(640+spread, 268, 5)
+                + '</g></svg>').encode()
     z = ease(t, .13, .70)
     pop = ease(t, .12, .46) - ease(t, .46, .84)
     reveal = ease(t, .60, 1.10)
@@ -146,32 +160,53 @@ def run():
             pixels = pixels.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
         image.set_from_pixbuf(pixels)
 
-    paint(0)
+    paint(-HDMI_LEAD)
     window.show_all()
-    display.sync()
-    started = time.monotonic()
-    if mode == 'sound':
-        try:
-            subprocess.Popen(['timeout', '4', 'paplay', '--stream-name=ZOCKO', str(BASE/'start.wav')],
-                             stdin=subprocess.DEVNULL)
-        except OSError:
-            pass
     # Put the exact final still underneath us until the launcher is ready.
-    background = subprocess.Popen(['feh', '--no-fehbg', '--image-bg', DARK, '--bg-max',
-                                   str(BASE.parent/'splash.png')], stdin=subprocess.DEVNULL)
+    try:
+        background = subprocess.Popen(['timeout', '-s', 'KILL', '5', 'feh', '--no-fehbg',
+                                       '--image-bg', DARK, '--bg-max', str(BASE.parent/'splash.png')],
+                                      stdin=subprocess.DEVNULL)
+    except OSError:
+        background = None
+
+    start_at = started = None
 
     def animate():
+        nonlocal start_at, started
+        # Don't spend the animation budget on opening GTK or mapping X11.
+        if start_at is None:
+            if not window.get_mapped() or not image.is_drawable():
+                return True
+            display.sync()
+            start_at = time.monotonic() + HDMI_LEAD
+        if started is None:
+            lead = time.monotonic() - start_at
+            if lead < 0:
+                paint(lead)
+                return True
+            if mode == 'sound':
+                try:
+                    subprocess.Popen(['timeout', '4', 'paplay', '--stream-name=ZOCKO', str(BASE/'start.wav')],
+                                     stdin=subprocess.DEVNULL)
+                except OSError:
+                    pass
+            started = time.monotonic()
         elapsed = time.monotonic() - started
         if elapsed >= 2.10:
             paint(2.10)
+            # Even a slow final render gets its full on-screen hold.
+            GLib.timeout_add(round(1000*(max(0., DURATION-elapsed)+FINAL_HOLD)), Gtk.main_quit)
             return False
         paint(elapsed)
         return True
 
-    GLib.timeout_add(16, animate)
-    GLib.timeout_add(round(1000*DURATION), Gtk.main_quit)
+    # Rendering a large 4K pixbuf can take longer than a timer interval.
+    # Always give GTK's layout and redraw events priority over the next
+    # frame, otherwise the display can remain blank until the final logo.
+    GLib.timeout_add(32 if w > 1280 else 16, animate, priority=GLib.PRIORITY_DEFAULT_IDLE)
     Gtk.main()
-    return background.poll() == 0
+    return background is not None and background.poll() == 0
 
 
 if __name__ == '__main__':

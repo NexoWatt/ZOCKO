@@ -132,11 +132,15 @@ class Updates(unittest.TestCase):
         ota.ARCH="aarch64"
         files=self.boot/"A"
         (files/"vmlinuz").unlink()
-        (files/"kernel_2712.img").write_bytes(b"x"*(4*slots.MIB))
-        (files/"bcm2712-rpi-5-b.dtb").write_bytes(b"board")
+        (files/"kernel_2712.img").write_bytes(bytes(56)+b"ARM\x64"+b"x"*(4*slots.MIB-60))
+        (files/"initramfs").write_bytes(b"\x1f\x8btest")
+        body=bytes(32)+b"raspberrypi,5-model-b\0"
+        tree=struct.pack(">II",0xd00dfeed,8+len(body))+body
+        for name in ota.PI_TREES:(files/name).write_bytes(tree)
         (files/"overlays").mkdir()
-        for name in ["README","vc4-kms-v3d-pi5.dtbo","overlay_map.dtb"]+[f"{i}.dtbo" for i in range(390)]:
-            (files/"overlays"/name).write_bytes(name.encode())
+        (files/"overlays/README").write_bytes(b"ZOCKO")
+        for name in ["vc4-kms-v3d-pi5.dtbo","vc4-kms-v3d.dtbo","overlay_map.dtb"]+[f"{i}.dtbo" for i in range(387)]:
+            (files/"overlays"/name).write_bytes(tree)
         (self.boot/"config.txt").write_bytes(slots.config("A"))
         (self.boot/"tryboot.txt").write_bytes(slots.config("A"))
         with patch.object(slots,"VERSION",self.v):
@@ -151,8 +155,8 @@ class Updates(unittest.TestCase):
                 patch.object(ota.os,"fsync",wraps=os.fsync) as flush:
             ota.install(self.new,self.v,events.append)
         self.assertEqual(barrier.call_count,2)
-        # Root, cmdline, tryboot, readiness marker and its directory only.
-        self.assertEqual(flush.call_count,5)
+        # Root, cmdline, tryboot, Pi manifest, readiness marker and directory.
+        self.assertEqual(flush.call_count,6)
         for name in ("System schreiben","System prüfen","Startdateien"):
             self.assertIn(name+" 0 %",events)
             self.assertIn(name+" 100 %",events)
@@ -166,6 +170,47 @@ class Updates(unittest.TestCase):
         self.assertEqual((self.boot/"tryboot.txt").read_bytes(),slots.config("B"))
         self.assertEqual((self.state/"ready").read_text(),"B")
         self.assertFalse((self.state/"trial").exists())
+
+    def test_pi_recheck_missing_or_modified_tree_before_reboot(self):
+        self.pi_bundle()
+        dtb=self.boot/"B/bcm2712-rpi-5-b.dtb"
+        dtb.parent.mkdir()
+        shutil.copyfile(self.boot/"A"/dtb.name,dtb)
+        original=dtb.stat().st_ino
+        ota.install(self.new,self.v)
+        self.assertEqual(original,dtb.stat().st_ino)
+        for alteration in ("missing","changed","selector"):
+            if alteration=="missing":dtb.unlink()
+            elif alteration=="changed":
+                data=bytearray(dtb.read_bytes())
+                data[20]=1
+                dtb.write_bytes(data)
+            else:(self.boot/"tryboot.txt").write_bytes(slots.config("A"))
+            with self.assertRaisesRegex(ota.Failure,"bcm2712-rpi-5-b.dtb|Teststart-Datei"):
+                ota.arm()
+            self.assertFalse((self.state/"ready").exists())
+            self.assertFalse((self.state/"trial").exists())
+            self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("A"))
+            self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+            ota.install(self.new,self.v)
+        with patch.object(ota.Path,'touch') as touch, patch.object(ota.os,"sync"):
+            ota.arm()
+            touch.assert_called_once()
+            self.assertEqual((self.state/"trial").read_text(),"B")
+            self.slot="B"
+            self.assertIn("bestätigt",ota.confirm())
+            self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("B"))
+
+    def test_pi_bad_tree_fails_before_writing(self):
+        self.pi_bundle()
+        (self.boot/"A/bcm2712-rpi-5-b.dtb").write_bytes(b"truncated")
+        with patch.object(slots,"VERSION",self.v):
+            self.new.unlink()
+            slots.bundle(self.work,ota.ARCH,self.new)
+        with self.assertRaisesRegex(ota.Failure,"bcm2712-rpi-5-b.dtb"):
+            ota.install(self.new,self.v)
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+        self.assertFalse((self.state/"ready").exists())
 
     def test_batch_failure_never_marks_ready(self):
         self.pi_bundle()

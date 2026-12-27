@@ -48,6 +48,10 @@ with image.open('rb') as f:
     else:
         assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
         assert b'dtparam=krnbt=on' in (work/'boot/config.txt').read_bytes().splitlines()
+        assert (work/'boot/tryboot.txt').read_bytes()==(work/'boot/config.txt').read_bytes()
+        assert b'os_prefix=A/' in (work/'boot/config.txt').read_bytes().splitlines()
+        for dtb in ('bcm2712-rpi-5-b.dtb','bcm2712-d-rpi-5-b.dtb','bcm2712d0-rpi-5-b.dtb'):
+            assert (work/'boot/A'/dtb).read_bytes()==(work/'boot/B'/dtb).read_bytes()
     cursor=2048
     for i,name in enumerate(('boot.fat','rootfs',None,'data.ext4')):
         start,count=struct.unpack_from('<II',mbr,454+16*i)

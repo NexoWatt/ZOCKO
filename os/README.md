@@ -19,10 +19,11 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 
 ## Startlogo und Ton
 
-Nach der Grafik- und Audioeinrichtung startet ab 0.11.4
-eine dreisekündige Animation. Sie läuft auf dem Pi 5 und am PC parallel zum
-Laden der Oberfläche. Bis dahin kann das Gerät ein statisches Bild anzeigen.
-Bei einem Neustart von 0.11.3 bleibt das Logo noch statisch und stumm.
+Ab 0.11.6 wartet ZOCKO nach dem Einrichten der Bildausgabe zwei Sekunden auf
+das HDMI-Signal. Danach spielt das System die dreisekündige Animation und hält
+das fertige Logo kurz sichtbar. Erst dann startet die Oberfläche. Wenn die
+Animation fehlschlägt, wechselt das System nach einer Zeitbegrenzung zum
+Standbild. Eine Fehlermeldung des Pi-Bootloaders erscheint noch vor diesem Ablauf.
 
 Unter **System → Startlogo & Ton** wählst du **Animation mit Ton** (Standard),
 **Animation ohne Ton** oder **Standbild ohne Ton**. Die Auswahl gilt ab dem
@@ -153,6 +154,30 @@ Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Di
 Die [OpenID-Anmeldung bei Valve](https://partner.steamgames.com/doc/features/auth) bestätigt die Identität. ZOCKO speichert dafür nur die Steam-ID im lokalen Profil. **Verknüpfung entfernen** löscht die Zuordnung. Wenn du das Gerät teilst, melde dich zusätzlich bei Steam im Browser und gegebenenfalls im Client ab. Der Browser kann angemeldet bleiben.
 
 Das Konto überträgt keine Lizenzen und importiert keine privaten Käufe. Der Pi kann vom eigenen Spiele-PC über Moonlight und Sunshine streamen. Bei einem Cloud-Dienst musst du dich separat anmelden und die Steam-Fassung des Titels prüfen. Auf einem x86-64-PC kannst du [Steam und Proton einrichten](steam/README.md). Der Client verlangt eine eigene Anmeldung. ZOCKO erkennt lokal installierte Spiele. In der Browser-Vorschau, der Linux-Desktop-App und auf Android führen die Kontoschaltflächen zur offiziellen Steam-Webseite oder zum verfügbaren PC-Client. Die lokale ID-Verknüpfung ist eine Funktion der beiden OS-Abbilder.
+
+## Pi 5 nach einem fehlgeschlagenen Teststart
+
+Wenn der Pi beim Teststart eine Datei wie `B/bcm2712-rpi-5-b.dtb` vermisst,
+kann die Firmware das neue System nicht starten. Bei stehendem Bootloader
+ohne Schreibvorgang die Stromversorgung einmal vollständig trennen und
+ohne Update-Stick wieder einschalten. Ein Teststart gilt nur einmal.
+Die bisherige Version sollte über die unveränderte `config.txt` starten.
+Kontrolliere unter **System → Softwareupdate** die aktive Version und A oder B.
+
+Zum Prüfen den Pi regulär ausschalten und die Karte am PC mit dem
+[ZOCKO-Startcheck](https://nexowatt.github.io/ZOCKO/pi-check.html) in Edge oder
+Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
+Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
+Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
+
+Auf neu geschriebenen 0.11.6-Karten zeigen beide Startdateien zuerst auf A.
+Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
+Der installierte 0.11.6-Updater prüft die Pi-Dateien nach der Installation
+und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
+das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
+ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
+fehlgeschlagen, verwende zum sicheren Vergleich das volle Pi-Abbild auf einer
+separaten leeren Karte. Hebe deine bisherige SD-Karte mit den Spielständen auf.
 
 ## Update im Hintergrund
 

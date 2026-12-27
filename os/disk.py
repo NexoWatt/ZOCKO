@@ -20,7 +20,12 @@ if arch=='x86_64':
 else:
     run(sys.executable,src/'pi/piboot.py',root,work/'initramfs',boot/'A',flags+' zocko.slot=A')
     (boot/'config.txt').write_bytes(slots.config('A'))
-    (boot/'tryboot.txt').write_bytes(slots.config('B'))
+    # Never point the firmware at an empty system. Reserve both directory
+    # entries and the Pi 5 device-tree long filenames at image creation.
+    (boot/'tryboot.txt').write_bytes(slots.config('A'))
+    (boot/'B').mkdir()
+    for dtb in sorted((boot/'A').glob('bcm2712*.dtb')):
+        shutil.copyfile(dtb,boot/'B'/dtb.name)
 # The portable helper can fill the card before its very first offline boot.
 shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__pycache__','*.pyc','test*.py','opensource.py','stage.py','verify_profiles.py'))
 (boot/'Retro'/'arch.txt').write_text(arch+'\n')

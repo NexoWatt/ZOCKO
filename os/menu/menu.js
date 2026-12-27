@@ -23,6 +23,9 @@ async function osRequest(payload,title,info,done,retries=[]){
    if(!response)osTask.recover();
    if(!response?.ok&&pending!==modal.firstChild)show('Update-Status prüfen · System → Softwareupdate')
  }
+ if(payload.action==='ota-apply'&&response&&!response.ok){
+   osTask.track({ok:true,busy:false,ready:false,message:response.error||'Startdateien prüfen.'})
+ }
  if(pending!==modal.firstChild)return;
  if(!response?.ok)return dialog(retries.length?'WLAN nicht verbunden':'Aktion fehlgeschlagen',
   response?.error||'Systemdienst nicht erreichbar.',[
