@@ -34,7 +34,7 @@ SPDX_HASH = "71eb720dffab6a8fd7a0d61f38bf6e8b4ce72cf05e6d21e7be34b8a47a16cd62"
 REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
-linux-firmware busybox retroarch mednafen mednaffe ppsspp dolphin-emu
+linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
 intel-gmmlib intel-media-driver libva-intel-driver""".split()) | REMOTE_SOURCES
 
 

@@ -18,6 +18,7 @@ cmdline=cmdline.txt
 disable_splash=1
 disable_overscan=1
 display_auto_detect=1
+dtparam=krnbt=on
 dtoverlay=vc4-kms-v3d
 max_framebuffers=2
 disable_fw_kms_setup=1

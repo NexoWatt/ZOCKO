@@ -2,9 +2,11 @@
 import hashlib,sys,struct
 from pathlib import Path
 from verify_remote import verify_remote
+from verify_bluetooth import verify_bluetooth
 src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 verify_remote(src)
+verify_bluetooth(src)
 def digest(file,n):
     h=hashlib.sha256()
     while n:
@@ -23,7 +25,7 @@ with image.open('rb') as f:
         assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
     else:
         assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
-        assert (work/'boot/config.txt').is_file()
+        assert b'dtparam=krnbt=on' in (work/'boot/config.txt').read_bytes().splitlines()
     cursor=2048
     for i,name in enumerate(('boot.fat','rootfs',None,'data.ext4')):
         start,count=struct.unpack_from('<II',mbr,454+16*i)

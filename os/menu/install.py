@@ -23,7 +23,7 @@ def replace_part(source, start, end, value):
 def backend(text):
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck')
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
-                  'self.pc = PCSetup(sys.modules[__name__])\n        self.deck = zocko_deck.SteamSetup(sys.modules[__name__])')
+                  'self.pc = PCSetup(sys.modules[__name__])\n        self.deck = zocko_deck.SteamSetup(sys.modules[__name__])\n        zocko_os.start_bluetooth()')
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',
@@ -50,13 +50,19 @@ def frontend(text):
                   "if(a.id==='chiaki')return 'Chiaki';")
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
                   "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
-    text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '</style>\n</head>')
+    text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
+                  (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\n' +
+                  (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();')
+    text = change(text, 'function close(){\n portal.clear();', 'function close(){\n osInputs.end();portal.clear();')
+    text = change(text, 'function back(){\n if(!modal.hidden)', 'function back(){\n if(osInputs.back())return;\n if(!modal.hidden)')
+    text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key))return;\n const box=')
     text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
                   "if(action.startsWith('deck:'))return deckAction(action.slice(5));")
     text = change(text, "if(action.startsWith('quality:'))return quality.action(action.slice(8));",
-                  "if(action.startsWith('os:'))return osAction(action.slice(3));\n if(action.startsWith('quality:'))return quality.action(action.slice(8));")
+                  "if(action==='os:bt'||action.startsWith('os:bt:'))return osInputs.action(action.slice(6));\n if(action.startsWith('os:'))return osAction(action.slice(3));\n if(action.startsWith('quality:'))return quality.action(action.slice(8));")
     text = change(text, "if(e.target.matches('.apc-fields input')){",
                   """if(e.target.id==='os-secret'){
      if(e.key==='Enter'||e.key==='Escape'){
@@ -70,6 +76,7 @@ def frontend(text):
  row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
+ row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
@@ -99,7 +106,7 @@ def frontend(text):
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
     text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
     text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")
-    text = text.replace("Super + Z (Windows-Taste + Z)", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z (Windows-Taste + Z)")
+    text = text.replace("Mit Super + Z (Windows-Taste + Z)", "Drücke am unterstützten Gamepad kurz Guide, PS oder Home. Mit L1 + R1 + Start oder Super + Z (Windows-Taste + Z)")
     text = text.replace("Super + Z holt ZOCKO zurück.", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z holt ZOCKO zurück.")
     # Combine the writable home library and the read-only boot partition.
     text = replace_part(text, "function showSD(){", "function trackSD(){", """function showSD(){
@@ -162,6 +169,7 @@ def install(target):
     server.write_text(source)
     ui.write_text(page)
     shutil.copyfile(HERE / "zocko_os.py", server.with_name("zocko_os.py"))
+    shutil.copyfile(HERE / "zocko_bluetooth.py", server.with_name("zocko_bluetooth.py"))
     for name in ("zocko_deck.py", "flathub.flatpakrepo"):
         shutil.copyfile(STEAM / name, server.with_name(name))
 

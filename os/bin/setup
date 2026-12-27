@@ -32,6 +32,15 @@ mount -o bind /data/home /home/zocko
 mount -o bind /data/network /etc/NetworkManager/system-connections
 mkdir -p /var/lib/NetworkManager
 mount -o bind /data/NetworkManager /var/lib/NetworkManager
+# Adapter identities and link keys must survive A/B updates. Refuse a
+# symlink here and leave Bluetooth off if its private store cannot be bound.
+bluetooth_store() {
+  [ ! -L /data/bluetooth ] &&
+  mkdir -p /data/bluetooth /var/lib/bluetooth &&
+  chown 0:0 /data/bluetooth &&
+  chmod 700 /data/bluetooth &&
+  mount -o bind /data/bluetooth /var/lib/bluetooth
+}
 if [ ! -s /data/machine-id ]; then
   dbus-uuidgen >/data/machine-id.tmp
   mv /data/machine-id.tmp /data/machine-id
@@ -45,12 +54,20 @@ udevd --daemon
 udevadm trigger --type=subsystems --action=add
 udevadm trigger --type=devices --action=add
 case "$(uname -m)" in
- aarch64) modprobe vc4 || :; modprobe v3d || :; modprobe brcmfmac || :;;
+ aarch64)
+   # The Pi 5 DT binds the onboard Broadcom radio via serdev, not hciattach.
+   for m in vc4 v3d brcmfmac btbcm hci_uart; do modprobe "$m" || :; done;;
 esac
-for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo; do modprobe "$m" 2>/dev/null || :; done
+for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo hid_microsoft hid_logitech_hidpp hid_magicmouse bluetooth btusb uhid hidp; do
+  modprobe "$m" 2>/dev/null || :
+done
 [ ! -x /usr/lib/zocko/deck-setup ] || /usr/lib/zocko/deck-setup
 udevadm settle --timeout=10 || :
-dbus-daemon --system --fork || echo "Keine Netzwerkverwaltung"
+if dbus-daemon --system --fork; then
+  bluetooth_store && touch /run/bluetooth-ready || echo "Bluetooth nicht verfügbar"
+else
+  echo "Kein Systembus für Netzwerk und Bluetooth"
+fi
 wpa_supplicant -u -s -B || :
 NetworkManager --pid-file=/run/nm.pid || :
 # Start time sync even when Wi-Fi is configured only after reaching the menu.

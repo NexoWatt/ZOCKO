@@ -1,6 +1,6 @@
 # ZOCKO OS 0.11.2 · Testabbilder mit A/B-Updates
 
-ZOCKO OS startet nach dem Einschalten automatisch in der Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
+Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
@@ -15,7 +15,32 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 2. Prüfe den Dateinamen und die SHA-256-Prüfsumme der heruntergeladenen Datei. Im [Raspberry Pi Imager](https://www.raspberrypi.com/documentation/computers/imager.html) kannst du unter Betriebssystem ein eigenes Image auswählen. Wähle die passende `.img.xz` oder `.img.zst` direkt aus. Überspringe die Anpassung für Raspberry Pi OS. Falls dein Schreibprogramm das Format nicht erkennt, entpacke die Datei zuerst und schreibe das enthaltene `.img` als Datenträgerabbild.
 3. Wähle den Zieldatenträger anhand von Name und Kapazität aus. Gib keine interne Festplatte als Ziel an. Lass den Schreibvorgang überprüfen. Lehne nachträgliche Formatierungsangebote für unbekannte Partitionen ab.
 4. Stecke den Datenträger ins ausgeschaltete Gerät. Schließe für den ersten Test möglichst HDMI, Netzwerkkabel und eine USB-Tastatur oder ein USB-Gamepad an. Wähle am PC im einmaligen Startmenü den USB-Stick. Die interne Festplatte wird vom Startskript weder partitioniert noch als Spielelaufwerk eingebunden.
-5. Starte zuerst ein mitgeliefertes Offline-Spiel. Über **System → Netzwerk** richtest du ein unterstütztes WLAN mit Passwort ein. **System → Energie** bietet Neustart und Ausschalten mit Bestätigung. Warte vor dem Entfernen des Datenträgers, bis das Gerät ausgeschaltet ist. Anschließend startet der PC wieder vom üblichen Laufwerk.
+5. Richte deinen Controller ein oder wähle **Weiter zu ZOCKO**. Starte zuerst ein mitgeliefertes Offline-Spiel. Über **System → Netzwerk** richtest du ein unterstütztes WLAN mit Passwort ein. **System → Energie** bietet Neustart und Ausschalten mit Bestätigung. Warte vor dem Entfernen des Datenträgers, bis das Gerät ausgeschaltet ist. Anschließend startet der PC wieder vom üblichen Laufwerk.
+
+## Controller und Bluetooth
+
+Für die erste Auswahl brauchst du eine Eingabe am Gerät. Schließe eine USB-Maus, eine Tastatur oder ein kabelgebundenes Gamepad an oder nutze einen erkannten Touchscreen. Der Assistent erscheint einmal pro Profil. Unter **System → Controller & Bluetooth** kannst du ihn jederzeit erneut öffnen. Die Auswahl funktioniert mit Pfeiltasten und Enter, mit dem Steuerkreuz und A oder per Klick und Berührung. B oder Esc überspringt die Einrichtung.
+
+| Gerät | Schritt im Assistenten |
+|---|---|
+| USB-Gamepad, Maus oder Tastatur | Direkt anschließen und eine Taste drücken oder die Maus bewegen. Ein reines Ladekabel überträgt keine Eingaben. |
+| Unterstützte Sixaxis-, DualShock-3- und DualShock-4-Modelle | **USB-Kopplung starten** wählen. Über ein USB-Datenkabel verbinden, bei Bedarf erneut anstecken und die Anfrage für den eigenen Controller bestätigen. Nach der Erfolgsmeldung das Kabel abziehen und PS drücken. Dies kann die bisherige Konsolenzuordnung ersetzen. |
+| DualSense | USB abziehen, am ausgeschalteten Controller Create und PS halten, bis die Lichtleiste blinkt. **Geräte suchen** wählen, Controller auswählen und **Koppeln** bestätigen. |
+| Xbox mit Bluetooth | Controller einschalten, Kopplungstaste halten, bis das Logo schnell blinkt, dann suchen und koppeln. Manche Xbox-Controller haben keinen Bluetooth-Modus. |
+| Bluetooth-Tastatur oder -Maus, weitere Gamepads | In den Kopplungsmodus versetzen, suchen und das Gerät auswählen. Angezeigte Codes vergleichen. Bei der Aufforderung zur Eingabe an der neuen Tastatur die Ziffern einschließlich führender Nullen und Enter tippen. |
+
+Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate USB-Kopplung 60 Sekunden. ZOCKO sendet keine Tastatureingaben an einen Server. Nur bestätigte Geräte erhalten eine dauerhafte Zuordnung in der privaten Bluetooth-Ablage auf dem Startmedium. Das System behält sie bei A/B-Updates. Bei einem neuen Image oder anderen Bluetooth-Adapter muss man gegebenenfalls neu koppeln.
+
+**Nach einem Neustart** schaltest du den gekoppelten Controller mit seiner normalen Starttaste ein. Manche Geräte verbinden sich selbst, bei anderen stößt ZOCKO die Verbindung beim Start an. Falls das fehlschlägt, wähle das Gerät im Assistenten und dann **Verbinden**. Halte zum Trennen oder Entfernen eines Controllers eine zweite Eingabemöglichkeit bereit.
+
+**Zurück ins Menü** holt dich ein kurzer Druck auf die unterstützte Guide-, PS- oder Home-Taste. Alternativ nutze L1 + R1 + Start oder Super + Z. Das Spiel kann im Hintergrund weiterlaufen. Ein vollständig ausgeschalteter Pi 5 empfängt keine Bluetooth-Tastendrücke. Schalte ihn über die Einschalttaste oder die Stromversorgung ein. Am PC hängen Start und Aufwecken von der Gerätefirmware ab.
+
+### Erster Test am Raspberry Pi 5
+
+1. Starte mit HDMI 0, USB-Tastatur oder USB-Gamepad und ohne zusätzliche USB-Funkadapter. Prüfe, ob die Eingabe im Assistenten angezeigt wird. Bei fehlendem Funkadapter bleibt die USB-Bedienung verfügbar.
+2. Kopple das Gamepad. Teste nach dem Abziehen des Kabels Pfeile, A und B, ein Offline-Spiel, Ton und die Rückkehr zum Menü. Prüfe Maus und Tastatur auch bei verbundenem Gamepad.
+3. Wähle **System → Energie → Neu starten**. Schalte das Gamepad wieder ein. Prüfe, dass es ohne erneute Kopplung funktioniert und die Spieleauswahl erscheint.
+4. Prüfe danach WLAN oder LAN, **System → Softwareupdate** und die gewünschte Remote-Verbindung. Für ein erstes Streaming-Ergebnis empfiehlt sich ein LAN-Kabel. Bei einem Fehler notiere Modell, Controller, Verbindung, betroffene Aktion und die angezeigte Meldung.
 
 ## Spiele und Bedienung
 
@@ -55,7 +80,7 @@ Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Di
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.2 sind die Hardwaretests auf Pi 5 und Steam Deck sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.2 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
@@ -73,6 +98,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 ```sh
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
+python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
 DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.11.2-PC-x86_64.img boot-test 20 90 200 300
 ```
 

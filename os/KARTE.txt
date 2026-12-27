@@ -1,4 +1,8 @@
 ZOCKO OS 0.11.2 / Testbild 1
+Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
+Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
+Mit B, Esc oder Weiter zu ZOCKO überspringst du die Einrichtung.
+Guide/PS/Home kurz drücken, L1 + R1 + Start oder Super + Z holt ZOCKO nach vorn.
 Schalte ZOCKO unter System aus, bevor du den Datenträger entfernst.
 Eigene Spiele liegen in ROMs im passenden Systemordner, zum Beispiel ROMs/nes.
 Eigene BIOS-Dateien für die RetroArch-Kerne gehören in BIOS.

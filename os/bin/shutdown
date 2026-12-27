@@ -4,6 +4,7 @@ killall5 -TERM
 sleep 1
 killall5 -KILL
 sync
+umount /var/lib/bluetooth 2>/dev/null || :
 umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
 umount /data || mount -o remount,ro /data
 sync

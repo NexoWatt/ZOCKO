@@ -18,9 +18,10 @@ intel=firm/'intel'
 for f in (intel/'iwlwifi').glob('*.ucode.zst'):
     if f.stem not in names:
         f.unlink()
-# Keep Intel Wi-Fi and audio, omit unrelated camera, compute and Bluetooth files.
+# Keep Intel Wi-Fi, Bluetooth (including older .bseq and newer .sfi/.ddc)
+# and audio. Preserve all ibt-* symlink targets for related controller IDs.
 for f in list(intel.iterdir()):
-    if f.name not in ['iwlwifi','avs','sof','sof-tplg','dsp']:
+    if not f.name.startswith('ibt-') and f.name not in ['iwlwifi','avs','sof','sof-tplg','dsp']:
         if f.is_dir() and not f.is_symlink():shutil.rmtree(f)
         else:f.unlink()
 for f in firm.glob('iwlwifi-*'):

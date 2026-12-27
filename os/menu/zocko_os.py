@@ -7,15 +7,46 @@ import re
 import socket
 import struct
 import subprocess
+import time
 import uuid
 
 updates = None
+bluetooth = None
+last_usb = 0
 USER = 1000
 SOCKET = Path("/run/zocko-os.sock")
 NETWORKS = Path("/etc/NetworkManager/system-connections")
 NM = "/usr/bin/nmcli"
 LIMIT = 1024
 POWER = {"reboot": "/sbin/reboot", "off": "/sbin/poweroff"}
+
+
+def start_bluetooth():
+    """Runs only in the OS launcher, with normal user permissions."""
+    global bluetooth
+    if bluetooth is None and os.getuid() == USER and Path("/etc/zocko-id").is_file():
+        from zocko_bluetooth import Bluetooth
+        bluetooth = Bluetooth()
+        bluetooth.start()
+
+
+def announce_usb():
+    """Offer pre-attached compatible USB pads to BlueZ after explicit setup.
+
+    The sixaxis plugin listens for hidraw add events. The initial event on
+    cold boot can precede both bluetoothd and the user's agent. No device,
+    path, or event name is accepted from a caller.
+    """
+    global last_usb
+    from zocko_bluetooth import cable_nodes
+    now = time.monotonic()
+    if now - last_usb < 4:
+        return {"ok": False}
+    last_usb = now
+    for node, _ in cable_nodes():
+        with contextlib.suppress(OSError):
+            (node / "uevent").write_text("add\n")
+    return {"ok": True}
 
 
 def nm(*args, wait=8):
@@ -104,6 +135,8 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if request == {"action": "usb-announce"}:
+        return announce_usb()
     if updates is not None and action and action.startswith("ota-"):
         try:
             return updates.handle(request)
@@ -163,6 +196,20 @@ def serve():
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
+    action = data.get("action")
+    if isinstance(action, str) and action.startswith("bt-"):
+        if bluetooth is None:
+            return {"ok": False, "error": "Bluetooth ist in diesem Startmodus nicht verfügbar."}
+        response = bluetooth.request(data)
+        if action == "bt-usb" and response.get("usbReady"):
+            _system({"action": "usb-announce"})
+        return response
+    if action == "usb-announce":
+        return {"ok": False}
+    return _system(data)
+
+
+def _system(data):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
             channel.settimeout(360 if isinstance(data, dict) and data.get("action")=="ota-grow" else 65)

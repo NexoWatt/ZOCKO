@@ -27,7 +27,7 @@ def config(slot):
     assert slot in SLOTS
     return (f"# ZOCKO OS\n[all]\nos_prefix={slot}/\narm_64bit=1\nkernel=kernel_2712.img\n"
             "initramfs initramfs followkernel\ncmdline=cmdline.txt\ndisable_splash=1\n"
-            "disable_overscan=1\ndisplay_auto_detect=1\ndtoverlay=vc4-kms-v3d\n"
+            "disable_overscan=1\ndisplay_auto_detect=1\ndtparam=krnbt=on\ndtoverlay=vc4-kms-v3d\n"
             "max_framebuffers=2\ndisable_fw_kms_setup=1\n#").encode().ljust(511,b" ")+b"\n"
 
 def cmdline(slot):

@@ -129,6 +129,7 @@ def browser(path, executable, launcher, deck):
         thread.start()
         browser = pw.chromium.launch(executable_path=executable)
         page = browser.new_page(viewport={"width":1280, "height":800}, has_touch=True)
+        page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
         page.set_default_timeout(10000)
         page.route("https://**", lambda r: r.abort())
         errors = []

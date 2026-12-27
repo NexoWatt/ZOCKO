@@ -51,6 +51,7 @@ write('etc/resolv.conf','')
 write('etc/timezone','Europe/Berlin\n')
 symlink('etc/localtime','../usr/share/zoneinfo/Europe/Berlin')
 write('etc/inittab','''::sysinit:/usr/lib/zocko/setup
+::respawn:/usr/lib/zocko/bluetooth
 ::respawn:/usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_os.py
 ::respawn:/usr/lib/zocko/display
 ::ctrlaltdel:/sbin/reboot
@@ -63,6 +64,23 @@ rc-manager=file
 auth-polkit=root-only
 [device]
 wifi.backend=wpa_supplicant
+''')
+# No systemd/OpenRC or BlueZ simple-agent. The menu registers Agent1 on the
+# system bus. Bound the bondable window even if the menu exits mid-pairing.
+write('etc/bluetooth/main.conf','''[General]
+Name=ZOCKO
+AlwaysPairable=false
+PairableTimeout=60
+DiscoverableTimeout=60
+JustWorksRepairing=never
+
+[Policy]
+AutoEnable=true
+''')
+write('etc/bluetooth/input.conf','''[General]
+UserspaceHID=true
+ClassicBondedOnly=true
+LEAutoSecurity=true
 ''')
 write('etc/X11/xorg.conf.d/10-console.conf','''Section "ServerFlags"
  Option "DontVTSwitch" "true"
@@ -92,7 +110,7 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','display','kiosk','shutdown','pad.py','browser_bar.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','browser_bar.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)

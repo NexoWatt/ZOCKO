@@ -78,6 +78,8 @@ def browser(server, service, executable, launch):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=executable)
         page = browser.new_page(viewport={"width": 960, "height": 520}, has_touch=True)
+        # The first-run flow is exercised separately in check_bluetooth.py.
+        page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
         page.set_default_timeout(18000)
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -119,7 +121,7 @@ def browser(server, service, executable, launch):
         assert "Abmelden" not in page.locator("main").inner_text()
         tap("console")
         instructions = page.locator("#popup").inner_text()
-        assert all(text in instructions for text in ("Zurück zu ZOCKO", "Super + Z", "L1 + R1 + Start"))
+        assert all(text in instructions for text in ("Zurück zu ZOCKO", "Super + Z", "Guide, PS oder Home", "L1 + R1 + Start"))
         page.keyboard.press("Escape")
         tap("leave")
         popup("os:off")

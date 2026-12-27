@@ -10,6 +10,7 @@ test -s overlays/README
 test "$(wc -l < cmdline.txt)" -eq 1
 grep -qx 'initramfs initramfs followkernel' config.txt
 grep -qx 'kernel=kernel_2712\.img' config.txt
+grep -qx 'dtparam=krnbt=on' config.txt
 grep -qx 'dtoverlay=vc4-kms-v3d' config.txt
 test ! -e pieeprom.upd
 tmp=$(mktemp -d)
@@ -22,5 +23,9 @@ for model in bcm2712-rpi-5-b bcm2712-d-rpi-5-b bcm2712d0-rpi-5-b; do
         path=$(fdtget "$tmp/merged.dtb" /__symbols__ "$node")
         test "$(fdtget "$tmp/merged.dtb" "$path" status)" = okay
     done
-    echo "$model: KMS overlay applied, V3D/VC4 and HDMI 0/1 active"
+    uart=$(fdtget "$tmp/merged.dtb" /__symbols__ uarta)
+    test "$(fdtget "$tmp/merged.dtb" "$uart" status)" = okay
+    test "$(fdtget "$tmp/merged.dtb" "$uart/bluetooth" compatible)" = brcm,bcm43438-bt
+    fdtget "$tmp/merged.dtb" /__overrides__ krnbt >/dev/null
+    echo "$model: KMS overlay applied, V3D/VC4, HDMI 0/1 and Bluetooth UART present"
 done

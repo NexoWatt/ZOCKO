@@ -36,6 +36,12 @@ Die Webfassung folgt dem Entwicklungsstand auf main. Geräteprofile sind Vorscha
 
 Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel mit A oder durch Antippen. ZOCKO verwendet den gespeicherten oder einen passenden verfügbaren Emulator. Das Reglersymbol an eigenen Spielen öffnet die Optionen. Unter Linux kannst du dort den bevorzugten Emulator pro Titel ändern. Bei fehlender Unterstützung zeigt ZOCKO die verfügbaren Möglichkeiten. **Start** führt weiter zum bisherigen Hauptbildschirm.
 
+## Controller beim ersten Start
+
+ZOCKO OS für Raspberry Pi 5 und PC startet beim ersten Mal mit **Controller & Bluetooth**. Schließe ein USB-Gamepad, eine Maus oder eine Tastatur an. Bei geeigneten PS3- und PS4-Controllern kannst du **USB-Kopplung starten** wählen. Für andere Funkgeräte wähle **Geräte suchen**. Nach der Einrichtung startet ZOCKO direkt in die Spieleauswahl. **System → Controller & Bluetooth** öffnet den Assistenten erneut. Ein kurzer Druck auf Guide, PS oder Home holt das Menü bei unterstützten Controllern zurück. Zum Einschalten des ausgeschalteten Pi 5 brauchst du den Netzschalter oder die Stromversorgung.
+
+[Anleitung zur Kopplung und zum ersten Pi-Test](os/README.md#controller-und-bluetooth)
+
 ## Remote Play in ZOCKO OS
 
 [Remote-Menü im Browser ansehen](https://nexowatt.github.io/ZOCKO/spielen/#remote/os) · [Kopplung und Voraussetzungen](os/README.md#remote-play)

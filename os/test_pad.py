@@ -1,0 +1,181 @@
+"""Simulate Linux input_event streams without device permissions or a display."""
+import itertools
+import os
+from pathlib import Path
+import selectors
+import stat
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).parent / "bin"))
+import pad
+
+LB, RB, START, PS = 310, 311, 315, 316
+CHORD = (LB, RB, START)
+CAPS = {304, 305, 307, 308, PS, *CHORD}
+PATH = "/dev/input/event13"
+
+
+def bits(keys):
+    return sum(1 << key for key in keys)
+
+
+def press(key, value=1, stamp=0):
+    return pad.EVENT.pack(*divmod(stamp, 1_000_000), pad.EV_KEY, key, value)
+
+
+def sync(code):
+    return pad.EVENT.pack(0, 0, pad.EV_SYN, code, 0)
+
+
+class PadTests(unittest.TestCase):
+    def setUp(self):
+        self.selector = selectors.DefaultSelector()
+        self.addCleanup(self.selector.close)
+        self.home = Mock()
+        self.monitor = pad.Monitor(self.selector, self.home)
+        self.addCleanup(self.monitor.close)
+        self.nodes = {}
+        self.state = {}
+        self.capabilities = set(CAPS)
+        self.stub(pad, "devices", lambda: self.nodes.items())
+        self.stub(pad, "candidate", lambda path: True)
+        self.stub(pad.os, "open", self.open_device)
+        self.stub(pad.fcntl, "ioctl", self.ioctl)
+
+    def stub(self, obj, name, value):
+        patcher = patch.object(obj, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def ioctl(self, fd, request, buf):
+        self.assertEqual(len(buf), 96)
+        self.assertIn(request, (0x80604521, 0x80604518))
+        keys = self.capabilities if request == 0x80604521 else self.state.get(fd, ())
+        return bits(keys).to_bytes(96, "little")
+
+    def open_device(self, path, flags):
+        self.assertEqual(flags, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        return os.dup(self.readers[path])
+
+    def plug(self, path=PATH):
+        if not hasattr(self, "readers"):
+            self.readers = {}
+        reader, writer = os.pipe()
+        os.set_blocking(reader, False)
+        self.readers[path] = reader
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        self.nodes[path] = pad.identity(os.fstat(reader))
+        return writer
+
+    def send(self, writer, *events):
+        os.write(writer, b"".join(events))
+        ready = self.selector.select(.1)
+        self.assertTrue(ready)
+        for key, _ in ready:
+            self.monitor.read(key.data)
+
+    def test_chord_all_orders_no_repeat_and_rearm(self):
+        writer = self.plug()
+        self.monitor.scan()
+        for n, order in enumerate(itertools.permutations(CHORD), 1):
+            self.send(writer, *(press(k) for k in order), press(order[-1], 2), press(order[-1]))
+            self.assertEqual(self.home.call_count, n)
+            self.send(writer, *(press(k, 0) for k in order))
+        self.send(writer, press(LB), press(RB), press(START), press(START, 0), press(START))
+        self.assertEqual(self.home.call_count, 8)
+
+    def test_guide_only_short_release(self):
+        writer = self.plug()
+        self.monitor.scan()
+        for n, key in enumerate([PS, 102, 172]):
+            self.send(writer, press(key, 1, 900000), press(key, 2, 950000))
+            self.assertEqual(self.home.call_count, n)
+            self.send(writer, press(key, 0, 1100000), press(key, 0, 1100001))
+            self.assertEqual(self.home.call_count, n + 1)
+        self.send(writer, press(PS), press(PS, 0, 1300000),
+                  press(PS), press(304), press(PS, 0, 80000),
+                  press(PS, 1, 60000), press(PS, 0, 10000))
+        self.assertEqual(self.home.call_count, 3)
+
+    def test_two_pads_and_reused_path(self):
+        left = self.plug()
+        right = self.plug("/dev/input/event5")
+        self.monitor.scan()
+        self.send(left, press(LB), press(RB))
+        self.send(right, press(START))
+        replacement = self.plug()
+        self.monitor.scan()
+        self.send(replacement, press(START))
+        self.home.assert_not_called()
+        self.send(right, press(RB), press(LB))
+        self.home.assert_called_once_with()
+        self.nodes.clear()
+        self.monitor.scan()
+        self.assertFalse(self.selector.get_map())
+
+    def test_permission_retry_capability_race_and_disconnect(self):
+        writer = self.plug()
+        with patch.object(pad.os, "open", side_effect=PermissionError()):
+            self.monitor.scan()
+        self.assertFalse(self.monitor.pads)
+        self.capabilities = {30, 44, 102}
+        self.monitor.scan()
+        self.assertFalse(self.monitor.pads)
+        self.capabilities = CAPS
+        self.monitor.scan()
+        self.monitor.read(PATH)  # EAGAIN is not a disconnect.
+        self.send(writer, press(PS))
+        for failure in (OSError("unplugged"), b"", b"bad"):
+            with patch.object(pad.os, "read", side_effect=[failure]):
+                self.monitor.read(PATH)
+            self.assertFalse(self.selector.get_map())
+            self.monitor.scan()
+        self.send(writer, press(PS, 0, 120000))
+        self.home.assert_not_called()
+
+    def test_overrun_resyncs_from_kernel_without_phantom_shortcut(self):
+        writer = self.plug()
+        self.monitor.scan()
+        fd = self.monitor.pads[PATH][1].fd
+        self.state[fd] = {LB, RB}
+        self.send(writer, press(PS), sync(3), press(PS, 0, 100000), press(START))
+        self.send(writer, sync(0), press(PS, 0, 130000))
+        self.home.assert_not_called()
+        self.send(writer, press(START))
+        self.home.assert_called_once_with()
+
+    def test_resume_reopens_and_drops_stale_events(self):
+        self.plug()
+        with patch.object(pad.time, "clock_gettime", side_effect=[5, 65, 65]), \
+             patch.object(self.selector, "select", side_effect=[[("stale", 1)], KeyboardInterrupt()]), \
+             patch.object(self.monitor, "scan", wraps=self.monitor.scan) as scan:
+            with self.assertRaises(KeyboardInterrupt):
+                self.monitor.run()
+        self.assertEqual(scan.call_count, 2)
+        self.assertIn(PATH, self.monitor.pads)
+        self.home.assert_not_called()
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_capability_filter_and_sysfs_word_order(self):
+        for inputs in ({30, 44, 102}, {272, 273, 172}, CAPS | {30}, CAPS | {272}, {304}):
+            self.assertFalse(pad.gamepad(bits(inputs)))
+        for inputs in (CAPS, {304, 316}, {288, 289, *CHORD}, {304, 172}):
+            mask = bits(inputs)
+            words = " ".join(f"{(mask >> shift) & ((1 << 64)-1):x}" for shift in range(256, -1, -64))
+            with patch.object(pad.Path, "read_text", return_value=words):
+                self.assertTrue(pad.candidate(PATH))
+
+    def test_character_devices_without_aliases(self):
+        info = Mock(st_mode=stat.S_IFCHR, st_dev=6, st_ino=12, st_rdev=14)
+        with patch.object(pad.glob, "glob", return_value=[PATH, "alias", "gone"]) as paths, \
+             patch.object(pad.os, "lstat", side_effect=[info, Mock(st_mode=stat.S_IFLNK), FileNotFoundError()]):
+            self.assertEqual(list(pad.devices()), [(PATH, (6, 12, 14))])
+            paths.assert_called_once_with("/dev/input/event[0-9]*")
+
+
+if __name__ == "__main__":
+    unittest.main()

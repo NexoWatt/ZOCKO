@@ -113,6 +113,13 @@ def system(directory):
     if hashlib.sha256(remote).hexdigest() != "e56541511cd1cc5c6a2fd19f870461f5c7c27d64bdc81fce2de8deb1181c73fb":
         raise ValueError("Unexpected Alpine Remote Play recipes")
     extra_recipes(directory, io.BytesIO(remote))
+    # BlueZ activates NetworkManager's Bluetooth plugin (libmm-glib).
+    # Preserve the original Alpine recipes for modemmanager and py3-dbus.
+    encoded = (ROOT / "packaging-tools/alpine-bluetooth.b64").read_bytes()
+    bluetooth = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(bluetooth).hexdigest() != "8514a56c451f3bbb05ece5d10d2ffcfa5689639dbc0a058e142a69deb3beb7d8":
+        raise ValueError("Unexpected Alpine Bluetooth recipes")
+    extra_recipes(directory, io.BytesIO(bluetooth))
     # The OS return bar adds one source recipe. Preserve Alpine's original
     # main/py3-gobject3 archive as text so CI does not depend on GitLab access.
     # os/sources.py selects it only for this exact signed APK index revision.
