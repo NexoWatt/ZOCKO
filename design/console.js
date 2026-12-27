@@ -15,7 +15,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,art,localImage,readScore,favorites,his
  function home(){
    const pinned=favorites(),liked=pinned.includes('jet');
    const usable=a=>a.id!=='jet'&&a.kind!=='Stream'&&(a.localId||a.isGame||a.kind==='Offline'||a.kind==='Remote'||
-     a.id.startsWith('cart:')||a.native||a.kind==='Cloud'||a.id.startsWith('pkg:'));
+     a.id.startsWith('cart:')||a.id.startsWith('rom:')||a.native||a.kind==='Cloud'||a.id.startsWith('pkg:'));
    const installed=[...catalog.filter(a=>a.localId),...library()].map(a=>a.id);
    const fast=unique([...pinned,...history(),...installed,'demo:wolkensaat','demo:kurvenwind','demo:bogenbucht']).filter(usable).slice(0,3);
    const cloudGames=unique([...pinned,...history(),'stream_forza','stream_fortnite','stream_gtav','stream_halo','stream_sea','stream_flight'])

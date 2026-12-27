@@ -15,8 +15,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -64,6 +66,7 @@ final class SdLibrary {
                 games.put(new JSONObject().put("id", item.getKey()).put("source", "sd")
                         .put("name", data.getString("name")).put("system", data.getString("system"))
                         .put("ext", data.optString("ext"))
+                        .put("hasRomCover", available && data.has("art"))
                         .put("internal", data.optBoolean("internal")).put("available", available));
             }
         }
@@ -85,6 +88,32 @@ final class SdLibrary {
         } catch (JSONException invalid) {
             return null;
         }
+    }
+
+    private static String gameId(String tree, String system, String doc) {
+        String key = tree + "\n" + system + "\n" + doc;
+        return "rom:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // O(1) index lookup, no tree enumeration. Recheck the grant and both names
+    // in case the card, files, or selected tree changed since the last scan.
+    String readCover(String id, CancellationSignal signal) throws IOException {
+        String root = index.getString(TREE, null);
+        JSONObject data = GameLibrary.entry(index.getString(id, null));
+        if (root == null || data == null || !data.has("art")) return "";
+        String system = data.optString("system"), doc = data.optString("doc"), art = data.optString("art");
+        if (doc.isEmpty() || art.isEmpty() || doc.equals(art) || !library.supports(system)
+                || !id.equals(gameId(root, system, doc)) || !library.grants().contains(root)) return "";
+        Uri tree = Uri.parse(root);
+        Uri game = DocumentsContract.buildDocumentUriUsingTree(tree, doc);
+        Uri image = DocumentsContract.buildDocumentUriUsingTree(tree, art);
+        String name = library.displayName(game, signal);
+        if (!data.optString("name").equals(library.title(name, system, null))
+                || !GameLibrary.extension(name).equals(data.optString("ext"))) return "";
+        String filename = library.displayName(image, signal);
+        if (!CoverFiles.matches(name, filename)) return "";
+        String result = RomCover.read(resolver, image, CoverFiles.imageType(filename), signal, false);
+        return root.equals(index.getString(TREE, null)) ? result : "";
     }
 
     private void release(String root) {
@@ -149,10 +178,13 @@ final class SdLibrary {
     private static final class Folder {
         final String doc, system;
         final int depth;
-        Folder(String doc, String system, int depth) {
+        final CoverFiles.Folder art = new CoverFiles.Folder();
+        final CoverFiles.Folder coversFor;
+        Folder(String doc, String system, int depth, CoverFiles.Folder coversFor) {
             this.doc = doc;
             this.system = system;
             this.depth = depth;
+            this.coversFor = coversFor;
         }
     }
 
@@ -162,6 +194,9 @@ final class SdLibrary {
         final CancellationSignal signal = new CancellationSignal();
         final ArrayDeque<Folder> pending = new ArrayDeque<>();
         final Set<String> folders = new HashSet<>(), games = new HashSet<>();
+        final Map<String, JSONObject> records = new HashMap<>();
+        final Map<String, String> artwork = new HashMap<>();
+        int artChars;
         int count, rows;
         boolean limited;
 
@@ -173,7 +208,7 @@ final class SdLibrary {
         void run() throws JSONException {
             String top = DocumentsContract.getTreeDocumentId(tree);
             folders.add(top);
-            pending.add(new Folder(top, null, -1));
+            pending.add(new Folder(top, null, -1, null));
             Timer timer = new Timer("ZockoScanTimeout", true);
             timer.schedule(new TimerTask() {
                 @Override public void run() { signal.cancel(); }
@@ -181,12 +216,21 @@ final class SdLibrary {
             try {
                 while (!pending.isEmpty()) {
                     signal.throwIfCanceled();
-                    if (!scan(pending.remove())) {
+                    Folder folder = pending.remove();
+                    boolean complete = scan(folder);
+                    folder.art.collect(artwork);
+                    if (folder.coversFor != null) folder.coversFor.collect(artwork);
+                    if (!complete) {
                         limited = true;
                         break;
                     }
                 }
                 signal.throwIfCanceled();
+                for (Map.Entry<String, JSONObject> item : records.entrySet()) {
+                    String doc = artwork.get(item.getKey());
+                    if (doc != null) item.getValue().put("art", doc);
+                    next.putString(item.getKey(), item.getValue().toString());
+                }
             } finally {
                 timer.cancel();
             }
@@ -216,19 +260,29 @@ final class SdLibrary {
                             continue;
                         }
                         folders.add(doc);
-                        pending.add(new Folder(doc, system, parent.depth + 1));
+                        pending.add(new Folder(doc, system, parent.depth + 1,
+                                "covers".equalsIgnoreCase(name) ? parent.art : null));
                     } else if (parent.system != null) {
+                        // Use the existing metadata cursor. Never open artwork during a scan.
+                        if (CoverFiles.imageType(name) != null) {
+                            if (artChars + name.length() + doc.length() <= 2 * 1024 * 1024) {
+                                artChars += name.length() + doc.length();
+                                if (parent.coversFor == null) parent.art.image(doc, name, false);
+                                else parent.coversFor.image(doc, name, true);
+                            }
+                            continue;
+                        }
                         String title = library.title(name, parent.system, null);
                         if (title == null || !games.add(doc)) continue;
                         if (count >= MAX_GAMES) return false;
                         // Stable, opaque IDs preserve favorites when the folder is rescanned.
-                        String key = tree.toString() + "\n" + parent.system + "\n" + doc;
-                        String id = "rom:" + UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+                        String id = gameId(tree.toString(), parent.system, doc);
                         JSONObject data = new JSONObject().put("doc", doc).put("name", title)
                                 .put("system", parent.system)
                                 .put("ext", GameLibrary.extension(name))
                                 .put("internal", GameLibrary.internal(parent.system, name));
-                        next.putString(id, data.toString());
+                        parent.art.game(id, name);
+                        records.put(id, data);
                         count++;
                     }
                 }

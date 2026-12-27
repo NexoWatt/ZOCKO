@@ -127,13 +127,17 @@ final class GameLibrary {
     }
 
     private String checkedName(Uri uri, String systemId, Set<String> accept, CancellationSignal signal) {
+        String name = displayName(uri, signal);
+        return title(name, systemId, accept) == null ? null : name;
+    }
+
+    String displayName(Uri uri, CancellationSignal signal) {
         if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())
                 || !DocumentsContract.isDocumentUri(context, uri)) return null;
         try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME},
                 null, null, null, signal)) {
             if (cursor == null || !cursor.moveToFirst()) return null;
-            String name = cursor.getString(0);
-            return title(name, systemId, accept) == null ? null : name;
+            return cursor.getString(0);
         }
     }
 
@@ -187,6 +191,21 @@ final class GameLibrary {
 
     /** Temporary file input for the bundled player. No permanent grant or library entry. */
     Uri[] forPlayer(Set<Uri> uris, String[] types, boolean multiple) {
+        Set<String> images = CoverFiles.requested(types);
+        if (!images.isEmpty()) {
+            // Only a user-selected image. Never persist its URI or add it as a game.
+            if (uris.size() != 1) return null;
+            Uri uri = uris.iterator().next();
+            try {
+                CancellationSignal signal = new CancellationSignal();
+                String type = CoverFiles.imageType(displayName(uri, signal));
+                return type != null && images.contains(type)
+                        && type.equals(RomCover.read(resolver, uri, type, signal, true))
+                        ? new Uri[]{uri} : null;
+            } catch (IOException | RuntimeException ignored) {
+                return null;
+            }
+        }
         Set<String> accept = new HashSet<>();
         if (types != null) {
             for (String type : types) {

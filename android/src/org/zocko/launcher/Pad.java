@@ -102,6 +102,10 @@ public final class Pad {
         }
     }
 
+    @JavascriptInterface public String romCover(String id) {
+        return active() ? RomCover.request(library.sd, id) : "";
+    }
+
     @JavascriptInterface public boolean playNative(String id) {
         return active() && NativeGames.play(host,library,id);
     }

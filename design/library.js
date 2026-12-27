@@ -109,7 +109,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      (mobile().allowed()?btn('apc:open',ico('proton')+' PC-Spiele','plain pc-link'):'')+
      (p.os==='linux'&&p.arch==='x86_64'?btn('pc:open',ico('proton')+' PC einrichten','plain pc-link'):'')+
      (host()==='browser'?'':btn('book:refresh',ico('refresh')+' Neu suchen','plain'))+'</div>';
-   return '<div class="section book-heading"><h2>Bibliothek</h2>'+device+'</div><div class="filters book-tabs">'+buttons+'</div>'+
+   return '<div class="section book-heading"><h2>Bibliothek</h2>'+device+'</div><div class="filters book-tabs">'+buttons+btn('art:settings','Cover','art-settings')+'</div>'+
      tools+(label?'<p class="book-notice">'+label+'</p>':'')+'<div class="grid book-grid" id="book-grid">'+grid()+'</div>';
  }
  function details(a){

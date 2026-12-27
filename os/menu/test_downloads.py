@@ -12,7 +12,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).parent))
 import downloads as d
 
-SYSTEMS = {'nes': {'ext': ['nes', 'bin']}, 'gba': {'ext': ['gba', 'bin']},
+SYSTEMS = {'snes': {'ext': ['sfc', 'smc']}, 'nes': {'ext': ['nes', 'bin']}, 'gba': {'ext': ['gba', 'bin']},
            'n64': {'ext': ['n64']}, 'other': {'ext': ['iso', 'elf', 'exe', 'md']}}
 NES = b'NES\x1a' + bytes([1]) + bytes(11 + 16384)
 GBA = bytearray(192)
@@ -93,6 +93,19 @@ class DownloadsTests(unittest.TestCase):
         self.assertEqual(items['Play (1).nes']['state'], 'library')
         self.assertFalse((dest.parent / 'Play (1).nes').exists())
         self.assertTrue((dest.parent / 'Play.nes').exists())
+
+    def test_snes_download_preserves_matching_artwork(self):
+        title = 'Teststrecke (E) [!]'
+        data = bytes(range(256)) * 128
+        self.archive('Browser (1).zip', (title + '.sfc', data), compressed=True)
+        folder = self.library / 'snes'
+        folder.mkdir(parents=True, exist_ok=True)
+        cover = folder / (title + '.png')
+        cover.write_bytes(b'local artwork')
+        item = self.poll()['Browser (1).zip']
+        self.assertEqual((item['state'], item['system']), ('library', 'snes'))
+        self.assertEqual(cover.with_suffix('.sfc').read_bytes(), data)
+        self.assertEqual(cover.read_bytes(), b'local artwork')
 
     def test_zip_single(self):
         path = self.archive('One.zip', ('Title 1.gba', GBA), compressed=True)

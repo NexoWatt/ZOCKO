@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.12"
+VERSION = "0.11.13"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -53,6 +53,7 @@ DIR_FLAGS = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
 SD_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zocko/sd.json"
 GAME_LIMIT, ENTRY_LIMIT, MAX_DEPTH = 2048, 8192, 4
 CART_LIMIT = 4 * 1024 * 1024
+COVER_LIMIT = 2 * 1024 * 1024
 ROM_FLAGS = {"ppsspp": [], "dolphin": ["-b", "-e"], "duckstation": ["-batch", "--"],
              "pcsx2": ["-batch", "--"], "flycast": [], "melonds": [], "mgba": []}
 MEDNAFEN_MODULES = {"megadrive": "md", "sms": "sms", "gamegear": "gg", "saturn": "ss",
@@ -63,7 +64,8 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/j
          ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg",
          ".webp": "image/webp", ".woff2": "font/woff2", ".ico": "image/x-icon"}
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: blob: https://shared.fastly.steamstatic.com https://store-images.s-microsoft.com; font-src 'self' data:; connect-src 'self' https://www.xbox.com/; object-src 'none'; "
+       "img-src 'self' data: blob: https://shared.fastly.steamstatic.com https://store-images.s-microsoft.com; font-src 'self' data:; "
+       "connect-src 'self' https://raw.githubusercontent.com/libretro-thumbnails/ https://www.xbox.com/; object-src 'none'; "
        "frame-ancestors 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'")
 
 
@@ -457,15 +459,181 @@ def steam_command(action):
     return client + ["-applaunch", app_id]
 
 
+def cover_dimensions(width, height):
+    return 0 < width <= 4096 and 0 < height <= 4096 and width * height <= 8_000_000
+
+
+def cover_image(data, kind):
+    """Validate static image containers and frame bounds without inflating pixel data."""
+    def number(pos, size, order="big"):
+        return int.from_bytes(data[pos:pos + size], order)
+
+    # Cap work even for files made entirely of empty chunks or marker padding.
+    budget = 4096
+    if kind == "png":
+        if len(data) < 33 or not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+            return False
+        if not cover_dimensions(number(16, 4), number(20, 4)) or data[26:29] not in (b"\0\0\0", b"\0\0\1"):
+            return False
+        pos, image = 8, False
+        while budget and pos + 12 <= len(data):
+            budget -= 1
+            end = pos + 8 + number(pos, 4)
+            chunk = data[pos + 4:pos + 8]
+            if end + 4 > len(data) or chunk in (b"acTL", b"fcTL", b"fdAT"):
+                return False
+            if zlib.crc32(memoryview(data)[pos + 4:end]) != number(end, 4):
+                return False
+            if chunk == b"IHDR" and pos != 8:
+                return False
+            if chunk == b"IDAT" and end > pos + 8:
+                image = True
+            if chunk == b"IEND":
+                return image and end == pos + 8 and end + 4 == len(data)
+            pos = end + 4
+    elif kind == "jpeg":
+        if not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+            return False
+        pos, frame = 2, False
+        while budget and pos + 4 < len(data) and data[pos] == 255:
+            budget -= 1
+            if data[pos + 1] == 255:  # Marker padding
+                pos += 1
+                continue
+            marker, size = data[pos + 1], number(pos + 2, 2)
+            if size < 2 or pos + 2 + size >= len(data) - 2:
+                return False
+            if marker in (0xc0, 0xc1, 0xc2):
+                if (frame or size < 11 or size != 8 + 3 * data[pos + 9]
+                        or not cover_dimensions(number(pos + 7, 2), number(pos + 5, 2))):
+                    return False
+                frame = True
+            elif marker == 0xda:  # Start of scan
+                return frame and size >= 8 and size == 6 + 2 * data[pos + 4]
+            elif marker not in (0xc4, 0xdb, 0xdd, 0xfe) and not 0xe0 <= marker <= 0xef:
+                return False
+            pos += 2 + size
+    elif kind == "webp":
+        if data[:4] != b"RIFF" or data[8:12] != b"WEBP" or number(4, 4, "little") + 8 != len(data):
+            return False
+        pos, canvas, image = 12, None, False
+        while budget and pos + 8 <= len(data):
+            budget -= 1
+            chunk, size = data[pos:pos + 4], number(pos + 4, 4, "little")
+            start = pos + 8
+            if start + size > len(data) or chunk in (b"ANIM", b"ANMF"):
+                return False
+            if chunk == b"VP8X":
+                if pos != 12 or size != 10 or data[start] & 2:
+                    return False
+                canvas = (1 + number(start + 4, 3, "little"), 1 + number(start + 7, 3, "little"))
+            if chunk in (b"VP8L", b"VP8 "):
+                if chunk == b"VP8L" and size > 5 and data[start] == 0x2f and not data[start + 4] & 0xe0:
+                    bits = number(start + 1, 4, "little")
+                    dims = (1 + (bits & 16383), 1 + ((bits >> 14) & 16383))
+                elif (chunk == b"VP8 " and size > 10 and not data[start] & 1
+                      and data[start + 3:start + 6] == b"\x9d\x01\x2a"):
+                    dims = tuple(number(start + offset, 2, "little") & 16383 for offset in (6, 8))
+                else:
+                    return False
+                if image or (canvas and dims != canvas) or not cover_dimensions(*dims):
+                    return False
+                image = True
+            pos = start + size + size % 2
+        return image and pos == len(data)
+    return False
+
+
+def file_stamp(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_ctime_ns, info.st_mtime_ns
+
+
+def read_cover(fd, entry):
+    """Probe a fixed set of sibling names. Never enumerate the library per tile."""
+    remaining = COVER_LIMIT
+    device = os.fstat(fd).st_dev
+    for folder in (".", "covers", "images", "Named_Boxarts", "Named_Snaps"):
+        try:
+            parent = os.open(folder, DIR_FLAGS, dir_fd=fd)
+        except OSError:
+            continue
+        try:
+            folder_info = os.fstat(parent)
+            if folder_info.st_dev != device:
+                continue
+            for title in (entry.stem, entry.name, entry.stem + "-image"):
+                for ext in ("png", "jpg", "jpeg", "webp", "PNG", "JPG", "JPEG", "WEBP"):
+                    name = title + "." + ext
+                    try:
+                        info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or info.st_dev != device or not 0 < info.st_size <= remaining):
+                        continue
+                    remaining -= info.st_size
+                    source = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+                    with os.fdopen(source, "rb") as file:
+                        if file_stamp(os.fstat(source)) != file_stamp(info):
+                            return ""
+                        data = file.read(info.st_size + 1)
+                        if len(data) != info.st_size or file_stamp(os.fstat(source)) != file_stamp(info):
+                            return ""
+                    kind = "jpeg" if ext.lower() == "jpg" else ext.lower()
+                    if cover_image(data, kind):
+                        if (not os.path.samestat(folder_info, os.stat(folder, dir_fd=fd, follow_symlinks=False))
+                                or file_stamp(info) != file_stamp(os.stat(name, dir_fd=parent, follow_symlinks=False))):
+                            return ""
+                        return "data:image/" + kind + ";base64," + base64.b64encode(data).decode("ascii")
+        finally:
+            os.close(parent)
+    return ""
+
+
+class GameIndex(dict):
+    """One bounded scan. Keep identities, never the contents of ROMs or artwork."""
+    def __init__(self, root):
+        super().__init__()
+        self.root = root
+        self.stamps = {}
+        self.parents = {}
+
+    def cover(self, key):
+        entry = self[key]
+
+        def unchanged(fd):
+            with directory(self.root) as root:
+                if not os.path.samestat(self.parents[Path()], os.fstat(root)):
+                    return False
+            info = os.stat(entry.name, dir_fd=fd, follow_symlinks=False)
+            return (os.path.samestat(self.parents[entry.parent], os.fstat(fd))
+                    and stat.S_ISREG(info.st_mode) and self.stamps[key] == file_stamp(info))
+
+        try:
+            with directory(self.root / entry.parent) as fd:
+                if not unchanged(fd):
+                    return ""
+                image = read_cover(fd, entry)
+            if image:
+                with directory(self.root / entry.parent) as fd:
+                    return image if unchanged(fd) else ""
+        except (OSError, ValueError):
+            pass
+        return ""
+
+
 def scan_games(folder=None):
     """Enumerate local or selected games without reading file contents."""
     root = ROM_HOME if folder is None else folder
     prefix = b"" if folder is None else b"sd\x00" + os.fsencode(root) + b"\x00"
-    games = {}
+    games = GameIndex(root)
     remaining = ENTRY_LIMIT
 
     def visit(fd, path, extensions, depth):
         nonlocal remaining
+        parent = os.fstat(fd)
+        if depth == -1:
+            games.parents[path] = parent
         with os.scandir(fd) as entries:
             for entry in entries:
                 if remaining <= 0 or len(games) >= GAME_LIMIT:
@@ -489,8 +657,10 @@ def scan_games(folder=None):
                         finally:
                             os.close(sub)
                     elif depth >= 0 and entry.is_file(follow_symlinks=False) and child.suffix[1:].lower() in allowed:
-                        key = hashlib.sha256(prefix + os.fsencode(child)).hexdigest()[:32]
-                        games["rom:" + key] = child
+                        key = "rom:" + hashlib.sha256(prefix + os.fsencode(child)).hexdigest()[:32]
+                        games.stamps[key] = file_stamp(entry.stat(follow_symlinks=False))
+                        games.parents[path] = parent
+                        games[key] = child
                 except OSError:
                     continue
         return False
@@ -1014,8 +1184,20 @@ class Server(ThreadingHTTPServer):
         self.host = f"127.0.0.1:{self.server_port}"
         self.origin = "http://" + self.host
         self.sd = SDLibrary(config)
+        self.cover_indexes = ({}, {})
+        self.cover_slots = threading.BoundedSemaphore(2)
         self.pc = PCSetup(sys.modules[__name__])
         self.wine = WineGames(sys.modules[__name__])
+
+    def rom_cover(self, key):
+        local, card = self.cover_indexes
+        if key in local and local.root == ROM_HOME:
+            return local.cover(key)
+        if key in card and card is self.sd.snapshot()[1]:
+            image = card.cover(key)
+            if card is self.sd.snapshot()[1]:
+                return image
+        return ""
 
     def server_close(self):
         if hasattr(self, "sd"):
@@ -1023,10 +1205,10 @@ class Server(ThreadingHTTPServer):
         super().server_close()
 
 
-def browser_fields(pairs):
-    # JSON's default last-key-wins behaviour would silently accept two URLs.
-    if len(pairs) != 1 or pairs[0][0] != "url":
-        raise ValueError("Ungültige Browser-Anfrage")
+def single_field(pairs, field):
+    # JSON's default last-key-wins behaviour would silently accept two URLs or IDs.
+    if len(pairs) != 1 or pairs[0][0] != field:
+        raise ValueError("Ungültige Anfrage")
     return dict(pairs)
 
 
@@ -1087,6 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
                     wine = [g for g in self.server.wine.status()["games"] if g["ready"]]
             found, truncated = scan_games()
             sd, card, partial = self.server.sd.snapshot()
+            self.server.cover_indexes = found, card
             games = [{"id": key, "system": system_key(path.parts[0]), "name": path.stem[:128],
                       "source": kind, "ext": path.suffix[1:].lower(), "internal": internal_cart(path)}
                      for kind, library in (("local", found), ("sd", card)) for key, path in library.items()]
@@ -1117,8 +1300,9 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= limit or len(self.headers.get_all("Content-Length")) != 1:
                 return self.error(400, "Ungültige Länge")
+            field = {"api/browser": "url", "api/rom-cover": "id"}.get(route)
             data = json.loads(self.rfile.read(size).decode("utf-8"),
-                              object_pairs_hook=browser_fields if route == "api/browser" else None)
+                              object_pairs_hook=(lambda pairs: single_field(pairs, field)) if field else None)
         except (ValueError, OSError, RecursionError):
             return self.error(400, "Ungültiges JSON")
         if route == "api/exit" and data == {}:
@@ -1127,6 +1311,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not isinstance(data, dict) or not all(isinstance(s, str) for s in data.values()):
             return self.error(400, "Ungültige Aktion")
+        if route == "api/rom-cover":
+            if set(data) != {"id"} or not re.fullmatch(r"rom:[0-9a-f]{32}", data["id"]):
+                return self.error(400, "Ungültige Spielkennung")
+            with self.server.cover_slots:
+                return self.reply(200, {"ok": True, "image": self.server.rom_cover(data["id"])})
         if route in ("api/pc", "api/wine") and set(data) == {"action"}:
             service = self.server.pc if route == "api/pc" else self.server.wine
             try:

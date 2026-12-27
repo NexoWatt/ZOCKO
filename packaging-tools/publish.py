@@ -322,21 +322,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.11.12 · Pi 5 und PC**\n\n"
-           "**System → Tonausgabe** bietet HDMI-Auswahl, Lautstärke und Testton. "
-           "Der interne Spieler startet mit Ton. Für Prismapuls und Nebelwacht mit Geräuschen die neue Fassung im Game Center wählen.\n\n"
-           "**System → Controller & Bluetooth → Spielerplätze** zeigt Controller 1 bis 4. "
-           "Controller 1 steuert das Menü und den Browser. Bei einem Ausfall springt ein verbundener Controller ein. "
-           "Die Nummer wird an unterstützten Wii-Fernbedienungen über die blauen LEDs angezeigt. "
-           "RetroArch, Dolphin und Mednafen übernehmen die Plätze für unterstützte Eingabegeräte beim Spielstart. "
-           "Für Super Nintendo ist bsnes der neue Standard. Deine manuelle Kernwahl bleibt erhalten. "
-           "Cloud-Dienste und die echte Wii-Fernbedienung in Dolphin haben eine eigene Steuerung.\n\n"
-           "Unter **System → Softwareupdate** den Kanal **Beta** wählen und die Installation bestätigen. "
-           "Nach dem Wechsel von 0.11.7 bis 0.11.11 ist **Zur Vorversion** für das geprüfte vorherige System verfügbar. "
-           "Die öffentlichen Downloads enthalten die 13 persönlichen Zusatzarchive nicht. "
-           "[Anleitung für Pi 5 und PC](https://github.com/NexoWatt/ZOCKO/blob/v0.11.12/os/README.md)\n\n"
-           "Die Tests verwenden simulierte Eingaben und Systemwechsel. Ein Test am physischen Pi steht noch aus.\n\n"
-           if tag == "v0.11.12" else "")
+        + ("\n\n**ZOCKO 0.11.13 · Cover für eigene ROMs**\n\n"
+           "Bibliothek, Retro und Schnellstart zeigen lokale Bilder. Lege zum Beispiel Spiel.png neben Spiel.sfc. "
+           "Unter Android die SD-Karte neu einlesen. Über Retro → Spiele → Optionen lässt sich ein eigenes Bild auswählen.\n\n"
+           "Die freiwillige Online-Suche in OS, Linux und Browser findest du unter **Bibliothek → Cover**. "
+           "GitHub erhält den aus dem Dateinamen abgeleiteten Titel, das System und die IP-Adresse. Das Spiel bleibt lokal. "
+           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.13/os/README.md#cover-für-eigene-spiele)\n\n"
+           "Die Verbesserungen für HDMI, vier Spielerplätze und bsnes aus 0.11.12 sind enthalten. "
+           "Im OS unter **System → Softwareupdate → Beta** prüfen. Die 13 persönlichen Zusatzkerne bleiben separat.\n\n"
+           if tag == "v0.11.13" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

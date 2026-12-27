@@ -1,4 +1,4 @@
-ZOCKO OS 0.11.12 / Testbild 1
+ZOCKO OS 0.11.13 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Spielerplätze 1 bis 4 dort auswählen. Controller 1 steuert Menü und Browser.
@@ -23,6 +23,8 @@ Kopiere .ota.zip und .ota.zip.sig direkt auf einen separaten FAT32-/exFAT-Stick.
 Entferne den Update-Stick erst bei „Update bereit“. Lass das Startmedium stecken.
 Schalte ZOCKO aus, bevor du das Startmedium entfernst.
 Eigene Spiele liegen in ROMs im passenden Systemordner, zum Beispiel ROMs/nes.
+Für Cover lege Spiel.png neben Spiel.sfc und wähle Bibliothek > Neu suchen.
+Bibliothek > Cover schaltet optional die Online-Suche für fehlende Bilder ein.
 Eigene BIOS-Dateien für die RetroArch-Kerne gehören in BIOS.
 Vorbereitete Karten mit 13 Zusatzkernen richten sich offline selbst ein.
 Warte bis zur Spieleauswahl. Prüfe System > Retro-Emulatoren (13 von 13).

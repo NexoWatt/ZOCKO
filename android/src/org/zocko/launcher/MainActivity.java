@@ -259,7 +259,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.12.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.13.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -268,6 +268,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
+                if (code == PICK_PLAYER) {
+                    Set<String> images = CoverFiles.requested(accept);
+                    if (!images.isEmpty()) select.setType("image/*")
+                            .putExtra(Intent.EXTRA_MIME_TYPES, images.toArray(new String[0]))
+                            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+                }
             }
             if (code != SAVE_STARTER && code != SAVE_STATE) {
                 select.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -387,8 +393,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 runOnUiThread(() -> finishPicker(null, note));
             } else {
                 Uri[] selected = library.forPlayer(uris, types, many);
+                String hint = CoverFiles.requested(types).isEmpty()
+                        ? "Wähle eine passende Spieldatei aus." : "Wähle ein PNG-, JPEG- oder WebP-Bild bis 2 MB.";
                 runOnUiThread(() -> finishPicker(selected, selected == null
-                        ? "Wähle eine passende Spieldatei aus." : null));
+                        ? hint : null));
             }
         }, "ZockoImport").start();
     }

@@ -13,8 +13,28 @@ import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZIP_DEFLATED
+import zlib
 
 import launcher
+
+
+def cover_png(width=1, height=1, color=b"\xff\xff\xff"):
+    def chunk(tag, data):
+        return len(data).to_bytes(4, "big") + tag + data + zlib.crc32(tag + data).to_bytes(4, "big")
+    header = width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\0\0\0"
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+            chunk(b"IDAT", zlib.compress(b"\0" + color)) + chunk(b"IEND", b""))
+
+
+# Two white pixels encoded as JPEG and both WebP variants.
+COVER_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwg"
+    "JC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIy"
+    "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAIDASIAAhEBAxEB/8QA"
+    "FQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAA"
+    "AAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z")
+COVER_WEBP = base64.b64decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoCAAEAAUAmJaQAA3AA/vz0AAA=")
+COVER_WEBP_LOSSLESS = base64.b64decode("UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAAfQ//73v/+BiOh/AAA=")
 
 
 def release_fixture(version="0.11.1", prefix="v"):
@@ -670,6 +690,151 @@ class LaunchTests(unittest.TestCase):
             process.return_value.communicate.return_value = (os.fsencode(folder) + b"\n", None)
             self.assertEqual(self.sd("pick")[0], 200)
             return self.sd_ready()
+
+    def check_cover(self, key, data=b"", kind="png"):
+        status, response = self.call("api/rom-cover", json.dumps({"id": key}))
+        self.assertEqual(status, 200)
+        uri = "data:image/" + kind + ";base64," + base64.b64encode(data).decode() if data else ""
+        self.assertEqual(json.loads(response), {"ok": True, "image": uri})
+        self.spawn.assert_not_called()
+
+    def test_cover_by_id_no_rescan_or_rom_read(self):
+        pictures = {"nes": cover_png(), "snes": cover_png(color=b"\x03\x02\x01")}
+        for system, ext in (("nes", "nes"), ("snes", "sfc")):
+            folder = self.roms / system / "A"
+            folder.mkdir(parents=True)
+            (folder / ("Jörg (USA)." + ext)).touch()
+            (folder / "Jörg (USA).png").write_bytes(pictures[system])
+        games = self.games()
+        self.assertEqual(len(games), 2)
+        self.s.next_launch = time.monotonic() + 60
+        with patch.object(launcher, "scan_games", side_effect=AssertionError), \
+                patch.object(os, "scandir", side_effect=AssertionError), \
+                patch.object(os, "open", wraps=os.open) as opened:
+            for game in games:
+                self.check_cover(game["id"], pictures[game["system"]])
+            self.assertFalse(any(str(c.args[0]).endswith((".sfc", ".nes")) for c in opened.call_args_list))
+
+    def test_cover_filenames_and_formats(self):
+        folder = self.roms / "NES"
+        folder.mkdir(parents=True)
+        (folder / "Spiel.nes").touch()
+        key = self.games()[0]["id"]
+        for filename, image, kind in (("Spiel.nes.png", cover_png(), "png"),
+                                      ("covers/Spiel.JPG", COVER_JPEG, "jpeg"),
+                                      ("images/Spiel-image.jpeg", COVER_JPEG, "jpeg"),
+                                      ("Named_Boxarts/Spiel.webp", COVER_WEBP, "webp"),
+                                      ("Named_Snaps/Spiel.webp", COVER_WEBP_LOSSLESS, "webp")):
+            with self.subTest(filename=filename):
+                path = folder / filename
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(image)
+                self.check_cover(key, image, kind)
+                path.unlink()
+
+    def test_cover_only_for_listed_ids_and_same_origin(self):
+        folder = self.roms / "nes"
+        folder.mkdir(parents=True)
+        (folder / "Spiel.nes").touch()
+        (folder / "Spiel.png").write_bytes(cover_png())
+        key = next(iter(launcher.scan_games()[0]))
+        self.check_cover(key)
+        self.games()
+        for body in ({"id": "../Spiel.png"}, {"id": key, "path": str(folder / "Spiel.png")},
+                     {"id": "rom:" + "G" * 32}, {"id": key + "/.."}, {"id": ["rom"]}, {}):
+            self.assertEqual(self.call("api/rom-cover", json.dumps(body))[0], 400)
+        req = json.dumps({"id": key})
+        duplicate = '{"id":"../", "id":"' + key + '"}'
+        self.assertEqual(self.call("api/rom-cover", duplicate)[0], 400)
+        self.assertEqual(self.call("api/rom-cover", req, {"Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(self.call("api/rom-cover", req, raw="/api/rom-cover")[0], 403)
+        self.check_cover("rom:" + "0" * 32)
+        self.check_cover(key, cover_png())
+
+    def test_cover_ignores_non_images_and_limits_size_and_pixels(self):
+        folder = self.roms / "NES"
+        folder.mkdir(parents=True)
+        (folder / "Spiel.nes").touch()
+        key = self.games()[0]["id"]
+        for ext, data in (("png", b"<svg></svg>"), ("jpg", cover_png()), ("webp", COVER_WEBP[:-1]),
+                          ("png", cover_png()[:-1]), ("png", cover_png(0, 1)), ("png", cover_png(5000, 1)),
+                          ("png", cover_png(4096, 4096)), ("webp", COVER_WEBP.replace(b"\x02\0\x01\0", b"\xff\x3f\x01\0")),
+                          ("jpeg", COVER_JPEG.replace(b"\xff\xc0\0\x11\x08\0\x01", b"\xff\xc0\0\x11\x08\xff\xff"))):
+            with self.subTest(ext=ext, length=len(data)):
+                path = folder / ("Spiel." + ext)
+                path.write_bytes(data)
+                self.check_cover(key)
+                path.unlink()
+        with (folder / "Spiel.png").open("wb") as file:
+            file.truncate(launcher.COVER_LIMIT + 1)
+        with patch.object(launcher, "cover_image", side_effect=AssertionError):
+            self.check_cover(key)
+
+    def test_cover_no_links_special_files_or_stale_game(self):
+        folder = self.roms / "NES"
+        folder.mkdir(parents=True)
+        rom = folder / "Spiel.nes"
+        rom.touch()
+        key = self.games()[0]["id"]
+        outside = self.roms.parent / "Spiel.png"
+        outside.write_bytes(cover_png())
+        candidate = folder / outside.name
+        candidate.symlink_to(outside)
+        self.check_cover(key)
+        candidate.unlink()
+        os.link(outside, candidate)
+        self.check_cover(key)
+        candidate.unlink()
+        os.mkfifo(candidate)
+        self.check_cover(key)
+        candidate.unlink()
+        (folder / "covers").symlink_to(outside.parent)
+        self.check_cover(key)
+        candidate.write_bytes(cover_png())
+        rom.rename(folder / "old.nes")
+        rom.touch()
+        self.check_cover(key)
+        self.games()
+        self.check_cover(key, cover_png())
+        folder.rename(folder.with_name("old"))
+        folder.symlink_to(folder.with_name("old"))
+        self.check_cover(key)
+
+    def test_cover_sd_swapped_and_disconnected(self):
+        folder = self.card / "NES"
+        folder.mkdir(parents=True)
+        (folder / "Spiel.nes").touch()
+        (folder / "Spiel.png").write_bytes(cover_png())
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        key = self.games()[0]["id"]
+        self.check_cover(key, cover_png())
+        old = self.card.with_name("ejected")
+        self.card.rename(old)
+        shutil.copytree(old, self.card)
+        self.check_cover(key)
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        self.check_cover(key)
+        self.games()
+        self.check_cover(key, cover_png())
+        self.assertEqual(self.sd("disconnect")[0], 200)
+        self.check_cover(key)
+
+    def test_cover_changed_during_read_is_not_returned(self):
+        folder = self.roms / "NES"
+        art = folder / "covers"
+        art.mkdir(parents=True)
+        (folder / "Spiel.nes").touch()
+        (art / "Spiel.png").write_bytes(cover_png())
+        key = self.games()[0]["id"]
+
+        def move_folder(data, kind):
+            art.rename(folder / "removed")
+            art.symlink_to(folder / "removed")
+            return True
+
+        with patch.object(launcher, "cover_image", side_effect=move_folder) as validate:
+            self.check_cover(key)
+            validate.assert_called_once()
 
     @patch.object(launcher, "native_command", return_value=["/usr/bin/duckstation"])
     def test_sd_picker_and_safe_eject(self, _):
