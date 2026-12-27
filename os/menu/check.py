@@ -79,6 +79,34 @@ def verify_service(osmenu, path):
     print("OK · NM scan, profile permissions, failure cleanup, fixed power commands, local socket")
 
 
+def verify_rollback(osmenu, launcher, path):
+    marker = path / "rollback-id"
+    marker.touch(mode=0o444)
+    req = dict(action="ota-rollback", confirm="yes")
+    with patch.object(osmenu, "OS_ID", marker), patch.object(osmenu, "updates") as updater, \
+         patch.object(osmenu.subprocess, "Popen") as spawn, patch.object(osmenu.threading, "Thread") as thread:
+        for invalid in (dict(action="ota-rollback"), dict(req, confirm="no"), dict(req, slot="B"),
+                        dict(req, version="9.9.9"), dict(req, path="/tmp")):
+            assert not osmenu.dispatch(invalid)["ok"]
+        launcher.launch(["game"])
+        assert "Spiele" in osmenu.dispatch(req)["error"]
+        updater.handle.assert_not_called()
+        thread.call_args.kwargs["target"]()  # native client exits
+
+        def verify_in_progress(data):
+            try:
+                launcher.launch(["second-game"])
+            except BlockingIOError:
+                return {"ok": True}
+            raise AssertionError("Native game launched during rollback")
+
+        updater.handle.side_effect = verify_in_progress
+        assert osmenu.dispatch(req)["ok"]
+        updater.handle.assert_called_once_with(req)
+        assert spawn.call_count == 1
+    print("OK · Rollback accepts only explicit confirmation and excludes running native games")
+
+
 def verify_intro(osmenu, path):
     setting = path / ".config/zocko/intro-mode"
     identity = path / "zocko-id"
@@ -281,6 +309,40 @@ def browser(server, service, executable, launch):
         popup("os:off")
         page.keyboard.press("Escape")
         assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done") for call in service.call_args_list)
+        rollback = page.locator('#popup [data-action="os:ota-rollback-ask"]')
+        tap("os:ota-status")
+        rollback.wait_for()
+        assert rollback.inner_text()=="Zur Vorversion"
+        assert "Vorversion 0.11.7 · System B" in page.locator("#popup").inner_text()
+        def verify_dialog_width():
+            for width,height in ((320,680),(400,300),(480,320),(640,360),(1280,720),(3840,2160),(960,520)):
+                page.set_viewport_size(dict(width=width,height=height))
+                assert page.locator("#popup .dialog").evaluate(
+                    'd=>[d,...d.querySelectorAll("button")].every(e=>e.scrollWidth<=e.clientWidth+1)'), width
+        verify_dialog_width()
+        rollback.tap()
+        assert "0.11.7 · System B" in page.locator("#modal-title").inner_text()
+        assert "Spielstände" in page.locator("#popup").inner_text()
+        assert page.locator('#popup [data-action="dismiss"].sel').count()==1
+        verify_dialog_width()
+        pad("a")
+        assert page.locator("#popup").is_hidden()
+        tap("os:ota-status")
+        rollback.tap()
+        page.evaluate("window.jetInput=()=>{}")
+        popup("os:ota-rollback")
+        assert not any(c.args[0]["action"]=="ota-rollback" for c in service.call_args_list)
+        page.evaluate("window.jetInput=null")
+        popup("os:ota-rollback")
+        page.get_by_text("Vorherige Version wird geprüft", exact=False).wait_for()
+        page.keyboard.press("Escape")
+        assert page.locator("#popup").is_visible() and not page.locator("#popup button").count()
+        server.test_finish_rollback.set()
+        page.get_by_text("Der Teststart der Vorversion wird vorbereitet.",exact=True).wait_for()
+        assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="ota-rollback"] == [
+            {"action":"ota-rollback","confirm":"yes"}]
+        page.keyboard.press("Escape")
+        print("OK · Previous version and slot shown, cancellation by default, one confirmed trial reboot")
         tap("os:ota-status")
         popup("os:ota-beta")
         page.get_by_text("Kanal · Beta",exact=True).wait_for()
@@ -297,6 +359,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-usb")
         page.locator('#popup [data-action="os:ota-usb-ask"]').wait_for()
         assert not page.locator('#popup [data-action="os:ota-ask"]').count()
+        assert not rollback.count()
         for width, height in ((320,680),(480,320),(800,480),(960,520)):
             page.set_viewport_size(dict(width=width,height=height))
             assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
@@ -327,6 +390,7 @@ def browser(server, service, executable, launch):
         assert sum(c.args[0]['action']=='ota-usb-install' for c in service.call_args_list)==1
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
+        assert not rollback.count()
         assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.1")
                    for c in service.call_args_list)
         popup("os:ota-test")
@@ -343,6 +407,10 @@ def browser(server, service, executable, launch):
         badge.wait_for()
         assert 'Download 57 %' in badge.get_attribute('aria-label')
         assert page.locator('#popup').is_hidden()
+        badge.tap()
+        page.get_by_text("Im Hintergrund weiter",exact=True).wait_for()
+        assert not rollback.count()
+        popup('dismiss')
         tap('page:0')
         # The launcher can disappear while the OS service keeps working.
         page.reload()
@@ -528,11 +596,13 @@ def main():
         assert "bin" not in launcher.SYSTEMS["ps2"]["ext"] and "cue" in launcher.SYSTEMS["ps2"]["ext"]
         assert launcher.SYSTEMS["3ds"]["ext"] == ["3ds", "3dsx"]
         verify_service(zocko_os,path)
+        verify_rollback(zocko_os,launcher,path)
         verify_intro(zocko_os,path)
         local = zocko_os.request
         beta=usb=False
         progress=threading.Event()
         end_transfer=threading.Event()
+        end_rollback=threading.Event()
         def new_boot():
             nonlocal usb
             progress.clear()
@@ -546,6 +616,7 @@ def main():
                     user.getuid.return_value = user.geteuid.return_value = zocko_os.USER
                     return local(req)
             if req["action"]=="ota-beta":beta=not beta
+            if req["action"]=="ota-rollback":return dict(ok=end_rollback.wait(12))
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
             if req["action"]=="ota-healthy":return dict(ok=True)
             if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=not progress.is_set())
@@ -554,13 +625,15 @@ def main():
             if progress.is_set() and req["action"] in ("ota-status","ota-usb-install","ota-install","ota-poll"):
                 done=end_transfer.is_set()
                 message="Update bereit." if done else "USB · Kopieren 42 %" if usb else "Download 57 %"
-                return dict(ok=True,current="0.11.6",slot="A",version="",source="",busy=not done,
+                return dict(ok=True,current="0.11.8",slot="A",version="",source="",busy=not done,
+                            previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.6",slot="A",version="0.12.1",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.0",slot="A",version="0.12.0",busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)
+                return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",
+                            busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)
             if req["action"]=="connect":
                 if req["password"]=="Fehler123":
                     return {"ok":False,"error":"WLAN 04 · Test <img src=x>"}
@@ -570,6 +643,7 @@ def main():
                                 {"ssid":"<img src=x>","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
             server.test_finish_transfer = end_transfer
+            server.test_finish_rollback = end_rollback
             server.test_new_boot = new_boot
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()

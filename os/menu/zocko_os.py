@@ -1,5 +1,6 @@
 """Private interface between the ZOCKO kiosk and the OS. Run with python3 -I -B."""
 import contextlib
+import fcntl
 import ipaddress
 import json
 import os
@@ -9,6 +10,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 
@@ -26,6 +28,27 @@ NETWORKS = Path("/etc/NetworkManager/system-connections")
 NM = "/usr/bin/nmcli"
 LIMIT = 1024
 POWER = {"reboot": "/sbin/reboot", "off": "/sbin/poweroff"}
+
+
+def launch_native(argv):
+    """Keep rollback out of a running emulator, streaming client or browser."""
+    # Both processes see the same immutable inode. Neither writes the marker
+    # or consults a PID or path supplied by the UI. Multiple games can coexist.
+    session = OS_ID.open("rb")
+    try:
+        fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
+                                pass_fds=(session.fileno(),))
+    except BaseException:
+        session.close()
+        raise
+
+    def wait():
+        # Some programs close inherited descriptors during startup.
+        with session:
+            proc.wait()
+
+    threading.Thread(target=wait, daemon=True).start()
 
 
 def start_bluetooth():
@@ -253,6 +276,15 @@ def dispatch(request):
         return announce_usb()
     if updates is not None and action and action.startswith("ota-"):
         try:
+            if action == "ota-rollback":
+                if request != {"action": action, "confirm": "yes"}:
+                    return {"ok": False}
+                with OS_ID.open("rb") as session:
+                    try:
+                        fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return {"ok": False, "error": "Beende zuerst alle Spiele, Apps und Browserfenster."}
+                    return updates.handle(request)
             return updates.handle(request)
         except ota.Failure as exc:
             return {"ok":False,"error":str(exc)}
@@ -414,7 +446,7 @@ def request(data):
 def _system(data):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
-            channel.settimeout({"ota-grow": 360, "connect": 150}.get(str(data.get("action")), 65))
+            channel.settimeout({"ota-grow": 360, "ota-rollback": 240, "connect": 150}.get(str(data.get("action")), 65))
             channel.connect(str(SOCKET))
             channel.sendall(json.dumps(data, ensure_ascii=False).encode("utf-8"))
             return json.loads(channel.recv(8192))

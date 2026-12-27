@@ -7,7 +7,7 @@ src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 verify_remote(src)
 verify_bluetooth(src)
-for module in ("slots.py", "ota.py", "usb_update.py"):
+for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module

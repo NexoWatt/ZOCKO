@@ -85,6 +85,9 @@ header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
  display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;
 }
 #popup .dialog:has([data-action="os:reboot"]) button{padding-inline:0}
+#popup .dialog:has([data-action^="os:ota-"]){
+ width:min(94vw,42em);padding:min(3vw,1.6em);
+}
 
 #os-downloads{display:grid;gap:.6em;margin:.8em 0;min-width:0}
 #os-downloads .dl-space{font-size:.87em;color:var(--acid)}

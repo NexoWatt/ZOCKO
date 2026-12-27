@@ -211,7 +211,7 @@ def check_packages(folder, ver, code, releasing):
     check_desktop(folder, ver)
     with ZipFile(folder / OS_SRC) as src:
         check_zip(src)
-        for name in ("linux/update-public.pem", "os/slots.py", "os/ota.py", "os/usb_update.py"):
+        for name in ("linux/update-public.pem", "os/slots.py", "os/ota.py", "os/usb_update.py", "os/previous-system.json", "os/previous_manifest.py"):
             require(src.read("ZOCKO/" + name) == (ROOT / name).read_bytes(), f"Veraltete OS-Quelle {name}")
         for name in ("Pakete.tsv", "Distfiles.tsv", "abrufen.py"):
             require(src.getinfo(name).file_size > 0, f"Fehlende Quellreferenz {name}")
@@ -322,22 +322,21 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.11.7 · Pi 5 und PC**\n\n"
-           "Die öffentlichen Basisabbilder bieten lokale Startwege für 39 von 56 Systemprofilen. "
-           "Für 17 weitere Profile kannst du 13 geprüfte Zusatzkerne in dein eigenes Abbild einfügen. "
-           "Diese ZIPs sind im öffentlichen Download und im OTA-Paket nicht enthalten. "
-           "Auf vorbereiteten Karten läuft der erste Import mit Fortschrittsanzeige offline. "
-           "Unter **System → Retro-Emulatoren** kannst du den Stand prüfen und von der SD-Karte reparieren. "
-           "[Offline-Abbild vorbereiten](https://github.com/NexoWatt/ZOCKO/blob/v0.11.7/os/README.md#die-56-systemprofile)\n\n"
-           "**WLAN und Start** · Der Scan unterscheidet gleichnamige WPA3- und WPA2/WPA3-Zugänge. "
-           "Beim Kaltstart hat die Animation auf langsamen Geräten mehr Zeit. "
-           "Auf frischen Pi-Karten verweisen beide Startdateien auf System A. "
-           "Nach einem früheren Fehlstart die alte Karte als Sicherung behalten. "
-           "[Pi-Karte prüfen](https://nexowatt.github.io/ZOCKO/pi-check.html)\n\n"
-           "**Beta** · Je nach Spiel sind eigene BIOS-Dateien erforderlich. "
-           "Tests mit echter Pi-Hardware und allen Spielen stehen aus. "
-           "[Updates per USB ab 0.11.5](https://github.com/NexoWatt/ZOCKO/blob/v0.11.7/os/README.md#update-vom-usb-stick)\n\n"
-           if tag == "v0.11.7" else "")
+        + ("\n\n**ZOCKO OS 0.11.8 · Pi 5 und PC**\n\n"
+           "Nach einem Update von 0.11.7 kannst du im Menü **System → Softwareupdate → Zur Vorversion** "
+           "einmalig das zuletzt bestätigte System testen. ZOCKO prüft den Inhalt vor dem Neustart. "
+           "Erst wenn die Oberfläche auf dem anderen System startet, wird es zum normalen Startsystem. "
+           "Bei einem Fehlstart bleibt der letzte bestätigte Bereich der Standard.\n\n"
+           "**Eine Karte, zwei Systempartitionen** · Jede Installation schreibt nur in den jeweils inaktiven Bereich. "
+           "Damit wird dort die ältere Sicherung ersetzt. Beim normalen Einschalten bleibt die bestätigte Version aktiv. "
+           "Eine neue Karte hat bis zum ersten Update keine Vorversion. Die Rückkehr betrifft das OS. "
+           "Einstellungen, Spielstände und persönliche Zusatzkerne bleiben auf der Datenpartition.\n\n"
+           "**Von 0.11.7** · Unter **System → Softwareupdate** den Kanal **Beta** wählen und die Installation bestätigen. "
+           "Nach der Meldung **Neustart zum Testen** wählen. Das funktioniert auch mit einer vorbereiteten Retro-Karte. "
+           "Die öffentlichen Downloads enthalten die 13 persönlichen Zusatzarchive nicht. "
+           "[A/B-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.8/os/README.md#zur-vorversion)\n\n"
+           "Die Tests simulieren Startwechsel und Ausfälle. Ein Test am physischen Gerät steht noch aus.\n\n"
+           if tag == "v0.11.8" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

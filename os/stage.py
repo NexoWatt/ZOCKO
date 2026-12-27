@@ -128,7 +128,7 @@ for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
-for name in ['slots.py','ota.py','usb_update.py']:
+for name in ['slots.py','ota.py','usb_update.py','previous-system.json']:
     shutil.copyfile(src/name,base/'linux'/name)
 shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')
 for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:

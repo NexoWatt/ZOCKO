@@ -3,7 +3,9 @@ let wifiChoices=[], keyboardPage=0;
 const osPower=()=>dialog('Energie','Beende zuerst laufende Spiele und speichere deinen Fortschritt.',[
  ['dismiss','Abbrechen'],['os:reboot','Neu starten'],['os:off','Ausschalten']]);
 async function osRequest(payload,title,info,done,retries=[]){
- dialog(title,info,[['dismiss','Ausblenden']]);
+ const rollback=payload.action==='ota-rollback';
+ dialog(title,info,rollback?[]:[['dismiss','Ausblenden']]);
+ if(rollback)osRollbackPending=true;
  const pending=modal.firstChild;
  let response;
  try{
@@ -11,7 +13,7 @@ async function osRequest(payload,title,info,done,retries=[]){
    // hostAPI has already serialized the body. Never carry the key into a retry.
    if(payload.action==='connect')delete payload.password;
    response=await request;
- }catch{}
+ }catch{}finally{if(rollback)osRollbackPending=false}
  if(payload.action==='ota-install'||payload.action==='ota-usb-install'){
    // Once the service accepts the transfer there is nothing to wait for here.
    // Never close another dialog if the user left before the reply arrived.
@@ -151,6 +153,7 @@ function osAction(cmd){
 
 // Only the privileged OS service selects and verifies packages.
 let osUpdateVersion='', osAnnounced='', osUsbPresent=false;
+let osPrevious='', osRollbackPending=false;
 // This only checks device identities. Reading the stick needs an explicit action.
 async function osUsbWatch(){
  try{
@@ -226,6 +229,20 @@ const osTask=(()=>{
  return {track,renderStatus,recover}
 })();
 function osUpdate(cmd){
+ if(osRollbackPending)return;
+ if(cmd==='ota-rollback-ask'||cmd==='ota-rollback'){
+   // Only the active confirmation dialog can submit a request. The service
+   // selects the verified slot; no slot, path or version is sent by the UI.
+   if(!osPrevious||modal.hidden||!modal.querySelector('[data-action="os:'+cmd+'"]'))return;
+   if(Retro.active||window.jetInput||portal.game()||document.hidden)return show('Beende zuerst dein Spiel.');
+   if(cmd==='ota-rollback-ask')return dialog('ZOCKO OS '+osPrevious+' testen?',
+     'Speichere und beende zuerst alle Spiele. ZOCKO startet die Vorversion einmal zum Test. Erst wenn die Spieleauswahl geladen ist, wird sie übernommen. Bei einem Fehlstart bleibt das aktuelle System erhalten. Spiele, Spielstände und persönliche Daten bleiben auf dem Gerät.',
+     [['dismiss','Abbrechen'],['os:ota-rollback','Jetzt neu starten']]);
+   osPrevious='';
+   return osRequest({action:cmd,confirm:'yes'},'Zur Vorversion',
+     'Vorherige Version wird geprüft. Bei Erfolg startet ZOCKO neu.',
+     ()=>dialog('Neustart','Der Teststart der Vorversion wird vorbereitet.',[]));
+ }
  if(cmd==='ota-usb-help')return dialog('Update vom USB-Stick',
   'Lege die .ota.zip und die passende .ota.zip.sig unverändert zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks. Es wird nur nach neueren Versionen für dieses Gerät gesucht.',
   [['os:ota-usb','USB-Stick prüfen'],['os:ota-status','Zurück']]);
@@ -254,12 +271,17 @@ function osUpdate(cmd){
     if(cmd==='ota-status'&&(data.ready||data.installing))osTask.track(data);
     osUpdateVersion=data.version;
     const usb=data.source==='usb';
+    osPrevious=!data.busy&&!data.installing&&!data.ready&&data.previous&&
+      ['A','B'].includes(data.previousSlot)&&data.previousSlot!==data.slot?
+      data.previous+' · System '+data.previousSlot:'';
     const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
      ...(data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+' installieren']]:[]),
      ['os:ota-check','Jetzt prüfen'],['os:ota-usb-help',usb?'Erneut vom USB-Stick prüfen':'Update vom USB-Stick'],
+     ...(osPrevious?[['os:ota-rollback-ask','Zur Vorversion']]:[]),
      ['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
      ['os:ota-auto','Automatisch prüfen · '+(data.auto?'An':'Aus')]];
-    dialog('Softwareupdate','ZOCKO OS '+data.current+' · System '+data.slot+' · '+data.message,
+    dialog('Softwareupdate','ZOCKO OS '+data.current+' · System '+data.slot+' · '+data.message+
+       (osPrevious?' Vorversion '+osPrevious+'.':''),
        [...actions,['dismiss',data.busy?'Im Hintergrund weiter':'Schließen']]);
     if(data.busy){
      // Keep focus on the same button while copying. Only replace this

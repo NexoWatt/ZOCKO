@@ -19,6 +19,7 @@ test: ui
 	python3 -B -m unittest discover -s linux -v
 	cmp web/index.html android/assets/index.html
 	python3 -B os/test_ota.py
+	python3 -B os/test_rollback.py
 	python3 -B os/test_usb_update.py
 	python3 -B os/test_pad.py
 	python3 -B os/test_browser_pad.py
@@ -70,14 +71,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.7.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.8.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.7_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.8_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.7.zip --verify
+	python3 dist/ZOCKO-0.11.8.zip --verify

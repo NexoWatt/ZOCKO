@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.7."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.8."""
 from pathlib import Path
 import json
 import shutil
@@ -22,6 +22,8 @@ def replace_part(source, start, end, value):
 
 def backend(text):
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
+    text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
+                        'def launch(argv):\n    zocko_os.launch_native(argv)\n\n\n')
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
                   '''self.pc = PCSetup(sys.modules[__name__])
         self.deck = zocko_deck.SteamSetup(sys.modules[__name__])
@@ -109,7 +111,8 @@ def frontend(text):
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
-    text = change(text, 'function close(){\n portal.clear();', 'function close(){\n osClearWifi();osInputs.end();portal.clear();')
+    text = change(text, 'function close(){\n portal.clear();',
+                  'function close(){\n if(osRollbackPending)return;\n osClearWifi();osInputs.end();portal.clear();')
     text = change(text, 'function back(){\n if(!modal.hidden)', 'function back(){\n if(osInputs.back())return;\n if(!modal.hidden)')
     text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key))return;\n const box=')
     text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
@@ -125,7 +128,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.7</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.8</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+

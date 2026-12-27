@@ -24,6 +24,7 @@ ARCH = os.uname().machine
 BOOT = Path("/media/zocko")
 STATE = Path("/data/ota")
 KEY = Path(__file__).with_name("update-public.pem")
+PREVIOUS = Path(__file__).with_name("previous-system.json")
 API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases?per_page=30"
 RELEASES = "https://github.com/NexoWatt/ZOCKO/releases/download/"
 GITHUB = {"github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"}
@@ -297,6 +298,134 @@ def publish_ready(target):
     finally:
         os.close(fd)
 
+
+# Only the root service writes either record. A retained system comes from the
+# mounted, confirmed OS, never from a USB package or an inactive slot scan.
+# Only a successful trial may promote it to a rollback option.
+RECOVERY_ERRORS=(OSError,ValueError,TypeError,KeyError,Failure,RecursionError)
+
+def forget_record(name):
+    path=STATE/name
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return
+    sync_state()
+
+def sync_state():
+    fd=os.open(STATE,os.O_RDONLY|os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+def save_record(name,record):
+    fd,tmp=tempfile.mkstemp(dir=STATE,prefix=".system-")
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(json.dumps(record,sort_keys=True).encode())
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp,STATE/name)
+        sync_state()
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+def validate_record(record,active):
+    check(record["owner"]==slots.VERSION and record["arch"]==ARCH)
+    check(active in slots.SLOTS and record["slot"] in slots.SLOTS and record["slot"]!=active)
+    version=record["version"]
+    check(re.fullmatch(r"(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}",version,re.ASCII)
+          and numeric(version)<numeric(slots.VERSION))
+    check(type(record["size"]) is int and 96<record["size"]<slots.PARTS[1][1]*MIB)
+    boot=record["boot"]
+    required=PI_FILES if ARCH=="aarch64" else ("vmlinuz","initramfs")
+    check(type(boot) is dict and len(boot)<=2000 and set(required)<=boot.keys())
+    for name in boot:
+        check(re.fullmatch(r"(?:vmlinuz|initramfs|kernel_2712\.img|bcm2712[\w.-]*\.dtb|overlays/[\w.+-]+)",name)
+              and ".." not in name)
+    check(all(re.fullmatch("[a-f0-9]{64}",value) for value in (record["sha256"],*boot.values())))
+    return record
+
+def read_record(name,active):
+    try:
+        path=STATE/name
+        s=path.lstat()
+        check(stat.S_ISREG(s.st_mode) and s.st_uid==os.geteuid() and not s.st_mode&0o077 and s.st_size<=MIB)
+        record=validate_record(json.loads(path.read_bytes()),active)
+        if numeric(record["version"])<(0,11,8):
+            # Earlier versions never wrote retention records. Do not let the
+            # writable cache override the identity embedded in this release.
+            approved=json.loads(PREVIOUS.read_bytes())[ARCH]
+            check(record==dict(approved,arch=ARCH,owner=slots.VERSION,slot=record["slot"]))
+        return record
+    except RECOVERY_ERRORS:
+        return None
+
+def system_size(part):
+    # SquashFS bytes_used excludes mksquashfs's final 4 KiB alignment padding.
+    with part.open("rb") as f:
+        header=f.read(96)
+    check(len(header)==96 and header[:4]==b"hsqs")
+    used=struct.unpack_from("<Q",header,40)[0]
+    check(96<used<slots.PARTS[1][1]*MIB)
+    return (used+4095)//4096*4096
+
+def system_hash(part,size):
+    digest=hashlib.sha256()
+    with part.open("rb") as f:
+        while size:
+            data=f.read(min(size,MIB))
+            check(data)
+            digest.update(data)
+            size-=len(data)
+    return digest.hexdigest()
+
+def boot_hashes(slot,names):
+    if ARCH=="aarch64":
+        check(pi_read(BOOT/slot/"cmdline.txt",512)==slots.cmdline(slot))
+    values={}
+    remaining=128*MIB
+    for name in names:
+        path=BOOT/slot/name
+        check(stat.S_ISREG(path.lstat().st_mode))
+        data=pi_read(path,remaining)
+        remaining-=len(data)
+        values[name]=pi_file(name,data) if ARCH=="aarch64" else hashlib.sha256(data).hexdigest()
+    return values
+
+def retain_active(parts,active,version,progress):
+    forget_record("previous.json")
+    forget_record("retained.json")
+    try:
+        part=parts[slots.SLOTS[active]]
+        size=system_size(part)
+        progress("Bisheriges System prüfen …")
+        # All files actually referenced by the fixed boot configuration.
+        names=PI_FILES if ARCH=="aarch64" else ("vmlinuz","initramfs")
+        record=dict(arch=ARCH,owner=version,slot=active,version=slots.VERSION,
+                    size=size,boot=boot_hashes(active,names),sha256=system_hash(part,size))
+    except RECOVERY_ERRORS:
+        # A damaged old installation must still be repairable by signed OTA.
+        return
+    save_record("retained.json",record)
+
+def promote_previous(parts,active):
+    record=read_record("retained.json",active)
+    if not record:
+        # 0.11.7 had no retention metadata. The only approved legacy identity
+        # is pinned inside this OS (never read a manifest from the FAT).
+        old=json.loads(PREVIOUS.read_bytes())[ARCH]
+        slot="B" if active=="A" else "A"
+        record=validate_record(dict(old,arch=ARCH,owner=slots.VERSION,slot=slot),active)
+    slot=record["slot"]
+    check(system_size(parts[slots.SLOTS[slot]])==record["size"])
+    # Keep the health watchdog fast. The full root and all listed boot files
+    # are always re-read before arming a rollback, even with cached metadata.
+    names=PI_FILES if ARCH=="aarch64" else ("vmlinuz","initramfs")
+    check(boot_hashes(slot,names)=={n:record["boot"][n] for n in names})
+    save_record("previous.json",record)
+
 def install(path,version,progress=lambda message:None):
     raw,parts,active,_,_=devices()
     target="B" if active=="A" else "A"
@@ -307,6 +436,7 @@ def install(path,version,progress=lambda message:None):
             expected=pi_expected(z)
         check(shutil.disk_usage(BOOT).free > sum(z.getinfo(n).file_size for n in names)+16*MIB,
               "Zu wenig Platz auf der Startpartition. Verschiebe einige ROMs.")
+        retain_active(parts,active,version,progress)
         with z.open("rootfs") as src:
             copy_system(src,parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size,progress)
         with writable():
@@ -340,7 +470,10 @@ def arm():
             (STATE/"ready").unlink(missing_ok=True)
             detail=str(exc) if isinstance(exc,Failure) else "Startdateien nicht lesbar."
             raise Failure(detail+" Bitte Update erneut laden.") from exc
-    os.replace(STATE/"ready",STATE/"trial")
+    arm_trial(active,target,"ready")
+
+def arm_trial(active,target,marker):
+    os.replace(STATE/marker,STATE/"trial")
     os.sync()
     if ARCH=="aarch64":
         Path("/run/tryboot").touch()
@@ -349,11 +482,54 @@ def arm():
             write(BOOT/"grubenv",slots.env(active,target),True)
     os.sync()
 
+def rollback():
+    check(not (STATE/"ready").exists() and not (STATE/"trial").exists())
+    _,parts,active,_,_=devices()
+    record=read_record("previous.json",active)
+    check(record,"Keine bestätigte Vorgängerversion verfügbar.")
+    target=record["slot"]
+    try:
+        part=parts[slots.SLOTS[target]]
+        check(system_size(part)==record["size"])
+        check(system_hash(part,record["size"])==record["sha256"])
+        check(boot_hashes(target,record["boot"])==record["boot"])
+    except OSError as exc:
+        raise Failure("Die Vorgängerversion ist nicht lesbar. Bitte Karte prüfen.") from exc
+    except RECOVERY_ERRORS as exc:
+        forget_record("previous.json")
+        raise Failure("Die Vorgängerversion ist unvollständig oder verändert. Kein Neustart.") from exc
+    if ARCH=="aarch64":
+        check(pi_read(BOOT/"config.txt",512)==slots.config(active))
+        with writable():
+            write(BOOT/"tryboot.txt",slots.config(target),True)
+        pi_check(target,record["boot"])
+    else:
+        check((BOOT/"grubenv").read_bytes()==slots.env(active))
+    # Keep the one-byte trial file understood by the previous OS. Never
+    # update the permanent slot here. Only a healthy kiosk may confirm it.
+    forget_record("retained.json")
+    write(STATE/"pending",target.encode())
+    forget_record("previous.json")
+    try:
+        arm_trial(active,target,"pending")
+        sp.run(["/sbin/reboot"],check=True,timeout=10)
+    except (OSError,sp.SubprocessError,Failure) as exc:
+        # A failed reboot request must not unexpectedly arm a later shutdown.
+        if ARCH=="aarch64":
+            Path("/run/tryboot").unlink(missing_ok=True)
+        else:
+            with writable():
+                write(BOOT/"grubenv",slots.env(active),True)
+        forget_record("trial")
+        save_record("previous.json",record)
+        raise Failure("Teststart nicht möglich. Das aktuelle System bleibt aktiv.") from exc
+
 def confirm():
-    _,_,active,_,_=devices()
+    _,parts,active,_,_=devices()
     if not (STATE/"trial").exists(): return ""
     target=(STATE/"trial").read_text()
     check(target in slots.SLOTS)
+    forget_record("previous.json")
     if active==target:
         with writable():
             if ARCH=="aarch64":
@@ -361,6 +537,8 @@ def confirm():
             else:
                 write(BOOT/"grubenv",slots.env(active),True)
         msg="Teststart bestätigt. Neues System aktiv."
+        with contextlib.suppress(*RECOVERY_ERRORS):
+            promote_previous(parts,active)
     else:
         if ARCH=="aarch64":
             # A failed test needs no further attempts until a new full
@@ -368,6 +546,7 @@ def confirm():
             with writable():
                 write(BOOT/"tryboot.txt",slots.config(active),True)
         msg="Teststart fehlgeschlagen. Vorheriges System wieder aktiv."
+    forget_record("retained.json")
     (STATE/"trial").unlink()
     os.sync()
     return msg
@@ -476,6 +655,18 @@ class Updater:
     def handle(self,req):
         action=req["action"]
         ready=(STATE/"ready").exists()
+        if action=="ota-rollback":
+            check(req==dict(action=action,confirm="yes") and self.ok and not self.busy and not ready
+                  and not (STATE/"trial").exists(),"Rückkehr zur Vorgängerversion derzeit nicht möglich.")
+            self.busy=True
+            try:
+                rollback()
+            except Failure as err:
+                self.message=str(err)
+                raise
+            finally:
+                self.busy=False
+            return {"ok":True}
         if action=="ota-usb-status":
             # Cheap hotplug detection only. No mounts and no controller/keyboard events.
             check(set(req)=={"action"})
@@ -492,7 +683,7 @@ class Updater:
             self.offer=self.usb_offer=None
             self.start(self.scan_usb)
         elif action in ("ota-install","ota-usb-install"):
-            check(not ready and not self.busy and self.ok)
+            check(not ready and not self.busy and self.ok and not (STATE/"trial").exists())
             selected=self.usb_offer.version if self.usb_offer else self.offer[0] if self.offer else None
             check(bool(selected) and (action=="ota-usb-install")==bool(self.usb_offer)
                   and req==dict(action=action,version=selected,confirm="yes"),
@@ -543,8 +734,14 @@ class Updater:
         # the source and version together so the UI only offers the right action.
         busy=self.busy
         usb,online=self.usb_offer,self.offer
-        return dict(ok=True,current=slots.VERSION,slot=Path("/run/slot").read_text().strip(),
+        active=Path("/run/slot").read_text().strip()
+        ready=not busy and (STATE/"ready").exists()
+        previous=None
+        if self.ok and not busy and not ready and not (STATE/"trial").exists():
+            previous=read_record("previous.json",active)
+        return dict(ok=True,current=slots.VERSION,slot=active,
+                    previous=previous["version"] if previous else "",previousSlot=previous["slot"] if previous else "",
                     version="" if busy else usb.version if usb else online[0] if online else "",
                     source="usb" if usb else "online" if online else "",busy=busy,
-                    installing=busy and self.install_job,ready=not busy and (STATE/"ready").exists(),
+                    installing=busy and self.install_job,ready=ready,
                     message=self.message,**self.settings)
