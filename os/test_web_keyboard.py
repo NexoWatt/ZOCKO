@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "bin"))
 import web_keyboard as keyboard
 
 
-def message(text=b'"show"'):
+def message(text=b'{"show":true}'):
     return io.BytesIO(struct.pack("=I", len(text)) + text)
 
 
@@ -41,7 +41,8 @@ class KeyboardBridge(unittest.TestCase):
             try:
                 before = time.monotonic()
                 self.assertFalse(keyboard.notify("https://example.org", message(), path))
-                for payload in [b'"hide"',b'"text"',b'{}',b'']:
+                for payload in [b'"show"', b'"hide"', b'"text"', b'{}', b'', b'{"show":false}',
+                                b'{"show":true,"text":""}']:
                     self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(payload), path))
                 self.assertFalse(keyboard.requested(fd, before, time.monotonic()))
                 self.assertTrue(keyboard.notify(keyboard.ORIGIN, message(), path))
@@ -119,7 +120,12 @@ class KeyboardBridge(unittest.TestCase):
                 window.win = {focused:true};
                 window.chrome = Object.assign(window.chrome, {
                     runtime: {id:"test", onMessage:{addListener: f => window.listener=f},
-                              sendNativeMessage: async (...args) => { output.push(args);return true; }},
+                              sendNativeMessage: async (name, data) => {
+                      if (!data || typeof data !== 'object' || Array.isArray(data))
+                        throw new TypeError('Native messaging requires an object');
+                      output.push([name,JSON.stringify(data)]);
+                      return true;
+                    }},
                     tabs: {get: async () => tab}, windows: {get: async () => win}
                 });
                 window.call = () => new Promise(resolve => {
@@ -130,7 +136,7 @@ class KeyboardBridge(unittest.TestCase):
             self.assertFalse(page.evaluate("win.focused=false;call()"))
             self.assertFalse(page.evaluate("win.focused=true;tab.active=false;call()"))
             self.assertTrue(page.evaluate("tab.active=true;call()"))
-            self.assertEqual(page.evaluate("output"), [["org.zocko.keyboard","show"]])
+            self.assertEqual(page.evaluate("output"), [["org.zocko.keyboard",keyboard.SHOW.decode("ascii")]])
             self.assertEqual(errors, [])
             browser.close()
 

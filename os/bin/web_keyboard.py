@@ -8,6 +8,9 @@ import time
 
 PIPE = "/run/user/1000/zocko-keyboard"
 ORIGIN = "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
+# Chromium's native messaging API serializes a JSON object with a native-endian
+# size prefix. The only allowed message has no variable fields or user data.
+SHOW = b'{"show":true}'
 STAMP = struct.Struct("=d")
 
 
@@ -46,7 +49,8 @@ def requested(fd, since, now=None):
 
 
 def notify(origin, stream, path=PIPE):
-    if origin != ORIGIN or stream.read(4) != struct.pack("=I", 6) or stream.read(6) != b'"show"':
+    if (origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW))
+            or stream.read(len(SHOW)) != SHOW):
         return False
     try:
         fd = _open(path, os.O_WRONLY)

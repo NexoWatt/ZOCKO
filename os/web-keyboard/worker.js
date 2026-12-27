@@ -5,7 +5,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   Promise.all([chrome.windows.get(tab.windowId), chrome.tabs.get(tab.id)])
     .then(([window, current]) => {
       if (!window.focused || !current.active || current.windowId !== tab.windowId) return false;
-      return chrome.runtime.sendNativeMessage('org.zocko.keyboard', 'show');
+      return chrome.runtime.sendNativeMessage('org.zocko.keyboard', {show:true});
     }).then(reply, () => reply(false));
   return true;
 });
