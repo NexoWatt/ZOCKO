@@ -48,6 +48,23 @@ class Pairing(unittest.TestCase):
     def send(self, cmd, **kwargs):
         return self.c.handle({"action": "bt-" + cmd, **kwargs})
 
+    def test_nintendo_requires_hid_even_with_existing_acl(self):
+        for name in ("Nintendo RVL-CNT-01", "Nintendo RVL-CNT-01-TR", "Joy-Con (L)", "Joy-Con (R)"):
+            self.assertTrue(bt.nintendo_pad({"Alias": name}))
+            self.assertEqual(bt.kind_of({"Name": name}), "pad")
+        self.assertFalse(bt.nintendo_pad({"Name": "Joy-Con 2 (L)"}))
+        self.io.device.clear()
+        self.io.device.update(Name="Nintendo RVL-CNT-01-TR", Address=MAC)
+        self.send("scan")
+        self.send("pair", id=MAC)
+        self.io.device.update(Paired=True, Connected=True)
+        self.io.pending[0][2]()
+        self.assertEqual([x[1] for x in self.io.pending], ["Pair", "Connect"])
+        error = Mock()
+        error.get_dbus_name.return_value = "org.bluez.Error.AlreadyConnected"
+        self.io.pending[1][3](error)
+        self.assertEqual(self.c.message, "Verbunden.")
+
     def test_idle_hidden_and_disconnect(self):
         self.assertEqual(self.send("status")["devices"], [])
         self.assertEqual(self.io.radio, dict(Powered=True, Pairable=False, Discoverable=False))

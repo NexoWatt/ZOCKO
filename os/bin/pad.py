@@ -113,6 +113,13 @@ class Monitor:
         self.selector.unregister(pad.fd)
         os.close(pad.fd)
 
+    def probe(self, path):
+        return candidate(path)
+
+    def attach(self, fd, kind):
+        if gamepad(bitmap(fd, EVIOCGBIT_KEY)):
+            return Buttons(fd)
+
     def scan(self):
         found = dict(devices())
         for path, (node, _) in list(self.pads.items()):
@@ -123,13 +130,16 @@ class Monitor:
                 continue
             fd = None
             try:
-                if not candidate(path):
+                kind = self.probe(path)
+                if not kind:
                     continue
                 fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
                 # Revalidate the actual open node in case of a hotplug race.
-                if identity(os.fstat(fd)) != node or not gamepad(bitmap(fd, EVIOCGBIT_KEY)):
+                if identity(os.fstat(fd)) != node:
                     continue
-                pad = Buttons(fd)
+                pad = self.attach(fd, kind)
+                if pad is None:
+                    continue
                 self.selector.register(fd, selectors.EVENT_READ, path)
                 self.pads[path] = node, pad
                 fd = None  # Owned by self.pads.
@@ -172,7 +182,8 @@ class Monitor:
                 self.close()
                 continue
             for key, _ in ready:
-                self.read(key.data)
+                if key.data in self.pads:
+                    self.read(key.data)
 
 
 if __name__ == "__main__":

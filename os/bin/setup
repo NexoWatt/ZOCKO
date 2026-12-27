@@ -58,7 +58,7 @@ case "$(uname -m)" in
    # The Pi 5 DT binds the onboard Broadcom radio via serdev, not hciattach.
    for m in vc4 v3d brcmfmac btbcm hci_uart; do modprobe "$m" || :; done;;
 esac
-for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo hid_microsoft hid_logitech_hidpp hid_magicmouse bluetooth btusb uhid hidp; do
+for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo hid_wiimote hid_microsoft hid_logitech_hidpp hid_magicmouse bluetooth btusb uhid hidp; do
   modprobe "$m" 2>/dev/null || :
 done
 [ ! -x /usr/lib/zocko/deck-setup ] || /usr/lib/zocko/deck-setup

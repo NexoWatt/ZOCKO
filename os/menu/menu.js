@@ -38,6 +38,7 @@ function osPassword(network){
 }
 function osAction(cmd){
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
+ if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);
  if(cmd.startsWith('select:'))return osPassword(wifiChoices[Number(cmd.slice(7))]);
@@ -129,3 +130,31 @@ async function osBoot(){
  }catch{setTimeout(osBoot,6000)}
 }
 setTimeout(osBoot,3500);
+
+// Runs in the unprivileged kiosk only. No user-supplied paths or URLs.
+function osCores(action){
+ const args={action};
+ if(action==='cores-install')args.confirm='yes';
+ if(action==='cores-confirm')return dialog('Zusätzliche Kerne installieren?',
+   'Direktbezug von Libretro für den privaten Gebrauch. Einige Lizenzen beschränken die kommerzielle Nutzung. Hinweise auf der Startpartition unter Retro/NOTICE.md. Es werden keine Spiele oder BIOS-Dateien geladen.',
+   [['dismiss','Abbrechen'],['os:cores-install','Herunterladen und prüfen']]);
+ osRequest(args,'Retro-Emulatoren','Lokale Kerne werden geprüft …',async data=>{
+   const title='Retro-Emulatoren · '+(data.total-data.missing.length)+' von '+data.total+' Zusatzkernen';
+   if(data.busy){
+     dialog(title,'Lade und prüfe '+(data.current||'Dateien')+' … Bereits geprüfte Kerne bleiben gespeichert.',
+       [['dismiss','Im Hintergrund'],['os:cores-cancel','Abbrechen']]);
+     const busy=modal.firstChild;
+     setTimeout(()=>{if(!modal.hidden&&busy===modal.firstChild)osCores('cores-status')},1700);
+     return;
+   }
+   const current=modal.firstChild;
+   await refresh();
+   if(current!==modal.firstChild||modal.hidden)return;
+   const missing=data.missing.length;
+   let info=missing?'Es fehlen '+data.missing.join(', ')+'. Download ca. '+data.mb+' MiB, entpackt '+data.mib+' MiB.':
+     'Alle vorgesehenen Zusatzkerne sind lokal vorhanden. Wähle dein Spiel unter Retro. Einige Systeme benötigen eigene Firmware. Leistung und Kompatibilität hängen vom Spiel und der Hardware ab.';
+   if(missing&&data.failed.length)info+=' Zuletzt fehlgeschlagen bei '+data.failed.slice(0,2).join(', ')+'. Prüfe Netzwerk, Speicher und Softwareupdate.';
+   dialog(title,info,[...(missing?[['os:cores-confirm','Fehlende ergänzen'],['os:wifi','Netzwerk'],['os:ota-status','Softwareupdate']]:[]),
+     ['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
+ });
+}

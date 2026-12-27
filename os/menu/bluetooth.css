@@ -59,3 +59,17 @@
  #bt-panel p{margin:.4em 0}
  .bt-title small{display:none}
 }
+.bt-tools,.bt-guides,.bt-sides{display:flex;align-items:center;gap:.72em;flex-wrap:wrap;margin-top:.85em}
+#bt-panel button.bt-help{display:inline-flex;align-items:center;gap:.45em;background:#0e1420;border:1px solid var(--line);font-size:.89em;padding:.6em .84em}
+.bt-help .ico,.bt-guide b{color:var(--acid)}
+.bt-guide ol{list-style:none;padding:0;margin:1.05em 0 0;counter-reset:step}
+.bt-guide li{counter-increment:step;display:grid;grid-template-columns:1.7em 1fr;gap:.68em;margin-top:.8em;line-height:1.4;color:#cbd2e4;font-size:.95em}
+.bt-guide li:before{content:counter(step);display:grid;place-items:center;border-radius:50%;height:1.7em;background:#dfff5419;color:var(--acid);font-weight:700}
+.bt-sides span{font-size:.87em;border-radius:2em;padding:.55em .86em;background:#0e1420;color:var(--muted)}
+.bt-sides .bt-paired{background:#dfff5419;color:var(--acid)}
+@media(max-height:520px),(max-width:760px){
+ .bt-tools,.bt-guides,.bt-sides{margin-top:.65em;gap:.62em}
+ .bt-guide ol,.bt-guide li{margin-top:.56em}
+ #bt-panel button.bt-help{padding:.44em .5em}
+ #bt-panel .bt-tools button{font-size:.94em}
+}

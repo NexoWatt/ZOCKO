@@ -1,0 +1,35 @@
+"""Reject an incomplete published image. A mapping alone is not an installed emulator."""
+import json
+import zocko_cores as z
+
+
+def verify_profiles(root):
+    base = root / "usr/share/zocko/linux"
+    data = json.loads((base / "catalog.json").read_text())
+    rows = {s["id"]: s for s in data["systems"]}
+    assert len(rows) == len(data["systems"]) == 56
+    assert (base / "provenance.json").read_bytes() == (z.BASE / "provenance.json").read_bytes()
+    assert (base / "zocko_cores.py").read_bytes() == (z.BASE / "zocko_cores.py").read_bytes()
+    for path in ("usr/local/bin/zocko-retro", "opt/zocko-retro/retroarch", "usr/bin/retroarch",
+                 "usr/bin/mednafen", "usr/bin/PPSSPPQt", "usr/bin/dolphin-emu"):
+        assert (root / path).stat().st_mode & 0o111, path
+    extra = root / z.BUNDLED.relative_to("/")
+    manifest = z.bundled_specs(extra)
+    assert set(manifest) == z.PUBLIC - {"mupen64plus_next"}
+    for key, spec in manifest.items():
+        assert z.verified(extra / z.filename(key), spec), key
+    stock = {p.name.removesuffix("_libretro.so") for p in (root / "usr/lib/libretro").glob("*_libretro.so")}
+    assert "mupen64plus_next" in stock
+    standalone = {"gc":"dolphin", "wii":"dolphin", "psp":"ppsspp",
+                  **dict.fromkeys(("megadrive", "sms", "gamegear", "saturn", "pce", "pcecd", "pcfx"), "mednafen")}
+    active = {"sg1000", "chip8", "schip"}
+    for key, item in rows.items():
+        if standalone.get(key) in item["emulators"]:
+            active.add(key)
+        if "retroarch" in item["emulators"] and (stock | set(manifest)).intersection(item["cores"]):
+            active.add(key)
+    remaining = set(rows) - active
+    assert len(active) == 39 and remaining == {k for k, v in z.SYSTEMS.items() if v not in z.PUBLIC}, remaining
+    for key in remaining:
+        assert z.SYSTEMS[key] in rows[key]["cores"] and "retroarch" in rows[key]["emulators"]
+    print(root.name, "39 profiles installed, 17 via 13 user-supplied cores. Gameplay requires hardware tests.")

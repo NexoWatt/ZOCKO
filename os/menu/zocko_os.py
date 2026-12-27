@@ -14,6 +14,7 @@ updates = None
 bluetooth = None
 last_usb = 0
 USER = 1000
+REAL_WII = Path.home() / ".config/zocko/real-wii-remote"
 SOCKET = Path("/run/zocko-os.sock")
 NETWORKS = Path("/etc/NetworkManager/system-connections")
 NM = "/usr/bin/nmcli"
@@ -193,14 +194,36 @@ def serve():
                 handle(client)
 
 
+def set_real_wii(data):
+    """Only the kiosk user writes this opt-in. Never forward it to the root service."""
+    if (set(data) != {"action", "enabled"} or type(data["enabled"]) is not bool
+            or os.getuid() != USER or not Path("/etc/zocko-id").is_file()):
+        return {"ok": False}
+    try:
+        if data["enabled"]:
+            REAL_WII.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            if not REAL_WII.is_file():
+                REAL_WII.touch(mode=0o600, exist_ok=False)
+        else:
+            REAL_WII.unlink(missing_ok=True)
+        return {"ok": True, "realWii": REAL_WII.is_file()}
+    except OSError:
+        return {"ok": False, "error": "Die Wii-Einstellung konnte nicht gespeichert werden."}
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action == "bt-real-wii":
+        return set_real_wii(data)
     if isinstance(action, str) and action.startswith("bt-"):
         if bluetooth is None:
-            return {"ok": False, "error": "Bluetooth ist in diesem Startmodus nicht verfügbar."}
+            return {"ok": False, "realWii": REAL_WII.is_file(),
+                    "error": "Bluetooth ist in diesem Startmodus nicht verfügbar."}
         response = bluetooth.request(data)
+        if action == "bt-status":
+            response = dict(response, realWii=REAL_WII.is_file())
         if action == "bt-usb" and response.get("usbReady"):
             _system({"action": "usb-announce"})
         return response

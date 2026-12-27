@@ -36,9 +36,15 @@ Die Webfassung folgt dem Entwicklungsstand auf main. Geräteprofile sind Vorscha
 
 Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel mit A oder durch Antippen. ZOCKO verwendet den gespeicherten oder einen passenden verfügbaren Emulator. Das Reglersymbol an eigenen Spielen öffnet die Optionen. Unter Linux kannst du dort den bevorzugten Emulator pro Titel ändern. Bei fehlender Unterstützung zeigt ZOCKO die verfügbaren Möglichkeiten. **Start** führt weiter zum bisherigen Hauptbildschirm.
 
+## ZOCKO OS für Pi 5 und PC
+
+Die Beta 0.11.3 enthält lokale Emulatoren für **39 der 56 Systemprofile**. Dazu gehören N64 auf beiden Geräten, DOSBox Pure, Atari 5200 und ColecoVision. Weitere 17 Systeme teilen sich 13 optionale Kerne. Du kannst sie [auf der SD-Karte für den ersten Start vorbereiten](os/README.md#die-56-systemprofile) oder in **System → Retro-Emulatoren** direkt vom jeweiligen Anbieter beziehen. Die Verfügbarkeit einzelner Spieletitel hängt von den eigenen Dateien, der Firmware und der Hardware ab.
+
 ## Controller beim ersten Start
 
 ZOCKO OS für Raspberry Pi 5 und PC startet beim ersten Mal mit **Controller & Bluetooth**. Schließe ein USB-Gamepad, eine Maus oder eine Tastatur an. Bei geeigneten PS3- und PS4-Controllern kannst du **USB-Kopplung starten** wählen. Für andere Funkgeräte wähle **Geräte suchen**. Nach der Einrichtung startet ZOCKO direkt in die Spieleauswahl. **System → Controller & Bluetooth** öffnet den Assistenten erneut. Ein kurzer Druck auf Guide, PS oder Home holt das Menü bei unterstützten Controllern zurück. Zum Einschalten des ausgeschalteten Pi 5 brauchst du den Netzschalter oder die Stromversorgung.
+
+Im Assistenten stehen Anleitungen für die originalen Joy-Con der ersten Switch und die Wii Remote bereit. Die Joy-Con lassen sich einzeln quer oder zusammen als ein Gamepad verwenden. Für Wii-Spiele gibt es einen eigenen optionalen Dolphin-Modus. Die Tests mit physischen Controllern am Pi 5 stehen aus.
 
 [Anleitung zur Kopplung und zum ersten Pi-Test](os/README.md#controller-und-bluetooth)
 
@@ -90,7 +96,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.11.2.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.11.3.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -246,11 +252,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.11.2.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.2_all.deb
+bash android/build.sh ./dist/ZOCKO-0.11.3.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.3_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/linux_zip.py ./dist
-python3 dist/ZOCKO-0.11.2.zip --verify
+python3 dist/ZOCKO-0.11.3.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

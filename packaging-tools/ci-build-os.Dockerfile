@@ -4,4 +4,5 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
  && apt-get -o Acquire::Retries=4 update \
  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=4 install -y --no-install-recommends \
     ca-certificates curl python3 make xz-utils zstd cpio squashfs-tools e2fsprogs dosfstools mtools \
-    grub-common grub-efi-amd64-bin grub-pc-bin device-tree-compiler kmod
+    grub-common grub-efi-amd64-bin grub-pc-bin device-tree-compiler kmod \
+    sqv debian-archive-keyring binutils pkgconf patch clang-19 lld-19

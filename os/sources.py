@@ -253,7 +253,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.11.2 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.11.3 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -294,7 +294,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.11.2 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.11.3 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der
@@ -337,6 +337,15 @@ def build(args):
     cache = args.cache
     cache.mkdir(parents=True, exist_ok=True)
     entries = {"abrufen.py": FETCHER.encode()}
+    # GPL sources for the exact libretro builds and signed Debian package references.
+    runtime = args.pc.parent / "retro-runtime/notices"
+    for arch in ("x86_64", "aarch64"):
+        if not (runtime / arch).is_dir():
+            raise ValueError("Fehlende Quellennachweise für RetroArch " + arch)
+        for file in sorted((runtime / arch).rglob("*")):
+            if file.is_file() and not file.is_symlink():
+                entries["RetroArch/" + file.relative_to(runtime).as_posix()] = file.read_bytes()
+    entries["RetroArch/Libretro-Quellen.zip"] = (args.pc.parent / "retro-archive/Quellen.zip").read_bytes()
     records = sorted([*packages(args.pc,args.repo,"x86_64"), *packages(args.pi,args.repo,"aarch64")])
     by_source = sorted({(row[5],row[6],row[7],row[9]) for row in records})
     if len(records) < 700 or len(by_source) < 250:

@@ -13,8 +13,11 @@ for arch in x86_64 aarch64; do
       aarch64) model=RPi5-arm64;;
     esac
     work=$cache/work-$arch
-    image=$cache/ZOCKO-OS-0.11.2-$model.img
+    image=$cache/ZOCKO-OS-0.11.3-$model.img
     python3 -B "$dir/packages.py" "$cache" "$arch"
+    python3 -B "$dir/retro-runtime/build.py" "$cache/$arch" "$cache/retro-runtime"
+    if [[ $arch == aarch64 ]]; then python3 -B "$dir/n64.py" "$cache/$arch" "$cache/n64"; fi
+    python3 -B "$dir/extra-cores/stage.py" "$cache/$arch" "$cache/retro-archive"
     "$dir/image.sh" "$cache/$arch" "$work" "$image"
     e2fsck -fn "$work/data.ext4"
     python3 -B "$dir/verify.py" "$cache/$arch" "$work" "$image"
@@ -30,8 +33,9 @@ for arch in x86_64 aarch64; do
     # Retain both APK roots for depmod and source matching. The CI runner
     # needs only the validated compressed disk and OTA bundle after this.
     if [[ ${ZOCKO_CI_TRIM:-0} == 1 ]]; then
+        rm -rf -- "$cache/retro-runtime/sysroot-$arch"
         rm -- "$image" "$work/rootfs" "$work/boot.fat" "$work/data.ext4"
     fi
 done
 cd "$cache"
-sha256sum ZOCKO-OS-0.11.2-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.11.2-SHA256.txt
+sha256sum ZOCKO-OS-0.11.3-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.11.3-SHA256.txt

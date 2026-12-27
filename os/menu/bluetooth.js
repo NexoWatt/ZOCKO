@@ -5,6 +5,8 @@ const osInputs=(()=>{
  const icons={
   usb:'<path d="M12 19V3m-3 3 3-3 3 3m-3 11-6-5V9m6 5 6-4V8"/><circle cx="12" cy="20" r="2"/><circle cx="6" cy="8" r="1"/><path d="M17 6h2v2h-2z"/>',
   radio:'<path d="m5 6 13 12-6 4V2l6 4L5 18"/>',
+  joy:'<path d="M10 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h3zm4 0h3a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-3z"/><circle cx="6.5" cy="8" r="1"/><circle cx="17.5" cy="15" r="1"/>',
+  wii:'<rect x="3" y="2" width="8" height="20" rx="2"/><path d="M5.5 6h3M7 4.5v3M7 11h0m0 5h0m0 3h0m10-9c-1-3 5-4 4 1l-1 6c-.3 2-3 2-3 0zm2 9c0 3-5 4-6 1"/>',
   mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
   keyboard:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/>'
  };
@@ -22,14 +24,14 @@ const osInputs=(()=>{
      '<div><span class="bt-hint"><kbd>A</kbd> Wählen</span><span class="bt-hint"><kbd>B</kbd> Zurück</span></div>'+
      button('done',(first?'Weiter zu ZOCKO':'Zurück zu System')+ico('arrow'),'main')+'</div></section>';
    const s=current={first,root:$('#bt-panel'),body:$('#bt-body'),data:null,seq:0,waiting:false,writing:false,
-     device:null,forget:false,order:[],activity:new Map(),events:new AbortController()};
+     device:null,forget:false,guide:null,order:[],activity:new Map(),events:new AbortController()};
    const activity=kind=>s.activity.set(kind,performance.now()+1400);
    const options={signal:s.events.signal,capture:true,passive:true};
    document.addEventListener('keydown',()=>activity('keyboard'),options);
    for(const event of ['pointermove','pointerdown']){
      document.addEventListener(event,e=>activity(e.pointerType==='touch'?'touch':'mouse'),options);
    }
-   renderPanel(s);
+   renderPanel(s,'os:bt:done');
    live(s);
    s.monitor=setInterval(()=>live(s),150);
    s.timer=setInterval(()=>{if(!s.waiting&&!document.hidden)request(s,'status')},1500);
@@ -52,6 +54,33 @@ const osInputs=(()=>{
    }).join('');
    if(s.badges!==badges){$('#bt-live').innerHTML=badges;s.badges=badges}
  }
+ // Keep discovery and pairing explicit even when the guide recognizes a device.
+ const joySide=d=>/^(?:Nintendo )?Joy-Con \(([LR])\)$/i.exec(d.name||'')?.[1].toUpperCase();
+ const isRemote=d=>/^(?:Nintendo )?RVL-CNT-01(?:-TR)?$|^Wii Remote(?: Plus)?$/i.test(d.name||'');
+ const unnamed=d=>!d.name||d.name==='Eingabegerät'||/^(?:[\da-f]{2}[:-]){5}[\da-f]{2}$/i.test(d.name);
+ function guideView(guide,devices,controls){
+   const joy=guide==='joy';
+   const sides=new Set(devices.filter(d=>d.connected).map(joySide));
+   const steps=joy?[
+    'Nimm einen Joy-Con von der Switch ab. Halte <b>SYNC</b> an der Schiene zwischen SL und SR gedrückt, bis die LEDs blinken.',
+    'Starte die Suche. Wähle <b>Joy-Con (L)</b> oder <b>Joy-Con (R)</b> und dann „Koppeln“.',
+    'Kopple jede Seite einzeln. Für ein Paar wiederholst du die Schritte mit dem zweiten Joy-Con.'
+   ]:[
+    'Starte die Suche. Drücke kurz den roten <b>SYNC</b>-Knopf am oder im Batteriefach.',
+    'Wähle <b>Nintendo RVL-CNT-01</b> oder <b>-01-TR</b> und „Koppeln“. Gib keine PIN ein.',
+    'Stecke den <b>Nunchuk</b> unten an die Wii Remote. Er braucht keine eigene Kopplung.'
+   ];
+   const hint=joy?'<div class="bt-sides">'+['L','R'].map(side=>'<span class="'+(sides.has(side)?'bt-paired':'')+'">'+
+    side+' · '+(sides.has(side)?'Verbunden':'Offen')+'</span>').join('')+'</div>'+
+    '<p>Einzeln mit SL und SR oben halten. L und R bilden ein Paar. Nur für die erste Switch, ohne Joy-Con 2.</p>':
+    '<p>Dolphin benötigt für Spieler 1 eine DolphinBar oder direkten Bluetooth-Zugriff. Die Menükopplung allein reicht nicht.</p>'+
+    '<p>IR-Zeiger mit aktiver Sensorleiste.</p>';
+   const real=joy?'':button('real-wii','Real Wii Remote · '+(controls.realWii?'Ein':'Aus'),'bt-help');
+   return '<div class="bt-columns bt-guide"><section><h3>'+icon(guide)+(joy?'Joy-Con':'Wii Remote / Plus')+'</h3>'+
+     '<ol>'+steps.map(text=>'<li><span>'+text+'</span></li>').join('')+'</ol></section>'+
+     '<section><h3>'+icon('radio')+' Bluetooth</h3>'+hint+'<div class="bt-tools">'+controls.scan+
+     button('overview','Alle Geräte')+real+'</div>'+controls.list+'</section></div>';
+ }
  function overview(s,data){
    const ready=data.available&&data.powered;
    const state=!s.data?'Status wird geprüft …':!data.available?(s.error||data.message?'':'Kein Bluetooth-Adapter erkannt.'):
@@ -63,12 +92,18 @@ const osInputs=(()=>{
    s.order=s.order.filter(id=>devices.some(d=>d.id===id));
    for(const d of devices)if(!s.order.includes(d.id))s.order.push(d.id);
    const list=s.order.map(id=>{
-     const d=devices.find(item=>item.id===id);
-     return button('device:'+id,icon(d.kind)+'<span><strong dir="auto">'+caption(d)+'</strong><small>'+
-       (d.connected?'Verbunden':d.paired?'Gekoppelt':'Zum Koppeln wählen')+' · '+esc(id)+'</small></span>'+ico('arrow'),'bt-device');
+     const d=devices.find(item=>item.id===id),side=joySide(d),wii=isRemote(d);
+     if(s.guide&&!unnamed(d)&&!(s.guide==='joy'?side:wii))return '';
+     const name=unnamed(d)?'Name noch unbekannt':caption(d);
+     return button('device:'+id,icon(side?'joy':wii?'wii':d.kind)+'<span><strong dir="auto">'+name+'</strong><small>'+
+       (d.connected?'Verbunden':d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen')+
+       ' · '+esc(id)+'</small></span>'+ico('arrow'),'bt-device');
    }).join('');
-   const scan=ready?(data.scanning||data.busy?button('stop','Vorgang stoppen'):button('scan','Geräte suchen','bt-scan')):
+   const second=s.guide==='joy'&&devices.filter(d=>d.connected&&joySide(d)).length===1;
+   const scan=ready?(data.scanning||data.busy?button('stop','Vorgang stoppen'):button('scan',second?'Zweiten Joy-Con suchen':'Geräte suchen','bt-scan')):
      s.data?button('enable',data.available?'Bluetooth einschalten':'Erneut prüfen'):'';
+   const status=state?'<p class="bt-state">'+state+'</p>':'';
+   if(s.guide)return guideView(s.guide,devices,{scan,list:status+list,realWii:s.realWii});
    return '<div class="bt-columns"><section><h3>'+icon('usb')+' USB</h3>'+
     '<p>Schließe Gamepad, Tastatur oder Maus direkt an. Drücke eine Taste oder bewege die Maus.</p>'+
     (usb?'<ul class="bt-wired">'+usb+'</ul>':'')+
@@ -76,8 +111,9 @@ const osInputs=(()=>{
       (data.usbReady?'<p class="bt-on">USB-Kopplung bereit. Schließe den Controller bei Bedarf erneut an und bestätige die Anfrage.</p>'+
          (!data.scanning&&!data.busy?button('stop','USB-Kopplung beenden'):''):button('usb','USB-Kopplung starten')):'')+
     '</section><section><h3>'+icon('radio')+' Bluetooth</h3>'+
-    '<p>Aktiviere den Kopplungsmodus am Gerät und starte die Suche. Halte beim DualSense Create + PS gedrückt, bis er blinkt. Nutze bei Xbox-Controllern mit Bluetooth die Kopplungstaste.</p>'+
-    (state?'<p class="bt-state">'+state+'</p>':'')+scan+list+'</section></div>';
+    '<p>Aktiviere den Kopplungsmodus und starte die Suche. Halte beim DualSense Create + PS bis zum Blinken gedrückt. Nutze bei Xbox die Kopplungstaste.</p>'+
+    status+scan+'<div class="bt-guides">'+button('joy',icon('joy')+'Joy-Con','bt-help')+
+    button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+'</div>'+list+'</section></div>';
  }
  function confirmation(s,d){
    const actions=s.forget?button('forget','Kopplung entfernen'):
@@ -86,7 +122,7 @@ const osInputs=(()=>{
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      d.connected?'Das Gerät ist verbunden. Zum Trennen brauchst du eine andere Steuerung.':
-     d.paired?'Dieses Gerät ist bereits gekoppelt.':'Kopple nur Geräte, die du erkennst.')+
+     d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
  }
  function passkey(prompt){
@@ -109,7 +145,7 @@ const osInputs=(()=>{
    const d=(data.devices||[]).find(d=>d.id===s.device);
    if(!d||prompt){s.device=null;s.forget=false}
    const previous=s.screen;
-   s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:'overview';
+   s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:s.guide||'overview';
    const content=prompt?passkey(prompt):d?confirmation(s,d):overview(s,data);
    const message=s.error||data.message||(data.busy?'Verbindung wird hergestellt …':'');
    const html=(message?'<p role="status" class="bt-message'+(s.error?' bt-error':'')+'">'+esc(message)+'</p>':'')+content;
@@ -125,7 +161,8 @@ const osInputs=(()=>{
    else s.body.scrollTop=0;
    choose(item,false);
    if(focused)item.focus({preventScroll:true});
-   if(s.error)s.body.scrollTop=0;
+   // Start with step 1 even when a narrow screen pushes the scan button below the fold.
+   if(s.error||previous==='overview'&&s.screen===s.guide)s.body.scrollTop=0;
    else if(previous&&item.closest('#bt-body'))item.scrollIntoView({block:'nearest'});
  }
  async function request(s,cmd,payload={}){
@@ -136,12 +173,13 @@ const osInputs=(()=>{
    try{data=await hostAPI('os',{action:'bt-'+cmd,...payload})}catch{}
    if(current!==s||seq!==s.seq||!s.root.isConnected)return;
    s.waiting=false;s.writing=false;
+   if(typeof data?.realWii==='boolean')s.realWii=data.realWii;
    if(!data?.ok){
      s.error=data?.error||'Bluetooth-Dienst nicht erreichbar. USB-Geräte kannst du weiterhin nutzen.';
      s.errorUntil=performance.now()+5000;
-     s.data={available:false,powered:false,devices:[],inputs:s.data?.inputs||[]};
+     if(cmd!=='real-wii')s.data={available:false,powered:false,devices:[],inputs:s.data?.inputs||[]};
    }else{
-     s.data=data;
+     if(cmd!=='real-wii')s.data=data;
      // Keep a failed operation readable across successful background polls.
      if(cmd!=='status'||data.prompt||performance.now()>=s.errorUntil)s.error='';
    }
@@ -160,6 +198,12 @@ const osInputs=(()=>{
    if(prompt){
      if(cmd==='reject'||cmd==='accept'&&prompt.mode!=='display')return request(s,cmd,{token:prompt.token});
      return;
+   }
+   if(cmd==='real-wii'&&s.guide==='wii')return request(s,cmd,{enabled:!s.realWii});
+   if(cmd==='joy'||cmd==='wii'||cmd==='overview'){
+     const old=s.guide;
+     s.guide=cmd==='overview'?null:cmd;
+     return renderPanel(s,old?'os:bt:'+old:null);
    }
    if(cmd.startsWith('device:')){
      s.device=cmd.slice(7);s.forget=false;return renderPanel(s);
@@ -186,6 +230,7 @@ const osInputs=(()=>{
    if(!current)return false;
    if(current.data?.prompt)action('reject');
    else if(current.device)action('cancel');
+   else if(current.guide)action('overview');
    else close();
    return true;
  }

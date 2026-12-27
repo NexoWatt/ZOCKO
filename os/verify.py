@@ -7,6 +7,9 @@ src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 verify_remote(src)
 verify_bluetooth(src)
+sys.path.insert(0, str(Path(__file__).parent / "extra-cores"))
+from verify_profiles import verify_profiles
+verify_profiles(src)
 def digest(file,n):
     h=hashlib.sha256()
     while n:

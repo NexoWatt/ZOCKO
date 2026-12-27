@@ -1,0 +1,291 @@
+"""Non-privileged, hash-locked Libretro installation for ZOCKO and its SD preparer."""
+import argparse
+import functools
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import stat
+import tempfile
+import threading
+import time
+import urllib.request
+import zipfile
+
+BASE = Path(__file__).resolve().parent
+PINS = json.loads((BASE / "provenance.json").read_text(encoding="utf-8"))
+ARCH = platform.machine()
+STOCK = Path("/usr/lib/libretro")
+BUNDLED = Path("/opt/zocko-retro/cores")
+HOME = Path.home() / ".local/share/zocko/retro"
+SD = Path("/media/zocko/Retro")
+WRAPPER = "/usr/local/bin/zocko-retro"
+SYSTEMS = {
+    "n64": "mupen64plus_next", "ps2": "play", "3ds": "citra",
+    "32x": "picodrive", "segacd": "picodrive", "dreamcast": "flycast",
+    "a5200": "a5200", "arcade": "fbneo", "neogeo": "fbneo",
+    "naomi": "flycast", "atomiswave": "flycast", "3do": "opera",
+    "coleco": "gearcoleco", "intv": "freeintv", "c64": "vice_x64",
+    "amiga": "puae", "amstrad": "cap32", "msx": "bluemsx",
+    "zxspectrum": "fuse", "dos": "dosbox_pure", "scummvm": "scummvm",
+}
+# Native N64 builds on both images. Three further cores have source kits in
+# the same OS release. The other binaries are for direct private acquisition.
+PUBLIC = {"mupen64plus_next", "a5200", "dosbox_pure", "gearcoleco"}
+assert set(PINS) == set(SYSTEMS.values())
+
+
+def check_format(name, suffix):
+    if name == "play" and suffix.lower() not in (".iso", ".chd", ".elf", ".cso", ".isz", ".cue"):
+        raise ValueError("Für Play! ein unterstütztes PS2-Abbild oder eine MIPS-ELF-Datei wählen.")
+    if name == "citra" and suffix.lower() not in (".3ds", ".3dsx"):
+        raise ValueError("Citra benötigt ein unverschlüsseltes 3DS- oder 3DSX-Abbild.")
+
+
+def filename(name):
+    if name not in PINS:
+        raise ValueError("Unbekannter Kern")
+    return name + "_libretro.so"
+
+
+def required(arch):
+    if arch not in ("aarch64", "x86_64"):
+        raise ValueError("Unbekannte Architektur")
+    return [n for n in PINS if n not in PUBLIC]
+
+
+def target(name, arch, directory):
+    return directory / arch / PINS[name][arch]["so_sha256"] / filename(name)
+
+
+@functools.lru_cache(maxsize=128)
+def file_digest(path, stamp):
+    with path.open("rb") as stream:
+        digest = hashlib.sha256()
+        while data := stream.read(1024 * 1024):
+            digest.update(data)
+        return digest.hexdigest()
+
+
+def verified(path, spec):
+    try:
+        s = path.lstat()
+        return (stat.S_ISREG(s.st_mode) and s.st_size == spec["size"] and
+                file_digest(path, (s.st_dev, s.st_ino, s.st_ctime_ns, s.st_mtime_ns)) == spec["so_sha256"])
+    except OSError:
+        return False
+
+
+@functools.lru_cache(maxsize=1)
+def bundled_specs(path):
+    try:
+        return json.loads((path / "bundled.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def installed(name):
+    if name not in PINS or ARCH not in ("aarch64", "x86_64") or not os.access(WRAPPER, os.X_OK):
+        return None
+    if name in PUBLIC:
+        spec = bundled_specs(BUNDLED).get(name)
+        path = BUNDLED / filename(name)
+        return path if spec and verified(path, spec) else None
+    path = target(name, ARCH, HOME)
+    return path if verified(path, PINS[name][ARCH]) else None
+
+
+def download(name, arch, stream, cancel):
+    spec = PINS[name][arch]
+    url = f"https://buildbot.libretro.com/nightly/linux/{arch}/latest/{filename(name)}.zip"
+    if spec["url"] != url:
+        raise ValueError("Falscher Anbieter")
+    class Direct(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            raise ValueError("Unerwartete Weiterleitung")
+    opener = urllib.request.build_opener(Direct)
+    with opener.open(url, timeout=30) as response:
+        limit = spec["zip_size"] + 1024 * 1024
+        deadline = time.monotonic() + 240
+        while data := response.read(256 * 1024):
+            if cancel.is_set() or time.monotonic() > deadline:
+                raise TimeoutError("Abgebrochen")
+            if stream.tell() + len(data) > limit:
+                raise ValueError("Archivgröße geändert")
+            stream.write(data)
+    stream.seek(0)
+
+
+def extract(source, name, arch, directory, cancel, save=True):
+    """No extractall, no native code loaded. The inner ELF digest is authoritative."""
+    spec = PINS[name][arch]
+    with zipfile.ZipFile(source) as archive:
+        entries = archive.infolist()
+        if (len(entries) != 1 or entries[0].filename != filename(name)
+                or entries[0].file_size != spec["size"]):
+            raise ValueError("Das Archiv passt nicht zu dieser ZOCKO-Version")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=directory)
+        try:
+            with os.fdopen(fd, "wb") as out, archive.open(entries[0]) as src:
+                first = src.read(20)
+                if (first[:6] != b"\x7fELF\x02\x01" or first[16:18] != b"\x03\x00"
+                        or int.from_bytes(first[18:], "little") != {"aarch64": 183, "x86_64": 62}[arch]):
+                    raise ValueError("Falsches Dateiformat")
+                out.write(first)
+                while chunk := src.read(256 * 1024):
+                    if cancel.is_set():
+                        raise InterruptedError()
+                    out.write(chunk)
+                out.flush()
+                os.fsync(out.fileno())
+            if not verified(Path(tmp), spec):
+                raise ValueError("Prüfsumme geändert. ZOCKO-Update prüfen.")
+            if save:
+                os.replace(tmp, directory / filename(name))
+        finally:
+            Path(tmp).unlink(missing_ok=True)
+
+
+def valid_archive(path, spec):
+    try:
+        s = path.lstat()
+        return stat.S_ISREG(s.st_mode) and 0 < s.st_size <= spec["zip_size"] + 1024 * 1024
+    except OSError:
+        return False
+
+
+def obtain(name, arch, directory, sd, online, cancel, *, prepare=False):
+    """Online requests are possible only via explicit user action."""
+    archive = sd / arch / (filename(name) + ".zip")
+    spec = PINS[name][arch]
+    if valid_archive(archive, spec):
+        try:
+            extract(archive, name, arch, directory, cancel, save=not prepare)
+            return
+        except (ValueError, zipfile.BadZipFile):
+            if not online:
+                raise
+    if not online:
+        raise ValueError("Archiv auf SD fehlt")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as out:
+        path = Path(out.name)
+    try:
+        with path.open("w+b") as out:
+            download(name, arch, out, cancel)
+            extract(out, name, arch, directory, cancel, save=not prepare)
+        if prepare:
+            os.replace(path, archive)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+class Manager:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.cancel = threading.Event()
+        self.busy = False
+        self.failed = []
+        self.current = ""
+
+    def state(self):
+        names = required(ARCH)
+        missing = [n for n in names if installed(n) is None]
+        with self.lock:
+            return dict(ok=True, busy=self.busy, current=self.current, failed=list(self.failed),
+                        missing=[PINS[n]["name"] for n in missing], total=len(names),
+                        mb=sum(PINS[n][ARCH]["zip_size"] for n in missing) // 1048576,
+                        mib=sum(PINS[n][ARCH]["size"] for n in missing) // 1048576)
+
+    def start(self, online, subset=None):
+        names = [n for n in required(ARCH) if (subset is None or n in subset) and not installed(n)]
+        if not names:
+            return
+        with self.lock:
+            if self.busy:
+                return
+            self.busy = True
+            self.failed = []
+            self.cancel.clear()
+        threading.Thread(target=self.worker, args=(names, online), daemon=True).start()
+
+    def worker(self, names, online):
+        try:
+            for name in names:
+                if self.cancel.is_set():
+                    break
+                with self.lock:
+                    self.current = PINS[name]["name"]
+                try:
+                    spec = PINS[name][ARCH]
+                    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    if shutil.disk_usage(HOME).free < spec["size"] + spec["zip_size"] + 64 * 1024**2:
+                        raise OSError("Speicher")
+                    obtain(name, ARCH, target(name, ARCH, HOME).parent, SD, online, self.cancel)
+                except Exception as exc:
+                    cause = ("Archiv oder Prüfsumme geändert" if isinstance(exc, (ValueError, zipfile.BadZipFile))
+                             else "Verbindung, SD oder freier Speicher")
+                    if not self.cancel.is_set():
+                        with self.lock:
+                            self.failed.append(PINS[name]["name"] + " (" + cause + ")")
+        finally:
+            with self.lock:
+                self.current = ""
+                self.busy = False
+
+    def request(self, data):
+        if data == {"action": "cores-install", "confirm": "yes"}:
+            self.start(True)
+        elif data == {"action": "cores-cancel"}:
+            self.cancel.set()
+        elif data != {"action": "cores-status"}:
+            return {"ok": False, "error": "Unbekannte Aktion"}
+        return self.state()
+
+
+manager = Manager()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Bereitet die ZOCKO-Startpartition vor.")
+    parser.add_argument("--arch", choices=("aarch64", "x86_64"))
+    parser.add_argument("--sd", type=Path, default=BASE.parent)
+    parser.add_argument("--import-sd", action="store_true")
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--yes", action="store_true")
+    args = parser.parse_args()
+    if args.import_sd:
+        for name in required(ARCH):
+            path = SD / ARCH / (filename(name) + ".zip")
+            if valid_archive(path, PINS[name][ARCH]) and not installed(name):
+                try:
+                    obtain(name, ARCH, target(name, ARCH, HOME).parent, SD, False, manager.cancel)
+                except Exception:
+                    print("SD-Import fehlgeschlagen:", name, flush=True)
+        return
+    arch = args.arch or (BASE / "arch.txt").read_text().strip()
+    keys = required(arch)
+    print("ZOCKO Retro für", arch, "·", len(keys), "Kerne · Ziel", args.sd)
+    if not args.offline and not args.yes:
+        print("Bezug direkt von buildbot.libretro.com. Bitte zuerst NOTICE.md lesen.")
+        if input("Für den eigenen privaten Gebrauch vorbereiten? [ja/Nein] ").strip().lower() != "ja":
+            return
+    out = args.sd / "Retro"
+    bad = []
+    for name in keys:
+        try:
+            obtain(name, arch, out / arch, out, not args.offline, manager.cancel, prepare=True)
+            print("OK", PINS[name]["name"], flush=True)
+        except Exception as exc:
+            print("Fehler", name, exc, flush=True)
+            bad.append(name)
+    if bad:
+        raise SystemExit("Fehlgeschlagen: " + ", ".join(bad))
+    print("Vollständig. SD-Karte sicher auswerfen. ZOCKO importiert beim Start automatisch.")
+
+
+if __name__ == "__main__":
+    main()

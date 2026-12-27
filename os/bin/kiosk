@@ -14,6 +14,9 @@ if [ ! -e .config/retroarch/retroarch.cfg ]; then
 fi
 pulseaudio --start --exit-idle-time=-1
 /usr/bin/python3 -B /usr/lib/zocko/pad.py &
+/usr/bin/python3 -B /usr/lib/zocko/nintendo.py &
 /usr/bin/python3 -I -B /usr/lib/zocko/browser_bar.py &
+# Only local, digest-pinned SD archives. No network request at boot.
+/usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_cores.py --import-sd
 echo 'ZOCKO OS - kiosk'
 exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py

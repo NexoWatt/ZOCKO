@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.2."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.3."""
 from pathlib import Path
 import json
 import shutil
@@ -30,6 +30,25 @@ def backend(text):
                   '            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
                   'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
+    text = change(text, 'import zocko_os', 'import zocko_os\nimport zocko_cores')
+    text = change(text, 'def installed_core(name, paths):', '''def installed_core(name, paths):
+    # The glibc runtime only receives SHA-256 verified cores. Never mix with musl.
+    if name in zocko_cores.PINS:
+        stock = zocko_cores.STOCK / zocko_cores.filename(name)
+        return stock if stock.is_file() else zocko_cores.installed(name)
+    return stock_core(name, paths)
+
+
+def stock_core(name, paths):''')
+    text = change(text, '    check_console_program(game, key, emulator)', '''    # Validate MIPS binaries exactly like PCSX2. Alien ELF files stay blocked.
+    is_play = key == "ps2" and emulator == "retroarch" and selected_core in ("play", None)
+    if is_play and game.suffix.lower() == ".elf":
+        selected_core = "play"
+    check_console_program(game, key, "pcsx2" if is_play else emulator)''')
+    text = change(text, '                return argv + ["-L", str(core), str(game)]', '''                if core == zocko_cores.installed(name):
+                    zocko_cores.check_format(name, game.suffix)
+                    argv = [zocko_cores.WRAPPER]
+                return argv + ["-L", str(core), str(game)]''')
     # Preserve the launcher's random session path, POST Origin + Host checks,
     # JSON Content-Type requirement and per-route body limits.
     text = replace_part(text, '        if route == "api/exit" and data == {}:',
@@ -38,6 +57,8 @@ def backend(text):
         if route == "api/deck":
             return self.reply(200, self.server.deck.request(data))
         if route == "api/os":
+            if isinstance(data, dict) and str(data.get("action", "")).startswith("cores-"):
+                return self.reply(200, zocko_cores.manager.request(data))
             return self.reply(200, zocko_os.request(data))
 ''')
     return text
@@ -72,10 +93,11 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.2</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.3</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
+ row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+
  row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
@@ -128,13 +150,16 @@ function showStarter(){showSD()}
     text = change(text, "if(host==='linux')options.push(['retro:pick:'+s.id,'Spieleordner öffnen']);",
                   "options.push(['retro:card','Spielespeicher']);")
     text = text.replace("if(!found.length&&get('retroarch')?.native)info+=' Nach der Einrichtung unter Emulatoren neu prüfen.';",
-                        "if(!preferred)info+=' Auf diesem System ist kein passender Emulator installiert.';")
+                        "if(!preferred){info+=' Unter Retro-Emulatoren kannst du verfügbare Kerne ergänzen.';options.unshift(['os:cores-status','Retro-Emulatoren']);}")
     text = text.replace("info+=' Je nach Spiel kann eigene Firmware nötig sein.';",
-                        "if(s.id==='psx')info+=' Lege dein eigenes PlayStation-BIOS in BIOS/ ab.';")
+                        "info+=s.id==='psx'?' Lege dein eigenes PlayStation-BIOS in BIOS/ ab.':s.id==='ps2'?' Play! ist experimentell. Nicht jedes Spiel läuft.':' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';")
     text = replace_part(text, "const playStationTitles=", "const retroList=",
-                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx'));\n")
+                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx')||a.system==='ps2'&&installedCores.has('play'));\n")
     text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
-                  "' · BIOS nötig'")
+                  "(a.system==='psx'?' · BIOS nötig':' · Play! · Test')")
+    text = change(text, "&&!(game?.ext==='elf'&&a.id==='retroarch')", "")
+    text = change(text, "else for(const core of s.cores)if(installedCores.has(core))",
+                  "else for(const core of s.cores)if(installedCores.has(core)&&(game?.ext!=='elf'||s.id==='ps2'&&core==='play'))")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
                   "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
     text = text.replace("btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:'')",
@@ -145,7 +170,7 @@ function showStarter(){showSD()}
                         "a.source==='sd'?'Startpartition (FAT32)':'Persönlicher Ordner'")
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
-    text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
+    text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
     return text
 
 
@@ -170,6 +195,8 @@ def install(target):
     ui.write_text(page)
     shutil.copyfile(HERE / "zocko_os.py", server.with_name("zocko_os.py"))
     shutil.copyfile(HERE / "zocko_bluetooth.py", server.with_name("zocko_bluetooth.py"))
+    for name in ("zocko_cores.py", "provenance.json"):
+        shutil.copyfile(HERE.parent / "extra-cores" / name, server.with_name(name))
     for name in ("zocko_deck.py", "flathub.flatpakrepo"):
         shutil.copyfile(STEAM / name, server.with_name(name))
 

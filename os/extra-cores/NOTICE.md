@@ -1,0 +1,58 @@
+# Zusätzliche Linux-Emulatoren für ZOCKO OS
+
+Die jeweiligen Projekte behalten ihre Urheberrechte und Lizenzbedingungen. Für Spiele und separat benötigte Systemdateien gelten eigene Rechte. Dieses Verzeichnis enthält Erkennungsdaten und Lizenztexte. Es enthält keine Spiele.
+
+## Quellpaket der öffentlichen Version
+
+| Kern | Projekt und Mitwirkende | Quellstand | Lizenz laut Quellprojekt |
+| --- | --- | --- | --- |
+| a5200 | Petr Stehlik, zx81, Alekmaul, wavemotion-dave | [5ebcb90](https://github.com/libretro/a5200/tree/5ebcb901d46b49cee77bae03f047c72b9441c39b) | [GPL-2.0-or-later](https://github.com/libretro/a5200/blob/5ebcb901d46b49cee77bae03f047c72b9441c39b/License.txt) |
+| DOSBox Pure | DOSBox Team, Psyraven | [e39497e](https://github.com/libretro/dosbox-pure/tree/e39497e7c2a32c67c26e6598dd14f6d58c384bfd) | [GPL-2.0-or-later](https://github.com/libretro/dosbox-pure/blob/e39497e7c2a32c67c26e6598dd14f6d58c384bfd/LICENSE) |
+| Gearcoleco | Ignacio (Nacho) Sánchez | [d3b027e](https://github.com/drhelius/Gearcoleco/tree/d3b027ec4f739e9355f0624382100811750472c0) | [GPL-3.0-or-later](https://github.com/drhelius/Gearcoleco/blob/d3b027ec4f739e9355f0624382100811750472c0/LICENSE) |
+
+Das Quellpaket enthält die unveränderten Quellarchive der mitgelieferten Kerne aus dieser Tabelle. Die Auswahl steht in `SHA256SUMS`. Die Lizenztexte liegen unter [GPL Version 2](licenses/GPL-2.txt), [GPL Version 3](licenses/GPL-3.txt) und [LGPL Version 2.1](licenses/LGPL-2.1.txt). Die [zusätzlichen Hinweise](licenses/Linux-cores.txt) betreffen unter anderem die freie Atari-OS-Alternative von Avery Lee, die libretro-API, die Audio-Bibliotheken und miniz. Bei DOSBox Pure gilt für den mitgebauten [OPL-MIDI-Treiber aus ScummVM](https://github.com/libretro/dosbox-pure/blob/e39497e7c2a32c67c26e6598dd14f6d58c384bfd/src/gui/midi_opl.h) die GPL ab Version 3. ZOCKO verteilt die kombinierte Bibliothek unter der GPL Version 3. Gearcoleco benötigt gesonderte Firmware seines Zielsystems. Die Quellarchive enthalten weitere Angaben der Autoren in den einzelnen Dateien.
+
+### Unter Linux nachbauen
+
+Entpacke das Quellpaket in ein neues Verzeichnis. Verwende auf der Zielarchitektur GNU Make, GCC, G++, Git, die Entwicklungsdateien der C-Bibliothek, Binutils, tar, gzip und sha256sum. Führe im entpackten Verzeichnis `sh build-linux.sh` aus. Das Skript kontrolliert die Prüfsummen, entpackt die Quellen und erzeugt die Kerne in `built/`. Es installiert nichts. Compiler, Bibliotheken, Build-Pfade und Zeitstempel können die erzeugten Dateien beeinflussen.
+
+Für die öffentlichen Abbilder verwendet ZOCKO Clang und LLD 19 mit den Debian-13-Entwicklungspaketen aus `os/retro-runtime/build.py`. Nach dessen Lauf lautet der entsprechende Aufruf `sh build-linux.sh aarch64 /absoluter/pfad/retro-runtime/sysroot-aarch64` für den Raspberry Pi. Ersetze beide Vorkommen von `aarch64` durch `x86_64` für den PC. Die Makefiles liegen für a5200 und DOSBox Pure im Wurzelverzeichnis und für Gearcoleco unter `platforms/libretro/`. Die eigenen Builds liegen unter `/opt/zocko-retro/cores/`. Die Datei `bundled.json` dort enthält ihre Größen und SHA-256-Werte.
+
+Wer das öffentliche Abbild anbietet, stellt das zugehörige Quellpaket beim gleichen Release bereit. `python3 os/extra-cores/opensource.py Quellen.zip` erzeugt es aus den festgelegten Quellständen. Das Skript prüft die Archive vor dem Verpacken und führt keine Programme aus den heruntergeladenen Quellen aus.
+
+## Weitere geprüfte Downloadstände
+
+Die folgenden Referenzen beschreiben die Linux-Dateien des [Libretro-Buildbots](https://buildbot.libretro.com/nightly/linux/). Sie dokumentieren auch einzeln beziehbare Kerne. Sie sagen nichts darüber aus, ob der betreffende Kern vorinstalliert ist. Für separat aus den OS-Paketen gebaute Kerne wie Mupen64Plus-Next gelten die Quellstände der jeweiligen OS-Paketrezepte.
+
+| Kern | Projekt und Mitwirkende | Quellstand | Lizenz laut Quellprojekt |
+| --- | --- | --- | --- |
+| blueMSX | Daniel Vik | [75de53a](https://github.com/libretro/blueMSX-libretro/tree/75de53a3c851e1e951f09add6b59314cdf06b46b) | [GPL-2.0 / BSD / Freeware](https://github.com/libretro/blueMSX-libretro/blob/75de53a3c851e1e951f09add6b59314cdf06b46b/license.txt) |
+| Caprice32 | Ulrich Doewich, dantoine | [53ad3c3](https://github.com/libretro/libretro-cap32/tree/53ad3c3757fb8a7db1e77188248414be21ae20a0) | [GPL-2.0-or-later](https://github.com/libretro/libretro-cap32/blob/53ad3c3757fb8a7db1e77188248414be21ae20a0/cap32/COPYING.txt) |
+| Citra | Citra Emulation Project | [ffd1281](https://github.com/libretro/citra/tree/ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3) | [GPL-2.0-or-later](https://github.com/libretro/citra/blob/ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3/license.txt) |
+| FinalBurn Neo | Team FBNeo | [463c546](https://github.com/libretro/FBNeo/tree/463c546b4d200d5c6b56139b1dd04a1cfea9ed4e) | [FBNeo / MAME (nicht kommerziell)](https://github.com/libretro/FBNeo/blob/463c546b4d200d5c6b56139b1dd04a1cfea9ed4e/src/license.txt) |
+| Flycast | flyinghead | [b515623](https://github.com/flyinghead/flycast/tree/b515623c6a88a10b76417891119cbe5c02faee23) | [GPL-2.0](https://github.com/flyinghead/flycast/blob/b515623c6a88a10b76417891119cbe5c02faee23/LICENSE) |
+| FreeIntv | David Richardson | [73d7dc8](https://github.com/libretro/FreeIntv/tree/73d7dc863e0cadc798c0cdf110901dd0a0ed8c36) | [GPL-2.0-or-later](https://github.com/libretro/FreeIntv/blob/73d7dc863e0cadc798c0cdf110901dd0a0ed8c36/LICENSE) |
+| Fuse | Team Fuse | [17dc553](https://github.com/libretro/fuse-libretro/tree/17dc5532aa29448a764a922a1b99f57d5e308dde) | [GPL-3.0](https://github.com/libretro/fuse-libretro/blob/17dc5532aa29448a764a922a1b99f57d5e308dde/LICENSE) |
+| Mupen64Plus-Next | m4xw, Hacktarux, gonetz, GLideN64 Contributors, Mupen64Plus Team | [8623e49](https://github.com/libretro/mupen64plus-libretro-nx/tree/8623e490a8773fcb6c10f424cebbdb0ac44e88ea) | [GPL-2.0](https://github.com/libretro/mupen64plus-libretro-nx/blob/8623e490a8773fcb6c10f424cebbdb0ac44e88ea/LICENSE) |
+| Opera | trapexit, JohnnyDude, FreeDO team | [ad9d717](https://github.com/libretro/opera-libretro/tree/ad9d717a44076282f059830ddf52f716bbd844d2) | [FreeDO / LGPL (nicht kommerziell)](https://github.com/libretro/opera-libretro/blob/ad9d717a44076282f059830ddf52f716bbd844d2/LICENSE) |
+| PicoDrive | notaz, fdave, irixxxx | [dbdec26](https://github.com/libretro/picodrive/tree/dbdec263599e9aed2a845899ee7e2c32ee74ef0c) | [MAME (nicht kommerziell)](https://github.com/libretro/picodrive/blob/dbdec263599e9aed2a845899ee7e2c32ee74ef0c/COPYING) |
+| Play! | Jean-Philip Desjardins | [fcca0c4](https://github.com/jpd002/Play-/tree/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c) | [BSD-2-Clause](https://github.com/jpd002/Play-/blob/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c/License.txt) |
+| PUAE | UAE Team | [cf9ae8b](https://github.com/libretro/libretro-uae/tree/cf9ae8b26fdb9a8c81f49cb4cc2345df9e758c53) | [GPL-2.0-only](https://github.com/libretro/libretro-uae/blob/cf9ae8b26fdb9a8c81f49cb4cc2345df9e758c53/COPYING) |
+| ScummVM | SCUMMVMdev | [9ca9983](https://github.com/libretro/scummvm/tree/9ca99835452ed8a1c2ef22d6e30a4795e5417877) | [GPL-3.0-or-later](https://github.com/libretro/scummvm/blob/9ca99835452ed8a1c2ef22d6e30a4795e5417877/COPYING) |
+| VICE x64 | VICE Team | [cd72607](https://github.com/libretro/vice-libretro/tree/cd72607de795d70fee50b77b8ada053c7847ef55) | [GPL-2.0-or-later](https://github.com/libretro/vice-libretro/blob/cd72607de795d70fee50b77b8ada053c7847ef55/COPYING) |
+
+### Hinweise zu den Einzelprojekten
+
+- [FBNeo](licenses/FBNeo.txt) und die einbezogene [historische MAME-Lizenz](licenses/MAME.txt) schränken die Verwendung ein. Die FBNeo-Lizenz verbietet Gewinnerzielung und Spendenaufrufe für Projekte, die den FBNeo-Quellcode nutzen. FBNeo ist kein Teil des öffentlichen Quellpakets.
+- [PicoDrive](licenses/PicoDrive.txt) untersagt Verkauf und kommerzielle Nutzung. [Opera und FreeDO](licenses/Opera.txt) verlangen vollständige Nennung der Urheber und für kommerzielle Nutzung die Zustimmung der Rechteinhaber.
+- Für [Fuse](licenses/Fuse-ROMs.txt) gelten besondere Bedingungen für die integrierten ROMs, unter anderem zur Hardware-Einbettung. Auch [VICE](licenses/VICE-COPYRIGHT.txt) und [Caprice32](https://github.com/libretro/libretro-cap32/tree/53ad3c3757fb8a7db1e77188248414be21ae20a0/cap32/rom) enthalten Systemdaten mit eigenen Rechten.
+- [Play!](licenses/Play.txt) nennt in seiner eigenen Datei `License.txt` BSD-Bedingungen. Die dort aufgeführten Abhängigkeiten enthalten weitere Hinweise, darunter den Copyright-Vermerk der MPEG Software Simulation Group für `IEEE1180.cpp`.
+- Siehe auch die gesonderten Angaben für [blueMSX](licenses/blueMSX.txt), [FreeIntv](licenses/FreeIntv.txt) und [ScummVM](licenses/ScummVM-COPYRIGHT.txt). Bei einer Weiterverteilung sind jeweils auch eingebundene Bibliotheken und Daten zu berücksichtigen.
+
+## Herkunft der Prüfsummen
+
+[provenance.json](provenance.json) beschreibt die externen Libretro-Downloads. Die Datei enthält für jede Architektur den Stand des Buildbot-Index, die ursprüngliche Bezugsadresse, Dateigrößen in Byte und getrennte SHA-256-Werte für ZIP und entpackte Bibliothek. Der Pfad `latest` wechselt regelmäßig. Nur ein übereinstimmender SHA-256-Wert identifiziert dieselbe Datei. Das Indexdatum ist für den vorliegenden Satz der 26. Dezember 2026, bei Gearcoleco für x86_64 der 27. Dezember.
+
+Die Git-Kürzel aus beiden Architekturen wurden gegen die angegebenen Quellprojekte aufgelöst. DOSBox Pure meldet ausschließlich die Version 1.0-preview8. Der zugehörige Commit ist durch die [Libretro-Pipeline](https://git.libretro.com/libretro/dosbox-pure/-/pipelines/153710) und die übereinstimmenden Build-Zeitfenster dokumentiert. Wo eindeutig zugeordnet, verweist `build_url` auf den jeweiligen Linux-Build. Diese Nachweise dienen der Zuordnung und stellen keine Signatur der Binärdateien dar.
+
+Die Projektnamen und Autorenangaben basieren auf den [Libretro-Core-Informationen](https://github.com/libretro/libretro-core-info/tree/949b1ff9db5ff6790e78c874c6a16dbe5cf3bb21) und den einzelnen Projekten. Weitere Referenzen liefern die [Build-Rezepte](https://github.com/libretro/libretro-super/tree/f5a7279ee6177c661fe351d9aff8d2ad9e2caa21) und die [Lizenzübersicht von Libretro](https://docs.libretro.com/development/licenses/). Maßgeblich sind die Lizenzen und Urhebervermerke der einzelnen Quellen.

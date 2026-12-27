@@ -52,7 +52,16 @@ def inputs(base=Path("/sys/class/input"), udev=Path("/run/udev/data")):
     return result[:24]
 
 
+def nintendo_pad(p):
+    # A name only affects presentation and the follow-up HID connection.
+    # Trust still requires selection and successful pairing by BlueZ.
+    return any(re.fullmatch(r"Nintendo RVL-CNT-01(?:-TR)?|Joy-Con \([LR]\)", str(p.get(key, "")), re.I)
+               for key in ("Name", "Alias"))
+
+
 def kind_of(p):
+    if nintendo_pad(p):
+        return "pad"
     icon = str(p.get("Icon", ""))
     appearance = int(p.get("Appearance", 0))
     cls = int(p.get("Class", 0))
@@ -250,6 +259,9 @@ class Controller:
                 return
             self.pending = None
             self.cancel_challenge(False)
+            if (action == "connect" and getattr(error, "get_dbus_name", lambda: None)()
+                    == "org.bluez.Error.AlreadyConnected"):
+                error = None
             if error is not None:
                 self.message = {"pair": "Kopplung fehlgeschlagen. Kopplungsmodus starten und erneut suchen.",
                                 "disconnect": "Trennen fehlgeschlagen.",
@@ -263,7 +275,8 @@ class Controller:
                         self.message = "Gerät wurde nicht als gekoppeltes Eingabegerät erkannt."
                         return
                     self.io.set(path, DEVICE, "Trusted", True)
-                    if not device.get("Connected"):
+                    # An ACL link during bonding doesn't imply a live HID profile.
+                    if nintendo_pad(device) or not device.get("Connected"):
                         self.operation("connect", path)
                         return
                 except Exception:

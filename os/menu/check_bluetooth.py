@@ -1,6 +1,10 @@
 """OS-only first boot and controller settings with simulated USB and BlueZ."""
 import argparse
 import os
+import sys
+import tempfile
+from unittest.mock import patch
+import zocko_os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import install
@@ -10,6 +14,50 @@ PAD = "01:23:45:67:89:AB"
 KEYS = "40:01:02:03:04:05"
 
 
+def check_real_wii(root):
+    sys.path.insert(0, str(root / "linux"))
+    import launcher
+
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        marker = home / ".config/zocko/real-wii-remote"
+        identity = home / "os-id"
+        identity.touch()
+        actual = Path.is_file
+        def is_file(path):
+            return actual(identity if path == Path("/etc/zocko-id") else path)
+
+        def command(system):
+            return launcher.rom_command(Path(system) / "game.iso", "dolphin", home)
+
+        with patch.object(zocko_os, "REAL_WII", marker), patch.object(zocko_os, "_system") as rpc, \
+             patch.object(zocko_os, "bluetooth") as blue, patch.object(os, "getuid", return_value=zocko_os.USER), \
+             patch.object(Path, "is_file", is_file), patch.object(Path, "home", return_value=home), \
+             patch.object(launcher, "native_command", return_value=["dolphin-emu"]):
+            blue.request.return_value = {"ok": True}
+            state = {"action": "bt-status"}
+            toggle = {"action": "bt-real-wii", "enabled": True}
+            original = command("wii")
+            gamecube = command("gc")
+            assert not zocko_os.request(state)["realWii"] and "-C" not in original
+            assert not zocko_os.request(dict(toggle, enabled=1))["ok"]
+            assert not zocko_os.request(dict(toggle, path="/tmp"))["ok"]
+            assert not zocko_os.dispatch(toggle)["ok"]
+            assert zocko_os.request(toggle)["realWii"] and marker.is_file()
+            assert zocko_os.request(state)["realWii"]
+            assert command("gc") == gamecube
+            assert command("wii") == ["dolphin-emu", "-C", "Wiimote.Wiimote1.Source=2",
+                "-C", "Dolphin.Core.WiimoteContinuousScanning=True",
+                "-C", "Dolphin.BluetoothPassthrough.Enabled=False", *original[1:]]
+            identity.unlink()
+            assert command("wii") == original
+            identity.touch()
+            assert not zocko_os.request(dict(toggle, enabled=False))["realWii"]
+            assert command("wii") == original and not marker.exists()
+            rpc.assert_not_called()
+    print("OK · Real Wii Remote optional, nur Wii in ZOCKO OS, kein privilegierter Aufruf")
+
+
 def check(browser, source):
     page = browser.new_page(viewport=dict(width=960, height=540), has_touch=True)
     page.set_default_timeout(6000)
@@ -17,8 +65,9 @@ def check(browser, source):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     pad = dict(id=PAD, name="<img src=x> Controller", kind="pad", paired=False, connected=False)
     keyboard = dict(id=KEYS, name="Tastatur" + "W"*52, kind="keyboard", paired=False, connected=False)
+    nintendo = []
     failed_scan = False
-    state = dict(ok=True, available=True, powered=True, scanning=False, usbReady=False,
+    state = dict(ok=True, realWii=False, available=True, powered=True, scanning=False, usbReady=False,
                  inputs=[dict(name="DualShock 4", kind="pad", bus="usb")], devices=[],
                  busy=False, message="", prompt=None)
 
@@ -37,6 +86,10 @@ def check(browser, source):
         calls.append(payload)
         if action == "bt-status":
             state["devices"].reverse()
+        elif action == "bt-real-wii":
+            assert type(payload["enabled"]) is bool
+            state["realWii"] = payload["enabled"]
+            return route.fulfill(json={"ok": True, "realWii": state["realWii"]})
         elif action == "bt-usb":
             state.update(usbReady=True, prompt=dict(token="usb", name="DualShock 4", code="", mode="usb"))
         elif action in ("bt-reject", "bt-accept"):
@@ -49,9 +102,13 @@ def check(browser, source):
         elif action == "bt-scan":
             if failed_scan:
                 return route.fulfill(json={"ok": False, "error": "Testfehler <img src=x>"})
-            state.update(scanning=True, devices=[pad, keyboard])
+            state.update(scanning=True, devices=[pad, keyboard] + nintendo)
         elif action == "bt-stop":
             state.update(scanning=False, usbReady=False, busy=False, prompt=None)
+        elif action == "bt-pair" and nintendo:
+            found = next(d for d in nintendo if d["id"] == payload["id"])
+            found.update(paired=True, connected=True)
+            state.update(scanning=False, devices=[d for d in nintendo if d["paired"]])
         elif action == "bt-pair":
             display = payload["id"] == KEYS
             state.update(scanning=False, busy=True, prompt=dict(name="<img src=x> Test",
@@ -89,6 +146,20 @@ def check(browser, source):
         assert panel.evaluate("""p=>[p,p.querySelector('#bt-body')].every(
            el=>el.scrollWidth<=el.clientWidth+1)&&p.getBoundingClientRect().bottom<=innerHeight+1"""), width
         assert button("done").evaluate("b=>b.getBoundingClientRect().bottom<=innerHeight"), width
+    for guide in ("joy", "wii"):
+        for width, height in ((320, 568), (640, 360)):
+            page.set_viewport_size(dict(width=width, height=height))
+            button(guide).tap()
+            panel.locator(".bt-guide").wait_for()
+            assert panel.locator("#bt-body").evaluate("""el=>el.scrollTop===0&&el.scrollWidth<=el.clientWidth+1&&
+              (innerWidth<640||el.scrollHeight<=el.clientHeight+1)"""), (guide, width)
+            expected = (("SYNC", "SL", "SR", "Joy-Con 2") if guide == "joy" else
+                        ("SYNC", "Batteriefach", "Nunchuk", "keine PIN", "Real Wii Remote", "Sensorleiste"))
+            assert all(word in panel.inner_text() for word in expected)
+            gamepad("b")
+            assert button(guide).evaluate("b=>b.classList.contains('sel')")
+    assert all(p["action"] == "bt-status" for p in calls)
+    page.set_viewport_size(dict(width=960, height=540))
     gamepad("b")
     panel.wait_for(state="detached")
     page.wait_for_timeout(200)
@@ -156,6 +227,57 @@ def check(browser, source):
     assert {"action": "bt-reject", "token": "display"} in calls
     page.keyboard.press("Escape")
     panel.wait_for(state="detached")
+
+    nintendo.extend(dict(id="20:10:01:02:03:0" + str(i), name=name, kind="pad", paired=False, connected=False)
+                    for i, name in enumerate(("20-10-01-02-03-00", "Joy-Con (R)", "Nintendo RVL-CNT-01",
+                                              "Nintendo RVL-CNT-01-TR")))
+    left, right, remote, plus = ["device:" + d["id"] for d in nintendo]
+    system()
+    button("joy").click()
+    button("scan").tap()
+    assert "Name noch unbekannt" in button(left).inner_text()
+    assert not button(remote).count() and not button("device:" + PAD).count()
+    button(left).focus()
+    nintendo[0]["name"] = "Joy-Con (L)"
+    button(left).get_by_text("Joy-Con (L)", exact=True).wait_for()
+    assert button(left).evaluate("b=>b===document.activeElement")
+    assert not any(c.get("id") == nintendo[0]["id"] for c in calls)
+    gamepad("a")
+    button("pair").tap()
+    assert "Zweiten Joy-Con suchen" in button("scan").inner_text()
+    assert panel.locator(".bt-paired").inner_text() == "L · Verbunden"
+    button("scan").tap()
+    button(right).click()
+    button("pair").tap()
+    button("scan").wait_for()
+    assert panel.locator(".bt-paired").count() == 2
+    button("overview").click()
+    button("wii").tap()
+    toggle = button("real-wii")
+    assert "Aus" in toggle.inner_text() and "DolphinBar" in panel.inner_text()
+    toggle.tap()
+    page.get_by_text("Real Wii Remote · Ein", exact=True).wait_for()
+    button("overview").click()
+    button("wii").tap()
+    assert "Ein" in toggle.inner_text()
+    toggle.click()
+    page.get_by_text("Real Wii Remote · Aus", exact=True).wait_for()
+    assert [c["enabled"] for c in calls if c["action"] == "bt-real-wii"] == [True, False]
+    button("scan").tap()
+    button(remote).wait_for()
+    assert panel.locator(".bt-device").count() == 2 and not button(right).count()
+    button(plus).tap()
+    button("pair").tap()
+    button("scan").wait_for()
+    assert "Verbunden" in button(plus).inner_text()
+    assert [c["id"] for c in calls if c["action"] == "bt-pair"][-3:] == [nintendo[i]["id"] for i in (0, 1, 3)]
+    page.keyboard.press("Escape")
+    button("wii").wait_for()
+    button("done").tap()
+    panel.wait_for(state="detached")
+    state.update(devices=[])
+    nintendo.clear()
+    print("OK · Nintendo-Anleitungen, Namensauflösung, Joy-Con einzeln, Wii Remote und Wii Remote Plus")
     state.update(powered=False)
     system()
     button("enable").click()
@@ -181,6 +303,7 @@ if __name__ == "__main__":
     parser.add_argument("zocko", type=Path, nargs="?", default=Path(__file__).resolve().parents[2])
     parser.add_argument("--chromium", default=os.environ.get("ZOCKO_CHROMIUM"))
     args = parser.parse_args()
+    check_real_wii(args.zocko)
     source = install.frontend((args.zocko / "web/index.html").read_text(encoding="utf-8"))
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chromium)

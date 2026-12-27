@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep Alpine's musl libraries and all other processes untouched.
+set -eu
+root=/opt/zocko-retro
+unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT
+export LIBGL_DRIVERS_PATH="$root/lib/dri"
+export __GLX_VENDOR_LIBRARY_NAME=mesa
+export __EGL_VENDOR_LIBRARY_FILENAMES="$root/50_mesa.json"
+exec "$root/lib/@LOADER@" --inhibit-cache --library-path "$root/lib" "$root/retroarch" "$@"

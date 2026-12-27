@@ -1,0 +1,65 @@
+"""Compile the public cores from the same verified sources as the release ZIP."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import opensource
+import zocko_cores as z
+
+
+def install(binary, arch, dest):
+    with binary.open("rb") as stream:
+        header = stream.read(20)
+    if (header[:6] != b"\x7fELF\x02\x01" or header[16:18] != b"\x03\x00"
+            or int.from_bytes(header[18:20], "little") != {"aarch64": 183, "x86_64": 62}[arch]):
+        raise ValueError(f"{binary.name}: falsche Zielarchitektur")
+    symbols = subprocess.check_output(["readelf", "-Ws", binary], text=True)
+    if not {"retro_run", "retro_init", "retro_api_version", "retro_get_system_info"}.issubset(
+            re.findall(r"\b(retro_\w+)\b", symbols)):
+        raise ValueError(f"{binary.name}: unvollständiges libretro-API")
+    dynamic = subprocess.check_output(["readelf", "-d", binary], text=True)
+    for lib in re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic):
+        if not (dest.parent / "lib" / lib).is_file():
+            raise ValueError(f"{binary.name}: fehlende Laufzeitbibliothek {lib}")
+    path = dest / binary.name
+    shutil.copyfile(binary, path)
+    path.chmod(0o644)
+    with path.open("rb") as stream:
+        return {"so_sha256": hashlib.file_digest(stream, "sha256").hexdigest(), "size": path.stat().st_size}
+
+
+def stage(root, cache):
+    arch = root.name
+    assert arch in ("x86_64", "aarch64")
+    assert set(opensource.CORES) == z.PUBLIC - {"mupen64plus_next"}
+    assert (root / "usr/lib/libretro/mupen64plus_next_libretro.so").is_file()
+    assert (root / "usr/local/bin/zocko-retro").is_file()
+    cache.mkdir(parents=True, exist_ok=True)
+    sysroot = cache.parent / "retro-runtime" / ("sysroot-" + arch)
+    if not sysroot.is_dir():
+        raise ValueError(f"Fehlendes Debian-Bausystem {sysroot}")
+    sources = opensource.build(cache / "Quellen.zip", cache / "src")
+    dest = root / "opt/zocko-retro/cores"
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        work = Path(tmp)
+        with zipfile.ZipFile(sources) as archive:
+            for name in [opensource.filename(n) for n in opensource.CORES] + ["SHA256SUMS", "build-linux.sh"]:
+                (work / name).write_bytes(archive.read(name))
+        subprocess.run(["sh", "build-linux.sh", arch, sysroot.resolve()], cwd=work, check=True)
+        manifest = {n: install(work / "built" / z.filename(n), arch, dest) for n in opensource.CORES}
+    (dest / "bundled.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    for file in ("NOTICE.md", "provenance.json"):
+        shutil.copyfile(z.BASE / file, dest.parent / file)
+    shutil.copytree(z.BASE / "licenses", dest.parent / "licenses", dirs_exist_ok=True)
+    print("ZOCKO Retro", arch, sorted(z.PUBLIC), flush=True)
+
+
+if __name__ == "__main__":
+    stage(*(Path(p).resolve() for p in sys.argv[1:]))

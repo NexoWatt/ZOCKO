@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.2"
+VERSION = "0.11.3"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -829,6 +829,13 @@ def rom_command(entry, emulator, root=None, selected_core=None):
         if Path("/etc/zocko-id").is_file():
             options += ["-video.fs", "1", "-filesys.path_firmware", "/media/zocko/BIOS"]
         return argv + options + [str(game)]
+    if (emulator == "dolphin" and key == "wii" and Path("/etc/zocko-id").is_file()
+            and (Path.home() / ".config/zocko/real-wii-remote").is_file()):
+        # Dolphin's command-line config layer applies to this process only.
+        # WiimoteSource::Real = 2. Other profiles and Dolphin INIs stay intact.
+        argv = argv + ["-C", "Wiimote.Wiimote1.Source=2",
+                 "-C", "Dolphin.Core.WiimoteContinuousScanning=True",
+                 "-C", "Dolphin.BluetoothPassthrough.Enabled=False"]
     return argv + ROM_FLAGS[emulator] + [str(game)]
 
 
