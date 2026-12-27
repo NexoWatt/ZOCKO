@@ -31,7 +31,7 @@ def backend(text):
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
                   'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
     # Preserve the launcher's random session path, POST Origin + Host checks,
-    # JSON Content-Type requirement and 512-byte body limit.
+    # JSON Content-Type requirement and per-route body limits.
     text = replace_part(text, '        if route == "api/exit" and data == {}:',
                         '        if not isinstance(data, dict)', '''        if route in ("api/exit", "api/pc", "api/wine", "api/update-open"):
             return self.error(403, "In ZOCKO OS nicht verfügbar")
@@ -95,13 +95,12 @@ def frontend(text):
     text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")
     text = text.replace("Super + Z (Windows-Taste + Z)", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z (Windows-Taste + Z)")
     text = text.replace("Super + Z holt ZOCKO zurück.", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z holt ZOCKO zurück.")
-    # The OS always scans the read-only partition on the boot medium.
-    # A desktop file picker would leave the full-screen console.
+    # Combine the writable home library and the read-only boot partition.
     text = replace_part(text, "function showSD(){", "function trackSD(){", """function showSD(){
  sdPopup=true;
- const state=sd.busy?'Suche läuft …':sd.connected?'Startmedium · '+sd.count+' Spiele':'Ordner nicht erreichbar.';
- const actions=sd.connected&&!sd.busy?[['retro:sd:rescan','Neu suchen']]:[];
- const note='Schalte ZOCKO aus. Öffne am PC die erste Partition deiner SD-Karte oder deines USB-Sticks. Kopiere eigene Spiele in den passenden Ordner, z. B. ROMs/snes/ für Super Nintendo. Lege eigene Firmware bei Bedarf in BIOS/ ab. ZOCKO sucht beim Start automatisch nach Spielen.';
+ const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
+ const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
+ const note='Im Webbrowser unter Persönlicher Ordner → ZOCKO → ROMs im Systemordner speichern, z. B. ZOCKO/ROMs/snes/. Danach hier neu laden. Am PC bei ausgeschaltetem Gerät auf der ersten Partition ROMs/snes/ oder BIOS/ verwenden.';
  dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
 }
 function showStarter(){showSD()}
@@ -122,10 +121,14 @@ function showStarter(){showSD()}
     text = text.replace("const playStationTitles=()=>pack.filter(a=>!insideOnly()||nativeSystem(a.system));",
                         "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx'));")
     text = text.replace("(nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')", "' · BIOS nötig'")
-    text = text.replace("if(!a)return;\n const em=emulatorChoice(a);", "if(!a)return;\n if(a.system==='psx')return romMenu(a);\n const em=emulatorChoice(a);")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
                   "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
-    text = text.replace("btn('retro:card','SD-Karte'+", "btn('retro:card','Spielespeicher'+")
+    text = text.replace("btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:'')",
+                        "btn('retro:card','Spielespeicher'+(sd.busy?' …':' · '+nativeGames.length)")
+    text = text.replace("a.source==='sd'?' · SD':a.id.startsWith('rom:')?' · Extern'",
+                        "a.source==='sd'?' · FAT32':a.id.startsWith('rom:')?' · Persönlich'")
+    text = text.replace("a.source==='sd'?'SD-Karte':'Lokale Datei'",
+                        "a.source==='sd'?'Startpartition (FAT32)':'Persönlicher Ordner'")
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")

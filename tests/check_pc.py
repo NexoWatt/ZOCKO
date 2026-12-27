@@ -134,10 +134,14 @@ with sync_playwright() as pw:
     p.route(prefix+'api/launch',start)
     p.goto(prefix)
     p.wait_for_timeout(350)
-    p.locator('[data-item="stream_forza"]').tap()
+    expect(p.locator('.retro-scroll')).to_be_visible()
+    tap('page:0')
+    with p.expect_response(prefix+'api/launch'):
+        p.locator('[data-item="stream_forza"]').tap()
     assert actions.pop()=='screen:stream_forza'
     tap('page:5')
-    p.locator('[data-item="xboxremote"]').tap()
+    with p.expect_response(prefix+'api/launch'):
+        p.locator('[data-item="xboxremote"]').tap()
     assert actions.pop()=='screen:xboxremote'
     tap('page:7')
     tap('pc:open')

@@ -43,6 +43,9 @@ write('etc/zocko-id',slots.marker(arch))
 if arch=='aarch64':write('etc/pi5','5\n')
 write('etc/motd','ZOCKO OS\n')
 write('etc/hostname','zocko\n')
+# On the boot image require a destination for downloads even if the user
+# switches Chromium profiles. Never install this policy on a desktop host.
+write('etc/chromium/policies/managed/zocko-downloads.json','{"PromptForDownloadLocation":true}\n')
 write('etc/hosts','127.0.0.1 localhost zocko\n::1 localhost zocko\n')
 write('etc/resolv.conf','')
 write('etc/timezone','Europe/Berlin\n')

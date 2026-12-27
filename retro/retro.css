@@ -161,3 +161,8 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
 @media (max-width:440px){
  #console.gba-game .deck-bottom button{padding:0 .62em;letter-spacing:0}
 }
+.library-rows:not(:empty){margin:.85em 0 1.15em}
+.game-entry{position:relative;min-width:0}
+.game-entry>.tile{height:100%;width:100%}
+.game-entry>.game-options{position:absolute;top:.34em;right:.34em;background:#070a13dc;color:#f6f7fb;display:grid;place-items:center;min-height:30px;min-width:30px;height:2.4em;width:2.4em;border:1px solid #ffffff27;border-radius:50%;z-index:1}
+.game-entry>.tile .star{right:auto;left:.42em}

@@ -141,6 +141,10 @@ public final class Pad {
         return StreamActivity.open(host, app.optString("url"), false);
     }
 
+    @JavascriptInterface public boolean browser(String url) {
+        return active() && BrowserActivity.open(host, url);
+    }
+
     @JavascriptInterface public boolean remotePC(String origin) {
         return active() && StreamActivity.open(host, origin, true);
     }

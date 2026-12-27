@@ -33,6 +33,18 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode" />
         <activity
+            android:name=".BrowserActivity"
+            android:exported="false"
+            android:process=":browser"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <!-- Android 8 has no WebView data-directory suffix. Keep one process on that version. -->
+        <activity
+            android:name=".BrowserActivity$Legacy"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode" />
+        <activity
             android:name=".StreamActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

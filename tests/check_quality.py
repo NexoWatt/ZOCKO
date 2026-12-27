@@ -34,7 +34,8 @@ with sync_playwright() as pw:
     tap('quality:title:jet');tap('quality:setmode:jet')
     tap('quality:persist:setmode:eco:jet');assert mode('jet')=='eco'
     tap('quality:rate:jet');tap('quality:persist:rate:ok:jet')
-    p.reload();p.wait_for_timeout(330)
+    p.reload()
+    p.wait_for_function("() => ZockoQuality.settings('jet').mode==='eco'")
     assert mode()=='balanced' and mode('jet')=='eco'
     tap('page:1');tap('quality:list');tap('quality:title:jet')
     assert 'Mit Einschränkungen' in p.inner_text('#popup')

@@ -1,5 +1,5 @@
 /* A profile in the browser is an example, never a claim about installed apps. */
-window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
+window.ZHub=({browser,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
  const samples={
    android:{label:'Android',model:'Mi 10T Lite',os:'android',arch:'arm64'},
    rp6:{label:'Retroid',model:'Retroid Pocket 6',os:'android',arch:'arm64',ramMiB:12288,refresh:120,width:1920,height:1080},
@@ -47,7 +47,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    return a.id==='antstream'?'Zum Anbieter':'Im Browser öffnen';
  }
  function clientLabel(a){
-   if(native(a))return 'App starten';
+   if(native(a))return a.kind==='Emulator'?'Spiele auswählen':'App starten';
    const installer=setup(a);
    if(installer)return installer.url.startsWith('https://play.google.com/')?'Bei Google Play':'Zur Einrichtung';
    return webLabel(a);
@@ -76,7 +76,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
    const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()||inside()?4:5).join('');
-   const integrated=page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang'],['gbc','Game Boy Color','.gbc'],['gba','Game Boy Advance','.gba'],['sms','Master System','.sms'],['gamegear','Game Gear','.gg'],['sg1000','SG-1000','.sg'],...[['psx','PlayStation','PCSX-ReARMed'],['ps2','PlayStation 2','Play!'],['n64','Nintendo 64','ParaLLEl N64']].filter(([id])=>inside()&&(demo()||p.nativeSystems?.includes(id)))].map(([id,title,game])=>
+   const integrated=page===0?browser.card():page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang'],['gbc','Game Boy Color','.gbc'],['gba','Game Boy Advance','.gba'],['sms','Master System','.sms'],['gamegear','Game Gear','.gg'],['sg1000','SG-1000','.sg'],...[['psx','PlayStation','PCSX-ReARMed'],['ps2','PlayStation 2','Play!'],['n64','Nintendo 64','ParaLLEl N64']].filter(([id])=>inside()&&(demo()||p.nativeSystems?.includes(id)))].map(([id,title,game])=>
      '<button class="hub-item row" data-action="retro:system:'+id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+title+'</strong><small>'+(game.startsWith('.')?'Eigene Datei · ':'Mit ')+game+'</small><em class="ready">'+ico('play')+(demo()&&['psx','ps2','n64'].includes(id)?'In Android-APK':'Eingebaut')+'</em></span></button>').join(''):'';
    const shown=entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
@@ -87,7 +87,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
  function details(a){
    if(!a)return;
    const options=[],installer=setup(a);
-   if(native(a))options.push(['hub:launch:'+a.id,'App starten']);
+   if(native(a))options.push(['hub:launch:'+a.id,clientLabel(a)]);
    else if(installer)options.push(['hub:setup:'+a.id,clientLabel(a)]);
    if(profile().os==='android'&&['app_steam','app_epic','app_gog'].includes(a.id))options.push(['apc:open','PC-Spiele']);
    if(profile().os==='linux'&&profile().arch==='x86_64'&&['app_steam','app_heroic','app_epic','app_gog'].includes(a.id))options.push(['pc:open','Linux-PC einrichten']);
@@ -115,6 +115,7 @@ window.ZHub=({host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,
    }
    if(cmd==='filter'&&tabs[arg]){page=+arg;return render()}
    const a=get(arg);if(!a||!types.includes(a.kind))return;
+   if(cmd==='details'&&native(a)&&a.kind==='Emulator')return run(a.id);
    if(cmd==='details')return details(a);
    if(cmd==='launch'&&native(a)){close();return run(a.id)}
    const target=cmd==='web'&&a.url?{id:'web:'+arg,url:a.url}:cmd==='setup'?setup(a):null;

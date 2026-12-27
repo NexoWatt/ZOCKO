@@ -68,9 +68,9 @@ with sync_playwright() as pw:
     p.reload()
     tap('page:1')
     find('test')
-    p.locator('[data-item^="cart:"]').first.tap()
-    p.locator('[data-action^="retro:play:cart:"]').first.tap()
+    p.locator('#book-grid [data-item^="cart:"]').first.tap()
     visible()
+    assert p.locator('#popup').is_hidden()
     p.locator('[data-key="select"]').tap()
     assert p.locator('.hex-pad button:visible').count()==16
     p.locator('[data-fn="quit"]').first.tap()

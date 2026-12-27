@@ -52,3 +52,15 @@ nav button{font-size:clamp(10px,1.34vw,27px)}
 .hub-grid{grid-auto-rows:max-content}
 .hub-grid .hub-item.row{min-height:max-content}
 .hub-filters{flex-wrap:wrap}
+
+.web-controls label{font-weight:700}
+.web-controls>div:first-of-type{display:flex;gap:.55em;margin:.55em 0;align-items:stretch}
+.web-controls input{font:inherit;font-size:max(16px,1em);width:100%;min-width:0;background:#0b101a;color:var(--fg);border:1px solid #536078;border-radius:.72em;padding:.72em;user-select:text;-webkit-user-select:text}
+.web-controls input:focus{outline:2px solid var(--acid)}
+.web-controls small{color:#ffbdb2;display:block}
+.web-controls .plain{height:auto;align-self:stretch}
+.web-keypad{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.5em;margin-top:.85em}
+.web-keypad button{padding:0;background:#293243;border-radius:.42em;min-height:2em}
+.web-keypad button:nth-last-child(-n+2){grid-column:span 3}
+.web-keypad button:last-child{color:var(--acid)}
+@media(max-width:480px){.web-keypad{grid-template-columns:repeat(7,minmax(0,1fr))}}

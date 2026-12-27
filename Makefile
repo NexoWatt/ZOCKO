@@ -19,8 +19,8 @@ test: ui
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
 	src=android/src/org/zocko/launcher; tests=android/tests/org/zocko/launcher; \
-	javac -encoding UTF-8 -d "$$temp" $$src/PadState.java $$src/StreamPolicy.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
-	for test in PadState StreamPolicy WinPackage GameIO; do \
+	javac -encoding UTF-8 -d "$$temp" $$src/PadState.java $$src/StreamPolicy.java $$src/BrowserPolicy.java $$src/BrowserTransfer.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/BrowserPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
+	for test in PadState StreamPolicy BrowserPolicy WinPackage GameIO; do \
 	  java -Xmx48m -ea -cp "$$temp" org.zocko.launcher.$${test}Test; \
 	done
 
@@ -28,6 +28,7 @@ test-ui: ui
 	node tests/check_chip8.js
 	node tests/check_center_nes.js
 	python3 -B tests/check_center.py
+	python3 -B tests/check_browser.py
 	python3 -B tests/check_downloads.py
 	node tests/check_schip.js
 	python3 -B tests/check_ui.py

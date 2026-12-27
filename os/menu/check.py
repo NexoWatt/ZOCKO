@@ -69,7 +69,8 @@ def browser(server, service, executable):
 
         tap("page:4")
         tap("retro:add")
-        assert "ROMs/snes/" in page.locator("#popup").inner_text()
+        assert "ZOCKO/ROMs/snes/" in page.locator("#popup").inner_text()
+        assert page.locator('#popup [data-action="retro:rescan"]').is_visible()
         popup("retro:systems")
         tap("retro:system:psx")
         assert "BIOS/" in page.locator("#popup").inner_text()

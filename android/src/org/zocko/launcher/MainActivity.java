@@ -291,6 +291,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == BrowserActivity.REQUEST) {
+            // The browser returns only a success flag. Read only the already granted tree.
+            if (result == RESULT_OK && library != null && library.sd.connected() && !sdAction("rescan"))
+                winResult("Datei gespeichert. Unter Retro → SD-Karte neu suchen.");
+            return;
+        }
         if (request == PLAY_WINDOWS) {
             WinLibrary.rescan(this, activeWin, false);
             activeWin=null;

@@ -12,6 +12,21 @@
 
 [Installation und Updates](https://nexowatt.github.io/ZOCKO/#installation) · [Alle Versionen](https://github.com/NexoWatt/ZOCKO/releases) · [Lizenzen](LICENSE)
 
+## Spiele auswählen und starten
+
+Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel mit A oder durch Antippen. ZOCKO verwendet den gespeicherten oder einen passenden verfügbaren Emulator. Das Reglersymbol an eigenen Spielen öffnet die Optionen. Unter Linux kannst du dort den bevorzugten Emulator pro Titel ändern. Bei fehlender Unterstützung zeigt ZOCKO die verfügbaren Möglichkeiten. **Start** führt weiter zum bisherigen Hauptbildschirm.
+
+## Browser und Speicherort
+
+Unter **Apps → Plattformen → Webbrowser** öffnest du eine öffentliche HTTPS-Adresse. **Startseite speichern** merkt sie sich auf diesem Gerät. **Entfernen** löscht die gespeicherte Adresse. Speichere keine persönlichen Anmeldelinks. Mit **Tastatur** kannst du einfache Adressen auch am Controller eingeben.
+
+- **Android** öffnet die Seite in einer getrennten Webansicht ohne Zugriff auf die Steuerung des Launchers. Ab Android 9 hat sie ein eigenes WebView-Profil. Der Systemdialog bietet für öffentliche HTTPS-Downloads die verfügbaren Zielordner einschließlich freigegebener SD-Karten an. Downloads mit Anmeldung, lokale Blob-Links und die Installation weiterer APKs werden hier nicht unterstützt.
+- **ZOCKO OS** enthält Chromium. Wähle unter **Persönlicher Ordner → ZOCKO → ROMs** den Systemordner, beispielsweise **nes**. Dieser Bereich liegt auf dem ZOCKO-Startmedium. Das bestehende FAT32-Spieleverzeichnis bleibt im Betrieb schreibgeschützt. **Super + Z** holt ZOCKO nach vorn.
+- **Linux Desktop** verwendet installiertes Chromium mit einem eigenen Browserprofil und einer Abfrage zum Speicherort. Unter **Retro → SD-Karte** kannst du einen externen ROMs-Ordner einbinden.
+- **Webvorschau** öffnet die Seite im selben Tab. Die Download-Einstellungen des jeweiligen Browsers gelten.
+
+Lege die Datei im passenden Unterordner ab. Verknüpfe auf Android oder Linux bei Bedarf den übergeordneten Ordner **ROMs** unter **Retro → SD-Karte**. **Neu laden** aktualisiert die Spieleauswahl. Downloads starten nie automatisch.
+
 ## Game Center ab Version 0.11.1
 
 Öffne **Retro → Game Center** und wähle **Module**, um Prismapuls oder Nebelwacht zu installieren. Für ältere Versionen kannst du [beide Spiele herunterladen](https://nexowatt.github.io/ZOCKO/#game-center) und als eigene NES-Dateien importieren.
@@ -26,7 +41,7 @@ Die Bibliothek enthält **19 direkt startbare Offline-Spiele, zwei installierbar
 | Store | Zwölf ausgewählte Retro-Neuauflagen für PC, Original-Cover und sechs offizielle Shops |
 | Cloud | 21 Xbox-Spielseiten und weitere Webdienste, abhängig von Konto, Land und Browserfreigabe |
 | Remote | Android mit Xbox-Webzugang und eigenem HTTPS-Streaming-Server. Linux unterstützt auch separate Clients. |
-| Apps | Webangebote, integrierte Emulatoren und Geräteprofile |
+| Apps | Webbrowser, Webangebote, integrierte Emulatoren und Geräteprofile |
 | System | Gameplay, Updates, Tastenbelegung, Kalibrierung, Gerätetest und Hilfe |
 
 ## ZOCKO OS für microSD und USB

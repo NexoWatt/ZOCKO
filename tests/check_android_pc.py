@@ -9,8 +9,11 @@ src = root/'android/src/org/zocko/launcher'
 name = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root/'android/AndroidManifest.xml')
 activities = {a.get(name+'name'): a.get(name+'exported') for a in manifest.findall('.//activity')}
-assert activities == {'.MainActivity':'true','.StreamActivity':'false','.WinActivity':'false','.Win64Activity':'false','.NativePlayerActivity':'false'}
+assert activities == {'.MainActivity':'true','.StreamActivity':'false','.BrowserActivity':'false','.BrowserActivity$Legacy':'false','.WinActivity':'false','.Win64Activity':'false','.NativePlayerActivity':'false'}
 assert not manifest.findall('.//queries')
+browser = (src/'BrowserActivity.java').read_text()
+assert 'addJavascriptInterface' not in browser and 'setDownloadListener' in browser
+assert 'Intent.ACTION_CREATE_DOCUMENT' in (src/'BrowserDownloads.java').read_text()
 assert [r.get(name+'name') for r in manifest.findall('.//receiver')]==['.ApkUpdater$Result']
 assert not list((root/'android/assets').rglob('*.apk'))
 for path in src.glob('*.java'):

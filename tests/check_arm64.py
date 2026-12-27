@@ -41,16 +41,19 @@ with sync_playwright() as pw:
        cart:()=>{throw Error('Large binary forwarded to WebView')}
     }}""")
     p.reload()
-    p.wait_for_timeout(240)
-    tap('page:4')
+    p.wait_for_selector('#rom-grid [data-item="rom:aa"]')
+    assert p.locator('[data-action="retro:tab:0"].active').is_visible()
     for game in ('sternwache','schaltwerk','funkfeuer','blitzlicht'):
         item('pack:'+game)
         assert p.evaluate('calls.at(-1)')=='pack:'+game
     for key in ('rom:aa','rom:bb'):
         item(key)
-        tap('retro:play:'+key)
+        assert p.locator('#popup').is_hidden()
         assert p.evaluate('calls.at(-1)')==key
+    before = p.evaluate('calls')
     item('rom:cc')
+    assert 'Nur Katalog' in p.inner_text('#popup')
+    assert p.evaluate('calls') == before
     assert not p.locator('[data-action^="retro:play:"]').count()
     tap('dismiss')
     tap('retro:tab:2')

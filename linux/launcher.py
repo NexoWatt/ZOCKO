@@ -178,6 +178,41 @@ def stream_window(token):
     return args
 
 
+def browser_window(url):
+    """Open a normal Chromium window, isolated from ZOCKO, streaming and catalog apps."""
+    # Accept a serialized HTTPS URL. Check the original spelling before handing
+    # it to Chromium, which otherwise normalizes e.g. controls and backslashes.
+    invalid = "Bitte eine gültige öffentliche HTTPS-Adresse eingeben."
+    if (len(url) > 2048 or re.search(r"\\|%(?![0-9a-f]{2})|%(?:[01][0-9a-f]|7f)", url, re.I)):
+        raise ValueError(invalid)
+    match = re.fullmatch(r"https://([a-zA-Z0-9.-]{1,253})(?::([0-9]{1,5}))?(?:[/?#][!-~]*)?", url)
+    if not match or not 1 <= int(match[2] or 443) <= 65535:
+        raise ValueError(invalid)
+    host = match[1].lower()
+    labels = host.split(".")
+    # A DNS suffix also excludes Chromium's numeric, octal and hex IPv4 forms.
+    if (len(labels) < 2 or host.endswith((".localhost", ".local", ".lan", ".internal", ".home"))
+            or host == "home.arpa" or host.endswith(".home.arpa")
+            or not re.fullmatch(r"[a-z]{2,63}|xn--[a-z0-9-]+", labels[-1])
+            or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                   for label in labels)):
+        raise ValueError(invalid)
+    browser, profile = chromium_profile()
+    if not browser:
+        raise FileNotFoundError("Chromium fehlt.")
+    web_profile = profile.with_name("zocko-web")
+    try:
+        browser_downloads(web_profile)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError("Speicherdialog nicht verfügbar. Schließe den Webbrowser und prüfe das Profil.") from exc
+    args = [browser, "--user-data-dir=" + str(web_profile), "--profile-directory=Default",
+            "--no-first-run", "--no-default-browser-check", "--class=ZockoBrowser",
+            "--start-maximized", "--new-window"]
+    if console_session():
+        args.append("--ozone-platform=x11")
+    return args + ["--", url]
+
+
 def command(app):
     """No executable, option or URL is supplied by the browser."""
     if app == "mednafen":
@@ -221,6 +256,59 @@ def directory(path, create=False):
         yield fd
     finally:
         os.close(fd)
+
+
+def save_private_json(fd, name, data):
+    """Replace one private JSON document using its already verified parent."""
+    temp = ".zocko-" + secrets.token_hex(8)
+    out = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600, dir_fd=fd)
+    try:
+        with os.fdopen(out, "w", encoding="utf-8") as file:
+            json.dump(data, file, allow_nan=False)
+        os.replace(temp, name, src_dir_fd=fd, dst_dir_fd=fd)
+    except (OSError, ValueError, RecursionError):
+        os.unlink(temp, dir_fd=fd)
+        raise
+
+
+def browser_downloads(profile):
+    """Prepare Chromium's native Save As dialog in the dedicated browser profile."""
+    # On the OS this is the writable data partition of the boot medium. Leave
+    # the read-only FAT partition and any user-linked SD directory untouched.
+    with directory(ROM_HOME, create=True) as root:
+        for key in SYSTEMS:
+            if re.fullmatch(r"[a-z0-9_-]+", key):
+                try:
+                    os.mkdir(key, mode=0o700, dir_fd=root)
+                except FileExistsError:
+                    pass
+    with directory(profile / "Default", create=True) as fd:
+        try:
+            source = os.open("Preferences", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        except FileNotFoundError:
+            prefs = {}
+        else:
+            with os.fdopen(source, "rb") as file:
+                details = os.fstat(source)
+                if not stat.S_ISREG(details.st_mode) or details.st_size > 16 << 20:
+                    raise ValueError("Ungültiges Chromium-Profil")
+                prefs = json.load(file)
+        if not isinstance(prefs, dict) or not isinstance(prefs.setdefault("download", {}), dict):
+            raise ValueError("Ungültige Chromium-Einstellungen")
+        downloads = prefs["download"]
+        if downloads.get("prompt_for_download") is True:
+            return
+        # Never rewrite a live Chromium profile. SingletonLock is a symlink.
+        with directory(profile) as parent:
+            try:
+                os.stat("SingletonLock", dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError("Profil in Benutzung")
+        downloads["prompt_for_download"] = True
+        downloads.setdefault("default_directory", str(ROM_HOME))
+        save_private_json(fd, "Preferences", prefs)
 
 
 def steam_id(value):
@@ -506,15 +594,7 @@ def save_folder(config, path):
             except FileNotFoundError:
                 pass
             return
-        temp = ".sd-" + secrets.token_hex(8)
-        out = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode=0o600, dir_fd=fd)
-        try:
-            with os.fdopen(out, "w", encoding="utf-8") as file:
-                json.dump({"folder": str(path)}, file)
-            os.replace(temp, config.name, src_dir_fd=fd, dst_dir_fd=fd)
-        except OSError:
-            os.unlink(temp, dir_fd=fd)
-            raise
+        save_private_json(fd, config.name, {"folder": str(path)})
 
 
 def load_folder(config):
@@ -936,6 +1016,13 @@ class Server(ThreadingHTTPServer):
         super().server_close()
 
 
+def browser_fields(pairs):
+    # JSON's default last-key-wins behaviour would silently accept two URLs.
+    if len(pairs) != 1 or pairs[0][0] != "url":
+        raise ValueError("Ungültige Browser-Anfrage")
+    return dict(pairs)
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -1017,14 +1104,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(403, "Zugriff verweigert")
         if self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers:
             return self.error(415, "JSON erforderlich")
+        route = self.path[len(self.server.session):]
+        limit = 4096 if route == "api/browser" else 512
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 512 or len(self.headers.get_all("Content-Length")) != 1:
+            if not 0 < size <= limit or len(self.headers.get_all("Content-Length")) != 1:
                 return self.error(400, "Ungültige Länge")
-            data = json.loads(self.rfile.read(size).decode("utf-8"))
-        except (ValueError, OSError):
+            data = json.loads(self.rfile.read(size).decode("utf-8"),
+                              object_pairs_hook=browser_fields if route == "api/browser" else None)
+        except (ValueError, OSError, RecursionError):
             return self.error(400, "Ungültiges JSON")
-        route = self.path[len(self.server.session):]
         if route == "api/exit" and data == {}:
             self.reply(200, {"ok": True})
             self.server.stop_requested.set()
@@ -1057,7 +1146,14 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             if route != "api/cart" and time.monotonic() < self.server.next_launch:
                 return self.error(429, "Bitte kurz warten")
-            if route == "api/launch" and set(data) == {"id"}:
+            if route == "api/browser" and set(data) == {"url"}:
+                try:
+                    argv = browser_window(data["url"])
+                except ValueError as exc:
+                    return self.error(400, str(exc))
+                except FileNotFoundError as exc:
+                    return self.error(404, str(exc))
+            elif route == "api/launch" and set(data) == {"id"}:
                 app = data["id"]
                 if app.startswith("screen:"):
                     try:

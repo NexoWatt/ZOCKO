@@ -52,6 +52,9 @@ class LaunchTests(unittest.TestCase):
         self.spawn = p.start()
         self.addCleanup(p.stop)
         self.roms = web.parent / "ZOCKO/ROMs"
+        self.browser = web.parent / "Chromium Data/zocko-profile"
+        self.web_profile = self.browser.with_name("zocko-web")
+        self.prefs = self.web_profile / "Default/Preferences"
         root = patch.object(launcher, "ROM_HOME", self.roms)
         root.start()
         self.addCleanup(root.stop)
@@ -117,6 +120,131 @@ class LaunchTests(unittest.TestCase):
             profile.return_value = (None, Path("/test/profile"))
             with self.assertRaises(ValueError):
                 launcher.stream_window("xboxremote")
+
+    @patch.object(launcher, "chromium_profile")
+    def test_browser_desktop_and_console(self, profile):
+        profile.return_value = ("/snap/bin/chromium", self.browser)
+        url = "https://shop.example.org:8443/games?q=abc%20xyz&lang=de#details"
+        request = json.dumps({"url": url})
+        with patch.dict(os.environ, {"ZOCKO_SESSION": "1"}):
+            status, data = self.call("api/browser", request)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(data), {"ok": True})
+            self.spawn.assert_called_once_with([
+                "/snap/bin/chromium", "--user-data-dir=" + str(self.web_profile), "--profile-directory=Default",
+                "--no-first-run", "--no-default-browser-check", "--class=ZockoBrowser",
+                "--start-maximized", "--new-window", "--ozone-platform=x11", "--", url])
+            self.assertEqual(self.call("api/browser", request)[0], 429)
+            self.assertEqual(self.call("api/launch", '{"id":"steam"}')[0], 429)
+            self.assertEqual(self.spawn.call_count, 1)
+        with patch.dict(os.environ, {"ZOCKO_SESSION": "0"}):
+            self.s.next_launch = 0
+            long_url = "https://xn--bcher-kva.example/%C3%A4".ljust(2048, "a")
+            self.assertEqual(self.call("api/browser", json.dumps({"url": long_url}))[0], 200)
+            args = self.spawn.call_args.args[0]
+            self.assertEqual(args[-1], long_url)
+            self.assertNotIn("--ozone-platform=x11", args)
+
+    @patch.object(launcher, "chromium_profile")
+    def test_browser_save_as_and_both_libraries(self, profile):
+        profile.return_value = ("/usr/bin/chromium", self.browser)
+        game = self.card / "nes/Example.nes"
+        game.parent.mkdir(parents=True)
+        game.write_bytes(b"existing")
+        self.assertEqual(self.pick(self.card)["count"], 1)
+        self.assertEqual(self.call("api/browser", '{"url":"https://example.org/"}')[0], 200)
+        self.assertEqual(json.loads(self.prefs.read_bytes())["download"],
+                         {"prompt_for_download": True, "default_directory": str(self.roms)})
+        self.assertEqual(self.prefs.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(self.browser.exists())
+        self.assertEqual({p.name for p in self.roms.iterdir() if p.is_dir()}, set(launcher.SYSTEMS))
+        target = self.roms / "nes/Example.nes"
+        partial = target.with_suffix(".nes.crdownload")
+        partial.write_bytes(b"download")
+        self.assertEqual([g["source"] for g in self.games()], ["sd"])
+        partial.rename(target)
+        games = self.games()
+        self.assertEqual({g["source"] for g in games}, {"sd", "local"})
+        self.assertEqual(len({g["id"] for g in games}), 2)
+        self.assertEqual(game.read_bytes(), b"existing")
+        self.assertEqual(list(self.card.iterdir()), [game.parent])
+        self.assertEqual(self.spawn.call_count, 1)
+
+    def test_browser_prefs_preserve_destination_and_refuse_active_profile_writes(self):
+        self.prefs.parent.mkdir(parents=True)
+        setting = {"download": {"prompt_for_download": False, "default_directory": "/media/card"},
+                   "other": {"value": "custom"}}
+        self.prefs.write_text(json.dumps(setting))
+        lock = self.web_profile / "SingletonLock"
+        lock.symlink_to("host-12345")
+        with self.assertRaises(ValueError):
+            launcher.browser_downloads(self.web_profile)
+        self.assertEqual(json.loads(self.prefs.read_bytes()), setting)
+        lock.unlink()
+        launcher.browser_downloads(self.web_profile)
+        setting["download"]["prompt_for_download"] = True
+        self.assertEqual(json.loads(self.prefs.read_bytes()), setting)
+        lock.symlink_to("host-12345")
+        inode = self.prefs.stat().st_ino
+        launcher.browser_downloads(self.web_profile)
+        self.assertEqual(self.prefs.stat().st_ino, inode)
+
+    @patch.object(launcher, "chromium_profile")
+    def test_browser_refuses_unsafe_preferences(self, profile):
+        profile.return_value = ("/usr/bin/chromium", self.browser)
+        self.prefs.parent.mkdir(parents=True)
+        for contents in ("invalid", "[]", '{"download":42}'):
+            self.prefs.write_text(contents)
+            self.assertEqual(self.call("api/browser", '{"url":"https://example.org/"}')[0], 400)
+            self.assertEqual(self.prefs.read_text(), contents)
+        self.prefs.unlink()
+        self.prefs.symlink_to(self.s.web / "index.html")
+        self.assertEqual(self.call("api/browser", '{"url":"https://example.org/"}')[0], 400)
+        self.assertTrue(self.prefs.is_symlink())
+        self.spawn.assert_not_called()
+
+    @patch.object(launcher, "chromium_profile", return_value=(None, Path("/test/profile")))
+    def test_browser_access_and_failures(self, profile):
+        request = '{"url":"https://example.org/"}'
+        self.assertEqual(self.call("api/browser")[0], 404)
+        self.assertEqual(self.call("api/browser", request, raw="/api/browser")[0], 403)
+        for headers in ({"Origin": "null"}, {"Host": "example.org"}, {"Sec-Fetch-Site": "cross-site"}):
+            self.assertEqual(self.call("api/browser", request, headers)[0], 403)
+        self.assertEqual(self.call("api/browser", request, {"Content-Type": "text/plain"})[0], 415)
+        for route in ("api/launch", "api/folder", "api/browser?x", "api/browser/"):
+            self.assertEqual(self.call(route, request)[0], 400)
+        for value in ("https://example.org/", "browser:https://example.org/", "screen:https://example.org/"):
+            self.assertEqual(self.call("api/launch", json.dumps({"id": value}))[0], 400)
+        profile.assert_not_called()
+        self.assertEqual(self.call("api/browser", request)[0], 404)
+        self.spawn.assert_not_called()
+        profile.return_value = ("/usr/bin/chromium", self.browser)
+        self.spawn.side_effect = OSError
+        self.assertEqual(self.call("api/browser", request)[0], 503)
+
+    @patch.object(launcher, "chromium_profile")
+    def test_browser_rejects_malformed_and_nonpublic_addresses(self, profile):
+        for body in ("{}", "[]", '{"url":null}', '{"url":42}', '{"url":["https://example.org"]}',
+                     '{"url":"https://one.org","url":"https://two.org"}',
+                     '{"url":"https://example.org/","args":"--kiosk"}', "[" * 1500 + "]" * 1500):
+            self.assertEqual(self.call("api/browser", body)[0], 400)
+        for url in (
+            "", "--kiosk", "http://example.org/", "//example.org/", "file:///etc/passwd",
+            "javascript:alert(0)", "https://", "https:///example.org", "https://example.org:0",
+            "https://example.org:65536", "https://example.org:", "https://example.org:q",
+            "https://user:pass@example.org", "https://@example.org/", "https://example.org\\@localhost",
+            "https://localhost", "https://foo.LOCALHOST", "https://printer.local", "https://device.home.arpa",
+            "https://127.0.0.1", "https://[::1]", "https://192.168.10.1:8080/", "https://[fd00::1]",
+            "https://127.1", "https://2130706433", "https://0177.0.0.01", "https://0x7f.0x1/",
+            "https://%31%32%37.0.0.1", "https://example..org", "https://-bad.org", "https://bad-.org",
+            "https://example.org/a b", "https://example.org/\x00", "https://ex\tample.org/",
+            "https://example.org/\r\n--kiosk", "https://example.org/%0a", "https://example.org/%7F",
+            "https://example.org/%x", "https://example.org/".ljust(2049, "a")
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.call("api/browser", json.dumps({"url": url}))[0], 400)
+        profile.assert_not_called()
+        self.spawn.assert_not_called()
 
     def test_static_scope(self):
         self.assertEqual(self.s.server_address[0], "127.0.0.1")

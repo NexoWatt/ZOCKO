@@ -63,7 +63,7 @@ def test(p, root):
         th.start()
         try:
             p.goto(server.origin + server.session)
-            action('page:4')
+            p.wait_for_selector('[data-action="retro:tab:0"].active')
             # Wait for the first native scan instead of relying on timer delays.
             card = p.locator('[data-system="gb"][data-item^="rom:"]')
             game = card.get_attribute('data-item')
@@ -77,11 +77,17 @@ def test(p, root):
             launch.assert_not_called()
             # SD-style SUPER-CHIP loads inside the integrated player.
             p.locator('[data-system="schip"][data-item^="rom:"]').tap()
-            p.locator('[data-action^="retro:play:"]').first.tap()
             p.wait_for_selector('#console>canvas')
+            assert p.locator('#popup').is_hidden()
             p.locator('[data-fn="quit"]').first.tap()
             action('retro:tab:2')
             assert '2 RetroArch-Cores' in p.inner_text('.hint')
+            title('retroarch')
+            assert 'RetroArch' in p.inner_text('.section h2')
+            assert p.locator('#rom-grid [data-item="'+game+'"]').count()==1
+            assert not p.locator('#rom-grid [data-system="schip"]').count()
+            launch.assert_not_called()
+            p.evaluate("padKey('b');padKeyUp('b')")
             action('retro:tab:1')
             action('retro:system:gb')
             assert 'gambatte' in p.inner_text('#popup') and 'sameboy' in p.inner_text('#popup')
@@ -89,17 +95,21 @@ def test(p, root):
             action('retro:prefer:mgba:gb')
             action('dismiss')
             action('retro:tab:0')
-            title(game)
+            action('retro:options:' + game)
             assert preferred() == 'retro:via:mgba:' + game
             action('retro:emulator:' + game)
             action('retro:prefer:retroarch@sameboy:' + game)
             assert preferred() == 'retro:via:retroarch@sameboy:' + game
+            launch.assert_not_called()
+            # One tap after reload must use the game's core, even though
+            # mGBA is the system default and the built-in player is available.
             p.reload()
-            action('page:4')
-            title(game)
-            assert preferred() == 'retro:via:retroarch@sameboy:' + game
-            action(preferred())
-            p.wait_for_selector('#popup', state='hidden')
+            with p.expect_response(server.origin + server.session + 'api/rom') as started:
+                title(game)
+            assert started.value.status == 200
+            assert started.value.request.post_data_json == {
+                'id': game, 'emulator': 'retroarch', 'core': 'sameboy'}
+            assert p.locator('#popup').is_hidden()
             launch.assert_called_once_with(['/fixture/retroarch', '-L', str(cores / 'sameboy_libretro.so'),
                                             str(games / 'gb' / 'Katze.gb')])
             # Removing a core disables stale choices and restores the system preference.
@@ -108,7 +118,7 @@ def test(p, root):
             action('retro:scan')
             p.locator('.hint').filter(has_text='1 RetroArch-Core').wait_for()
             action('retro:tab:0')
-            title(game)
+            action('retro:options:' + game)
             assert preferred() == 'retro:via:mgba:' + game
             assert not p.locator('[data-action*="sameboy"]').count()
             action('retro:emulator:' + game)
@@ -127,9 +137,8 @@ def test(p, root):
        launch:id=>dispatched.push(id),play:(id,app)=>dispatched.push(app),
        status:()=>JSON.stringify({online:true,battery:80})};""")
     p.goto((ROOT / 'web/index.html').as_uri())
-    action('page:4')
+    p.wait_for_selector('[data-action="retro:tab:0"].active')
     title('rom:aa')
-    action('retro:play:rom:aa')
     p.wait_for_selector('#console>canvas')
     p.locator('[data-fn="quit"]').first.tap()
     action('retro:tab:2')

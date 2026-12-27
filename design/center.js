@@ -1,6 +1,6 @@
 /* The catalog is part of the signed ZOCKO package. No remote script, installer
    or user-supplied path is loaded. Cartridge identity follows the import path. */
-window.ZGameCenter=({offers,originals,discs,installed,system,esc,btn,ico,dialog,close,render,
+window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ico,dialog,close,render,
                       cartridges,show,startCart,localImage,searchBox,host})=>{
  const busy=new Set();
  const offer=id=>offers.find(x=>x.id===id);
@@ -16,7 +16,7 @@ window.ZGameCenter=({offers,originals,discs,installed,system,esc,btn,ico,dialog,
    });
    return list.map(a=>{
      const module=offer(a.id),ready=module&&copy(a.id),disc=a.id.startsWith('pack:');
-     const label=module?(ready?'Spielen':busy.has(a.id)?'Wird installiert …':'Installieren'):disc?'Spieloptionen':'Spielen';
+     const label=module?(ready?'Spielen':busy.has(a.id)?'Wird installiert …':'Installieren'):disc&&!playable(a)?'Spieloptionen':'Spielen';
      const item=module&&!ready?'':' data-item="'+esc(a.id)+'"';
      return '<button class="store-release center-card" data-action="'+(module?'center:info:'+a.id:'run')+'"'+item+'>'+
       '<span class="store-art">'+localImage(a)+'</span><span class="store-label"><strong>'+esc(a.name)+'</strong>'+
