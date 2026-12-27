@@ -1,9 +1,14 @@
 """Public download page. Simulated GitHub responses, no downloads or credentials."""
 import os
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-URL = (Path(__file__).resolve().parents[1] / 'docs/index.html').as_uri()
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from retro.center_games import games
+
+URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
@@ -43,6 +48,18 @@ with sync_playwright() as pw:
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
     check(nojs, '0.11.0', True)
+    catalog = games()
+    assert nojs.locator('#game-center a[download]').count() == len(catalog) == 2
+    for slug, title, guide, data in catalog:
+        name = f'{slug}.nes'
+        assert (ROOT / 'docs/games' / name).read_bytes() == data
+        link = nojs.locator(f'#game-center a[download="{name}"]')
+        assert link.get_attribute('href') == 'games/' + name
+        assert title in link.get_attribute('aria-label')
+        with nojs.expect_download(timeout=4000) as pending:
+            link.click()
+        result = pending.value
+        assert result.suggested_filename == name and result.path().read_bytes() == data
     nojs.close()
     page = browser.new_page(has_touch=True)
     page.set_default_timeout(5000)
@@ -97,4 +114,4 @@ with sync_playwright() as pw:
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert not errors, errors
     browser.close()
-    print('OK · Downloadseite, 5 Pakete, 9 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')
+    print('OK · Downloadseite, 5 Pakete, 2 NES-Downloads, 9 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')
