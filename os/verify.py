@@ -9,11 +9,13 @@ verify_remote(src)
 verify_bluetooth(src)
 for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
-for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py"):
+for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
+assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()
+assert (src/'etc/udev/rules.d/73-zocko-wiiled.rules').read_bytes() == (Path(__file__).parent/'73-zocko-wiiled.rules').read_bytes()
 import json
 names, ids = json.loads((src/'usr/share/libretro/autoconfig/zocko-index.json').read_text())
 assert 'Microsoft X-Box 360 pad' in names and all(pair in ids for pair in ([1118,654],[1356,1476],[1356,2508]))
@@ -21,8 +23,9 @@ policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").r
 assert policy["TranslateEnabled"] is False
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
 menu = (src/"usr/share/zocko/web/index.html").read_text()
+assert all(mark in menu for mark in ("os:audio", "audio-test", "audio-select", "osPlayers", "Spielerplätze", "zocko.cartridge.audio.v1"))
 assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu
-for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay',
+for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay', 'usr/bin/pactl', 'usr/bin/pulseaudio',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency
     assert item.is_symlink() or item.is_file(), dependency

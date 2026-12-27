@@ -52,6 +52,59 @@ class NativePadsTests(unittest.TestCase):
         self.assertIn("00000001 button_0", m["md.input.port1.gamepad.b"])
         self.assertIn("00000000 button_0", m["md.input.port2.gamepad6.b"])
 
+    def test_directinput_uses_actual_joydev_order_and_legacy_start(self):
+        legacy = (1, bytes([1, 0]), (289, 288, 290, 291, 292, 293, 294, 295, 296, 297))
+        m = self.mappings("md", [XBOX], [legacy])
+        prefix = "md.input.port1.gamepad."
+        for action, button in (("a", 2), ("b", 1), ("c", 0), ("start", 9)):
+            self.assertTrue(m[prefix + action].endswith(f" button_{button}"))
+        self.assertTrue(m[prefix + "right"].endswith(" abs_1+"))
+        self.assertTrue(m["md.input.port1.gamepad6.mode"].endswith(" button_8"))
+
+    def test_button_dpads_and_compact_pads_without_start(self):
+        for buttons in ((706, 707, 704, 705), (544, 545, 546, 547), (103, 108, 105, 106)):
+            legacy = (0, b"", (288, 289, 314, 315, *buttons))
+            m = self.mappings("gg", [SONY], [legacy])
+            self.assertTrue(m["gg.input.builtin.gamepad.start"].endswith(" button_3"))
+            self.assertTrue(m["gg.input.builtin.gamepad.left"].endswith(" button_6"))
+        compact = (0, bytes([0, 1]), (304, 305, 306, 307))
+        m = self.mappings("md", [XBOX], [compact])
+        self.assertTrue(m["md.input.port1.gamepad.a"].endswith(" button_2"))
+        self.assertTrue(m["md.input.port1.gamepad.start"].endswith(" button_3"))
+        self.assertNotIn("md.input.port1.gamepad6.start", m)
+        self.assertTrue(m["md.input.port1.gamepad6.y"].endswith(" button_3"))
+        m = self.mappings("sms", [SONY], [compact])
+        self.assertTrue(m["sms.input.port1.gamepad.pause"].endswith(" button_3"))
+
+    def test_explicit_ports_leave_gaps_and_count_identical_standby_devices(self):
+        pads = [dict(SONY, slot=1), dict(kind="wii", slot=2),
+                dict(XBOX, slot=4, index=2), dict(XBOX, slot=0, index=0)]
+        m = self.mappings("md", pads, [DS4, (7, AXES, BUTTONS), X360])
+        self.assertIn("keyboard 0x0 90", m["md.input.port1.gamepad.b"])
+        self.assertIn("00000001 button_0", m["md.input.port4.gamepad.b"])
+        self.assertFalse(any(".port2." in k or ".port3." in k for k in m))
+
+    def test_unsupported_port_and_wii_only_leave_gamegear_controls_unmodified(self):
+        argv = ["mednafen", "-force_module", "gg", "/game.gg"]
+        with mock.patch.object(native, "_joydev", return_value=X360) as probe:
+            pads = [dict(kind="wii", slot=1), dict(XBOX, slot=2)]
+            cmd = native.configure(argv, pads)
+            self.assertEqual(Path(cmd[-2]).read_text(), "sound.driver sdl\n")
+            probe.assert_called_once_with(pads[1])
+
+    def test_audio_follows_session_without_gamepad_unless_manually_overridden(self):
+        cfg = self.root / "mednafen.cfg"
+        cfg.write_text("sound.driver default\nsound.device default\n")
+        self.assertEqual(self.mappings("ss", [], []), {"sound.driver": "sdl"})
+        self.assertEqual(cfg.read_text(), "sound.driver default\nsound.device default\n")
+        argv = ["mednafen", "-force_module", "md", "/game.bin"]
+        custom = argv[:-1] + ["-sound.driver", "alsa", argv[-1]]
+        self.assertEqual(native.configure(custom, []), custom)
+        for manual in ("sound.device hw:2", "sound.driver alsa"):
+            cfg.write_text(manual + "\n")
+            self.assertEqual(native.configure(argv, []), argv)
+            self.assertNotIn("sound.driver", self.mappings("md", [XBOX], [X360]))
+
     def test_virtual_devices_and_disconnection(self):
         for module, key in (("gg", "builtin.gamepad.start"), ("sms", "port1.gamepad.pause"),
                             ("pce", "port1.gamepad.mode_select"), ("pcfx", "port1.gamepad.mode2")):
@@ -100,11 +153,13 @@ class NativePadsTests(unittest.TestCase):
         self.assertFalse(any(f.is_file() for f in self.root.rglob("*")))
 
     def test_skip_missing_devices_custom_flags_and_unrelated_emulators(self):
+        self.assertEqual(self.mappings("ss", [XBOX], [PermissionError()]), {"sound.driver": "sdl"})
+        before = list(self.root.iterdir())
         with mock.patch.object(native, "_joydev", side_effect=PermissionError()):
-            for argv in (["dolphin-emu", "/game.iso"], ["mednafen", "-force_module", "ss", "/game.cue"],
+            for argv in (["dolphin-emu", "/game.iso"],
                          ["mednafen", "-force_module", "md", "-ovconfig", "/mine.cfg", "/game.bin"]):
                 self.assertEqual(native.configure(argv, [XBOX]), argv)
-        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(list(self.root.iterdir()), before)
 
 
 if __name__ == "__main__":

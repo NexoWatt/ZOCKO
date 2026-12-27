@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.11."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.12."""
 from pathlib import Path
 import json
 import shutil
@@ -21,6 +21,9 @@ def replace_part(source, start, end, value):
 
 
 def backend(text):
+    # Only the private, local menu. Gamepad events are not DOM activation events.
+    text = change(text, '"--class=ZockoConsole", "--ozone-platform=x11"',
+                  '"--class=ZockoConsole", "--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required"')
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
                         'def launch(argv):\n    zocko_os.launch_native(argv)\n\n\n')
@@ -51,6 +54,14 @@ def _rom_command(entry, emulator, root=None, selected_core=None):''')
 
 
 def stock_core(name, paths):''')
+    # Defaults for alternate extensions reported by the packaged cores.
+    # An explicit user choice always has priority.
+    text = change(text, '        paths = core_paths(flatpak)', '''        if selected_core is None:
+            automatic = {("snes",".fig"): "mednafen_snes",
+                         ("lynx",".lyx"): "mednafen_lynx"}.get((key, game.suffix.lower()))
+            if automatic in names:
+                names = [automatic] + [n for n in names if n != automatic]
+        paths = core_paths(flatpak)''')
     text = change(text, '    check_console_program(game, key, emulator)', '''    # Validate MIPS binaries exactly like PCSX2. Alien ELF files stay blocked.
     is_play = key == "ps2" and emulator == "retroarch" and selected_core in ("play", None)
     if is_play and game.suffix.lower() == ".elf":
@@ -109,15 +120,17 @@ def frontend(text):
                   "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
                   (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
+    text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
+       if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
     text = change(text, 'function settings(){\n const row=', (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
-                  (HERE / 'bluetooth.js').read_text() + '\n' +
+                  (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
                   """if(action==='book:steam'||action==='book:account:app_steam')return osSteam('status');
  if(action.startsWith('steam-account:'))return osSteam(action.slice(14));
  if(action.startsWith('book:'))return book.action(action.slice(5));""")
     text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();\n if(tab===4')
-    text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();transfers.boot();')
+    text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osPlayers.refresh();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
     text = change(text, 'function close(){\n portal.clear();',
@@ -137,13 +150,14 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.11</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.12</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
  row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+
  row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
+ row('os:audio','tune','Tonausgabe','HDMI, Lautstärke und Testton')+
  row('os:diagnostics','info','Systemdiagnose','Controller, Browserleiste und Arbeitsspeicher')+
  row('book:steam','steam','Steam-Konto','Anmelden und eigene Spiele ansehen')+
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
@@ -206,6 +220,9 @@ function showStarter(){showSD()}
     text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
                   "(a.system==='psx'?' · BIOS nötig':' · Play! · Test')")
     text = change(text, "&&!(game?.ext==='elf'&&a.id==='retroarch')", "")
+    text = change(text, " return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||options[0];",
+                  """ const variant=s.id==='snes'&&a?.ext==='fig'?'mednafen_snes':s.id==='lynx'&&a?.ext==='lyx'?'mednafen_lynx':'';
+ return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||lookup('retroarch@'+variant)||options[0];""")
     text = change(text, "else for(const core of s.cores)if(installedCores.has(core))",
                   "else for(const core of s.cores)if(installedCores.has(core)&&(game?.ext!=='elf'||s.id==='ps2'&&core==='play'))")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
@@ -249,7 +266,7 @@ function showStarter(){showSD()}
 def install(target):
     server = target / "linux/launcher.py"
     ui = target / "web/index.html"
-    for helper in ("downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads"):
+    for helper in ("downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())
@@ -268,6 +285,14 @@ def install(target):
         if core not in cores:
             cores.append(core)
             page = change(page, '"cores":' + old, '"cores":' + json.dumps(cores, separators=(",", ":")))
+    # Use the same default in the UI and the native launch path. An explicit
+    # per-game or system choice still wins. The older Beetle core crashed on
+    # unload in our ARM test and failed the 0x20/0x05 DSP probe.
+    cores = systems["snes"]["cores"]
+    old = json.dumps(cores, separators=(",", ":"))
+    cores.remove("bsnes")
+    cores.insert(0, "bsnes")
+    page = change(page, '"cores":' + old, '"cores":' + json.dumps(cores, separators=(",", ":")))
     compile(source, str(server), "exec")
     catalog.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n")
     server.write_text(source)

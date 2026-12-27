@@ -247,9 +247,14 @@ class BrowserPads(pad.Monitor):
         self.pointer = False
         self.virtual = False
 
+    def scan(self):
+        # Only produce keyboard and pointer input for the current master.
+        # Games keep their own independent readers for all controllers.
+        super().scan(master_only=True)
+
     def attach(self, fd, kind):
         caps = pad.bitmap(fd, pad.EVIOCGBIT_KEY)
-        if pad.gamepad(caps):
+        if pad.controller_fd(fd, caps):
             return Controls(fd, caps, self.actions, self.pointer, self.virtual)
 
     def set_pointer(self, enabled):
@@ -268,15 +273,9 @@ class BrowserPads(pad.Monitor):
 
     def motion(self):
         """One 30 ms tick in 1080p pixels and wheel notches (+ down)."""
-        first = IDLE
-        if self.pointer:
-            # Consume all taps in this frame even if another player moved
-            # first. Never sum their speeds or defer motion to a later page.
-            for _, controls in self.pads.values():
-                movement = controls.motion()
-                if first == IDLE:
-                    first = movement
-        return first
+        if self.pointer and self.master in self.pads:
+            return self.pads[self.master][1].motion()
+        return IDLE
 
     def refocus(self):
         # A single read can leave more than 128 old events queued. New evdev

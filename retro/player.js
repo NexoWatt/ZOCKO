@@ -125,7 +125,7 @@
      pending.clear();next=0;pos=0;
    }
    function sample(value){
-     if(!enabled)return;
+     if(!enabled||ctx.state!=='running')return;
      if(!pos)buffer=ctx.createBuffer(1,1024,rate);
      buffer.getChannelData(0)[pos++]=Number.isFinite(value)?Math.min(1,Math.max(-1,value)):0;
      if(pos<buffer.length)return;
@@ -141,18 +141,29 @@
      pending.add(source);source.onended=()=>pending.delete(source);
      source.start(next);next+=buffer.duration;
    }
+   function unlock(){
+     if(enabled&&ctx?.state==='suspended')ctx.resume().catch(()=>{});
+   }
+   function listen(on){
+     for(const name of ['keydown','pointerup','click'])
+       document[on?'addEventListener':'removeEventListener'](name,unlock,true);
+   }
    async function sound(on){
      if(on){
        if(!ctx)ctx=new AudioContext({latencyHint:'interactive'});
-       enabled=true;
-       try{await ctx.resume()}catch(err){enabled=false;throw err}
+       enabled=true;listen(true);
+       // A blocked autoplay request can remain pending indefinitely. Keep
+       // mute, pause and exit usable while waiting for the first gesture.
+       const request=ctx.resume();
+       if(ctx.state==='suspended')request.catch(()=>{});
+       else await request;
      }else{
-       enabled=false;flush();
+       enabled=false;listen(false);flush();
        if(ctx)await ctx.suspend();
      }
    }
    return {sample,sound,resyncs:()=>resyncs,destroy(){
-     enabled=false;flush();ctx?.close().catch(()=>{});
+     enabled=false;listen(false);flush();ctx?.close().catch(()=>{});
    }};
  }
 
@@ -235,7 +246,7 @@
  function nesEngine(data,canvas){
    const ctx=canvas.getContext('2d',{alpha:false}), img=ctx.createImageData(256,240);
    const pixels=new Uint32Array(img.data.buffer),audio=audioQueue(48000);
-   let draw=true;
+   let draw=true,fade=0;
    const nes=new jsnes.NES({
      onFrame(src){
        if(!draw)return;
@@ -243,7 +254,11 @@
        ctx.putImageData(img,0,0);
      },
      sampleRate:48000,
-     onAudioSample(l,r){audio.sample((l+r)*.3)}
+     onAudioSample(l,r){
+       // Fade the initial DC transient of the NES audio unit in over 20 ms.
+       if(fade<960)fade++;
+       audio.sample((l+r)*.3*fade/960);
+     }
    });
    nes.loadROM(data);
    return {
@@ -476,14 +491,17 @@
        b.setAttribute('aria-pressed',String(sound));
      }
    }
-   async function toggleSound(){
+   const soundPref='zocko.cartridge.audio.v1';
+   async function toggleSound(remember=true){
      if(!engine.sound||switching)return;
      switching=true;
      const enable=!sound;
      try{
        await engine.sound(enable);
+       if(!running)return;
        if(enable&&paused)await engine.sound(false);
        sound=enable;
+       if(remember)try{localStorage.setItem(soundPref,sound?'on':'off')}catch{}
      }catch{
        sound=false;notice('Audio ist auf diesem Gerät nicht verfügbar.');
      }finally{switching=false;soundLabels()}
@@ -641,7 +659,13 @@
        if(['down','right'].includes(k))select(slot+1);
      }
    };
-   document.body.append(root);request=requestAnimationFrame(tick);
+   document.body.append(root);
+   if(engine.sound){
+     let silent=false;
+     try{silent=localStorage.getItem(soundPref)==='off'}catch{}
+     if(!silent)toggleSound(false);
+   }
+   request=requestAnimationFrame(tick);
  }
  window.Retro={preview,cover,forgetCover,list,add,forget,unpack,start,get active(){return active}};
 })();

@@ -184,7 +184,7 @@ class ExternalWindows(unittest.TestCase):
         repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456, other: 789}.get(value, 42)
         pads, keyinput = Mock(), Mock()
         reader = pads.BrowserPads.return_value
-        reader.pads = {}
+        reader.players = {}
         reader.poll.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('next',), ()]
         reader.motion.return_value = (0, 0, 0)
         timers = repository.GLib.timeout_add
@@ -214,7 +214,7 @@ class ExternalWindows(unittest.TestCase):
                     repository.GLib.source_remove.assert_called_once_with(20)
                     # No fast timer or event reads while gaming. The normal
                     # focus timer keeps both the watchdog and hotplug count live.
-                    reader.pads = {"pad": Mock()}
+                    reader.players = {"pad": Mock()}
                     for i in range(1, 38):
                         clock.monotonic.return_value = 10 + i * .18
                         refresh()

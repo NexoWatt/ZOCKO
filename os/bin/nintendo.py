@@ -25,12 +25,14 @@ UP, DOWN, LEFT, RIGHT = range(544, 548)
 X, Y, LT, RX, RY, RT = range(6)
 HX, HY = 16, 17
 STICKS = {"L": (X, Y), "R": (RX, RY), "Wii": ()}
-WII_KEYS = {103: "Up", 108: "Down", 105: "Left", 106: "Right",
-            SOUTH: "Return", EAST: "Escape", 257: "Escape", 258: "Return"}
+# The order of these tokens is shared with os/menu/players.js. KEY_NEXT and
+# KEY_PREVIOUS are Plus/Minus, not the BTN_START/SELECT used on Joy-Cons.
+WII_KEYS = {103: "1", 108: "2", 105: "3", 106: "4", SOUTH: "5", EAST: "6",
+            257: "7", 258: "8", 407: "9", 412: "0"}
 REQUIRED = {
     "L": {L, ZL, MINUS, LS, UP, DOWN, LEFT, RIGHT, CAPTURE},
     "R": {R, ZR, PLUS, RS, SOUTH, EAST, NORTH, WEST, HOME},
-    "Wii": set(WII_KEYS) | {HOME},
+    "Wii": (set(WII_KEYS) - {407, 412}) | {HOME},
 }
 # Output uses the standard Linux Xbox 360 button/axis order, so Chromium, SDL
 # and RetroArch can use their built-in mappings. Keep the device name distinct.
@@ -62,10 +64,9 @@ def matches(fd, product):
     return all(axes & (1 << axis) for axis in STICKS[kind])
 
 
-def wii_key(key):
-    # GTK and Chromium can ignore XSendEvent. Use XTest (also used by xdotool)
-    # only if the actual keyboard focus belongs to our console. Serialize this
-    # very short check and both events so a game cannot take focus in between.
+def wii_keys(keys):
+    # Send the complete set of held buttons inside one short F8 chord. Only
+    # JS holds game actions. No X key stays pressed across focus changes.
     try:
         x = c.CDLL("libX11.so.6")
         xt = c.CDLL("libXtst.so.6")
@@ -78,18 +79,40 @@ def wii_key(key):
     window, revert = c.c_ulong(), c.c_int()
     hint = (c.c_void_p * 2)()  # XClassHint.res_name, res_class
     try:
-        code = x.XKeysymToKeycode(display, c.c_ulong(x.XStringToKeysym(key.encode("ascii"))))
+        def code(name):
+            return x.XKeysymToKeycode(display, c.c_ulong(x.XStringToKeysym(name.encode("ascii"))))
+
+        marker = code("F8")
+        buttons = [code(WII_KEYS[k]) for k in sorted(keys)]
+        if not marker or not all(buttons):
+            return False
         x.XGrabServer(display)
         x.XGetInputFocus(display, c.byref(window), c.byref(revert))
         # A toolkit may give a child window focus. Stop at the first WM_CLASS.
         for _ in range(6):
-            if not code or window.value <= 1:
+            if window.value <= 1:
                 break
             if x.XGetClassHint(display, window, hint):
-                if hint[1] and c.string_at(hint[1]) == b"ZockoConsole":
-                    xt.XTestFakeKeyEvent(display, code, 1, c.c_ulong(0))
-                    xt.XTestFakeKeyEvent(display, code, 0, c.c_ulong(0))
-                break
+                if not hint[1] or c.string_at(hint[1]) != b"ZockoConsole":
+                    return False
+                # Never turn an input into a desktop/browser shortcut or
+                # release a key held by a real keyboard.
+                state = (c.c_ubyte * 32)()
+                held = (c.c_ubyte * 32)()
+                if (x.XkbGetState(display, 0x0100, state) or state[6] & ~18 or
+                        not x.XQueryKeymap(display, held) or
+                        any(held[k // 8] & (1 << (k % 8)) for k in [marker, *buttons])):
+                    return False
+                if not xt.XTestFakeKeyEvent(display, marker, 1, c.c_ulong(0)):
+                    return False
+                try:
+                    for button in buttons:
+                        if not xt.XTestFakeKeyEvent(display, button, 1, c.c_ulong(0)):
+                            return False
+                        xt.XTestFakeKeyEvent(display, button, 0, c.c_ulong(0))
+                finally:
+                    xt.XTestFakeKeyEvent(display, marker, 0, c.c_ulong(0))
+                return True
             root, parent = c.c_ulong(), c.c_ulong()
             children, count = c.c_void_p(), c.c_uint()
             if not x.XQueryTree(display, window, c.byref(root), c.byref(parent),
@@ -119,11 +142,14 @@ class Source:
     def __init__(self, fd, kind):
         self.fd = fd
         self.kind = kind
+        self.menu = False
+        self.sent = set()
         self.sync()
 
     def sync(self):
         bits = pad.bitmap(self.fd, pad.EVIOCGKEY)
-        self.down = {k for k in (REQUIRED[self.kind] | {L, R, ZL, ZR}) if bits & (1 << k)}
+        available = REQUIRED[self.kind] | ({407, 412} if self.kind == "Wii" else {L, R, ZL, ZR})
+        self.down = {k for k in available if bits & (1 << k)}
         self.limits, self.axes = {}, {}
         for axis in STICKS[self.kind]:
             data = fcntl.ioctl(self.fd, EVIOCGABS + axis, bytes(24))
@@ -138,6 +164,15 @@ class Source:
         self.blocked = self.down.copy()
         self.centered = not any(self.axes.values())
 
+    def clear_menu(self):
+        if self.sent:
+            self.sent.clear()
+            self.send_menu()
+
+    def send_menu(self):
+        if not wii_keys(frozenset(self.sent)):
+            self.sent.clear()
+
     def event(self, seconds, micros, kind, key, value):
         if self.dropped:
             if kind == pad.EV_SYN and key == pad.SYN_REPORT:
@@ -145,6 +180,7 @@ class Source:
                 return self.kind != "Wii"
         elif kind == pad.EV_SYN:
             if key == pad.SYN_DROPPED:
+                self.clear_menu()
                 self.dropped = True
             elif key == pad.SYN_REPORT and self.kind != "Wii":
                 self.centered |= not any(self.axes.values())
@@ -155,10 +191,13 @@ class Source:
             if value == 0:
                 self.down.discard(key)
                 self.blocked.discard(key)
+                if key in self.sent:
+                    self.sent.remove(key)
+                    self.send_menu()
             elif value == 1 and key not in self.down:
-                if self.kind == "Wii" and key in WII_KEYS:
-                    if not any(WII_KEYS.get(k) == WII_KEYS[key] for k in self.down):
-                        wii_key(WII_KEYS[key])
+                if self.kind == "Wii" and self.menu and key in WII_KEYS:
+                    self.sent.add(key)
+                    self.send_menu()
                 # Home on Wii is already handled by pad.py. No second shortcut.
                 self.down.add(key)
         return False
@@ -244,9 +283,15 @@ class Virtual:
 
 class Mapper(pad.Monitor):
     def __init__(self, selector):
-        super().__init__(selector, self.publish)
+        super().__init__(selector, None)
         self.output = None
         self.sources = {}
+        self.lights = {}
+
+    def trigger(self, path):
+        # A Joy-Con SYN_REPORT feeds the virtual gamepad, not a menu
+        # shortcut. Keep paired and single Joy-Cons working for players 2–4.
+        self.publish()
 
     def probe(self, path):
         device = Path("/sys/class/input") / os.path.basename(path) / "device"
@@ -274,10 +319,35 @@ class Mapper(pad.Monitor):
     def scan(self):
         super().scan()
         self.refresh()
+        lights = {}
+        for path, (node, source) in self.pads.items():
+            if source.kind != "Wii":
+                continue
+            if path != self.master:
+                source.clear_menu()
+            source.menu = path == self.master
+            slot = self.players.get(path, {}).get("slot", 0)
+            if slot not in range(1, 5):
+                continue
+            # The LED nodes may appear after evdev. Retry for up to three
+            # scans per connection/slot, then leave the LEDs alone.
+            key = path, node, slot
+            remaining = self.lights.get(key, 3)
+            if remaining:
+                remaining -= 1
+                try:
+                    import wiiled
+                    if wiiled.set_player(path, slot):
+                        remaining = 0
+                except (ImportError, OSError, ValueError):
+                    pass  # LED support is optional. Never interrupt input.
+            lights[key] = remaining
+        self.lights = lights
 
     def remove(self, path):
         if path not in self.pads:
             return  # An earlier failed output may have released all Joy-Cons.
+        self.pads[path][1].clear_menu()
         super().remove(path)  # close always releases an evdev grab
         self.refresh()
 

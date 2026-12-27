@@ -521,7 +521,7 @@ def main(heartbeat=None):
                 pads.scan()
             if heartbeat is not None:
                 heartbeat()
-            pulse(len(pads.pads), now)
+            pulse(len(pads.players), now)
             next_pulse = now + 3
 
     def refresh():

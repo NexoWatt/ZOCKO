@@ -69,6 +69,52 @@ class DolphinPads(unittest.TestCase):
         self.assertEqual(data, self.wii.read_text())
         self.assertTrue(self.launch(DS4))
 
+    def test_sparse_gc_ports_and_standby_pad_in_physical_order(self):
+        flags = self.launch(dict(DS4, slot=2, index=5), dict(DS4, slot=4, index=1),
+                            dict(DS4, slot=0, index=0))
+        self.assertEqual(flags, ["-C", "Dolphin.Core.SIDevice0=0", "-C", "Dolphin.Core.SIDevice1=6",
+                                 "-C", "Dolphin.Core.SIDevice2=0", "-C", "Dolphin.Core.SIDevice3=6"])
+        data = self.gc.read_text()
+        self.assertIn("[GCPad2]\nDevice = evdev/2/" + DS4["name"], data)
+        self.assertIn("[GCPad4]\nDevice = evdev/1/" + DS4["name"], data)
+        self.assertNotIn("evdev/0/", data)
+        self.assertNotIn("[GCPad1]", data)
+        self.assertNotIn("[GCPad3]", data)
+
+    def test_wii_remote_stays_separate_from_emulated_ports(self):
+        remote = dict(DS4, name="Nintendo Wii Remote", kind="wii", slot=1, index=0)
+        self.assertEqual(self.launch(remote), [])
+        self.assertFalse(self.gc.exists())
+        pads = (remote, dict(XBOX, slot=3, index=1))
+        flags = self.launch(*pads, system="wii")
+        self.assertEqual(flags, ["-C", "Wiimote.Wiimote1.Source=0", "-C", "Wiimote.Wiimote2.Source=0",
+                                 "-C", "Wiimote.Wiimote3.Source=1", "-C", "Wiimote.Wiimote4.Source=0"])
+        data = self.wii.read_text()
+        self.assertIn("[Wiimote3]\nDevice = evdev/0/" + XBOX["name"], data)
+        self.assertNotIn("Nintendo Wii Remote", data)
+        marker = self.home / ".config/zocko/real-wii-remote"
+        marker.parent.mkdir()
+        marker.touch()
+        self.assertEqual(self.launch(*pads, system="wii"), [])
+        self.assertEqual(data, self.wii.read_text())
+
+    def test_explicit_ports_respect_manual_profiles_and_absent_players(self):
+        self.assertEqual(self.launch(dict(DS4, slot=0)), [])
+        self.assertFalse(self.gc.exists())
+        self.config.mkdir(parents=True)
+        manual = "[GCPad1]\nDevice = My adapter\n"
+        self.gc.write_text(manual)
+        self.assertEqual(self.launch(dict(XBOX, slot=3)), [])
+        self.assertEqual(self.gc.read_text(), manual)
+
+    def test_mixed_legacy_explicit_and_invalid_slot_numbers(self):
+        self.launch(DS4, dict(XBOX, slot=1), dict(DS4, slot=1), dict(XBOX, slot=5),
+                    dict(DS4, slot=True), dict(DS4, slot="1\n[Core]"))
+        data = self.gc.read_text()
+        self.assertIn("[GCPad1]\nDevice = evdev/0/" + XBOX["name"], data)
+        self.assertIn("[GCPad2]\nDevice = evdev/0/" + DS4["name"], data)
+        self.assertEqual(data.count("[GCPad"), 2)
+
     def test_directinput_pads_and_sparse_axes(self):
         legacy = dict(name="USB Pad", keys=tuple(range(288, 298)), axes=(0, 1, 2, 5))
         self.assertTrue(self.launch(legacy))
@@ -82,6 +128,18 @@ class DolphinPads(unittest.TestCase):
         self.assertIn("D-Pad/Up = `Button 14`", data)
         self.assertIn("Buttons/A = `Button 1`", data)
         self.assertIn("C-Stick/Down = `Axis 3+`", data)
+
+    def test_bracketed_modes_and_consecutive_face_buttons(self):
+        pad = dict(XBOX, name="USB [XInput] Gamepad", keys=(304, 305, 306, 307, 315))
+        self.assertEqual(self.launch(pad), ["-C", "Dolphin.Core.SIDevice0=6"])
+        data = self.gc.read_text()
+        self.assertIn("Device = evdev/0/USB [XInput] Gamepad", data)
+        self.assertIn("Buttons/X = `Button 2`", data)
+        self.assertIn("Buttons/Y = `Button 3`", data)
+        legacy = dict(pad, name="USB [DirectInput] Gamepad", keys=(288, 289, 290, 291, 314, 315))
+        self.assertTrue(self.launch(legacy, system="wii"))
+        self.assertIn("Buttons/+ = `Button 5`", self.wii.read_text())
+        self.assertIn("Buttons/- = `Button 4`", self.wii.read_text())
 
     def test_manual_profile_and_edit_win(self):
         self.config.mkdir(parents=True)

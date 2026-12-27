@@ -1,4 +1,4 @@
-"""ZOCKO OS pad bindings for Mednafen 1.32.1 (joydev) and PPSSPPQt 1.19.3 (SDL)."""
+"""ZOCKO OS launch defaults for Mednafen 1.32.1 and PPSSPPQt 1.19.3."""
 import fcntl
 import os
 from pathlib import Path
@@ -81,12 +81,23 @@ def _joydev(pad):
 
 
 def _controls(pad, axes, keys):
-    # xpad reports X as BTN_X (alias BTN_NORTH). hid-playstation reports
-    # Square as BTN_WEST. Both represent the physical left button.
-    west = pad["west"]
-    codes = dict(south=304, east=305, west=west, north=307 if west == 308 else 308,
-                 lb=310, rb=311, lt=312, rt=313, select=314, start=315,
-                 l3=317, r3=318, up=544, down=545, left=546, right=547)
+    if 304 in keys and 305 in keys:
+        # xpad reports X as BTN_X (alias BTN_NORTH). hid-playstation
+        # reports Square as BTN_WEST. Some USB pads use consecutive codes.
+        west = 306 if 306 in keys and 308 not in keys else pad["west"]
+        codes = dict(south=304, east=305, west=west, north=308 if west == 307 else 307,
+                     lb=310, rb=311, lt=312, rt=313, select=314, start=315, l3=317, r3=318)
+    elif 288 in keys and 289 in keys:
+        # DirectInput. Resolve against joydev's actual order, not evdev's.
+        codes = dict(south=288, east=289, west=290, north=291, lb=292, rb=293,
+                     lt=294, rt=295, select=314 if 314 in keys else 296,
+                     start=315 if 315 in keys else 297, l3=298, r3=299)
+    else:
+        return {}
+    for group in ((544, 545, 546, 547), (706, 707, 704, 705), (103, 108, 105, 106)):
+        if all(code in keys for code in group):
+            codes.update(zip(("up", "down", "left", "right"), group))
+            break
     controls = {name: [f"button_{keys.index(code)}"] for name, code in codes.items() if code in keys}
     for name, axis, sign in (("left", 0, "-"), ("right", 0, "+"), ("up", 1, "-"), ("down", 1, "+")):
         for code in (16 + axis, axis):  # HAT0 and left stick
@@ -101,32 +112,43 @@ def _controls(pad, axes, keys):
 def _devices(pads):
     devices = []
     for pad in pads:
+        if pad.get("kind") == "wii":
+            continue
         try:
             number, axes, keys = _joydev(pad)
         except (OSError, StopIteration):
             continue  # Disconnected, inaccessible or no joydev interface.
-        if not (304 in keys and 305 in keys):
+        controls = _controls(pad, axes, keys)
+        if not controls:
             continue
         # Joystick_Linux.cpp packs the input_id and joydev counts as big
         # endian. Joystick.cpp increments collisions in jsN order, which can
         # differ from the event order used for player assignment.
         base = struct.pack(">6H", pad["bus"], pad["vendor"], pad["product"],
                            pad["version"], len(axes), len(keys)).hex()
-        devices.append((number, base, _controls(pad, axes, keys)))
-    for number, base, controls in devices:
-        suffix = sum(n < number and b == base for n, b, _ in devices)
-        yield f"joystick 0x{base}{suffix:08x}", controls
+        devices.append((number, base, controls, pad.get("slot")))
+    for fallback, (number, base, controls, slot) in enumerate(devices, 1):
+        # Standby pads still count for Mednafen's duplicate-ID numbering.
+        if slot is not None and (type(slot) is not int or not 1 <= slot <= 4):
+            continue
+        suffix = sum(n < number and b == base for n, b, _, _ in devices)
+        yield slot or fallback, f"joystick 0x{base}{suffix:08x}", controls
 
 
 def _bindings(module, pads, saved):
     count, layouts = _LAYOUTS[module]
-    for player, (device, controls) in enumerate(_devices(pads), 1):
+    for player, device, controls in _devices(pads):
         if player > count:
-            break
+            continue
         port = "builtin" if module == "gg" else f"port{player}"
         for layout, actions in layouts.items():
             prefix = f"{module}.input.{port}.{layout}."
             for action, (control, scan) in {**_MOVE, **actions}.items():
+                # Four-button pads without Start can still pause SMS or
+                # start a Game Gear or three-button Mega Drive game.
+                if (control == "start" and control not in controls
+                        and not any(source == "north" for source, _ in actions.values())):
+                    control = "north"
                 setting = prefix + action
                 default = f"keyboard 0x0 {scan}" if player == 1 else ""
                 if control not in controls or saved.get(setting, default) != default:
@@ -145,7 +167,7 @@ def configure(argv, pads):
         except OSError:
             pass  # Read-only or unsupported filesystem. Fall back to the app.
         return args
-    if (not args or not pads or Path(args[0]).name != "mednafen" or
+    if (not args or Path(args[0]).name != "mednafen" or
             "-force_module" not in args[:-2] or "-ovconfig" in args):
         return args
     module = args[args.index("-force_module") + 1]
@@ -157,12 +179,18 @@ def configure(argv, pads):
         try:
             with (home / "mednafen.cfg").open(encoding="utf-8-sig") as cfg:
                 for line in cfg:
-                    if line.startswith(module + ".input."):
+                    if line.startswith((module + ".input.", "sound.driver ", "sound.device ")):
                         key, _, value = line.strip().partition(" ")
                         saved[key] = value.strip()
         except FileNotFoundError:
             pass
         data = "".join(_bindings(module, pads, saved))
+        # Mednafen's default ALSA device means hw:0, bypassing PulseAudio and
+        # the user's HDMI selection. SDL uses the session's default output.
+        # Limit the override to unmodified settings, even with no gamepad.
+        if all(saved.get(key, "default") == "default" and "-" + key not in args
+               for key in ("sound.driver", "sound.device")):
+            data += "sound.driver sdl\n"
         if not data:
             return args
         # Per-module and per-game configs still take precedence over -ovconfig.

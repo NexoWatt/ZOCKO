@@ -5,9 +5,65 @@ const {execFileSync} = require('node:child_process');
 const {NES, Controller} = require('../retro/vendor/jsnes.min.js');
 const roms = JSON.parse(execFileSync('python3', ['-B', '-c', [
   'from retro.center_games import games',
+  'from retro.homebrew import games as bundled',
   'import json, base64',
-  'print(json.dumps({game[0]: base64.b64encode(game[-1]).decode() for game in games()}))'
+  'roms = {game[0]: game[-1] for game in games()}',
+  'roms.update({game["id"]: game["data"] for game in bundled()})',
+  'print(json.dumps({key: base64.b64encode(data).decode() for key, data in roms.items()}))'
 ].join('\n')], {cwd: __dirname + '/..'}));
+
+// Measure the actual JSNES output at the player's mixing level. Looking only
+// for non-zero samples would also pass on DC offset or the power-on transient.
+for (const name of ['mondkurier', 'tiefenlot', 'dachfunk', 'prismapuls', 'nebelwacht']) {
+  let low, high, count;
+  const nes = new NES({sampleRate: 48000, onAudioSample(l, r) {
+    const sample = (l + r) * .3;
+    low = Math.min(low, sample);
+    high = Math.max(high, sample);
+    ++count;
+  }});
+  nes.loadROM(Buffer.from(roms[name], 'base64').toString('binary'));
+  const button = (b, down) => nes[down ? 'buttonDown' : 'buttonUp'](1, Controller['BUTTON_' + b]);
+  function span(frames) {
+    low = 1; high = -1; count = 0;
+    for (let i = 0; i < frames; ++i) nes.frame();
+    assert.ok(count > 780 * frames && count < 820 * frames, name + ' sample clock');
+    assert.ok(low >= -1 && high <= 1, name + ' finite, unclipped PCM');
+    return high - low;
+  }
+  span(20);
+  assert.ok(span(10) < .001, name + ' quiet before input');
+  if (name === 'mondkurier') {
+    // Collect the first crystal. Flying by itself does not play an effect.
+    button('LEFT', true);
+    button('UP', true);
+    assert.ok(span(16) < .001);
+    button('UP', false);
+    assert.ok(span(14) > .02, name + ' pickup');
+    button('LEFT', false);
+    assert.equal(nes.cpu.mem[5], 1);
+  } else {
+    button('A', true);
+    assert.ok(span(4) > .02, name + ' action');
+    button('A', false);
+  }
+  if (name === 'prismapuls' || name === 'nebelwacht') {
+    // The first ball/bolt scores a hit even with no steering. Let the launch
+    // finish before measuring impact, then miss on purpose for the loss cue.
+    span(2);
+    assert.ok(span(1) < .001, name + ' launch ended');
+    assert.ok(span(35) > .02, name + ' impact');
+    assert.equal(nes.cpu.mem[5], 1);
+    span(10);
+    assert.ok(span(4) < .001, name + ' impact ended');
+    assert.equal(nes.cpu.mem[6], 3);
+    assert.ok(span(260) > .02, name + ' damage');
+    assert.ok(nes.cpu.mem[6] < 3);
+  }
+  span(20);
+  assert.ok(span(4) < .001, name + ' effect ended');
+  console.log('OK ·', name, '· controller input and 48 kHz NES audio');
+}
 
 for (const [name, goal] of [['prismapuls', 12], ['nebelwacht', 18]]) {
   let picture;

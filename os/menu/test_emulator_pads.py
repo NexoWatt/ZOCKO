@@ -45,11 +45,23 @@ class Discovery(unittest.TestCase):
         self.assertIn(102, self.read(device(keys=(102,304,305,307,308)))['keys'])
 
     def test_ignore_composite_and_physical_halves(self):
-        for keys in ((),(304,), (30,304,305), (272,304,305)):
+        for keys in ((),(304,), (30,304,305), (272,304,305), (330,288,289)):
             self.assertIsNone(self.read(device(keys=keys)))
+        self.assertIsNone(self.read(device(axes=(0,1,53,54))))
         for pid in (0x2006,0x2007,0x0306,0x0330):
             self.assertIsNone(self.read(device(vid=0x57e,pid=pid)))
         self.assertIsNone(self.read(device('broken\nname')))
+
+    def test_real_wii_buttons_have_a_dedicated_profile(self):
+        p=device('Nintendo Wii Remote',0x057e,0x0306,bus=5,axes=(),axis_ranges={},
+                 keys=(103,105,106,108,257,258,304,305,316,407,412))
+        self.assertEqual(self.read(p)['name'],'Nintendo Wii Remote')
+        self.assertEqual(ep.generic(p),'')
+
+    def test_two_button_usb_and_legacy_discovery(self):
+        for pair in ((288, 289), (304, 305)):
+            self.assertEqual(self.read(device(keys=pair))['keys'], pair)
+        self.assertIsNone(self.read(device(keys=(30, 288, 289))))
 
     def test_event_order_and_unplug(self):
         with tempfile.TemporaryDirectory() as root:
@@ -119,14 +131,196 @@ class Profiles(unittest.TestCase):
             with patch.object(ep.tempfile,'mkdtemp',side_effect=AssertionError):
                 self.assertEqual(ep.configure(self.command,'nes','retroarch'),args)
 
+    def test_slot_order_and_udev_indices(self):
+        import player_slots
+        pads = [device(path='/dev/input/event'+str(i), index=i) for i in range(5)]
+        players = [dict(p,slot=slot,kind='gamepad') for p,slot in zip(pads,(4,2,0,1,3))]
+        with patch.object(player_slots,'snapshot',return_value=players), \
+             patch.object(ep,'_udev_paths',return_value=[p['path'] for p in reversed(pads)]):
+            ordered = ep._player_order(pads)
+            self.assertEqual([p["index"] for p in ordered],[3,1,4,0,2])
+            ports = ep._settings(ep._ports(ordered,{}))
+            self.assertEqual([ports[f'input_player{x}_joypad_index'] for x in range(1,5)],
+                             ['1','3','0','4'])
+            self.assertEqual(ports['input_max_users'],'4')
+            self.assertEqual(ep._ports(ordered,{'input_player2_joypad_index':'1'}),'')
+            first=ep._retroarch(self.command, ordered)[2]
+            ordered[0]['slot'],ordered[1]['slot']=2,1
+            second=ep._retroarch(self.command, ordered)[2]
+            self.assertNotEqual(first,second)
+            self.assertIn('input_player1_joypad_index = "1"',Path(first).read_text())
+            self.assertIn('input_player1_joypad_index = "3"',Path(second).read_text())
+
+    def test_sparse_slots(self):
+        pads=[device(slot=1),device(path='/dev/input/event6',index=1,slot=4)]
+        with patch.object(ep,'_udev_paths',return_value=[]):
+            ports=ep._settings(ep._ports(pads,{}))
+            self.assertEqual([ports[f'input_player{x}_joypad_index'] for x in range(1,5)],
+                             ['0','2','3','1'])
+
+    def test_single_unmatched_or_reused_node_keeps_other_assignments(self):
+        pads = [device(path='/dev/input/event'+str(i), index=i) for i in range(4)]
+        players = [dict(pads[0],slot=4,kind='gamepad'), dict(pads[2],slot=1,kind='gamepad'),
+                   dict(pads[3],slot=2,kind='gamepad',product=1234)]
+        with patch.object(ep.player_slots,'snapshot',return_value=players), \
+                patch.object(ep,'_udev_paths',return_value=[p['path'] for p in pads]):
+            ordered = ep._player_order(pads)
+            self.assertEqual([(p['index'],p['slot']) for p in ordered], [(2,1),(0,4),(1,0),(3,0)])
+            ports = ep._settings(ep._ports(ordered,{}))
+            self.assertEqual(ports['input_player1_joypad_index'], '2')
+            self.assertEqual(ports['input_player4_joypad_index'], '0')
+
+    def test_player_api_only_exposes_local_ids(self):
+        import zocko_os,player_slots
+        pad=device('Nintendo Wii Remote',0x057e,0x0306,id='a'*32,slot=1,kind='wii')
+        with patch.object(player_slots,'assign',return_value=[pad]) as assign:
+            req={'action':'assign-player','slot':1,'id':pad['id']}
+            for bad in (dict(req,slot=True), dict(req,slot=5), dict(req,id='unknown'),
+                        dict(req,path='/dev/input/event3'), dict(req,slot=0)):
+                self.assertFalse(zocko_os.request(bad)['ok'])
+            assign.assert_not_called()
+            self.assertFalse(zocko_os.dispatch(req)['ok'])
+            reply=zocko_os.request(req)
+            assign.assert_called_once_with(pad['id'],1)
+            self.assertEqual(reply['players'][0]['kind'],'wii')
+            self.assertNotIn('path',reply['players'][0])
+            self.assertNotIn('keys',reply['players'][0])
+
     def test_generic_layout_guard(self):
-        for pad in (device('"\n#include "other.cfg'), device('X\n'), device(keys=(288,289,290,291)),
-                    device(axis_ranges={})):
+        for pad in (device('"\n#include "other.cfg'), device('X\n'), device('left"right'),
+                    device(r'bad\name'), device('bad#name'), device('   '), device('ö' * 128),
+                    device(keys=(288,)), device(keys=(30, 288, 289)), device(axis_ranges={})):
             self.assertFalse(ep.generic(pad))
         xbox = ep._settings(ep.generic(device(west=307,axis_ranges={0:(0,255),1:(0,255)})))
         self.assertEqual((xbox['input_y_btn'],xbox['input_up_axis']),('2','-1'))
         self.assertNotIn('input_r2_axis',xbox)
         self.assertNotIn('input_menu_toggle_btn',xbox)
+
+    def test_safe_usb_descriptors_and_collision_with_unrelated_profile(self):
+        name = "USB [XInput] Gamepad & Controller™ (v2.1)"
+        self.assertEqual(ep._settings(ep.generic(device(name)))['input_device'], name)
+        collision = device('Wireless Controller', 0x1234, 0x4321)
+        pads = [collision, device('Wireless Controller', 1356, 2508), device('Unknown', keys=(288,))]
+        self.assertFalse(ep._stock(collision))
+        self.assertTrue(ep._stock(pads[1]))
+        self.assertTrue(ep._stock(device('Wireless Controller', 0, 0)))
+        with patch.object(ep, 'inventory', return_value=pads):
+            self.assertEqual(ep.summary(), dict(controllers=3, profiles=1, generic=1))
+            args = ep._retroarch(self.command, pads, 'nes')
+            profile = ep._settings((Path(args[2]).parent/'udev/zocko-0.cfg').read_text())
+            self.assertEqual(profile['input_vendor_id'], str(0x1234))
+            self.assertEqual(profile['input_product_id'], str(0x4321))
+            self.config.write_text('input_autodetect_enable = "false"')
+            self.assertEqual(ep.summary(), dict(controllers=3, profiles=0, generic=0))
+
+    def test_missing_index_keeps_profiles_and_generic_fallback(self):
+        (self.profiles/'zocko-index.json').unlink()
+        self.assertTrue(ep._stock(device("DS4", 1356, 1476)))
+        self.assertFalse(ep._stock(device("Unlisted")))
+
+    def test_virtual_joycon_does_not_inherit_other_045e_028e_profiles(self):
+        xpad = device('Microsoft X-Box 360 pad',0x045e,0x028e,west=307)
+        joycon = dict(xpad, name='ZOCKO Joy-Con')
+        with patch.object(ep, '_known', return_value=({'HandyGCCS Controller'}, {(0x045e,0x028e)})):
+            self.assertTrue(ep._stock(xpad))
+            self.assertFalse(ep._stock(joycon))
+            args = ep._retroarch(self.command, [xpad, joycon], 'nes')
+            profile = ep._settings((Path(args[2]).parent/'udev/zocko-0.cfg').read_text())
+            self.assertEqual(profile['input_device'], 'ZOCKO Joy-Con')
+            self.assertEqual([profile[f'input_{k}_btn'] for k in ('b','a','y','x','select','start')],
+                             ['0','1','2','3','6','7'])
+
+    def test_generic_digital_directions_and_udev_numbering(self):
+        for dpad, expected in (((103,108,105,106), ('0','3','1','2','4','5')),
+                               ((544,545,546,547), ('2','3','4','5','0','1')),
+                               ((704,705,706,707), ('4','5','2','3','0','1'))):
+            pad = device(keys=(304,305) + dpad, axes=(), axis_ranges={})
+            values = ep._settings(ep.generic(pad))
+            self.assertEqual(tuple(values[f'input_{k}_btn'] for k in ('up','down','left','right','b','a')),
+                             expected)
+            self.assertNotIn('input_start_btn', values)
+            self.assertNotIn('input_x_btn', values)
+
+    def test_analog_only_direction_and_legacy_buttons(self):
+        pad = device(keys=tuple(range(288,300)), axes=(0,1), axis_ranges={1:(0,255), 0:(0,255)})
+        values = ep._settings(ep.generic(pad, 'nes'))
+        self.assertEqual([values[f'input_{k}_btn'] for k in ('b','a','y','x','l2','r2','select','start')],
+                         ['0','1','2','3','6','7','8','9'])
+        self.assertEqual([values[f'input_{k}_axis'] for k in ('up','left','l_x_minus','l_y_minus')],
+                         ['-1','-0','-0','-1'])
+
+    def test_four_key_pads_get_nes_start_and_select_without_duplicate_actions(self):
+        for keys in ((288,289,290,291), (304,305,306,307), (304,305,307,308)):
+            pad = device(keys=keys)
+            with patch.object(ep, 'inventory', return_value=[pad]):
+                args = ep.configure(self.command, 'nes', 'retroarch')
+            nes = ep._settings((Path(args[2]).parent/'udev/zocko-0.cfg').read_text())
+            self.assertEqual({nes[f'input_{k}_btn'] for k in ('b','a','start','select')},
+                             {'0','1','2','3'})
+            self.assertNotIn('input_x_btn', nes)
+            self.assertNotIn('input_y_btn', nes)
+            other = ep._settings(ep.generic(pad, 'snes'))
+            self.assertIn('input_x_btn', other)
+            self.assertIn('input_y_btn', other)
+            self.assertNotIn('input_start_btn', other)
+
+    def test_analog_dpad_and_physical_port_messages(self):
+        pads = [device(slot=1), device(slot=2, path='/dev/input/event4', index=1, axis_ranges={})]
+        with patch.object(ep, '_udev_paths', return_value=[p['path'] for p in pads]):
+            normal = ep._settings(ep._ports(pads, {}, 'nes'))
+            self.assertEqual(normal['input_player1_analog_dpad_mode'], '1')
+            self.assertNotIn('input_player2_analog_dpad_mode', normal)
+            self.assertNotIn('notification_show_autoconfig', normal)
+            self.assertNotIn('analog_dpad_mode', ep._ports(pads, {}, 'n64'))
+            pads[0]['slot'], pads[1]['slot'] = 2, 1
+            swapped = ep._settings(ep._ports(pads, {}, 'nes'))
+            self.assertEqual(swapped['notification_show_autoconfig'], 'false')
+            self.assertNotIn('notification_show_autoconfig_fails', swapped)
+            explicit = {'input_player2_analog_dpad_mode':'0', 'notification_show_autoconfig':'true'}
+            custom = ep._settings(ep._ports(pads, explicit, 'nes'))
+            self.assertTrue(explicit.keys().isdisjoint(custom))
+
+    def test_left_stick_for_digital_consoles(self):
+        pads = [device(slot=1)]
+        key = 'input_player1_analog_dpad_mode'
+        with patch.object(ep, '_udev_paths', return_value=[]):
+            for system in ('snes','gb','gbc','gba','megadrive','sms','pce','gamegear'):
+                self.assertEqual(ep._settings(ep._ports(pads, {}, system))[key], '1')
+                self.assertNotIn(key, ep._ports(pads, {key:'0'}, system))
+            for system in ('n64','psx','dreamcast'):
+                self.assertNotIn(key, ep._ports(pads, {}, system))
+
+    def test_n64_horizontal_wii_remote_uses_shipped_mapping_for_selected_slot(self):
+        keys = (103,105,106,108,257,258,304,305,316,407,412)
+        for pid, suffix, slot in ((0x0306,'',1), (0x0330,'_TR',4)):
+            profile = self.profiles/'udev'/f'Nintendo_Wii_Remote{suffix}.cfg'
+            profile.write_text(f'input_vendor_id = "1406"\ninput_product_id = "{pid}"\n'
+                               'input_up_btn = "2"\ninput_down_btn = "1"\n'
+                               'input_left_btn = "0"\ninput_right_btn = "3"\n')
+            remote = device('Nintendo Wii Remote',0x057e,pid,bus=5,slot=slot,kind='wii',keys=keys)
+            pad = device(slot=2,path='/dev/input/event6',index=1)
+            prefix = f'input_player{slot}_'
+            with patch.object(ep, '_udev_paths', return_value=[pad['path'],remote['path']]):
+                values = ep._settings(ep._ports([pad,remote], {}, 'n64'))
+                self.assertEqual(values[prefix+'joypad_index'], '1')
+                self.assertEqual(values[prefix+'analog_dpad_mode'], '0')
+                controls = ('l_x_minus','l_x_plus','l_y_minus','l_y_plus')
+                self.assertEqual([values[prefix+k+'_btn'] for k in controls], ['0','3','2','1'])
+                self.assertNotIn('input_player2_l_x_minus_btn', values)
+                self.assertNotIn('_l_x_minus_btn', ep._ports([pad,remote], {}, 'nes'))
+                for custom in ('l_x_minus_axis','l_y_plus_btn','left_btn'):
+                    manual = ep._ports([pad,remote], {prefix+custom:'4'}, 'n64')
+                    self.assertNotIn('_l_x_minus_btn', manual)
+                profile.unlink()
+                self.assertNotIn('_l_x_minus_btn', ep._ports([pad,remote], {}, 'n64'))
+
+    def test_n64_treats_hat_and_button_only_pads_as_stick(self):
+        with patch.object(ep, '_udev_paths', return_value=[]):
+            for keys, axes, expected in (((304,305), {16:(-1,1),17:(-1,1)}, 'h0left'),
+                                         ((288,289,544,545,546,547), {}, '4')):
+                pad = device(slot=1,keys=keys,axes=tuple(axes),axis_ranges=axes)
+                values = ep._settings(ep._ports([pad], {}, 'n64'))
+                self.assertEqual(values['input_player1_l_x_minus_btn'], expected)
 
     def test_dolphin_flags_before_batch(self):
         args = ['dolphin-emu','-b','-e','file.iso']

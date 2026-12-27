@@ -1,9 +1,10 @@
 """Simulate hid-nintendo, hid-wiimote and uinput. No devices or X server needed."""
+import os
 from pathlib import Path
 import struct
 import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
 import nintendo as n
@@ -105,12 +106,13 @@ class ProfileTests(unittest.TestCase):
             self.assertTrue(joy.event(0, 0, 0, 0, 0))
         self.assertEqual(n.frame({"L": joy}), n.frame({}))
 
-    def test_wii_only_once_and_only_in_console(self):
-        wiimote = source(0x0306)
+    def test_wii_chord_only_in_console_and_no_x_keys_left_down(self):
         x, xt = Mock(), Mock()
         x.XOpenDisplay.return_value = 55
-        x.XStringToKeysym.return_value = 13
-        x.XKeysymToKeycode.return_value = 36
+        x.XStringToKeysym.side_effect = {b'F8': 74, b'1': 10, b'8': 17}.__getitem__
+        x.XKeysymToKeycode.side_effect = lambda display, symbol: symbol.value
+        x.XkbGetState.return_value = 0
+        x.XQueryKeymap.return_value = 1
         classes = [n.c.create_string_buffer(name) for name in (b"ZockoConsole", b"DolphinEmu")]
         def focused(display, window, revert):
             window._obj.value = 701
@@ -122,11 +124,26 @@ class ProfileTests(unittest.TestCase):
         x.XGetInputFocus.side_effect = focused
         x.XGetClassHint.side_effect = hints
         with patch.object(n.c, "CDLL", side_effect=[x, xt, x, xt]):
-            for key, value in [(304, 1), (304, 2), (304, 1), (258, 1), (304, 0),
-                               (258, 0), (316, 1), (316, 0), (105, 1)]:
-                wiimote.event(0, 0, 1, key, value)
-            self.assertEqual([call.args[2] for call in xt.XTestFakeKeyEvent.call_args_list], [1, 0])
+            self.assertTrue(n.wii_keys({103, 258}))
+            self.assertFalse(n.wii_keys({103}))
+            self.assertEqual([c.args[1:3] for c in xt.XTestFakeKeyEvent.call_args_list],
+                             [(74, 1), (10, 1), (10, 0), (17, 1), (17, 0), (74, 0)])
             self.assertEqual(x.XUngrabServer.call_count, 2)
+
+    def test_wii_held_directions_aliases_release_and_overrun(self):
+        remote = source(0x0306)
+        remote.menu = True
+        with patch.object(n, "wii_keys", return_value=True) as send:
+            for key, value in [(103, 1), (103, 2), (103, 1), (258, 1), (304, 1), (258, 0),
+                               (304, 0), (316, 1), (316, 0), (407, 1), (412, 1)]:
+                remote.event(0, 0, 1, key, value)
+            self.assertEqual([c.args[0] for c in send.call_args_list],
+                             [{103}, {103, 258}, {103, 258, 304}, {103, 304},
+                              {103}, {103, 407}, {103, 407, 412}])
+            remote.event(0, 0, pad.EV_SYN, pad.SYN_DROPPED, 0)
+            send.assert_called_with(set())
+            remote.event(0, 0, 1, 103, 0)
+            self.assertEqual(send.call_count, 8)
 
     def test_uinput_axis_setup_and_delta_reports(self):
         def ioctl(fd, request, *args):
@@ -156,6 +173,84 @@ class ProfileTests(unittest.TestCase):
 
 
 class AttachTests(unittest.TestCase):
+    def test_wii_menu_only_for_master_and_lights_follow_slots_and_reconnect(self):
+        a, b = "/dev/input/event1", "/dev/input/event2"
+        fds, nodes = {}, {}
+
+        def plug(path):
+            reader, writer = os.pipe()
+            self.addCleanup(os.close, reader)
+            self.addCleanup(os.close, writer)
+            fds[path] = reader
+            nodes[path] = pad.identity(os.fstat(reader))
+
+        plug(a)
+        plug(b)
+        players = [{"path": a, "master": True, "slot": 1}, {"path": b, "master": False, "slot": 2}]
+        mapper = n.Mapper(Mock())
+        self.addCleanup(mapper.close)
+
+        def tap(path):
+            remote = mapper.pads[path][1]
+            for value in (1, 0):
+                remote.event(0, 0, pad.EV_KEY, n.SOUTH, value)
+
+        with patch.object(pad, "devices", lambda: nodes.items()), \
+                patch.object(pad, "player_table", return_value=players), \
+                patch.object(mapper, "probe", return_value=0x0306), \
+                patch.object(n.fcntl, "ioctl", side_effect=device(0x0306)), \
+                patch.object(os, "open", side_effect=lambda path, _: os.dup(fds[path])), \
+                patch.object(n, "wii_keys", return_value=True) as key, patch("wiiled.set_player", return_value=True) as led:
+            mapper.scan()
+            mapper.scan()
+            self.assertEqual(led.call_args_list, [call(a, 1), call(b, 2)])
+            tap(b)
+            key.assert_not_called()
+            tap(a)
+            self.assertEqual(key.call_args_list, [call({n.SOUTH}), call(set())])
+            mapper.pads[a][1].event(0, 0, pad.EV_KEY, 103, 1)
+            key.reset_mock()
+            del nodes[a]
+            players.pop(0)
+            players[0]["master"] = True
+            mapper.scan()
+            key.assert_called_once_with(set())  # Release on disconnect.
+            key.reset_mock()
+            tap(b)
+            self.assertEqual(key.call_count, 2)
+            self.assertEqual(led.call_count, 2)  # Promotion alone keeps the same slot number.
+            players[0]["slot"] = 1
+            mapper.scan()
+            led.assert_called_with(b, 1)
+            plug(b)
+            led.reset_mock()
+            led.side_effect = [OSError(), False, False]
+            for _ in range(6):
+                mapper.scan()
+            self.assertEqual(led.call_args_list, [call(b, 1)] * 3)
+            tap(b)
+            self.assertEqual(key.call_count, 4)
+            mapper.pads[b][1].event(0, 0, pad.EV_KEY, 258, 1)
+            key.reset_mock()
+            players[0].update(master=False, slot=0)
+            mapper.scan()
+            tap(b)
+            key.assert_called_once_with(set())  # Release on demotion.
+
+    def test_secondary_joy_con_still_publishes_to_the_game(self):
+        mapper = n.Mapper(Mock())
+        mapper.master = "/dev/input/event1"
+        mapper.output = Mock()
+        joy = source(0x2006)
+        mapper.sources = {"L": joy}
+        path = "/dev/input/event5"
+        mapper.pads[path] = (None, joy)
+        data = pad.EVENT.pack(0, 0, pad.EV_KEY, n.DOWN, 1) + pad.EVENT.pack(0, 0, pad.EV_SYN, pad.SYN_REPORT, 0)
+        with patch.object(os, "read", return_value=data):
+            mapper.read(path)
+        mapper.output.send.assert_called_once_with(n.frame(mapper.sources))
+        self.assertIn(n.SOUTH, mapper.output.send.call_args.args[0][0])
+
     def test_missing_uinput_never_grabs(self):
         mapper = n.Mapper(Mock())
         with patch.object(n.fcntl, "ioctl", side_effect=device(0x2006)) as calls, \

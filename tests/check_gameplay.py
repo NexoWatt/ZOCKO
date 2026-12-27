@@ -62,9 +62,10 @@ def check():
           window.zGameBoy=sink=>window.core=makeGB(sink);
           window.gameErrors=[];
           const schedule=AudioBufferSourceNode.prototype.start;
-          window.played=0;
+          window.played=window.nesPlayed=0;
           AudioBufferSourceNode.prototype.start=function(...args){
             if(this.buffer.sampleRate===44100&&this.buffer.getChannelData(0).some(x=>x!==0))played++;
+            if(this.buffer.sampleRate===48000&&this.buffer.getChannelData(0).some(x=>Math.abs(x)>.01))nesPlayed++;
             return schedule.apply(this,args);
           };
         }""")
@@ -132,7 +133,6 @@ def check():
 
         start(3)
         moves(0)
-        click('sound')
         until("document.querySelector('[data-fn=sound]').textContent==='Ton an'")
         verify_sound()
         pause()
@@ -156,9 +156,11 @@ def check():
         load_file(gb)
         resume_check()
         moves(0)
-        pause()
+        click('sound')
+        until("document.querySelector('[data-fn=sound]').textContent==='Ton aus'")
         click('quit')
         start(3)
+        assert page.locator('#console [data-fn=sound]').get_attribute('aria-pressed') != 'true'
         click('sound')
         until("document.querySelector('[data-fn=sound]').textContent==='Ton an'")
         pause()
@@ -168,6 +170,15 @@ def check():
         verify_sound()
         click('quit')
         print('OK · Game Boy audio, primary/previous saves, export, non-destructive import, restart')
+        start(1)
+        until("document.querySelector('[data-fn=sound]').textContent==='Ton an'")
+        page.wait_for_timeout(650)
+        page.evaluate('window.nesPlayed=0')
+        page.evaluate("window.padKey('a')")
+        until("window.nesPlayed>0")
+        page.evaluate("window.padKeyUp('a')")
+        click('quit')
+        print('OK · NES cartridge sound starts automatically and controller A generates Web Audio')
         start(0)
         pause()
         nes = export()

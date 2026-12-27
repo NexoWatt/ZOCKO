@@ -58,7 +58,9 @@ udevadm trigger --type=devices --action=add
 case "$(uname -m)" in
  aarch64)
    # The Pi 5 DT binds the onboard Broadcom radio via serdev, not hciattach.
-   for m in vc4 v3d brcmfmac btbcm hci_uart; do modprobe "$m" || :; done;;
+   # VC4 creates a platform device for this codec. Make it available before
+   # PulseAudio enumerates both HDMI outputs, even on a slow udev coldplug.
+   for m in snd_soc_hdmi_codec vc4 v3d brcmfmac btbcm hci_uart; do modprobe "$m" || :; done;;
 esac
 for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo hid_wiimote hid_microsoft hid_logitech_hidpp hid_magicmouse bluetooth btusb uhid hidp; do
   modprobe "$m" 2>/dev/null || :

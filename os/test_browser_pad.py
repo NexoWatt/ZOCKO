@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
+sys.path.insert(0, str(Path(__file__).parent / "menu"))
 import browser_pad as bp
 import pad
 
@@ -39,12 +40,18 @@ class PollTests(unittest.TestCase):
                      bp.RX: (0, -32767, 32767), bp.RY: (0, -32767, 32767),
                      bp.HX: (0, -1, 1), bp.HY: (0, -1, 1)}
         self.stub(pad, "devices", lambda: self.devices.items())
+        self.preferred = "/dev/input/event3"
+        self.stub(pad, "player_table", self.players)
         self.stub(pad, "candidate", lambda path: True)
         self.stub(os, "open", self.open)
         self.stub(bp.time, "clock_gettime", lambda _: self.now)
         self.stub(bp.fcntl, "ioctl", self.ioctl)
         self.pads = bp.BrowserPads()
         self.addCleanup(self.pads.close)
+
+    def players(self):
+        master = self.preferred if self.preferred in self.devices else next(iter(self.devices), None)
+        return [{"path": p, "master": p == master} for p in self.devices]
 
     def stub(self, obj, name, value):
         mock = patch.object(obj, name, value)
@@ -157,6 +164,24 @@ class PollTests(unittest.TestCase):
         w = self.plug()
         self.assertEqual(self.send(w, *(tap(k) for k in (288,289,290,291,292,293,296,297))),
                          ('ok','close','delete','shift','prev','next','toggle','enter'))
+
+    def test_two_button_pad_with_xy_only(self):
+        self.buttons = {288,289}
+        self.axes = {bp.X:(128,0,255), bp.Y:(128,0,255)}
+        writer = self.plug()
+        self.assertEqual(self.send(writer, axis(bp.X,255), axis(bp.X,128), tap(288), tap(289)),
+                         ('right','ok','close'))
+
+    def test_two_button_pad_with_digital_directions(self):
+        self.buttons = {304,305,544,545,546,547}
+        self.axes.clear()
+        writer = self.plug()
+        self.assertEqual(self.send(writer, tap(546), tap(304), tap(305)), ('left','ok','close'))
+
+    def test_touch_device_fails_fd_recheck(self):
+        self.axes[53] = (0,0,1023)
+        self.plug()
+        self.assertFalse(self.pads.pads)
 
     def test_wii_remote(self):
         self.axes.clear()
@@ -392,9 +417,16 @@ class PollTests(unittest.TestCase):
         self.send(w, axis(bp.X, 128), axis(bp.X, 255))
         self.send(b, axis(bp.X, 128), axis(bp.X, 0))
         self.assertGreater(self.pads.motion()[0], 0)
+        # The second pad belongs to the game. Its old axis samples are not
+        # in a new evdev client queue, but the live position is still held.
+        self.assertEqual(os.read(self.readers['/dev/input/event8'], 1024),
+                         axis(bp.X, 128) + axis(bp.X, 0))
+        self.axes[bp.X] = 0, 0, 255
         del self.devices['/dev/input/event3']
         self.now += 1
         self.pads.poll()
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.send(b, axis(bp.X, 128), axis(bp.X, 0))
         self.assertLess(self.pads.motion()[0], 0)
         self.pads.close()
         self.assertEqual(self.pads.motion(), (0, 0, 0))
@@ -417,7 +449,7 @@ class PollTests(unittest.TestCase):
         a = self.plug()
         b = self.plug('/dev/input/event8')
         self.assertEqual(self.send(a, event(310)), ())
-        self.assertEqual(self.send(b, tap(307)), ('shift',))
+        self.assertEqual(self.send(b, tap(307)), ())
         c = self.plug()
         self.assertEqual(self.send(c, event(310, 0), tap(314)), ('toggle',))
         self.devices.clear()
@@ -429,6 +461,31 @@ class PollTests(unittest.TestCase):
         self.assertFalse(self.pads.pads)
         self.pads.close()
         self.assertEqual(self.pads.poll(), ())
+
+    def test_master_change_keeps_second_pad_for_games_and_count_for_diagnostics(self):
+        a = self.plug()
+        second = "/dev/input/event8"
+        b = self.plug(second)
+        self.pads.set_pointer(True)
+        self.assertEqual(set(self.pads.players), set(self.devices))
+        self.assertEqual(list(self.pads.pads), [self.preferred])
+        game = tap(304) + tap(314) + tap(315, 900000) + axis(bp.X, 255) + axis(bp.RY, 32767)
+        with patch.object(pad, "player_table", wraps=self.players) as resolver:
+            self.assertEqual(self.send(b, game), ())
+            self.assertEqual(self.pads.motion(), bp.IDLE)
+            self.assertEqual(os.read(self.readers[second], 1024), game)
+            self.assertEqual(self.send(a, tap(304)), ("ok",))
+            resolver.assert_not_called()
+            self.preferred = second
+            self.down.add(304)
+            self.now += 1
+            self.assertEqual(self.pads.poll(), ())
+            resolver.assert_called_once_with()
+        self.assertEqual(list(self.pads.pads), [second])
+        self.assertEqual(self.send(b, event(304, 0)), ())
+        self.assertEqual(self.send(a, tap(304), axis(bp.X, 255)), ())
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.assertEqual(self.send(b, tap(307), tap(314)), ("shift", "toggle"))
 
 
 if __name__ == "__main__":

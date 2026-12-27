@@ -72,6 +72,10 @@ def check(browser, source):
                  busy=False, message="", prompt=None)
 
     marker={"ready":False}
+    players=[dict(id="a"*32,kind="gamepad",slot=1,order=0,bus=3,vendor=1118,product=654,name="Xbox 360"),
+             dict(id="b"*32,kind="wii",slot=2,order=1,bus=5,vendor=1406,product=774,name="Nintendo Wii Remote"),
+             dict(id="c"*32,kind="gamepad",slot=3,order=2,bus=5,vendor=1356,product=2508,name="<img src=x> PS4")]
+    state["players"]=players
     def serve(route):
         req = route.request
         if req.url == URL:
@@ -87,6 +91,16 @@ def check(browser, source):
             return route.fulfill(json={"ok":True,"ready":marker["ready"]})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
+        if action in ("players","assign-player"):
+            if action=="assign-player":
+                assert set(payload)=={"action","id","slot"}
+                selected=next(p for p in players if p["id"]==payload["id"])
+                for p in players:
+                    if p["slot"]==payload["slot"]:
+                        p["slot"]=selected["slot"]
+                        break
+                selected["slot"]=payload["slot"]
+            return route.fulfill(json={"ok":True,"players":players})
         calls.append(payload)
         if action == "bt-status":
             state["devices"].reverse()
@@ -150,6 +164,28 @@ def check(browser, source):
         assert panel.evaluate("""p=>[p,p.querySelector('#bt-body')].every(
            el=>el.scrollWidth<=el.clientWidth+1)&&p.getBoundingClientRect().bottom<=innerHeight+1"""), width
         assert button("done").evaluate("b=>b.getBoundingClientRect().bottom<=innerHeight"), width
+    button("players").tap()
+    assert panel.locator(".bt-slot").count()==4
+    assert "Controller 1 · Master" in panel.inner_text() and "Wii Remote" in panel.inner_text()
+    assert not panel.locator("img").count()
+    for width,height in ((320,568),(640,360),(1280,720)):
+        page.set_viewport_size(dict(width=width,height=height))
+        assert panel.locator("#bt-body").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+    button("player:"+"b"*32).tap()
+    button("place:1").tap()
+    page.locator('.bt-slot.current:has-text("Master"):has-text("Wii Remote")').wait_for()
+    assert [p["slot"] for p in players]==[2,1,3]
+    assert not page.evaluate("()=>{const p={id:'Xbox (Vendor: 045e Product: 028e)'};return window.zockoMenuPad(p,[p])}")
+    button("player:"+"a"*32).tap()
+    button("place:1").tap()
+    page.locator('.bt-slot.current:has-text("Master"):has-text("Xbox 360")').wait_for()
+    assert page.evaluate("()=>{const a={id:'PS4 (Vendor: 054c Product: 09cc)'},b={id:'Xbox (Vendor: 045e Product: 028e)'};return !window.zockoMenuPad(a,[a,b])&&window.zockoMenuPad(b,[a,b])}")
+    button("player:"+"c"*32).tap()
+    gamepad("b")
+    assert button("player:"+"c"*32).is_visible()
+    gamepad("b")
+    assert button("players").is_visible()
+    print("OK · Four player slots, Wii Remote as master, gamepad filtering, preserved escaping and back navigation")
     for guide in ("joy", "wii"):
         for width, height in ((320, 568), (640, 360)):
             page.set_viewport_size(dict(width=width, height=height))

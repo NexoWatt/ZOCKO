@@ -73,3 +73,13 @@
  #bt-panel button.bt-help{padding:.44em .5em}
  #bt-panel .bt-tools button{font-size:.94em}
 }
+#bt-panel .bt-players-open{margin:0 0 .8em;border-color:#95b43973}
+.bt-players-open span,.bt-slot span{min-width:0;flex:1}
+.bt-players-open small,.bt-slot small{line-height:1.35}
+.bt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8em;margin:1.1em 0}
+#bt-panel .bt-slot{margin:0;padding:.85em;border:1px solid var(--line);border-radius:.8em}
+#bt-panel .bt-slot.current{border-color:var(--acid);background:#dfff5410}
+.bt-slot-num{flex:none;display:grid;place-items:center;width:1.8em;height:1.8em;background:#293448;border-radius:.5em;font-size:1.25em}
+.current .bt-slot-num{background:var(--acid);color:#101624}
+.bt-slot.vacant{color:var(--muted);background:#10162477}
+@media(max-width:600px){.bt-grid{grid-template-columns:minmax(0,1fr)}}

@@ -35,12 +35,15 @@ def _bindings(pad, wii):
         # hid-playstation reports BTN_WEST for Square. xpad reports BTN_X
         # (alias of BTN_NORTH) for the corresponding physical button.
         west = pad.get("west", 307 if pad.get("vendor") == 0x045e else 308)
-        x, y = key(west) or key(306), key(308 if west == 307 else 307)
+        if 306 in buttons and 308 not in buttons:
+            west = 306
+        x, y = key(west), key(308 if west == 307 else 307)
         l, r, lt, rt = (key(i) for i in (310, 311, 312, 313))
         select, start, r3 = key(314), key(315), key(318)
     elif 288 in buttons and 289 in buttons:
         # Legacy USB joysticks. There is no standard layout beyond this.
-        a, b, x, y, l, r, lt, rt, select, start = (key(i) for i in range(288, 298))
+        a, b, x, y, l, r, lt, rt = (key(i) for i in range(288, 296))
+        select, start = key(314) or key(296), key(315) or key(297)
         r3 = key(299)
     else:
         return {}
@@ -131,6 +134,41 @@ def _manual_device(path, wii):
                for i in range(4))
 
 
+def _ports(pads, wii):
+    """Keep emulated port numbers independent of Dolphin's physical device IDs."""
+    assigned = {}
+    names = Counter()
+    reserved = {p["slot"] for p in pads if type(p.get("slot")) is int}
+    available = iter(i for i in range(1, 5) if i not in reserved)
+    # The inventory is in player order. Dolphin counts identical names in
+    # device order, including controllers waiting for a free seat.
+    for _, pad in sorted(enumerate(pads), key=lambda item: item[1].get("index", item[0])):
+        if pad.get("kind") == "wii":
+            continue
+        name = pad["name"].strip(" \t")
+        # Never put raw device data in command options, paths or expressions.
+        # An INI section must begin a line. Brackets in the value (e.g.
+        # "USB [XInput] Gamepad") are part of Dolphin's exact device name.
+        if not name or not name.isprintable() or any(c in name for c in '=#;`"'):
+            continue
+        device = f"evdev/{names[name]}/{name}"
+        names[name] += 1
+        if "slot" in pad:
+            port = pad["slot"]
+            if type(port) is not int or not 1 <= port <= 4 or port in assigned:
+                continue
+        else:
+            port = None
+        bindings = _bindings(pad, wii)
+        if not bindings:
+            continue
+        if port is None:
+            port = next(available, None)
+        if port is not None:
+            assigned[port] = device, bindings
+    return assigned
+
+
 def configure(system, pads, *, home=None):
     """Set up at most four ports. A manual profile or failed write wins."""
     if system not in ("gc", "gamecube", "wii"):
@@ -145,24 +183,21 @@ def configure(system, pads, *, home=None):
         return []
     group = "Wiimote" if wii else "GCPad"
     lines, flags = [], []
-    names = Counter()
-    port = 0
-    for pad in pads:
-        name = pad["name"].strip(" \t")
-        # Never put raw device data in command options, paths or expressions.
-        if not name or not name.isprintable() or any(c in name for c in '[]=#;`"'):
+    pads = list(pads)
+    ports = _ports(pads, wii)
+    # Dolphin defaults to an enabled first port. Disable holes only for an
+    # explicit layout with actual assignments, after verifying file ownership.
+    explicit = ports and any("slot" in pad for pad in pads)
+    for port in range(1, 5):
+        if port in ports:
+            device, bindings = ports[port]
+            lines.extend([f"[{group}{port}]", f"Device = {device}"])
+            lines.extend(f"{control} = {expr}" for control, expr in bindings.items())
+        elif not explicit:
             continue
-        bindings = _bindings(pad, wii)
-        if not bindings:
-            continue
-        port += 1
-        lines.extend([f"[{group}{port}]", f"Device = evdev/{names[name]}/{name}"])
-        names[name] += 1
-        lines.extend(f"{control} = {expr}" for control, expr in bindings.items())
-        flags.extend(["-C", f"Wiimote.Wiimote{port}.Source=1" if wii
-                      else f"Dolphin.Core.SIDevice{port - 1}=6"])
-        if port == 4:
-            break
+        setting = f"Wiimote.Wiimote{port}.Source" if wii else f"Dolphin.Core.SIDevice{port - 1}"
+        value = (1 if wii else 6) if port in ports else 0
+        flags.extend(["-C", f"{setting}={value}"])
 
     content = _render("".join(line + "\n" for line in lines).encode())
     try:

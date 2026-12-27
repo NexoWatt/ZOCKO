@@ -110,6 +110,8 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         settings.setGeolocationEnabled(false);
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
+        // The local launcher can enter a game directly from the gamepad.
+        settings.setMediaPlaybackRequiresUserGesture(false);
 
         ui.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -257,7 +259,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.11.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.12.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)

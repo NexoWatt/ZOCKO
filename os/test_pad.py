@@ -5,10 +5,12 @@ from pathlib import Path
 import selectors
 import stat
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
+sys.path.insert(0, str(Path(__file__).parent / "menu"))
 import pad
 
 LB, RB, START, PS = 310, 311, 315, 316
@@ -40,9 +42,15 @@ class PadTests(unittest.TestCase):
         self.state = {}
         self.capabilities = set(CAPS)
         self.stub(pad, "devices", lambda: self.nodes.items())
+        self.preferred = "/dev/input/event5"
+        self.stub(pad, "player_table", self.players)
         self.stub(pad, "candidate", lambda path: True)
         self.stub(pad.os, "open", self.open_device)
         self.stub(pad.fcntl, "ioctl", self.ioctl)
+
+    def players(self):
+        master = self.preferred if self.preferred in self.nodes else next(iter(self.nodes), None)
+        return [{"path": p, "master": p == master} for p in self.nodes]
 
     def stub(self, obj, name, value):
         patcher = patch.object(obj, name, value)
@@ -50,6 +58,8 @@ class PadTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def ioctl(self, fd, request, buf):
+        if request == pad.EVIOCGBIT_ABS:
+            return bytes(8)
         self.assertEqual(len(buf), 96)
         self.assertIn(request, (0x80604521, 0x80604518))
         keys = self.capabilities if request == 0x80604521 else self.state.get(fd, ())
@@ -139,6 +149,39 @@ class PadTests(unittest.TestCase):
         self.monitor.scan()
         self.assertFalse(self.selector.get_map())
 
+    def test_only_master_can_go_home_but_both_can_recover(self):
+        self.monitor.recover = recover = Mock()
+        second = self.plug()
+        main = self.plug(self.preferred)
+        self.monitor.scan()
+        for w in (second, main):
+            self.send(w, press(PS), press(PS, 0, 100000), *(press(k) for k in CHORD),
+                      *(press(k, 0) for k in CHORD), press(PS), press(PS, 0, 2200000))
+            if w == second:
+                self.home.assert_not_called()
+        self.assertEqual(self.home.call_count, 2)
+        self.assertEqual(recover.call_count, 2)
+        self.send(second, press(PS))
+        del self.nodes[self.preferred]
+        self.monitor.scan()
+        self.assertEqual(self.monitor.master, PATH)
+        self.send(second, press(PS, 0, 100000))  # Not a fresh tap since promotion.
+        self.assertEqual(self.home.call_count, 2)
+        self.send(second, press(PS), press(PS, 0, 100000))
+        self.assertEqual(self.home.call_count, 3)
+
+    def test_no_master_keeps_emergency_recovery_and_retries(self):
+        self.monitor.recover = recover = Mock()
+        w = self.plug()
+        with patch.object(pad, "player_table", return_value=()):
+            self.monitor.scan()
+        self.send(w, press(PS), press(PS, 0, 100000), press(PS), press(PS, 0, 2200000))
+        recover.assert_called_once_with()
+        self.home.assert_not_called()
+        self.monitor.scan()
+        self.send(w, press(PS), press(PS, 0, 100000))
+        self.home.assert_called_once_with()
+
     def test_permission_retry_capability_race_and_disconnect(self):
         writer = self.plug()
         with patch.object(pad.os, "open", side_effect=PermissionError()):
@@ -183,6 +226,33 @@ class PadTests(unittest.TestCase):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_shared_slots_wii_master_fallback_and_return(self):
+        # Production installs the same player_slots.py alongside pad.py.
+        with patch.object(sys, "path", [str(Path(__file__).parent / "menu"), *sys.path]):
+            import player_slots
+        wii = "/dev/input/event8"
+        pads = {PATH: "a" * 32, wii: "b" * 32}
+
+        def discovery():
+            return ({"path": path, "id": key} for path, key in pads.items())
+
+        monitor = pad.Monitor(Mock(), Mock())
+        with tempfile.TemporaryDirectory() as config, patch.dict(os.environ, XDG_CONFIG_HOME=config), \
+                patch.object(player_slots, "_scan", discovery), \
+                patch.object(pad, "devices", lambda: pads.items()), \
+                patch.object(monitor, "probe", return_value=False):
+            monitor.scan()
+            self.assertEqual(monitor.master, PATH)
+            player_slots.assign(pads[wii], 1)
+            monitor.scan()
+            self.assertEqual(monitor.master, wii)
+            original = pads.pop(wii)
+            monitor.scan()
+            self.assertEqual(monitor.master, PATH)
+            pads["/dev/input/event23"] = original
+            monitor.scan()
+            self.assertEqual(monitor.master, "/dev/input/event23")
+
     def test_contiguous_usb_face_buttons_without_guide(self):
         face = {304, 305, 306, 307}
         self.assertTrue(pad.gamepad(bits(face)))
@@ -199,6 +269,17 @@ class DiscoveryTests(unittest.TestCase):
             words = " ".join(f"{(mask >> shift) & ((1 << 64)-1):x}" for shift in range(256, -1, -64))
             with patch.object(pad.Path, "read_text", return_value=words):
                 self.assertTrue(pad.candidate(PATH))
+
+    def test_two_button_with_directions_and_never_composite_input(self):
+        for pair in ((304, 305), (288, 289)):
+            self.assertFalse(pad.gamepad(bits(pair)))
+            for directions in ((544,545,546,547), (103,105,106,108), (704,705,706,707)):
+                self.assertTrue(pad.gamepad(bits(pair + directions)))
+            for axes in ((0,1), (16,17)):
+                self.assertTrue(pad.gamepad(bits(pair), bits(axes)))
+                for code in (17,30,44,272,274,325,330):
+                    self.assertFalse(pad.gamepad(bits((*pair, code)), bits(axes)))
+                self.assertFalse(pad.gamepad(bits(pair), bits((*axes,53,54))))
 
     def test_character_devices_without_aliases(self):
         info = Mock(st_mode=stat.S_IFCHR, st_dev=6, st_ino=12, st_rdev=14)

@@ -15,6 +15,75 @@ from unittest.mock import patch
 import install
 
 
+def verify_emulator_routes(launcher, path):
+    """Run the actual staged launch builder for every OS system and core.
+    The fake inventory models files only. No ROM or subprocess is launched.
+    """
+    from contextlib import ExitStack
+    import emulator_pads as ep
+    z = launcher.zocko_cores
+    stock = set("""bsnes desmume fceumm freechaf gambatte gearboy gpsp handy hatari
+        mednafen_lynx mednafen_ngp mednafen_psx mednafen_psx_hw mednafen_snes
+        mednafen_vb mednafen_wswan melonds meteor mgba mupen64plus_next nestopia
+        o2em pokemini prosystem quicknes sameboy stella2014 tgbdual vba_next vbam
+        vecx virtualjaguar""".split())
+    extra = set(z.PINS) - stock
+    native = {"gc":"dolphin", "wii":"dolphin", "psp":"ppsspp",
+              **dict.fromkeys(("megadrive", "sms", "gamegear", "saturn", "pce", "pcecd", "pcfx"), "mednafen")}
+    embedded = {"chip8", "schip", "sg1000"}
+    for core in stock:
+        (path / (core + "_libretro.so")).touch()
+    def supplemental(name):
+        return path / ("extra-" + name + ".so") if name in extra else None
+    tested, covered = set(), set(embedded)
+    def game(row):
+        return Path(row["id"]) / ("ZOCKO Probe." + row["ext"][0])
+    pads = [dict(index=i,slot=slot,path='/dev/input/event'+str(i),kind='gamepad',
+                 axis_ranges={0:(-100,100),1:(-100,100)}) for i,slot in enumerate((2,4,3,1))]
+    with ExitStack() as stack:
+        def mock(obj,key,*args,**kwargs):
+            return stack.enter_context(patch.object(obj,key,*args,**kwargs))
+        mock(launcher, 'native_command', side_effect=lambda app:[app])
+        mock(launcher, 'core_paths', return_value=[path])
+        mock(z, 'STOCK', path)
+        mock(z, 'installed', side_effect=supplemental)
+        mock(Path, 'home', return_value=path)
+        mock(ep, 'RUNTIME', path)
+        mock(ep, '_options', return_value={})
+        mock(ep, 'inventory', return_value=pads)
+        mock(ep, '_player_order', return_value=pads)
+        mock(ep, '_stock', return_value=True)
+        mock(ep, '_udev_paths', return_value=[p['path'] for p in pads])
+        for key,row in launcher.SYSTEMS.items():
+            for core in row["cores"]:
+                if core not in stock | extra or 'retroarch' not in row["emulators"]:
+                    continue
+                args = launcher.rom_command(game(row), "retroarch", path, core)
+                assert args[0] == (z.WRAPPER if core in extra else "retroarch"), (key,core,args)
+                assert args[-3:] == ['-L',str(supplemental(core) or path / (core+'_libretro.so')),
+                                     str(path/game(row))], (key,core,args)
+                cfg = ep._settings(Path(args[args.index('--appendconfig')+1]).read_text())
+                assert [cfg[f'input_player{n}_joypad_index'] for n in range(1,5)] == ['3','0','2','1']
+                tested.add(core)
+                covered.add(key)
+        assert launcher.rom_command(Path('snes/test.smc'),'retroarch',path)[-2].endswith('/bsnes_libretro.so')
+        for name,expected in (("snes/a.SFC","bsnes"),("snes/a.fig","mednafen_snes"),("lynx/a.lyx","mednafen_lynx")):
+            assert launcher.rom_command(Path(name),"retroarch",path)[-2]==str(path/(expected+"_libretro.so"))
+        assert launcher.rom_command(Path("snes/a.sfc"),"retroarch",path,"mednafen_snes")[-2]==str(path/"mednafen_snes_libretro.so")
+        # Native setup is individually tested with real generated INI and SDL bindings.
+        handoff = mock(ep,'configure',side_effect=lambda argv,*_: argv)
+        for key,app in native.items():
+            row=launcher.SYSTEMS[key]
+            argv=launcher.rom_command(game(row),app,path)
+            assert argv[0]==app and argv[-1]==str(path/game(row))
+            handoff.assert_called_with(argv,key,app)
+            covered.add(key)
+    assert covered==set(launcher.SYSTEMS) and len(covered)==56, set(launcher.SYSTEMS)-covered
+    assert tested==stock|extra, (stock|extra)-tested
+    print("OK · 56 system profiles, %d RetroArch cores with four seats and %d native launch routes" %
+          (len(tested),len(native)))
+
+
 def verify_remote(server, launcher):
     def available(*names):
         return next(("/usr/bin/" + name for name in names if name in ("chiaki", "moonlight")), None)
@@ -332,7 +401,24 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume") for call in service.call_args_list)
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","players") for call in service.call_args_list)
+        tap("os:audio")
+        page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
+        assert not page.locator('#popup img').count()
+        pad("a")
+        page.get_by_text("Testton abgespielt.",exact=False).wait_for()
+        popup("os:audio:up")
+        page.get_by_text("60 %",exact=False).first.wait_for()
+        popup("os:audio:mute")
+        page.locator('#popup [data-action="os:audio:mute"]',has_text="Ton an").wait_for()
+        assert not page.locator('#popup [data-action="os:audio:test"]').count()
+        popup("os:audio:out1")
+        page.locator('#popup [data-action="os:audio:out1"]',has_text="Aktiv").wait_for()
+        audio=[c.args[0] for c in service.call_args_list if c.args[0]["action"].startswith("audio-")]
+        assert audio==[dict(action="audio-status"),dict(action="audio-test"),dict(action="audio-volume",volume=60),
+                       dict(action="audio-mute",muted=True),dict(action="audio-select",id="b"*24)], audio
+        pad("b")
+        print("OK · Audio device, volume, mute, controller test tone and escaped HDMI name")
         rollback = page.locator('#popup [data-action="os:ota-rollback-ask"]')
         tap("os:ota-status")
         rollback.wait_for()
@@ -459,6 +545,7 @@ def browser(server, service, executable, launch):
         tap("page:3")
         tap("os:diagnostics")
         page.locator('#popup [data-action="os:diagnostics"]').wait_for()
+        assert "Signal 11" in page.locator("#popup").inner_text() and "bsnes" in page.locator("#popup").inner_text()
         assert "Erkannte Gamepads 2" in page.locator("#popup").inner_text()
         assert "2 Gamepads (1 mit Profil, 1 mit Standardbelegung)" in page.locator("#popup").inner_text()
         assert "Datenträger 4,5 %" in page.locator("#popup").inner_text()
@@ -620,6 +707,8 @@ def main():
         import zocko_os
         launcher.ROM_HOME = path/'my-card'/'ZOCKO'/'ROMs'
         launcher.PROFILE = path/'my-card'/'.local'/'share'/'zocko-profile'
+        assert launcher.SYSTEMS["snes"]["cores"][0] == "bsnes"
+        assert '"cores":["bsnes",' in (path / "web/index.html").read_text()
         for key in ("psx","snes"):
             core = "mednafen_" + key
             assert core in launcher.SYSTEMS[key]["cores"]
@@ -646,6 +735,12 @@ def main():
             assert 'joypad_autoconfig_dir' in Path(launch_args[2]).read_text()
             assert launcher.command('retroarch')==launch_args[:3]
         print('OK · Native PSP and RetroArch app and ROM launch, persistent user profile')
+        for exe in ("retroarch", "/usr/local/bin/zocko-retro"):
+            assert zocko_os.emulator_name([exe,"-L","/usr/lib/libretro/bsnes_libretro.so","secret.sfc"])=="bsnes"
+            assert not zocko_os.emulator_name([exe,"-L","/personal/other.sfc"])
+        assert not zocko_os.emulator_name(["chromium","https://example.invalid"])
+        assert zocko_os.emulator_name(["/usr/bin/dolphin-emu","private.iso"])=="Dolphin"
+        verify_emulator_routes(launcher,path)
         verify_service(zocko_os,path)
         test=path/'health'
         test.mkdir()
@@ -676,7 +771,7 @@ def main():
         def mock(req):
             nonlocal beta,usb
             if req["action"]=="diagnostics":
-                return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53,controllers=2,profiles=1,generic=1,ioWait=4.5)
+                return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53,emulator=dict(name="mednafen_snes",code=-11),controllers=2,profiles=1,generic=1,ioWait=4.5)
             if req["action"].startswith("intro-"):
                 with patch.object(zocko_os, "INTRO_MODE", path / "ui-intro-mode"), \
                      patch.object(zocko_os, "OS_ID", path / "zocko-id"), patch.object(zocko_os, "os", wraps=os) as user:
@@ -685,6 +780,11 @@ def main():
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-rollback":return dict(ok=end_rollback.wait(12))
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
+            if req["action"]=="players":return dict(ok=True,players=[])
+            if req["action"].startswith("audio-"):
+                return dict(ok=True,outputs=[dict(id="a"*24,name="HDMI <img src=x>"),dict(id="b"*24,name="USB")],
+                            selected=req.get("id","a"*24),volume=req.get("volume",50),muted=req.get("muted",False),
+                            message="Testton abgespielt." if req["action"]=="audio-test" else "")
             if req["action"]=="ota-healthy":return dict(ok=True)
             if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=not progress.is_set())
             if req["action"]=="ota-usb":usb=True

@@ -12,7 +12,10 @@ fi
 if [ ! -e .config/retroarch/retroarch.cfg ]; then
   cp /usr/share/zocko/retroarch.cfg .config/retroarch/retroarch.cfg
 fi
-pulseaudio --start --exit-idle-time=-1
+# Do not block the console on a missing sound card or a stalled sound server.
+timeout -s KILL 5 pulseaudio --start --exit-idle-time=-1 || :
+timeout -s KILL 4 /usr/bin/python3 -I -B /usr/share/zocko/linux/audio_output.py --startup ||
+  echo 'ZOCKO OS - Kein aktiver Audioausgang beim Start'
 # /run is fresh at power-on and survives a respawn of the display service.
 # Let HDMI, the splash and the cue finish before any window manager or
 # launcher can cover the animation. Do not hold up the console on failure.

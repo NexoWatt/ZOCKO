@@ -48,7 +48,7 @@ const osInputs=(()=>{
    const badges=['pad','keyboard','mouse'].map(kind=>{
      const list=inputs.filter(d=>d.kind===kind);
      const on=performance.now()<s.activity.get(kind);
-     const count=Math.max(list.length,kind==='pad'?pads.length:0);
+     const count=kind==='pad'?(osPlayers.players().length||Math.max(list.length,pads.length)):list.length;
      return '<span title="'+labels[kind]+'" class="'+(on?'active':count?'present':'')+'">'+icon(kind)+
        '<span>'+labels[kind]+'</span><b>'+(on?'Aktiv':count||'–')+'</b></span>';
    }).join('');
@@ -81,7 +81,49 @@ const osInputs=(()=>{
      '<section><h3>'+icon('radio')+' Bluetooth</h3>'+hint+'<div class="bt-tools">'+controls.scan+
      button('overview','Alle Geräte')+real+'</div>'+controls.list+'</section></div>';
  }
+ function playerView(s){
+   const list=osPlayers.players();
+   const selected=list.find(p=>p.id===s.player);
+   if(!selected)s.player=null;
+   const occupant=slot=>list.find(p=>p.slot===slot);
+   const name=p=>p?.kind==='wii'?'Wii Remote':p?caption(p):'Frei';
+   const transport=p=>p?.bus===5?'Bluetooth':p?.bus===3?'USB':'Gamepad';
+   const title=n=>'Controller '+n+(n===1?' · Master':'');
+   const row=n=>{
+     const p=occupant(n);
+     const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
+       name(p)+(p?' · '+transport(p):'')+'</small></span>';
+     if(selected)return button('place:'+n,body+(p===selected?'✓':ico('arrow')),'bt-device bt-slot'+(p===selected?' current':''));
+     return p?button('player:'+p.id,body+ico('arrow'),'bt-device bt-slot'+(n===1?' current':'')):'<div class="bt-device bt-slot vacant">'+body+'</div>';
+   };
+   const more=selected?'':list.filter(p=>!p.slot).map(p=>button('player:'+p.id,
+     icon('pad')+'<span><strong>'+name(p)+'</strong><small>Wartet · '+transport(p)+'</small></span>'+ico('arrow'),'bt-device')).join('');
+   const hint=selected?'Wähle die Nummer für <b>'+name(selected)+'</b>. Ist der Platz belegt, tauschen die Controller.':
+     'Controller 1 steuert das Menü. Wähle einen verbundenen Controller, um seine Nummer zu ändern. Bei der Wii Remote zeigt die blaue LED den Platz an, wenn der Treiber sie unterstützt.';
+   return '<div class="bt-players"><h3>'+icon('pad')+(selected?'Nummer wählen':'Spielerplätze')+'</h3><p>'+hint+'</p>'+
+      '<div class="bt-grid">'+[1,2,3,4].map(row).join('')+more+'</div>'+
+      button(selected?'players':'overview',selected?'Abbrechen':'Zurück zur Geräteübersicht')+'</div>';
+ }
+ async function assignPlayer(s,slot){
+   if(!s.player||s.writing)return;
+   const id=s.player;
+   ++s.seq;s.writing=true;s.waiting=true;
+   let response;
+   try{response=await hostAPI('os',{action:'assign-player',id,slot})}catch{}
+   if(s!==current||!s.root.isConnected)return;
+   s.writing=false;s.waiting=false;
+   if(response?.ok){
+     osPlayers.set(response.players);
+     s.player=null;s.error='';
+     show('Spielerplätze gespeichert');
+   }else{
+     s.error=response?.error||'Zuordnung fehlgeschlagen. Prüfe die Verbindung.';
+     s.errorUntil=performance.now()+5000;
+   }
+   renderPanel(s,response?.ok?'os:bt:player:'+id:null);
+ }
  function overview(s,data){
+   if(s.guide==="players")return playerView(s);
    const ready=data.available&&data.powered;
    const state=!s.data?'Status wird geprüft …':!data.available?(s.error||data.message?'':'Kein Bluetooth-Adapter erkannt.'):
       !data.powered?'Bluetooth ist ausgeschaltet.':data.scanning?'Suche läuft …':'';
@@ -104,7 +146,10 @@ const osInputs=(()=>{
      s.data?button('enable',data.available?'Bluetooth einschalten':'Erneut prüfen'):'';
    const status=state?'<p class="bt-state">'+state+'</p>':'';
    if(s.guide)return guideView(s.guide,devices,{scan,list:status+list,realWii:s.realWii});
-   return '<div class="bt-columns"><section><h3>'+icon('usb')+' USB</h3>'+
+   const master=osPlayers.players().find(p=>p.slot===1);
+   const summary=master?'Controller 1 · Master · '+(master.kind==='wii'?'Wii Remote':caption(master)):'Controller 1 bis 4 zuweisen';
+   return button('players',icon('pad')+'<span><strong>Spielerplätze</strong><small>'+summary+'</small></span>'+ico('arrow'),'bt-device bt-players-open')+
+    '<div class="bt-columns"><section><h3>'+icon('usb')+' USB</h3>'+
     '<p>Schließe Gamepad, Tastatur oder Maus direkt an. Drücke eine Taste oder bewege die Maus.</p>'+
     (usb?'<ul class="bt-wired">'+usb+'</ul>':'')+
     (ready?'<p>Sixaxis, DualShock 3 und DualShock 4 unterstützen je nach Modell die Bluetooth-Kopplung per USB-Datenkabel.</p>'+
@@ -145,7 +190,7 @@ const osInputs=(()=>{
    const d=(data.devices||[]).find(d=>d.id===s.device);
    if(!d||prompt){s.device=null;s.forget=false}
    const previous=s.screen;
-   s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:s.guide||'overview';
+   s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:(s.guide==='players'&&s.player?'select:'+s.player:s.guide)||'overview';
    const content=prompt?passkey(prompt):d?confirmation(s,d):overview(s,data);
    const message=s.error||data.message||(data.busy?'Verbindung wird hergestellt …':'');
    const html=(message?'<p role="status" class="bt-message'+(s.error?' bt-error':'')+'">'+esc(message)+'</p>':'')+content;
@@ -173,6 +218,7 @@ const osInputs=(()=>{
    try{data=await hostAPI('os',{action:'bt-'+cmd,...payload})}catch{}
    if(current!==s||seq!==s.seq||!s.root.isConnected)return;
    s.waiting=false;s.writing=false;
+   if(data?.players)osPlayers.set(data.players);
    if(typeof data?.realWii==='boolean')s.realWii=data.realWii;
    if(!data?.ok){
      s.error=data?.error||'Bluetooth-Dienst nicht erreichbar. USB-Geräte kannst du weiterhin nutzen.';
@@ -203,11 +249,18 @@ const osInputs=(()=>{
      return;
    }
    if(cmd==='real-wii'&&s.guide==='wii')return request(s,cmd,{enabled:!s.realWii});
-   if(cmd==='joy'||cmd==='wii'||cmd==='overview'){
+   if(cmd==='players'||cmd==='joy'||cmd==='wii'||cmd==='overview'){
+     s.player=null;
      const old=s.guide;
      s.guide=cmd==='overview'?null:cmd;
      return renderPanel(s,old?'os:bt:'+old:null);
    }
+   if(s.guide==='players'&&cmd.startsWith('player:')){
+     s.player=cmd.slice(7);
+     const p=osPlayers.players().find(p=>p.id===s.player);
+     return renderPanel(s,'os:bt:place:'+(p?.slot||1));
+   }
+   if(s.guide==='players'&&/^place:[1-4]$/.test(cmd))return assignPlayer(s,Number(cmd.slice(-1)));
    if(cmd.startsWith('device:')){
      s.device=cmd.slice(7);s.forget=false;return renderPanel(s);
    }
@@ -235,6 +288,7 @@ const osInputs=(()=>{
    if(current.data?.prompt)action('reject');
    else if(current.data?.busy)show('Bitte Verbindung abwarten oder den Vorgang stoppen.');
    else if(current.device)action('cancel');
+   else if(current.player)action('players');
    else if(current.guide)action('overview');
    else close();
    return true;

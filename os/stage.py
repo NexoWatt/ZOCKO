@@ -100,11 +100,13 @@ EndSection
 # Each controller has its own event nodes. Never alias different Wii
 # Remotes/extensions to a shared /dev/input path. Keep IR, accelerometer
 # and Motion Plus sensors separate from the actual buttons and sticks.
-# Only expose mapped Joy-Cons once, and route the Remote through the menu
-# mapper without duplicate libinput keyboard or browser gamepad events.
+# Keep the Remote available to RetroArch as a joystick. Xorg ignores
+# its keys, and nintendo.py controls menu input only for player one.
+write('etc/udev/rules.d/73-zocko-wiiled.rules',(src/'73-zocko-wiiled.rules').read_text())
+write('usr/lib/zocko/player_slots.py',(src/'menu/player_slots.py').read_text())
 write('etc/udev/rules.d/72-zocko.rules','''KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="200[67]", ATTRS{name}!="* (IMU)", ENV{ID_INPUT_JOYSTICK}="", GROUP="input", MODE="0660"
-SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote|Nintendo Wii Remote TR", GROUP="input", MODE="0660", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_KEYBOARD}="", ENV{ID_INPUT_KEY}="", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote|Nintendo Wii Remote TR", GROUP="input", MODE="0660", ENV{ID_INPUT_JOYSTICK}="1", ENV{ID_INPUT_KEYBOARD}="", ENV{ID_INPUT_KEY}="", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote Nunchuk|Nintendo Wii Remote Classic Controller|Nintendo Wii Remote Pro Controller", ENV{ID_INPUT_JOYSTICK}="1"
 SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", GROUP="input", MODE="0660"
 # Dolphin HIDAPI for generic Wii Remote / DolphinBar interfaces only.
@@ -127,7 +129,7 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','browser_bar.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)

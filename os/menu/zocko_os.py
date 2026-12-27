@@ -30,6 +30,23 @@ LIMIT = 1024
 POWER = {"reboot": "/sbin/reboot", "off": "/sbin/poweroff"}
 
 
+# Session only. Don't retain a ROM path, a command line or process output.
+_last_emulator = None
+
+
+def emulator_name(argv):
+    if not argv:
+        return
+    app = Path(argv[0]).name
+    if app in ("retroarch", "zocko-retro") and "-L" in argv:
+        index = argv.index("-L") + 1
+        if index < len(argv):
+            name = Path(argv[index]).name
+            if re.fullmatch(r"[a-zA-Z0-9_+-]{1,48}_libretro[.]so", name):
+                return name.removesuffix("_libretro.so")
+    return {"mednafen": "Mednafen", "PPSSPPQt": "PPSSPP", "dolphin-emu": "Dolphin"}.get(app)
+
+
 def launch_native(argv):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
@@ -43,10 +60,20 @@ def launch_native(argv):
         session.close()
         raise
 
+    global _last_emulator
+    label = emulator_name(argv)
+    if label:
+        # Keep a reference per launch so a late exit from a background game
+        # can never replace the status of the latest one.
+        status = {"name": label, "code": None}
+        _last_emulator = status
+
     def wait():
         # Some programs close inherited descriptors during startup.
         with session:
-            proc.wait()
+            code = proc.wait()
+            if label:
+                status["code"] = code
 
     threading.Thread(target=wait, daemon=True).start()
 
@@ -480,16 +507,44 @@ def resume_web():
     return {"ok": False, "error": "Kein offenes Browserfenster. Gib eine Webadresse ein."}
 
 
+def player_request(data):
+    """The kiosk can assign existing controllers only. Do not send sysfs paths or addresses."""
+    import player_slots
+    try:
+        if data == {"action":"players"}:
+            devices = player_slots.snapshot(refresh=True)
+        elif (set(data) == {"action", "id", "slot"} and data["action"] == "assign-player"
+              and type(data["slot"]) is int and 1 <= data["slot"] <= 4
+              and isinstance(data["id"],str) and re.fullmatch(r"[a-f0-9]{32}",data["id"])):
+            devices = player_slots.assign(data["id"], data["slot"])
+        else:
+            return {"ok":False, "error":"Ungültige Spielerzuordnung."}
+        order = sorted((p["path"] for p in devices), key=lambda path:int(Path(path).name[5:]))
+        return {"ok":True, "players":[dict(
+            id=p["id"], slot=p["slot"], name=p["name"][:96], kind=p["kind"],
+            bus=p["bus"], vendor=p["vendor"], product=p["product"], order=order.index(p["path"]))
+            for p in devices]}
+    except (OSError,ValueError):
+        return {"ok":False, "error":"Zuweisung fehlgeschlagen. Prüfe, ob der Controller noch verbunden ist."}
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("players", "assign-player"):
+        return player_request(data)
+    if isinstance(action, str) and action.startswith("audio-"):
+        import audio_output
+        return audio_output.request(data)
     if action == "web-resume":
         return resume_web() if set(data) == {"action"} else {"ok":False}
     if action == "diagnostics":
         if set(data) != {"action"}:
             return {"ok": False}
         result = diagnostics()
+        if _last_emulator:
+            result["emulator"] = _last_emulator.copy()
         try:
             import emulator_pads
             result.update(emulator_pads.summary())
@@ -509,6 +564,9 @@ def request(data):
         response = bluetooth.request(data)
         if action == "bt-status":
             response = dict(response, realWii=REAL_WII.is_file())
+            assignment = player_request({"action":"players"})
+            if assignment["ok"]:
+                response["players"] = assignment["players"]
         if action == "bt-usb" and response.get("usbReady"):
             _system({"action": "usb-announce"})
         return response

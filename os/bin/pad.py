@@ -21,6 +21,7 @@ RECOVER_US = 2_000_000
 # _IOC(_IOC_READ, 'E', nr, KEY_CNT/8) from linux/input.h on both OS targets.
 KEY_BYTES = 0x300 // 8
 EVIOCGBIT_KEY = 0x80004521 | (KEY_BYTES << 16)
+EVIOCGBIT_ABS = 0x80084523
 EVIOCGKEY = 0x80004518 | (KEY_BYTES << 16)
 
 
@@ -28,20 +29,14 @@ def bitmap(fd, request):
     return int.from_bytes(fcntl.ioctl(fd, request, bytes(KEY_BYTES)), "little")
 
 
-def gamepad(bits):
-    def has(code):
-        return bool(bits & (1 << code))
+def gamepad(bits, axes=0):
+    import player_slots
+    return player_slots.gamepad(bits, axes)
 
-    # BTN_GAMEPAD or a legacy joystick. Never subscribe to keyboard/mouse nodes
-    # of a composite device, even when they also advertise a Home key.
-    if any(map(has, (30, 44, 272, 273))):  # KEY_A/Z and BTN_LEFT/RIGHT
-        return False
-    # Several generic USB pads have neither Guide nor both shoulders.
-    # Require a full face-button group on those devices.
-    if any(all(map(has, group)) for group in ((304, 305, 307, 308), range(304, 308), range(288, 292))):
-        return True
-    return (has(304) or (has(288) and has(289))) and (
-        all(map(has, CHORD)) or any(map(has, GUIDE)))
+
+def controller_fd(fd, bits):
+    axes = int.from_bytes(fcntl.ioctl(fd, EVIOCGBIT_ABS, bytes(8)), "little")
+    return gamepad(bits, axes)
 
 
 def identity(info):
@@ -60,12 +55,22 @@ def devices():
 
 
 def candidate(path):
-    # Filter before opening the device. Sysfs lists native words highest first.
-    filename = Path("/sys/class/input") / os.path.basename(path) / "device/capabilities/key"
-    bits = 0
-    for word in filename.read_text(encoding="ascii").split():
-        bits = (bits << 64) | int(word, 16)
-    return gamepad(bits)
+    # Check capabilities before opening the device. No key state is read here.
+    import player_slots
+    base = Path("/sys/class/input") / os.path.basename(path) / "device/capabilities"
+    return gamepad(player_slots._bits(base / "key"), player_slots._bits(base / "abs"))
+
+
+def player_table():
+    # Each child starts with -I and adds the installed helper directory to
+    # sys.path before opening devices. Resolve once per scan, never per key.
+    try:
+        import player_slots
+        return player_slots.snapshot(refresh=True)
+    except (ImportError, OSError, ValueError):
+        # Don't give every pad menu control on a transient discovery error.
+        # The independent recovery hold still works until the next scan.
+        return ()
 
 
 class Buttons:
@@ -125,6 +130,8 @@ class Monitor:
         self.go_home = go_home
         self.recover = recover
         self.pads = {}
+        self.players = {}
+        self.master = None
 
     def remove(self, path):
         _, pad = self.pads.pop(path)
@@ -135,14 +142,22 @@ class Monitor:
         return candidate(path)
 
     def attach(self, fd, kind):
-        if gamepad(bitmap(fd, EVIOCGBIT_KEY)):
+        if controller_fd(fd, bitmap(fd, EVIOCGBIT_KEY)):
             return Buttons(fd, self.recover)
 
-    def scan(self):
+    def scan(self, *, master_only=False):
         found = dict(devices())
+        rows = player_table() if found else ()
+        self.players = {p["path"]: p for p in rows if p["path"] in found}
+        master = next((path for path, player in self.players.items() if player["master"]), None)
+        if master_only:
+            found = {master: found[master]} if master else {}
         for path, (node, _) in list(self.pads.items()):
-            if found.get(path) != node:
+            # A promoted pad gets a new evdev queue. Never replay a previous
+            # player's input or interpret an old release as a menu command.
+            if found.get(path) != node or (path == master and master != self.master):
                 self.remove(path)
+        self.master = master
         for path, node in found.items():
             if path in self.pads:
                 continue
@@ -167,6 +182,12 @@ class Monitor:
                 if fd is not None:
                     os.close(fd)
 
+    def trigger(self, path):
+        # The deliberate long Guide hold is processed inside Buttons, for
+        # every pad. Only a short Home or the shoulder chord is restricted.
+        if path == self.master:
+            self.go_home()
+
     def read(self, path):
         _, pad = self.pads[path]
         try:
@@ -176,7 +197,7 @@ class Monitor:
                 return
             for event in EVENT.iter_unpack(data):
                 if pad.event(*event):
-                    self.go_home()
+                    self.trigger(path)
         except BlockingIOError:
             pass
         except OSError:

@@ -46,6 +46,44 @@ function osIntro(mode){
    choose(modal.querySelector('.os-list small')?.closest('button'),false);
  });
 }
+const osAudio=(()=>{
+ let commands=[];
+ async function open(key='refresh'){
+   const payload=key==='refresh'?{action:'audio-status'}:commands.find(c=>c.key===key)?.payload;
+   if(!payload)return;
+   commands=[];
+   dialog('Tonausgabe',key==='test'?'Testton wird abgespielt …':'Ausgänge werden geprüft …',[['dismiss','Zurück']]);
+   const pending=modal.firstChild;
+   let state;
+   try{state=await hostAPI('os',payload)}catch{}
+   if(modal.hidden||pending!==modal.firstChild)return;
+   if(!state?.ok)return dialog('Tonausgabe',state?.error||'Audiodienst nicht erreichbar.',
+     [['os:audio','Zur Tonausgabe'],['dismiss','Schließen']]);
+   const chosen=state.outputs.find(o=>o.id===state.selected);
+   const level=state.volume+' %'+(state.muted?' · Stumm':'');
+   const list=state.outputs.map((out,i)=>{
+     commands.push({key:'out'+i,payload:{action:'audio-select',id:out.id}});
+     return btn('os:audio:out'+i,'<b>'+esc(out.name)+'</b><small>'+(out===chosen?'Aktiv':'Wählen')+'</small>','plain');
+   }).join('');
+   const options=[];
+   function add(key,label,payload){
+     commands.push({key,payload});options.push(['os:audio:'+key,label]);
+   }
+   if(chosen){
+     if(state.volume>0)add('down','− 10 %',{action:'audio-volume',volume:Math.max(state.volume-10,0)});
+     if(state.volume<100)add('up','+ 10 %',{action:'audio-volume',volume:Math.min(state.volume+10,100)});
+     add('mute',state.muted?'Ton an':'Stumm',{action:'audio-mute',muted:!state.muted});
+     if(!state.muted&&state.volume)add('test','Testton',{action:'audio-test'});
+   }
+   options.push(['os:audio','Neu suchen'],['dismiss','Zurück']);
+   dialog('Tonausgabe',[chosen?level:'',state.message].filter(Boolean).join(' · '),options,
+     list?'<div class="os-list">'+list+'</div>':'');
+   const focus=commands.find(c=>c.key===key);
+   choose((focus&&modal.querySelector('[data-action="os:audio:'+focus.key+'"]'))||
+          modal.querySelector('[data-action="os:audio:test"]')||modal.querySelector('button'),false);
+ }
+ return open;
+})();
 function osNetworks(data){
  wifiChoices=data.networks;
  const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):'',data.ip].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
@@ -94,6 +132,7 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd==='audio'||cmd.startsWith('audio:'))return osAudio(cmd.split(':')[1]);
  if(cmd.startsWith('downloads'))return transfers.action(cmd);
  if(cmd==='update')return osUpdate('ota-status');
  if(cmd==='power')return osPower();
@@ -103,13 +142,19 @@ function osAction(cmd){
      const other=data.controllers-data.profiles-data.generic;
      info.push('Für RetroArch gefunden · '+data.controllers+' Gamepads ('+data.profiles+' mit Profil, '+data.generic+' mit Standardbelegung'+(other?', '+other+' ungeklärt':'')+')');
    }
+   if(data.emulator){
+     const {name,code}=data.emulator;
+     const status=code==null?'läuft':code===0?'normal beendet':code<0?'beendet durch Signal '+(-code):'Fehlercode '+code;
+     info.unshift('Letzter Emulator · '+name+' · '+status);
+     if(name==='mednafen_snes'&&code!==null&&code!==0)info.unshift('Für Super Nintendo unter Retro → Systeme den Kern bsnes wählen');
+   }
    if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');
    if(Number.isFinite(data.cpu))info.push('CPU '+data.cpu+' °C');
    const wait=[['cpuWait','CPU'],['ioWait','Datenträger'],['memoryWait','RAM']].filter(([key])=>Number.isFinite(data[key])).map(([key,title])=>title+' '+data[key].toLocaleString('de-DE')+' %');
    if(wait.length)info.push('Wartezeiten der letzten 10 s ('+wait.join(', ')+')');
    if(Number.isFinite(data.oom))info.push('Seit dem Start wegen Speichermangel beendete Prozesse '+data.oom);
    dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
-          [['dismiss','Schließen'],['os:diagnostics','Aktualisieren']]);
+          [['dismiss','Schließen'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
  });
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);

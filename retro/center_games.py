@@ -1,4 +1,4 @@
-"""Two silent ZOCKO Game Center cartridges. Generate NTSC iNES NROM-128."""
+"""Two ZOCKO Game Center cartridges. Generate NTSC iNES NROM-128."""
 from .homebrew import GLYPHS, Program, move, object16, tile
 
 # Name table corner of each 40x8 glass pane. Their state lives at $20–$2b.
@@ -249,7 +249,41 @@ def engine(p, space, pane):
         RTI
     init:
         LDA #0 | STA state | STA tick | STA shield | STA score | STA phase | STA hook
+        STA 0x4015 | LDA #9 | STA 0x4015
         LDA #3 | STA hp
+    """)
+
+
+def effects(p, space):
+    # Pulse 1 and noise only. The NES envelope and length counters finish
+    # each burst without a per-frame audio loop, even when play is paused.
+    if space:
+        p.emit("""
+        launch:
+            LDA #0x82 | STA 0x4001
+            LDA #0x40 | STA 0x4000 | LDA #96 | STA 0x4002 | LDA #0 | STA 0x4003
+            RTS
+        impact:
+            LDA #8 | JMP scatter
+        """)
+    else:
+        p.emit("""
+        launch:
+            LDA #212 | JMP ping
+        impact:
+            LDA #84 | JSR ping
+            LDA #3 | JMP scatter
+        ping:
+            STA 0x4002 | LDA #8 | STA 0x4001
+            LDA #0x40 | STA 0x4000 | LDA #0 | STA 0x4003
+            RTS
+        """)
+    p.emit("""
+    damage:
+        LDA #13
+    scatter:
+        STA 0x400e | LDA #1 | STA 0x400c | LDA #16 | STA 0x400f
+        RTS
     """)
 
 
@@ -281,7 +315,7 @@ def prism(p):
         LDA px | CLC | ADC #12 | STA ox
         LDA #180 | STA oy | LDA #254 | STA dy
         LDA keys | AND #128 | BEQ rest
-        INC phase | LDA keys | AND #2 | BNE leftward
+        JSR launch | INC phase | LDA keys | AND #2 | BNE leftward
         LDA #1 | STA dx | RTS
     leftward:
         LDA #255 | STA dx
@@ -301,7 +335,7 @@ def prism(p):
         LDA oy | CMP #182 | BCS missed
         LDA ox | SEC | SBC px | CLC | ADC #6
         CMP #38 | BCS rest
-        TAX | LDA angles,X | STA dx
+        TAX | LDA angles,X | STA dx | JSR launch
     top:
         LDA oy | CMP #32 | BCS up
         LDA #2 | STA dy | RTS
@@ -309,7 +343,7 @@ def prism(p):
         LDA #254 | STA dy | RTS
     missed:
         CMP #201 | BCC rest
-        LDA #0 | STA phase | DEC hp | BNE serve
+        JSR damage | LDA #0 | STA phase | DEC hp | BNE serve
         LDA #4 | STA state | RTS
     blocks:
     """)
@@ -321,7 +355,7 @@ def prism(p):
             LDA #5 | STA {32+i} | JMP break_pane
         skip{i}:
         """)
-    p.emit("RTS | break_pane: | INC score | LDA score | CMP #12 | BCC rebound | LDA #3 | STA state")
+    p.emit("RTS | break_pane: | JSR impact | INC score | LDA score | CMP #12 | BCC rebound | LDA #3 | STA state")
     p.emit("rebound:")
     reverse(p, 'dy')
     p.emit("RTS | draw:")
@@ -355,7 +389,7 @@ def guard(p):
     fire:
         LDA keys | AND #128 | BEQ advance
         LDA px | CLC | ADC #4 | STA tx
-        LDA #173 | STA ty
+        LDA #173 | STA ty | JSR launch
     advance:
         LDA tick | AND #1 | BNE test
     """)
@@ -381,11 +415,11 @@ def guard(p):
             LDA tx | SEC | SBC {x} | CLC | ADC #5 | CMP #19 | BCS check{i}
             LDA ty | SEC | SBC {y} | CLC | ADC #6 | CMP #20 | BCS check{i}
             LDA #255 | STA ty | LDA {x} | STA ox | LDA {y} | STA oy
-            LDA #8 | STA shield | INC score | LDA score | CMP #18 | BCC spawn{i}
+            JSR impact | LDA #8 | STA shield | INC score | LDA score | CMP #18 | BCC spawn{i}
             LDA #3 | STA state | JMP spawn{i}
         check{i}:
             LDA {y} | CMP #165 | BCC continue{i}
-            DEC hp | BNE spawn{i} | LDA #4 | STA state
+            JSR damage | DEC hp | BNE spawn{i} | LDA #4 | STA state
         spawn{i}:
             LDA #32 | STA {y}
             LDA tick | AND #127 | CLC | ADC #{16+i*38} | STA {x}
@@ -410,6 +444,7 @@ def cartridge(space):
     p = Program()
     engine(p, space, pane)
     (guard if space else prism)(p)
+    effects(p, space)
     p.data("palette", palette)
     p.data("scene", scene)
     p.data("glass", bytes(range(pane, pane+5)) + bytes(5))
