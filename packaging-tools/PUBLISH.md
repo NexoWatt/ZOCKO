@@ -1,4 +1,28 @@
-# ZOCKO 0.11.0 veröffentlichen
+# Eine ZOCKO-Version veröffentlichen
+
+Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Beim Ausfall der API sind die fest verlinkten Downloads als Beta 0.11.0 gekennzeichnet.
+
+## GitHub Actions
+
+1. Prüfe den Code und die Änderungen seit dem letzten Release. Bereite die höhere Version im Projektverzeichnis vor, beispielsweise mit `python3 -B packaging-tools/ci-plan.py --prepare 0.11.1 --channel Beta`. Für eine stabile Ausgabe verwende `--channel Stabil` mit einer eigenen, höheren Nummer. Das Skript erhöht den Android-Code, aktualisiert die Paketnamen und erstellt `release-plan.json`. Es führt keinen Commit und keinen Upload aus.
+2. Prüfe den Diff und übernimm alle zusammengehörigen Änderungen in einem Commit nach `main`. Eine Änderung von `release-plan.json` auf diesem Zweig startet [ZOCKO veröffentlichen](https://github.com/NexoWatt/ZOCKO/actions/workflows/release.yml). Gewöhnliche Codeänderungen lösen keine Freigabe aus. Alternativ lässt sich auf `main` ein Lauf mit dem vorbereiteten Quellstand und dem gewünschten Kanal manuell starten.
+3. Der Lauf prüft Versionsfolge und Quellstand, baut Android und Linux sowie die PC- und Pi-Systeme getrennt und prüft die elf Ergebnisse ohne Freigabeschlüssel. Die kurzlebigen Testartefakte sind für die Pipeline bestimmt. Die Test-APK trägt keine Freigabesignatur.
+4. Öffne den wartenden Lauf. Prüfe den Commit einschließlich Workflow, Build- und Signierskripten, den Kanal und die Testergebnisse. Wähle nur für einen vertrauenswürdigen Stand **Review deployments → zocko-release → Approve and deploy**. Als Prüfer ist nur das Konto NexoWatt vorgesehen. Eine abgelehnte Freigabe verhindert den Signierschritt.
+5. Die Signierung und die erneute Kontrolle erfolgen auf einem separaten Runner. Nur der letzte Job darf das Release schreiben. Er prüft die 20 Dateien vor und nach der Veröffentlichung. Die Downloadseite liest das neue Release von GitHub ein. Bei einem Fehler alle Jobs neu starten, da die übergebenen Artefakte pro Versuch getrennt sind. Vorher auf einen bereits angelegten Entwurf prüfen.
+
+### Testen ohne Veröffentlichung
+
+Unter **Actions → ZOCKO veröffentlichen → Run workflow** auf `main` ist **Probelauf** voreingestellt. Er baut und prüft alle Pakete ohne Zugriff auf die geschützte Umgebung. **Schluesseltest** prüft nach persönlicher Freigabe ausschließlich die hinterlegten Signaturidentitäten. Beide Modi veröffentlichen nichts.
+
+### Freigabe und Wiederherstellung
+
+Die Umgebung `zocko-release` erlaubt ausschließlich den Branch `main`. Erforderlicher Prüfer ist NexoWatt. Das Überspringen durch Administratoren ist abgeschaltet. Die eigene Freigabe bleibt erlaubt, damit derselbe Kontoinhaber einen Lauf starten und gezielt bestätigen kann. Diese Regeln sind separate GitHub-Einstellungen. Nach einer Projektübertragung oder Neuerstellung zuerst die Regeln prüfen. Keine gleichnamigen Secrets auf Repository- oder Organisationsebene anlegen.
+
+Für eine Wiederherstellung werden als **Environment secrets** einmalig `ZOCKO_SIGNING_ZIP_B64` (Base64 des verschlüsselten Schlüsselarchivs mit den Einträgen `zocko.p12` und `update.encrypted.pem`) und `ZOCKO_SIGNING_PASSWORD` (gemeinsamer Wiederherstellungscode) benötigt. Den Code getrennt vom Archiv sichern. Niemals Schlüssel, Codes oder ihren Base64-Text in Issues, Commits, Artefakte oder Workflow-Eingabefelder eintragen. Im geprüften Workflow erhält ausschließlich der Signierschritt die Werte. Wer den Code eines anschließend genehmigten Laufs kontrolliert, kann sie dort verwenden. Änderungen vor jeder Freigabe prüfen.
+
+Die Abhängigkeiten aus v0.11.0 bleiben in `ci-build-inputs.py` auf feste Prüfsummen gebunden. Der Test erkannter Versionen ändert sie nicht. Aktualisiere sie bei einem geplanten Wechsel der Abhängigkeiten separat.
+
+## Manuelle Veröffentlichung im Ausnahmefall
 
 Die Geräte suchen nach einer neueren, passenden [GitHub-Veröffentlichung](https://github.com/NexoWatt/ZOCKO/releases). Ein Commit, ein Tag oder ein unveröffentlichter Entwurf löst keine Installation aus. **Stabil** ist voreingestellt. **Beta** berücksichtigt auch als Vorabversion markierte Releases.
 

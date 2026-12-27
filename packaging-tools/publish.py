@@ -321,7 +321,7 @@ def publish(tag, files, beta):
     channel = ["--prerelease"] if beta else []
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
-        "--notes", "Android für ARM64, Linux, SD-Karte, ZOCKO OS für PC und Raspberry Pi 5. "
+        "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

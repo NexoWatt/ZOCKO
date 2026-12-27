@@ -27,6 +27,11 @@ for arch in x86_64 aarch64; do
         xz -T4 -0 -k "$image"
         xz -dc "$image.xz" | cmp - "$image"
     fi
+    # Retain both APK roots for depmod and source matching. The CI runner
+    # needs only the validated compressed disk and OTA bundle after this.
+    if [[ ${ZOCKO_CI_TRIM:-0} == 1 ]]; then
+        rm -- "$image" "$work/rootfs" "$work/boot.fat" "$work/data.ext4"
+    fi
 done
 cd "$cache"
 sha256sum ZOCKO-OS-0.11.0-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.11.0-SHA256.txt

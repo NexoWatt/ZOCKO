@@ -11,8 +11,10 @@ import hashlib
 import io
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import tarfile
 import tempfile
+import time
 from urllib.parse import quote, unquote
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -34,6 +36,30 @@ libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fd
 linux-firmware busybox retroarch""".split())
 
 
+def grub_from_apt():
+    """Use only the source version and signed APT indices of this Debian build."""
+    versions = subprocess.check_output(
+        ["dpkg-query", "-W", "-f=${source:Package} ${source:Version}\\n",
+         "grub-common", "grub-efi-amd64-bin", "grub-pc-bin"], text=True).splitlines()
+    if len(versions) != 3 or len(set(versions)) != 1 or not versions[0].startswith("grub2 "):
+        raise ValueError(f"Inconsistent GRUB install: {versions}")
+    version = versions[0].split()[1]
+    sources = subprocess.check_output(["apt-cache", "showsrc", "--only-source", "grub2"], text=True)
+    for stanza in sources.split("\n\n"):
+        if not {"Package: grub2", "Version: "+version}.issubset(stanza.splitlines()):
+            continue
+        directory = re.search(r"^Directory: (pool/(?:updates/)?main/g/grub2)$", stanza, re.M)
+        if not directory:
+            continue
+        base = "debian-security" if "/updates/" in directory[1] else "debian"
+        checksums = {name: sha for sha, name in re.findall(
+            r"^ ([0-9a-f]{64}) +[0-9]+ (grub2_[A-Za-z0-9+_.~-]+)$", stanza, re.M)}
+        if not all(any(token in name for name in checksums) for token in (".dsc", ".orig.tar.", ".debian.tar.")):
+            raise ValueError("Incomplete GRUB source index")
+        return version, f"https://deb.debian.org/{base}/{directory[1]}/", checksums
+    raise ValueError(f"GRUB source package {version} unavailable in APT indices")
+
+
 def digest(path, algorithm="sha256"):
     h = hashlib.new(algorithm)
     with path.open("rb") as stream:
@@ -47,11 +73,18 @@ def obtain(path, url, expected=None, algorithm="sha256"):
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:
             out = Path(temp)/"download"
-            with urlopen(url, timeout=100) as stream, out.open("xb") as target:
-                if not stream.url.startswith("https://"):
-                    raise ValueError(url)
-                for data in iter(lambda: stream.read(1024 * 1024), b""):
-                    target.write(data)
+            for attempt in range(3):
+                try:
+                    with urlopen(url, timeout=100) as stream, out.open("wb") as target:
+                        if not stream.url.startswith("https://"):
+                            raise ValueError(url)
+                        for data in iter(lambda: stream.read(1024 * 1024), b""):
+                            target.write(data)
+                    break
+                except OSError:
+                    if attempt == 2:
+                        raise
+                    time.sleep(2**attempt)
             if expected and digest(out, algorithm) != expected:
                 raise ValueError(f"Checksum mismatch: {url}")
             out.rename(path)
@@ -247,8 +280,8 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   die dafür vollständig geladenen und per SHA-512 kontrollierten Originalarchive.
   Die individuellen Kopierhinweise sämtlicher Projekte stehen in ihren Quellen.
 * Debian/ enthält die vollständigen GRUB-Quellen samt Debian-Patches für
-  grub2 2.12-9+deb13u4 mit signierter dsc-Datei und Debian-Lizenzhinweisen.
-  SHA-256-Werte stammen aus dem Paketindex des signierten Debian-13.8-Archivs.
+  grub2 {grub_version} mit signierter dsc-Datei und Debian-Lizenzhinweisen.
+  SHA-256-Werte stammen aus dem signierten Debian-Quellpaketindex.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
@@ -315,9 +348,10 @@ def build(args):
     entries["Distfiles.tsv"] = tsv([header,*sorted(rows)])
     print(len(names), "distinct upstream files in Alpine index",flush=True)
     grub = [("Datei","SHA256","URL")]
-    for name,checksum in GRUB.items():
-        entries["Debian/"+name] = obtain(cache/name,DEBIAN+name,checksum).read_bytes()
-        grub.append((name,checksum,DEBIAN+name))
+    version, base, sources = grub_from_apt() if args.debian_apt else ("2.12-9+deb13u4", DEBIAN, GRUB)
+    for name,checksum in sources.items():
+        entries["Debian/"+name] = obtain(cache/name,base+name,checksum).read_bytes()
+        grub.append((name,checksum,base+name))
     entries["Debian/Quellen.tsv"] = tsv(grub)
     entries["Debian/copyright"] = args.grub.read_bytes()
     spdx_files(obtain(cache/"spdx.tgz", SPDX, SPDX_HASH), records, entries)
@@ -346,7 +380,7 @@ def build(args):
         if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts and path.suffix not in (
                 ".p12", ".pem", ".key", ".img", ".xz", ".zst", ".pyc") and not path.name.startswith("."):
             entries["ZOCKO/os/"+path.relative_to(HERE).as_posix()] = path.read_bytes()
-    entries["LIESMICH.md"] = GUIDE.format(count=len(names),package_count=len(records),
+    entries["LIESMICH.md"] = GUIDE.format(grub_version=version,count=len(names),package_count=len(records),
                                           recipe_count=len(by_source)).encode()
     entries["SHA256SUMS"] = "".join(hashlib.sha256(data).hexdigest()+"  "+name+"\n"
                                      for name,data in sorted(entries.items())).encode()
@@ -372,5 +406,6 @@ if __name__=="__main__":
     parser.add_argument("--repo", type=Path, required=True, help="packages.py cache/repo")
     parser.add_argument("--cache", type=Path, required=True, help="local source archive cache")
     parser.add_argument("--grub", type=Path, default=Path("/usr/share/doc/grub-common/copyright"))
+    parser.add_argument("--debian-apt", action="store_true", help="match installed GRUB to verified Debian source indices")
     parser.add_argument("--output", type=Path, default=HERE.parent/"dist/ZOCKO-OS-Quellen.zip")
     build(parser.parse_args())

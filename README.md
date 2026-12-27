@@ -109,7 +109,9 @@ Touch, Tastatur und Controller lassen sich kombinieren. L bzw. Esc öffnet die E
 
 Unter **Linux** kannst du für jedes System und einzelne Spiele einen erkannten Emulator oder RetroArch-Core wählen. Ist die gespeicherte Wahl nicht mehr verfügbar, prüft ZOCKO andere nutzbare Optionen. Beispiele sind DuckStation für PS1, PCSX2 für PS2, RetroArch mit geeignetem Core für N64, PPSSPP für PSP und Dolphin für GameCube und Wii. Die [Linux-Anleitung](linux/RETRO.md) erklärt Ordner und Core-Suche. Nutze ausschließlich Spiele und Firmware, für die du die erforderlichen Rechte hast.
 
-## Updates in 0.11.0
+## Updates
+
+Für Maintainer erklärt die [Anleitung zur Freigabe](packaging-tools/PUBLISH.md), wie ein Probelauf oder eine neue Version über GitHub Actions gestartet und geprüft wird.
 
 Unter **System → Updates** bzw. **System → Softwareupdate** kannst du automatisch suchen lassen oder selbst prüfen. **Stabil** berücksichtigt reguläre [GitHub Releases](https://github.com/NexoWatt/ZOCKO/releases). **Beta** berücksichtigt auch Vorabversionen. Es muss eine höhere Versionsnummer und ein geeignetes Paket veröffentlicht sein. Der Beta-Kanal führt bei der Rückkehr zu Stabil keinen Downgrade durch. Ein Commit, ein Tag oder ein Entwurf startet kein Update.
 

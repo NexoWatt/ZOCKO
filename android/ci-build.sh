@@ -5,12 +5,22 @@ umask 077
 cd "$(dirname "$0")/.."
 : "${ANDROID_HOME:?Android SDK mit Plattform 35 fehlt}"
 : "${ANDROID_NDK_HOME:?Android NDK r27d fehlt}"
-: "${ZOCKO_KEYSTORE:?Kein Freigabeschlüssel hinterlegt}"
-: "${ZOCKO_KEY_ALIAS:?Kein Schlüsselalias hinterlegt}"
-: "${ZOCKO_KEYSTORE_PASS_FILE:?Keine Passwortdatei hinterlegt}"
-: "${ZOCKO_RELEASE_CERT_SHA256:?Kein Freigabefingerabdruck hinterlegt}"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
+if [[ $# == 1 && $1 == --test ]]; then
+    # Never use the publisher identity or persist the disposable CI key.
+    unset ZOCKO_KEYSTORE ZOCKO_KEY_ALIAS ZOCKO_KEYSTORE_PASS_FILE ZOCKO_RELEASE_CERT_SHA256
+    export HOME="$temp/home"
+    mkdir "$HOME"
+elif [[ $# == 0 ]]; then
+    : "${ZOCKO_KEYSTORE:?Kein Freigabeschlüssel hinterlegt}"
+    : "${ZOCKO_KEY_ALIAS:?Kein Schlüsselalias hinterlegt}"
+    : "${ZOCKO_KEYSTORE_PASS_FILE:?Keine Passwortdatei hinterlegt}"
+    : "${ZOCKO_RELEASE_CERT_SHA256:?Kein Freigabefingerabdruck hinterlegt}"
+else
+    echo 'Usage: bash android/ci-build.sh [--test]' >&2
+    exit 2
+fi
 tools="$ANDROID_HOME/build-tools/${BUILD_TOOLS_VERSION:-35.0.0}"
 version=$(python3 - <<'PY'
 import re, xml.etree.ElementTree as ET
@@ -40,7 +50,9 @@ python3 -B android/runtime_sources.py "$temp/$apk" "$temp/ZOCKO-Android-Quellen.
 grep -Fq "package: name='org.zocko.launcher'" "$temp/manifest.txt"
 grep -Fq "versionName='$version'" "$temp/manifest.txt"
 "$tools/apksigner" verify --print-certs "$temp/$apk" > "$temp/certs.txt"
-if grep -Fq 'CN=ZOCKO Local Test' "$temp/certs.txt"; then
+if [[ ${1:-} == --test ]]; then
+    grep -Fq 'CN=ZOCKO Local Test' "$temp/certs.txt"
+elif grep -Fq 'CN=ZOCKO Local Test' "$temp/certs.txt"; then
     echo 'Eine lokale Testsignatur wird nicht veröffentlicht.' >&2
     exit 1
 fi

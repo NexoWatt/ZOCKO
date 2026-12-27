@@ -64,3 +64,8 @@ secrets/
 *.ext4
 *.fat
 !/linux/update-public.pem
+
+# Private backup and CI credentials
+ZOCKO-Signatursicherung*
+ZOCKO-Wiederherstellungscode*
+*.b64
