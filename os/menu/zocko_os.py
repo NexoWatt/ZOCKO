@@ -18,6 +18,7 @@ last_usb = 0
 USER = 1000
 OS_ID = Path("/etc/zocko-id")
 INTRO_MODE = Path.home() / ".config/zocko/intro-mode"
+INPUT_READY = Path.home() / ".config/zocko/input-ready"
 INTRO_MODES = ("sound", "silent", "static")
 REAL_WII = Path.home() / ".config/zocko/real-wii-remote"
 SOCKET = Path("/run/zocko-os.sock")
@@ -353,10 +354,41 @@ def intro_setting(data):
         return {"ok": False, "error": "Die Einstellung für das Startlogo ist nicht verfügbar."}
 
 
+def input_setup(data):
+    """The first-run flag belongs to the OS profile, not to the web cache."""
+    if (os.getuid() != USER or os.geteuid() != USER or not OS_ID.is_file()
+            or data not in ({"action":"input-status"}, {"action":"input-done"})):
+        return {"ok":False}
+    try:
+        if INPUT_READY.is_symlink() or INPUT_READY.parent.is_symlink():
+            return {"ok":False}
+        if data["action"] == "input-done" and not INPUT_READY.is_file():
+            INPUT_READY.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+            # Empty, fixed-name marker only. No addresses, keys or other
+            # controller information are copied out of BlueZ.
+            fd = os.open(INPUT_READY.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                try:
+                    flag = os.open(INPUT_READY.name, os.O_WRONLY | os.O_CREAT |
+                                   os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                else:
+                    os.close(flag)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        return {"ok":True, "ready":INPUT_READY.is_file() and not INPUT_READY.is_symlink()}
+    except OSError:
+        return {"ok":False}
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("input-status", "input-done"):
+        return input_setup(data)
     if isinstance(action, str) and action.startswith("intro-"):
         return intro_setting(data)
     if action == "bt-real-wii":

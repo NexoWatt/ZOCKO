@@ -57,6 +57,7 @@ const transfers=(()=>{
  }
  async function poll(){
    if(host!=='linux'||pending||document.hidden)return;
+   osTask.renderStatus();
    pending=true;
    const root=modal.querySelector('#os-downloads');
    try{
@@ -89,10 +90,10 @@ const transfers=(()=>{
    page=0;previous.clear();
    dialog('Downloads','Spiele landen automatisch in der Bibliothek, sobald das System eindeutig erkannt ist.',
       [['dismiss','Schließen'],['os:downloads-library','Bibliothek'],['os:ota-storage','Speicherplatz']],
-      '<div id="os-downloads"><b class="dl-space">Speicherplatz wird geprüft …</b><div class="dl-list"></div>'+
+      '<div id="os-downloads"><b class="dl-space">Speicherplatz wird geprüft …</b><button type="button" class="plain" id="dl-update" data-action="os:ota-status" hidden>Softwareupdate <span></span></button><div class="dl-list"></div>'+
       '<div class="dl-pages" hidden>'+btn('os:downloads-prev','Zurück','plain')+'<span></span>'+
       btn('os:downloads-next','Weiter','plain')+'</div></div>');
-   poll()
+   osTask.renderStatus();poll()
  }
  function boot(){
    setInterval(poll,1600);

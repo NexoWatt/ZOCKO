@@ -71,7 +71,9 @@ Für die erste Auswahl brauchst du eine Eingabe am Gerät. Schließe eine USB-Ma
 
 Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate USB-Kopplung 60 Sekunden. ZOCKO sendet keine Tastatureingaben an einen Server. Nur bestätigte Geräte erhalten eine dauerhafte Zuordnung in der privaten Bluetooth-Ablage auf dem Startmedium. Das System behält sie bei A/B-Updates. Bei einem neuen Image oder anderen Bluetooth-Adapter muss man gegebenenfalls neu koppeln.
 
-**Nach einem Neustart** schaltest du den gekoppelten Controller mit seiner normalen Starttaste ein. Manche Geräte verbinden sich selbst, bei anderen stößt ZOCKO die Verbindung beim Start an. Falls das fehlschlägt, wähle das Gerät im Assistenten und dann **Verbinden**. Halte zum Trennen oder Entfernen eines Controllers eine zweite Eingabemöglichkeit bereit.
+**Nach einem Neustart** schaltest du den gekoppelten Controller wie gewohnt ein. Beim DualShock 4 reicht ein kurzer Druck auf **PS**. ZOCKO merkt sich die abgeschlossene Einrichtung im persönlichen Profil. Die automatische Wiederverbindung mit gespeicherten, vertrauenswürdigen Eingabegeräten funktioniert auch beim späteren Einschalten. Bei erfolglosen Versuchen vergrößern sich die Abstände auf bis zu einer Minute je Gerät. Warte die erste Kopplung bis zur Erfolgsmeldung ab. Über **Verbinden** kannst du es gezielt erneut versuchen. Nach **Trennen** pausieren ZOCKOs eigene Versuche für dieses Gerät bis zum manuellen Verbinden oder dem Neustart. **Kopplung entfernen** löscht die Zuordnung. Bei weiterhin fehlender Verbindung prüfe, ob sich der Controller stattdessen mit seiner alten Konsole verbunden hat.
+
+Das Menü nimmt Eingaben von mehreren Controllern entgegen. Die Anzahl der getrennten Spieler hängt vom jeweiligen Spiel und Emulator ab. Aktuell fasst ZOCKO ein Joy-Con-Paar als ein Gamepad zusammen. Der Modus für eine echte Wii Remote in Dolphin ist für Spieler 1 eingerichtet.
 
 **Zurück ins Menü** holt dich ein kurzer Druck auf die unterstützte Guide-, PS- oder Home-Taste. Alternativ nutze L1 + R1 + Start oder Super + Z. Das Spiel kann im Hintergrund weiterlaufen. Ein vollständig ausgeschalteter Pi 5 empfängt keine Bluetooth-Tastendrücke. Schalte ihn über die Einschalttaste oder die Stromversorgung ein. Am PC hängen Start und Aufwecken von der Gerätefirmware ab.
 
@@ -141,6 +143,10 @@ Auf PC und Raspberry Pi 5 sind **Moonlight Qt** und **Chiaki** bereits installie
 Die Clients speichern ihre Kopplungen und Einstellungen im persönlichen Bereich auf dem Startmedium. Diese Daten bleiben bei einem regulären Systemupdate erhalten. Vor der Weitergabe des Geräts musst du die Konten und Kopplungen entfernen. Bei Problemen mit dem Controller teste zuerst einen USB-Anschluss. Als Ausgangspunkt für den Pi 5 eignen sich 720p und H.264. Auf dem PC enthält das Abbild zusätzliche VA-API-Treiber für Intel- und AMD-Grafik. Die nutzbare Beschleunigung hängt von Hardware, Treiber und Client ab.
 
 Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Die Clients können im Hintergrund weiterlaufen. Beende die Übertragung im jeweiligen Client. Die tatsächliche Kopplung, Ton, Controller und Bildrate sind am Zielgerät zu prüfen.
+
+## Update im Hintergrund
+
+Nach **Installieren** wählst du in 0.11.6 **Im Hintergrund weiter**. Der Dienst arbeitet auch bei geschlossenem Dialog. In 0.11.5 heißt dieselbe Schaltfläche **Schließen**. Öffne **System → Softwareupdate**, um den Stand zu sehen. Ab 0.11.6 zeigt auch **Retro → Downloads** den Fortschritt. Der Dienst installiert auf der zweiten Systempartition. Mit **Neustart zum Testen** und der anschließenden Bestätigung bestimmst du selbst den Zeitpunkt des Neustarts. Speichere vorher deine Spiele. Lass Stromversorgung und gegebenenfalls den Stick bis **Update bereit** angeschlossen. Gleichzeitige Downloads und Spiele können langsamer laufen.
 
 ## Update vom USB-Stick
 

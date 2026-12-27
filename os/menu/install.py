@@ -92,6 +92,7 @@ def frontend(text):
     text = change(text, 'function settings(){\n const row=', (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();\n if(tab===4')
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')

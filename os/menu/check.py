@@ -92,6 +92,18 @@ def verify_intro(osmenu, path):
         user.geteuid.return_value = 0
         assert not osmenu.request(save)["ok"]
         user.geteuid.return_value = osmenu.USER
+        flag=setting.parent/"input-ready"
+        for key in ("O_DIRECTORY","O_NOFOLLOW","O_WRONLY","O_CREAT","O_EXCL"):
+            setattr(user,key,getattr(os,key))
+        with patch.object(osmenu, "INPUT_READY", flag):
+            assert osmenu.request({"action":"input-status"})=={"ok":True, "ready":False}
+            assert not osmenu.request({"action":"input-done", "path":"/tmp"})["ok"]
+            assert osmenu.request({"action":"input-done"})["ready"] and flag.is_file()
+            assert osmenu.request({"action":"input-status"})["ready"]
+            flag.unlink()
+            flag.symlink_to(identity)
+            assert not osmenu.request({"action":"input-done"})["ok"]
+            flag.unlink()
         assert osmenu.request(state) == {"ok": True, "mode": "sound"}
         for invalid in (dict(state, mode="sound"), {"action": "intro-set"}, {"action": "intro-play"},
                         dict(save, path="/tmp"), dict(save, mode="sound\n"), dict(save, mode=[])):
@@ -237,7 +249,7 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status") for call in service.call_args_list)
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done") for call in service.call_args_list)
         tap("os:ota-status")
         popup("os:ota-beta")
         page.get_by_text("Kanal · Beta",exact=True).wait_for()
@@ -265,6 +277,17 @@ def browser(server, service, executable, launch):
         assert not any(c.args[0]["action"]=="ota-usb-install" for c in service.call_args_list)
         popup("os:ota-usb-ask")
         popup("os:ota-usb-install")
+        page.get_by_text("Im Hintergrund weiter",exact=True).wait_for()
+        popup("dismiss")
+        tap("page:4")
+        tap("os:downloads")
+        page.locator('#dl-update').get_by_text('Update läuft',exact=False).wait_for()
+        assert '42 %' in page.locator('#dl-update').inner_text()
+        server.test_finish_transfer.set()
+        page.locator('#dl-update').get_by_text("Update bereit",exact=False).wait_for()
+        assert page.locator('#os-downloads').is_visible()
+        assert sum(c.args[0]['action']=='ota-usb-install' for c in service.call_args_list)==1
+        popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
         assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.1")
                    for c in service.call_args_list)
@@ -272,6 +295,7 @@ def browser(server, service, executable, launch):
         page.keyboard.press("Escape")
         assert not any(c.args[0]["action"]=="ota-apply" for c in service.call_args_list)
         print("OK · USB update help, scan, separate confirmation and manual trial reboot")
+        tap("page:3")
         tap("os:ota-storage")
         popup("os:ota-expand")
         page.keyboard.press("Escape")
@@ -436,6 +460,8 @@ def main():
         verify_intro(zocko_os,path)
         local = zocko_os.request
         beta=usb=False
+        progress=threading.Event()
+        end_transfer=threading.Event()
         def mock(req):
             nonlocal beta,usb
             if req["action"].startswith("intro-"):
@@ -447,6 +473,10 @@ def main():
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
             if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=True)
             if req["action"]=="ota-usb":usb=True
+            if req["action"]=="ota-usb-install":progress.set()
+            if progress.is_set() and req["action"] in ("ota-status","ota-usb-install","ota-poll"):
+                return dict(ok=True,current="0.11.6",slot="A",version="",source="",busy=not end_transfer.is_set(),
+                            ready=end_transfer.is_set(),message="USB · Kopieren 42 %",auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.6",slot="A",version="0.12.1",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
@@ -460,6 +490,7 @@ def main():
                     "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99,"mixed":True,"dualBand":True},
                                 {"ssid":"WPA3-Test","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
+            server.test_finish_transfer = end_transfer
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()
             for token,origin in (("/",server.origin),(server.session,"https://external.invalid")):

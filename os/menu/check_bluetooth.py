@@ -71,6 +71,7 @@ def check(browser, source):
                  inputs=[dict(name="DualShock 4", kind="pad", bus="usb")], devices=[],
                  busy=False, message="", prompt=None)
 
+    marker={"ready":False}
     def serve(route):
         req = route.request
         if req.url == URL:
@@ -81,6 +82,9 @@ def check(browser, source):
             return route.abort()
         payload = req.post_data_json
         action = payload["action"]
+        if action in ("input-status", "input-done"):
+            if action=="input-done":marker["ready"]=True
+            return route.fulfill(json={"ok":True,"ready":marker["ready"]})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
         calls.append(payload)
@@ -169,6 +173,19 @@ def check(browser, source):
     assert not panel.count()
     assert page.evaluate("localStorage.getItem('zocko.osPadReady')") == "true"
     page.evaluate("localStorage.removeItem('zocko.osPadReady')")
+    assert marker["ready"]
+    page.reload()
+    page.wait_for_function("() => localStorage.getItem('zocko.osPadReady')==='true'")
+    assert not panel.count()
+    marker["ready"]=False
+    page.evaluate("localStorage.removeItem('zocko.osPadReady')")
+    state["devices"]=[dict(pad, paired=True, connected=False, kind="pad")]
+    page.reload()
+    page.wait_for_function("() => localStorage.getItem('zocko.osPadReady')==='true'")
+    assert not panel.count() and marker["ready"]
+    state["devices"]=[]
+    marker["ready"]=False
+    page.evaluate("localStorage.removeItem('zocko.osPadReady')")
     page.reload()
     button("done").click()
     panel.wait_for(state="detached")
@@ -178,6 +195,10 @@ def check(browser, source):
     button("usb").tap()
     button("reject").wait_for()
     assert button("reject").evaluate("b=>b.classList.contains('sel')")
+    before=sum(c["action"]=="bt-stop" for c in calls)
+    button("done").click()
+    assert panel.is_visible() and before==sum(c["action"]=="bt-stop" for c in calls)
+    button("reject").focus()
     assert not any(c["action"] == "bt-accept" for c in calls)
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")

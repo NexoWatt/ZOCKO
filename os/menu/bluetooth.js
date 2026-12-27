@@ -192,7 +192,10 @@ const osInputs=(()=>{
    if(!cmd)return open();
    const s=current;
    if(!s)return;
-   if(cmd==='done')return close();
+   if(cmd==='done'){
+     if(s.writing||s.data?.busy||s.data?.prompt)return show('Bitte Kopplung abschließen oder den Vorgang stoppen.');
+     return close()
+   }
    if(s.writing)return;
    const prompt=s.data?.prompt;
    if(prompt){
@@ -228,7 +231,9 @@ const osInputs=(()=>{
  }
  function back(){
    if(!current)return false;
+   if(current.writing)return true;
    if(current.data?.prompt)action('reject');
+   else if(current.data?.busy)show('Bitte Verbindung abwarten oder den Vorgang stoppen.');
    else if(current.device)action('cancel');
    else if(current.guide)action('overview');
    else close();
@@ -237,10 +242,26 @@ const osInputs=(()=>{
  function end(){
    if(!current)return;
    clearInterval(current.timer);clearInterval(current.monitor);current.events.abort();
-   if(current.first)write(saved,true);
+   if(current.first)remember();
    current=null;
    hostAPI('os',{action:'bt-stop'}).catch(()=>{});
  }
- function boot(){if(!read(saved,false)&&modal.hidden)open(true)}
+ function remember(){
+   write(saved,true);
+   hostAPI('os',{action:'input-done'}).catch(()=>{});
+ }
+ async function boot(){
+   // Recover the setup flag after a browser profile reset. Migrate both
+   // older local flags and existing paired controllers without pairing.
+   const old=read(saved,false)===true;
+   try{
+     const marker=await hostAPI('os',{action:'input-status'});
+     if(marker?.ready){write(saved,true);return}
+     if(old){remember();return}
+     const devices=(await hostAPI('os',{action:'bt-status'}))?.devices||[];
+     if(devices.some(d=>d.paired&&d.kind==='pad')){remember();return}
+   }catch{}
+   if(!old&&modal.hidden&&!current)open(true)
+ }
  return {boot,end,move,back,action};
 })();

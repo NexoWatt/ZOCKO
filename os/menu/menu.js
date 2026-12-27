@@ -12,6 +12,10 @@ async function osRequest(payload,title,info,done,retries=[]){
    if(payload.action==='connect')delete payload.password;
    response=await request;
  }catch{}
+ if(payload.action==='ota-install'||payload.action==='ota-usb-install'){
+   osTask.track(response);
+   if(!response?.ok&&pending!==modal.firstChild)show('Update konnte nicht gestartet werden · System → Softwareupdate')
+ }
  if(pending!==modal.firstChild)return;
  if(!response?.ok)return dialog(retries.length?'WLAN nicht verbunden':'Aktion fehlgeschlagen',
   response?.error||'Systemdienst nicht erreichbar.',[
@@ -146,6 +150,48 @@ async function osUsbWatch(){
    osUsbPresent=state.usbPresent;
  }catch{}finally{setTimeout(osUsbWatch,4500)}
 }
+// The service owns the transfer. Display its status without taking focus,
+// restarting an interrupted operation or ever sending an apply command.
+const osTask=(()=>{
+ let state='',finished=false,watch=0,notice='';
+ function renderStatus(){
+   const row=document.querySelector('main [data-action="os:ota-status"] small');
+   if(row)row.textContent=state||'Online oder vom USB-Stick aktualisieren';
+   const item=modal.querySelector('#dl-update');
+   if(item){
+     item.hidden=!state;
+     item.querySelector('span').textContent=state;
+   }
+   if(notice&&modal.hidden&&!document.hidden&&document.hasFocus()&&!Retro.active&&!window.jetInput){
+     show(notice);
+     notice=''
+   }
+ }
+ function update(data){
+   if(!data?.ok)return;
+   const pending=!!state&&!finished;
+   finished=!data.busy;
+   state=data.busy?'Update läuft · '+data.message:data.ready?'Update bereit · Neustart zum Testen':
+      pending?'Update gestoppt · '+data.message:'';
+   if(pending&&finished)notice=data.ready?'Update bereit · System → Softwareupdate':'Update gestoppt · System → Softwareupdate';
+   renderStatus()
+ }
+ async function follow(id){
+   if(id!==watch)return;
+   let next;
+   try{next=await hostAPI('os',{action:'ota-status'})}catch{}
+   if(id!==watch)return;
+   if(next?.ok)update(next);
+   if(!next?.ok||next.busy)setTimeout(()=>follow(id),next?.ok?1600:5000)
+ }
+ function track(data){
+   if(!data?.ok)return;
+   const id=++watch;
+   update(data);
+   if(data.busy)setTimeout(()=>follow(id),1400)
+ }
+ return {track,renderStatus}
+})();
 function osUpdate(cmd){
  if(cmd==='ota-usb-help')return dialog('Update vom USB-Stick',
   'Lege die .ota.zip und die passende .ota.zip.sig unverändert zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks. Es wird nur nach neueren Versionen für dieses Gerät gesucht.',
@@ -154,7 +200,7 @@ function osUpdate(cmd){
   'Speichere dein Spiel. Das Paket wird offline geprüft und auf die zweite Systempartition geschrieben. Der Online-Kanal gilt hier nicht. Auch eine signierte Beta ist möglich. Stick und Netzteil angeschlossen lassen.',
   [['os:ota-status','Zurück'],['os:ota-usb-install','Installieren']]);
  if(cmd==='ota-ask')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
-  'Schließe alle Spiele und schließe das Netzteil an. Der Download wird geprüft und auf die zweite Systempartition geschrieben. Du bestimmst den Neustart.',
+  'ZOCKO lädt das Update im Hintergrund, prüft es und schreibt es auf die zweite Systempartition. Lass das Netzteil angeschlossen. Du bestimmst den Neustart.',
   [['os:ota-status','Zurück'],['os:ota-install','Installieren']]);
  if(cmd==='ota-test')return dialog('Neues System testen?',
   'Speichere zuerst deinen Spielstand. Erst wenn die Spieleauswahl geladen ist, wird das neue System übernommen.',
@@ -172,6 +218,7 @@ function osUpdate(cmd){
       (data.expand?'Auf dem Startmedium sind bis zu '+data.max+' GiB nutzbar.':'Der verfügbare Platz wird genutzt.'),
       [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['dismiss','Schließen']]);
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
+    if(cmd==='ota-status'&&data.ready)osTask.track(data);
     osUpdateVersion=data.version;
     const usb=data.source==='usb';
     const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
@@ -180,7 +227,7 @@ function osUpdate(cmd){
      ['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
      ['os:ota-auto','Automatisch prüfen · '+(data.auto?'An':'Aus')]];
     dialog('Softwareupdate','ZOCKO OS '+data.current+' · System '+data.slot+' · '+data.message,
-       [...actions,['dismiss','Schließen']]);
+       [...actions,['dismiss',data.busy?'Im Hintergrund weiter':'Schließen']]);
     if(data.busy){
      // Keep focus on the same button while copying. Only replace this
      // dialog when the operation completes, never reopen a closed dialog.
@@ -203,6 +250,7 @@ async function osBoot(){
   if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
+  if(healthy.ready||healthy.busy)osTask.track(healthy);
   osUsbWatch();
   const poll=async()=>{
     try{

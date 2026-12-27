@@ -19,6 +19,11 @@ HID = "00001124-0000-1000-8000-00805f9b34fb"
 HOG = "00001812-0000-1000-8000-00805f9b34fb"
 # BlueZ 5.88 plugins/sixaxis.c and profiles/input/sixaxis.h
 CABLE = {"0268", "042f", "05c4", "09cc"}
+# In seconds. Device.Connect gets its own deadline, plus a small watchdog
+# allowance for a delayed D-Bus reply. Background attempts are serialized.
+BACKOFF = (16, 30, 45, 60)
+CONNECT_TIMEOUT = 12
+RADIO_GAP = 8
 ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 
@@ -59,6 +64,28 @@ def nintendo_pad(p):
                for key in ("Name", "Alias"))
 
 
+def gamepad_class(p):
+    cls = int(p.get("Class", 0))
+    return (p.get("Icon") in ("input-gaming", "input-joystick")
+            or int(p.get("Appearance", 0)) in (963, 964)
+            or (cls & 0x1f00 == 0x0500 and cls & 60 in (4, 8)))
+
+
+def reconnectable(p):
+    # CablePairing alone identifies an approved USB setup, not necessarily
+    # a completed wireless bond. Never initiate pairing in the background.
+    if (p.get("Blocked") or not p.get("Trusted") or not (p.get("Paired") or p.get("Bonded"))
+            or kind_of(p) != "pad"):
+        return False
+    # BlueZ may not have populated UUIDs yet on boot. Require a gamepad
+    # class or a known model in that case, never just a generic name match.
+    services = p.get("UUIDs", ())
+    if services:
+        return any(str(uuid).lower() in (HID, HOG) for uuid in services)
+    return (gamepad_class(p) or nintendo_pad(p) or p.get("Name") == "Wireless Controller"
+            or bool(p.get("CablePairing")))
+
+
 def kind_of(p):
     if nintendo_pad(p):
         return "pad"
@@ -66,7 +93,7 @@ def kind_of(p):
     appearance = int(p.get("Appearance", 0))
     cls = int(p.get("Class", 0))
     minor = cls & 252 if cls & 0x1f00 == 0x0500 else 0
-    if icon in ("input-gaming", "input-joystick") or appearance in (963, 964) or minor & 60 in (4, 8):
+    if gamepad_class(p):
         return "pad"
     if icon == "input-keyboard" or appearance == 961 or minor & 64:
         return "keyboard"
@@ -96,7 +123,7 @@ def offline():
 
 class Controller:
     """State is scoped to the current adapter and the ZOCKO session."""
-    def __init__(self, transport):
+    def __init__(self, transport, paused=None):
         self.io = transport
         self.adapter = self.pending = self.challenge = None
         self.devices = {}
@@ -104,6 +131,10 @@ class Controller:
         self.message = ""
         self.powered = False
         self.retries = {}
+        self.paused = set() if paused is None else paused
+        self.background = None
+        self.next_attempt = 0
+        self.discovering = False
         self.started = time.monotonic()
 
     def cancel_challenge(self, reject=True):
@@ -135,16 +166,38 @@ class Controller:
         now = time.monotonic()
         tree = self.io.objects()
         adapters = sorted(path for path, obj in tree.items() if ADAPTER in obj)
-        active = [p for p in adapters if tree[p][ADAPTER].get("Powered")]
+        active = [p for p in adapters if tree[p][ADAPTER].get("Powered")
+                  and tree[p][ADAPTER].get("PowerState", "on") == "on"]
         choices = active or adapters
         current = self.adapter if self.adapter in choices else next(iter(choices), None)
+        if (len(active) > 1 and not (self.pending or self.challenge or self.scan_end
+                                     or self.usb_end or self.background)):
+            # An external dongle may own the bond, even when hci0 is powered.
+            # Prefer a live HID connection, then a saved device. Keep ties
+            # stable and never move a running setup to a different radio.
+            def preference(adapter):
+                rank = 0
+                for path, obj in tree.items():
+                    p = obj.get(DEVICE)
+                    if (p and path.startswith(adapter + "/dev_") and not p.get("Blocked")
+                            and ADDRESS.fullmatch(str(p.get("Address", ""))) and kind_of(p)):
+                        rank = max(rank, 2 if p.get("Connected") else int(saved(p)))
+                return rank, adapter == self.adapter
+            current = max(active, key=preference)
         if current != self.adapter:
             self.stop()
             self.adapter, self.pending = current, None
             self.retries.clear()
+            self.background = None
             self.started = now
         props = tree.get(current, {}).get(ADAPTER, {})
-        self.powered = bool(props.get("Powered"))
+        powered = current in active
+        if powered != self.powered:
+            self.retries.clear()
+            self.background = None
+            self.started = now
+        self.powered = powered
+        self.discovering = bool(props.get("Discovering"))
         self.devices = {
             str(path): row[DEVICE] for path, row in tree.items()
             if current and DEVICE in row and path.startswith(current + "/dev_")
@@ -170,6 +223,7 @@ class Controller:
             _, path, until = self.pending
             if self.devices.get(path, {}).get("CablePairing"):
                 self.io.set(path, DEVICE, "Trusted", True)
+                self.paused.discard(self.devices[path]["Address"])
                 self.message = "Per USB gekoppelt. Kabel abziehen und die PS-Taste drücken."
                 self.pending = None
             elif now >= until:
@@ -179,21 +233,49 @@ class Controller:
     def tick(self):
         self.refresh()
         now = time.monotonic()
-        if not self.powered or self.pending or self.challenge or self.scan_end or self.usb_end:
+        if self.background and now >= self.background[1]:
+            self.background = None  # watchdog if the transport lost a reply
+        if not self.powered:
             return
-        # Some pads initiate their own connection. Give them priority, then
-        # try known HID devices twice at boot. Never loop after user disconnect.
-        if 3 < now - self.started < 100:
-            for path, p in self.devices.items():
-                if p.get("Connected"):
-                    self.retries[path] = (2, 0)
-                    continue
-                count, at = self.retries.get(path, (0, 0))
-                if (count < 2 and at <= now and saved(p) and p.get("Trusted") and kind_of(p)
-                        and not p.get("Blocked") and not p.get("CablePairing")):
-                    self.retries[path] = (count + 1, now + 22)
-                    self.io.invoke(path, "Connect", lambda: None, lambda exc: None, timeout=14)
-                    break
+
+        # Give controllers time to initiate their own connection. A real link
+        # resets the delay even if it drops hours later. Do not retain retries
+        # for devices removed from the current adapter.
+        present = {p["Address"] for p in self.devices.values()}
+        self.retries = {k: v for k, v in self.retries.items() if k in present}
+        connected = {p["Address"] for p in self.devices.values() if p.get("Connected")}
+        for address in connected:
+            self.retries[address] = (0, now + 4)
+        if (self.pending or self.challenge or self.scan_end or self.usb_end or self.discovering
+                or self.background or now < self.next_attempt or now - self.started < 4):
+            return
+
+        # Oldest deadline wins so a missing controller cannot starve the rest.
+        candidates = []
+        for path, p in self.devices.items():
+            address = p["Address"]
+            count, due = self.retries.get(address, (0, 0))
+            if (address not in connected and address not in self.paused
+                    and due <= now and reconnectable(p)):
+                candidates.append((due, address, path, count))
+        if not candidates:
+            return
+        _, address, path, count = min(candidates)
+        self.retries[address] = (min(count + 1, len(BACKOFF) - 1), now + BACKOFF[count])
+        self.next_attempt = now + RADIO_GAP
+        job = (path, now + CONNECT_TIMEOUT + 2)
+        self.background = job
+
+        def finished(error=None):
+            # A late reply must never complete a different connection, change
+            # trust or overwrite the user's foreground message.
+            if self.background is job:
+                self.background = None
+
+        try:
+            self.io.invoke(path, "Connect", finished, finished, timeout=CONNECT_TIMEOUT)
+        except Exception as exc:
+            finished(exc)
 
     def state(self):
         if not self.adapter:
@@ -250,7 +332,12 @@ class Controller:
     def operation(self, action, path):
         job = (action, path, time.monotonic())
         self.pending = job
-        self.retries[path] = (2, 0)
+        address = self.devices[path]["Address"]
+        if action == "disconnect":
+            self.paused.add(address)
+        elif action == "connect":
+            self.paused.discard(address)
+            self.retries[address] = (0, time.monotonic() + BACKOFF[0])
         self.message = {"pair": "Kopplung läuft …", "connect": "Verbindung wird hergestellt …",
                         "disconnect": "Verbindung wird getrennt …"}[action]
 
@@ -275,6 +362,7 @@ class Controller:
                         self.message = "Gerät wurde nicht als gekoppeltes Eingabegerät erkannt."
                         return
                     self.io.set(path, DEVICE, "Trusted", True)
+                    self.paused.discard(device["Address"])
                     # An ACL link during bonding doesn't imply a live HID profile.
                     if nintendo_pad(device) or not device.get("Connected"):
                         self.operation("connect", path)
@@ -300,6 +388,8 @@ class Controller:
             return failure("Unbekannte Bluetooth-Aktion.")
         self.refresh()
         if cmd == "bt-stop":
+            if self.pending and self.pending[0] == "connect" and self.pending[1] in self.devices:
+                self.paused.add(self.devices[self.pending[1]]["Address"])
             self.stop()
         elif cmd == "bt-status":
             pass
@@ -337,11 +427,16 @@ class Controller:
             self.stop_search()
             if cmd == "bt-forget":
                 self.io.call(self.adapter, ADAPTER, "RemoveDevice", path)
+                self.paused.add(p["Address"])
+                self.retries.pop(p["Address"], None)
                 self.message = "Kopplung gelöscht."
                 self.refresh()
             else:
-                if cmd == "bt-connect" and not p.get("Trusted"):
-                    self.io.set(path, DEVICE, "Trusted", True)
+                if cmd == "bt-connect":
+                    if self.background and self.background[0] == path:
+                        return failure("Verbindung läuft bereits. Bitte kurz warten.")
+                    if not p.get("Trusted"):
+                        self.io.set(path, DEVICE, "Trusted", True)
                 self.operation(cmd[3:], path)
         return self.state()
 
@@ -469,7 +564,7 @@ class Bluetooth:
                 owner = str(bus.get_name_owner(BLUEZ))
                 if owner != io.owner:
                     service.cancel_challenge(False)
-                    service.__init__(io)
+                    service.__init__(io, service.paused)
                     manager = BLUEZ + ".AgentManager1"
                     with contextlib.suppress(dbus.DBusException):
                         io.call("/org/bluez", manager, "UnregisterAgent", PATH)

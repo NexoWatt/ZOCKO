@@ -167,6 +167,160 @@ class Pairing(unittest.TestCase):
         self.assertFalse(self.send("pair", id=MAC)["ok"])
 
 
+class Reconnect(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000
+        for stub in (patch.object(bt.time, "monotonic", side_effect=lambda: self.now),
+                     patch.object(bt, "inputs", return_value=[])):
+            stub.start()
+            self.addCleanup(stub.stop)
+        self.io = Radio()
+        self.io.device.update(Trusted=True, Paired=True, UUIDs=[bt.HID])
+        self.c = bt.Controller(self.io)
+        self.c.tick()
+
+    def tick(self, elapsed):
+        self.now += elapsed
+        self.c.tick()
+
+    def test_idle_for_hours_then_link_loss(self):
+        self.tick(3)
+        self.assertFalse(self.io.pending)
+        self.tick(1)
+        for wait in (*bt.BACKOFF, 60, 60, 3600):
+            previous = len(self.io.pending)
+            self.io.pending[-1][3](OSError("asleep"))
+            self.tick(min(wait, 60) - 1)
+            self.assertEqual(len(self.io.pending), previous)
+            self.tick(wait - min(wait, 60) + 1)
+            self.assertEqual(len(self.io.pending), previous + 1)
+        self.io.device["Connected"] = True
+        self.io.pending[-1][2]()
+        self.tick(3600)
+        count = len(self.io.pending)
+        self.io.device["Connected"] = False
+        self.tick(2)
+        self.assertEqual(len(self.io.pending), count)
+        self.tick(2)
+        self.assertEqual(len(self.io.pending), count + 1)
+        self.assertEqual(self.c.retries[MAC][1], self.now + bt.BACKOFF[0])
+        self.assertFalse(self.io.calls)
+        self.assertTrue(all(job[:2] == (D, "Connect") for job in self.io.pending))
+        self.assertFalse(self.c.state()["busy"])
+
+    def test_known_hid_only(self):
+        for props in (dict(Name="Nintendo RVL-CNT-01-TR"), dict(Alias="Joy-Con (R)"),
+                      dict(Name="Wireless Controller", Class=0x2508),
+                      dict(Name="Xbox Wireless Controller", UUIDs=[bt.HOG]),
+                      dict(Appearance=964), dict(Class=0x2504), dict(Icon="input-gaming"),
+                      dict(CablePairing=True, Modalias="usb:v054Cp09CCd0001")):
+            self.assertTrue(bt.reconnectable(dict(Trusted=True, Bonded=True, **props)), props)
+        for props in (dict(Trusted=False), dict(Paired=False), dict(Blocked=True),
+                      dict(Paired=False, CablePairing=True), dict(UUIDs=["audio"]),
+                      dict(Icon="input-keyboard"), dict(Icon="input-mouse"), dict(Icon="phone", Name="Phone"),
+                      dict(Icon="phone", Name="Controller", UUIDs=[])):
+            self.assertFalse(bt.reconnectable({**self.io.device, **props}), props)
+        self.io.device.update(Paired=False, CablePairing=True)
+        self.tick(60)
+        self.assertFalse(self.io.pending)
+        self.io.device["Bonded"] = True
+        self.tick(5)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+
+    def test_no_interference_with_setup_or_radio_off(self):
+        self.io.radio["Powered"] = False
+        self.tick(60)
+        self.io.radio.update(Powered=True, PowerState="off-blocked")
+        self.tick(60)
+        self.io.radio.update(PowerState="on", Discovering=True)
+        self.tick(30)
+        self.tick(30)
+        self.io.radio["Discovering"] = False
+        for cmd in ("bt-scan", "bt-usb"):
+            self.c.handle({"action": cmd})
+            self.tick(10)
+            self.c.handle({"action": "bt-stop"})
+        self.io.device["Trusted"] = False
+        self.tick(30)
+        self.assertFalse(self.io.pending)
+        self.io.device["Trusted"] = True
+        self.tick(1)
+        self.assertEqual(len(self.io.pending), 1)
+        self.assertFalse(self.c.handle({"action": "bt-connect", "id": MAC})["ok"])
+        self.assertEqual(len(self.io.pending), 1)
+        self.c.handle({"action": "bt-forget", "id": MAC})
+        self.io.pending[0][2]()
+        self.tick(3600)
+        self.assertEqual(len(self.io.pending), 1)
+        self.assertEqual(self.c.message, "Kopplung gelöscht.")
+
+    def test_explicit_disconnect_then_manual_resume(self):
+        self.io.device["Connected"] = True
+        self.c.handle({"action": "bt-disconnect", "id": MAC})
+        self.io.pending[-1][2]()
+        self.io.device["Connected"] = False
+        self.tick(600)
+        self.io.radio["Powered"] = False
+        self.tick(1)
+        self.io.radio["Powered"] = True
+        self.tick(30)
+        self.tick(3600)
+        self.assertEqual([x[1] for x in self.io.pending], ["Disconnect"])
+        self.c.handle({"action": "bt-connect", "id": MAC})
+        self.tick(30)
+        self.assertEqual(len(self.io.pending), 2)
+        self.io.pending[-1][2]()
+        self.io.device["Connected"] = True
+        self.tick(5)
+        self.io.device["Connected"] = False
+        self.tick(5)
+        self.assertEqual([x[1] for x in self.io.pending], ["Disconnect", "Connect", "Connect"])
+
+    def test_serial_fair_and_stale_reply(self):
+        second = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[second] = {bt.DEVICE: dict(self.io.device, Address="77:22:33:44:55:66")}
+        self.tick(4)
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(len(self.io.pending), 1)
+        self.tick(bt.CONNECT_TIMEOUT + 2 - bt.RADIO_GAP)
+        self.assertEqual([job[0] for job in self.io.pending], [D, second])
+        self.io.pending[0][3](OSError())
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(len(self.io.pending), 2)
+        self.io.pending[1][3](OSError())
+        self.tick(1)
+        self.assertEqual(self.io.pending[-1][0], D)
+
+    def test_transport_failure_and_global_cooldown(self):
+        second = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[second] = {bt.DEVICE: dict(self.io.device, Address="77:22:33:44:55:66")}
+        with patch.object(self.io, "invoke", side_effect=OSError()):
+            self.tick(10)
+        self.tick(bt.RADIO_GAP - 1)
+        self.assertFalse(self.io.pending)
+        self.tick(1)
+        self.assertEqual(self.io.pending[-1][0], second)
+
+    def test_multiple_adapters_prefer_saved_then_connected_but_hold_setup(self):
+        second = "/org/bluez/hci1"
+        self.io.tree[second] = {bt.ADAPTER: dict(Powered=True)}
+        other = dict(self.io.device, Address="77:22:33:44:55:66")
+        self.io.tree[second + "/dev_77_22_33_44_55_66"] = {bt.DEVICE: other}
+        self.io.device["Paired"] = False
+        self.c.refresh()
+        self.assertEqual(self.c.adapter, second)
+        self.io.device["Paired"] = True
+        self.c.refresh()
+        self.assertEqual(self.c.adapter, second)
+        self.c.handle({"action": "bt-scan"})
+        self.io.device["Connected"] = True
+        self.tick(5)
+        self.assertEqual(self.c.adapter, second)
+        self.c.handle({"action": "bt-stop"})
+        self.tick(1)
+        self.assertEqual(self.c.adapter, A)
+
+
 class Devices(unittest.TestCase):
     def test_sysfs_cable_and_inputs(self):
         with tempfile.TemporaryDirectory() as work:
