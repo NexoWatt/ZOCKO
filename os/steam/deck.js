@@ -35,7 +35,7 @@ async function deckAction(cmd) {
  const actions=data.busy?[['dismiss','Im Hintergrund laden']]:[
    ...(!data.steam&&!low?[['deck:install','Steam installieren']]:[]),
    ...(data.steam?[['deck:open','Steam starten'],['deck:library','Spielebibliothek'],['deck:proton','Proton Experimental'],['deck:update','Steam-Paket aktualisieren']]:[]),
-   ['deck:status','Neu prüfen'],['dismiss','Schließen']];
+   ['book:steam','Steam-Konto'],['deck:status','Neu prüfen'],['dismiss','Schließen']];
  dialog('Steam und Proton',line,actions,'<p>'+esc(data.message||'')+'</p><p>'+esc(explanation)+'</p>');
  if(data.busy){
    const current=modal.firstChild;

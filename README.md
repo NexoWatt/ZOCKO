@@ -40,7 +40,9 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 **Neu in der Beta 0.11.6** · Der Browser erhält einen TV-Rand, eine dunkle ZOCKO-Leiste und Zoom. Mit **Share / Select** öffnest du die Tastatur für Webanmeldungen. **R1 / L1** wechselt das Eingabefeld. Drücke die PS-Taste kurz, um zu ZOCKO zurückzukehren. Unter **Retro → Downloads** siehst du den Fortschritt. Der Browser speichert auf dem Startmedium. Eindeutige Spieledateien gelangen automatisch in die Bibliothek. [Bedienung und unterstützte Downloads](os/README.md#spiele-und-bedienung)
 
-Gekoppelte Controller können sich auch beim späteren Einschalten wieder verbinden. ZOCKO merkt sich den abgeschlossenen Assistenten im Profil. Bei Updates kannst du **Im Hintergrund weiter** auswählen. **System → Softwareupdate** und **Retro → Downloads** zeigen den Stand. Starte erst nach dem Speichern deiner Spiele neu.
+Gekoppelte Controller können sich auch beim späteren Einschalten wieder verbinden. ZOCKO merkt sich den abgeschlossenen Assistenten im Profil. Nach der Bestätigung läuft das Update automatisch im Hintergrund. Neben der Uhr siehst du den Fortschritt und später **Bereit**. Starte erst nach dem Speichern deiner Spiele neu.
+
+Unter **System → Steam-Konto** kannst du deine Steam-ID mit dem Gerät verknüpfen und deine Spieleliste bei Steam öffnen. Auf dem Pi spielst du über Streaming, auf dem x86-64-PC zusätzlich über den separat angemeldeten Steam-Client. [Anmeldung und Grenzen](os/README.md#steam-konto)
 
 **Seit 0.11.5** · Über den Powerbutton neben der Uhr kannst du ZOCKO OS neu starten und ausschalten. Beide Aktionen brauchen eine Bestätigung. Unter **System → Softwareupdate** kannst du [neuere Versionen vom USB-Stick installieren](os/README.md#update-vom-usb-stick). Dazu brauchst du das passende OTA-Paket und die Signatur auf einem FAT32- oder exFAT-Stick. Für den Umstieg von 0.11.3 oder 0.11.4 auf 0.11.6 ist einmal Internet erforderlich, etwa per USB-Tethering mit Android.
 

@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess as sp
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -34,6 +35,7 @@ class Updates(unittest.TestCase):
         self.arch="x86_64"
         self.new=self.work/"new.zip"
         self.slot="A"
+        self.writable=ota.writable
         for k,value in dict(ARCH=self.arch,BOOT=self.boot,STATE=self.state,
                             devices=lambda:(None,self.parts,self.slot,0,0),
                             writable=contextlib.nullcontext).items():
@@ -126,7 +128,74 @@ class Updates(unittest.TestCase):
         self.assertIn(b"zocko.slot=B",slots.cmdline("B"))
         self.assertEqual(len(slots.env("A","B")),1024)
 
-    def usb_source(self):
+    def pi_bundle(self):
+        ota.ARCH="aarch64"
+        files=self.boot/"A"
+        (files/"vmlinuz").unlink()
+        (files/"kernel_2712.img").write_bytes(b"x"*(4*slots.MIB))
+        (files/"bcm2712-rpi-5-b.dtb").write_bytes(b"board")
+        (files/"overlays").mkdir()
+        for name in ["README","vc4-kms-v3d-pi5.dtbo","overlay_map.dtb"]+[f"{i}.dtbo" for i in range(390)]:
+            (files/"overlays"/name).write_bytes(name.encode())
+        (self.boot/"config.txt").write_bytes(slots.config("A"))
+        (self.boot/"tryboot.txt").write_bytes(slots.config("A"))
+        with patch.object(slots,"VERSION",self.v):
+            self.new.unlink()
+            slots.bundle(self.work,ota.ARCH,self.new)
+
+    def test_batch_and_verify_pi_firmware(self):
+        self.pi_bundle()
+        events=[]
+        with patch.object(ota,"sync_boot",wraps=ota.sync_boot) as barrier, \
+                patch.object(ota.os,"sync",side_effect=AssertionError("global sync")), \
+                patch.object(ota.os,"fsync",wraps=os.fsync) as flush:
+            ota.install(self.new,self.v,events.append)
+        self.assertEqual(barrier.call_count,2)
+        # Root, cmdline, tryboot, readiness marker and its directory only.
+        self.assertEqual(flush.call_count,5)
+        for name in ("System schreiben","System prüfen","Startdateien"):
+            self.assertIn(name+" 0 %",events)
+            self.assertIn(name+" 100 %",events)
+        self.assertEqual(events[-1],"Startdateien 100 %")
+        with zipfile.ZipFile(self.new) as package:
+            names=slots.validate(package,ota.ARCH,self.v)
+            self.assertEqual(len(names),396)
+            for name in names:
+                self.assertEqual((self.boot/"B"/name[5:]).read_bytes(),package.read(name))
+        self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("A"))
+        self.assertEqual((self.boot/"tryboot.txt").read_bytes(),slots.config("B"))
+        self.assertEqual((self.state/"ready").read_text(),"B")
+        self.assertFalse((self.state/"trial").exists())
+
+    def test_batch_failure_never_marks_ready(self):
+        self.pi_bundle()
+        def corrupt(fd):
+            (self.boot/"B/kernel_2712.img").write_bytes(b"broken")
+        for failure in (ota.Failure("syncfs"),corrupt):
+            with patch.object(ota,"sync_boot",side_effect=failure), \
+                    patch.object(ota,"writable",self.writable), \
+                    patch.object(ota.sp,"run") as mount:
+                with self.assertRaises(ota.Failure):
+                    ota.install(self.new,self.v)
+            self.assertIn("remount,ro,",mount.call_args.args[0][2])
+            self.assertFalse((self.state/"ready").exists())
+            self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("A"))
+            self.assertEqual((self.boot/"tryboot.txt").read_bytes(),slots.config("A"))
+            self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+
+    def test_ready_waits_for_durable_marker(self):
+        with patch.object(ota.os,"fsync",side_effect=[None,OSError("directory flush")]):
+            with self.assertRaises(OSError):
+                ota.publish_ready("B")
+        self.assertFalse((self.state/"ready").exists())
+
+    def test_worker_launch_failure_does_not_leave_console_busy(self):
+        service=ota.Updater()
+        with patch.object(threading.Thread,"start",side_effect=RuntimeError("busy")):
+            with self.assertRaises(ota.Failure):service.start(service.install)
+        self.assertFalse(service.busy)
+
+    def usb_source(self,synchronous=True):
         stick=self.work/"stick"
         stick.mkdir()
         identity=usb_update.Identity("sdb",8,"sdb1",os.makedev(8,17))
@@ -152,19 +221,58 @@ class Updates(unittest.TestCase):
         self.service=ota.Updater()
         self.service.ok=True
         # Execute scheduled jobs synchronously. Keep the real worker error paths.
-        thread=patch.object(ota.threading.Thread,"start",lambda t:t.run())
-        thread.start()
-        self.addCleanup(thread.stop)
+        if synchronous:
+            thread=patch.object(ota.threading.Thread,"start",lambda t:t.run())
+            thread.start()
+            self.addCleanup(thread.stop)
         self.confirm=dict(action="ota-usb-install",confirm="yes",version=self.v)
         self.package=stick/name
         return self.service.handle
+
+    def test_background_status_during_download(self):
+        call=self.usb_source(synchronous=False)
+        def asset(path):
+            return dict(size=path.stat().st_size,browser_download_url=str(path))
+        self.service.offer=self.v,[asset(self.package),asset(Path(str(self.package)+".sig"))]
+        paused,release=threading.Event(),threading.Event()
+        worker=[]
+        def download(url):
+            if url==str(self.package):
+                worker.append(threading.current_thread())
+                paused.set()
+                if not release.wait(5):raise TimeoutError
+            return open(url,"rb")
+        ota.remote.side_effect=download
+        try:
+            started=call(dict(self.confirm,action="ota-install"))
+            self.assertTrue(started["installing"])
+            self.assertTrue(paused.wait(2))
+            status=call(dict(action="ota-status"))
+            self.assertTrue(status["busy"] and status["installing"])
+            self.assertFalse(status["ready"])
+            self.assertIn("Download 0 %",status["message"])
+            with self.assertRaises(ota.Failure):call(dict(action="ota-apply",confirm="yes"))
+        finally:
+            release.set()
+            if worker:worker[0].join(5)
+        done=call(dict(action="ota-status"))
+        self.assertFalse(done["busy"] or done["installing"])
+        self.assertTrue(done["ready"],done)
+        self.assertEqual((self.boot/"grubenv").read_bytes(),slots.env("A"))
 
     def test_usb_offline_install_and_manual_test(self):
         call=self.usb_source()
         with patch.object(usb_update,"_mounted",side_effect=AssertionError("mounted on detection")):
             self.assertTrue(call(dict(action="ota-usb-status"))["usbPresent"])
         self.service.offer=("0.99.0",[])
-        result=call(dict(action="ota-usb"))
+        find=usb_update.find
+        def scanning(arch,current):
+            status=call(dict(action="ota-status"))
+            self.assertTrue(status["busy"])
+            self.assertFalse(status["installing"])
+            return find(arch,current)
+        with patch.object(usb_update,"find",scanning):
+            result=call(dict(action="ota-usb"))
         self.assertEqual((result["source"],result["version"]),("usb",self.v))
         self.assertEqual(call(dict(action="ota-poll"))["source"],"usb")
         for req in (dict(self.confirm,action="ota-install"),dict(self.confirm,version="0.13.0"),

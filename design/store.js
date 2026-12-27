@@ -53,6 +53,7 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
    const options=[];
    if(pc&&a.localId)options.push(['book:play:'+a.id,'Jetzt spielen']);
    options.push(['book:store:'+a.id,'Preis bei Steam']);
+   options.push(['book:steam','Steam-Konto']);
    if(a.gogListing&&get(a.gogListing))options.push(['retro:launch:'+a.gogListing,'Preis bei GOG']);
    if(pc){
      if(!a.localId&&hub().native(get('app_steam')))options.push(['book:install:'+a.id,'Über Steam installieren']);
@@ -73,6 +74,7 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
    const options=(a.routes||[]).map(get).filter(Boolean).map(dest=>['retro:launch:'+dest.id,dest.name]);
    options.push(['retro:source:'+a.id,'Zum Shop']);
    const clients=new Set(a.clients);
+   if(a.id==='shop_steam')options.unshift(['book:steam','Steam-Konto']);
    if(a.id==='shop_steam')clients.add('app_steam');
    if(['shop_gog','shop_epic'].includes(a.id))clients.add('app_heroic');
    if(host()==='linux')for(const id of clients){

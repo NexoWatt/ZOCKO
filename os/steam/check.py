@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from urllib.parse import parse_qs, urlsplit
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -140,6 +141,33 @@ def browser(path, executable, launcher, deck):
             page.locator(prefix + '[data-action="'+action+'"]').first.tap()
 
         tap("page:3", "")
+        tap("book:steam", "main ")
+        with patch.object(server.steam_link, 'launch') as open_page:
+            tap("steam-account:begin")
+            page.locator('[data-action="steam-account:cancel"]').wait_for()
+            started = urlsplit(open_page.call_args.args[0])
+            assert (started.scheme, started.netloc, started.path) == ('https', 'steamcommunity.com', '/openid/login')
+            callback = parse_qs(started.query)['openid.return_to'][0]
+            assert urlsplit(callback).hostname == "127.0.0.1" and server.session not in callback
+            tap('steam-account:cancel')
+            page.locator('[data-action="steam-account:begin"]').wait_for()
+            assert server.steam_link.pending is None
+        tap('dismiss')
+        # A simulated verified identity, never an actual user's account.
+        with patch.object(server.steam_link, 'identity', '76561198000000001'), patch.object(deck, 'open_steam_page') as games:
+            tap("book:steam", "main ")
+            tap('steam-account:games')
+            page.locator('#popup').wait_for(state='hidden')
+            games.assert_called_once_with('https://steamcommunity.com/profiles/76561198000000001/games/?tab=all')
+            tap("book:steam", "main ")
+            tap('steam-account:forget')
+            tap('steam-account:unlink')
+            page.locator('[data-action="steam-account:begin"]').wait_for()
+            assert not server.steam_link.identity
+            tap('dismiss')
+        assert not deck.account_request(server.steam_link, {'action':'games','url':'https://example.org'})['ok']
+        assert not deck.account_request(server.steam_link, {'action':'games'})['ok']
+        print("OK · OS Steam login target, isolated callback, cancel, account-specific games and unlink")
         tap("deck:status", "main ")
         tap("deck:install")
         provision.assert_not_called()

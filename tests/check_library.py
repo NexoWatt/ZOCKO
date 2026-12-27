@@ -98,6 +98,10 @@ with sync_playwright() as pw:
     title('game_stardew')
     assert has('apc:open') and not has('book:install:game_stardew')
     tap('dismiss')
+    tap('book:accounts');tap('book:account:app_steam')
+    assert has('retro:launch:steam_games') and not has('hub:launch:app_steam')
+    tap('retro:launch:steam_login')
+    assert p.evaluate('calls.splice(0)')==['steam_login']
     tap('book:accounts');tap('book:account:app_xbox')
     assert p.evaluate('calls')==['web:app_xbox']
     tap('page:5')
@@ -122,6 +126,9 @@ with sync_playwright() as pw:
     p.goto(prefix)
     p.wait_for_timeout(380)
     tap('page:1');tap('filter:2')
+    tap('book:accounts');tap('book:account:app_steam')
+    assert has('hub:launch:app_steam') and has('retro:launch:steam_login')
+    tap('dismiss')
     assert p.locator('[data-item="steam:105600"]').count()==0
     assert p.locator('[data-item="steam:777"] img').count()==0
     title('game_terraria');title('steam:777')

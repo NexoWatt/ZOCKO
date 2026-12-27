@@ -134,6 +134,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      if(a.playId&&!mobile().allowed())options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
+   if(a.steamId)options.push(['book:steam','Steam-Konto']);
    if(a.steamId&&mobile().allowed())options.push(['apc:open','Eigener PC und Cloud']);
    else if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
    if(a.kind==='Stream')options.push(['book:remoteXbox:'+a.id,'Eigene Xbox']);
@@ -145,6 +146,14 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    const service=['app_xbox','app_ps','app_steam','app_nintendo','app_epic','app_gog','app_play','luna','geforcenow','boosteroid','shadow','antstream'];
    dialog('Konten & Dienste','Öffne den Anbieter und melde dich dort an. Sitzungen bleiben auf dem Gerät gespeichert. Melde dich nach der Nutzung beim Anbieter ab. ZOCKO speichert keine Passwörter und liest keine Käufe aus.',
      [...service.filter(id=>id!=='app_play'&&(!mobile().allowed()||id!=='antstream')).map(id=>['book:account:'+id,get(id).name]),['dismiss','Schließen']]);
+ }
+ function steamAccount(){
+   const client=host()==='linux'&&hub.profile().arch==='x86_64'&&hub.native(get('app_steam'));
+   const options=client?[['hub:launch:app_steam','Im Steam-Client anmelden']]:[];
+   options.push(['retro:launch:steam_login','Bei Steam anmelden'],['retro:launch:steam_games','Meine Steam-Spiele'],
+      ['retro:launch:steam_account','Accountdetails'],['hub:web:app_steam','Steam-Shop'],['dismiss','Schließen']);
+   dialog('Steam-Konto','Melde dich direkt bei Steam an. Am Fernseher kannst du den QR-Code mit der Steam-Mobile-App scannen. '+
+     (client?'Die Anmeldung im Client und im Shop gilt jeweils separat.':'Die Webanmeldung öffnet dein Konto und deine Spieleliste. Für das Spielen brauchst du einen kompatiblen Client oder Streaming.'),options);
  }
  async function start(a){
    if(!a?.localId)return details(a);
@@ -162,6 +171,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(cmd==='sample'&&host()==='browser'){close();return hub.action('sample:'+arg)}
    if(cmd==='refresh'){await refresh();render(true);show('Bibliothek aktualisiert.');return}
    if(cmd==='accounts')return accountPanel();
+   if(cmd==='steam'||cmd==='account'&&arg==='app_steam')return steamAccount();
    if(cmd==='account'){
      const a=get(arg);if(!a)return;
      if(hub.native(a)){close();return run(a.id)}

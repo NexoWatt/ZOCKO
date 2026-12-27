@@ -88,6 +88,7 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
  function details(a){
    if(!a)return;
    const options=[],installer=setup(a);
+   if(a.id==='app_steam')options.push(['book:steam','Steam-Konto']);
    if(native(a))options.push(['hub:launch:'+a.id,clientLabel(a)]);
    else if(installer)options.push(['hub:setup:'+a.id,clientLabel(a)]);
    if(profile().os==='android'&&['app_steam','app_epic','app_gog'].includes(a.id))options.push(['apc:open','PC-Spiele']);

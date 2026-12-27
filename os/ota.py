@@ -1,5 +1,6 @@
 """Privileged OS updater. No client-supplied path, URL or shell command."""
 import contextlib
+import ctypes
 import hashlib
 import json
 import os
@@ -144,12 +145,22 @@ def grow():
 def writable():
     def remount(mode):
         sp.run(["mount","-o","remount,"+mode+",noexec,nodev,nosuid",str(BOOT)],check=True,timeout=30)
-    remount("rw")
+    fd=os.open(BOOT,os.O_RDONLY|os.O_DIRECTORY)
     try:
-        yield
+        remount("rw")
+        try:
+            yield
+            sync_boot(fd)
+        finally:
+            remount("ro")
     finally:
-        os.sync()
-        remount("ro")
+        os.close(fd)
+
+def sync_boot(fd):
+    # Linux syncfs reports writeback errors on this mount, unlike os.sync().
+    # Keep the descriptor open from before the writes through the barrier.
+    syncfs=ctypes.CDLL(None,use_errno=True).syncfs
+    check(syncfs(fd)==0,"Startpartition konnte nicht gesichert werden.")
 
 def write(path,data,overwrite=False):
     with path.open("r+b" if overwrite else "wb") as f:
@@ -159,25 +170,78 @@ def write(path,data,overwrite=False):
         os.fsync(f.fileno())
     check(path.read_bytes()==data)
 
-def copy_system(source,target,total):
+def copy_system(source,target,total,progress=lambda message:None):
     digest=hashlib.sha256()
     with target.open("r+b") as f:
+        progress("System schreiben 0 %")
         while buf:=source.read(MIB):
             check(f.write(buf)==len(buf))
             digest.update(buf)
+            progress(f"System schreiben {min(99,100*f.tell()//total)} %")
         check(f.tell()==total)
         f.flush()
         os.fsync(f.fileno())
+        progress("System schreiben 100 %")
         f.seek(0)
         readback=hashlib.sha256()
-        while total:
-            chunk=f.read(min(MIB,total))
+        done=0
+        progress("System prüfen 0 %")
+        while done<total:
+            chunk=f.read(min(MIB,total-done))
             check(chunk)
-            total-=len(chunk)
+            done+=len(chunk)
             readback.update(chunk)
+            progress(f"System prüfen {min(99,100*done//total)} %")
     check(readback.digest()==digest.digest(),"Schreibprüfung des Systems fehlgeschlagen.")
+    progress("System prüfen 100 %")
 
-def install(path,version):
+def write_firmware(z,names,dest,progress):
+    # Hundreds of tiny Pi overlays used to incur one SD flush per file.
+    # Batch only the inactive slot. Keep exact byte comparison after each
+    # barrier and cap queued data at 4 MiB plus one validated archive entry.
+    fd=os.open(BOOT,os.O_RDONLY|os.O_DIRECTORY)
+    try:
+        pending=[]
+        directories={dest}
+        size=0
+        progress("Startdateien 0 %")
+        for i,item in enumerate(names,1):
+            file=dest/item[5:]
+            if file.parent not in directories:
+                file.parent.mkdir()
+                directories.add(file.parent)
+            data=z.read(item)
+            check(file.write_bytes(data)==len(data))
+            pending.append((file,data))
+            size+=len(data)
+            if size>=4*MIB or i==len(names):
+                sync_boot(fd)
+                for path,expected in pending:
+                    check(path.read_bytes()==expected,"Schreibprüfung der Startdateien fehlgeschlagen.")
+                pending.clear()
+                size=0
+                progress(f"Startdateien {100*i//len(names)} %")
+    finally:
+        os.close(fd)
+
+def publish_ready(target):
+    # Publish only a fully written marker. Sync its directory, not every
+    # filesystem or the browser's unrelated downloads and game saves.
+    pending=STATE/"pending"
+    ready=STATE/"ready"
+    write(pending,target.encode())
+    fd=os.open(STATE,os.O_RDONLY|os.O_DIRECTORY)
+    try:
+        os.replace(pending,ready)
+        try:
+            os.fsync(fd)
+        except OSError:
+            ready.unlink()
+            raise
+    finally:
+        os.close(fd)
+
+def install(path,version,progress=lambda message:None):
     raw,parts,active,_,_=devices()
     target="B" if active=="A" else "A"
     check(numeric(version)>numeric(slots.VERSION))
@@ -186,21 +250,17 @@ def install(path,version):
         check(shutil.disk_usage(BOOT).free > sum(z.getinfo(n).file_size for n in names)+16*MIB,
               "Zu wenig Platz auf der Startpartition. Verschiebe einige ROMs.")
         with z.open("rootfs") as src:
-            copy_system(src,parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size)
+            copy_system(src,parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size,progress)
         with writable():
             dest=BOOT/target
             if dest.exists(): shutil.rmtree(dest)
             dest.mkdir()
-            for item in names:
-                file=dest/item[5:]
-                file.parent.mkdir(exist_ok=True)
-                write(file,z.read(item))
+            write_firmware(z,names,dest,progress)
             if ARCH=="aarch64":
                 write(dest/"cmdline.txt",slots.cmdline(target))
                 write(BOOT/"tryboot.txt",slots.config(target),True)
     # Arm the one-shot boot only upon explicit restart, never on power loss.
-    write(STATE/"ready",target.encode())
-    os.sync()
+    publish_ready(target)
 
 def arm():
     _,_,active,_,_=devices()
@@ -246,6 +306,7 @@ class Updater:
         self.offer=None
         self.usb_offer=None
         self.busy=False
+        self.install_job=False
         self.ok=False
         self.last=-100000
         # Recover space after a power failure during a download.
@@ -253,9 +314,15 @@ class Updater:
             if f.is_dir() and not f.is_symlink(): shutil.rmtree(f)
 
     def start(self,job):
+        self.install_job=job==self.install
         self.busy=True
         def worker():
             try:
+                # On Linux nice affects only this worker thread. Give games
+                # preference when CPU is contested, with no transfer throttle.
+                if self.install_job and threading.current_thread()!=threading.main_thread():
+                    with contextlib.suppress(OSError):
+                        os.nice(4)
                 job()
             except (Failure,usb_update.Error) as err:
                 self.message=str(err)
@@ -263,7 +330,11 @@ class Updater:
                 self.message="Vorgang fehlgeschlagen. Verbindung, Speicher und Uhrzeit prüfen."
             finally:
                 self.busy=False
-        threading.Thread(target=worker,daemon=True).start()
+        try:
+            threading.Thread(target=worker,daemon=True).start()
+        except RuntimeError as err:
+            self.busy=False
+            raise Failure("Update-Dienst konnte den Vorgang nicht starten.") from err
 
     def search(self):
         self.message="Suche nach Systemupdates …"
@@ -295,11 +366,13 @@ class Updater:
         check(shutil.disk_usage(STATE).free>size+128*MIB,"Zu wenig Speicher für das Update.")
         def progress(n):
             self.message=(f"USB · Kopieren {n} %. Stick eingesteckt lassen." if usb else f"Download {n} %")
+        def writing(phase):
+            self.message=phase+" · Nicht ausschalten."
         with tempfile.TemporaryDirectory(dir=STATE,prefix="download-") as d:
             package=Path(d)/"system.zip"
             signature=Path(d)/"signature"
+            progress(0)
             if usb:
-                progress(0)
                 usb_update.copy(usb,package,signature,progress)
             else:
                 fetch(sig,signature,lambda n:None)
@@ -310,7 +383,7 @@ class Updater:
             verify(package,signature)
             self.message="Zweites System wird geschrieben und geprüft. Nicht ausschalten."
             try:
-                install(package,v)
+                install(package,v,writing)
             except (ValueError, KeyError, zipfile.BadZipFile) as exc:
                 raise Failure("Paket beschädigt oder für eine andere Version oder Hardware bestimmt.") from exc
         self.message=("Update bereit. USB-Stick abziehen und Teststart wählen." if usb else
@@ -391,4 +464,5 @@ class Updater:
         return dict(ok=True,current=slots.VERSION,slot=Path("/run/slot").read_text().strip(),
                     version="" if busy else usb.version if usb else online[0] if online else "",
                     source="usb" if usb else "online" if online else "",busy=busy,
-                    ready=(STATE/"ready").exists(),message=self.message,**self.settings)
+                    installing=busy and self.install_job,ready=not busy and (STATE/"ready").exists(),
+                    message=self.message,**self.settings)

@@ -21,9 +21,12 @@ def replace_part(source, start, end, value):
 
 
 def backend(text):
-    text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck')
+    text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
-                  'self.pc = PCSetup(sys.modules[__name__])\n        self.deck = zocko_deck.SteamSetup(sys.modules[__name__])\n        zocko_os.start_bluetooth()')
+                  '''self.pc = PCSetup(sys.modules[__name__])
+        self.deck = zocko_deck.SteamSetup(sys.modules[__name__])
+        self.steam_link = SteamAccount(Path.home()/".config/zocko", zocko_deck.open_steam_page)
+        zocko_os.start_bluetooth()''')
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',
@@ -56,6 +59,8 @@ def stock_core(name, paths):''')
             return self.error(403, "In ZOCKO OS nicht verfügbar")
         if route == "api/deck":
             return self.reply(200, self.server.deck.request(data))
+        if route == "api/steam-account":
+            return self.reply(200, zocko_deck.account_request(self.server.steam_link, data))
         if route == "api/os":
             if isinstance(data, dict) and str(data.get("action", "")).startswith("cores-"):
                 return self.reply(200, zocko_cores.manager.request(data))
@@ -64,7 +69,11 @@ def stock_core(name, paths):''')
     text = change(text, 'import zocko_deck', 'import zocko_deck\nfrom transfers import Transfers')
     text = change(text, 'self.sd = SDLibrary(config)',
                   'self.sd = SDLibrary(config)\n        self.transfers = Transfers(ROM_HOME, SYSTEMS, PROFILE, APPS)')
-    text = change(text, '            self.sd.close()', '            self.sd.close()\n        if hasattr(self, "transfers"):\n            self.transfers.close()')
+    text = change(text, '            self.sd.close()', '''            self.sd.close()
+        if hasattr(self, "steam_link"):
+            self.steam_link.close()
+        if hasattr(self, "transfers"):
+            self.transfers.close()''')
     text = change(text, '        if route == "api/update-status":', """        if route in ("api/downloads", "api/download-status"):
             return self.reply(200, {"ok": True, **self.server.transfers.status(route == "api/downloads")})
         if route == "api/update-status":""")
@@ -91,7 +100,11 @@ def frontend(text):
                   (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, 'function settings(){\n const row=', (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'bluetooth.js').read_text() + '\n' +
-                  (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
+                  (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
+                  """if(action==='book:steam'||action==='book:account:app_steam')return osSteam('status');
+ if(action.startsWith('steam-account:'))return osSteam(action.slice(14));
+ if(action.startsWith('book:'))return book.action(action.slice(5));""")
     text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();\n if(tab===4')
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
@@ -119,6 +132,7 @@ def frontend(text):
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
  row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+
  row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
+ row('book:steam','steam','Steam-Konto','Anmelden und eigene Spiele ansehen')+
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
@@ -232,7 +246,7 @@ def install(target):
     shutil.copyfile(HERE / "zocko_bluetooth.py", server.with_name("zocko_bluetooth.py"))
     for name in ("zocko_cores.py", "provenance.json"):
         shutil.copyfile(HERE.parent / "extra-cores" / name, server.with_name(name))
-    for name in ("zocko_deck.py", "flathub.flatpakrepo"):
+    for name in ("zocko_deck.py", "steam_account.py", "flathub.flatpakrepo"):
         shutil.copyfile(STEAM / name, server.with_name(name))
 
 

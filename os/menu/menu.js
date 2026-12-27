@@ -13,8 +13,15 @@ async function osRequest(payload,title,info,done,retries=[]){
    response=await request;
  }catch{}
  if(payload.action==='ota-install'||payload.action==='ota-usb-install'){
-   osTask.track(response);
-   if(!response?.ok&&pending!==modal.firstChild)show('Update konnte nicht gestartet werden · System → Softwareupdate')
+   // Once the service accepts the transfer there is nothing to wait for here.
+   // Never close another dialog if the user left before the reply arrived.
+   if(response?.ok&&(response.busy||response.ready)){
+     if(pending===modal.firstChild)close();
+     osTask.track(response,payload.action==='ota-usb-install');
+     return
+   }
+   if(!response)osTask.recover();
+   if(!response?.ok&&pending!==modal.firstChild)show('Update-Status prüfen · System → Softwareupdate')
  }
  if(pending!==modal.firstChild)return;
  if(!response?.ok)return dialog(retries.length?'WLAN nicht verbunden':'Aktion fehlgeschlagen',
@@ -83,6 +90,7 @@ function osPassword(index,mode=''){
 }
 function osAction(cmd){
  if(cmd.startsWith('downloads'))return transfers.action(cmd);
+ if(cmd==='update')return osUpdate('ota-status');
  if(cmd==='power')return osPower();
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
@@ -153,7 +161,13 @@ async function osUsbWatch(){
 // The service owns the transfer. Display its status without taking focus,
 // restarting an interrupted operation or ever sending an apply command.
 const osTask=(()=>{
- let state='',finished=false,watch=0,notice='';
+ let state='',phase='',watch=0,notice='';
+ const badge=document.createElement('button');
+ badge.id='os-update';
+ badge.dataset.action='os:update';
+ badge.setAttribute('aria-haspopup','dialog');
+ badge.hidden=true;
+ $('#os-power').before(badge);
  function renderStatus(){
    const row=document.querySelector('main [data-action="os:ota-status"] small');
    if(row)row.textContent=state||'Online oder vom USB-Stick aktualisieren';
@@ -167,37 +181,53 @@ const osTask=(()=>{
      notice=''
    }
  }
- function update(data){
-   if(!data?.ok)return;
-   const pending=!!state&&!finished;
-   finished=!data.busy;
-   state=data.busy?'Update läuft · '+data.message:data.ready?'Update bereit · Neustart zum Testen':
-      pending?'Update gestoppt · '+data.message:'';
-   if(pending&&finished)notice=data.ready?'Update bereit · System → Softwareupdate':'Update gestoppt · System → Softwareupdate';
+ function update(data,usb){
+   const next=data.busy?'busy':data.ready?'ready':'failed';
+   if(next!==phase){
+     notice=next==='busy'?'Update läuft im Hintergrund'+(usb?' · USB-Stick eingesteckt lassen':''):
+       next==='ready'?'Update bereit · Neustart unter System → Softwareupdate':'Update gestoppt · System → Softwareupdate';
+   }
+   phase=next;
+   state=phase==='busy'?'Update läuft · '+data.message:phase==='ready'?'Update bereit · Neustart zum Testen':
+      'Update gestoppt · '+data.message;
+   const percent=String(data.message).match(/\b(\d{1,3})\s*%/);
+   const label=phase==='busy'?(percent?percent[1]+' %':'Update'):phase==='ready'?'Bereit':'Fehler';
+   badge.title=state;
+   badge.setAttribute('aria-label',state);
+   badge.dataset.phase=phase;
+   const icon=phase==='ready'?'refresh':phase==='failed'?'info':/^(Download|USB)/.test(data.message)?'download':'gear';
+   badge.innerHTML=ico(icon)+'<span>'+label+'</span>';
+   badge.hidden=false;
    renderStatus()
  }
- async function follow(id){
+ async function follow(id,recovering=false){
    if(id!==watch)return;
    let next;
    try{next=await hostAPI('os',{action:'ota-status'})}catch{}
    if(id!==watch)return;
-   if(next?.ok)update(next);
-   if(!next?.ok||next.busy)setTimeout(()=>follow(id),next?.ok?1600:5000)
+   if(!next?.ok)return setTimeout(()=>follow(id,recovering),5000);
+   // A check for new versions can also be busy. Only follow actual installs.
+   if(recovering&&!next.installing&&!next.ready)return;
+   update(next);
+   if(next.busy)setTimeout(()=>follow(id),1600)
  }
- function track(data){
+ function track(data,usb=false){
    if(!data?.ok)return;
    const id=++watch;
-   update(data);
+   update(data,usb);
    if(data.busy)setTimeout(()=>follow(id),1400)
  }
- return {track,renderStatus}
+ function recover(){
+   if(!phase||phase==='failed')follow(++watch,true)
+ }
+ return {track,renderStatus,recover}
 })();
 function osUpdate(cmd){
  if(cmd==='ota-usb-help')return dialog('Update vom USB-Stick',
   'Lege die .ota.zip und die passende .ota.zip.sig unverändert zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks. Es wird nur nach neueren Versionen für dieses Gerät gesucht.',
   [['os:ota-usb','USB-Stick prüfen'],['os:ota-status','Zurück']]);
  if(cmd==='ota-usb-ask')return dialog('ZOCKO OS '+osUpdateVersion+' vom USB-Stick installieren?',
-  'Speichere dein Spiel. Das Paket wird offline geprüft und auf die zweite Systempartition geschrieben. Der Online-Kanal gilt hier nicht. Auch eine signierte Beta ist möglich. Stick und Netzteil angeschlossen lassen.',
+  'ZOCKO prüft das Paket offline und schreibt es im Hintergrund auf die zweite Systempartition. Auch eine signierte Beta ist möglich. Stick und Netzteil angeschlossen lassen. Du bestimmst den Neustart.',
   [['os:ota-status','Zurück'],['os:ota-usb-install','Installieren']]);
  if(cmd==='ota-ask')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
   'ZOCKO lädt das Update im Hintergrund, prüft es und schreibt es auf die zweite Systempartition. Lass das Netzteil angeschlossen. Du bestimmst den Neustart.',
@@ -218,7 +248,7 @@ function osUpdate(cmd){
       (data.expand?'Auf dem Startmedium sind bis zu '+data.max+' GiB nutzbar.':'Der verfügbare Platz wird genutzt.'),
       [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['dismiss','Schließen']]);
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
-    if(cmd==='ota-status'&&data.ready)osTask.track(data);
+    if(cmd==='ota-status'&&(data.ready||data.installing))osTask.track(data);
     osUpdateVersion=data.version;
     const usb=data.source==='usb';
     const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
@@ -250,7 +280,7 @@ async function osBoot(){
   if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
-  if(healthy.ready||healthy.busy)osTask.track(healthy);
+  osTask.recover();
   osUsbWatch();
   const poll=async()=>{
     try{

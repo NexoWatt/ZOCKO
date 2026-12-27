@@ -31,6 +31,7 @@ test: ui
 	python3 -B os/menu/test_bluetooth.py
 	python3 -B os/menu/test_network.py
 	python3 -B os/steam/check.py
+	python3 -B os/steam/test_account.py
 
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \

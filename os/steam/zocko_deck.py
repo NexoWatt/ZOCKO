@@ -1,6 +1,7 @@
-"""Fixed, user-only Steam actions on x86-64 ZOCKO OS. Never run this service as root."""
+"""Steam account on both OS images and user-only x86-64 client setup."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import threading
@@ -15,6 +16,33 @@ APP = "com.valvesoftware.Steam"
 REF = f"app/{APP}/x86_64/stable"
 MIN_FREE_GIB = 10
 ACTIONS = ("status", "install", "update", "proton", "battery")
+
+
+def open_steam_page(url):
+    # Same persistent catalog profile as the product pages, never the launcher.
+    # No URL, profile path, or Steam ID comes from the JavaScript caller.
+    if not (url.startswith("https://steamcommunity.com/openid/login?") or
+            re.fullmatch(r"https://steamcommunity\.com/profiles/[0-9]{17}/games/\?tab=all", url)):
+        raise ValueError("Unbekanntes Steam-Ziel.")
+    if os.geteuid() == 0:
+        raise PermissionError("Benutzerprofil erforderlich.")
+    process = subprocess.Popen(["/usr/local/bin/xdg-open", url], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    threading.Thread(target=process.wait, daemon=True).start()
+
+
+def account_request(link, data):
+    if data != {"action": "games"}:
+        return link.request(data)
+    state = link.request({"action": "status"})
+    user = state.get("steamId") or ""
+    if state.get("state") != "linked" or not re.fullmatch("[0-9]{17}", user):
+        return {"ok": False, "error": "Bitte verknüpfe dein Steam-Konto erneut."}
+    try:
+        open_steam_page(f"https://steamcommunity.com/profiles/{user}/games/?tab=all")
+    except (OSError, ValueError):
+        return {"ok": False, "error": "Die Steam-Spieleliste konnte nicht geöffnet werden."}
+    return {"ok": True}
 
 
 def battery(power=Path("/sys/class/power_supply")):

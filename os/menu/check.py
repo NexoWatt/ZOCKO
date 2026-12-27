@@ -166,6 +166,22 @@ def check_power_button(page, tap, pad):
     print("OK · Power menu from home, touch, controller, keyboard, default cancellation and focus return")
 
 
+def check_update_badge(page):
+    for width,height in ((320,680),(400,300),(480,320),(560,360),(640,360),(800,480),
+                         (1280,720),(1920,1080),(3840,2160),(960,520)):
+        page.set_viewport_size(dict(width=width,height=height))
+        assert page.evaluate("""() => {
+            const battery=document.querySelector('#battery'), saved=battery.innerHTML;
+            battery.innerHTML=document.querySelector('#signal').innerHTML+'100%';
+            const rect=s=>document.querySelector(s).getBoundingClientRect();
+            const nav=rect('nav button:last-child'), status=rect('header .status');
+            const badge=rect('#os-update'), power=rect('#os-power');
+            battery.innerHTML=saved;
+            return rect('#brand').right<=status.left && (nav.right<=status.left || nav.top>=badge.bottom) &&
+                   badge.top>=0 && badge.width>=36 && badge.right<=power.left && power.right<=innerWidth;
+        }"""), (width, height)
+
+
 def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -277,8 +293,13 @@ def browser(server, service, executable, launch):
         assert not any(c.args[0]["action"]=="ota-usb-install" for c in service.call_args_list)
         popup("os:ota-usb-ask")
         popup("os:ota-usb-install")
-        page.get_by_text("Im Hintergrund weiter",exact=True).wait_for()
-        popup("dismiss")
+        # Confirmation returns straight to the previous screen. No extra dismissal.
+        badge=page.locator('#os-update')
+        badge.wait_for()
+        assert page.locator('#popup').is_hidden()
+        assert 'USB-Stick' in page.locator('#toast').inner_text()
+        assert '42 %' in badge.get_attribute('aria-label')
+        check_update_badge(page)
         tap("page:4")
         tap("os:downloads")
         page.locator('#dl-update').get_by_text('Update läuft',exact=False).wait_for()
@@ -286,6 +307,8 @@ def browser(server, service, executable, launch):
         server.test_finish_transfer.set()
         page.locator('#dl-update').get_by_text("Update bereit",exact=False).wait_for()
         assert page.locator('#os-downloads').is_visible()
+        assert 'Update bereit' in badge.get_attribute('aria-label')
+        check_update_badge(page)
         assert sum(c.args[0]['action']=='ota-usb-install' for c in service.call_args_list)==1
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
@@ -295,6 +318,37 @@ def browser(server, service, executable, launch):
         page.keyboard.press("Escape")
         assert not any(c.args[0]["action"]=="ota-apply" for c in service.call_args_list)
         print("OK · USB update help, scan, separate confirmation and manual trial reboot")
+        # Simulate another boot on which an online update is available.
+        server.test_new_boot()
+        page.reload()
+        tap("page:3")
+        tap("os:ota-status")
+        popup("os:ota-ask")
+        popup("os:ota-install")
+        badge.wait_for()
+        assert 'Download 57 %' in badge.get_attribute('aria-label')
+        assert page.locator('#popup').is_hidden()
+        tap('page:0')
+        # The launcher can disappear while the OS service keeps working.
+        page.reload()
+        page.locator('#os-update[data-phase="busy"]').wait_for()
+        assert 'Download 57 %' in badge.get_attribute('aria-label')
+        assert page.locator('#popup').is_hidden()
+        page.evaluate("window.jetInput=()=>{}")
+        server.test_finish_transfer.set()
+        page.locator('#os-update[data-phase="ready"]').wait_for()
+        assert 'Update bereit' not in page.locator('#toast').text_content()
+        page.evaluate("window.jetInput=null")
+        page.locator('#toast').get_by_text("Update bereit",exact=False).wait_for()
+        assert page.locator('#popup').is_hidden()
+        assert sum(c.args[0]["action"]=="ota-install" for c in service.call_args_list)==1
+        # The header indicator opens details only. Starting a reboot needs explicit confirmation.
+        badge.tap()
+        popup('os:ota-test')
+        pad('a')
+        assert page.locator('#popup').is_hidden()
+        assert not any(c.args[0]['action']=='ota-apply' for c in service.call_args_list)
+        print("OK · Online update follows the running service across UI reload, defers notice during games and never forces a restart")
         tap("page:3")
         tap("os:ota-storage")
         popup("os:ota-expand")
@@ -462,6 +516,11 @@ def main():
         beta=usb=False
         progress=threading.Event()
         end_transfer=threading.Event()
+        def new_boot():
+            nonlocal usb
+            progress.clear()
+            end_transfer.clear()
+            usb=False
         def mock(req):
             nonlocal beta,usb
             if req["action"].startswith("intro-"):
@@ -471,12 +530,15 @@ def main():
                     return local(req)
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
-            if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=True)
+            if req["action"]=="ota-healthy":return dict(ok=True)
+            if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=not progress.is_set())
             if req["action"]=="ota-usb":usb=True
-            if req["action"]=="ota-usb-install":progress.set()
-            if progress.is_set() and req["action"] in ("ota-status","ota-usb-install","ota-poll"):
-                return dict(ok=True,current="0.11.6",slot="A",version="",source="",busy=not end_transfer.is_set(),
-                            ready=end_transfer.is_set(),message="USB · Kopieren 42 %",auto=True,beta=beta)
+            if req["action"] in ("ota-usb-install","ota-install"):progress.set()
+            if progress.is_set() and req["action"] in ("ota-status","ota-usb-install","ota-install","ota-poll"):
+                done=end_transfer.is_set()
+                message="Update bereit." if done else "USB · Kopieren 42 %" if usb else "Download 57 %"
+                return dict(ok=True,current="0.11.6",slot="A",version="",source="",busy=not done,
+                            installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.6",slot="A",version="0.12.1",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
@@ -491,6 +553,7 @@ def main():
                                 {"ssid":"WPA3-Test","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
             server.test_finish_transfer = end_transfer
+            server.test_new_boot = new_boot
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()
             for token,origin in (("/",server.origin),(server.session,"https://external.invalid")):

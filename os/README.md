@@ -144,9 +144,21 @@ Die Clients speichern ihre Kopplungen und Einstellungen im persönlichen Bereich
 
 Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Die Clients können im Hintergrund weiterlaufen. Beende die Übertragung im jeweiligen Client. Die tatsächliche Kopplung, Ton, Controller und Bildrate sind am Zielgerät zu prüfen.
 
+## Steam-Konto
+
+1. Öffne **System → Steam-Konto → Mit Steam anmelden**. Du erreichst dasselbe Menü über **Apps → Konten → Steam** und über die Steam-Angebote im Store.
+2. Prüfe, dass die Anmeldeseite zu Steam gehört. Melde dich auf der offiziellen Seite per QR-Code mit der Steam-Mobile-App oder über die Tastatur an. Bestätige die von dir gestartete Verknüpfung für die lokale Adresse `127.0.0.1` dieser Konsole. Die Anfrage läuft nach fünf Minuten ab. Mit **PS** oder **Zurück zu ZOCKO** kommst du zurück.
+3. Sobald die verifizierte Steam-ID erscheint, öffnet **Meine Steam-Spiele** die Spieleliste dieses Profils bei Steam. Privatsphäre-Einstellungen gelten weiterhin. Bei Problemen prüfe zuerst Internet und Uhrzeit. Über **Shop-Anmeldung** kommst du auch unabhängig von der Verknüpfung zur direkten Steam-Anmeldung.
+
+Die [OpenID-Anmeldung bei Valve](https://partner.steamgames.com/doc/features/auth) bestätigt die Identität. ZOCKO speichert dafür nur die Steam-ID im lokalen Profil. **Verknüpfung entfernen** löscht die Zuordnung. Wenn du das Gerät teilst, melde dich zusätzlich bei Steam im Browser und gegebenenfalls im Client ab. Der Browser kann angemeldet bleiben.
+
+Das Konto überträgt keine Lizenzen und importiert keine privaten Käufe. Der Pi kann vom eigenen Spiele-PC über Moonlight und Sunshine streamen. Bei einem Cloud-Dienst musst du dich separat anmelden und die Steam-Fassung des Titels prüfen. Auf einem x86-64-PC kannst du [Steam und Proton einrichten](steam/README.md). Der Client verlangt eine eigene Anmeldung. ZOCKO erkennt lokal installierte Spiele. In der Browser-Vorschau, der Linux-Desktop-App und auf Android führen die Kontoschaltflächen zur offiziellen Steam-Webseite oder zum verfügbaren PC-Client. Die lokale ID-Verknüpfung ist eine Funktion der beiden OS-Abbilder.
+
 ## Update im Hintergrund
 
-Nach **Installieren** wählst du in 0.11.6 **Im Hintergrund weiter**. Der Dienst arbeitet auch bei geschlossenem Dialog. In 0.11.5 heißt dieselbe Schaltfläche **Schließen**. Öffne **System → Softwareupdate**, um den Stand zu sehen. Ab 0.11.6 zeigt auch **Retro → Downloads** den Fortschritt. Der Dienst installiert auf der zweiten Systempartition. Mit **Neustart zum Testen** und der anschließenden Bestätigung bestimmst du selbst den Zeitpunkt des Neustarts. Speichere vorher deine Spiele. Lass Stromversorgung und gegebenenfalls den Stick bis **Update bereit** angeschlossen. Gleichzeitige Downloads und Spiele können langsamer laufen.
+Ab installiertem 0.11.6 schließt sich der Dialog nach bestätigtem Start automatisch. In 0.11.5 kannst du ihn während des Updates mit **Schließen** ausblenden. Bei der Aktualisierung auf 0.11.6 gilt noch das Verhalten der bisherigen Version.
+
+Unter **System → Softwareupdate** siehst du den Stand. Ab 0.11.6 zeigen auch **Retro → Downloads** und die Anzeige bei der Uhr den Fortschritt. Die Prozentzahl gilt jeweils für den aktuellen Schritt, etwa Download, Schreiben oder Prüfen. Sobald das Update bereit ist, erscheint ein Hinweis in ZOCKO. Bist du gerade im Spiel, siehst du ihn nach der Rückkehr. Die Anzeige **Bereit** bleibt auswählbar. Der Dienst installiert auf der zweiten Systempartition. Mit **Neustart zum Testen** und der anschließenden Bestätigung bestimmst du selbst den Zeitpunkt des Neustarts. Speichere vorher deine Spiele. Lass Stromversorgung und gegebenenfalls den Stick bis **Update bereit** angeschlossen. Gleichzeitige Downloads und Spiele können langsamer laufen.
 
 ## Update vom USB-Stick
 

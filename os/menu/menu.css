@@ -1,3 +1,4 @@
+@media(min-width:1350px){#popup .dialog:has(.steam-guide){width:66vw}}
 .os-list{display:grid;gap:.55em;padding:.6em;max-height:42vh;overflow:auto}
 .os-list .plain{width:100%;display:flex;align-items:center;gap:1em;min-width:0}
 .os-list b{overflow:hidden;text-overflow:ellipsis;white-space:pre;flex:1;text-align:left}
@@ -41,6 +42,25 @@
 }
 #os-power svg{width:53%}
 #os-power:is(:hover,:focus-visible,.sel){color:var(--acid);border-color:currentColor;background:#dfff5414}
+#os-update{display:flex;align-items:center;justify-content:center;gap:.32em;min-height:clamp(36px,3.55vw,92px);
+ min-width:36px;padding:0 .62em;font-size:.84em;border-radius:1em;background:#26344a;color:#c1eaff}
+#os-update[data-phase=ready]{background:var(--acid);color:#0a0c12}
+#os-update[data-phase=failed]{background:#512d34;color:#ffc6bd}
+header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
+@media(orientation:landscape),(max-width:480px){
+ header .status:has(#os-update:not([hidden])) time{display:none}
+}
+@media(orientation:landscape) and (max-width:760px){
+ header .status:has(#os-update:not([hidden])) #signal{display:none}
+}
+@media(orientation:landscape) and (max-width:760px),(max-width:360px){
+ #os-update{padding:0 .3em}
+ #os-update span{display:none}
+}
+@media(orientation:landscape) and (max-width:560px){
+ header:has(#os-update:not([hidden])) #brand svg:nth-child(2){display:none}
+ header .status:has(#os-update:not([hidden])) #battery{display:none}
+}
 @media(max-aspect-ratio:1/1){
  header .status{height:5.15vw}
  #os-power{width:42px}
