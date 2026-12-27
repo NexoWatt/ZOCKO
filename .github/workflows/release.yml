@@ -1,0 +1,180 @@
+name: ZOCKO veröffentlichen
+run-name: ZOCKO · ${{ inputs.aktion || 'Freigabeplan' }} · ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+    paths: [release-plan.json]
+  workflow_dispatch:
+    inputs:
+      aktion:
+        description: "Probelauf baut alle Pakete. Nur Beta oder Stabil veröffentlicht."
+        type: choice
+        required: true
+        default: Probelauf
+        options: [Probelauf, Schluesseltest, Beta, Stabil]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zocko-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Auftrag und Quellstand prüfen
+    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.check.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        name: Version, Kanal und Hauptzweig abgleichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL: ${{ inputs.aktion }}
+        run: python3 -B packaging-tools/ci-plan.py
+      - name: Paketprüfungen mit Wegwerfschlüsseln testen
+        run: |
+          python3 -B packaging-tools/test_publish.py
+          python3 -B packaging-tools/test_ci_sign.py
+          python3 -B packaging-tools/test_plan.py
+
+  build:
+    name: Pakete bauen · ${{ matrix.part }}
+    needs: plan
+    if: needs.plan.outputs.mode != 'Schluesseltest'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [apps, os]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux, Systemupdates und Bedienung testen
+        if: matrix.part == 'apps'
+        run: make test
+      - name: Pakete ohne Freigabeschlüssel bauen
+        run: bash packaging-tools/ci-build.sh "${{ matrix.part }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-${{ matrix.part }}-${{ github.run_attempt }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  check:
+    name: Alle elf Pakete gemeinsam prüfen
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-*-${{ github.run_attempt }}
+          path: dist
+          merge-multiple: true
+      - name: Images, Updates und Apps prüfen
+        run: |
+          make ui
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || sdkmanager 'build-tools;35.0.0'
+          python3 -I -B packaging-tools/ci-sign.py --check-build
+
+  sign:
+    name: Signaturen · ${{ needs.plan.outputs.mode }}
+    needs: [plan, check]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.mode == 'Schluesseltest' ||
+      (needs.check.result == 'success' && (needs.plan.outputs.mode == 'Beta' || needs.plan.outputs.mode == 'Stabil'))) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: zocko-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.mode != 'Schluesseltest'
+        with:
+          pattern: test-*-${{ github.run_attempt }}
+          path: dist
+          merge-multiple: true
+      - name: Geschützten Schritt vorbereiten
+        if: needs.plan.outputs.mode != 'Schluesseltest'
+        run: |
+          make ui
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || sdkmanager 'build-tools;35.0.0'
+          python3 -I -B packaging-tools/ci-sign.py --check-build
+      - name: Unveränderten Stand prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+      - name: Schlüssel prüfen und ausschließlich bei Freigabe signieren
+        env:
+          ZOCKO_SIGNING_ZIP_B64: ${{ secrets.ZOCKO_SIGNING_ZIP_B64 }}
+          ZOCKO_SIGNING_PASSWORD: ${{ secrets.ZOCKO_SIGNING_PASSWORD }}
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          if [[ "$MODE" == Schluesseltest ]]; then
+            python3 -I -B packaging-tools/ci-sign.py --check-keys
+          else
+            python3 -I -B packaging-tools/ci-sign.py
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.mode != 'Schluesseltest'
+        with:
+          name: geprueft-${{ github.run_attempt }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Geprüfte Version auf GitHub veröffentlichen
+    needs: [plan, sign]
+    if: needs.plan.outputs.mode == 'Beta' || needs.plan.outputs.mode == 'Stabil'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geprueft-${{ github.run_attempt }}
+          path: dist
+      - name: Veröffentlichung vorbereiten
+        run: |
+          make ui
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || sdkmanager 'build-tools;35.0.0'
+      - name: Signaturen, Upload und endgültige Downloadlinks prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZOCKO_RELEASE_CERT_SHA256: 4fe3c2c29ab18386ae959e61b7c50baff637a6898fec5d9d5cf3ca3ede6118f8
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+          case "$MODE" in
+            Beta) python3 -B packaging-tools/publish.py --publish --beta ;;
+            Stabil) python3 -B packaging-tools/publish.py --publish ;;
+            *) exit 1 ;;
+          esac
