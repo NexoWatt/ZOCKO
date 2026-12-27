@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#090b11">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
-  <title>ZOCKO herunterladen · OS, Mobile und Desktop</title>
-  <meta name="description" content="ZOCKO für Steam Deck, PC, Raspberry Pi 5, Android und Linux. Wähle dein Gerät und lade das passende Paket direkt von GitHub.">
+  <title>ZOCKO spielen und herunterladen · OS, Mobile und Desktop</title>
+  <meta name="description" content="ZOCKO für Steam Deck, PC, Raspberry Pi 5, Android und Linux. Spiele direkt im Browser oder lade das passende Paket für dein Gerät.">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="releases.js"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
@@ -24,6 +25,7 @@
       <a class="brand" href="./" aria-label="ZOCKO"><img alt="" width="43" src="mark.svg"><img src="type.svg" width="115" alt="ZOCKO"></a>
       <a href="#installation"><svg aria-hidden="true"><use href="#book"/></svg>Anleitung</a>
       <a href="https://github.com/NexoWatt/ZOCKO"><svg aria-hidden="true"><use href="#code"/></svg>GitHub</a>
+      <a class="play" href="./spielen/"><svg aria-hidden="true"><use href="#play"/></svg>Jetzt im Browser spielen</a>
     </nav>
   </header>
   <main class="wrap">
@@ -90,14 +92,17 @@
     </section>
     <section id="game-center" aria-labelledby="games">
       <h2 id="games">Game Center</h2>
-      <p>Zwei kostenlose NES-Spiele von ZOCKO. Beide laufen ab Version 0.11.0 auch offline.</p>
+      <p>Spiele direkt im Browser oder lade die NES-Dateien für unterwegs herunter. Beide Spiele laufen ab ZOCKO 0.11.0 auch offline.</p>
       <div class="game-list">
         <div class="game">
           <img width="256" height="240" src="games/prismapuls.png" alt="Bunter Glasparcours über einem Sonnenuntergang in Prismapuls">
           <div>
             <h3>Prismapuls</h3>
             <p>Triff alle 12 Glasfelder. Lenke mit links und rechts, schlage mit A auf und bremse mit B.</p>
-            <a download="prismapuls.nes" href="games/prismapuls.nes" aria-label="Prismapuls für NES herunterladen"><svg aria-hidden="true"><use href="#down"/></svg>NES · 25 kB</a>
+            <div class="game-actions">
+              <a class="play" href="./spielen/#spiel/prismapuls" aria-label="Prismapuls im Browser spielen"><svg aria-hidden="true"><use href="#play"/></svg>Spielen</a>
+              <a download="prismapuls.nes" href="games/prismapuls.nes" aria-label="Prismapuls für NES herunterladen"><svg aria-hidden="true"><use href="#down"/></svg>NES · 25 kB</a>
+            </div>
           </div>
         </div>
         <div class="game">
@@ -105,7 +110,10 @@
           <div>
             <h3>Nebelwacht</h3>
             <p>Schütze die Station vor 18 Drohnen. Lenke mit links und rechts, halte A zum Feuern und B zum Zielen.</p>
-            <a download="nebelwacht.nes" href="games/nebelwacht.nes" aria-label="Nebelwacht für NES herunterladen"><svg aria-hidden="true"><use href="#down"/></svg>NES · 25 kB</a>
+            <div class="game-actions">
+              <a class="play" href="./spielen/#spiel/nebelwacht" aria-label="Nebelwacht im Browser spielen"><svg aria-hidden="true"><use href="#play"/></svg>Spielen</a>
+              <a download="nebelwacht.nes" href="games/nebelwacht.nes" aria-label="Nebelwacht für NES herunterladen"><svg aria-hidden="true"><use href="#down"/></svg>NES · 25 kB</a>
+            </div>
           </div>
         </div>
       </div>

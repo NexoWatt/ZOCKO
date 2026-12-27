@@ -29,6 +29,7 @@ test-ui: ui
 	node tests/check_center_nes.js
 	python3 -B tests/check_center.py
 	python3 -B tests/check_browser.py
+	python3 -B tests/check_play_page.py
 	python3 -B tests/check_downloads.py
 	node tests/check_schip.js
 	python3 -B tests/check_ui.py

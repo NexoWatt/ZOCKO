@@ -48,11 +48,15 @@ with sync_playwright() as pw:
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
     check(nojs, '0.11.0', True)
+    play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
+    assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
     assert nojs.locator('#game-center a[download]').count() == len(catalog) == 2
     for slug, title, guide, data in catalog:
         name = f'{slug}.nes'
         assert (ROOT / 'docs/games' / name).read_bytes() == data
+        game = nojs.get_by_role('link', name=title + ' im Browser spielen')
+        assert game.is_visible() and game.get_attribute('href') == './spielen/#spiel/' + slug
         link = nojs.locator(f'#game-center a[download="{name}"]')
         assert link.get_attribute('href') == 'games/' + name
         assert title in link.get_attribute('aria-label')
@@ -77,9 +81,16 @@ with sync_playwright() as pw:
     visit([beta, stable, release('0.11.1')])
     check(page, '0.11.9', False)
     assert page.inner_text('#status') == ''
-    for width in (320, 390, 580, 600, 768, 901, 1024, 1280, 1536):
+    for width in (320, 390, 580, 600, 760, 761, 768, 901, 921, 1024, 1280, 1536):
         page.set_viewport_size(dict(width=width, height=800))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        assert page.evaluate("""() => {
+            const links = Array.from(document.querySelectorAll('a.play'));
+            return links.length === 3 && links.every(a => {
+                const r = a.getBoundingClientRect();
+                return r.left >= 0 && r.right <= innerWidth && r.height >= 44;
+            });
+        }"""), width
         assert page.evaluate('Array.from(document.images).every(i => i.complete && i.naturalWidth)')
     page.tap('#switch')
     check(page, '0.11.10', True)
@@ -114,4 +125,4 @@ with sync_playwright() as pw:
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert not errors, errors
     browser.close()
-    print('OK · Downloadseite, 5 Pakete, 2 NES-Downloads, 9 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')
+    print('OK · Downloadseite, 5 Pakete, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')

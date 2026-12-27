@@ -22,6 +22,15 @@ def test():
         err=[]
         p.on('pageerror',lambda e:err.append(str(e)))
         p.on('console',lambda msg:err.append(msg.text) if msg.type=='error' else None)
+        # The launcher must work without a live game-cover service. This test
+        # validates UI actions only. check_artwork.py checks catalog associations.
+        def artwork(route):
+            if route.request.resource_type == 'image':
+                return route.fulfill(content_type='image/svg+xml',
+                    body='<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"/>')
+            route.continue_()
+        p.route('https://store-images.s-microsoft.com/image/**', artwork)
+        p.route('https://shared.fastly.steamstatic.com/store_item_assets/**', artwork)
         def tap(action):p.locator('[data-action="'+action+'"]').first.tap()
         def key(k):p.evaluate('(k)=>{window.padKey(k);window.padKeyUp(k)}',k)
         url=(ROOT/'web/index.html').as_uri()

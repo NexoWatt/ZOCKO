@@ -974,6 +974,18 @@ function previewRoute(){
  if(/^#gameplay(?:\/(rp6|android|pc|pi))?$/.test(location.hash)){
    hub.preview(location.hash.split('/')[1]);changePage(3);quality.overview();return
  }
+ if(!location.hash&&location.pathname.endsWith('/spielen/')){changePage(4);return}
+ // A shared play link may select one shipped cartridge, never import an arbitrary URL.
+ const direct=/^#spiel\/(prismapuls|nebelwacht)$/.exec(location.hash);
+ if(direct){
+   const game=window.ZCenterGames.find(a=>a.name.toLowerCase()===direct[1]);
+   if(game){
+     retroAction('tab:4');
+     history.replaceState(history.state,'','#game-center');
+     startCart(game);
+     return;
+   }
+ }
  if(location.hash==='#game-center'){retroAction('tab:4');return}
  if(location.hash==='#store'){changePage(6);return}
  if(location.hash==='#windows'){hub.preview('android');changePage(7);apc.action('open');return}

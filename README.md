@@ -2,6 +2,10 @@
 
 # ZOCKO
 
+## [ZOCKO im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/)
+
+Die [Spieleauswahl](https://nexowatt.github.io/ZOCKO/spielen/), das [Game Center](https://nexowatt.github.io/ZOCKO/spielen/#game-center) und der [Webbrowser](https://nexowatt.github.io/ZOCKO/spielen/#apps/web) lassen sich ohne Installation testen. [Prismapuls](https://nexowatt.github.io/ZOCKO/spielen/#spiel/prismapuls) und [Nebelwacht](https://nexowatt.github.io/ZOCKO/spielen/#spiel/nebelwacht) starten direkt. Die Webfassung folgt dem Entwicklungsstand auf main. Die Geräteprofile sind Vorschauen. Native Emulatoren, die Android-Dateiauswahl und Windows-Laufzeiten benötigen die installierte Ausgabe.
+
 ## [ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)
 
 | Ausgabe | Für dein Gerät |

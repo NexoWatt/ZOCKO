@@ -1,0 +1,52 @@
+name: ZOCKO im Browser
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zocko-website
+  cancel-in-progress: false
+
+jobs:
+  web:
+    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Browserfassung und beide NES-Spiele prüfen
+        run: |
+          set -euo pipefail
+          make ui
+          node tests/check_center_nes.js
+          cmp web/index.html android/assets/index.html
+          mkdir -p _site/spielen
+          cp -R docs/. _site/
+          cp web/index.html _site/spielen/index.html
+          cp web/starter.zip _site/spielen/starter.zip
+          test -z "$(find _site -type l -print -quit)"
+          sha256sum _site/spielen/*
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Downloadseite und Browserfassung bereitstellen
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
