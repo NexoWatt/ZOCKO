@@ -1,0 +1,8 @@
+#!/bin/sh
+killall5 -TERM
+sleep 1
+killall5 -KILL
+sync
+umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
+umount /data || mount -o remount,ro /data
+sync

@@ -1,0 +1,19 @@
+.os-list{display:grid;gap:.55em;padding:.6em;max-height:42vh;overflow:auto}
+.os-list .plain{width:100%;display:flex;align-items:center;gap:1em;min-width:0}
+.os-list b{overflow:hidden;text-overflow:ellipsis;white-space:pre;flex:1;text-align:left}
+.os-list small{color:var(--muted)}
+.os-entry,.os-modes{display:flex;gap:.65em}
+.os-entry input{min-width:0;flex:1;user-select:text;background:#0b0f18;border:1px solid #ffffff36;outline-color:var(--acid);padding:0 1em;color:var(--fg);font:inherit;border-radius:.7em}
+#os-keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.6em;margin:.8em 0}
+#os-keys .plain{height:clamp(28px,6.8vh,64px);padding:0;min-width:0}
+#os-keys .plain:last-child{font-size:.8em}
+#popup .dialog:has(.os-entry){padding:min(2vw,2.4vh);width:min(90vw,940px)}
+#popup .dialog:has(.os-entry) h2{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#popup .dialog:has(.os-entry) .actions{margin-top:1.75vh}
+.os-modes .plain{height:clamp(26px,5.6vh,52px)}
+@media(max-height:475px){
+ #popup .dialog:has(.os-entry) p{display:none}
+ #popup .dialog:has(.os-entry) h2{font-size:1.1em}
+ #os-keys{gap:6px;margin:6px 0}
+ #os-keys .plain{height:max(22px,6.8vh)}
+}

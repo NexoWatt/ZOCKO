@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Populate the immutable filesystem. Only touches paths in the target tree."""
+import hashlib, json, os, re, shutil, subprocess as sp, sys
+from pathlib import Path
+src=Path(__file__).resolve().parent
+repo=src.parent
+root=Path(sys.argv[1]).resolve()
+arch=root.name
+assert root!=Path('/') and arch in ('x86_64','aarch64') and (root/'bin/busybox').is_file()
+def write(name,text,mode=0o644):
+    p=root/name
+    p.parent.mkdir(parents=True,exist_ok=True)
+    if p.is_symlink():p.unlink()
+    p.write_text(text)
+    p.chmod(mode)
+def symlink(name,target):
+    p=root/name
+    if p.is_symlink():p.unlink()
+    if not p.exists():p.symlink_to(target)
+for name in 'home/zocko data media/zocko run dev proc sys var tmp etc/NetworkManager/system-connections etc/X11/xorg.conf.d usr/lib/zocko usr/local/bin usr/share/zocko/web usr/share/zocko/linux/console'.split():
+    (root/name).mkdir(exist_ok=True,parents=True)
+for path in (root/'etc/busybox-paths.d/busybox').read_text().splitlines():
+    p=root/path.lstrip('/')
+    if p.is_symlink() or p.exists(): continue
+    p.parent.mkdir(exist_ok=True,parents=True)
+    p.symlink_to('/bin/busybox')
+for group,user,gid in [('messagebus','messagebus',102),('pulse','pulse',103),('zocko','zocko',1000)]:
+    groupfile=root/'etc/group'
+    if not re.search(f'^{group}:',groupfile.read_text(),re.M):
+        assert f':{gid}:' not in groupfile.read_text()
+        with groupfile.open('a') as f:f.write(f'{group}:x:{gid}:\n')
+        with (root/'etc/passwd').open('a') as f:f.write(f'{user}:x:{gid}:{gid}:{user}:'+('/home/zocko' if user=='zocko' else '/var/empty')+':/sbin/nologin\n')
+        with (root/'etc/shadow').open('a') as f:f.write(f'{user}:!:0:0:99999:7:::\n')
+lines=[]
+for line in (root/'etc/group').read_text().splitlines():
+    if line.split(':')[0] in ['video','audio','input','render'] and not 'zocko' in line:
+        line+=('' if line.endswith(':') else ',')+'zocko'
+    lines.append(line)
+write('etc/group','\n'.join(lines)+'\n')
+write('etc/shadow',re.sub(r'^root:[^:]*:', 'root:!:',(root/'etc/shadow').read_text(),flags=re.M),0o600)
+write('etc/zocko-id',hashlib.sha256(('ZOCKO OS / 0.10.0 / 1 / '+arch).encode()).hexdigest()[:32])
+if arch=='aarch64':write('etc/pi5','5\n')
+write('etc/motd','ZOCKO OS\n')
+write('etc/hostname','zocko\n')
+write('etc/hosts','127.0.0.1 localhost zocko\n::1 localhost zocko\n')
+write('etc/resolv.conf','')
+write('etc/timezone','Europe/Berlin\n')
+symlink('etc/localtime','../usr/share/zoneinfo/Europe/Berlin')
+write('etc/inittab','''::sysinit:/usr/lib/zocko/setup
+::respawn:/usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_os.py
+::respawn:/usr/lib/zocko/display
+::ctrlaltdel:/sbin/reboot
+::shutdown:/usr/lib/zocko/shutdown
+''')
+write('etc/NetworkManager/NetworkManager.conf','''[main]
+plugins=keyfile
+dhcp=internal
+rc-manager=file
+auth-polkit=root-only
+[device]
+wifi.backend=wpa_supplicant
+''')
+write('etc/X11/xorg.conf.d/10-console.conf','''Section "ServerFlags"
+ Option "DontVTSwitch" "true"
+ Option "DontZap" "true"
+ Option "BlankTime" "0"
+ Option "StandbyTime" "0"
+ Option "SuspendTime" "0"
+ Option "OffTime" "0"
+EndSection
+Section "InputClass"
+ Identifier "ZOCKO keyboard"
+ MatchIsKeyboard "yes"
+ Option "XkbLayout" "de"
+EndSection
+''')
+write('etc/udev/rules.d/72-zocko.rules','''SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", GROUP="input", MODE="0660"
+''')
+write('usr/share/zocko/retroarch.cfg','''video_fullscreen = "true"
+video_windowed_fullscreen = "true"
+video_driver = "gl"
+audio_driver = "pulse"
+input_driver = "x"
+input_joypad_driver = "udev"
+menu_driver = "rgui"
+menu_show_start_screen = "false"
+config_save_on_exit = "false"
+quit_press_twice = "false"
+system_directory = "/media/zocko/BIOS"
+''')
+for item in ['setup','display','kiosk','shutdown','pad.py','zocko','xdg-open']:
+    write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
+base=root/'usr/share/zocko'
+for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:
+    shutil.copyfile(repo/name,base/name)
+shutil.copyfile(src/'pc/splash.png',base/'splash.png')
+# The OS uses /usr/local/bin for launchers. Avoid the Debian-only path.
+p=base/'linux/console/session.py'
+p.write_text(p.read_text().replace('monotonic() + 12','monotonic() + 40').replace('"/usr/bin/zocko"','"/usr/local/bin/zocko"').replace('"/usr/bin/touch"','"/bin/touch"').replace('"/usr/bin/touch ','"/bin/touch '))
+sp.run([sys.executable,'-B',str(src/'menu/install.py'),str(base)],check=True)
+p=base/'linux/launcher.py'
+p.write_text(p.read_text().replace('"--disable-session-crashed-bubble",','"--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-background-networking", "--disk-cache-size=67108864",'))
+# No shared browser profiles, desktop shell, login, package installation or remote administration.
+for f in root.rglob('*'):
+    if not f.is_symlink() and f.is_file() and (f.stat().st_mode&0o6000):
+        f.chmod(f.stat().st_mode&0o0777)

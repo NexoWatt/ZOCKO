@@ -1,0 +1,71 @@
+"""Write a new regular, sparse raw image. No loop devices, mounts or elevated privileges."""
+from pathlib import Path
+import hashlib, json, os, shutil, struct, subprocess as sp, sys
+src=Path(__file__).resolve().parent
+repo=src.parent
+root,work,image=[Path(p).absolute() for p in sys.argv[1:]]
+arch=root.name
+assert arch in ('x86_64','aarch64') and image.suffix=='.img'
+def run(*a):sp.run(list(map(str,a)),check=True)
+flags='quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 panic=10'
+boot=work/'boot'
+if boot.exists():shutil.rmtree(boot)
+if arch=='x86_64':
+    run(src/'pc/make-pcboot.sh',boot,flags,work/'bios')
+    shutil.copyfile(root/'boot/vmlinuz-lts',boot/'vmlinuz')
+    shutil.copyfile(work/'initramfs',boot/'initramfs')
+else:
+    run(sys.executable,src/'pi/piboot.py',root,work/'initramfs',boot,flags)
+(boot/'BIOS').mkdir()
+(boot/'ROMs').mkdir()
+catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
+for s in catalog['systems']:
+    assert s['id'].isalnum() or s['id'].replace('-','').replace('_','').isalnum()
+    (boot/'ROMs'/s['id']).mkdir()
+(boot/'ZOCKO.txt').write_text((src/'KARTE.txt').read_text(),encoding='utf-8-sig',newline='\r\n')
+for name in ['Alpine.tsv','GRUB.txt','GPL-3.txt']:
+    if (work/name).is_file():shutil.copyfile(work/name,boot/name)
+unit=1024**2
+parts=[(1,3072,0x0c),(3073,864,0x83),(3937,2207,0x83)]
+assert (work/'rootfs').stat().st_size < parts[1][1]*unit
+fat=work/'boot.fat'
+data=work/'data.ext4'
+for p,(_,mb,_) in zip([fat,data],[parts[0],parts[2]]):
+    p.unlink(missing_ok=True)
+    with p.open('xb') as f:f.truncate(mb*unit)
+run('mkfs.vfat','-F','32','-h','2048','-n','ZOCKO',fat)
+run('mcopy','-i',fat,'-s',*sorted(boot.iterdir()),'::/')
+run('fsck.fat','-n',fat)
+run('mke2fs','-q','-F','-t','ext4','-O','^orphan_file','-m','0','-L','ZOCKODATA','-E','lazy_itable_init=1,lazy_journal_init=1',data)
+tag=(root/'etc/zocko-id').read_bytes()
+assert len(tag)==32
+mbr=bytearray(512)
+mbr[440:444]=hashlib.sha256(tag).digest()[:4]
+for i,(start,mb,typ) in enumerate(parts):
+    struct.pack_into('<B3sB3sII',mbr,446+16*i,0 if i else 128,b'\xfe\xff\xff',typ,b'\xfe\xff\xff',start*2048,mb*2048)
+mbr[-2:]=b'\x55\xaa'
+with image.open('xb') as out:
+    out.truncate(6144*unit)
+    out.write(mbr)
+    out.seek(2047*512)
+    out.write(tag)
+    for path,(start,_,_) in zip([fat,work/'rootfs',data],parts):
+        with path.open('rb') as s:
+            # Keep zero and never-written regions sparse.
+            pos=0
+            while pos<path.stat().st_size:
+                try:pos=os.lseek(s.fileno(),pos,os.SEEK_DATA)
+                except OSError as e:
+                    if e.errno==6:break
+                    raise
+                end=os.lseek(s.fileno(),pos,os.SEEK_HOLE)
+                s.seek(pos)
+                out.seek(unit*start+pos)
+                while pos<end:
+                    buf=s.read(min(4*unit,end-pos))
+                    if not buf:raise IOError('Premature EOF')
+                    out.write(buf)
+                    pos+=len(buf)
+if arch=='x86_64':
+    run(sys.executable,src/'pc/patch-bios.py',image,work/'bios')
+print(arch,image,image.stat().st_size)

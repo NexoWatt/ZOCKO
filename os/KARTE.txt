@@ -1,0 +1,7 @@
+ZOCKO OS 0.10.0 / Testbild 1
+Schalte ZOCKO unter System aus, bevor du den Datenträger entfernst.
+Eigene Spiele liegen in ROMs im passenden Systemordner, zum Beispiel ROMs/nes.
+Eigene BIOS-Dateien für die RetroArch-Kerne gehören in BIOS.
+Nicht jedes Systemprofil hat einen installierten Emulator.
+Die anderen Partitionen enthalten das System und deine Spielstände. Nicht formatieren.
+Quellcode und Hinweise https://github.com/NexoWatt/ZOCKO

@@ -57,3 +57,9 @@ secrets/
 *.srm
 *.elf
 *.exe
+
+# Local ZOCKO OS build products
+*.img
+*.img.xz
+*.ext4
+*.fat

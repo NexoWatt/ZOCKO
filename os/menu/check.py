@@ -1,0 +1,155 @@
+"""Integration checks with a temporary launcher, fake hardware and a real browser."""
+import argparse
+import http.client
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+from unittest.mock import patch
+
+import install
+
+
+def verify_service(osmenu, path):
+    with patch.object(osmenu, "nm", side_effect=[
+            "ethernet:disconnected\nwifi:connected\n",
+            "*:75:WPA2:Home\\:LAN\n:3:WPA2:Home\\:LAN\n:80:WPA3:Gaming\n:90::Cafe\n:100:WPA2 802.1X:Firm\n"]):
+        result = osmenu.dispatch({"action": "status"})
+        assert result["wifi"] and not result["ethernet"] and result["current"] == "Home:LAN"
+        assert result["networks"] == [{"ssid": "Gaming", "strength": 80, "kind": "sae"},
+                                      {"ssid": "Home:LAN", "strength": 75, "kind": "wpa-psk"}]
+    with patch.object(osmenu, "NETWORKS", path / "profiles"), patch.object(osmenu, "nm") as nm:
+        for req in (None, False, [], {"action": True}, {"action": "shell"}, {"action": "off"},
+                    {"action": "reboot", "confirm": "yes", "extra": "X"}, {"action": "poweroff"},
+                    {"action": "connect", "ssid": "x", "password": "bad", "kind": "sae"},
+                    {"action": "connect", "ssid": "x", "password": "Hello\nWorld!", "kind": "sae"},
+                    {"action": "connect", "ssid": "x\ny", "password": "validKey", "kind": "sae"}):
+            assert not osmenu.dispatch(req)["ok"]
+        nm.assert_not_called()
+        assert osmenu.connect("Test WLAN", "Abcd \\XYZ", "sae")["ok"]
+        assert "Abcd" not in repr(nm.call_args_list) and "Test WLAN" not in repr(nm.call_args_list)
+        profile = next(osmenu.NETWORKS.iterdir())
+        assert profile.stat().st_mode & 0o777 == 0o600
+        assert 'psk=Abcd\\s\\\\XYZ\n' in profile.read_text()
+        assert 'ssid=84;101;115;116;32;87;76;65;78;\n' in profile.read_text()
+        nm.side_effect = subprocess.CalledProcessError(1, ["nmcli"])
+        assert not osmenu.connect("Wrong", "12345678", "wpa-psk")["ok"]
+        assert list(osmenu.NETWORKS.iterdir()) == [profile]
+    with patch.object(osmenu.os, "sync"), patch.object(osmenu.subprocess, "run") as run:
+        for action in osmenu.POWER:
+            assert osmenu.dispatch(dict(action=action, confirm="yes"))["ok"]
+            assert run.call_args.args[0] == [osmenu.POWER[action]]
+    client, peer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    with patch.object(osmenu, 'USER', os.getuid()), client, peer:
+        client.sendall(b'{"action":"invalid"}')
+        osmenu.handle(peer)
+        assert json.loads(client.recv(8192)) == {"ok":False}
+    print("OK · NM scan, profile permissions, failure cleanup, fixed power commands, local socket")
+
+
+def browser(server, service, executable):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=executable)
+        page = browser.new_page(viewport={"width": 960, "height": 520}, has_touch=True)
+        page.set_default_timeout(3700)
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.route("https://**", lambda r: r.abort())
+        page.goto(server.origin + server.session)
+        def tap(action):
+            page.locator('[data-action="'+action+'"]').first.tap()
+        def popup(action):
+            page.locator('#popup [data-action="'+action+'"]').first.tap()
+
+        tap("page:4")
+        tap("retro:add")
+        assert "ROMs/snes/" in page.locator("#popup").inner_text()
+        popup("retro:systems")
+        tap("retro:system:psx")
+        assert "BIOS/" in page.locator("#popup").inner_text()
+        assert "Spieleordner öffnen" not in page.locator("#popup").inner_text()
+        popup("dismiss")
+        tap("page:3")
+        assert "Netzwerk" in page.locator("main").inner_text() and "Linux" not in page.locator("main").inner_text()
+        assert "Abmelden" not in page.locator("main").inner_text()
+        tap("leave")
+        popup("os:off")
+        page.keyboard.press("Escape")
+        assert not service.called
+        tap("leave")
+        popup("os:reboot")
+        popup("os:confirm:reboot")
+        page.wait_for_timeout(150)
+        assert service.call_args.args[0] == {"action":"reboot","confirm":"yes"}
+        page.keyboard.press("Escape")
+        tap("os:wifi")
+        popup("os:select:0")
+        assert not page.locator("#popup img").count()
+        for width, height in ((960,520), (640,360), (1280,720), (1920,1080)):
+            page.set_viewport_size(dict(width=width,height=height))
+            page.wait_for_timeout(160)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+            assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1')
+            assert page.locator('#popup [data-action="os:connect"]').is_visible()
+        for char in 'testpass':
+            popup('os:key:'+str(ord(char)))
+        assert page.locator("#os-secret").input_value() == "testpass"
+        popup("os:connect")
+        page.get_by_text("WLAN verbunden",exact=True).wait_for()
+        assert service.call_args.args[0]["password"] == "testpass"
+        assert service.call_args.args[0]["ssid"] == '<img src=x>'
+        assert "testpass" not in page.content()
+        popup("dismiss")
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        assert "Ausschalten" in page.locator("#popup").inner_text()
+        assert not errors,errors
+        browser.close()
+    print("OK · Chromium touchscreen, keyboard, 4 layouts, escaped SSID, power confirmation, Wi-Fi")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("zocko",type=Path,help="ZOCKO 0.10.0 checkout with generated web/index.html")
+    parser.add_argument("--chromium",type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as work:
+        path = Path(work)
+        for directory in ("linux","web"):
+            shutil.copytree(args.zocko / directory,path / directory)
+        install.install(path)
+        sys.path.insert(0,str(path / 'linux'))
+        import launcher
+        import zocko_os
+        for key in ("psx","snes"):
+            core = "mednafen_" + key
+            assert core in launcher.SYSTEMS[key]["cores"]
+            assert '"' + core + '"' in (path / "web/index.html").read_text()
+        verify_service(zocko_os,path)
+        def mock(req):
+            return {"ok":True,"ethernet":True,"wifi":False,"radio":True,
+                    "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99}]}
+        with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            for token,origin in (("/",server.origin),(server.session,"https://external.invalid")):
+                conn = http.client.HTTPConnection(server.host)
+                conn.request('POST',token+'api/os',json.dumps({'action':'status'}),
+                             {'Content-Type':'application/json','Origin':origin})
+                assert conn.getresponse().status == 403
+                conn.close()
+            assert not service.called
+            print("OK · wrong session and external origin denied")
+            if args.chromium:
+                browser(server,service,str(args.chromium.resolve()))
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

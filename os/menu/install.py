@@ -1,0 +1,145 @@
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.10.0."""
+from pathlib import Path
+import json
+import shutil
+import sys
+
+HERE = Path(__file__).resolve().parent
+
+
+def change(source, before, after):
+    if source.count(before) != 1:
+        raise ValueError(f"Unbekannter ZOCKO-Stand oder bereits installiert: {before[:60]}")
+    return source.replace(before, after)
+
+
+def replace_part(source, start, end, value):
+    begin = source.index(start)
+    stop = source.index(end, begin)
+    return source[:begin] + value + source[stop:]
+
+
+def backend(text):
+    text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os')
+    text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
+                  'model = "ZOCKO PC" if arch in ("x86_64", "x86") else "ZOCKO"')
+    # Preserve the launcher's random session path, POST Origin + Host checks,
+    # JSON Content-Type requirement and 512-byte body limit.
+    text = replace_part(text, '        if route == "api/exit" and data == {}:',
+                        '        if not isinstance(data, dict)', '''        if route in ("api/exit", "api/pc", "api/wine", "api/update-open"):
+            return self.error(403, "In ZOCKO OS nicht verfügbar")
+        if route == "api/os":
+            return self.reply(200, zocko_os.request(data))
+''')
+    return text
+
+
+def frontend(text):
+    text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '</style>\n</head>')
+    text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\nfunction settings(){\n const row=')
+    text = change(text, "if(action.startsWith('quality:'))return quality.action(action.slice(8));",
+                  "if(action.startsWith('os:'))return osAction(action.slice(3));\n if(action.startsWith('quality:'))return quality.action(action.slice(8));")
+    text = change(text, "if(e.target.matches('.apc-fields input')){",
+                  """if(e.target.id==='os-secret'){
+     if(e.key==='Enter'||e.key==='Escape'){
+       e.preventDefault();e.target.blur();if(e.key==='Enter')osAction('connect');else close();
+     }
+     return
+   }
+   if(e.target.matches('.apc-fields input')){""")
+    text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.10.0</span></div><div class="settings">'+
+ row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
+ row('leave','exit','Energie','Neu starten oder ausschalten')+
+ row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
+ row('console','home','Vollbild','Zurück zu ZOCKO und Spiele beenden')""")
+    text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}", "")
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Im Vollbild spielen','Mit Super + Z (Windows-Taste + Z) holst du ZOCKO in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+  case 'leave':return osPower();""")
+    # Keep the built-in games, SD card tools and web routes. Desktop-only
+    # installers and package upgrade actions don't apply to a boot image.
+    text = change(text, "linux:'Linux'})[host]", "linux:'ZOCKO OS'})[host]")
+    text = change(text, "host()==='linux'?'Linux':'Vorschau'", "host()==='linux'?'ZOCKO OS':'Vorschau'")
+    text = change(text, "function poll(){\n   if(host()!=='browser'", "function poll(){\n   if(host()==='android'")
+    text = text.replace("read('streamWindow',true)", "true")
+    text = change(text, "const allowed=()=>hub.profile().os==='linux'&&hub.profile().arch==='x86_64'&&(demo()||host()==='linux');",
+                  "const allowed=()=>false;")
+    text = change(text, "if(os==='linux'&&arch==='x86_64'&&a.steamId)return 'steam';",
+                  "if(os==='linux'&&arch==='x86_64'&&a.steamId&&hub.native(get('app_steam')))return 'steam';")
+    text = change(text, "const pc=host()==='linux'&&hub().profile().arch==='x86_64';",
+                  "const pc=host()==='linux'&&hub().native(get('app_steam'));")
+    text = change(text, "if(os!=='linux'||!a?.linux)return false;", "if(!native(a))return false;")
+    text = text.replace("(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open'", "(false?btn('pc:open'")
+    text = text.replace("if(profile().os==='linux'&&profile().arch==='x86_64'&&['app_steam','app_heroic','app_epic','app_gog'].includes(a.id))options.push(['pc:open','Linux-PC einrichten']);", "")
+    text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
+    text = text.replace("mobile().allowed()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
+    text = text.replace("insideOnly()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
+    text = text.replace(":[['book:offers','Installierbare Titel']]", ":[]")
+    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Alt + F4 schließt das aktive Cloud-Fenster. Super + Z holt ZOCKO zurück.")
+    text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Angebote öffnen im Vollbild.")
+    text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
+    text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
+    text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")
+    text = text.replace("Super + Z (Windows-Taste + Z)", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z (Windows-Taste + Z)")
+    text = text.replace("Super + Z holt ZOCKO zurück.", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z holt ZOCKO zurück.")
+    # The OS always scans the read-only partition on the boot medium.
+    # A desktop file picker would leave the full-screen console.
+    text = replace_part(text, "function showSD(){", "function trackSD(){", """function showSD(){
+ sdPopup=true;
+ const state=sd.busy?'Suche läuft …':sd.connected?'Startmedium · '+sd.count+' Spiele':'Ordner nicht erreichbar.';
+ const actions=sd.connected&&!sd.busy?[['retro:sd:rescan','Neu suchen']]:[];
+ const note='Schalte ZOCKO aus. Öffne am PC die erste Partition deiner SD-Karte oder deines USB-Sticks. Kopiere eigene Spiele in den passenden Ordner, z. B. ROMs/snes/ für Super Nintendo. Lege eigene Firmware bei Bedarf in BIOS/ ab. ZOCKO sucht beim Start automatisch nach Spielen.';
+ dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
+}
+function showStarter(){showSD()}
+""")
+    text = replace_part(text, "case 'add':return dialog('Spiel hinzufügen'", "  case 'systems':close();tab=4;", "case 'add':return showSD();\n")
+    text = change(text, "case 'export':return exportStarter();", "case 'export':return showSD();")
+    text = text.replace("btn('retro:starter','SD-Starterpaket')+", "")
+    text = text.replace("packed?'SD-Starterpaket'", "packed?'Starterspiel'")
+    text = text.replace("['retro:starter','ZIP für SD-Karte']", "['retro:card','Spielespeicher']")
+    text = text.replace("const folder='ZOCKO/ROMs/'+s.id+'/';", "const folder='ROMs/'+s.id+'/';")
+    text = text.replace("if(isIntegrated(s))options.push(['retro:import:'+s.id,'Intern importieren']);", "")
+    text = change(text, "if(host==='linux')options.push(['retro:pick:'+s.id,'Spieleordner öffnen']);",
+                  "options.push(['retro:card','Spielespeicher']);")
+    text = text.replace("if(!found.length&&get('retroarch')?.native)info+=' Nach der Einrichtung unter Emulatoren neu prüfen.';",
+                        "if(!preferred)info+=' Auf diesem System ist kein passender Emulator installiert.';")
+    text = text.replace("info+=' Je nach Spiel kann eigene Firmware nötig sein.';",
+                        "if(s.id==='psx')info+=' Lege dein eigenes PlayStation-BIOS in BIOS/ ab.';")
+    text = text.replace("const playStationTitles=()=>pack.filter(a=>!insideOnly()||nativeSystem(a.system));",
+                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx'));")
+    text = text.replace("(nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')", "' · BIOS nötig'")
+    text = text.replace("if(!a)return;\n const em=emulatorChoice(a);", "if(!a)return;\n if(a.system==='psx')return romMenu(a);\n const em=emulatorChoice(a);")
+    text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
+                  "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
+    text = text.replace("btn('retro:card','SD-Karte'+", "btn('retro:card','Spielespeicher'+")
+    text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
+    text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
+    text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
+    return text
+
+
+def install(target):
+    server = target / "linux/launcher.py"
+    ui = target / "web/index.html"
+    source = backend(server.read_text())
+    page = frontend(ui.read_text())
+    # Match the actual filenames supplied by Alpine's Beetle builds.
+    catalog = target / "linux/catalog.json"
+    records = json.loads(catalog.read_text())
+    systems = {row["id"]: row for row in records["systems"]}
+    for key, core in (("snes", "mednafen_snes"), ("psx", "mednafen_psx")):
+        cores = systems[key]["cores"]
+        old = json.dumps(cores, separators=(",", ":"))
+        if core not in cores:
+            cores.append(core)
+            page = change(page, '"cores":' + old, '"cores":' + json.dumps(cores, separators=(",", ":")))
+    compile(source, str(server), "exec")
+    catalog.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n")
+    server.write_text(source)
+    ui.write_text(page)
+    shutil.copyfile(HERE / "zocko_os.py", server.with_name("zocko_os.py"))
+
+
+if __name__ == "__main__":
+    install(Path(sys.argv[1]))

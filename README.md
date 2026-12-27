@@ -17,6 +17,10 @@ Die Bibliothek enthält **19 plattformübergreifende Offline-Spiele und vier wei
 | Apps | Webangebote, integrierte Emulatoren und Geräteprofile |
 | System | Gameplay, Updates, Tastenbelegung, Kalibrierung, Gerätetest und Hilfe |
 
+## ZOCKO OS für microSD und USB
+
+Die [Startabbilder für Raspberry Pi 5 und x86-64-PCs](os/README.md) starten vom Wechseldatenträger direkt in die Spieleauswahl. Der Build ist ein eigener Testzweig der Linux-Oberfläche mit WLAN-Einrichtung und Energiemenü. Die Android-APK und das Debian-Paket bleiben separat nutzbar.
+
 ## ZOCKO als Konsole nutzen
 
 Auf einem Linux-PC mit x86-64 kannst du die [optionale ZOCKO-Sitzung](linux/console/README.md) ausprobieren. Installiere das Debian-Paket mit den empfohlenen Paketen auf einem vorhandenen X11-Desktop und wähle beim nächsten Anmelden **ZOCKO**. Das startet die Spieleoberfläche mit einem eigenen Fenstermanager. **Super + Z** holt das Menü nach vorne. Speichere offene Spiele, bevor du dich abmeldest. Dein anderer Desktop bleibt auswählbar. Auf Android wählst du unter **System → Start-App auswählen** die ZOCKO-App. Es handelt sich um eine App und eine experimentelle Linux-Sitzung. Ein bootfähiges Systemabbild ist nicht enthalten.

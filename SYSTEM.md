@@ -27,6 +27,10 @@ install -m 644 web/index.html web/starter.zip "$stage/files/web/"
 
 Setze im Build von pi-gen die Umgebungsvariable `ZOCKO_HANDHELD=1` für die Stufe. Die normale Einstellung ohne Variable installiert nur einen Menüeintrag. Der Handheld-Modus legt zusätzlich einen XDG-Autostart für die grafische Anmeldung an. Er ändert keine Passwörter oder Anmeldevorgaben. Der Test prüft die erzeugte Verzeichnisstruktur in einem temporären Zielsystem. Die Android-spezifischen Kerne und Windows-Komponenten sind kein Bestandteil dieses Linux-Schritts.
 
-## Spätere Firmware
+## ZOCKO OS von microSD oder USB
+
+Mit den [ZOCKO-OS-Abbildern](os/README.md) lässt sich die Oberfläche direkt von einem separaten Medium starten. Das Pi-5-Image enthält einen eigenen ARM64-Kernel samt Gerätedaten. Das PC-Image nutzt GRUB für UEFI und klassisches BIOS. Beide enthalten ein schreibgeschütztes Basissystem und starten ohne Desktop-Anmeldung. Die oben beschriebene pi-gen-Stufe ist weiterhin eine unabhängige Option für Raspberry Pi OS.
+
+## Weitere Hardware
 
 Die APK und das Debian-Paket enthalten weder Bootloader noch Kernel oder Gerätetreiber. Für ein flashbares Android-Image braucht jedes Modell seine eigene passende Gerätebasis, etwa Herstellerquellen und einen unterstützten Build für Display, Touch, Tasten, Audio, Funk, Akku und Lüfter. Vor einer Verteilung sind die benötigten Nutzungsrechte, Signaturschlüssel, der Wiederherstellungsweg und ein getestetes Updateverfahren zu klären. Der Handheld-Modus ermöglicht bereits Tests ohne Änderungen an der Firmware.

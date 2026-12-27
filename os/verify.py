@@ -1,0 +1,35 @@
+"""Read back the image, comparing partition contents to the staged build."""
+import hashlib,sys,struct
+from pathlib import Path
+src,work,image=map(Path,sys.argv[1:])
+assert image.stat().st_size==6144*1024**2
+def digest(file,n):
+    h=hashlib.sha256()
+    while n:
+        b=file.read(min(n,1024*1024))
+        assert b
+        h.update(b)
+        n-=len(b)
+    return h.hexdigest()
+with image.open('rb') as f:
+    mbr=f.read(512)
+    assert mbr[510:]==b'\x55\xaa'
+    f.seek(2047*512)
+    assert f.read(32)==(src/'etc/zocko-id').read_bytes()
+    if src.name=='x86_64':
+        assert any(mbr[:440])
+        assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
+    else:
+        assert (work/'boot/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
+        assert (work/'boot/config.txt').is_file()
+    cursor=2048
+    for i,name in enumerate(('boot.fat','rootfs','data.ext4')):
+        start,count=struct.unpack_from('<II',mbr,454+16*i)
+        p=work/name
+        assert start==cursor and 0<p.stat().st_size<=count*512
+        f.seek(start*512)
+        with p.open('rb') as original:
+            assert digest(f,p.stat().st_size)==digest(original,p.stat().st_size)
+        cursor=start+count
+        print(name,'OK',start,count)
+    assert cursor*512==image.stat().st_size

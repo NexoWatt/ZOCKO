@@ -1,0 +1,17 @@
+#!/bin/sh
+set -u
+umask 077
+xset s off
+feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png
+unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
+mkdir -p .config/zocko .config/retroarch .local/share .cache
+if [ ! -f .config/zocko/sd.json ]; then
+  printf '%s\n' '{"folder":"/media/zocko/ROMs"}' > .config/zocko/sd.json
+fi
+if [ ! -e .config/retroarch/retroarch.cfg ]; then
+  cp /usr/share/zocko/retroarch.cfg .config/retroarch/retroarch.cfg
+fi
+pulseaudio --start --exit-idle-time=-1
+/usr/bin/python3 -B /usr/lib/zocko/pad.py &
+echo 'ZOCKO OS - kiosk'
+exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py

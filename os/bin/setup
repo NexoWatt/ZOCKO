@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+exec </dev/null >/run/start.log 2>&1
+case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)" in *QEMU*) exec >/dev/ttyS0 2>&1;; esac
+blocked() { echo "ZOCKO OS / $1" >/dev/tty1; chvt 1; while :; do sleep 60; done; }
+echo 'ZOCKO OS - data'
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /var
+mkdir -p /var/log /var/cache /var/lib /var/lib/dbus /run/lock /run/dbus /var/empty /dev/pts /dev/shm /run/etc /run/user/1000
+ln -s /run /var/run
+ln -s /run/lock /var/lock
+ln -s /tmp /var/tmp
+cp -a /etc/. /run/etc/
+mount -o bind /run/etc /etc
+mount -t devpts -o gid=5,mode=620 devpts /dev/pts
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm
+mount -t cgroup2 none /sys/fs/cgroup || :
+p=$(cat /run/medium)
+mount -t vfat -o ro,iocharset=iso8859-1,utf8,umask=022,noexec,nodev,nosuid "${p}1" /media/zocko || blocked 'Karte nicht lesbar'
+mount -t ext4 -o nosuid,nodev,noatime "${p}3" /data || blocked 'Spielstand-Partition pruefen'
+mkdir -p /data/home /data/network /data/NetworkManager
+chmod 700 /data/network /data/home /data/NetworkManager /run/user/1000
+chown 1000:1000 /data/home /run/user/1000
+mount -o bind /data/home /home/zocko
+mount -o bind /data/network /etc/NetworkManager/system-connections
+mkdir -p /var/lib/NetworkManager
+mount -o bind /data/NetworkManager /var/lib/NetworkManager
+if [ ! -s /data/machine-id ]; then
+  dbus-uuidgen >/data/machine-id.tmp
+  mv /data/machine-id.tmp /data/machine-id
+fi
+cp /data/machine-id /etc/machine-id
+ln -s /etc/machine-id /var/lib/dbus/machine-id
+hostname zocko
+ip link set lo up
+echo 'ZOCKO OS - hardware'
+udevd --daemon
+udevadm trigger --type=subsystems --action=add
+udevadm trigger --type=devices --action=add
+case "$(uname -m)" in
+ aarch64) modprobe vc4 || :; modprobe v3d || :; modprobe brcmfmac || :;;
+esac
+for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_playstation hid_nintendo; do modprobe "$m" 2>/dev/null || :; done
+udevadm settle --timeout=10 || :
+dbus-daemon --system --fork || echo "Keine Netzwerkverwaltung"
+wpa_supplicant -u -s -B || :
+NetworkManager --pid-file=/run/nm.pid || :
+# Start time sync even when Wi-Fi is configured only after reaching the menu.
+( sleep 4; while :; do ntpd -n -p pool.ntp.org || :; sleep 60; done ) </dev/null >/dev/null 2>&1 &
+if [ -x /usr/bin/glib-compile-schemas ]; then
+  mkdir -p /run/schemas
+  glib-compile-schemas --targetdir=/run/schemas /usr/share/glib-2.0/schemas || :
+fi
+if [ -f /etc/pi5 ]; then
+  i=0
+  until ls /sys/class/drm/card?-HDMI-A-* >/dev/null 2>&1 || [ $i -gt 40 ]; do sleep .25; i=$((i+1)); done
+  for connector in /sys/class/drm/card?-HDMI-A-*; do
+    [ -d "$connector" ] || continue
+    card=${connector##*/}; card=${card%%-*}
+    printf 'Section "Device"\n Identifier "ZOCKO KMS"\n Driver "modesetting"\n Option "kmsdev" "/dev/dri/%s"\nEndSection\n' "$card" >/etc/X11/xorg.conf.d/20-pi.conf
+    break
+  done
+fi
+echo 'ZOCKO OS - display'
+touch /run/os-ready

@@ -1,0 +1,30 @@
+#!/bin/sh
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+[ -f /run/os-ready ] || { sleep 10; exit 1; }
+exec </dev/null >/run/display.log 2>&1
+case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" in *QEMU*) exec >/dev/ttyS0 2>&1;; esac
+export DISPLAY=:0
+export MESA_SHADER_CACHE_DIR=/run/mesa
+export XAUTHORITY=/run/user/1000/Xauthority
+# Create the X11 cookie as the gaming user. Never grant untrusted network clients access.
+su-exec zocko sh -c 'umask 077; touch "$XAUTHORITY"; xauth add :0 . "$(mcookie 2>/dev/null || head -c 16 /dev/urandom | hexdump -e '\''16/1 "%02x"'\'')"'
+/usr/libexec/Xorg :0 vt1 -nolisten tcp -noreset -s 0 -dpms -auth "$XAUTHORITY" -logfile /run/Xorg.log &
+x=$!
+i=0
+until su-exec zocko xdpyinfo >/dev/null 2>&1; do
+  i=$((i+1))
+  if [ $i -gt 300 ] || ! kill -0 "$x"; then
+    tail -40 /run/Xorg.log; kill "$x" || :; sleep 5; exit 1
+  fi
+  sleep .15
+done
+echo 'ZOCKO OS - X11 ready'
+unset MESA_SHADER_CACHE_DIR
+export HOME=/home/zocko USER=zocko LOGNAME=zocko XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=x11
+export LANG=de_DE.UTF-8 TZ=Europe/Berlin XDG_CURRENT_DESKTOP=ZOCKO
+export GSETTINGS_SCHEMA_DIR=/run/schemas PYTHONDONTWRITEBYTECODE=1
+cd /home/zocko || exit 1
+su-exec zocko dbus-run-session -- /usr/lib/zocko/kiosk
+kill "$x" 2>/dev/null
+wait "$x"
+sleep 2

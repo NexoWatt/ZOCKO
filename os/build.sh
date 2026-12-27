@@ -1,0 +1,26 @@
+#!/bin/bash
+# Host: x86-64 Debian 13. Build in an empty directory on a sparse-file capable filesystem.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+dir=$(cd "$(dirname "$0")" && pwd)
+cache=$(realpath -m "${1:?build directory required}")
+mkdir -p "$cache"
+cd "$dir/.."
+make ui
+for arch in x86_64 aarch64; do
+    case "$arch" in
+      x86_64) model=PC-x86_64;;
+      aarch64) model=RPi5-arm64;;
+    esac
+    work=$cache/work-$arch
+    image=$cache/ZOCKO-OS-0.10.0-$model.img
+    python3 -B "$dir/packages.py" "$cache" "$arch"
+    "$dir/image.sh" "$cache/$arch" "$work" "$image"
+    e2fsck -fn "$work/data.ext4"
+    python3 -B "$dir/verify.py" "$cache/$arch" "$work" "$image"
+    if [[ $arch == aarch64 ]];then sh "$dir/pi/verify-piboot.sh" "$work/boot";fi
+    xz -T4 -0 -k "$image"
+    xz -dc "$image.xz" | cmp - "$image"
+done
+cd "$cache"
+sha256sum ZOCKO-OS-0.10.0-{PC-x86_64,RPi5-arm64}.img.xz > ZOCKO-OS-0.10.0-SHA256.txt

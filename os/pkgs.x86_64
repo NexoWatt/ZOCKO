@@ -1,0 +1,2 @@
+linux-lts linux-firmware-none linux-firmware-i915 linux-firmware-xe linux-firmware-amdgpu linux-firmware-intel linux-firmware-rtl_nic linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89
+libretro-mupen64plus
