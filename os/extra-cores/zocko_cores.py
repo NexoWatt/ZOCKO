@@ -157,6 +157,11 @@ def valid_archive(path, spec):
         return False
 
 
+def on_card(name):
+    """Only a candidate. The ELF and its digest must still pass extract()."""
+    return valid_archive(SD / ARCH / (filename(name) + ".zip"), PINS[name][ARCH])
+
+
 def obtain(name, arch, directory, sd, online, cancel, *, prepare=False):
     """Online requests are possible only via explicit user action."""
     archive = sd / arch / (filename(name) + ".zip")
@@ -190,44 +195,55 @@ class Manager:
         self.busy = False
         self.failed = []
         self.current = ""
+        self.offline = False
+        self.progress = (0, 0)
 
     def state(self):
         names = required(ARCH)
-        missing = [n for n in names if installed(n) is None]
         with self.lock:
+            missing = [n for n in names if installed(n) is None]
             return dict(ok=True, busy=self.busy, current=self.current, failed=list(self.failed),
+                        offline=self.offline, onCard=sum(on_card(n) for n in missing),
                         missing=[PINS[n]["name"] for n in missing], total=len(names),
                         mb=sum(PINS[n][ARCH]["zip_size"] for n in missing) // 1048576,
                         mib=sum(PINS[n][ARCH]["size"] for n in missing) // 1048576)
 
-    def start(self, online, subset=None):
-        names = [n for n in required(ARCH) if (subset is None or n in subset) and not installed(n)]
-        if not names:
-            return
+    def start(self, online, subset=None, *, wait=False):
         with self.lock:
             if self.busy:
                 return
-            self.busy = True
+            names = [n for n in required(ARCH) if (subset is None or n in subset)
+                     and (online or on_card(n)) and not installed(n)]
+            self.offline = not online
             self.failed = []
+            if not names:
+                return
+            self.busy = True
+            self.progress = (0, len(names))
             self.cancel.clear()
-        threading.Thread(target=self.worker, args=(names, online), daemon=True).start()
+        if wait:
+            self.worker(names, online)
+        else:
+            threading.Thread(target=self.worker, args=(names, online), daemon=True).start()
 
     def worker(self, names, online):
         try:
-            for name in names:
+            for index, name in enumerate(names, 1):
                 if self.cancel.is_set():
                     break
                 with self.lock:
                     self.current = PINS[name]["name"]
+                    self.progress = (index, len(names))
                 try:
                     spec = PINS[name][ARCH]
                     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
-                    if shutil.disk_usage(HOME).free < spec["size"] + spec["zip_size"] + 64 * 1024**2:
+                    space = spec["size"] + (spec["zip_size"] if online else 0)
+                    if shutil.disk_usage(HOME).free < space + 64 * 1024**2:
                         raise OSError("Speicher")
                     obtain(name, ARCH, target(name, ARCH, HOME).parent, SD, online, self.cancel)
                 except Exception as exc:
                     cause = ("Archiv oder Prüfsumme geändert" if isinstance(exc, (ValueError, zipfile.BadZipFile))
-                             else "Verbindung, SD oder freier Speicher")
+                             else "Verbindung, SD oder freier Speicher" if online else "SD oder freier Speicher")
                     if not self.cancel.is_set():
                         with self.lock:
                             self.failed.append(PINS[name]["name"] + " (" + cause + ")")
@@ -239,6 +255,8 @@ class Manager:
     def request(self, data):
         if data == {"action": "cores-install", "confirm": "yes"}:
             self.start(True)
+        elif data == {"action": "cores-repair", "confirm": "yes"}:
+            self.start(False)
         elif data == {"action": "cores-cancel"}:
             self.cancel.set()
         elif data != {"action": "cores-status"}:
@@ -249,22 +267,67 @@ class Manager:
 manager = Manager()
 
 
+def show_import():
+    """Show only local work, leaving GTK on its main thread and I/O in the worker."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    window = Gtk.Window(type=Gtk.WindowType.POPUP)
+    window.set_accept_focus(False)
+    try:
+        screen = window.get_display()
+        box = (screen.get_primary_monitor() or screen.get_monitor(0)).get_geometry()
+        width = min(round(box.width * .76), box.height)
+        height = round(box.height * .11)
+        window.move(box.x + (box.width - width) // 2, box.y + round(box.height * .79))
+        window.set_default_size(width, height)
+        label = Gtk.Label()
+        style = Gtk.CssProvider()
+        style.load_from_data(b"window { background: #070b13; }")
+        window.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        window.add(label)
+        previous = None
+        while True:
+            with manager.lock:
+                if not manager.busy:
+                    return
+                index, count = manager.progress
+                name = manager.current
+            if index != previous:
+                previous = index
+                size = max(10, height // 4) * 1024
+                label.set_markup(f'<span foreground="#dfff54" size="{size}" weight="bold">Retro einrichten</span>'
+                                 f'<span foreground="white" size="{size}">   {index} / {count}  ·  {name}</span>')
+                window.show_all()
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            time.sleep(.05)
+    finally:
+        window.destroy()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bereitet die ZOCKO-Startpartition vor.")
     parser.add_argument("--arch", choices=("aarch64", "x86_64"))
     parser.add_argument("--sd", type=Path, default=BASE.parent)
     parser.add_argument("--import-sd", action="store_true")
+    parser.add_argument("--show-progress", action="store_true")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args()
     if args.import_sd:
-        for name in required(ARCH):
-            path = SD / ARCH / (filename(name) + ".zip")
-            if valid_archive(path, PINS[name][ARCH]) and not installed(name):
-                try:
-                    obtain(name, ARCH, target(name, ARCH, HOME).parent, SD, False, manager.cancel)
-                except Exception:
-                    print("SD-Import fehlgeschlagen:", name, flush=True)
+        # Finish before the kiosk scans the library. Never fall back to a download.
+        display = args.show_progress and bool(os.getenv("DISPLAY"))
+        manager.start(False, wait=not display)
+        if display and manager.busy:
+            try:
+                show_import()
+            except Exception:
+                # The launcher must still wait for the offline import without GTK.
+                while manager.busy:
+                    time.sleep(.1)
+        for error in manager.failed:
+            print("SD-Import fehlgeschlagen:", error, flush=True)
         return
     arch = args.arch or (BASE / "arch.txt").read_text().strip()
     keys = required(arch)

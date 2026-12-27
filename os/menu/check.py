@@ -258,6 +258,21 @@ def browser(server, service, executable, launch):
         popup("os:cores-confirm")
         assert "Libretro" in page.locator("#popup").inner_text()
         popup("dismiss")
+        import zocko_cores
+        local = dict(ok=True, busy=False, failed=[], missing=["Play!"], total=13, onCard=1)
+        done = dict(local, missing=[], onCard=0)
+        with patch.object(zocko_cores.manager, "request", side_effect=[local, done]) as cores:
+            tap("os:cores-status")
+            popup("os:cores-repair-confirm")
+            assert "Internetverbindung" in page.locator("#popup").inner_text()
+            popup("os:cores-repair")
+            page.locator("#popup").get_by_text("13 von 13 Zusatzkernen", exact=False).wait_for()
+            assert "offline verfügbar" in page.locator("#popup").inner_text()
+            assert not page.locator('#popup [data-action^="os:cores-"]').count()
+            assert [c.args[0] for c in cores.call_args_list] == [
+                {"action": "cores-status"}, {"action": "cores-repair", "confirm": "yes"}]
+            popup("dismiss")
+        print("OK · SD repair requests only offline installation and shows all 13 verified cores")
         tap("console")
         instructions = page.locator("#popup").inner_text()
         assert all(text in instructions for text in ("Zurück zu ZOCKO", "Super + Z", "Guide, PS oder Home", "L1 + R1 + Start"))
@@ -382,6 +397,7 @@ def browser(server, service, executable, launch):
         assert launch.call_count == 3
         tap("os:wifi")
         assert 'WPA2/3' in page.locator('#popup [data-action="os:select:0"]').inner_text()
+        assert 'WPA3' in page.locator('#popup [data-action="os:select:1"]').inner_text()
         popup("os:select:0")
         assert not page.locator("#popup img").count()
         secret = page.locator("#os-secret")
@@ -470,6 +486,7 @@ def browser(server, service, executable, launch):
         secret.fill("Fehler123")
         popup("os:connect")
         page.get_by_text('WLAN nicht verbunden',exact=True).wait_for()
+        assert last_connect()['kind']=='sae' and 'band' not in last_connect()
         assert not page.locator('#popup [data-action^="os:select:1:"]').count()
         popup("os:select:1")
         assert masked() and not secret.input_value()
@@ -550,7 +567,7 @@ def main():
                 return {"ok":True,"ip":"192.0.2.7","warning":"Hinweis <img src=x>" if req.get('band') else ""}
             return {"ok":True,"ethernet":True,"wifi":False,"radio":True,
                     "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99,"mixed":True,"dualBand":True},
-                                {"ssid":"WPA3-Test","kind":"sae","strength":82}]}
+                                {"ssid":"<img src=x>","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
             server.test_finish_transfer = end_transfer
             server.test_new_boot = new_boot

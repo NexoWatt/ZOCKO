@@ -1,10 +1,12 @@
 """Offline unit checks. No external files or running emulators required."""
+from contextlib import ExitStack
 import hashlib
 import io
 import json
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -60,12 +62,68 @@ class Installer(unittest.TestCase):
     def test_allowlist_and_confirmation(self):
         with patch.object(z.manager, "start", side_effect=AssertionError):
             for req in ({"action":"cores-install"}, {"action":"cores-install","confirm":"yes","url":"any"},
+                        {"action":"cores-repair"}, {"action":"cores-repair","confirm":"yes","online":True},
                         {"action":"cores-install","confirm":True}, {"action":"cores-custom"}):
                 self.assertFalse(z.manager.request(req)["ok"])
         self.assertRaises(ValueError, z.filename, "../traversal")
         self.assertRaises(ValueError, z.check_format, "play", ".bin")
         self.assertRaises(ValueError, z.check_format, "citra", ".cxi")
         z.check_format("play", ".ELF")
+
+    def test_kiosk_and_manual_repair_without_network(self):
+        names = z.required(self.arch)
+        with ExitStack() as stack:
+            stack.enter_context(patch.multiple(z, SD=self.root / "Retro", HOME=self.root / "home",
+                                               ARCH=self.arch, WRAPPER="/bin/sh", manager=z.Manager()))
+            stack.enter_context(patch("sys.argv", ["zocko_cores.py", "--import-sd"]))
+            network = stack.enter_context(patch.object(z, "download", side_effect=AssertionError))
+            z.main()  # Public image with no archives
+            self.assertEqual(z.manager.state()["onCard"], 0)
+            self.assertFalse(z.HOME.exists())
+            source = z.SD / self.arch
+            source.mkdir(parents=True)
+            for name in names:
+                stack.enter_context(patch.dict(z.PINS[name][self.arch], size=len(self.payload),
+                    so_sha256=hashlib.sha256(self.payload).hexdigest()))
+                (source / (z.filename(name) + ".zip")).write_bytes(self.archive(self.payload, z.filename(name)).read())
+            self.assertEqual(z.manager.state()["onCard"], 13)
+            # A missing display library may suppress the progress indicator, but
+            # it must not return to the launcher before the files are available.
+            with patch("sys.argv", ["zocko_cores.py", "--import-sd", "--show-progress"]), \
+                    patch.dict(z.os.environ, DISPLAY=":0"), patch.object(z, "show_import", side_effect=ImportError):
+                z.main()
+            self.assertFalse(z.manager.busy)
+            self.assertEqual(z.manager.progress, (13, 13))
+            self.assertEqual(z.manager.state()["missing"], [])
+            with patch.object(z, "obtain", wraps=z.obtain) as obtain:
+                z.main()
+                obtain.assert_not_called()
+                dest = z.installed(self.name)
+                dest.write_bytes(self.payload[:-1] + b"X")
+                z.main()
+                self.assertEqual(z.installed(self.name), dest)
+                obtain.assert_called_once()
+
+            # A corrupt card entry cannot activate code or trigger a download.
+            dest.unlink()
+            source_file = source / (z.filename(self.name) + ".zip")
+            source_file.write_bytes(self.archive(self.payload[:-1] + b"X").read())
+            z.installed(names[-1] if names[-1] != self.name else names[0]).unlink()
+            with patch("builtins.print"):
+                z.main()
+            self.assertFalse(dest.exists())
+            self.assertEqual(z.manager.state()["missing"], [z.PINS[self.name]["name"]])
+            self.assertEqual(len(z.manager.state()["failed"]), 1)
+            source_file.write_bytes(self.archive(self.payload).read())
+            state = z.manager.request({"action":"cores-repair", "confirm":"yes"})
+            deadline = time.monotonic() + 5
+            while state["busy"] and time.monotonic() < deadline:
+                time.sleep(0.01)
+                state = z.manager.request({"action":"cores-status"})
+            self.assertTrue(state["offline"])
+            self.assertFalse(state["busy"] or state["failed"] or state["missing"])
+            self.assertEqual(z.installed(self.name), dest)
+            network.assert_not_called()
 
     def test_profiles(self):
         systems = json.loads((z.BASE.parents[1] / "linux/catalog.json").read_text())["systems"]

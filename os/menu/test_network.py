@@ -32,6 +32,23 @@ class NetworkTests(unittest.TestCase):
             dict(ssid='SAE', strength=92, kind='sae'),
             dict(ssid='Test:WLAN', strength=89, kind='wpa-psk', dualBand=True, mixed=True)])
 
+    def test_same_ssid_preserves_security_choices(self):
+        rows = [':98:WPA3:5200 MHz:Home', ':81:WPA2 WPA3:2437 MHz:Home',
+                ':44:WPA2 WPA3:5200 MHz:Home', ':60:WPA3:5500 MHz:Home']
+        for order in (rows, rows[::-1]):
+            with self.subTest(order=order):
+                self.nm.side_effect = ['wifi:disconnected:wlan0', '\n'.join(order)]
+                self.assertEqual(api.status()['networks'], [
+                    dict(ssid='Home', strength=98, kind='sae'),
+                    dict(ssid='Home', strength=81, kind='wpa-psk', mixed=True, dualBand=True)])
+
+    def test_same_ssid_does_not_merge_bands_across_security_modes(self):
+        self.nm.side_effect = ['wifi:disconnected:wlan0',
+                               ':92:WPA2:2437 MHz:Home\n:87:WPA3:5200 MHz:Home']
+        self.assertEqual(api.status()['networks'], [
+            dict(ssid='Home', strength=92, kind='wpa-psk'),
+            dict(ssid='Home', strength=87, kind='sae')])
+
     def test_scan_timeout_keeps_current_connection(self):
         for retry in ('*:90:WPA2:2437 MHz:Test', OSError()):
             self.nm.side_effect = ['wifi:connected:wlan0', LIVE,

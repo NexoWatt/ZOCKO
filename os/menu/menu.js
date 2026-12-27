@@ -306,14 +306,17 @@ setTimeout(osBoot,3500);
 // Runs in the unprivileged kiosk only. No user-supplied paths or URLs.
 function osCores(action){
  const args={action};
- if(action==='cores-install')args.confirm='yes';
+ if(action==='cores-install'||action==='cores-repair')args.confirm='yes';
+ if(action==='cores-repair-confirm')return dialog('Von SD-Karte reparieren?',
+   'ZOCKO prüft die Archive auf der Startkarte und ersetzt nur fehlende oder beschädigte Kerne. Deine Spiele und Spielstände bleiben erhalten. Es wird keine Internetverbindung benötigt.',
+   [['dismiss','Abbrechen'],['os:cores-repair','Offline reparieren']]);
  if(action==='cores-confirm')return dialog('Zusätzliche Kerne installieren?',
    'Direktbezug von Libretro für den privaten Gebrauch. Einige Lizenzen beschränken die kommerzielle Nutzung. Hinweise auf der Startpartition unter Retro/NOTICE.md. Es werden keine Spiele oder BIOS-Dateien geladen.',
    [['dismiss','Abbrechen'],['os:cores-install','Herunterladen und prüfen']]);
  osRequest(args,'Retro-Emulatoren','Lokale Kerne werden geprüft …',async data=>{
    const title='Retro-Emulatoren · '+(data.total-data.missing.length)+' von '+data.total+' Zusatzkernen';
    if(data.busy){
-     dialog(title,'Lade und prüfe '+(data.current||'Dateien')+' … Bereits geprüfte Kerne bleiben gespeichert.',
+     dialog(title,(data.offline?'Prüfe von der SD-Karte · ':'Lade und prüfe ')+(data.current||'Dateien')+' … Bereits geprüfte Kerne bleiben gespeichert.',
        [['dismiss','Im Hintergrund'],['os:cores-cancel','Abbrechen']]);
      const busy=modal.firstChild;
      setTimeout(()=>{if(!modal.hidden&&busy===modal.firstChild)osCores('cores-status')},1700);
@@ -323,10 +326,20 @@ function osCores(action){
    await refresh();
    if(current!==modal.firstChild||modal.hidden)return;
    const missing=data.missing.length;
-   let info=missing?'Es fehlen '+data.missing.join(', ')+'. Download ca. '+data.mb+' MiB, entpackt '+data.mib+' MiB.':
-     'Alle vorgesehenen Zusatzkerne sind lokal vorhanden. Wähle dein Spiel unter Retro. Einige Systeme benötigen eigene Firmware. Leistung und Kompatibilität hängen vom Spiel und der Hardware ab.';
-   if(missing&&data.failed.length)info+=' Zuletzt fehlgeschlagen bei '+data.failed.slice(0,2).join(', ')+'. Prüfe Netzwerk, Speicher und Softwareupdate.';
-   dialog(title,info,[...(missing?[['os:cores-confirm','Fehlende ergänzen'],['os:wifi','Netzwerk'],['os:ota-status','Softwareupdate']]:[]),
-     ['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
+   const options=[];
+   let info='Alle Zusatzkerne sind geprüft und offline verfügbar. Wähle dein Spiel unter Retro. Einige Systeme benötigen eigene Firmware. Leistung und Kompatibilität hängen vom Spiel und der Hardware ab.';
+   if(missing){
+     info='Fehlend oder beschädigt · '+data.missing.join(', ')+'.';
+     if(data.onCard){
+       info+=' Auf der SD-Karte gefunden · '+data.onCard+' von '+missing+' Archiven. ZOCKO kann sie ohne Internet prüfen und installieren.';
+       options.push(['os:cores-repair-confirm','Von SD-Karte reparieren']);
+     }
+     if(data.failed.length)info+=' Zuletzt fehlgeschlagen bei '+data.failed.slice(0,2).join(', ')+'.';
+     if(!data.onCard||data.onCard<missing||data.failed.length){
+       info+=' Online-Bezug bis zu '+data.mb+' MiB, entpackt '+data.mib+' MiB.';
+       options.push(['os:cores-confirm','Online ergänzen'],['os:wifi','Netzwerk'],['os:ota-status','Softwareupdate']);
+     }
+   }
+   dialog(title,info,[...options,['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
  });
 }

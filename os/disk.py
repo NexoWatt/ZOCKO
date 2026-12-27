@@ -27,7 +27,7 @@ else:
     for dtb in sorted((boot/'A').glob('bcm2712*.dtb')):
         shutil.copyfile(dtb,boot/'B'/dtb.name)
 # The portable helper can fill the card before its very first offline boot.
-shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__pycache__','*.pyc','test*.py','opensource.py','stage.py','verify_profiles.py'))
+shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__pycache__','*.pyc','test*.py','opensource.py','stage.py','verify_profiles.py','prepare_image.py'))
 (boot/'Retro'/'arch.txt').write_text(arch+'\n')
 (boot/'Retro'/'Start.cmd').write_text('@echo off\ncd /d "%~dp0"\npy -3 zocko_cores.py\npause\n',newline='\r\n')
 (boot/'BIOS').mkdir()

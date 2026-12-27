@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.6."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.7."""
 from pathlib import Path
 import json
 import shutil
@@ -125,7 +125,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.6</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.7</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+

@@ -130,21 +130,24 @@ def status():
             kind = "sae"
         elif "WPA2" in security:
             kind = "wpa-psk"
-            if "WPA3" in security:
-                mixed.add(ssid)
         else:
             continue
+        # An SAE-only access point can share its SSID with a transition-mode
+        # access point. Keep selection and explicit retry options separate.
+        key = (ssid, kind)
+        if kind == "wpa-psk" and "WPA3" in security:
+            mixed.add(key)
         band = re.match(r"(\d+)", frequency)
         if band:
             mhz = int(band[1])
-            bands.setdefault((ssid, kind), set()).add(2 if 2400 <= mhz <= 2500 else 5)
+            bands.setdefault(key, set()).add(2 if 2400 <= mhz <= 2500 else 5)
         entry = dict(ssid=ssid, strength=min(int(strength), 100), kind=kind)
-        if ssid not in found or found[ssid]["strength"] < entry["strength"]:
-            found[ssid] = entry
-    for name, entry in found.items():
-        if name in mixed and entry["kind"] == "wpa-psk":
+        if key not in found or found[key]["strength"] < entry["strength"]:
+            found[key] = entry
+    for key, entry in found.items():
+        if key in mixed:
             entry["mixed"] = True
-        if bands.get((name, entry["kind"])) == {2, 5}:
+        if bands.get(key) == {2, 5}:
             entry["dualBand"] = True
     result["networks"] = sorted(found.values(), key=lambda row: -row["strength"])[:30]
     return result

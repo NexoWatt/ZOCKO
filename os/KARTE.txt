@@ -1,4 +1,4 @@
-ZOCKO OS 0.11.6 / Testbild 1
+ZOCKO OS 0.11.7 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Mit B, Esc oder Weiter zu ZOCKO überspringst du die Einrichtung.
@@ -13,8 +13,9 @@ Entferne den Update-Stick erst bei „Update bereit“. Lass das Startmedium ste
 Schalte ZOCKO aus, bevor du das Startmedium entfernst.
 Eigene Spiele liegen in ROMs im passenden Systemordner, zum Beispiel ROMs/nes.
 Eigene BIOS-Dateien für die RetroArch-Kerne gehören in BIOS.
-Zusatzkerne vor dem ersten Start vorbereiten unter Retro/NOTICE.md (privat).
-Alternativ im System unter Retro-Emulatoren direkt vom Anbieter laden.
+Vorbereitete Karten mit 13 Zusatzkernen richten sich offline selbst ein.
+Warte bis zur Spieleauswahl. Prüfe System > Retro-Emulatoren (13 von 13).
+Bei fehlenden Kernen dort von der SD-Karte reparieren oder Retro/NOTICE.md lesen.
 Joy-Con seitlich per SYNC koppeln, Wii Remote mit roter SYNC-Taste.
 Die anderen Partitionen enthalten das System und deine Spielstände. Nicht formatieren.
 Quellcode und Hinweise https://github.com/NexoWatt/ZOCKO

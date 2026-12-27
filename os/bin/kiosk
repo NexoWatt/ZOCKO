@@ -18,7 +18,7 @@ pulseaudio --start --exit-idle-time=-1
 # launcher can cover the animation. Do not hold up the console on failure.
 (
   if mkdir "$XDG_RUNTIME_DIR/zocko-intro" 2>/dev/null; then
-    timeout -s KILL 15 /usr/bin/python3 -I -B /usr/share/zocko/intro/boot.py && exit 0
+    timeout -s KILL 35 /usr/bin/python3 -I -B /usr/share/zocko/intro/boot.py && exit 0
   fi
   timeout -s KILL 3 feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png || :
 )
@@ -26,6 +26,6 @@ pulseaudio --start --exit-idle-time=-1
 /usr/bin/python3 -B /usr/lib/zocko/nintendo.py &
 /usr/bin/python3 -I -B /usr/lib/zocko/browser_bar.py &
 # Only local, digest-pinned SD archives. No network request at boot.
-/usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_cores.py --import-sd
+/usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_cores.py --import-sd --show-progress
 echo 'ZOCKO OS - kiosk'
 exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py
