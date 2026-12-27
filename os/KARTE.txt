@@ -1,4 +1,4 @@
-ZOCKO OS 0.11.3 / Testbild 1
+ZOCKO OS 0.11.4 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Mit B, Esc oder Weiter zu ZOCKO überspringst du die Einrichtung.

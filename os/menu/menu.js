@@ -1,15 +1,22 @@
 // ZOCKO OS controls. Request data stays on this console.
-let wifiChoices=[], selectedWifi=null, keyboardPage=0;
+let wifiChoices=[], keyboardPage=0;
 const osPower=()=>dialog('Energie','Beende zuerst laufende Spiele und speichere deinen Fortschritt.',[
  ['dismiss','Abbrechen'],['os:reboot','Neu starten'],['os:off','Ausschalten']]);
-async function osRequest(payload,title,info,done){
+async function osRequest(payload,title,info,done,retries=[]){
  dialog(title,info,[['dismiss','Ausblenden']]);
  const pending=modal.firstChild;
  let response;
- try{response=await hostAPI('os',payload)}catch{}
+ try{
+   const request=hostAPI('os',payload);
+   // hostAPI has already serialized the body. Never carry the key into a retry.
+   if(payload.action==='connect')delete payload.password;
+   response=await request;
+ }catch{}
  if(pending!==modal.firstChild)return;
- if(!response?.ok)return dialog('Aktion fehlgeschlagen',response?.error||'Systemdienst nicht erreichbar.',[
-  ...(payload.action==='connect'||payload.action==='status'?[['os:wifi','Netzwerk']]:[]),['dismiss','Schließen']]);
+ if(!response?.ok)return dialog(retries.length?'WLAN nicht verbunden':'Aktion fehlgeschlagen',
+  response?.error||'Systemdienst nicht erreichbar.',[
+   ...retries,
+   ...(payload.action==='connect'||payload.action==='status'?[['os:wifi','Netzwerk']]:[]),['dismiss','Schließen']]);
  done(response)
 }
 function osIntro(mode){
@@ -25,10 +32,11 @@ function osIntro(mode){
 }
 function osNetworks(data){
  wifiChoices=data.networks;
- const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):''].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
- const note=!data.radio?'Kein WLAN-Adapter erkannt. Nutze ein LAN-Kabel.':
+ const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):'',data.ip].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
+ const note=!data.radio?(data.ethernet?'Kein WLAN-Adapter erkannt.':'Kein WLAN-Adapter erkannt. Nutze ein LAN-Kabel.'):
+   data.scanDelayed?'WLAN-Suche verzögert. Die Liste zeigt den letzten Stand. Bitte erneut suchen.':
    !wifiChoices.length?'Kein passendes WLAN gefunden. Bitte erneut suchen.':'Wähle ein privates WLAN mit WPA2 oder WPA3.';
- const list=wifiChoices.map((a,i)=>btn('os:select:'+i,ico('wifi')+'<b>'+esc(a.ssid)+'</b><small>'+(a.kind==='sae'?'WPA3':'WPA2')+' · '+a.strength+' %</small>','plain')).join('');
+ const list=wifiChoices.map((a,i)=>btn('os:select:'+i,ico('wifi')+'<b>'+esc(a.ssid)+'</b><small>'+(a.mixed?'WPA2/3':a.kind==='sae'?'WPA3':'WPA2')+' · '+a.strength+' %</small>','plain')).join('');
  dialog('Netzwerk',state,[['os:wifi','Neu suchen'],['dismiss','Zurück']],'<p>'+esc(note)+'</p><div class="os-list">'+list+'</div>');
 }
 function osKeyboard(){
@@ -38,12 +46,34 @@ function osKeyboard(){
  const keys=[...chars].map(ch=>btn('os:key:'+ch.codePointAt(0),esc(ch),'plain')).join('');
  $('#os-keys').innerHTML=keys+btn('os:key:32','Leer','plain');
 }
-function osPassword(network){
- if(!network)return;
- selectedWifi=network;keyboardPage=0;
- dialog(network.ssid,'Dein WLAN-Passwort wird auf diesem Gerät gespeichert.',[
-  ['os:connect','Verbinden'],['os:wifi','Zurück']],
-  '<div class="os-entry"><input id="os-secret" type="password" maxlength="63" spellcheck="false" aria-label="WLAN-Passwort" autocomplete="off" placeholder="WLAN-Passwort"><button class="plain" data-action="os:erase" aria-label="Zeichen löschen">⌫</button></div>'+
+function osWifiVisible(visible){
+ const field=$('#os-secret');
+ if(!field)return;
+ field.type=visible?'text':'password';
+ const toggle=$('#os-visibility');
+ toggle.textContent=visible?'Verbergen':'Anzeigen';
+ toggle.setAttribute('aria-pressed',String(visible));
+}
+function osClearWifi(){
+ const field=$('#os-secret');
+ if(field){osWifiVisible(false);field.value=''}
+}
+window.addEventListener('blur',()=>osWifiVisible(false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)osWifiVisible(false)});
+window.addEventListener('pagehide',osClearWifi);
+function osPassword(index,mode=''){
+ const network=wifiChoices[index];
+ if(!network||(mode==='wpa2'&&!network.mixed)||(mode==='bg'&&!network.dualBand))return;
+ keyboardPage=0;
+ const notice=mode==='wpa2'?'ZOCKO nutzt für dieses WLAN nur WPA2 ohne geschützte Management-Frames. Dein Router bleibt unverändert.':
+              mode==='bg'?'ZOCKO nutzt für dieses WLAN nur 2,4 GHz. Die WLAN-Sicherheit bleibt unverändert.':'';
+ // On short displays the regular dialog paragraph is hidden to fit the keyboard.
+ dialog(network.ssid,notice?'':'Nach dem Verbinden speichert ZOCKO das Passwort auf diesem Gerät.',[
+  ['os:connect',mode==='wpa2'?'Mit WPA2 verbinden':mode==='bg'?'Mit 2,4 GHz verbinden':'Verbinden'],['os:wifi','Zurück']],
+  (notice?'<div role="note">'+esc(notice)+'</div>':'')+
+  '<div class="os-entry"><input id="os-secret" data-index="'+index+'" data-mode="'+mode+'" type="password" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="WLAN-Passwort" autocomplete="off" placeholder="WLAN-Passwort">'+
+  '<button class="plain" id="os-visibility" aria-controls="os-secret" aria-pressed="false" data-action="os:visible">Anzeigen</button>'+
+  '<button class="plain" data-action="os:erase" aria-label="Zeichen löschen">⌫</button></div>'+
   '<div id="os-keys"></div><div class="os-modes">'+[['abc','abc'],['ABC','ABC'],['symbols','#+=']].map(([key,title])=>btn('os:'+key,title,'plain')).join('')+'</div>');
  osKeyboard();choose($('#os-keys button'),false);
 }
@@ -53,7 +83,8 @@ function osAction(cmd){
  if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);
- if(cmd.startsWith('select:'))return osPassword(wifiChoices[Number(cmd.slice(7))]);
+ const choice=/^select:(\d+)(?::(wpa2|bg))?$/.exec(cmd);
+ if(choice)return osPassword(Number(choice[1]),choice[2]);
  if(cmd==='off'||cmd==='reboot'){
    const label=cmd==='off'?'Ausschalten':'Neu starten';
    return dialog(label+'?','Alle geöffneten Spiele werden geschlossen. Nicht gespeicherte Änderungen gehen verloren.',
@@ -63,25 +94,41 @@ function osAction(cmd){
    const message=cmd==='confirm:off'?'ZOCKO wird ausgeschaltet …':'ZOCKO startet neu …';
    return osRequest({action:cmd.slice(8),confirm:'yes'},message,'Bitte warte einen Moment.',()=>dialog(message,'',[]));
  }
- if(!field||!selectedWifi)return;
+ if(!field)return;
+ const index=Number(field.dataset.index),network=wifiChoices[index];
+ if(!network)return;
+ if(cmd==='visible')return osWifiVisible(field.type==='password');
  if(['abc','ABC','symbols'].includes(cmd)){
    keyboardPage=['abc','ABC','symbols'].indexOf(cmd);osKeyboard();return;
  }
- if(cmd==='erase'){field.value=Array.from(field.value).slice(0,-1).join('');return}
- if(cmd.startsWith('key:')){
-   const next=field.value+String.fromCodePoint(Number(cmd.slice(4)));
-   if(new TextEncoder().encode(next).length<=63)field.value=next;
+ const mode=field.dataset.mode,sae=mode!=='wpa2'&&network.kind==='sae';
+ if(cmd==='erase'||cmd.startsWith('key:')){
+   let start=field.selectionStart;
+   const end=field.selectionEnd;
+   const value=cmd==='erase'?'':String.fromCodePoint(Number(cmd.slice(4)));
+   if(cmd==='erase'&&start===end&&start)start-=Array.from(field.value.slice(0,start)).pop().length;
+   const next=field.value.slice(0,start)+value+field.value.slice(end);
+   if(value&&new TextEncoder().encode(next).length>(sae?63:64))return show('Das WLAN-Passwort ist zu lang.');
+   field.setRangeText(value,start,end,'end');
+   field.scrollLeft=field.scrollWidth;
    return;
  }
  if(cmd==='connect'){
    const bytes=new TextEncoder().encode(field.value).length;
-   if(bytes<8||bytes>63)return show('Bitte 8 bis 63 Byte eingeben.');
-   const {ssid,kind}=selectedWifi;
+   if(sae&&(!bytes||bytes>63))return show('Für WPA3 bitte 1 bis 63 Byte eingeben.');
+   if(!sae&&(bytes<8||bytes>63)&&!/^[0-9a-fA-F]{64}$/.test(field.value))
+     return show('Für WPA2 bitte 8 bis 63 Byte oder genau 64 Hexadezimalzeichen eingeben.');
+   const {ssid,kind}=network,select='os:select:'+index;
+   const retries=[[select,mode?'Standard versuchen':'Erneut versuchen']];
+   if(network.mixed)retries.push([select+':wpa2','Mit WPA2 versuchen']);
+   if(network.dualBand)retries.push([select+':bg','2,4 GHz versuchen']);
    const body={action:'connect',ssid,kind,password:field.value};
-   field.value='';selectedWifi=null;
-   return osRequest(body,'Verbindung wird hergestellt',ssid,()=>{
-     clock();dialog('WLAN verbunden',ssid,[['dismiss','Fertig'],['os:wifi','Netzwerk']]);
-   });
+   // Each retry is a new, explicit choice. Never combine radio and security overrides.
+   if(mode==='wpa2'&&network.mixed)body.kind='wpa2-only';
+   if(mode==='bg'&&network.dualBand)body.band='bg';
+   return osRequest(body,'Verbindung wird hergestellt',ssid,data=>{
+     clock();dialog('WLAN verbunden',[ssid,data.ip,data.warning].filter(Boolean).join(' · '),[['dismiss','Fertig'],['os:wifi','Netzwerk']]);
+   },retries);
  }
 }
 

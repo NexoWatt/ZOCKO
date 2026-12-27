@@ -1,11 +1,11 @@
-# ZOCKO OS 0.11.3 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.11.4 · Testabbilder mit A/B-Updates
 
 Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.11.3-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.11.3-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.11.4-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.11.4-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Der Build zielt auf UEFI-PCs mit Intel- oder AMD-Grafik. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
@@ -19,10 +19,10 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 
 ## Startlogo und Ton
 
-Im Entwicklungsstand nach 0.11.3 startet nach der Grafik- und Audioeinrichtung
+Nach der Grafik- und Audioeinrichtung startet ab 0.11.4
 eine dreisekündige Animation. Sie läuft auf dem Pi 5 und am PC parallel zum
 Laden der Oberfläche. Bis dahin kann das Gerät ein statisches Bild anzeigen.
-Die veröffentlichte Beta 0.11.3 zeigt weiterhin das unbewegte Logo ohne Ton.
+Bei einem Neustart von 0.11.3 bleibt das Logo noch statisch und stumm.
 
 Unter **System → Startlogo & Ton** wählst du **Animation mit Ton** (Standard),
 **Animation ohne Ton** oder **Standbild ohne Ton**. Die Auswahl gilt ab dem
@@ -34,6 +34,22 @@ Für den ersten Test den Bildschirm mit Lautsprechern vor dem Einschalten an
 HDMI 0 anschließen. ZOCKO verwendet den dann verfügbaren Standardausgang und
 ändert weder Lautstärke noch Stummschaltung. Später verbundene
 Bluetooth-Kopfhörer können den Startton verpassen. Auch ohne Audioausgang startet ZOCKO.
+
+## WLAN und Update von 0.11.3
+
+Wenn 0.11.3 keine WLAN-Verbindung hält, schließe für das erste Update vorübergehend ein LAN-Kabel zum Router an. Lass die SD-Karte im Pi und sichere vorher wichtige Spielstände. Unter **System → Softwareupdate** wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.11.4. Nach **Neustart zum Testen** die Stromversorgung angeschlossen lassen und die Versionsnummer in **System** prüfen.
+
+Ziehe nach dem erfolgreichen Update das LAN-Kabel ab. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
+
+ZOCKO wartet bis zu 90 Sekunden auf die Anmeldung und die Adressvergabe. Eine angezeigte IP-Adresse bestätigt den lokalen Netzwerkzugang. Prüfe danach mit **Jetzt prüfen** den Zugriff auf den Update-Server. Falls die Verbindung fehlschlägt, notiere den WLAN-Code. Teile keine Zugangsdaten.
+
+- **WLAN 02** · Netzwerk oder Adapter nicht gefunden. Suche erneut.
+- **WLAN 03** · Die Anmeldung ist fehlgeschlagen. Prüfe das Passwort und die Einstellung WPA2 oder WPA3.
+- **WLAN 04** · Keine nutzbare IP-Adresse. Prüfe die automatische Adressvergabe (DHCP) am Router.
+- **WLAN 05 oder 06** · Zeitüberschreitung oder Abbruch. Prüfe Empfang und Routerzugriff.
+- **WLAN 07 bis 09** · Profil, Statusabfrage oder Speicherung prüfen. Bei 09 bleibt die aktuelle Verbindung bestehen.
+
+Wenn beim selben WLAN mehrere Frequenzen erkannt werden, kannst du nach einem Fehler **2,4 GHz versuchen** wählen. Das gewählte Profil bleibt dann auf diesem Frequenzband. Bei einem gemischten WPA2/WPA3-Netz gibt es zusätzlich **Mit WPA2 versuchen**. Dieser ausdrücklich gewählte Modus nutzt WPA2 ohne geschützte Management-Frames. Er ändert keine Routereinstellungen und steht bei reinen WPA3-Netzen nicht zur Verfügung. Beim nächsten Einrichten kannst du wieder den Standard wählen.
 
 ## Controller und Bluetooth
 
@@ -124,7 +140,7 @@ Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Di
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.11.3 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.11.4 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für den Download brauchst du die Paketgröße plus mindestens 128 MiB im persönlichen Bereich und Platz für die neuen Startdateien auf der FAT-Partition.
@@ -132,11 +148,11 @@ Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Di
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.3 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.4 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.11.3. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.11.4. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Der [CI-Build](../packaging-tools/ci-build-os.Dockerfile) enthält die vollständige Paketliste einschließlich Clang 19, LLD 19, pkgconf, patch, sqv, binutils und debian-archive-keyring. Für den Build auf Debian 13 x86-64 benötigst du Python 3, GNU tar, curl, GNU make, Bash, xz-utils, zstd, cpio, squashfs-tools, e2fsprogs, dosfstools, mtools, grub-common, grub-efi-amd64-bin, grub-pc-bin und device-tree-compiler. Nutze ein neues, leeres Arbeitsverzeichnis außerhalb des Projekts auf einem Dateisystem mit Unterstützung für Sparse-Dateien. Plane mindestens 20 GB freien Platz ein. Die Skripte nutzen keine Loop-Geräte und benötigen keine Root-Shell.
 
@@ -151,7 +167,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.11.3-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.11.4-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

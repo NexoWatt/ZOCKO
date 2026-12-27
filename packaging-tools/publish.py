@@ -322,7 +322,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
+        + ("\n\n**ZOCKO OS für Pi 5 und PC** · Animiertes Startlogo mit abschaltbarem Ton. "
+           "Das WLAN-Menü zeigt das Passwort auf Wunsch an und wartet länger auf eine IP-Adresse. "
+           "Bei Problemen mit 0.11.3 das Update per LAN über **System → Softwareupdate → Beta → Jetzt prüfen** starten. "
+           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.4/os/README.md#wlan-und-update-von-0113)\n\n"
+           if tag == "v0.11.4" else "")
+        + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)
     rid = release_id()

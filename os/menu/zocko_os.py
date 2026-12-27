@@ -1,5 +1,6 @@
 """Private interface between the ZOCKO kiosk and the OS. Run with python3 -I -B."""
 import contextlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -59,7 +60,7 @@ def nm(*args, wait=8):
         [NM, "--colors", "no", "--wait", str(wait), *args],
         env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"},
         shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL, timeout=wait + 3, check=True,
+        stderr=subprocess.PIPE, timeout=wait + 3, check=True,
     )
     return result.stdout.decode("utf-8", "replace")
 
@@ -68,21 +69,55 @@ def valid_ssid(text):
     return bool(text and text.isprintable() and "\ufffd" not in text and len(text.encode()) <= 32)
 
 
+def local_ip(lines):
+    # No external reachability test. Even a LAN-only profile may be useful.
+    for row in lines.splitlines():
+        if not row.startswith(("IP4.ADDRESS", "IP6.ADDRESS")):
+            continue
+        try:
+            ip = ipaddress.ip_interface(row.partition(":")[2].strip()).ip
+        except ValueError:
+            continue
+        if not (ip.is_link_local or ip.is_loopback or ip.is_unspecified or ip.is_multicast):
+            return str(ip)
+    return ""
+
+
 def status():
-    devices = nm("-t", "-f", "TYPE,STATE", "device", "status").splitlines()
-    active = {d.partition(":")[0] for d in devices if d.endswith(":connected")}
+    devices = nm("-t", "-f", "TYPE,STATE,DEVICE", "device", "status").splitlines()
+    active = {}
+    for row in devices:
+        kind, _, rest = row.partition(":")
+        state, _, name = rest.partition(":")
+        if state == "connected":
+            active[kind] = name
     result = dict(ok=True, ethernet="ethernet" in active, wifi="wifi" in active,
                   radio=any(d.startswith("wifi:") for d in devices), networks=[])
+    iface = active.get("wifi") or active.get("ethernet")
+    if iface and re.fullmatch(r"[a-zA-Z0-9][\w.-]{0,14}", iface):
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            result["ip"] = local_ip(nm("-t", "-e", "no", "-f", "IP4.ADDRESS,IP6.ADDRESS",
+                                        "device", "show", iface, wait=3))
     if not result["radio"]:
         return result
-    rows = nm("-t", "-e", "yes", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
-              "device", "wifi", "list", "--rescan", "auto")
-    found = {}
+    # Refreshes can be deferred by the radio after a slow association. Do
+    # not lose a live connection or its address just because a scan failed.
+    scan = ("-t", "-e", "yes", "-f", "IN-USE,SIGNAL,SECURITY,FREQ,SSID",
+            "device", "wifi", "list", "--rescan")
+    try:
+        rows = nm(*scan, "auto", wait=12)
+    except (OSError, subprocess.SubprocessError):
+        result["scanDelayed"] = True
+        try:
+            rows = nm(*scan, "no", wait=3)
+        except (OSError, subprocess.SubprocessError):
+            return result
+    found, bands, mixed = {}, {}, set()
     for line in rows.splitlines():
-        fields = line.split(":", 3)
-        if len(fields) != 4:
+        fields = line.split(":", 4)
+        if len(fields) != 5:
             continue
-        used, strength, security, escaped = fields
+        used, strength, security, frequency, escaped = fields
         ssid = re.sub(r"\\([:\\])", r"\1", escaped)
         if not valid_ssid(ssid) or not re.fullmatch(r"[0-9]{1,3}", strength):
             continue
@@ -94,46 +129,116 @@ def status():
             kind = "sae"
         elif "WPA2" in security:
             kind = "wpa-psk"
+            if "WPA3" in security:
+                mixed.add(ssid)
         else:
             continue
+        band = re.match(r"(\d+)", frequency)
+        if band:
+            mhz = int(band[1])
+            bands.setdefault((ssid, kind), set()).add(2 if 2400 <= mhz <= 2500 else 5)
         entry = dict(ssid=ssid, strength=min(int(strength), 100), kind=kind)
         if ssid not in found or found[ssid]["strength"] < entry["strength"]:
             found[ssid] = entry
+    for name, entry in found.items():
+        if name in mixed and entry["kind"] == "wpa-psk":
+            entry["mixed"] = True
+        if bands.get((name, entry["kind"])) == {2, 5}:
+            entry["dualBand"] = True
     result["networks"] = sorted(found.values(), key=lambda row: -row["strength"])[:30]
     return result
 
 
-def connect(ssid, password, kind):
-    if (kind not in ("wpa-psk", "sae") or not valid_ssid(ssid)
-            or not password.isprintable() or not 8 <= len(password.encode()) <= 63):
-        return {"ok": False, "error": "Das WLAN-Passwort muss 8 bis 63 Byte lang sein."}
-    # Each attempt has a fresh identity. Never overwrite another connection.
+def connection_error(exc):
+    # Only these fixed descriptions reach the launcher. No raw nmcli output,
+    # credentials or command arguments are returned, logged or retained.
+    reason = (getattr(exc, "stderr", None) or b"").lower()
+    if any(p in reason for p in (b"ip configuration", b"ip-config", b"dhcp", b"ip address")):
+        return "WLAN 04 · Keine IP-Adresse erhalten. Prüfe DHCP und freie Adressen am Router."
+    if any(p in reason for p in (b"secret", b"password", b"authentication", b"802.1x", b"supplicant")):
+        return "WLAN 03 · Anmeldung fehlgeschlagen. Prüfe das Passwort und den WPA-Modus am Router."
+    if any(p in reason for p in (b"ssid", b"no suitable device", b"network could not be found")):
+        return "WLAN 02 · Netz oder Adapter nicht verfügbar. Suche erneut in der Nähe des Routers."
+    if isinstance(exc, subprocess.TimeoutExpired) or getattr(exc, "returncode", 0) == 3:
+        return "WLAN 05 · Zeitlimit erreicht. Prüfe den Netzwerkstatus und die Adressvergabe am Router."
+    return "WLAN 06 · Verbindung abgebrochen. Prüfe Signal, Routerzugang und WPA-Modus."
+
+
+def active_address(key):
+    # Query the attempted UUID, never a LAN interface or a different active WLAN.
+    data = nm("-t", "-e", "no", "-f", "GENERAL.STATE,IP4.ADDRESS,IP6.ADDRESS",
+              "connection", "show", "--active", "uuid", key, wait=4)
+    if "GENERAL.STATE:activated" not in data.splitlines():
+        return ""
+    return local_ip(data)
+
+
+def connect(ssid, password, kind, band=""):
+    if (kind not in ("wpa-psk", "sae", "wpa2-only") or band not in ("", "bg")
+            or not valid_ssid(ssid) or (kind == "wpa2-only" and band)):
+        return {"ok": False, "error": "WLAN 01 · Ungültige Netzwerkauswahl. Bitte erneut suchen."}
+    raw_key = kind != "sae" and re.fullmatch(r"[a-fA-F0-9]{64}", password)
+    if (not password.isprintable() or
+            not (raw_key or (1 if kind == "sae" else 8) <= len(password.encode()) <= 63)):
+        return {"ok": False, "error": "WLAN 01 · Länge oder Zeichen des WLAN-Passworts prüfen."}
     key = str(uuid.uuid4())
-    NETWORKS.mkdir(mode=0o700, parents=True, exist_ok=True)
     file = NETWORKS / ("zocko-" + key + ".nmconnection")
-    # NM keyfile accepts integer lists for the byte-array SSID. Only the PSK
-    # uses GLib string escaping. Neither field is ever used in a command line.
+    # Personal networks only. Keep the normal WPA2/WPA3 negotiation intact.
+    # The compatibility retry must be explicitly selected for this profile.
+    method = "sae" if kind == "sae" else "wpa-psk"
+    extra = "pmf=1\n" if kind == "wpa2-only" else ""
+    radio = "band=bg\n" if band == "bg" else ""
     octets = "".join(str(byte) + ";" for byte in ssid.encode())
     psk = password.replace("\\", "\\\\").replace(" ", "\\s")
     profile = (f"[connection]\nid=ZOCKO-{key[:8]}\nuuid={key}\ntype=wifi\nautoconnect=false\n"
-               f"[wifi]\nmode=infrastructure\nssid={octets}\nsecurity=802-11-wireless-security\n"
-               f"[wifi-security]\nkey-mgmt={kind}\npsk={psk}\n"
-               "[ipv4]\nmethod=auto\n[ipv6]\nmethod=auto\n")
-    fd = os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+               f"[wifi]\nmode=infrastructure\nssid={octets}\n{radio}powersave=2\n"
+               "security=802-11-wireless-security\n"
+               f"[wifi-security]\nkey-mgmt={method}\nproto=rsn;\n{extra}psk={psk}\n"
+               "[ipv4]\nmethod=auto\ndhcp-timeout=45\n[ipv6]\nmethod=auto\n")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
+        # Keep the temporary file hidden from NetworkManager until complete.
+        NETWORKS.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=NETWORKS, prefix=".zocko-", mode="w", encoding="utf-8") as out:
             out.write(profile)
             out.flush()
             os.fsync(out.fileno())
-        nm("connection", "load", str(file))
-        nm("connection", "up", "uuid", key, wait=30)
-        nm("connection", "modify", "uuid", key, "connection.autoconnect", "yes")
-    except (OSError, subprocess.SubprocessError):
+            os.link(out.name, file)
+    except OSError:
+        return {"ok": False, "error": "WLAN 07 · Profil konnte nicht gespeichert werden. Prüfe den freien Speicher."}
+
+    def discard():
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             nm("connection", "delete", "uuid", key, wait=3)
         file.unlink(missing_ok=True)
-        return {"ok": False, "error": "WLAN-Verbindung fehlgeschlagen. Prüfe das Passwort und die Signalstärke."}
-    return {"ok": True}
+
+    try:
+        nm("connection", "load", str(file))
+    except (OSError, subprocess.SubprocessError):
+        discard()
+        return {"ok": False, "error": "WLAN 07 · Netzwerkdienst konnte das Profil nicht laden."}
+    failure = None
+    try:
+        # Allow discovery + authentication + the full DHCP window. A 30 s
+        # cancellation here used to remove even correctly authenticated networks.
+        nm("connection", "up", "uuid", key, wait=90)
+    except (OSError, subprocess.SubprocessError) as exc:
+        failure = connection_error(exc)
+    try:
+        ip = active_address(key)
+    except (OSError, subprocess.SubprocessError):
+        # A failed status query must never tear down a successful activation.
+        if not failure:
+            return {"ok": False, "error": "WLAN 08 · Verbindungsstatus unklar. Öffne Netzwerk erneut."}
+        ip = ""
+    if not ip:
+        discard()
+        return {"ok": False, "error": failure or "WLAN 04 · Keine nutzbare IP-Adresse erhalten. Prüfe DHCP am Router."}
+    result = {"ok": True, "ip": ip}
+    try:
+        nm("connection", "modify", "uuid", key, "connection.autoconnect", "yes")
+    except (OSError, subprocess.SubprocessError):
+        result["warning"] = "WLAN 09 · Verbunden. Automatische Wiederverbindung konnte nicht gespeichert werden."
+    return result
 
 
 def dispatch(request):
@@ -149,8 +254,9 @@ def dispatch(request):
             return {"ok":False,"error":str(exc)}
     if set(request) == {"action"} and action == "status":
         return status()
-    if set(request) == {"action", "ssid", "password", "kind"} and action == "connect":
-        return connect(request["ssid"], request["password"], request["kind"])
+    if action == "connect" and set(request) in ({"action", "ssid", "password", "kind"},
+                                                 {"action", "ssid", "password", "kind", "band"}):
+        return connect(request["ssid"], request["password"], request["kind"], request.get("band", ""))
     if action in POWER and request == {"action": action, "confirm": "yes"}:
         if updates is not None and updates.busy:
             return {"ok": False, "error":"Die Updateprüfung oder Installation läuft noch."}
@@ -273,7 +379,7 @@ def request(data):
 def _system(data):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
-            channel.settimeout(360 if isinstance(data, dict) and data.get("action")=="ota-grow" else 65)
+            channel.settimeout({"ota-grow": 360, "connect": 150}.get(str(data.get("action")), 65))
             channel.connect(str(SOCKET))
             channel.sendall(json.dumps(data, ensure_ascii=False).encode("utf-8"))
             return json.loads(channel.recv(8192))

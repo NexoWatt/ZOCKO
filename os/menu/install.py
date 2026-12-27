@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.3."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.4."""
 from pathlib import Path
 import json
 import shutil
@@ -77,7 +77,9 @@ def frontend(text):
                   (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();')
-    text = change(text, 'function close(){\n portal.clear();', 'function close(){\n osInputs.end();portal.clear();')
+    text = change(text, 'if(modal.hidden)returnTarget=selection;',
+                  'osClearWifi();if(modal.hidden)returnTarget=selection;')
+    text = change(text, 'function close(){\n portal.clear();', 'function close(){\n osClearWifi();osInputs.end();portal.clear();')
     text = change(text, 'function back(){\n if(!modal.hidden)', 'function back(){\n if(osInputs.back())return;\n if(!modal.hidden)')
     text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key))return;\n const box=')
     text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
@@ -93,7 +95,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.3</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.4</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+

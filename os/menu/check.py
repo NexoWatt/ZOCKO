@@ -38,8 +38,8 @@ def verify_remote(server, launcher):
 
 def verify_service(osmenu, path):
     with patch.object(osmenu, "nm", side_effect=[
-            "ethernet:disconnected\nwifi:connected\n",
-            "*:75:WPA2:Home\\:LAN\n:3:WPA2:Home\\:LAN\n:80:WPA3:Gaming\n:90::Cafe\n:100:WPA2 802.1X:Firm\n"]):
+            "ethernet:disconnected:eth0\nwifi:connected:wlan0\n", "IP4.ADDRESS[1]:192.0.2.7/24\n",
+            "*:75:WPA2:2412 MHz:Home\\:LAN\n:3:WPA2:2412 MHz:Home\\:LAN\n:80:WPA3:5180 MHz:Gaming\n:90::2412 MHz:Cafe\n:100:WPA2 802.1X:2412 MHz:Firm\n"]):
         result = osmenu.dispatch({"action": "status"})
         assert result["wifi"] and not result["ethernet"] and result["current"] == "Home:LAN"
         assert result["networks"] == [{"ssid": "Gaming", "strength": 80, "kind": "sae"},
@@ -47,11 +47,12 @@ def verify_service(osmenu, path):
     with patch.object(osmenu, "NETWORKS", path / "profiles"), patch.object(osmenu, "nm") as nm:
         for req in (None, False, [], {"action": True}, {"action": "shell"}, {"action": "off"},
                     {"action": "reboot", "confirm": "yes", "extra": "X"}, {"action": "poweroff"},
-                    {"action": "connect", "ssid": "x", "password": "bad", "kind": "sae"},
+                    {"action": "connect", "ssid": "x", "password": "", "kind": "sae"},
                     {"action": "connect", "ssid": "x", "password": "Hello\nWorld!", "kind": "sae"},
                     {"action": "connect", "ssid": "x\ny", "password": "validKey", "kind": "sae"}):
             assert not osmenu.dispatch(req)["ok"]
         nm.assert_not_called()
+        nm.return_value = "GENERAL.STATE:activated\nIP4.ADDRESS[1]:192.0.2.7/24\n"
         assert osmenu.connect("Test WLAN", "Abcd \\XYZ", "sae")["ok"]
         assert "Abcd" not in repr(nm.call_args_list) and "Test WLAN" not in repr(nm.call_args_list)
         profile = next(osmenu.NETWORKS.iterdir())
@@ -205,29 +206,114 @@ def browser(server, service, executable, launch):
         assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
         assert launch.call_count == 3
         tap("os:wifi")
+        assert 'WPA2/3' in page.locator('#popup [data-action="os:select:0"]').inner_text()
         popup("os:select:0")
         assert not page.locator("#popup img").count()
-        for width, height in ((960,520), (640,360), (1280,720), (1920,1080)):
+        secret = page.locator("#os-secret")
+        toggle = page.locator("#os-visibility")
+        def masked():
+            return secret.get_attribute('type')=='password' and toggle.inner_text()=='Anzeigen'
+        def pad(key):
+            page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
+        assert masked()
+        for width, height in ((320,680), (480,320), (640,360), (960,520), (1920,1080), (3840,2160), (1280,720)):
             page.set_viewport_size(dict(width=width,height=height))
             page.wait_for_timeout(160)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-            assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1')
+            assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1 && d.scrollHeight<=d.clientHeight+1')
+            assert secret.evaluate('(e)=>e.clientWidth>=160')
             assert page.locator('#popup [data-action="os:connect"]').is_visible()
+        pad("a")
+        pad("up")
+        pad("a")
+        assert secret.get_attribute("type")=="text" and toggle.inner_text()=="Verbergen"
+        assert secret.input_value()=="1"
+        pad("a")
+        assert masked() and secret.input_value()=="1"
+        popup('os:erase')
         for char in 'testpass':
             popup('os:key:'+str(ord(char)))
-        assert page.locator("#os-secret").input_value() == "testpass"
+        assert secret.input_value() == "testpass"
+        popup("os:visible")
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        assert masked() and secret.input_value()=="testpass"
+        popup("os:visible")
+        before=secret.element_handle()
         popup("os:connect")
         page.get_by_text("WLAN verbunden",exact=True).wait_for()
+        assert before.evaluate("(e)=>e.type==='password' && !e.value")
         assert service.call_args.args[0]["password"] == "testpass"
         assert service.call_args.args[0]["ssid"] == '<img src=x>'
+        assert '192.0.2.7' in page.locator('#popup').inner_text()
         assert "testpass" not in page.content()
+        popup("os:wifi")
+        popup("os:select:0")
+        # A non-hex 64-character password or too many UTF-8 bytes must not
+        # be silently truncated and sent as a different, valid password.
+        for invalid in ("X"*64, "f"*65, "Ä"*32):
+            secret.fill(invalid)
+            popup("os:connect")
+            assert masked() and secret.input_value()==invalid
+        secret.fill("f"*64)
+        secret.press("Enter")
+        page.get_by_text("WLAN verbunden",exact=True).wait_for()
+        assert service.call_args.args[0]["password"]=="f"*64
+        popup("os:wifi")
+        popup("os:select:0")
+        secret.fill('Fehler123')
+        popup('os:visible')
+        popup('os:connect')
+        page.get_by_text('WLAN nicht verbunden', exact=True).wait_for()
+        assert "WLAN 04" in page.locator("#popup").inner_text() and not page.locator("#popup img").count()
+        assert service.call_args.args[0]['kind']=='wpa-psk' and 'band' not in service.call_args.args[0]
+        page.set_viewport_size(dict(width=640,height=360))
+        popup("os:select:0:wpa2")
+        assert masked() and not secret.input_value()
+        note=page.locator('#popup [role="note"]')
+        assert note.is_visible() and "ohne geschützte Management-Frames" in note.inner_text()
+        assert "Router bleibt unverändert" in note.inner_text()
+        secret.fill('Fehler123')
+        popup('os:connect')
+        page.get_by_text('WLAN nicht verbunden',exact=True).wait_for()
+        assert service.call_args.args[0]['kind']=='wpa2-only' and 'band' not in service.call_args.args[0]
+        popup("os:select:0:bg")
+        assert masked() and not secret.input_value() and "2,4 GHz" in note.inner_text()
+        secret.fill('Test2.4GHz')
+        popup('os:connect')
+        page.get_by_text('WLAN verbunden',exact=True).wait_for()
+        assert service.call_args.args[0]['kind']=='wpa-psk' and service.call_args.args[0]['band']=='bg'
+        assert 'Hinweis' in page.locator("#popup").inner_text() and not page.locator("#popup img").count()
+        page.set_viewport_size(dict(width=1280,height=720))
+        popup('os:wifi')
+        popup("os:select:0")
+        assert masked() and not secret.input_value() and not page.locator("#popup img").count()
+        secret.fill('Stopp!123')
+        popup('os:visible')
+        before=secret.element_handle()
+        page.keyboard.press("Escape")
+        assert before.evaluate("(e)=>e.type==='password' && !e.value")
+        tap("os:wifi")
+        popup("os:select:1")
+        secret.fill("Fehler123")
+        popup("os:connect")
+        page.get_by_text('WLAN nicht verbunden',exact=True).wait_for()
+        assert not page.locator('#popup [data-action^="os:select:1:"]').count()
+        popup("os:select:1")
+        assert masked() and not secret.input_value()
+        secret.fill("f"*64)
+        popup('os:connect')
+        assert masked()
+        secret.fill("Ä?!")
+        secret.press("Enter")
+        page.get_by_text('WLAN verbunden', exact=True).wait_for()
+        assert service.call_args.args[0]["password"]=="Ä?!" and service.call_args.args[0]["kind"]=="sae"
         popup("dismiss")
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")
         assert "Ausschalten" in page.locator("#popup").inner_text()
         assert not errors,errors
         browser.close()
-    print("OK · Chromium touchscreen, keyboard, 4 layouts, escaped SSID, power confirmation, Wi-Fi")
+    print("OK · Chromium touch, controller, keyboard, 7 layouts, escaped SSID, Wi-Fi reveal, retry, WPA2 PSK and SAE")
 
 
 def main():
@@ -264,8 +350,13 @@ def main():
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.0",slot="A",version="0.12.0",busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)
+            if req["action"]=="connect":
+                if req["password"]=="Fehler123":
+                    return {"ok":False,"error":"WLAN 04 · Test <img src=x>"}
+                return {"ok":True,"ip":"192.0.2.7","warning":"Hinweis <img src=x>" if req.get('band') else ""}
             return {"ok":True,"ethernet":True,"wifi":False,"radio":True,
-                    "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99}]}
+                    "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99,"mixed":True,"dualBand":True},
+                                {"ssid":"WPA3-Test","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()

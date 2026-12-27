@@ -4,16 +4,34 @@
 .os-list small{color:var(--muted)}
 .os-entry,.os-modes{display:flex;gap:.65em}
 .os-entry input{min-width:0;flex:1;user-select:text;background:#0b0f18;border:1px solid #ffffff36;outline-color:var(--acid);padding:0 1em;color:var(--fg);font:inherit;border-radius:.7em}
+#os-visibility{min-width:8em}
+#os-visibility[aria-pressed=true]{color:var(--acid);border-color:var(--acid)}
 #os-keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.6em;margin:.8em 0}
-#os-keys .plain{height:clamp(28px,6.8vh,64px);padding:0;min-width:0}
+#os-keys .plain{height:clamp(28px,6.8vh,max(64px,2.7em));padding:0;min-width:0}
 #os-keys .plain:last-child{font-size:.8em}
-#popup .dialog:has(.os-entry){padding:min(2vw,2.4vh);width:min(90vw,940px)}
+#popup .dialog:has(.os-entry){padding:min(2vw,2.4vh);width:min(90vw,max(940px,52em))}
+#popup .dialog:has(.os-list){width:min(90vw,max(850px,43em))}
 #popup .dialog:has(.os-entry) h2{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#popup .dialog:has(.os-entry) [role=note]{color:#ced3e3;margin-bottom:.6em}
 #popup .dialog:has(.os-entry) .actions{margin-top:1.75vh}
-.os-modes .plain{height:clamp(26px,5.6vh,52px)}
+.os-modes .plain{height:clamp(26px,5.6vh,max(52px,2.3em))}
+@media(max-width:550px) and (min-height:476px){
+ .os-entry{display:grid;grid-template-columns:1fr auto;gap:.45em}
+ .os-entry input{grid-column:1/-1;width:100%;height:44px}
+ #os-keys{gap:4px}
+ #os-keys .plain:last-child{font-size:.64em}
+ #popup .dialog:has(.os-list){padding:3vw;width:94vw}
+ .os-list .plain{padding:0 .6em;gap:.5em}
+}
 @media(max-height:475px){
  #popup .dialog:has(.os-entry) p{display:none}
  #popup .dialog:has(.os-entry) h2{font-size:1.1em}
- #os-keys{gap:6px;margin:6px 0}
+ #os-keys{gap:4px;margin:5px 0}
  #os-keys .plain{height:max(22px,6.8vh)}
+ #popup .dialog:has(.os-entry) button{padding-inline:.75em;min-height:min(36px,9.5vh)}
+ #popup #os-keys .plain{padding:0;font-size:13px}
+ #popup #os-keys .plain:last-child{font-size:10px}
+ #popup .dialog:has(.os-entry) .actions button,.os-entry button{height:32px}
+ #popup .dialog:has(.os-entry) [role=note]{margin-bottom:4px;line-height:1.15}
+ #popup .dialog:has([role=note]+.os-entry) button{min-height:8vh;height:8vh}
 }
