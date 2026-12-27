@@ -22,7 +22,6 @@ test: ui
 	python3 -B os/test_pad.py
 	python3 -B os/test_nintendo.py
 	python3 -B os/extra-cores/test_cores.py
-	python3 -B os/retro-runtime/test_runtime.py
 	python3 -B os/menu/test_bluetooth.py
 	python3 -B os/steam/check.py
 

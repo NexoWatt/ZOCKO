@@ -6,6 +6,7 @@ dir=$(cd "$(dirname "$0")" && pwd)
 cache=$(realpath -m "${1:?build directory required}")
 mkdir -p "$cache"
 cd "$dir/.."
+python3 -B "$dir/retro-runtime/test_runtime.py"
 make ui
 for arch in x86_64 aarch64; do
     case "$arch" in

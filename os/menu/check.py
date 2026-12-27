@@ -194,6 +194,8 @@ def main():
             core = "mednafen_" + key
             assert core in launcher.SYSTEMS[key]["cores"]
             assert '"' + core + '"' in (path / "web/index.html").read_text()
+        assert "bin" not in launcher.SYSTEMS["ps2"]["ext"] and "cue" in launcher.SYSTEMS["ps2"]["ext"]
+        assert launcher.SYSTEMS["3ds"]["ext"] == ["3ds", "3dsx"]
         verify_service(zocko_os,path)
         beta=False
         def mock(req):

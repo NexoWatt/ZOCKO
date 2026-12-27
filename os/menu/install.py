@@ -171,6 +171,8 @@ function showStarter(){showSD()}
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
+    text = change(text, "for(const a of romApps(s))options.push(",
+                  "for(const a of romApps(s))if(a.id!=='retroarch')options.push(")
     return text
 
 
@@ -183,6 +185,11 @@ def install(target):
     catalog = target / "linux/catalog.json"
     records = json.loads(catalog.read_text())
     systems = {row["id"]: row for row in records["systems"]}
+    # Restrict the OS catalog to the actual Play! and Citra file interfaces.
+    for key, formats in (("ps2", ["iso","cue","chd","cso","elf","isz"]), ("3ds", ["3ds","3dsx"])):
+        old = json.dumps(systems[key]["ext"], separators=(",", ":"))
+        systems[key]["ext"] = formats
+        page = change(page, '"ext":' + old, '"ext":' + json.dumps(formats, separators=(",", ":")))
     for key, core in (("snes", "mednafen_snes"), ("psx", "mednafen_psx")):
         cores = systems[key]["cores"]
         old = json.dumps(cores, separators=(",", ":"))
