@@ -1,4 +1,4 @@
-"""Small storage-only initramfs. Never execute foreign-architecture postinsts."""
+"""Minimal boot initramfs. Never execute foreign-architecture postinsts."""
 import subprocess as sp, shutil,sys,os,gzip,lzma
 from pathlib import Path
 src=Path(__file__).resolve().parent
@@ -34,6 +34,9 @@ for idx,name in enumerate(order):
     if name.endswith('.gz'):raw=gzip.decompress(raw)
     assert raw[:4]==b'\x7fELF'
     (rd/'mods'/('%03d-%s.ko'%(idx,norm(name)))).write_bytes(raw)
+if arch=='x86_64' and 'cec' not in modules:
+    for idx,extra in enumerate(['cec','mc','rc-core'],start=len(order)):
+        shutil.copyfile(work/'early'/(extra+'.ko'),rd/'mods'/('%03d-%s.ko'%(idx,extra)))
 shutil.copy2(root/'bin/busybox.static',rd/'bin/busybox')
 (rd/'bin/sh').symlink_to('busybox')
 shutil.copyfile(src/'bin/init',rd/'init')

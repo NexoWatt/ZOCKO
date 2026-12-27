@@ -8,6 +8,9 @@ img=$3
 test ! -e "$img"
 mkdir -p "$work"
 python3 -B "$dir/stage.py" "$root"
+if [[ ${root##*/} == x86_64 && ! -d "$work/early" ]]; then
+    python3 -B "$dir/pc/compact.py" "$root" "$work"
+fi
 python3 -B "$dir/ramdisk.py" "$root" "$work"
 python3 -B "$dir/inventory.py" "$root" "$work"
 if [[ ${root##*/} == x86_64 ]]; then

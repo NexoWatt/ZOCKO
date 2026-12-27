@@ -19,8 +19,13 @@ for arch in x86_64 aarch64; do
     e2fsck -fn "$work/data.ext4"
     python3 -B "$dir/verify.py" "$cache/$arch" "$work" "$image"
     if [[ $arch == aarch64 ]];then sh "$dir/pi/verify-piboot.sh" "$work/boot";fi
-    xz -T4 -0 -k "$image"
-    xz -dc "$image.xz" | cmp - "$image"
+    if [[ $arch == x86_64 ]]; then
+        zstd -1 --no-progress -T3 -o "$image.zst" "$image"
+        zstd -qdc "$image.zst" | cmp - "$image"
+    else
+        xz -T4 -0 -k "$image"
+        xz -dc "$image.xz" | cmp - "$image"
+    fi
 done
 cd "$cache"
-sha256sum ZOCKO-OS-0.10.0-{PC-x86_64,RPi5-arm64}.img.xz > ZOCKO-OS-0.10.0-SHA256.txt
+sha256sum ZOCKO-OS-0.10.0-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.10.0-SHA256.txt
