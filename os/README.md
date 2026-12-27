@@ -1,11 +1,11 @@
-# ZOCKO OS 0.11.4 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.11.5 · Testabbilder mit A/B-Updates
 
 Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.11.4-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.11.4-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.11.5-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.11.5-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Der Build zielt auf UEFI-PCs mit Intel- oder AMD-Grafik. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
@@ -15,7 +15,7 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 2. Prüfe den Dateinamen und die SHA-256-Prüfsumme der heruntergeladenen Datei. Im [Raspberry Pi Imager](https://www.raspberrypi.com/documentation/computers/imager.html) kannst du unter Betriebssystem ein eigenes Image auswählen. Wähle die passende `.img.xz` oder `.img.zst` direkt aus. Überspringe die Anpassung für Raspberry Pi OS. Falls dein Schreibprogramm das Format nicht erkennt, entpacke die Datei zuerst und schreibe das enthaltene `.img` als Datenträgerabbild.
 3. Wähle den Zieldatenträger anhand von Name und Kapazität aus. Gib keine interne Festplatte als Ziel an. Lass den Schreibvorgang überprüfen. Lehne nachträgliche Formatierungsangebote für unbekannte Partitionen ab.
 4. Stecke den Datenträger ins ausgeschaltete Gerät. Schließe für den ersten Test möglichst HDMI, Netzwerkkabel und eine USB-Tastatur oder ein USB-Gamepad an. Wähle am PC im einmaligen Startmenü den USB-Stick. Die interne Festplatte wird vom Startskript weder partitioniert noch als Spielelaufwerk eingebunden.
-5. Richte deinen Controller ein oder wähle **Weiter zu ZOCKO**. Starte zuerst ein mitgeliefertes Offline-Spiel. Über **System → Netzwerk** richtest du ein unterstütztes WLAN mit Passwort ein. **System → Energie** bietet Neustart und Ausschalten mit Bestätigung. Warte vor dem Entfernen des Datenträgers, bis das Gerät ausgeschaltet ist. Anschließend startet der PC wieder vom üblichen Laufwerk.
+5. Richte deinen Controller ein oder wähle **Weiter zu ZOCKO**. Starte zuerst ein mitgeliefertes Offline-Spiel. Über **System → Netzwerk** richtest du ein unterstütztes WLAN mit Passwort ein. Der **Powerbutton neben der Uhr** öffnet das Energiemenü. Wähle **Neu starten** oder **Ausschalten** und bestätige im zweiten Dialog. Voreingestellt ist **Abbrechen**. Du erreichst das Menü auch über **System → Energie**. Während einer laufenden Updateprüfung oder Installation sind beide Aktionen gesperrt. Warte vor dem Entfernen des Datenträgers, bis das Gerät ausgeschaltet ist. Anschließend startet der PC wieder vom üblichen Laufwerk.
 
 ## Startlogo und Ton
 
@@ -37,9 +37,11 @@ Bluetooth-Kopfhörer können den Startton verpassen. Auch ohne Audioausgang star
 
 ## WLAN und Update von 0.11.3
 
-Wenn 0.11.3 keine WLAN-Verbindung hält, schließe für das erste Update vorübergehend ein LAN-Kabel zum Router an. Lass die SD-Karte im Pi und sichere vorher wichtige Spielstände. Unter **System → Softwareupdate** wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.11.4. Nach **Neustart zum Testen** die Stromversorgung angeschlossen lassen und die Versionsnummer in **System** prüfen.
+**Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Ziehe nach dem erfolgreichen Update das LAN-Kabel ab. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.11.5. Ein Zwischenschritt über 0.11.4 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+
+Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
 ZOCKO wartet bis zu 90 Sekunden auf die Anmeldung und die Adressvergabe. Eine angezeigte IP-Adresse bestätigt den lokalen Netzwerkzugang. Prüfe danach mit **Jetzt prüfen** den Zugriff auf den Update-Server. Falls die Verbindung fehlschlägt, notiere den WLAN-Code. Teile keine Zugangsdaten.
 
@@ -138,9 +140,26 @@ Die Clients speichern ihre Kopplungen und Einstellungen im persönlichen Bereich
 
 Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Die Clients können im Hintergrund weiterlaufen. Beende die Übertragung im jeweiligen Client. Die tatsächliche Kopplung, Ton, Controller und Bildrate sind am Zielgerät zu prüfen.
 
+## Update vom USB-Stick
+
+Ab **ZOCKO OS 0.11.5** kannst du neuere Versionen auf dem Raspberry Pi 5 und auf x86-64-PCs ohne Internet installieren. Ältere Systeme kennen diese Funktion noch nicht. Für die [erste Aktualisierung](#wlan-und-update-von-0113) brauchen sie einmal Internet. Ohne Netzwerk kannst du das vollständige Image auf ein **separates leeres Startmedium** schreiben. Das aktualisiert die alte Karte nicht. Schließe beim Start nur ein ZOCKO-Startmedium an.
+
+1. Sichere wichtige Daten. Wähle auf der [Downloadseite](https://nexowatt.github.io/ZOCKO/#usb) die gewünschte neuere Version. Beim USB-Import entscheidest du selbst über die Version. Die Einstellung **Stabil** für die Onlinesuche schließt dabei eine manuell gewählte Beta nicht aus.
+2. Lade die beiden zusammengehörigen Dateien für dein Gerät. Kopiere sie direkt ins Hauptverzeichnis eines **separaten FAT32- oder exFAT-Sticks**. Die ZIP-Datei bleibt gepackt. Behalte beide Dateinamen unverändert und verwende nur ein passendes Paar. Auf dem System muss zusätzlich zur Paketgröße mehr als 128 MiB im persönlichen Bereich frei sein.
+3. Starte ZOCKO wie gewohnt. Stecke den Update-Stick ein. Im Hauptmenü erscheint bei erkanntem USB-Speicher ein Hinweis. Entferne vorab andere USB-Speicher, die du jetzt nicht brauchst. Lass das ZOCKO-Startmedium angeschlossen.
+4. Öffne **System → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen**. Prüfe Gerät und Version. Wähle die angezeigte USB-Version und bestätige mit **Installieren**. Du brauchst keinen eigenen Schlüssel.
+5. Lass Stick und Netzteil angeschlossen. ZOCKO kopiert das Paket, prüft die Signatur und schreibt die neue Version in den zweiten Systembereich. Sobald **Update bereit** erscheint, entferne nur den Update-Stick. Wähle **Neustart zum Testen → Jetzt neu starten**. Kontrolliere anschließend die Versionsnummer unter **System**.
+
+| Ziel | Paket und Signatur für die gewählte Versionsnummer |
+| --- | --- |
+| Raspberry Pi 5 | `ZOCKO-OS-<Version>-RPi5-arm64.ota.zip` und `ZOCKO-OS-<Version>-RPi5-arm64.ota.zip.sig` |
+| PC und Steam Deck | `ZOCKO-OS-<Version>-PC-x86_64.ota.zip` und `ZOCKO-OS-<Version>-PC-x86_64.ota.zip.sig` |
+
+Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen** durchsucht die Hauptverzeichnisse lesend. Der Dienst ignoriert das Startlaufwerk, interne Laufwerke und bereits eingebundene Datenträger. Ein fehlendes, falsch benanntes oder ungültig signiertes Paket kann kein Systemupdate starten. Lade bei Signaturfehlern beide Dateien derselben Version erneut von der offiziellen Downloadseite. Bei einem abgezogenen Stick stecke ihn wieder ein und starte die Suche erneut.
+
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.11.4 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.11.5 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für den Download brauchst du die Paketgröße plus mindestens 128 MiB im persönlichen Bereich und Platz für die neuen Startdateien auf der FAT-Partition.
@@ -148,11 +167,11 @@ Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Di
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.4 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.11.5 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.11.4. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.11.5. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Der [CI-Build](../packaging-tools/ci-build-os.Dockerfile) enthält die vollständige Paketliste einschließlich Clang 19, LLD 19, pkgconf, patch, sqv, binutils und debian-archive-keyring. Für den Build auf Debian 13 x86-64 benötigst du Python 3, GNU tar, curl, GNU make, Bash, xz-utils, zstd, cpio, squashfs-tools, e2fsprogs, dosfstools, mtools, grub-common, grub-efi-amd64-bin, grub-pc-bin und device-tree-compiler. Nutze ein neues, leeres Arbeitsverzeichnis außerhalb des Projekts auf einem Dateisystem mit Unterstützung für Sparse-Dateien. Plane mindestens 20 GB freien Platz ein. Die Skripte nutzen keine Loop-Geräte und benötigen keine Root-Shell.
 
@@ -167,7 +186,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.11.4-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.11.5-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

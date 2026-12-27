@@ -47,7 +47,7 @@
         <div class="scene"><img src="deck.svg" alt="" width="360" height="184"></div>
         <div class="body">
           <h2>ZOCKO OS</h2>
-          <p>Starte direkt in ZOCKO von einer eigenen USB-SSD oder microSD-Karte.</p>
+          <p>Starte von einer USB-SSD oder microSD-Karte.<br><a href="#usb">Update per USB-Stick</a></p>
           <div class="downloads">
             <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/ZOCKO-OS-0.11.0-PC-x86_64.img.zst">
               <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>691 MB</small>
@@ -125,6 +125,29 @@
     </section>
     <section id="installation" aria-labelledby="guide">
       <h2 id="guide">Installation &amp; Updates</h2>
+      <details id="usb">
+        <summary>Wie aktualisiere ich ZOCKO OS per USB-Stick?</summary>
+        <p>Auf dem Gerät muss bereits <b>ZOCKO OS 0.11.5 oder neuer</b> laufen. Der Stick kann nur eine <b>neuere Version</b> installieren. Diese Dateien sind ausschließlich für ZOCKO OS auf dem Pi 5 und PC gedacht.</p>
+        <p><b>Noch auf 0.11.3 oder 0.11.4?</b> Aktualisiere einmal online über WLAN, LAN oder USB-Tethering mit einem Android-Handy. Wähle unter <b>System → Softwareupdate</b> für Vorabversionen den Kanal <b>Beta</b> und dann <b>Jetzt prüfen</b>. Alternativ kannst du ein <a href="#os">neues Image</a> auf ein separates, leeres Startmedium schreiben.</p>
+        <p id="usb-state" role="status">Für die USB-Downloads muss die Versionssuche auf GitHub erreichbar und JavaScript aktiviert sein.</p>
+        <div id="usb-files" hidden>
+          <div class="downloads">
+            <h3>Raspberry Pi 5</h3>
+            <a data-usb="piUpdate"><svg aria-hidden="true"><use href="#down"/></svg>Paket · .ota.zip<small></small></a>
+            <a data-usb="piUpdate" data-signature><svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small></small></a>
+          </div>
+          <div class="downloads">
+            <h3>PC &amp; Steam Deck</h3>
+            <a data-usb="pcUpdate"><svg aria-hidden="true"><use href="#down"/></svg>Paket · .ota.zip<small></small></a>
+            <a data-usb="pcUpdate" data-signature><svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small></small></a>
+          </div>
+        </div>
+        <ol>
+          <li>Sichere deine Spielstände. Lade für dein Gerät <b>Paket und Signatur</b> derselben Version herunter. Kopiere beide Dateien unverändert und ungeöffnet ins Hauptverzeichnis eines separaten USB-Sticks mit FAT32 oder exFAT.</li>
+          <li>Stecke den Stick bei laufendem ZOCKO OS ein. Wähle <b>System → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen</b>.</li>
+          <li>Prüfe die angezeigte Version und bestätige mit <b>Installieren</b>. Lass das Gerät eingeschaltet. Entferne den Stick erst, wenn das Update bereit ist. Wähle dann <b>Neustart zum Testen</b>.</li>
+        </ol>
+      </details>
       <details id="start">
         <summary>Wie starte ich ZOCKO OS auf meinem Gerät?</summary>
         <p>Verwende ein separates, leeres Medium mit mindestens 8 GB. Sichere vorhandene Daten vorher. Auch für den Umstieg von OS 0.10.0 brauchst du ein neues Abbild. Wähle bei deinem Schreibprogramm das geladene Image und prüfe das Ziellaufwerk. Falls nötig, entpacke die Datei zuerst zu einer .img-Datei.</p>
@@ -133,8 +156,9 @@
           <li><b>PC</b> – Wähle den USB-Datenträger im Startmenü deines x86-64-PCs. Mit erzwungenem Secure Boot startet das Image nicht.</li>
           <li><b>Raspberry Pi 5</b> – Stecke die microSD-Karte ins ausgeschaltete Gerät und schließe den Bildschirm an HDMI 0 an. Schalte dann den Pi ein.</li>
         </ul>
-        <p>Ab Beta 0.11.4 kannst du beim Einrichten des WLANs das Passwort einblenden. Unter <b>System → Startlogo &amp; Ton</b> wählst du den Startbildschirm. Wenn das WLAN in 0.11.3 ausfällt, nutze für das <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#wlan-und-update-von-0113">Update per LAN</a> den Kanal <b>Beta</b>.</p>
-        <p>Die Beta 0.11.4 für Pi 5 und PC bringt lokale Startwege für 39 von 56 Systemen mit, darunter Nintendo 64. Für weitere 17 Systeme kannst du <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#die-56-systemprofile">13 Zusatzkerne vor dem ersten Start auf der Karte vorbereiten</a>. Für Joy-Con und Wii Remote gibt es eigene Kopplungshilfen.</p>
+        <p>Ab Beta 0.11.4 kannst du beim Einrichten des WLANs das Passwort einblenden. Unter <b>System → Startlogo &amp; Ton</b> wählst du den Startbildschirm. Wenn das WLAN in 0.11.3 ausfällt, nutze für das <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#wlan-und-update-von-0113">Update per USB-Tethering oder LAN</a> den Kanal <b>Beta</b>.</p>
+        <p>Ab Beta 0.11.5 öffnet der Powerbutton oben rechts auf der Startseite das Menü <b>Energie</b>. Dort kannst du ZOCKO neu starten oder ausschalten. Beides musst du bestätigen.</p>
+        <p>Die Beta 0.11.5 für Pi 5 und PC bringt lokale Startwege für 39 von 56 Systemen mit, darunter Nintendo 64. Für weitere 17 Systeme kannst du <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#die-56-systemprofile">13 Zusatzkerne vor dem ersten Start auf der Karte vorbereiten</a>. Für Joy-Con und Wii Remote gibt es eigene Kopplungshilfen.</p>
         <p>Ab der Beta 0.11.2 erscheint beim ersten Start <b>Controller &amp; Bluetooth</b>. Nutze eine USB-Tastatur, Maus oder ein Gamepad zur Einrichtung. Wähle für unterstützte PS3- oder PS4-Controller die USB-Kopplung. Andere Bluetooth-Geräte koppelst du über die Suche. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#controller-und-bluetooth">So testest du deinen Controller</a></p>
         <p><a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md">Vollständige Anleitung zu ZOCKO OS</a></p>
       </details>

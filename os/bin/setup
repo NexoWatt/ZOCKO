@@ -49,6 +49,8 @@ cp /data/machine-id /etc/machine-id
 ln -s /etc/machine-id /var/lib/dbus/machine-id
 hostname zocko
 ip link set lo up
+# USB updates can also be read from exFAT flash drives.
+modprobe exfat 2>/dev/null || :
 echo 'ZOCKO OS - hardware'
 udevd --daemon
 udevadm trigger --type=subsystems --action=add

@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.4."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.5."""
 from pathlib import Path
 import json
 import shutil
@@ -67,6 +67,12 @@ def stock_core(name, paths):''')
 def frontend(text):
     text = change(text, "const image=false; // replaced only in the OS staging copy",
                   "const image=true; // ZOCKO OS")
+    text = change(text, '<time></time>', '''<time></time>
+<button id="os-power" data-action="os:power" aria-label="Neu starten oder ausschalten" title="Neu starten oder ausschalten" aria-haspopup="dialog">
+ <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+  <path d="M12 2v10 M6.5 5.9a9 9 0 1 0 11 0"/>
+ </svg>
+</button>''')
     text = change(text, "if(a.id==='chiaki')return profile().os==='linux'?'chiaki-ng':'PS Remote Play';",
                   "if(a.id==='chiaki')return 'Chiaki';")
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
@@ -95,8 +101,8 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.4</span></div><div class="settings">'+
- row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.5</span></div><div class="settings">'+
+ row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
  row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+

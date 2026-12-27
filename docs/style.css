@@ -137,6 +137,17 @@ h2 { font-size: clamp(1.58rem, 2.45vw, 2rem) }
 .downloads small { font-size: .8rem; font-weight: 600; opacity: .8; margin-left: auto; white-space: nowrap }
 .body .hint { margin-top: 1rem; font-size: .848rem; color: #a7b0c5; min-height: 3em }
 #os .hint { color: #e8c19c }
+#os a[href="#usb"] {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: var(--acid); font-weight: 650; text-decoration: underline; text-underline-offset: .2em;
+}
+#usb-state { color: var(--acid); font-weight: 650; margin-bottom: .75rem }
+#usb-files { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 20rem),1fr)); gap: 1.1rem; max-width: 52rem }
+#usb-files h3 { margin: 0; font-size: 1.1rem }
+#usb-files a { text-decoration: none; color: var(--text) }
+#usb-files a:hover { color: var(--acid) }
+#usb ol { padding-left: 1.3rem; max-width: 52rem; margin-block: 1.5rem; color: var(--muted) }
+#usb li::marker { color: var(--acid); font-weight: 700 }
 #installation { margin-block: 4.1rem; scroll-margin-top: 20px }
 #guide { margin-bottom: 1.25rem }
 details { border-top: 1px solid var(--line); scroll-margin-top: 16px }

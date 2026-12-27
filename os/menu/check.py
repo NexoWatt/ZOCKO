@@ -63,6 +63,11 @@ def verify_service(osmenu, path):
         assert not osmenu.connect("Wrong", "12345678", "wpa-psk")["ok"]
         assert list(osmenu.NETWORKS.iterdir()) == [profile]
     with patch.object(osmenu.os, "sync"), patch.object(osmenu.subprocess, "run") as run:
+        with patch.object(osmenu, "updates") as updater:
+            updater.busy=True
+            for action in osmenu.POWER:
+                assert not osmenu.dispatch(dict(action=action, confirm="yes"))["ok"]
+            run.assert_not_called()
         for action in osmenu.POWER:
             assert osmenu.dispatch(dict(action=action, confirm="yes"))["ok"]
             assert run.call_args.args[0] == [osmenu.POWER[action]]
@@ -107,6 +112,48 @@ def verify_intro(osmenu, path):
     print("OK · Startup modes, atomic user setting, no privileged calls")
 
 
+def check_power_button(page, tap, pad):
+    power = page.locator("header #os-power")
+    assert power.get_attribute("aria-label") == "Neu starten oder ausschalten"
+    for width, height in ((320,680), (400,300), (480,320), (640,360), (1280,720), (3840,2160), (960,520)):
+        page.set_viewport_size(dict(width=width, height=height))
+        tap("page:0")
+        assert page.evaluate("""() => {
+            const rect=s=>document.querySelector(s).getBoundingClientRect();
+            const end=rect('nav button:last-child'), status=rect('header .status'), power=rect('#os-power');
+            return (end.right<=status.left || end.top>=power.bottom) &&
+                   power.top>=0 && power.right<=innerWidth && power.width>=36;
+        }"""), (width, height)
+        power.tap()
+        assert page.locator("#modal-title").inner_text() == "Energie"
+        assert page.locator('#popup [data-action="dismiss"].sel').count()==1
+        assert page.locator('#popup .dialog').evaluate('d=>[d,...d.querySelectorAll("button")].every(e=>e.scrollWidth<=e.clientWidth+1)')
+        page.keyboard.press("Enter")
+        assert page.locator("#popup").is_hidden()
+
+    # Reach the button from the initially selected game with just the D-pad.
+    tap("page:0")
+    pad("up")
+    for _ in range(10):
+        if page.locator("#os-power.sel").count():
+            break
+        pad("right")
+    assert page.locator("#os-power.sel").count()==1
+    pad("a")
+    pad("right")
+    pad("a")
+    assert page.locator("#modal-title").inner_text() == "Neu starten?"
+    # Repeating A cannot confirm either power action.
+    pad("a")
+    assert page.locator("#popup").is_hidden() and page.locator("#os-power.sel").count()==1
+    page.keyboard.press("Enter")
+    tap("os:off")
+    assert page.locator("#modal-title").inner_text() == "Ausschalten?"
+    assert page.locator('#popup [data-action="dismiss"].sel').count()==1
+    pad("b")
+    print("OK · Power menu from home, touch, controller, keyboard, default cancellation and focus return")
+
+
 def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -123,7 +170,10 @@ def browser(server, service, executable, launch):
             page.locator('[data-action="'+action+'"]').first.tap()
         def popup(action):
             page.locator('#popup [data-action="'+action+'"]').first.tap()
+        def pad(key):
+            page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
 
+        check_power_button(page, tap, pad)
         tap("page:5")
         page.get_by_text("Installiert", exact=True).first.wait_for()
         assert "Webzugang" in page.locator("main").inner_text()
@@ -166,7 +216,7 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status") for call in service.call_args_list)
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status") for call in service.call_args_list)
         tap("os:ota-status")
         popup("os:ota-beta")
         page.get_by_text("Kanal · Beta",exact=True).wait_for()
@@ -175,6 +225,32 @@ def browser(server, service, executable, launch):
         assert "zweite Systempartition" in page.locator("#popup").inner_text()
         assert not any(c.args[0]["action"]=="ota-install" for c in service.call_args_list)
         page.keyboard.press("Escape")
+        # A USB source must not resolve to a previously selected online offer.
+        tap("os:ota-status")
+        popup("os:ota-usb-help")
+        assert "FAT32" in page.locator("#popup").inner_text()
+        assert ".ota.zip.sig" in page.locator("#popup").inner_text()
+        popup("os:ota-usb")
+        page.locator('#popup [data-action="os:ota-usb-ask"]').wait_for()
+        assert not page.locator('#popup [data-action="os:ota-ask"]').count()
+        for width, height in ((320,680),(480,320),(800,480),(960,520)):
+            page.set_viewport_size(dict(width=width,height=height))
+            assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
+        popup("os:ota-usb-ask")
+        assert "0.12.1" in page.locator("#modal-title").inner_text()
+        assert "offline" in page.locator("#popup").inner_text()
+        page.keyboard.press("Enter")
+        page.locator('#popup [data-action="os:ota-usb-ask"]').wait_for()
+        assert not any(c.args[0]["action"]=="ota-usb-install" for c in service.call_args_list)
+        popup("os:ota-usb-ask")
+        popup("os:ota-usb-install")
+        page.locator('#popup [data-action="os:ota-test"]').wait_for()
+        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.1")
+                   for c in service.call_args_list)
+        popup("os:ota-test")
+        page.keyboard.press("Escape")
+        assert not any(c.args[0]["action"]=="ota-apply" for c in service.call_args_list)
+        print("OK · USB update help, scan, separate confirmation and manual trial reboot")
         tap("os:ota-storage")
         popup("os:ota-expand")
         page.keyboard.press("Escape")
@@ -213,8 +289,6 @@ def browser(server, service, executable, launch):
         toggle = page.locator("#os-visibility")
         def masked():
             return secret.get_attribute('type')=='password' and toggle.inner_text()=='Anzeigen'
-        def pad(key):
-            page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
         assert masked()
         for width, height in ((320,680), (480,320), (640,360), (960,520), (1920,1080), (3840,2160), (1280,720)):
             page.set_viewport_size(dict(width=width,height=height))
@@ -338,9 +412,9 @@ def main():
         verify_service(zocko_os,path)
         verify_intro(zocko_os,path)
         local = zocko_os.request
-        beta=False
+        beta=usb=False
         def mock(req):
-            nonlocal beta
+            nonlocal beta,usb
             if req["action"].startswith("intro-"):
                 with patch.object(zocko_os, "INTRO_MODE", path / "ui-intro-mode"), \
                      patch.object(zocko_os, "OS_ID", path / "zocko-id"), patch.object(zocko_os, "os", wraps=os) as user:
@@ -348,6 +422,11 @@ def main():
                     return local(req)
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
+            if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=True)
+            if req["action"]=="ota-usb":usb=True
+            if usb and req["action"].startswith("ota-"):
+                return dict(ok=True,current="0.11.5",slot="A",version="0.12.1",source="usb",busy=False,
+                            ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.0",slot="A",version="0.12.0",busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)
             if req["action"]=="connect":

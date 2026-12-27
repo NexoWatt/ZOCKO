@@ -7,6 +7,10 @@ src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 verify_remote(src)
 verify_bluetooth(src)
+for module in ("slots.py", "ota.py", "usb_update.py"):
+    assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
+menu = (src/"usr/share/zocko/web/index.html").read_text()
+assert "os:ota-usb" in menu and "os:power" in menu
 for dependency in ('usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency

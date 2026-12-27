@@ -211,7 +211,7 @@ def check_packages(folder, ver, code, releasing):
     check_desktop(folder, ver)
     with ZipFile(folder / OS_SRC) as src:
         check_zip(src)
-        for name in ("linux/update-public.pem", "os/slots.py", "os/ota.py"):
+        for name in ("linux/update-public.pem", "os/slots.py", "os/ota.py", "os/usb_update.py"):
             require(src.read("ZOCKO/" + name) == (ROOT / name).read_bytes(), f"Veraltete OS-Quelle {name}")
         for name in ("Pakete.tsv", "Distfiles.tsv", "abrufen.py"):
             require(src.getinfo(name).file_size > 0, f"Fehlende Quellreferenz {name}")
@@ -322,11 +322,16 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS für Pi 5 und PC** · Animiertes Startlogo mit abschaltbarem Ton. "
-           "Das WLAN-Menü zeigt das Passwort auf Wunsch an und wartet länger auf eine IP-Adresse. "
-           "Bei Problemen mit 0.11.3 das Update per LAN über **System → Softwareupdate → Beta → Jetzt prüfen** starten. "
-           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.4/os/README.md#wlan-und-update-von-0113)\n\n"
-           if tag == "v0.11.4" else "")
+        + ("\n\n**ZOCKO OS für Pi 5 und PC** · Der Powerbutton neben der Uhr öffnet das Menü für Neustart und Ausschalten. "
+           "Beide Aktionen brauchen eine Bestätigung.\n\n"
+           "**USB-Updates ab installiertem 0.11.5** · Für eine neuere Version das passende Paket und die Signatur "
+           "unverändert auf einen separaten FAT32- oder exFAT-Stick kopieren. "
+           "Unter **System → Softwareupdate → Update vom USB-Stick** prüfen und bestätigen. "
+           "[USB-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.5/os/README.md#update-vom-usb-stick)\n\n"
+           "**Von 0.11.3 oder 0.11.4 wechseln** · Einmal online über **System → Softwareupdate → Beta → Jetzt prüfen**. "
+           "Bei WLAN-Problemen kommen USB-Tethering mit Android oder LAN infrage. "
+           "Ohne Netzwerk das neue Image auf ein separates leeres Startmedium schreiben.\n\n"
+           if tag == "v0.11.5" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

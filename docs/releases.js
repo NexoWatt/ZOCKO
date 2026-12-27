@@ -4,12 +4,15 @@ const repo = 'https://github.com/NexoWatt/ZOCKO/releases';
 const api = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases';
 const byId = id => document.getElementById(id);
 const links = [...document.querySelectorAll('a[data-asset]')];
+const usbLinks = [...document.querySelectorAll('a[data-usb]')];
 const change = byId('switch');
 
 function filenames(v) {
   return {
     pc: `ZOCKO-OS-${v}-PC-x86_64.img.zst`,
     pi: `ZOCKO-OS-${v}-RPi5-arm64.img.xz`,
+    pcUpdate: `ZOCKO-OS-${v}-PC-x86_64.ota.zip`,
+    piUpdate: `ZOCKO-OS-${v}-RPi5-arm64.ota.zip`,
     apk: `ZOCKO-${v}.apk`,
     deb: `zocko_${v}_all.deb`,
     zip: `ZOCKO-${v}.zip`
@@ -32,7 +35,7 @@ function validate(r) {
   if (compare(v, '0.11.0') < 0) return null;
   const names = filenames(v);
   const signed = [names.pc, names.pi, names.deb, names.zip,
-    `ZOCKO-OS-${v}-PC-x86_64.ota.zip`, `ZOCKO-OS-${v}-RPi5-arm64.ota.zip`,
+    names.pcUpdate, names.piUpdate,
     `ZOCKO-SD-${v}.zip`, 'SHA256SUMS'];
   const expected = [...signed, ...signed.map(n => n + '.sig'), names.apk,
     'ZOCKO-Android-Kerne.zip', 'ZOCKO-Android-Quellen.zip', 'ZOCKO-OS-Quellen.zip'];
@@ -48,13 +51,33 @@ function validate(r) {
 }
 
 function filesize(bytes) {
+  if (bytes < 1000) return bytes + ' B';
   const mb = bytes / 1e6;
   if (mb < 1) return Math.ceil(bytes / 1000) + ' kB';
   return mb.toLocaleString('de-DE', { maximumFractionDigits: mb < 10 ? 1 : 0 }) + ' MB';
 }
 
+function usbDownloads(release) {
+  const ready = release && compare(release.v, '0.11.5') >= 0;
+  byId('usb-files').hidden = !ready;
+  for (const link of usbLinks) {
+    link.removeAttribute('href');
+    if (!ready) continue;
+    const signature = link.hasAttribute('data-signature');
+    const name = release.names[link.dataset.usb] + (signature ? '.sig' : '');
+    link.href = `${repo}/download/v${release.v}/${name}`;
+    link.querySelector('small').textContent = filesize(release.sizes.get(name));
+    link.setAttribute('aria-label', (signature ? 'Signatur ' : 'Paket ') + name + ' herunterladen');
+  }
+  byId('usb-state').textContent = ready ?
+    `ZOCKO OS ${release.v} · ${release.beta ? 'Beta' : 'Stabil'}` +
+      (release.v === '0.11.5' ? ' · Für das erste USB-Update brauchst du die nächste Version.' : '') :
+    'Aktuell ist kein passendes USB-Paket für diese Auswahl verfügbar.';
+}
+
 function show(release, alternative) {
   const {v, beta, names, sizes} = release;
+  usbDownloads(release);
   for (const link of links) {
     const name = names[link.dataset.asset];
     link.href = `${repo}/download/v${v}/${name}`;
@@ -74,6 +97,7 @@ function show(release, alternative) {
 }
 
 async function refresh() {
+  usbDownloads(null);
   document.querySelector(".products").setAttribute("aria-busy", "true");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6500);
@@ -119,5 +143,6 @@ function openGuide() {
   if (box instanceof HTMLDetailsElement) box.open = true;
 }
 addEventListener('hashchange', openGuide);
+document.querySelector('#os a[href="#usb"]').addEventListener('click', () => { byId('usb').open = true; });
 openGuide();
 refresh();

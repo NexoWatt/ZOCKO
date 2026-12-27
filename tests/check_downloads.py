@@ -40,6 +40,17 @@ def check(page, version, beta):
                  f'ZOCKO-{version}.apk', f'zocko_{version}_all.deb', f'ZOCKO-{version}.zip'):
         anchor = page.locator(f'[href="{REPO}/download/v{version}/{name}"]')
         assert anchor.is_visible(), name
+    usb = page.locator('#usb a[data-usb][href]')
+    if tuple(map(int,version.split('.'))) < (0,11,5):
+        assert usb.count() == 0 and page.is_hidden('#usb-files')
+        return
+    assert usb.count() == 4
+    assert version in page.text_content('#usb-state')
+    assert ('Beta' if beta else 'Stabil') in page.text_content('#usb-state')
+    for model, platform in [('pc','PC-x86_64'), ('pi','RPi5-arm64')]:
+        files = page.locator(f'#usb [data-usb="{model}Update"]')
+        package = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-{platform}.ota.zip'
+        assert files.evaluate_all('(links)=>links.map(a=>a.href)') == [package, package+'.sig']
 
 
 with sync_playwright() as pw:
@@ -80,15 +91,21 @@ with sync_playwright() as pw:
     beta = release('0.11.10', True)
     visit([beta, stable, release('0.11.1')])
     check(page, '0.11.9', False)
+    page.tap('#os [href="#usb"]')
+    page.wait_for_selector('details#usb[open]')
+    assert page.locator('#usb-files a:visible').count() == 4
+    page.tap('#usb summary')
+    page.tap('#os [href="#usb"]')
+    page.wait_for_selector('details#usb[open]')
     assert page.inner_text('#status') == ''
     for width in (320, 390, 580, 600, 760, 761, 768, 901, 921, 1024, 1280, 1536):
         page.set_viewport_size(dict(width=width, height=800))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         assert page.evaluate("""() => {
-            const links = Array.from(document.querySelectorAll('a.play'));
-            return links.length === 3 && links.every(a => {
+            const links = Array.from(document.querySelectorAll('a.play,#usb-files a'));
+            return links.length === 7 && links.every(a => {
                 const r = a.getBoundingClientRect();
-                return r.left >= 0 && r.right <= innerWidth && r.height >= 44;
+                return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && a.scrollWidth<=a.clientWidth+1;
             });
         }"""), width
         assert page.evaluate('Array.from(document.images).every(i => i.complete && i.naturalWidth)')
@@ -101,7 +118,14 @@ with sync_playwright() as pw:
     visit([beta])
     check(page, '0.11.10', True)
     assert page.is_hidden('#switch')
-    for bad in ('duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero'):
+    visit([release('0.11.5',True), release('0.11.4')])
+    check(page, '0.11.4', False)
+    page.tap('#switch')
+    check(page, '0.11.5', True)
+    assert 'nächste Version' in page.text_content('#usb-state')
+    page.tap('#switch')
+    check(page, '0.11.4', False)
+    for bad in ('duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero', 'usb-url', 'usb-signature'):
         invalid = release('1.0.0')
         assets = invalid['assets']
         if bad == 'duplicate':
@@ -110,6 +134,11 @@ with sync_playwright() as pw:
             del assets[3]
         elif bad == 'wrong-url':
             assets[0]['browser_download_url'] = 'https://example.org/package.deb'
+        elif bad == 'usb-url':
+            asset = next(a for a in assets if a['name'].endswith('.ota.zip'))
+            asset['browser_download_url'] = 'https://example.org/' + asset['name']
+        elif bad == 'usb-signature':
+            assets.remove(next(a for a in assets if a['name'].endswith('.ota.zip.sig')))
         elif bad == 'draft':
             invalid['draft'] = True
         elif bad == 'wrong-tag':
@@ -120,9 +149,10 @@ with sync_playwright() as pw:
         check(page, '0.11.9', False)
     visit([])
     assert page.locator('a[data-asset]:visible').count() == 0
+    assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
     check(page, '0.11.0', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert not errors, errors
     browser.close()
-    print('OK · Downloadseite, 5 Pakete, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')
+    print('OK · Downloadseite, 5 Pakete, 2 USB-Paare, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')

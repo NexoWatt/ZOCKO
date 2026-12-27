@@ -78,6 +78,7 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd==='power')return osPower();
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
  if(cmd.startsWith('cores-'))return osCores(cmd);
@@ -133,8 +134,24 @@ function osAction(cmd){
 }
 
 // Only the privileged OS service selects and verifies packages.
-let osUpdateVersion='', osAnnounced='';
+let osUpdateVersion='', osAnnounced='', osUsbPresent=false;
+// This only checks device identities. Reading the stick needs an explicit action.
+async function osUsbWatch(){
+ try{
+   if(document.hidden||!modal.hidden)return;
+   const state=await hostAPI('os',{action:'ota-usb-status'});
+   if(typeof state?.usbPresent!=='boolean')return;
+   if(state.usbPresent&&!osUsbPresent)show('USB-Speicher erkannt · System → Softwareupdate');
+   osUsbPresent=state.usbPresent;
+ }catch{}finally{setTimeout(osUsbWatch,4500)}
+}
 function osUpdate(cmd){
+ if(cmd==='ota-usb-help')return dialog('Update vom USB-Stick',
+  'Lege die .ota.zip und die passende .ota.zip.sig unverändert zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks. Es wird nur nach neueren Versionen für dieses Gerät gesucht.',
+  [['os:ota-usb','USB-Stick prüfen'],['os:ota-status','Zurück']]);
+ if(cmd==='ota-usb-ask')return dialog('ZOCKO OS '+osUpdateVersion+' vom USB-Stick installieren?',
+  'Speichere dein Spiel. Das Paket wird offline geprüft und auf die zweite Systempartition geschrieben. Der Online-Kanal gilt hier nicht. Auch eine signierte Beta ist möglich. Stick und Netzteil angeschlossen lassen.',
+  [['os:ota-status','Zurück'],['os:ota-usb-install','Installieren']]);
  if(cmd==='ota-ask')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
   'Schließe alle Spiele und schließe das Netzteil an. Der Download wird geprüft und auf die zweite Systempartition geschrieben. Du bestimmst den Neustart.',
   [['os:ota-status','Zurück'],['os:ota-install','Installieren']]);
@@ -145,8 +162,8 @@ function osUpdate(cmd){
   'Der freie Bereich am Ende des ZOCKO-Startmediums wird dauerhaft der Spielepartition hinzugefügt. Nur auf einem für ZOCKO reservierten Medium durchführen. Vorher sichern und Stromversorgung anschließen.',
   [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
  const payload={action:cmd};
- if(['ota-install','ota-grow','ota-apply'].includes(cmd))payload.confirm='yes';
- if(cmd==='ota-install')payload.version=osUpdateVersion;
+ if(['ota-install','ota-usb-install','ota-grow','ota-apply'].includes(cmd))payload.confirm='yes';
+ if(cmd==='ota-install'||cmd==='ota-usb-install')payload.version=osUpdateVersion;
  const storage=['ota-storage','ota-grow'].includes(cmd);
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
@@ -155,15 +172,28 @@ function osUpdate(cmd){
       [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['dismiss','Schließen']]);
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     osUpdateVersion=data.version;
-    const actions=data.ready?[['os:ota-test','Neustart zum Testen']]:data.busy?[]:[
-     ...(data.version?[['os:ota-ask','Version '+data.version+' installieren']]:[]),
-     ['os:ota-check','Jetzt prüfen'],['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
+    const usb=data.source==='usb';
+    const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
+     ...(data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+' installieren']]:[]),
+     ['os:ota-check','Jetzt prüfen'],['os:ota-usb-help',usb?'Erneut vom USB-Stick prüfen':'Update vom USB-Stick'],
+     ['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
      ['os:ota-auto','Automatisch prüfen · '+(data.auto?'An':'Aus')]];
     dialog('Softwareupdate','ZOCKO OS '+data.current+' · System '+data.slot+' · '+data.message,
        [...actions,['dismiss','Schließen']]);
     if(data.busy){
-     const current=modal.firstChild;
-     setTimeout(()=>{if(modal.firstChild===current&&!modal.hidden)osUpdate('ota-status')},1700);
+     // Keep focus on the same button while copying. Only replace this
+     // dialog when the operation completes, never reopen a closed dialog.
+     const current=modal.firstChild, label=current.querySelector('p');
+     const refresh=async()=>{
+       if(modal.firstChild!==current||modal.hidden)return;
+       let next;
+       try{next=await hostAPI('os',{action:'ota-status'})}catch{}
+       if(modal.firstChild!==current||modal.hidden)return;
+       if(!next?.busy)return osUpdate('ota-status');
+       label.textContent='ZOCKO OS '+next.current+' · System '+next.slot+' · '+next.message;
+       setTimeout(refresh,1500);
+     };
+     setTimeout(refresh,1000);
     }
  });
 }
@@ -172,6 +202,7 @@ async function osBoot(){
   if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
+  osUsbWatch();
   const poll=async()=>{
     try{
      if(document.hidden)return;
@@ -180,7 +211,7 @@ async function osBoot(){
       await new Promise(resolve=>setTimeout(resolve,2000));
       data=await hostAPI('os',{action:'ota-status'});
      }
-     if(data?.version&&data.version!==osAnnounced){
+     if(data?.version&&data.source!=='usb'&&data.version!==osAnnounced){
        osAnnounced=data.version;show('ZOCKO OS '+data.version+' verfügbar · System → Softwareupdate');
      }
     }catch{}

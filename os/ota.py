@@ -17,6 +17,7 @@ import urllib.request
 import zipfile
 
 import slots
+import usb_update
 
 ARCH = os.uname().machine
 BOOT = Path("/media/zocko")
@@ -243,6 +244,7 @@ class Updater:
         except (OSError,ValueError,AttributeError): pass
         self.message="Noch nicht geprüft."
         self.offer=None
+        self.usb_offer=None
         self.busy=False
         self.ok=False
         self.last=-100000
@@ -255,7 +257,7 @@ class Updater:
         def worker():
             try:
                 job()
-            except Failure as err:
+            except (Failure,usb_update.Error) as err:
                 self.message=str(err)
             except Exception:
                 self.message="Vorgang fehlgeschlagen. Verbindung, Speicher und Uhrzeit prüfen."
@@ -273,21 +275,46 @@ class Updater:
         self.offer=select(json.loads(raw),self.settings["beta"],ARCH)
         self.message="Update verfügbar." if self.offer else "Kein neueres passendes Paket veröffentlicht."
 
+    def scan_usb(self):
+        # A scan is local, never fetch a replacement package from the network.
+        self.message="USB-Stick wird geprüft …"
+        offer=usb_update.find(ARCH,slots.VERSION)
+        self.usb_offer=offer
+        self.message=(f"USB · {slots.MODELS[ARCH]} · {offer.version} · "
+                      f"{(offer.size+999999)//1000000} MB. Signaturprüfung vor der Installation.")
+
     def install(self):
-        v,(asset,sig)=self.offer
-        check(shutil.disk_usage(STATE).free>asset["size"]+128*MIB,"Zu wenig Speicher für das Update.")
-        def progress(n): self.message=f"Download {n} %"
+        usb=self.usb_offer
+        if usb:
+            v,size=usb.version,usb.size
+        else:
+            v,(asset,sig)=self.offer
+            size=asset["size"]
+        # A retry after a failed transfer always requires a fresh selection.
+        self.usb_offer=self.offer=None
+        check(shutil.disk_usage(STATE).free>size+128*MIB,"Zu wenig Speicher für das Update.")
+        def progress(n):
+            self.message=(f"USB · Kopieren {n} %. Stick eingesteckt lassen." if usb else f"Download {n} %")
         with tempfile.TemporaryDirectory(dir=STATE,prefix="download-") as d:
             package=Path(d)/"system.zip"
             signature=Path(d)/"signature"
-            fetch(sig,signature,lambda n:None)
-            fetch(asset,package,progress)
+            if usb:
+                progress(0)
+                usb_update.copy(usb,package,signature,progress)
+            else:
+                fetch(sig,signature,lambda n:None)
+                fetch(asset,package,progress)
+            # Only use the private copy after transfer. Never reopen the
+            # removable volume or inspect an archive before verification.
             self.message="Signatur wird geprüft …"
             verify(package,signature)
             self.message="Zweites System wird geschrieben und geprüft. Nicht ausschalten."
-            install(package,v)
-        self.offer=None
-        self.message="Update bereit. Neustart für den Teststart wählen."
+            try:
+                install(package,v)
+            except (ValueError, KeyError, zipfile.BadZipFile) as exc:
+                raise Failure("Paket beschädigt oder für eine andere Version oder Hardware bestimmt.") from exc
+        self.message=("Update bereit. USB-Stick abziehen und Teststart wählen." if usb else
+                      "Update bereit. Neustart für den Teststart wählen.")
 
     def storage(self):
         _,_,_,current,maximum=devices()
@@ -298,9 +325,27 @@ class Updater:
     def handle(self,req):
         action=req["action"]
         ready=(STATE/"ready").exists()
-        if action=="ota-install":
-            check(set(req)=={"action","version","confirm"} and req["confirm"]=="yes" and
-                  self.offer and req["version"]==self.offer[0] and not ready and not self.busy and self.ok)
+        if action=="ota-usb-status":
+            # Cheap hotplug detection only. No mounts and no controller/keyboard events.
+            check(set(req)=={"action"})
+            if self.busy or ready or not self.ok:
+                return {"ok":True}
+            attached=usb_update.devices()
+            if self.usb_offer and self.usb_offer.identity not in attached:
+                self.usb_offer=None
+                self.message="USB-Stick entfernt. Zum Fortfahren erneut prüfen."
+            return {"ok":True,"usbPresent":bool(attached)}
+        if action=="ota-usb":
+            check(set(req)=={"action"} and not ready and not self.busy and self.ok,
+                  "Die Systemprüfung läuft noch. Bitte kurz warten.")
+            self.offer=self.usb_offer=None
+            self.start(self.scan_usb)
+        elif action in ("ota-install","ota-usb-install"):
+            check(not ready and not self.busy and self.ok)
+            selected=self.usb_offer.version if self.usb_offer else self.offer[0] if self.offer else None
+            check(bool(selected) and (action=="ota-usb-install")==bool(self.usb_offer)
+                  and req==dict(action=action,version=selected,confirm="yes"),
+                  "Bitte das Update erneut prüfen und bestätigen.")
             self.start(self.install)
         elif action in ("ota-apply","ota-grow"):
             check(req==dict(action=action,confirm="yes") and not self.busy and self.ok)
@@ -331,13 +376,19 @@ class Updater:
                 self.settings[k]=not self.settings[k]
                 write(STATE/"preferences",json.dumps(self.settings).encode())
                 if k=="beta":
-                    self.offer=None
+                    self.offer=self.usb_offer=None
                     self.message="Kanal gewechselt. Jetzt prüfen."
             elif action in ("ota-check","ota-poll"):
                 if not ready and self.ok and not self.busy and (action=="ota-check" or
-                        (self.settings["auto"] and time.monotonic()-self.last>=21600)):
+                        (self.settings["auto"] and not self.usb_offer and time.monotonic()-self.last>=21600)):
+                    self.usb_offer=None
                     self.start(self.search)
             else: check(action=="ota-status")
+        # The worker may finish while serialising a status response. Snapshot
+        # the source and version together so the UI only offers the right action.
+        busy=self.busy
+        usb,online=self.usb_offer,self.offer
         return dict(ok=True,current=slots.VERSION,slot=Path("/run/slot").read_text().strip(),
-                    version=self.offer[0] if self.offer else "",busy=self.busy,
+                    version="" if busy else usb.version if usb else online[0] if online else "",
+                    source="usb" if usb else "online" if online else "",busy=busy,
                     ready=(STATE/"ready").exists(),message=self.message,**self.settings)

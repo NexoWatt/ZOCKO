@@ -35,3 +35,33 @@
  #popup .dialog:has(.os-entry) [role=note]{margin-bottom:4px;line-height:1.15}
  #popup .dialog:has([role=note]+.os-entry) button{min-height:8vh;height:8vh}
 }
+#os-power{
+ display:grid;place-items:center;width:clamp(36px,3.55vw,92px);aspect-ratio:1;
+ border-radius:50%;border:1px solid #ffffff38;background:#ffffff0c;
+}
+#os-power svg{width:53%}
+#os-power:is(:hover,:focus-visible,.sel){color:var(--acid);border-color:currentColor;background:#dfff5414}
+@media(max-aspect-ratio:1/1){
+ header .status{height:5.15vw}
+ #os-power{width:42px}
+}
+@media(orientation:landscape) and (max-width:560px){
+ header{min-height:44px}
+ header nav{position:static;height:100%;gap:.85vw}
+ header .status{gap:4px}
+}
+@media(orientation:landscape) and (max-width:459px){
+ #brand svg:nth-child(2){display:none}
+ #brand svg:first-child{width:5vw}
+}
+@media(orientation:landscape) and (max-width:419px){
+ header time{display:none}
+ header nav button{font-size:min(9px,2.38vw)}
+}
+#popup .dialog:has([data-action="os:reboot"]){
+ width:min(94vw,34em);padding:min(4vw,1.6em);
+}
+#popup .dialog:has([data-action="os:reboot"]) .actions{
+ display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;
+}
+#popup .dialog:has([data-action="os:reboot"]) button{padding-inline:0}
