@@ -50,6 +50,8 @@ make deb sd
 python3 -B packaging-tools/linux_zip.py dist
 ```
 
+Für 0.11.1 enthält `packaging-tools/alpine-recipes.zip` 45 zusätzliche, unveränderte Alpine-Paketrezepte mit den zugehörigen Patches. Der Build prüft vor dem Einlesen die SHA-256-Summe und wählt über den Paketnamen und die genaue Revision aus der Alpine-Paketdatenbank aus. Er führt keine APKBUILD-Datei aus. Herkunft und Prüfsummen stehen im erzeugten Quellenarchiv unter `Pakete.tsv` und `Distfiles.tsv`. Bei einem Paketwechsel ermittelt `os/sources.py` fehlende Revisionen neu.
+
 Beide Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/` übernehmen. Erstelle das OS-Quellenarchiv aus denselben Paketständen mit `os/sources.py`. Kontrolliere die benötigten Pfade mit `python3 -B os/sources.py --help`. Die Veröffentlichung berücksichtigt genau elf Nutzdateien.
 
 | Inhalt | Dateiname | Eigene Signaturdatei |

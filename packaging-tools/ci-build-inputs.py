@@ -90,6 +90,16 @@ def runtime(directory, destination, arch):
 
 
 def system(directory):
+    # Extra build recipes for the new console packages, pinned by Alpine's
+    # source revisions. No APKBUILD script is executed or imported.
+    recipes = ROOT / "packaging-tools/alpine-recipes.zip"
+    if publish.file_digest(recipes) != "6737e46f384bc628bd4751dc65dcdd6a6ce89f59a065865e84afb86261cec953":
+        raise ValueError("Unexpected Alpine recipes")
+    with ZipFile(recipes) as archive:
+        for name in archive.namelist():
+            if not re.fullmatch(r"[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
+                raise ValueError("Invalid Alpine recipe path")
+            copy(archive, name, directory / "sources" / name)
     # Use exact revision-specific recipe archives where available. os/sources.py
     # retrieves new revisions from Alpine and recomputes the kit from actual APKs.
     with ZipFile(snapshot(directory, publish.OS_SRC)) as archive:
