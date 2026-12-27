@@ -28,7 +28,8 @@ def install(binary, arch, dest):
         if not (dest.parent / "lib" / lib).is_file():
             raise ValueError(f"{binary.name}: fehlende Laufzeitbibliothek {lib}")
     path = dest / binary.name
-    shutil.copyfile(binary, path)
+    if binary != path:
+        shutil.copyfile(binary, path)
     path.chmod(0o644)
     with path.open("rb") as stream:
         return {"so_sha256": hashlib.file_digest(stream, "sha256").hexdigest(), "size": path.stat().st_size}
@@ -38,7 +39,8 @@ def stage(root, cache):
     arch = root.name
     assert arch in ("x86_64", "aarch64")
     assert set(opensource.CORES) == z.PUBLIC - {"mupen64plus_next"}
-    assert (root / "usr/lib/libretro/mupen64plus_next_libretro.so").is_file()
+    native_n64 = root / "usr/lib/libretro" / z.filename("mupen64plus_next")
+    assert native_n64.is_file() == (arch == "x86_64")
     assert (root / "usr/local/bin/zocko-retro").is_file()
     cache.mkdir(parents=True, exist_ok=True)
     sysroot = cache.parent / "retro-runtime" / ("sysroot-" + arch)
@@ -54,6 +56,9 @@ def stage(root, cache):
                 (work / name).write_bytes(archive.read(name))
         subprocess.run(["sh", "build-linux.sh", arch, sysroot.resolve()], cwd=work, check=True)
         manifest = {n: install(work / "built" / z.filename(n), arch, dest) for n in opensource.CORES}
+    if arch == "aarch64":
+        name = "mupen64plus_next"
+        manifest[name] = install(dest / z.filename(name), arch, dest)
     (dest / "bundled.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for file in ("NOTICE.md", "provenance.json"):
         shutil.copyfile(z.BASE / file, dest.parent / file)

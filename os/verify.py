@@ -9,7 +9,7 @@ verify_remote(src)
 verify_bluetooth(src)
 for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
-for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
+for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
 for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
@@ -22,6 +22,15 @@ assert 'Microsoft X-Box 360 pad' in names and all(pair in ids for pair in ([1118
 policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
 assert policy["TranslateEnabled"] is False
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
+for asset in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
+    assert (src/"usr/share/zocko/download-keeper"/asset).read_bytes() == (Path(__file__).parent/"menu/download-keeper"/asset).read_bytes()
+for asset in ("manifest.json", "focus.js", "worker.js"):
+    assert (src/"usr/share/zocko/web-keyboard"/asset).read_bytes() == (Path(__file__).parent/"web-keyboard"/asset).read_bytes()
+host = "org.zocko.keyboard.json"
+assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
+assert (src/"usr/lib/zocko/web_keyboard.py").stat().st_mode & 0o111
+for launcher in ("usr/share/zocko/linux/launcher.py", "usr/local/bin/xdg-open"):
+    assert "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard" in (src/launcher).read_text()
 menu = (src/"usr/share/zocko/web/index.html").read_text()
 assert all(mark in menu for mark in ("os:audio", "audio-test", "audio-select", "osPlayers", "Spielerplätze", "zocko.cartridge.audio.v1"))
 assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu

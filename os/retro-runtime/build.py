@@ -156,7 +156,7 @@ def check_elf(file, host):
         raise ValueError(f"Wrong ELF target: {file}")
 
 
-def runtime(sysroot, src, dest, host, loader):
+def runtime(sysroot, src, dest, host, loader, gles_src=None):
     base = sysroot / "usr/lib" / host
     lib = dest / "lib"
     lib.mkdir(parents=True)
@@ -165,6 +165,15 @@ def runtime(sysroot, src, dest, host, loader):
     check_elf(base / "dri/libdril_dri.so", host)
     # Also include dependencies of separately loaded cores and GLVND drivers.
     todo = dependencies(exe) | dependencies(base / "dri/libdril_dri.so")
+    if gles_src is not None:
+        gles = gles_src / "retroarch"
+        check_elf(gles, host)
+        libs = dependencies(gles)
+        if not {"libEGL.so.1", "libGLESv2.so.2"} <= libs or "libGL.so.1" in libs:
+            raise ValueError("The Pi N64 frontend must use EGL and OpenGL ES")
+        todo.update(libs)
+        shutil.copyfile(gles, dest / "retroarch-gles3")
+        (dest / "retroarch-gles3").chmod(0o755)
     todo.update("""
         libGL.so.1 libGLX.so.0 libOpenGL.so.0 libGLX_mesa.so.0 libEGL_mesa.so.0
         libEGL.so.1 libGLESv2.so.2 libstdc++.so.6 libm.so.6 libmvec.so.1 libgcc_s.so.1
@@ -222,8 +231,14 @@ def build(root, cache):
         work = Path(tmp)
         binary, sources = inputs(cache, work, arch)
         sysroot, src = prepare(cache, work, arch, binary, sources)
+        # Never reuse desktop GL objects for GLES3. Share only the same
+        # verified source inputs, cross-compiler, and installed runtime libs.
+        gles_src = None
+        if arch == "arm64":
+            gles_src = shutil.copytree(src, work / "src-gles3", symlinks=True)
+            sp.run(["sh", HERE / "compile.sh", host, sysroot, "gles3"], cwd=gles_src, check=True)
         sp.run(["sh", HERE / "compile.sh", host, sysroot], cwd=src, check=True)
-        runtime(sysroot, src, dest, host, loader)
+        runtime(sysroot, src, dest, host, loader, gles_src)
         notices(cache, out, sysroot, src, binary, sources)
         shutil.copytree(out, dest / "licenses")
         # Also provide RetroArch's matching upstream tree and Debian patches in the source bundle.

@@ -15,11 +15,14 @@ def verify_profiles(root):
         assert (root / path).stat().st_mode & 0o111, path
     extra = root / z.BUNDLED.relative_to("/")
     manifest = z.bundled_specs(extra)
-    assert set(manifest) == z.PUBLIC - {"mupen64plus_next"}
+    pi = root.name == "aarch64"
+    assert set(manifest) == (z.PUBLIC if pi else z.PUBLIC - {"mupen64plus_next"})
+    if pi:
+        assert (extra.parent / "retroarch-gles3").stat().st_mode & 0o111
     for key, spec in manifest.items():
         assert z.verified(extra / z.filename(key), spec), key
     stock = {p.name.removesuffix("_libretro.so") for p in (root / "usr/lib/libretro").glob("*_libretro.so")}
-    assert "mupen64plus_next" in stock
+    assert ("mupen64plus_next" in stock) == (not pi)
     standalone = {"gc":"dolphin", "wii":"dolphin", "psp":"ppsspp",
                   **dict.fromkeys(("megadrive", "sms", "gamegear", "saturn", "pce", "pcecd", "pcfx"), "mednafen")}
     active = {"sg1000", "chip8", "schip"}

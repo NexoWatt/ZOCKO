@@ -34,3 +34,22 @@ browser = (src / 'BrowserActivity.java').read_text()
 assert 'setWebChromeClient(' not in browser and 'downloads::offer' in browser
 assert 'KEYCODE_BUTTON_B' in browser and 'KEYCODE_BUTTON_B' not in stream + screen
 print("OK · native Android return bar, inline streams, WebView isolation and separate controls")
+
+# Browser destruction must not cancel the user's selected download. The
+# unexported service has no connection to the WebView cookie/credential store.
+service = manifest.find(".//service[@"+android+"name='.BrowserDownloadService']")
+assert service.get(android+'exported') == 'false' and service.get(android+'foregroundServiceType') == 'dataSync'
+assert service.get(android+'process') is None
+permissions = {p.get(android+'name') for p in manifest.findall('uses-permission')}
+assert {'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+        'android.permission.POST_NOTIFICATIONS'} <= permissions
+save = (src / 'BrowserDownloads.java').read_text()
+assert 'startForegroundService(' in save and '.cancel()' not in save and 'ProgressDialog' not in save
+jobs = (src / 'BrowserDownloadService.java').read_text()
+for expected in ('START_NOT_STICKY', 'startForeground(', 'stopForeground(', 'onTimeout(',
+                 'BrowserPolicy.parse(source)', 'file.getStatSize() != 0', 'job.transfer.fetch(',
+                 'if (emptyTarget && !complete)', 'listener.refreshDownloads()', 'FLAG_IMMUTABLE'):
+    assert expected in jobs
+assert 'CookieManager' not in jobs and 'import android.webkit' not in jobs and 'Log.' not in jobs
+assert 'BrowserDownloadService.writing(' in (src / 'SdLibrary.java').read_text()
+print("OK · private foreground downloads, save-only document grants, incomplete file exclusion")

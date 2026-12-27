@@ -334,7 +334,7 @@ function osUpdate(cmd){
       ['A','B'].includes(data.previousSlot)&&data.previousSlot!==data.slot?
       data.previous+' · System '+data.previousSlot:'';
     const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
-     ...(data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+' installieren']]:[]),
+     ...(data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+(data.resume?' fortsetzen':' installieren')]]:[]),
      ['os:ota-check','Jetzt prüfen'],['os:ota-usb-help',usb?'Erneut vom USB-Stick prüfen':'Update vom USB-Stick'],
      ...(osPrevious?[['os:ota-rollback-ask','Zur Vorversion']]:[]),
      ['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],

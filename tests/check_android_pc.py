@@ -43,13 +43,16 @@ with sync_playwright() as pw:
           pc:{gamenative:{installed:true},winlator:{bundled:true,installed:true}}}),
         pc:()=>{throw Error('Legacy PC bridge invoked')},
         pcGame:()=>{throw Error('Legacy shortcut invoked')},
+        webDownloads:()=>{calls.push("progress")},
         launch:id=>{calls.push(id);return true},
         remotePC:origin=>{calls.push(origin);return true}
       }
     }""")
     p.reload()
     p.wait_for_timeout(240)
-    tap('page:3');tap('apc:open')
+    tap('page:3');tap('web-progress')
+    assert p.evaluate('calls.pop()')=='progress'
+    tap('apc:open')
     for w,h in [(390,844),(568,320),(800,360),(896,414),(1280,720)]:
         p.set_viewport_size(dict(width=w,height=h))
         assert not p.locator('[data-action^="apc:install"]').count()

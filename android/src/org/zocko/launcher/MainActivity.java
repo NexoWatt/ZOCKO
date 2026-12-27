@@ -126,7 +126,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
             @Override public void onPageFinished(WebView v, String url) {
                 ready = INDEX.equals(url); // Only the app-supplied offline document is allowed.
-                if (ready && resumed) notifyResume();
+                if (ready && resumed) { notifyResume(); refreshDownloads(); }
             }
 
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
@@ -259,7 +259,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.13.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.11.14.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -299,12 +299,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == BrowserActivity.REQUEST) {
-            // The browser returns only a success flag. Read only the already granted tree.
-            if (result == RESULT_OK && library != null && library.sd.connected() && !sdAction("rescan"))
-                winResult("Datei gespeichert. Unter Retro → SD-Karte neu suchen.");
-            return;
-        }
+        if (request == BrowserActivity.REQUEST) return; // the service reports completed transfers
         if (request == PLAY_WINDOWS) {
             WinLibrary.rescan(this, activeWin, false);
             activeWin=null;
@@ -411,6 +406,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         pendingSystem = null;
         accept = null;
         picking.set(false);
+        if (ui != null) ui.post(this::refreshDownloads);
         if (callback != null) callback.onReceiveValue(selection);
         if (ui == null || !ready || message == null) return;
         ui.evaluateJavascript("window.padNotice && window.padNotice(" + JSONObject.quote(message) + ")", null);
@@ -437,6 +433,13 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (focused) immersive();
     }
 
+    void refreshDownloads() {
+        if (resumed && ready && library != null && !picking.get() && playerFiles == null
+                && BrowserDownloadService.changed && (!library.sd.connected() || sdAction("rescan"))) {
+            BrowserDownloadService.changed = false;
+        }
+    }
+
     private void notifyResume() {
         if (ready && ui != null) ui.evaluateJavascript("window.padResume && window.padResume()", null);
     }
@@ -459,6 +462,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        BrowserDownloadService.listener = this;
         if (devices != null) devices.registerInputDeviceListener(this, null);
         if (ui != null) ui.onResume();
         if (ready && ui != null) {
@@ -472,6 +476,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         // The HTML file input already owns its callback. Do not rebuild its UI on return.
         if (!returningToPlayer && playerFiles == null && !picking.get()) notifyResume();
         returningToPlayer = false;
+        refreshDownloads();
     }
 
     @Override protected void onPause() {
@@ -483,6 +488,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         }
         axesPosted = false;
         resumed = false;
+        if (BrowserDownloadService.listener == this) BrowserDownloadService.listener = null;
         if (ui != null) ui.onPause();
         super.onPause();
     }

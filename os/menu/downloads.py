@@ -292,7 +292,11 @@ class Downloads:
                     items[name] = dict(name=name, time=int(info.st_mtime), received=info.st_size,
                                        total=0 if partial else info.st_size, state=state,
                                        system=system, detail=detail)
-                items = [items[name] for name, _ in records[:MAX_ITEMS]]
+                # Keep long transfers visible while a batch of short ones
+                # finishes. Their mtimes can lag behind between network writes.
+                ordered = [items[name] for name, _ in records]
+                ordered.sort(key=lambda item: item['state'] != 'running')
+                items = ordered[:MAX_ITEMS]
                 self.cache = cache
         except (OSError, ValueError):
             free, total = 0, 0

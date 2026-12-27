@@ -35,15 +35,16 @@ final class SdLibrary {
     private static final int MAX_GAMES = 2000, MAX_ROWS = 20000, MAX_DIRS = 512, MAX_DEPTH = 4;
     private static final AtomicBoolean scanning = new AtomicBoolean();
     private static final String[] PROJECTION = {
-            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE
     };
 
     private final GameLibrary library;
-    private final SharedPreferences index;
+    private final SharedPreferences index, downloads;
     private final ContentResolver resolver;
 
     SdLibrary(Context context, GameLibrary games) {
         library = games;
+        downloads = context.getSharedPreferences(BrowserDownloadService.PENDING, Context.MODE_PRIVATE);
         index = context.getSharedPreferences("sd-index", Context.MODE_PRIVATE);
         resolver = context.getContentResolver();
     }
@@ -245,6 +246,7 @@ final class SdLibrary {
                 }
                 int docIndex = cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID);
                 int nameIndex = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME);
+                int sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE);
                 int mimeIndex = cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE);
                 while (cursor.moveToNext()) {
                     signal.throwIfCanceled();
@@ -263,6 +265,8 @@ final class SdLibrary {
                         pending.add(new Folder(doc, system, parent.depth + 1,
                                 "covers".equalsIgnoreCase(name) ? parent.art : null));
                     } else if (parent.system != null) {
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex) && cursor.getLong(sizeIndex) == 0) continue;
+                        if (BrowserDownloadService.writing(downloads, tree.getAuthority(), doc)) continue;
                         // Use the existing metadata cursor. Never open artwork during a scan.
                         if (CoverFiles.imageType(name) != null) {
                             if (artChars + name.length() + doc.length() <= 2 * 1024 * 1024) {

@@ -1,18 +1,22 @@
 """Privileged OS updater. No client-supplied path, URL or shell command."""
 import contextlib
 import ctypes
+import errno
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import stat
 import struct
 import subprocess as sp
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -43,8 +47,10 @@ class Redirects(urllib.request.HTTPRedirectHandler):
         check(url.scheme=="https" and url.netloc in GITHUB, "Unzulässiges Downloadziel.")
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
-def remote(url):
-    req=urllib.request.Request(url,headers={"User-Agent":"ZOCKO-OS/"+slots.VERSION})
+def remote(url,offset=0):
+    headers={"User-Agent":"ZOCKO-OS/"+slots.VERSION,"Accept-Encoding":"identity"}
+    if offset: headers["Range"]=f"bytes={offset}-"
+    req=urllib.request.Request(url,headers=headers)
     return urllib.request.build_opener(Redirects()).open(req, timeout=30)
 
 def numeric(v):
@@ -74,20 +80,139 @@ def select(items, beta, arch):
         if len(pair)==2: choices.append((numeric(v),v,pair))
     return max(choices,key=lambda a:a[0])[1:] if choices else None
 
-def fetch(asset,path,progress):
+# Only the network side is retried. Never treat a write or fsync error on
+# the SD card as a dropped connection. Always renew the GitHub redirect.
+DELAYS=(1,3,7,15,30)
+
+class Interrupted(Exception):
+    pass
+
+@contextlib.contextmanager
+def network():
+    try:
+        yield
+    except urllib.error.HTTPError as err:
+        err.close()
+        if err.code==416:
+            raise
+        if err.code in (408,425,429) or 500<=err.code<600:
+            raise Interrupted from err
+        raise Failure(f"Update-Server meldet HTTP {err.code}. Bitte erneut prüfen.") from err
+    except (OSError,http.client.HTTPException) as err:
+        if isinstance(getattr(err,"reason",err),ssl.SSLCertVerificationError):
+            raise Failure("Serverzertifikat nicht bestätigt. Uhrzeit und Netzwerk prüfen.") from err
+        raise Interrupted from err
+
+def releases():
+    for attempt in range(3):
+        try:
+            with network(), remote(API) as src:
+                raw=src.read(2*MIB+1)
+            check(len(raw)<=2*MIB,"Die Versionsliste ist zu groß.")
+            return json.loads(raw)
+        except (Interrupted,ValueError,urllib.error.HTTPError):
+            if attempt==2:
+                raise Failure("Versionsliste nicht erreichbar. Netzwerk prüfen und erneut versuchen.")
+            time.sleep(DELAYS[attempt])
+
+def resume_path(asset):
+    # Identity from the allowlisted release, never from a browser or local
+    # filename. A changed package at the same URL gets its own identity.
+    identity=[asset["browser_download_url"],asset["size"],asset.get("digest")]
+    return STATE/("resume-"+hashlib.sha256(json.dumps(identity).encode()).hexdigest())
+
+def saved(path,expected):
+    try:
+        info=path.lstat()
+    except FileNotFoundError:
+        return 0
+    check(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and info.st_nlink==1,
+          "Ungültiger Update-Zwischenspeicher.")
+    if info.st_size>expected:
+        path.unlink()
+        return 0
+    return info.st_size
+
+def transfer(asset,out,progress):
     expected=asset["size"]
-    count=0
-    digest=hashlib.sha256()
-    with remote(asset["browser_download_url"]) as src, path.open("xb") as f:
-        while chunk:=src.read(MIB):
-            count+=len(chunk)
-            check(count<=expected)
-            f.write(chunk)
-            digest.update(chunk)
-            progress(100*count//expected)
-    check(count==expected, "Download unvollständig.")
-    if asset.get("digest"):
-        check(asset["digest"]=="sha256:"+digest.hexdigest(),"Prüfsumme falsch.")
+    offset=out.tell()
+    url=asset["browser_download_url"]
+    with network():
+        src=remote(url,offset) if offset else remote(url)
+    with src:
+        status=getattr(src,"status",200)
+        headers=getattr(src,"headers",{})
+        if status==206:
+            check(headers.get("Content-Range")==f"bytes {offset}-{expected-1}/{expected}",
+                  "Unpassender Download-Abschnitt. Update erneut prüfen.")
+        elif status==200:
+            # Some proxies ignore Range. Never append a full response.
+            offset=0
+        else:
+            raise Failure("Unerwartete Antwort des Update-Servers.")
+        length=headers.get("Content-Length")
+        check((length is None or length==str(expected-offset)) and
+              headers.get("Content-Encoding","identity")=="identity",
+              "Downloadgröße stimmt nicht mit der Veröffentlichung überein.")
+        if out.tell()!=offset:
+            out.seek(0)
+            out.truncate()
+            progress(0)
+        read=getattr(src,"read1",src.read)
+        percent=-1
+        while out.tell()<expected:
+            with network():
+                block=read(min(MIB,expected-out.tell()))
+            if not block: raise Interrupted
+            check(out.tell()+len(block)<=expected,"Download größer als erwartet.")
+            check(out.write(block)==len(block),"Schreibfehler beim Update.")
+            n=100*out.tell()//expected
+            if n!=percent:
+                progress(n)
+                percent=n
+        if length is None:
+            with network():
+                check(not src.read(1),"Download größer als erwartet.")
+
+def fetch(asset,path,progress,retry=lambda n,seconds:None):
+    expected=asset["size"]
+    count=saved(path,expected)
+    with path.open("r+b" if count else "w+b") as out:
+        out.seek(count)
+        progress(100*count//expected)
+        for attempt in range(len(DELAYS)+1):
+            try:
+                if count<expected:
+                    transfer(asset,out,progress)
+                out.flush()
+                os.fsync(out.fileno())
+                # Hash the complete file, including any prefix from an earlier
+                # session. A power cut may have left damaged blocks on disk.
+                if asset.get("digest"):
+                    out.seek(0)
+                    digest=hashlib.sha256()
+                    while chunk:=out.read(MIB):
+                        digest.update(chunk)
+                    if asset["digest"]!="sha256:"+digest.hexdigest():
+                        if not count:
+                            path.unlink()
+                            raise Failure("Prüfsumme falsch. Update bitte erneut laden.")
+                        out.seek(0)
+                        out.truncate()
+                        raise Interrupted
+                return
+            except (Interrupted,urllib.error.HTTPError) as err:
+                if isinstance(err,urllib.error.HTTPError):  # server rejected Range (416)
+                    if not count: raise Failure("Paket nicht abrufbar. Update erneut prüfen.") from err
+                    out.seek(0)
+                    out.truncate()
+                out.flush()
+                os.fsync(out.fileno())
+                count=out.tell()
+                if attempt==len(DELAYS):
+                    raise Interrupted from err
+                retry(100*count//expected,DELAYS[attempt])
+                time.sleep(DELAYS[attempt])
 
 def verify(path,sig,key=KEY):
     result=sp.run(["openssl","dgst","-sha256","-verify",str(key),"-signature",str(sig),str(path)],
@@ -583,6 +708,9 @@ class Updater:
                 job()
             except (Failure,usb_update.Error) as err:
                 self.message=str(err)
+            except OSError as err:
+                self.message=("Speicher voll. Unter System → Speicherplatz prüfen." if err.errno==errno.ENOSPC
+                              else "Datenträgerfehler. Speicherkarte oder USB-Stick prüfen.")
             except Exception:
                 self.message="Vorgang fehlgeschlagen. Verbindung, Speicher und Uhrzeit prüfen."
             finally:
@@ -597,10 +725,7 @@ class Updater:
         self.message="Suche nach Systemupdates …"
         self.last=time.monotonic()
         self.offer=None
-        with remote(API) as f:
-            raw=f.read(2*MIB+1)
-        check(len(raw)<=2*MIB)
-        self.offer=select(json.loads(raw),self.settings["beta"],ARCH)
+        self.offer=select(releases(),self.settings["beta"],ARCH)
         self.message="Update verfügbar." if self.offer else "Kein neueres passendes Paket veröffentlicht."
 
     def scan_usb(self):
@@ -618,9 +743,15 @@ class Updater:
         else:
             v,(asset,sig)=self.offer
             size=asset["size"]
-        # A retry after a failed transfer always requires a fresh selection.
+        partial=None if usb else resume_path(asset)
+        for old in STATE.glob("resume-*"):
+            if old!=partial and re.fullmatch(r"resume-[a-f0-9]{64}",old.name):
+                old.unlink()
+        count=0 if usb else saved(partial,size)
+        free=shutil.disk_usage(STATE).free
+        need=size-count+128*MIB
+        check(free>need,f"Zu wenig Speicher. {free//MIB} MiB frei, {need//MIB+1} MiB nötig. System → Speicherplatz prüfen.")
         self.usb_offer=self.offer=None
-        check(shutil.disk_usage(STATE).free>size+128*MIB,"Zu wenig Speicher für das Update.")
         def progress(n):
             self.message=(f"USB · Kopieren {n} %. Stick eingesteckt lassen." if usb else f"Download {n} %")
         def writing(phase):
@@ -628,12 +759,20 @@ class Updater:
         with tempfile.TemporaryDirectory(dir=STATE,prefix="download-") as d:
             package=Path(d)/"system.zip"
             signature=Path(d)/"signature"
-            progress(0)
+            progress(100*count//size)
             if usb:
                 usb_update.copy(usb,package,signature,progress)
             else:
-                fetch(sig,signature,lambda n:None)
-                fetch(asset,package,progress)
+                def retry(n,seconds):
+                    self.message=f"Download {n} % · Erneuter Versuch in {seconds} s …"
+                try:
+                    fetch(sig,signature,lambda n:None,lambda n,seconds:retry(100*count//size,seconds))
+                    fetch(asset,partial,progress,retry)
+                except Interrupted as err:
+                    self.offer=v,[asset,sig]
+                    n=100*saved(partial,size)//size
+                    raise Failure(f"Download unterbrochen · {n} % gespeichert. Netzwerk prüfen und fortsetzen.") from err
+                os.replace(partial,package)
             # Only use the private copy after transfer. Never reopen the
             # removable volume or inspect an archive before verification.
             self.message="Signatur wird geprüft …"
@@ -693,12 +832,22 @@ class Updater:
             check(req==dict(action=action,confirm="yes") and not self.busy and self.ok)
             if action=="ota-apply":
                 check(ready)
+                check(not (STATE/"trial").exists())
                 try:
                     arm()
-                except Failure as err:
-                    self.message=str(err)
-                    raise
-                sp.run(["/sbin/reboot"],check=True,timeout=10)
+                    sp.run(["/sbin/reboot"],check=True,timeout=10)
+                except (Failure,OSError,sp.SubprocessError) as err:
+                    if (STATE/"trial").exists():
+                        if ARCH=="aarch64":
+                            Path("/run/tryboot").unlink(missing_ok=True)
+                        else:
+                            _,_,active,_,_=devices()
+                            with writable():
+                                write(BOOT/"grubenv",slots.env(active),True)
+                        os.replace(STATE/"trial",STATE/"ready")
+                        sync_state()
+                    self.message=str(err) if isinstance(err,Failure) else "Neustart fehlgeschlagen. Teststart erneut wählen."
+                    raise Failure(self.message) from err
                 return {"ok":True}
             check(not ready)
             try:
@@ -739,7 +888,11 @@ class Updater:
         previous=None
         if self.ok and not busy and not ready and not (STATE/"trial").exists():
             previous=read_record("previous.json",active)
-        return dict(ok=True,current=slots.VERSION,slot=active,
+        resume=False
+        if not busy and not ready and online and not usb:
+            with contextlib.suppress(OSError,Failure):
+                resume=bool(saved(resume_path(online[1][0]),online[1][0]["size"]))
+        return dict(ok=True,current=slots.VERSION,slot=active,resume=resume,
                     previous=previous["version"] if previous else "",previousSlot=previous["slot"] if previous else "",
                     version="" if busy else usb.version if usb else online[0] if online else "",
                     source="usb" if usb else "online" if online else "",busy=busy,

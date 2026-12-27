@@ -57,6 +57,15 @@ class RuntimeTests(TestCase):
                                              text=True).splitlines()
             self.assertEqual(actual, ["--inhibit-cache", "--library-path", str(dest / "lib"),
                                       str(dest / "retroarch"), *arguments])
+            if arch == "aarch64":
+                builtin = str(dest / "cores/mupen64plus_next_libretro.so")
+                for core, frontend in ((builtin, "retroarch-gles3"),
+                                       ("/home/user/mupen64plus_next_libretro.so", "retroarch"),
+                                       (str(dest / "cores/gearcoleco_libretro.so"), "retroarch")):
+                    for config in ([], ["--appendconfig", "/run/pads 1.cfg"]):
+                        args = [*config, "-L", core, "Game With Spaces.z64"]
+                        actual = subprocess.check_output(["sh", wrapper, *args], text=True).splitlines()
+                        self.assertEqual(actual[3:], [str(dest / frontend), *args])
 
     def test_wrong_elf_rejected(self):
         path = self.root / "test"

@@ -70,6 +70,19 @@ def verify_emulator_routes(launcher, path):
         for name,expected in (("snes/a.SFC","bsnes"),("snes/a.fig","mednafen_snes"),("lynx/a.lyx","mednafen_lynx")):
             assert launcher.rom_command(Path(name),"retroarch",path)[-2]==str(path/(expected+"_libretro.so"))
         assert launcher.rom_command(Path("snes/a.sfc"),"retroarch",path,"mednafen_snes")[-2]==str(path/"mednafen_snes_libretro.so")
+        # PC uses Alpine's desktop GL pair, Pi uses the checked GLES3 bundle.
+        n64 = "mupen64plus_next"
+        native_core = path / z.filename(n64)
+        bundled = z.BUNDLED / z.filename(n64)
+        for ext in ("z64", "n64", "v64"):
+            cart = Path("n64/Color Bars." + ext)
+            for selected in (None, n64):
+                pc = launcher.rom_command(cart, "retroarch", path, selected)
+                assert pc[0] == "retroarch" and pc[-3:] == ["-L", str(native_core), str(path / cart)]
+                with patch.object(z, "STOCK", path / "pi"), patch.object(z, "installed", return_value=bundled):
+                    pi = launcher.rom_command(cart, "retroarch", path, selected)
+                assert pi[0] == z.WRAPPER and pi[-3:] == ["-L", str(bundled), str(path / cart)]
+                assert pi[1:3] == pc[1:3] and pi[1] == "--appendconfig"
         # Native setup is individually tested with real generated INI and SDL bindings.
         handoff = mock(ep,'configure',side_effect=lambda argv,*_: argv)
         for key,app in native.items():
@@ -322,6 +335,21 @@ def browser(server, service, executable, launch):
         tap("page:7")
         tap("browser:show")
         assert "ZOCKO Web" in page.locator("#popup").inner_text()
+        address = page.locator("#browser-url")
+        address.tap()
+        assert page.locator(".web-keypad").is_visible()
+        address.tap()
+        pad("a")
+        assert len(address.input_value()) == 1
+        address.evaluate("el=>el.setSelectionRange(0,1)")
+        popup("browser:erase")
+        assert address.input_value() == ""
+        popup("browser:done")
+        assert not page.locator(".web-keypad").is_visible()
+        popup("browser:keys")
+        assert page.locator(".web-keypad").is_visible()
+        popup("browser:keys")
+        assert not page.locator(".web-keypad").is_visible()
         popup("browser:resume")
         page.wait_for_function("() => !document.querySelector('#browser-url') || document.querySelector('.web-controls small').textContent")
         if page.locator("#browser-url").count():

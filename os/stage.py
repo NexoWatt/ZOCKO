@@ -129,8 +129,12 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','web_keyboard.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
+for item in ['manifest.json','focus.js','worker.js']:
+    write('usr/share/zocko/web-keyboard/'+item,(src/'web-keyboard'/item).read_text())
+write('etc/chromium/native-messaging-hosts/org.zocko.keyboard.json',
+      (src/'web-keyboard/org.zocko.keyboard.json').read_text())
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'

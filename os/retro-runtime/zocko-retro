@@ -6,4 +6,17 @@ unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT
 export LIBGL_DRIVERS_PATH="$root/lib/dri"
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 export __EGL_VENDOR_LIBRARY_FILENAMES="$root/50_mesa.json"
-exec "$root/lib/@LOADER@" --inhibit-cache --library-path "$root/lib" "$root/retroarch" "$@"
+frontend="$root/retroarch"
+# The launcher may insert --appendconfig before -L. Only the exact built-in
+# Pi core uses GLES3. Never select a binary from a game name or user path.
+previous=
+for arg do
+    if [ "$previous" = "-L" ]; then
+        if [ "$arg" = "$root/cores/mupen64plus_next_libretro.so" ]; then
+            frontend="$root/retroarch-gles3"
+        fi
+        break
+    fi
+    previous=$arg
+done
+exec "$root/lib/@LOADER@" --inhibit-cache --library-path "$root/lib" "$frontend" "$@"

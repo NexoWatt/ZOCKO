@@ -241,6 +241,11 @@ public class BrowserActivity extends WebScreen {
         }
     }
 
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request == BrowserDownloads.NOTICE && downloads != null) downloads.chooseTarget();
+        else super.onRequestPermissionsResult(request, permissions, results);
+    }
+
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (request == BrowserDownloads.SAVE && downloads != null) downloads.result(result, data);
         else super.onActivityResult(request, result, data);

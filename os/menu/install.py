@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.13."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.14."""
 from pathlib import Path
 import json
 import shutil
@@ -98,7 +98,8 @@ def stock_core(name, paths):''')
         if route == "api/update-status":""")
     # Reuse an existing window in the same profile. A streaming provider
     # never receives the browser's session or the local console profile.
-    text = change(text, '"--start-maximized", "--new-window"]', '"--start-maximized"]')
+    text = change(text, '"--start-maximized", "--new-window"]',
+                  '"--start-maximized", "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard"]')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
     return text
@@ -150,7 +151,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.13</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.14</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
@@ -239,11 +240,24 @@ function showStarter(){showSD()}
     text = change(text, "for(const a of romApps(s))options.push(",
                   "for(const a of romApps(s))if(a.id!=='retroarch')options.push(")
     text = change(text, "Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.",
-                  "Weiter surfen holt das letzte offene Fenster zurück. Im Browser öffnet ↑ die Leiste. Unter ZOCKO Web findest du Tabs, Suche und Zoom. Share oder Back öffnet die Tastatur. Downloads bleiben auf dem Startmedium.")
+                  "Weiter surfen holt das letzte offene Fenster zurück. ↑ öffnet die Leiste. Tippe ins Textfeld oder drücke Share oder Back für die Tastatur. Downloads laufen im Hintergrund weiter, auch wenn du das Webfenster schließt.")
     text = change(text, '<strong>Webbrowser</strong><small>', '<strong>ZOCKO Web</strong><small>')
     text = change(text, "dialog('Webbrowser',note,", "dialog('ZOCKO Web',note,")
     text = change(text, "['browser:open','Öffnen'],['browser:save'",
                   "['browser:open','Öffnen'],['browser:resume','Weiter surfen'],['os:downloads','Downloads'],['browser:save'")
+    text = change(text, "box.addEventListener('input',()=>error(''));", """box.addEventListener('input',()=>error(''));
+   box.addEventListener('click',()=>{
+     const pad=document.querySelector('.web-keypad');
+     if(pad.hidden)action('keys');else choose(pad.querySelector('button'),false);
+   });""")
+    text = change(text, "box.value=cmd==='empty'?'':cmd==='erase'?box.value.slice(0,-1):box.value+ch;",
+                  """if(cmd==='empty')box.value='';
+     else{
+       let start=box.selectionStart;
+       const end=box.selectionEnd,erase=cmd==='erase';
+       if(erase&&start===end&&start)start-=Array.from(box.value.slice(0,start)).pop().length;
+       box.setRangeText(erase?'':ch,start,end,'end');
+     }""")
     text = change(text, "if(cmd==='show')return editor();", """if(cmd==='show')return editor();
    if(cmd==='resume'){
      if(pending||!field())return;
@@ -266,6 +280,10 @@ function showStarter(){showSD()}
 def install(target):
     server = target / "linux/launcher.py"
     ui = target / "web/index.html"
+    keeper = target / "download-keeper"
+    keeper.mkdir(exist_ok=True)
+    for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
+        shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
     for helper in ("downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())

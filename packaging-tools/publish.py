@@ -322,15 +322,18 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO 0.11.13 · Cover für eigene ROMs**\n\n"
-           "Bibliothek, Retro und Schnellstart zeigen lokale Bilder. Lege zum Beispiel Spiel.png neben Spiel.sfc. "
-           "Unter Android die SD-Karte neu einlesen. Über Retro → Spiele → Optionen lässt sich ein eigenes Bild auswählen.\n\n"
-           "Die freiwillige Online-Suche in OS, Linux und Browser findest du unter **Bibliothek → Cover**. "
-           "GitHub erhält den aus dem Dateinamen abgeleiteten Titel, das System und die IP-Adresse. Das Spiel bleibt lokal. "
-           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.13/os/README.md#cover-für-eigene-spiele)\n\n"
-           "Die Verbesserungen für HDMI, vier Spielerplätze und bsnes aus 0.11.12 sind enthalten. "
-           "Im OS unter **System → Softwareupdate → Beta** prüfen. Die 13 persönlichen Zusatzkerne bleiben separat.\n\n"
-           if tag == "v0.11.13" else "")
+        + ("\n\n**ZOCKO 0.11.14 · Downloads, Bildschirmtastatur und N64**\n\n"
+           "Auf dem Pi 5 startet N64 mit einer passenden OpenGL-ES-3-Version von RetroArch. "
+           "Im ARM64-Test liefen eigene Testbilder in den Formaten .z64, .v64 und .n64. Der Praxistest am Pi steht aus.\n\n"
+           "In ZOCKO OS öffnet ein Klick ins Textfeld die Tastatur. Web-Downloads laufen beim Wechsel "
+           "zu ZOCKO weiter. Unter **Retro → Downloads** siehst du den Fortschritt. "
+           "Auf Android arbeitet ein eigener Dienst bestätigte Browser-Downloads im Hintergrund ab.\n\n"
+           "Der neu installierte Updater kann abgebrochene Downloads fortsetzen. "
+           "Bei Problemen mit älteren Versionen ab 0.11.5 direkt zum [Update vom USB-Stick]"
+           "(https://github.com/NexoWatt/ZOCKO/blob/v0.11.14/os/README.md#update-vom-usb-stick) wechseln. "
+           "Die .ota.zip und ihre .ota.zip.sig zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks legen. "
+           "Wichtige Spielstände vorab sichern.\n\n"
+           if tag == "v0.11.14" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

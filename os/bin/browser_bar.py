@@ -213,6 +213,7 @@ def main(heartbeat=None):
     from gi.repository import Gdk, GdkX11, GLib, Gtk
     # In isolated mode only add the immutable directory of the OS helpers.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import web_keyboard
     from browser_pad import BrowserPads
     from browser_input import pointer, send
 
@@ -238,6 +239,8 @@ def main(heartbeat=None):
     Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     pads = BrowserPads()
     keyboard = Keyboard()
+    requests = web_keyboard.listen()
+    focused_since = time.monotonic()
     active = None
     target = None
     buttons = []
@@ -525,13 +528,14 @@ def main(heartbeat=None):
             next_pulse = now + 3
 
     def refresh():
-        nonlocal active, target, nav, input_timer
+        nonlocal active, target, nav, input_timer, focused_since
         focused = screen.get_active_window()
         xid = xid_for(focused)
         if active != xid:
             pads.set_pointer(False)
             nav = Navigation()
             active = xid
+            focused_since = time.monotonic()
             target = xid if xid and external_window(xid) else None
             if target:
                 pads.refocus()
@@ -558,6 +562,9 @@ def main(heartbeat=None):
             report()
             if not target or target != xid_for(screen.get_active_window()):
                 return True
+            if (web_keyboard.requested(requests, focused_since)
+                    and not nav.game and nav.index is None and not nav.tools and not panel.get_visible()):
+                perform("keyboard")
             for action in actions:
                 act(action)
             dx, dy, wheel = pads.motion()
@@ -588,6 +595,8 @@ def main(heartbeat=None):
     try:
         Gtk.main()
     finally:
+        if requests is not None:
+            os.close(requests)
         pads.close()
 
 

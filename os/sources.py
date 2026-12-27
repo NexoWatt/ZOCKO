@@ -253,7 +253,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.11.13 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.11.14 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -294,7 +294,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.11.13 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.11.14 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der
@@ -400,7 +400,7 @@ def build(args):
         raise ValueError("Check Remote Play sources and license notices")
     entries["Geprüfte-Archive.tsv"] = tsv([header,*checked])
     for name in ["LICENSE","design/mark.svg","design/type.svg","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
-                 "linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
+                 "nativecores/probe_n64.py","linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
                  "linux/console/openbox.xml","linux/secureupdate.py","main.js","game.js","updates.js"]:
         entries["ZOCKO/"+name] = (HERE.parent/name).read_bytes()
     for path in sorted(HERE.rglob("*")):

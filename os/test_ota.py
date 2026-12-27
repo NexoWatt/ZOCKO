@@ -1,6 +1,7 @@
 """Offline system update tests. No mounts, real block devices, network or root."""
 import contextlib
 import hashlib
+import io
 import os
 from pathlib import Path
 import shutil
@@ -273,6 +274,165 @@ class Updates(unittest.TestCase):
         self.confirm=dict(action="ota-usb-install",confirm="yes",version=self.v)
         self.package=stick/name
         return self.service.handle
+
+    def online(self):
+        self.usb_source()
+        def asset(path):
+            return dict(size=path.stat().st_size,browser_download_url=str(path),
+                        digest="sha256:"+hashlib.sha256(path.read_bytes()).hexdigest())
+        self.online_offer=self.v,[asset(self.package),asset(Path(str(self.package)+".sig"))]
+        self.service.offer=self.online_offer
+        self.download=self.online_offer[1][0]
+        self.partial=ota.resume_path(self.download)
+        self.confirm["action"]="ota-install"
+        self.offsets=[]
+
+    def serve(self,url,offset=0):
+        if url.endswith(".sig"):return open(url,"rb")
+        self.offsets.append(offset)
+        data=self.package.read_bytes()
+        reply=io.BytesIO(data[offset:])
+        reply.status=206 if offset else 200
+        reply.headers={"Content-Range":f"bytes {offset}-{len(data)-1}/{len(data)}",
+                       "Content-Length":str(len(data)-offset)}
+        return reply
+
+    def test_partial_timeout_retry_restart_and_real_signature(self):
+        self.online()
+        def drop(url,offset=0):
+            if url.endswith(".sig"):return self.serve(url)
+            self.offsets.append(offset)
+            if not offset:return io.BytesIO(self.package.read_bytes()[:7777])
+            raise TimeoutError
+        ota.remote.side_effect=drop
+        with patch.object(ota,"time",wraps=ota.time) as clock:
+            pause=clock.sleep=unittest.mock.Mock()
+            result=self.service.handle(self.confirm)
+            self.assertEqual(pause.call_count,len(ota.DELAYS))
+            self.assertIn("unterbrochen",result["message"])
+            self.assertTrue(result["resume"])
+            self.assertFalse(result["ready"])
+        self.assertEqual(self.partial.stat().st_size,7777)
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+        ota.verify.assert_not_called()
+        service=ota.Updater()
+        service.ok=True
+        service.offer=self.online_offer
+        ota.remote.side_effect=self.serve
+        free=128*ota.MIB+self.download["size"]-7777+1
+        usage=shutil.disk_usage(self.work)._replace(free=free)
+        with patch.object(ota.shutil,"disk_usage",return_value=usage):
+            # The boot partition has different requirements.
+            with patch.object(ota,"install") as install:
+                result=service.handle(self.confirm)
+                install.assert_called_once()
+        self.assertEqual(self.offsets,[0]+[7777]*(len(ota.DELAYS)+1))
+        self.assertFalse(self.partial.exists())
+        ota.verify.assert_called_once()
+
+    def test_short_download_automatic_resume_and_apply_failure(self):
+        self.online()
+        def cut(url,offset=0):
+            if not offset and not url.endswith(".sig"):
+                self.offsets.append(offset)
+                return io.BytesIO(self.package.read_bytes()[:123])
+            return self.serve(url,offset)
+        ota.remote.side_effect=cut
+        with patch.object(ota,"DELAYS",(0,0)):
+            self.assertTrue(self.service.handle(self.confirm)["ready"])
+        self.assertEqual(self.offsets,[0,123])
+        self.assertEqual(self.parts[3].read_bytes(),self.root)
+        ota.verify.assert_called_once()
+        with patch.object(ota.sp,"run",side_effect=OSError),self.assertRaises(ota.Failure):
+            self.service.handle(dict(action="ota-apply",confirm="yes"))
+        self.assertEqual((self.state/"ready").read_text(),"B")
+        self.assertFalse((self.state/"trial").exists())
+        self.assertEqual((self.boot/"grubenv").read_bytes(),slots.env('A'))
+
+    def test_ignore_range_replaces_partial_and_stale_file(self):
+        self.online()
+        self.partial.write_bytes(b"bad")
+        stale=ota.resume_path(dict(self.download,digest="changed"))
+        stale.write_bytes(b"obsolete")
+        ota.remote.side_effect=lambda url,offset=0: self.serve(url)
+        self.assertTrue(self.service.handle(self.confirm)["ready"])
+        self.assertFalse(stale.exists())
+        self.assertFalse(self.partial.exists())
+        self.assertEqual(self.parts[3].read_bytes(),self.root)
+
+    def test_broken_persisted_prefix_is_reloaded(self):
+        self.online()
+        self.partial.write_bytes(b"bad")
+        ota.remote.side_effect=self.serve
+        with patch.object(ota,"DELAYS",(0,0)):
+            self.assertTrue(self.service.handle(self.confirm)["ready"])
+        self.assertEqual(self.offsets,[3,0])
+
+    def test_reject_wrong_range(self):
+        self.online()
+        self.partial.write_bytes(b"old")
+        def wrong(url,offset=0):
+            reply=self.serve(url,offset)
+            if offset:reply.headers["Content-Range"]="bytes 0-1/2"
+            return reply
+        ota.remote.side_effect=wrong
+        result=self.service.handle(self.confirm)
+        self.assertFalse(result["ready"])
+        self.assertIn("Abschnitt",result["message"])
+        self.assertEqual(self.partial.read_bytes(),b"old")
+        ota.verify.assert_not_called()
+
+    def test_no_retry_local_error_or_untrusted_redirect(self):
+        self.online()
+        self.partial.symlink_to(self.parts[2])
+        result=self.service.handle(self.confirm)
+        self.assertFalse(result["ready"])
+        self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+        ota.remote.assert_not_called()
+        with self.assertRaises(ota.Failure):
+            ota.Redirects().redirect_request(None,None,302,"",{},"http://github.com/download")
+        with self.assertRaises(ota.Failure):
+            ota.Redirects().redirect_request(None,None,302,"",{},"https://other.invalid/download")
+
+    def test_temporary_server_failure_and_rejected_range(self):
+        self.online()
+        self.partial.write_bytes(b"partial")
+        offsets=[]
+        def unavailable(url,offset=0):
+            if url.endswith(".sig"):return self.serve(url)
+            offsets.append(offset)
+            if len(offsets)<=2:
+                code=503 if len(offsets)==1 else 416
+                raise ota.urllib.error.HTTPError(url,code,"",{},None)
+            return self.serve(url,offset)
+        ota.remote.side_effect=unavailable
+        with patch.object(ota,"time",wraps=ota.time) as clock:
+            pause=clock.sleep=unittest.mock.Mock()
+            self.assertTrue(self.service.handle(self.confirm)["ready"])
+            self.assertEqual(pause.call_count,2)
+        self.assertEqual(offsets,[7,7,0])
+        ota.verify.assert_called_once()
+
+    def test_bad_whole_digest_never_writes_inactive_slot(self):
+        self.online()
+        self.download["digest"]="sha256:"+"0"*64
+        ota.remote.side_effect=self.serve
+        result=self.service.handle(self.confirm)
+        self.assertIn("Prüfsumme",result["message"])
+        self.assertFalse(result["ready"])
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+        self.assertFalse(list(self.state.glob("resume-*")))
+        ota.verify.assert_not_called()
+
+    def test_range_header_preserved_by_github_redirect(self):
+        url=ota.RELEASES+"v0.12.0/test"
+        with patch.object(ota.urllib.request,"build_opener") as factory:
+            ota.remote(url,321)
+            req=factory.return_value.open.call_args.args[0]
+        dest="https://release-assets.githubusercontent.com/download"
+        follow=ota.Redirects().redirect_request(req,None,302,"",{},dest)
+        self.assertEqual(follow.get_header("Range"),"bytes=321-")
+        self.assertEqual(follow.get_header("Accept-encoding"),"identity")
 
     def test_background_status_during_download(self):
         call=self.usb_source(synchronous=False)

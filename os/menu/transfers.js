@@ -44,8 +44,9 @@ const transfers=(()=>{
        bar.setAttribute('aria-label','Übertragung');
        card.append(bar)
      }
-     if(d.detail&&!['running','library'].includes(d.state)){
-       const note=document.createElement('small');note.textContent=d.detail;card.append(note)
+     const detail=d.state==='partial'?'In ZOCKO Web unter „Downloads“ prüfen und, falls möglich, fortsetzen.':d.detail;
+     if(detail&&!['running','library'].includes(d.state)){
+       const note=document.createElement('small');note.textContent=detail;card.append(note)
      }
      cards.push(card)
    }
@@ -88,7 +89,7 @@ const transfers=(()=>{
      poll();return
    }
    page=0;previous.clear();
-   dialog('Downloads','Spiele landen automatisch in der Bibliothek, sobald das System eindeutig erkannt ist.',
+   dialog('Downloads','Downloads laufen auch bei geschlossenem Webfenster weiter. Erkannte Spiele erscheinen automatisch in der Bibliothek.',
       [['dismiss','Schließen'],['os:downloads-library','Bibliothek'],['os:ota-storage','Speicherplatz']],
       '<div id="os-downloads"><b class="dl-space">Speicherplatz wird geprüft …</b><button type="button" class="plain" id="dl-update" data-action="os:ota-status" hidden>Softwareupdate <span></span></button><div class="dl-list"></div>'+
       '<div class="dl-pages" hidden>'+btn('os:downloads-prev','Zurück','plain')+'<span></span>'+

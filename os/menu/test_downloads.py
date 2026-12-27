@@ -193,8 +193,28 @@ class DownloadsTests(unittest.TestCase):
         while not self.monitor.snapshot()['items'] and time.monotonic() < until:
             time.sleep(.01)
         self.assertEqual(self.monitor.snapshot()['items'][0]['state'], 'running')
+        self.assertFalse(self.games())
+        # Only the Chromium transfer remains. No UI, status requests, or
+        # foreground scans are needed for its completed file to be imported.
+        (self.inbox / 'Pending.nes.crdownload').rename(self.inbox / 'Pending.nes')
+        until = time.monotonic() + 6
+        title = self.library / 'nes/Pending.nes'
+        while not title.exists() and time.monotonic() < until:
+            time.sleep(.05)
+        self.assertEqual(title.read_bytes(), NES)
         self.monitor.close()
         self.assertFalse(self.monitor.thread.is_alive())
+
+    def test_running_transfer_visible_among_recent_files(self):
+        slow = self.inbox / 'Test.zip.crdownload'
+        slow.write_bytes(b'partial')
+        os.utime(slow, (time.time() - 15,) * 2)
+        for i in range(d.MAX_ITEMS):
+            (self.inbox / f'{i}.nes').write_bytes(NES)
+        rows = self.poll(1)
+        self.assertEqual(len(rows), d.MAX_ITEMS)
+        self.assertEqual(next(iter(rows)), slow.name)
+        self.assertEqual(rows[slow.name]['state'], 'running')
 
     def test_bounded_newest_first(self):
         for i in range(d.MAX_ITEMS + 4):

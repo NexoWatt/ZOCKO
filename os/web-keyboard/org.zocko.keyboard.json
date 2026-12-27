@@ -1,0 +1,9 @@
+{
+  "name": "org.zocko.keyboard",
+  "description": "ZOCKO Bildschirmtastatur",
+  "path": "/usr/lib/zocko/web_keyboard.py",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
+  ]
+}

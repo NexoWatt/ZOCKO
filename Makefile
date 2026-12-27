@@ -20,13 +20,17 @@ test: ui
 	cmp web/index.html android/assets/index.html
 	python3 -B os/test_ota.py
 	python3 -B os/test_rollback.py
+	python3 -B os/retro-runtime/test_runtime.py RuntimeTests.test_wrapper_keeps_paths_and_drops_inherited_library_environment
+	python3 -B android/tests/check_webscreen.py
 	python3 -B os/test_usb_update.py
 	python3 -B os/test_pad.py
 	python3 -B os/test_browser_pad.py
 	python3 -B os/test_browser_input.py
 	python3 -B os/test_browser_commands.py
+	python3 -B os/test_web_keyboard.py
 	python3 -B os/menu/test_downloads.py
 	python3 -B os/menu/test_download_progress.py
+	node os/menu/test_download_keeper.js
 	python3 -B os/intro/test_boot.py
 	python3 -B os/test_nintendo.py
 	python3 -B os/test_wiiled.py
@@ -80,14 +84,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.13.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.14.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.13_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.14_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.13.zip --verify
+	python3 dist/ZOCKO-0.11.14.zip --verify

@@ -149,6 +149,10 @@ public final class Pad {
         return active() && BrowserActivity.open(host, url);
     }
 
+    @JavascriptInterface public void webDownloads() {
+        if (active()) BrowserDownloadService.show(host);
+    }
+
     @JavascriptInterface public boolean remotePC(String origin) {
         return active() && StreamActivity.open(host, origin, true);
     }
