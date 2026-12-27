@@ -1,5 +1,6 @@
 """Global jump back to ZOCKO. Observe only joystick devices (never keyboards)."""
-import glob,os,struct,selectors,subprocess,time
+import glob,os,struct,selectors
+from browser_bar import go_home
 s=selectors.DefaultSelector()
 held={}
 # Linux evdev gamepad codes for LB, RB and Start.
@@ -22,9 +23,9 @@ while True:
                 if v:held[key.data].add(code)
                 else:held[key.data].discard(code)
                 if v==1 and held[key.data]==chord:
-                    subprocess.run(['xdotool','key','super+z'],timeout=3,check=False)
+                    go_home()
                     held[key.data].clear()
-        except (OSError,subprocess.TimeoutExpired):
+        except OSError:
             s.unregister(key.fd)
             os.close(key.fd)
             held.pop(key.data,None)

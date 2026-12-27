@@ -1,5 +1,5 @@
 /* A profile in the browser is an example, never a claim about installed apps. */
-window.ZHub=({browser,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
+window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
  const samples={
    android:{label:'Android',model:'Mi 10T Lite',os:'android',arch:'arm64'},
    rp6:{label:'Retroid',model:'Retroid Pocket 6',os:'android',arch:'arm64',ramMiB:12288,refresh:120,width:1920,height:1080},
@@ -76,13 +76,14 @@ window.ZHub=({browser,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
    const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()||inside()?4:5).join('');
-   const integrated=page===0?browser.card():page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang'],['gbc','Game Boy Color','.gbc'],['gba','Game Boy Advance','.gba'],['sms','Master System','.sms'],['gamegear','Game Gear','.gg'],['sg1000','SG-1000','.sg'],...[['psx','PlayStation','PCSX-ReARMed'],['ps2','PlayStation 2','Play!'],['n64','Nintendo 64','ParaLLEl N64']].filter(([id])=>inside()&&(demo()||p.nativeSystems?.includes(id)))].map(([id,title,game])=>
+   const integrated=page===0?browser.card():page===3&&webplay.active()?webSystems().map(s=>
+     '<button class="hub-item row" data-action="retro:system:'+s.id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+esc(s.name)+'</strong><small>'+esc(webplay.engine(s.id)||'.'+s.ext[0])+'</small><em class="ready">'+ico('play')+(webplay.uses(s.id)?'Im Browser':'Offline')+'</em></span></button>').join(''):page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang'],['gbc','Game Boy Color','.gbc'],['gba','Game Boy Advance','.gba'],['sms','Master System','.sms'],['gamegear','Game Gear','.gg'],['sg1000','SG-1000','.sg'],...[['psx','PlayStation','PCSX-ReARMed'],['ps2','PlayStation 2','Play!'],['n64','Nintendo 64','ParaLLEl N64']].filter(([id])=>inside()&&(demo()||p.nativeSystems?.includes(id)))].map(([id,title,game])=>
      '<button class="hub-item row" data-action="retro:system:'+id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+title+'</strong><small>'+(game.startsWith('.')?'Eigene Datei · ':'Mit ')+game+'</small><em class="ready">'+ico('play')+(demo()&&['psx','ps2','n64'].includes(id)?'In Android-APK':'Eingebaut')+'</em></span></button>').join(''):'';
-   const shown=entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
+   const shown=page===3&&webplay.active()?[]:entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
     '<div class="filters hub-filters">'+filters+(p.os==='android'?btn('apc:open','PC-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
-    '<p class="hint">'+(inside()?'Webdienste öffnen in der Android-App in einer getrennten Ansicht. Manche Anbieter erlauben dort keine Anmeldung oder Wiedergabe.':demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
+    '<p class="hint">'+(page===3&&webplay.active()?'Wähle ein System, dann ein Spiel oder eine eigene Datei.':inside()?'Webdienste öffnen in der Android-App in einer getrennten Ansicht. Manche Anbieter erlauben dort keine Anmeldung oder Wiedergabe.':demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
  }
  function details(a){
    if(!a)return;

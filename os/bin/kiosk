@@ -14,5 +14,6 @@ if [ ! -e .config/retroarch/retroarch.cfg ]; then
 fi
 pulseaudio --start --exit-idle-time=-1
 /usr/bin/python3 -B /usr/lib/zocko/pad.py &
+/usr/bin/python3 -I -B /usr/lib/zocko/browser_bar.py &
 echo 'ZOCKO OS - kiosk'
 exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py

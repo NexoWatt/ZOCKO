@@ -1,6 +1,8 @@
 #!/bin/sh
 [ "$#" = 1 ] || exit 1
 case "$1" in
-  https://*) exec chromium --user-data-dir="$HOME/.local/share/zocko-browser" --class=ZockoStream --no-first-run --no-default-browser-check --start-fullscreen --app="$1";;
+  https://*) exec chromium --user-data-dir="$HOME/.local/share/zocko-browser" \
+      --profile-directory=Default --class=ZockoCatalog --ozone-platform=x11 \
+      --no-first-run --no-default-browser-check --start-maximized --new-window -- "$1";;
   *) exit 1;;
 esac

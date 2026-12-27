@@ -1,5 +1,5 @@
 /* One locally stored address. The privileged launcher never displays a remote page. */
-window.ZBrowser=({host,android,call,read,write,btn,esc,ico,dialog,close,choose,render,show})=>{
+window.ZBrowser=({host,android,call,portal,read,write,btn,esc,ico,dialog,close,choose,render,show})=>{
  const key='browserHome';
  const field=()=>document.querySelector('#browser-url');
  const keys='1234567890qwertyuiopasdfghjkl-zxcvbnm./_';
@@ -32,13 +32,16 @@ window.ZBrowser=({host,android,call,read,write,btn,esc,ico,dialog,close,choose,r
    const site=home();
    const note=host()==='android'?'Wähle beim Download den Zielordner, zum Beispiel auf deiner SD-Karte. Über ZOCKO kommst du zurück.':
      host()==='linux'?'Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.':
-     'Die Website öffnet im selben Tab. Dein Browser bestimmt den Speicherort. Mit Zurück kommst du wieder zu ZOCKO.';
+     'ZOCKO bleibt geöffnet. Dein Browser bestimmt den Speicherort. Öffne Anmeldeseiten in einem eigenen Tab.';
    dialog('Webbrowser',note,[['browser:open','Öffnen'],['browser:save','Startseite speichern'],
      ...(site?[['browser:clear','Entfernen']]:[]),['dismiss','Zurück']],
      '<div class="web-controls"><label for="browser-url">Webadresse</label><div><input id="browser-url" type="url" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="www.example.org" value="'+esc(site?.href||'')+'">'+
      btn('browser:keys','Tastatur','plain')+'</div><small role="alert"></small><div class="web-keypad" hidden>'+
      [...keys].map((c,i)=>btn('browser:key:'+i,c)).join('')+btn('browser:erase','⌫')+
-     btn('browser:empty','Leeren')+btn('browser:done','Fertig')+'</div></div>');
+     btn('browser:empty','Leeren')+btn('browser:done','Fertig')+'</div></div>'+
+     '<div class="web-bookmark">'+btn('browser:bookmark',ico('globe')+' ROMsGames','plain')+
+     '<span>Externes Lesezeichen · Für jede ROM brauchst du laut Anbieter eine eigene Lizenz. Keine gewinnorientierte Nutzung der Dateien.</span>'+
+     btn('browser:terms','Bedingungen','link')+'</div>');
    const box=field();
    box.addEventListener('input',()=>error(''));
    choose(document.querySelector('[data-action="browser:'+(site?'open':'keys')+'"]'),false);
@@ -46,11 +49,6 @@ window.ZBrowser=({host,android,call,read,write,btn,esc,ico,dialog,close,choose,r
  function error(text){
    const label=document.querySelector('.web-controls small');
    if(label)label.textContent=text;
- }
- function navigate(url){
-   try{history.replaceState({...history.state,zockoBack:{tab:7}},'')}catch{}
-   const a=document.createElement('a');
-   a.href=url;a.rel='noreferrer noopener';a.target='_self';document.body.appendChild(a);a.click();a.remove();
  }
  let pending=false;
  async function action(cmd){
@@ -66,6 +64,10 @@ window.ZBrowser=({host,android,call,read,write,btn,esc,ico,dialog,close,choose,r
      const ch=keys[Number(cmd.slice(4))]||'';
      box.value=cmd==='empty'?'':cmd==='erase'?box.value.slice(0,-1):box.value+ch;
      box.scrollLeft=box.scrollWidth;return error('');
+   }
+   if(cmd==='bookmark'||cmd==='terms'){
+     box.value='https://www.romsgames.net/'+(cmd==='terms'?'terms-of-service/':'');
+     cmd='open';
    }
    const url=address(box.value)?.href;
    if(cmd!=='clear'&&!url)return error('Gib eine gültige HTTPS-Adresse ein, zum Beispiel www.example.org.');
@@ -86,7 +88,7 @@ window.ZBrowser=({host,android,call,read,write,btn,esc,ico,dialog,close,choose,r
        const res=await call('browser',{url});
        if(!res?.ok)return error(res?.error||'Chromium konnte nicht starten.');
      }else{
-       close();return navigate(url);
+       close();return portal.navigate(url,true);
      }
      if(box.isConnected)close();
    }catch{if(box.isConnected)error('Der Browser konnte nicht starten. Prüfe, ob deine ZOCKO-Version aktuell ist.')}

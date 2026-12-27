@@ -36,6 +36,7 @@ if [[ -z "${JSON_JAR:-}" ]]; then
 fi
 echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JAR" | sha256sum -c -
 make ui test-java
+python3 -B android/tests/check_webscreen.py
 javac -encoding UTF-8 -cp "$JSON_JAR" -d "$temp" \
     android/src/org/zocko/launcher/GitHubRelease.java android/tests/org/zocko/launcher/GitHubReleaseTest.java
 java -ea -cp "$temp:$JSON_JAR" org.zocko.launcher.GitHubReleaseTest

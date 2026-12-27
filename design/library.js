@@ -1,5 +1,5 @@
 /* One record per game. A store listing, a stream and an installed game are different capabilities. */
-window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
+window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
   byIds,tile,items,systems,favorites,history,changePage,selectFilter})=>{
  const filters=['Alle','Favoriten','Lokal','Zuletzt','Installieren','Cloud'];
  const titles=catalog.filter(a=>a.playId||a.steamId||a.kind==='Stream');
@@ -34,6 +34,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    return '';
  }
  function localGame(a){
+   if(a.id.startsWith('pack:')&&webplay.uses(a.system))return true;
    if(a.localId||a.id==='jet'||a.native||host()==='android'&&a.internal&&hub.profile().nativeSystems?.includes(a.system))return true;
    if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb','gba','gbc','sms','sg1000','gamegear'].includes(a.system)||a.internal===false))return false;
    if(a.id.startsWith('pack:'))return host()==='android'&&hub.profile().nativeSystems?.includes(a.system);
@@ -45,7 +46,7 @@ window.ZLibrary=({get,catalog,mobile,host,hub,btn,esc,ico,dialog,close,run,openE
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
-   if(a.id.startsWith('pack:'))return 'Emulator erforderlich';
+   if(a.id.startsWith('pack:'))return webplay.uses(a.system)?'Im Browser spielen':'Emulator erforderlich';
    const cloud=a.kind==='Stream',route=edition(a);
 
    if(route==='steam')return (a.compatibility?'Steam prüfen':'Steam')+(cloud?' + Cloud':'');

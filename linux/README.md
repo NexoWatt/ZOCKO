@@ -33,7 +33,7 @@ Das separate Chromium-Profil unter `~/.local/share/zocko-profile/` bleibt mit de
 Erst **Update installieren** lädt die Datei aus dem Projekt NexoWatt/ZOCKO. ZOCKO prüft mit OpenSSL die abgetrennte SHA-256-Signatur an der mitgelieferten öffentlichen Schlüsseldatei und kontrolliert die Versionsnummer im Paket. Lass die App während der Aktualisierung geöffnet und starte sie nach der Erfolgsmeldung neu.
 
 - **DEB** benötigt eine grafische Polkit-Freigabe. Der Systemhelfer prüft eine private Kopie erneut und erlaubt nur ein neueres Paket namens `zocko` für die Architektur `all`. APT installiert es ohne Entfernen anderer Pakete.
-- **ZIP** aktualisiert die von ZOCKO verwaltete Installation im eigenen Benutzerkonto. Der Menüeintrag und die Autostart-Einstellung bleiben erhalten. Installiere für die erste Einrichtung mit `python3 ZOCKO-0.11.1.zip` und bei Bedarf dem Zusatz `--autostart`. Für die Updateprüfung und Installation müssen die CA-Zertifikate und `/usr/bin/openssl` verfügbar sein.
+- **ZIP** aktualisiert die von ZOCKO verwaltete Installation im eigenen Benutzerkonto. Der Menüeintrag und die Autostart-Einstellung bleiben erhalten. Installiere für die erste Einrichtung mit `python3 ZOCKO-0.11.2.zip` und bei Bedarf dem Zusatz `--autostart`. Für die Updateprüfung und Installation müssen die CA-Zertifikate und `/usr/bin/openssl` verfügbar sein.
 - **Quellordner** zeigt verfügbare Versionen an. Aktualisiere den Projektordner wie bisher mit Git und führe `python3 -B build.py` aus.
 
 Die Linux-App ersetzt ihre eigenen Programmdateien. Bewahre eigene Spiele und Spielstände außerhalb des Installationsordners auf. Das getrennte Browserprofil, der Ordner `~/ZOCKO/ROMs` und die SD-Karten-Verknüpfung bleiben bestehen.
@@ -59,12 +59,14 @@ Die Installation stoppt beim ersten Fehler. Fertige Schritte bleiben bestehen. N
 
 **Heroic** liest lokal gespeicherte Spieleinträge von Legendary, GOG und Nile. Installationen in anderen Ordnerstrukturen, mit symbolischen Links oder abweichenden Metadaten können fehlen. Bei fehlendem Titel kann der Ordnername erscheinen. Im Zweifel im Client selbst prüfen. Es gibt keine Synchronisierung von Käufen.
 
-**Streaming** öffnet für Xbox ein getrenntes Chromium-Profil `~/.local/share/zocko-xbox`. Bei der Snap-Version von Chromium liegen die beiden Profile unter `~/snap/chromium/common`. Cookies können nach dem Schließen bestehen bleiben. Melde dich auf gemeinsam genutzten Geräten ab. Mit **Alt + F4** schließt du das Streamingfenster. Falls der Anbieter den Browser nicht unterstützt, wechsle unter **System → Xbox-Streaming** zum Standardbrowser.
+**Streaming** startet in einem maximierten Chromium-Fenster mit Adressleiste, Zurück-Pfeil und Schließen-Schaltfläche. Die Anbieter haben getrennte Profile, etwa `~/.local/share/zocko-xbox`. Der Webbrowser unter **Apps** verwendet `~/.local/share/zocko-web`. Bei der Snap-Version liegen die Profile unter `~/snap/chromium/common`. Cookies können nach dem Schließen bestehen bleiben. Melde dich auf gemeinsam genutzten Geräten ab.
+
+Mit **Alt + Tab** wechselst du zu ZOCKO, mit **Alt + F4** schließt du das aktive Fenster. Im Konsolenmodus holt **Super + Z** ZOCKO nach vorn. Bei manueller Vollbildwiedergabe helfen je nach Anbieter **Esc** oder **F11**. Für Links über `xdg-open` gelten die Fenstereinstellungen deines Standardbrowsers.
 
 ## Funktionen und Grenzen
 
 - Der lokale Server verwendet nur `127.0.0.1:38764`. Die Adresse vor dem Pfad bleibt für den Browserspeicher gleich. Bei jedem Start entsteht ein neuer zufälliger Sitzungspfad. Bei belegtem Port bricht ZOCKO ab.
-- Die Oberfläche ruft relativ zur Startseite `GET api/apps`, `POST api/launch` mit JSON `{"id":"moonlight"}` und `POST api/exit` mit JSON `{}` auf. Schreibzugriffe erfordern denselben Ursprung und `Content-Type: application/json`. Nur fest hinterlegte Apps und Webziele sind erlaubt.
+- Die Oberfläche ruft relativ zur Startseite `GET api/apps`, `POST api/launch` mit JSON `{"id":"moonlight"}` und `POST api/exit` mit JSON `{}` auf. Schreibzugriffe erfordern denselben Ursprung und `Content-Type: application/json`. Der App-Start akzeptiert nur fest hinterlegte Apps und Webziele. Für den separaten Webbrowser nimmt `POST api/browser` eine HTTPS-Adresse mit öffentlichem DNS-Namen entgegen, etwa `{"url":"https://example.org/"}`.
 - Für Steam und Moonlight gibt es auf dem Linux-PC einen Einrichtungsdialog. RetroArch wird separat eingerichtet. Die Erkennung sucht Standardpfade und übliche Flatpak-Installationen. Ein Handheld mit ARM-Prozessor kann etwa Steam für x86 nicht ohne Weiteres lokal starten.
 - Für Webdienste bestätigt die App-Liste nur, dass der Browserstarter vorhanden ist. Konten, Spieleberechtigung, Browserunterstützung und Videobeschleunigung sind pro Gerät zu prüfen. ZOCKO speichert keine Anbieterpasswörter.
 - Tests im Projektordner laufen mit `python3 -B -m unittest discover -s linux -v`. Sie prüfen den lokalen Server und die Installation, keine Videos oder echten Konten.

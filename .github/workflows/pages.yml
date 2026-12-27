@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Browserfassung und beide NES-Spiele prüfen
+      - name: Browserfassung, Emulatoren und eigene Spiele bauen
         run: |
           set -euo pipefail
           make ui
@@ -28,10 +28,14 @@ jobs:
           cmp web/index.html android/assets/index.html
           mkdir -p _site/spielen
           cp -R docs/. _site/
-          cp web/index.html _site/spielen/index.html
-          cp web/starter.zip _site/spielen/starter.zip
+          python3 -B packaging-tools/web-cores.py _site/spielen/cores
+          python3 -B packaging-tools/web-ps2.py _site/spielen/ps2
+          python3 -B packaging-tools/web-pages.py _site/spielen
+          test -s _site/spielen/ps2/index.html
+          test -s _site/spielen/cores/licenses.html
+          node --check _site/spielen/cores/player.js
           test -z "$(find _site -type l -print -quit)"
-          sha256sum _site/spielen/*
+          find _site/spielen -type f -print0 | sort -z | xargs -0 sha256sum
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site

@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.1"
+VERSION = "0.11.2"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -157,6 +157,16 @@ def console_session():
     return os.environ.get("ZOCKO_SESSION") == "1"
 
 
+def chromium_window(browser, profile, wm_class, url):
+    """Keep normal navigation and close controls available on all external sites."""
+    args = [browser, "--user-data-dir=" + str(profile), "--profile-directory=Default",
+            "--no-first-run", "--no-default-browser-check", "--class=" + wm_class,
+            "--start-maximized", "--new-window"]
+    if console_session():
+        args.append("--ozone-platform=x11")
+    return args + ["--", url]
+
+
 def stream_window(token):
     """Use a separate browser profile. Xbox never shares the local shell's session."""
     app = APPS.get(token, {})
@@ -170,12 +180,7 @@ def stream_window(token):
     if not browser:
         raise ValueError("Chromium fehlt. Wähle den Standardbrowser im Systemmenü.")
     scope = token if provider else "xbox"
-    args = [browser, "--user-data-dir=" + str(profile.with_name("zocko-" + scope)),
-            "--no-first-run", "--no-default-browser-check", "--class=ZockoStream",
-            "--start-fullscreen", "--app=" + url]
-    if console_session():
-        args.append("--ozone-platform=x11")
-    return args
+    return chromium_window(browser, profile.with_name("zocko-" + scope), "ZockoStream", url)
 
 
 def browser_window(url):
@@ -205,12 +210,7 @@ def browser_window(url):
         browser_downloads(web_profile)
     except (OSError, ValueError, RecursionError) as exc:
         raise ValueError("Speicherdialog nicht verfügbar. Schließe den Webbrowser und prüfe das Profil.") from exc
-    args = [browser, "--user-data-dir=" + str(web_profile), "--profile-directory=Default",
-            "--no-first-run", "--no-default-browser-check", "--class=ZockoBrowser",
-            "--start-maximized", "--new-window"]
-    if console_session():
-        args.append("--ozone-platform=x11")
-    return args + ["--", url]
+    return chromium_window(browser, web_profile, "ZockoBrowser", url)
 
 
 def command(app):

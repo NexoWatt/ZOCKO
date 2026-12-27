@@ -1,11 +1,16 @@
 .DEFAULT_GOAL := ui
-.PHONY: covers ui preview test test-ui test-java android deb sd release
+.PHONY: covers ui web-player preview test test-ui test-java android deb sd release
 
 covers:
 	python3 -B packaging-tools/covers.py
 
 ui:
 	python3 -B build.py
+
+web-player: ui
+	python3 -B packaging-tools/web-cores.py build/site/spielen/cores
+	python3 -B packaging-tools/web-ps2.py build/site/spielen/ps2
+	python3 -B packaging-tools/web-pages.py build/site/spielen
 
 preview: ui
 	python3 linux/launcher.py --windowed
@@ -30,6 +35,7 @@ test-ui: ui
 	python3 -B tests/check_center.py
 	python3 -B tests/check_browser.py
 	python3 -B tests/check_play_page.py
+	python3 -B tests/check_portal.py
 	python3 -B tests/check_downloads.py
 	node tests/check_schip.js
 	python3 -B tests/check_ui.py
@@ -50,14 +56,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.1.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.2.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.1_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.2_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.1.zip --verify
+	python3 dist/ZOCKO-0.11.2.zip --verify

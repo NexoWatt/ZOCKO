@@ -2,13 +2,91 @@
 import configparser
 import os
 from pathlib import Path
+import runpy
 import signal
 import subprocess
+import sys
+import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from xml.etree import ElementTree
 
 from console import session
+
+
+class ExternalWindows(unittest.TestCase):
+    bin_dir = Path(__file__).resolve().parents[1] / "os/bin"
+
+    def test_os_opener_preserves_navigation_and_argument_boundaries(self):
+        with tempfile.TemporaryDirectory(prefix="browser test ") as work:
+            browser = Path(work) / "chromium"
+            browser.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            browser.chmod(0o700)
+
+            def open_link(*args):
+                return subprocess.run(["/bin/sh", self.bin_dir / "xdg-open", *args],
+                                      env={"HOME": work, "PATH": work}, capture_output=True, text=True)
+
+            url = "https://example.org/a?first=1&second=2#link"
+            result = open_link(url)
+            self.assertEqual(result.returncode, 0)
+            flags = result.stdout.splitlines()
+            self.assertEqual(flags[-2:], ["--", url])
+            self.assertIn("--user-data-dir=" + work + "/.local/share/zocko-browser", flags)
+            self.assertIn("--class=ZockoCatalog", flags)
+            self.assertIn("--start-maximized", flags)
+            self.assertIn("--new-window", flags)
+            self.assertFalse(any(f.startswith(("--app=", "--kiosk", "--start-fullscreen")) for f in flags))
+            for args in [(), (url, "--kiosk"), ("file:///tmp",), ("javascript:void(0)",)]:
+                self.assertNotEqual(open_link(*args).returncode, 0)
+
+    @patch.object(subprocess, "run")
+    def test_os_bar_checks_class_and_only_activates_launcher(self, run):
+        bar = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        run.return_value.returncode = 0
+        for name in ("ZockoStream", "ZockoCatalog", "ZockoBrowser", "ZockoConsole", "Firefox", "ZockoStreamX"):
+            run.return_value.stdout = f'WM_CLASS = "chromium", "{name}"\n'.encode()
+            self.assertEqual(bar["external_window"](123), name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"})
+            self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS"])
+        run.reset_mock()
+        bar["go_home"]()
+        activate = call(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$", "windowactivate"], timeout=3)
+        self.assertEqual(run.call_args_list, [activate])
+        run.reset_mock()
+        run.return_value.returncode = 1
+        bar["go_home"]()
+        self.assertEqual(run.call_args_list, [activate, call(["xdotool", "key", "--clearmodifiers", "super+z"], timeout=3)])
+        run.side_effect = subprocess.TimeoutExpired("xprop", 1)
+        self.assertFalse(bar["external_window"](123))
+        bar["go_home"]()
+
+    @patch.object(subprocess, "run")
+    def test_os_bar_reserves_space_only_while_browsing(self, run):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        repository = Mock()
+        gtk = repository.Gtk
+        bar = gtk.Window.return_value
+        bar.get_scale_factor.return_value = 1
+        screen = bar.get_screen.return_value
+        screen.get_width.return_value = 800
+        web, shell = Mock(), Mock()
+        web.get_root_origin.side_effect = [(0, 44), (0, 0), (0, 44)]
+        shell.get_root_origin.return_value = (0, 0)
+        screen.get_active_window.side_effect = [web, web, shell, web, None]
+        bar.get_visible.side_effect = lambda: bar.set_visible.call_args.args[0]
+        gtk.Box.return_value.get_preferred_height.return_value.natural_height = 44
+        repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456}.get(value, 42)
+        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository}):
+            helper["main"]()
+        gtk.Button.return_value.connect.assert_called_once_with("clicked", helper["go_home"])
+        self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "0, 0, 44, 0"])
+        refresh = repository.GLib.timeout_add.call_args.args[1]
+        with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123):
+            for _ in range(5):
+                self.assertTrue(refresh())
+        self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(False)])
+        web.unfullscreen.assert_called_once_with()
+        shell.unfullscreen.assert_not_called()
 
 
 class ConsoleTests(unittest.TestCase):

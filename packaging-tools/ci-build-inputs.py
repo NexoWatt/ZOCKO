@@ -1,4 +1,5 @@
 """Restore pinned dependencies only. Never run scripts or application code from a release."""
+import base64
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -100,6 +101,16 @@ def system(directory):
             if not re.fullmatch(r"[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
                 raise ValueError("Invalid Alpine recipe path")
             copy(archive, name, directory / "sources" / name)
+    # The OS return bar adds one source recipe. Preserve Alpine's original
+    # main/py3-gobject3 archive as text so CI does not depend on GitLab access.
+    # os/sources.py selects it only for this exact signed APK index revision.
+    revision = "6497aa90f4ab609a8d7f3b6ea8ab81718975b3c6"
+    encoded = (ROOT / "packaging-tools/alpine-py3-gobject3.b64").read_bytes()
+    recipe = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(recipe).hexdigest() != "a3fa6bdf5b9aa54749a819c4008156734d4c2244def60dba829c6ed420fabcb8":
+        raise ValueError("Unexpected Alpine py3-gobject3 recipe")
+    with (directory / "sources" / f"py3-gobject3--{revision}.tar.gz").open("xb") as file:
+        file.write(recipe)
     # Use exact revision-specific recipe archives where available. os/sources.py
     # retrieves new revisions from Alpine and recomputes the kit from actual APKs.
     with ZipFile(snapshot(directory, publish.OS_SRC)) as archive:

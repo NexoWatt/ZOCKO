@@ -128,10 +128,16 @@ def scenario(browser, platform):
         assert not visits
         field.fill(ADDRESS)
         control('browser:open').tap()
-        page.wait_for_url(URL)
-        assert page.locator('h1').inner_text() == 'Testseite'
+        assert not visits
+        with context.expect_page() as tab:
+            control('portal:tab').tap()
+        child = tab.value
+        child.wait_for_url(URL)
+        assert child.locator('h1').inner_text() == 'Testseite'
+        assert child.evaluate('!opener && !document.referrer')
         assert visits == ['GET']
-        page.go_back()
+        child.close()
+        control('dismiss').tap()
         control('browser:show').wait_for(state='visible')
         assert page.url.startswith(UI.as_uri())
     elif platform == 'android':

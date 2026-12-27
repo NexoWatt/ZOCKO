@@ -6,4 +6,7 @@
         <item name="android:windowBackground">#0B0B11</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="WebScreenTheme" parent="@style/LauncherTheme">
+        <item name="android:windowFullscreen">false</item>
+    </style>
 </resources>

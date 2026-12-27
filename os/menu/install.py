@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.1."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.2."""
 from pathlib import Path
 import json
 import shutil
@@ -60,16 +60,16 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.1</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.2</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','System, Treiber und Emulatoren')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
- row('console','home','Vollbild','Zurück zu ZOCKO und Spiele beenden')""")
+ row('console','home','Zurück zu ZOCKO','Fenster wechseln und Spiele beenden')""")
     text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}", "")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Im Vollbild spielen','Mit Super + Z (Windows-Taste + Z) holst du ZOCKO in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Tippe über dem Browser auf „Zurück zu ZOCKO“. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
@@ -89,7 +89,7 @@ def frontend(text):
     text = text.replace("insideOnly()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
     text = text.replace(":[['book:offers','Installierbare Titel']]", ":[]")
     text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Alt + F4 schließt das aktive Cloud-Fenster. Super + Z holt ZOCKO zurück.")
-    text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Angebote öffnen im Vollbild.")
+    text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Über dem Cloud-Fenster führt „Zurück zu ZOCKO“ ins Hauptmenü.")
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
     text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
     text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")
@@ -105,7 +105,7 @@ def frontend(text):
 }
 function showStarter(){showSD()}
 """)
-    text = replace_part(text, "case 'add':return dialog('Spiel hinzufügen'", "  case 'systems':close();tab=4;", "case 'add':return showSD();\n")
+    text = replace_part(text, "case 'add':", "  case 'systems':close();tab=4;", "case 'add':return showSD();\n")
     text = change(text, "case 'export':return exportStarter();", "case 'export':return showSD();")
     text = text.replace("btn('retro:starter','SD-Starterpaket')+", "")
     text = text.replace("packed?'SD-Starterpaket'", "packed?'Starterspiel'")
@@ -118,9 +118,10 @@ function showStarter(){showSD()}
                         "if(!preferred)info+=' Auf diesem System ist kein passender Emulator installiert.';")
     text = text.replace("info+=' Je nach Spiel kann eigene Firmware nötig sein.';",
                         "if(s.id==='psx')info+=' Lege dein eigenes PlayStation-BIOS in BIOS/ ab.';")
-    text = text.replace("const playStationTitles=()=>pack.filter(a=>!insideOnly()||nativeSystem(a.system));",
-                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx'));")
-    text = text.replace("(nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')", "' · BIOS nötig'")
+    text = replace_part(text, "const playStationTitles=", "const retroList=",
+                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx'));\n")
+    text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
+                  "' · BIOS nötig'")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
                   "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
     text = text.replace("btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:'')",

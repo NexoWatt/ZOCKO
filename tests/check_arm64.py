@@ -15,15 +15,21 @@ with sync_playwright() as pw:
         p.locator('[data-action="'+key+'"]').first.tap()
     def item(key):
         p.locator('[data-item="'+key+'"]').first.tap()
-    p.route('https://**/*',lambda r:r.fulfill(status=200,content_type='text/html',body='<p id="stream">Test</p>') if r.request.is_navigation_request() else r.abort())
+    p.context.route('https://**/*',lambda r:r.fulfill(status=200,content_type='text/html',body='<p id="stream">Test</p>') if r.request.is_navigation_request() else r.abort())
     p.goto(url+'#cloud/rp6')
     item('stream_forza')
-    p.wait_for_selector('#stream')
-    assert len(p.context.pages)==1 and 'xbox.com/' in p.url
-    p.go_back()
+    assert p.url == url+'#cloud/rp6'
+    with p.context.expect_page() as tab:
+        tap('portal:tab')
+    child=tab.value
+    child.wait_for_selector('#stream')
+    assert len(p.context.pages)==2 and 'xbox.com/' in child.url
+    assert child.evaluate('!opener && !document.referrer')
+    child.close()
+    tap('dismiss')
     p.wait_for_selector('#cloud-grid')
     assert len(p.context.pages)==1
-    print('OK · Cloud uses the same browser tab and Back returns to Cloud')
+    print('OK · Cloud leaves the ZOCKO tab open, without window.opener')
     p.add_init_script("""if(location.protocol==='file:'){
     window.calls=[];window.Pad={
        apps:()=>JSON.stringify({platform:'android',nativeSystems:['psx','ps2','n64'],

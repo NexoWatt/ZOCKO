@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZOCKO · Lizenzen und Quellcode</title>
+  <style>
+    body { font:1rem/1.6 system-ui,sans-serif; background:#0b0c12; color:#f6f7ff; max-width:48rem; margin:2rem auto; padding:0 1rem }
+    h1 { line-height:1.2 } a { color:#e4ff52 } li { margin:.6rem 0 }
+    aside { padding:1rem; border-left:.25rem solid #e4ff52; background:#171922 }
+  </style>
+</head>
+<body>
+  <nav><a href="../">Zurück zu ZOCKO</a></nav>
+  <h1>Browser-Emulatoren</h1>
+  <p>Der Player verwendet <a href="https://emulatorjs.org/">EmulatorJS {{version}}</a>
+    von Ethan O’Brien und den Mitwirkenden des Projekts. Die Emulatoren und ihre
+    Komponenten behalten ihre eigenen Lizenzen.</p>
+  <aside>Snes9x und PicoDrive sind auf nichtkommerzielle Nutzung beschränkt.
+    Das betrifft hier Super Nintendo, Mega Drive, Mega-CD und 32X. Beachte die Lizenztexte
+    vor jeder Weitergabe. Die MIT-Lizenz von ZOCKO gilt nur für den eigenen Code.</aside>
+  <h2>Pakete und Quellen</h2>
+  <p>Die Kernpakete stammen unverändert aus dem offiziellen NPM-Archiv. Die Links
+    zum Quellcode zeigen auf die Projektstände zum Zeitpunkt der jeweiligen Builds.
+    Dazu gehören auch <a href="https://github.com/EmulatorJS/RetroArch/tree/fc6b1b9fabebdaa1161405512d4a0602f7f65c50">RetroArch</a>
+    und die <a href="https://github.com/EmulatorJS/build/tree/b24e5b535034dc7c3428d76f236d4793881969b6">Build-Skripte</a>.</p>
+  <ul>
+    {{packages}}
+  </ul>
+  <p>Für Stella 2014 gilt laut <a href="https://github.com/libretro/libretro-super/blob/master/dist/info/stella2014_libretro.info">Libretro</a>
+    die GNU GPL Version 2. Die Komponenten des ZOCKO-Players findest du im
+    <a href="https://github.com/NexoWatt/ZOCKO/tree/main/webcores">Projektarchiv</a>.</p>
+</body>
+</html>

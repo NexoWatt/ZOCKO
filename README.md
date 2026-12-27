@@ -4,7 +4,19 @@
 
 ## [ZOCKO im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/)
 
-Die [Spieleauswahl](https://nexowatt.github.io/ZOCKO/spielen/), das [Game Center](https://nexowatt.github.io/ZOCKO/spielen/#game-center) und der [Webbrowser](https://nexowatt.github.io/ZOCKO/spielen/#apps/web) lassen sich ohne Installation testen. [Prismapuls](https://nexowatt.github.io/ZOCKO/spielen/#spiel/prismapuls) und [Nebelwacht](https://nexowatt.github.io/ZOCKO/spielen/#spiel/nebelwacht) starten direkt. Die Webfassung folgt dem Entwicklungsstand auf main. Die Geräteprofile sind Vorschauen. Native Emulatoren, die Android-Dateiauswahl und Windows-Laufzeiten benötigen die installierte Ausgabe.
+[Spieleauswahl](https://nexowatt.github.io/ZOCKO/spielen/) · [Emulatoren](https://nexowatt.github.io/ZOCKO/spielen/#emulatoren) · [Game Center](https://nexowatt.github.io/ZOCKO/spielen/#game-center) · [Webbrowser](https://nexowatt.github.io/ZOCKO/spielen/#webbrowser)
+
+Wähle unter **Retro → Emulatoren** ein System und dann eine eigene Datei vom Gerät oder der SD-Karte. Ohne eigene Dateien kannst du direkt [Prismapuls für NES](https://nexowatt.github.io/ZOCKO/spielen/#spiel/prismapuls), [Sternwache für PS1](https://nexowatt.github.io/ZOCKO/spielen/#spiel/sternwache) oder [Funkfeuer für PS2](https://nexowatt.github.io/ZOCKO/spielen/#spiel/funkfeuer) ausprobieren. Für den [N64-Bildtest](https://nexowatt.github.io/ZOCKO/spielen/#system/n64) auf **Farbtest ohne eigene Datei** tippen.
+
+### 30 Systeme in der gehosteten Webfassung
+
+- Neun Systeme laufen schon im gemeinsamen Offline-Launcher. Das sind NES, Game Boy, Game Boy Color, Game Boy Advance, Master System, Game Gear, SG-1000, CHIP-8 und SUPER-CHIP.
+- Der Web-Player ergänzt 20 Systeme über EmulatorJS. Dazu gehören SNES, N64, DS, Virtual Boy, Famicom Disk System, PS1, Mega Drive, 32X, Mega-CD, Atari 2600/5200/7800, Neo Geo Pocket und Pocket Color, PC Engine und PC Engine CD, WonderSwan und WonderSwan Color, ColecoVision und C64.
+- Die PS2-Ansicht mit Play! ist experimentell. Sie braucht WebGL 2, WebAssembly-Threads und bei GitHub Pages einen aktiven Service Worker. Er wirkt nur unter `spielen/ps2/`. Beim ersten Start lädt diese Unterseite einmal neu. Starte sie bei Problemen direkt im aktuellen Chrome oder Firefox.
+
+Die Webfassung lädt weitere Emulatoren bei Bedarf von der ZOCKO-Website. Die Spieldateien und ein optionales eigenes BIOS bleiben auf deinem Gerät. Verwende einzelne, unkomprimierte Dateien mit der angezeigten Endung. Die Dateiauswahl für die zusätzlichen Systeme gilt für diese Sitzung. Prüfe bei größeren Abbildern den verfügbaren Arbeitsspeicher. [Lizenzen und Quellen](https://nexowatt.github.io/ZOCKO/spielen/cores/licenses.html) beachten. Snes9x und PicoDrive sind nur für nichtkommerzielle Nutzung vorgesehen.
+
+Die Webfassung folgt dem Entwicklungsstand auf main. Geräteprofile sind Vorschauen. Android, Linux und ZOCKO OS haben eine eigene Auswahl an lokalen Emulatoren. Unter Linux und ZOCKO OS öffnet **Retro → Emulatoren → Web-Emulatoren** zusätzlich die gehostete Version. Windows-Laufzeiten benötigen die installierte Ausgabe.
 
 ## [ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)
 
@@ -27,7 +39,9 @@ Unter **Apps → Plattformen → Webbrowser** öffnest du eine öffentliche HTTP
 - **Android** öffnet die Seite in einer getrennten Webansicht ohne Zugriff auf die Steuerung des Launchers. Ab Android 9 hat sie ein eigenes WebView-Profil. Der Systemdialog bietet für öffentliche HTTPS-Downloads die verfügbaren Zielordner einschließlich freigegebener SD-Karten an. Downloads mit Anmeldung, lokale Blob-Links und die Installation weiterer APKs werden hier nicht unterstützt.
 - **ZOCKO OS** enthält Chromium. Wähle unter **Persönlicher Ordner → ZOCKO → ROMs** den Systemordner, beispielsweise **nes**. Dieser Bereich liegt auf dem ZOCKO-Startmedium. Das bestehende FAT32-Spieleverzeichnis bleibt im Betrieb schreibgeschützt. **Super + Z** holt ZOCKO nach vorn.
 - **Linux Desktop** verwendet installiertes Chromium mit einem eigenen Browserprofil und einer Abfrage zum Speicherort. Unter **Retro → SD-Karte** kannst du einen externen ROMs-Ordner einbinden.
-- **Webvorschau** öffnet die Seite im selben Tab. Die Download-Einstellungen des jeweiligen Browsers gelten.
+- **Webfassung** zeigt eigene HTTPS-Adressen in einer abgeschirmten Vorschau mit **Zurück zu ZOCKO**. Manche Websites sperren die Einbettung. Verwende dann **Im Tab öffnen** und schließe den Anbieter-Tab zur Rückkehr. In der lokalen HTML-Datei steht nur die Tab-Variante zur Verfügung. Die Download-Einstellungen des Browsers gelten.
+
+Das externe Lesezeichen ROMsGames ruft die Seite erst auf deinen Wunsch auf. Die [Bedingungen des Betreibers](https://www.romsgames.net/terms-of-service/) verlangen eine eigene Lizenz für jede heruntergeladene ROM und schließen die gewinnorientierte Nutzung dieser Dateien aus. Der Katalog der Website gehört nicht zum Lieferumfang von ZOCKO.
 
 Lege die Datei im passenden Unterordner ab. Verknüpfe auf Android oder Linux bei Bedarf den übergeordneten Ordner **ROMs** unter **Retro → SD-Karte**. **Neu laden** aktualisiert die Spieleauswahl. Downloads starten nie automatisch.
 
@@ -60,7 +74,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.11.1.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.11.2.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. ZOCKO startet sie nicht mehr. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -68,7 +82,7 @@ Installiere **ZOCKO-0.11.1.apk**. ZOCKO installiert keine zusätzlichen Apps. Be
 
 **Apps → PC-Spiele → Windows lokal** erkennt EXE-Dateien für x86 und x64. Kleine x86-Importe verwenden weiterhin Boxedwine. x64, gemischte Pakete und größere Importe nutzen experimentell Box64 und Proton Wine 11. Die bisherige Importgrenze von 128 MiB entfällt. Der Import ist durch den freien Speicher, 100.000 Einträge und 256 GiB entpackte Daten begrenzt. Die x64-Laufzeit benötigt Android ab 12, ARM64 und 4-KiB-Speicherseiten. Getestet wurden die Dateiverarbeitung und das Starten des Wine-Laders. Es gibt noch keinen vollständigen x64-Spieltest auf einem Android-Gerät. [Installation und Grenzen](android/WINDOWS.md)
 
-**Cloud** öffnet die Spielseite in der browserbasierten Vorschau im selben Tab. Die Android-App hat eine eigene Ansicht mit sichtbarer Anbieter-Domain und direkter Rückkehr über **‹ ZOCKO**, L1 + R1 + Start oder F10. Die Linux-Ausgabe startet zusätzliche Cloud-Dienste standardmäßig im Vollbild mit getrenntem Chromium-Profil. Der Kontozugang und die Wiedergabe hängen jeweils vom Anbieter ab. Für **Remote → Eigener Gaming-PC** brauchst du einen kompatiblen HTTPS-Streaming-Server. Einen nativen PS4/PS5-Client enthält die APK noch nicht.
+**Cloud** lässt ZOCKO im Browser geöffnet. Nach **Im Tab öffnen** schließt du zur Rückkehr den Anbieter-Tab. In der Android-App bleiben **Zurück zu ZOCKO** und die Anbieter-Domain sichtbar. Android-Zurück, L1 + R1 + Start oder F10 beenden die Webansicht. Die Linux-Ausgabe startet Cloud-Dienste standardmäßig im maximierten Chromium-Fenster mit Bedienelementen und getrenntem Profil. In ZOCKO OS kannst du über die Rückkehrleiste oder Super + Z ins Menü wechseln. Dienste mit Vollbildpflicht können eingeschränkt sein. Für **Remote → Eigener Gaming-PC** brauchst du einen kompatiblen HTTPS-Streaming-Server. Einen nativen PS4/PS5-Client enthält die APK noch nicht.
 
 ## Titelbilder und Retro Store
 
@@ -158,7 +172,14 @@ Nach dem Klonen im Projektordner mit Python ab Version 3.9 ausführen.
 python3 -B build.py
 ```
 
-Danach kannst du `web/index.html` lokal im Browser öffnen. Die generierten HTML-Dateien sind vom Git-Verlauf ausgenommen. Das GitHub-Quellarchiv enthält keine APK und kein DEB. Die [Installationsanleitung](LIESMICH.txt) bezieht sich auf das gebaute Installationspaket. Hinweise für Entwickler stehen in [CONTRIBUTING.md](CONTRIBUTING.md).
+Für die erweiterte Webfassung mit 7z, curl und Python ab 3.10 baust du die Player separat. Öffne anschließend `http://localhost:8000/spielen/`. Die festgelegten Laufzeitpakete werden beim Build anhand ihrer SHA-256-Prüfsummen kontrolliert.
+
+```sh
+make web-player
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/site
+```
+
+Der Chromium-Test `python3 tests/check_web_cores.py build/site/spielen` prüft die Spielbilder für PS1 sowie eigene Testprogramme für SNES und N64. Für die reine Offline-Oberfläche kannst du `web/index.html` lokal im Browser öffnen. Die generierten HTML-Dateien sind vom Git-Verlauf ausgenommen. Das GitHub-Quellarchiv enthält keine APK und kein DEB. Die [Installationsanleitung](LIESMICH.txt) bezieht sich auf das gebaute Installationspaket. Hinweise für Entwickler stehen in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Kurze Build-Befehle
 
@@ -209,11 +230,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.11.1.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.1_all.deb
+bash android/build.sh ./dist/ZOCKO-0.11.2.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.2_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/linux_zip.py ./dist
-python3 dist/ZOCKO-0.11.1.zip --verify
+python3 dist/ZOCKO-0.11.2.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.

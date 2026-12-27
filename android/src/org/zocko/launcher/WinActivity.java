@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 /** Offline WebView. A different origin per installation, no launcher bridge or guest URLs. */
-public final class WinActivity extends Activity {
+public final class WinActivity extends WebScreen {
     private WebView screen;
     private String origin, id, config;
     private boolean erase, exiting, prompt;
@@ -32,21 +32,16 @@ public final class WinActivity extends Activity {
                     .put("exe",getIntent().getStringExtra("exe")).put("width",800).put("height",600) + ";";
         } catch (JSONException invalid) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(0xff080e18);
-        setContentView(layout);
+        LinearLayout layout = body();
         screen = new WebView(this);
         screen.setBackgroundColor(0xff080e18);
         screen.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if (!erase) {
+            LinearLayout tools = toolbar(layout);
             HorizontalScrollView bar = new HorizontalScrollView(this);
             LinearLayout keys = new LinearLayout(this);
             bar.addView(keys);
-            layout.addView(bar, -1, Math.round(38*getResources().getDisplayMetrics().density));
-            TextView back = button(keys, "‹   ZOCKO");
-            back.setTextColor(0xffdfff54);
-            back.setOnClickListener(v -> onBackPressed());
+            tools.addView(bar, new LinearLayout.LayoutParams(0, -1, 1));
             button(keys,"Titelbild setzen").setOnClickListener(v -> cover());
             String[] labels = {"Esc","Enter","Space","Tab","←","↑","↓","→","Strg","Alt","Shift","⌫","W","A","S","D","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"};
             String[] codes = {"Escape","Enter","Space","Tab","ArrowLeft","ArrowUp","ArrowDown","ArrowRight",

@@ -1,6 +1,5 @@
 package org.zocko.launcher;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -10,7 +9,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,7 +33,7 @@ import java.io.ByteArrayInputStream;
 import java.net.URI;
 
 /** External websites never enter the launcher's WebView or receive its Pad bridge. */
-public class BrowserActivity extends Activity {
+public class BrowserActivity extends WebScreen {
     /** API 26/27 must keep WebViews in one process. Its separate view shares the WebView profile. */
     public static final class Legacy extends BrowserActivity {}
     static final int REQUEST = 39;
@@ -86,15 +84,8 @@ public class BrowserActivity extends Activity {
             return;
         }
         prepareProfile();
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout tools = new LinearLayout(this);
-        tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.setBackgroundColor(0xff141e2e);
-        layout.addView(tools, -1, dp(48));
-        Button home = button("‹ ZOCKO", "Zurück zu ZOCKO · F10 oder L1 + R1 + Start", v -> leave());
-        home.setTextColor(0xffdfff54);
-        tools.addView(home, dp(88), -1);
+        LinearLayout layout = body();
+        LinearLayout tools = toolbar(layout);
         back = button("←", "Zurück · L1", v -> move(false));
         forward = button("→", "Vorwärts · R1", v -> move(true));
         tools.addView(back, dp(48), -1);
@@ -107,7 +98,6 @@ public class BrowserActivity extends Activity {
         tools.addView(button("↻", "Neu laden · X", v -> reload()), dp(48), -1);
         web = new WebView(this);
         layout.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(layout);
         WebSettings settings = web.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -161,8 +151,6 @@ public class BrowserActivity extends Activity {
         web.loadUrl(current);
     }
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-
     private Button button(String text, String description, View.OnClickListener click) {
         Button b = new Button(this);
         b.setText(text);
@@ -182,7 +170,7 @@ public class BrowserActivity extends Activity {
         URI site = BrowserPolicy.parse(url);
         if (site == null) {
             web.stopLoading();
-            leave();
+            onBackPressed();
             return;
         }
         current = url;
@@ -221,18 +209,17 @@ public class BrowserActivity extends Activity {
     }
 
     private void note(String text) { Toast.makeText(this, text, Toast.LENGTH_SHORT).show(); }
-    private void leave() { finish(); overridePendingTransition(0, 0); }
     private void reload() { if (web != null) web.reload(); }
     private void move(boolean next) {
         if (web != null && web.canGoBackOrForward(next ? 1 : -1)) web.goBackOrForward(next ? 1 : -1);
     }
 
-    @Override public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else leave();
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) left = right = chord = false;
     }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    @Override boolean pageKey(KeyEvent event) {
         int key = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         boolean first = down && event.getRepeatCount() == 0;
@@ -245,16 +232,12 @@ public class BrowserActivity extends Activity {
                 if (!down && !chord && !event.isCanceled()) move(key == KeyEvent.KEYCODE_BUTTON_R1);
                 if (!left && !right) chord = false;
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_START:
-                if (first && left && right) leave();
-                return true;
-            case KeyEvent.KEYCODE_F10: if (first) leave(); return true;
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_BUTTON_B: if (first) onBackPressed(); return true;
             case KeyEvent.KEYCODE_F5:
             case KeyEvent.KEYCODE_BUTTON_X: if (first) reload(); return true;
             case KeyEvent.KEYCODE_BUTTON_Y: if (first) edit(); return true;
-            default: return super.dispatchKeyEvent(event);
+            default: return super.pageKey(event);
         }
     }
 

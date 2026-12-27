@@ -109,12 +109,18 @@ class LaunchTests(unittest.TestCase):
             for key in ("../file", "app_steam", "https://play.xbox.com/", "xboxremote?fake"):
                 self.assertEqual(self.call("api/launch", json.dumps({"id": "screen:" + key}))[0], 400)
             self.spawn.assert_not_called()
-            for key in streams + ["xbox", "xbox_all", "xboxremote"]:
+            providers = [key for key, app in launcher.APPS.items() if app["kind"] == "Cloud"]
+            for key in streams + providers + ["xbox_all", "xboxremote"]:
                 self.s.next_launch = 0
                 self.assertEqual(self.call("api/launch", json.dumps({"id": "screen:" + key}))[0], 200)
                 args = self.spawn.call_args.args[0]
-                self.assertIn("--user-data-dir=/test/zocko-xbox", args)
-                self.assertIn("--app=" + launcher.CLOUD[key][1], args)
+                scope = key if key in providers else "xbox"
+                self.assertIn("--user-data-dir=/test/zocko-" + scope, args)
+                self.assertEqual(args[-2:], ["--", launcher.CLOUD[key][1]])
+                self.assertIn("--class=ZockoStream", args)
+                self.assertIn("--start-maximized", args)
+                self.assertIn("--new-window", args)
+                self.assertFalse(any(arg.startswith(("--app=", "--kiosk", "--start-fullscreen")) for arg in args))
                 self.assertIn("--ozone-platform=x11", args)
                 self.assertNotIn(self.s.session, " ".join(args))
             profile.return_value = (None, Path("/test/profile"))
