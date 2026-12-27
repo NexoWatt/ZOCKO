@@ -78,6 +78,7 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd.startsWith('downloads'))return transfers.action(cmd);
  if(cmd==='power')return osPower();
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);

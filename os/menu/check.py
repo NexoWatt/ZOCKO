@@ -166,6 +166,11 @@ def browser(server, service, executable, launch):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.route("https://**", lambda r: r.abort())
         page.goto(server.origin + server.session)
+        def last_connect():
+            # The background USB and health checks may complete between
+            # rendering the WLAN result and the assertion.
+            return next(c.args[0] for c in reversed(service.call_args_list)
+                        if c.args[0]["action"] == "connect")
         def tap(action):
             page.locator('[data-action="'+action+'"]').first.tap()
         def popup(action):
@@ -192,8 +197,24 @@ def browser(server, service, executable, launch):
         assert launch.call_count==3
         print("OK · Chiaki, Moonlight and Xbox Remote Play commands through the OS menu")
         tap("page:4")
+        tap("os:downloads")
+        inbox = server.transfers.inbox
+        inbox.mkdir(parents=True, exist_ok=True)
+        partial = inbox/"Testflug.nes.crdownload"
+        partial.write_bytes(b"NES\x1a" + bytes([1]) + bytes(11 + 16384))
+        page.locator('#os-downloads progress').wait_for()
+        assert "Testflug.nes" in page.locator("#os-downloads").inner_text()
+        assert not (inbox.parent/"ROMs"/"nes"/"Testflug.nes").exists()
+        assert "KiB" in page.locator('#os-downloads .dl-list').inner_text()
+        partial.rename(inbox/"Testflug.nes")
+        page.wait_for_function("""() => document.querySelector('#os-downloads')?.innerText.includes('In der Bibliothek')""")
+        popup("os:downloads-library")
+        page.locator('main').get_by_text('Testflug', exact=True).first.wait_for()
+        tap("page:4")
+        assert page.locator('#rom-grid').get_by_text('Testflug', exact=True).count() == 1
+        print("OK · OS live transfer, no partial imports and automatic refresh in Library and Retro")
         tap("retro:add")
-        assert "ZOCKO/ROMs/snes/" in page.locator("#popup").inner_text()
+        assert "ZOCKO/Downloads" in page.locator("#popup").inner_text()
         assert page.locator('#popup [data-action="retro:rescan"]').is_visible()
         popup("retro:systems")
         tap("retro:system:psx")
@@ -316,8 +337,8 @@ def browser(server, service, executable, launch):
         popup("os:connect")
         page.get_by_text("WLAN verbunden",exact=True).wait_for()
         assert before.evaluate("(e)=>e.type==='password' && !e.value")
-        assert service.call_args.args[0]["password"] == "testpass"
-        assert service.call_args.args[0]["ssid"] == '<img src=x>'
+        assert last_connect()["password"] == "testpass"
+        assert last_connect()["ssid"] == '<img src=x>'
         assert '192.0.2.7' in page.locator('#popup').inner_text()
         assert "testpass" not in page.content()
         popup("os:wifi")
@@ -331,7 +352,7 @@ def browser(server, service, executable, launch):
         secret.fill("f"*64)
         secret.press("Enter")
         page.get_by_text("WLAN verbunden",exact=True).wait_for()
-        assert service.call_args.args[0]["password"]=="f"*64
+        assert last_connect()["password"]=="f"*64
         popup("os:wifi")
         popup("os:select:0")
         secret.fill('Fehler123')
@@ -339,7 +360,7 @@ def browser(server, service, executable, launch):
         popup('os:connect')
         page.get_by_text('WLAN nicht verbunden', exact=True).wait_for()
         assert "WLAN 04" in page.locator("#popup").inner_text() and not page.locator("#popup img").count()
-        assert service.call_args.args[0]['kind']=='wpa-psk' and 'band' not in service.call_args.args[0]
+        assert last_connect()['kind']=='wpa-psk' and 'band' not in last_connect()
         page.set_viewport_size(dict(width=640,height=360))
         popup("os:select:0:wpa2")
         assert masked() and not secret.input_value()
@@ -349,13 +370,13 @@ def browser(server, service, executable, launch):
         secret.fill('Fehler123')
         popup('os:connect')
         page.get_by_text('WLAN nicht verbunden',exact=True).wait_for()
-        assert service.call_args.args[0]['kind']=='wpa2-only' and 'band' not in service.call_args.args[0]
+        assert last_connect()['kind']=='wpa2-only' and 'band' not in last_connect()
         popup("os:select:0:bg")
         assert masked() and not secret.input_value() and "2,4 GHz" in note.inner_text()
         secret.fill('Test2.4GHz')
         popup('os:connect')
         page.get_by_text('WLAN verbunden',exact=True).wait_for()
-        assert service.call_args.args[0]['kind']=='wpa-psk' and service.call_args.args[0]['band']=='bg'
+        assert last_connect()['kind']=='wpa-psk' and last_connect()['band']=='bg'
         assert 'Hinweis' in page.locator("#popup").inner_text() and not page.locator("#popup img").count()
         page.set_viewport_size(dict(width=1280,height=720))
         popup('os:wifi')
@@ -380,7 +401,7 @@ def browser(server, service, executable, launch):
         secret.fill("Ä?!")
         secret.press("Enter")
         page.get_by_text('WLAN verbunden', exact=True).wait_for()
-        assert service.call_args.args[0]["password"]=="Ä?!" and service.call_args.args[0]["kind"]=="sae"
+        assert last_connect()["password"]=="Ä?!" and last_connect()["kind"]=="sae"
         popup("dismiss")
         page.keyboard.press("Escape")
         page.keyboard.press("Escape")
@@ -403,6 +424,8 @@ def main():
         sys.path.insert(0,str(path / 'linux'))
         import launcher
         import zocko_os
+        launcher.ROM_HOME = path/'my-card'/'ZOCKO'/'ROMs'
+        launcher.PROFILE = path/'my-card'/'.local'/'share'/'zocko-profile'
         for key in ("psx","snes"):
             core = "mednafen_" + key
             assert core in launcher.SYSTEMS[key]["cores"]
@@ -425,7 +448,7 @@ def main():
             if req["action"]=="ota-usb-status":return dict(ok=True,usbPresent=True)
             if req["action"]=="ota-usb":usb=True
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.5",slot="A",version="0.12.1",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="A",version="0.12.1",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.0",slot="A",version="0.12.0",busy=False,ready=False,message="Update verfügbar.",auto=True,beta=beta)

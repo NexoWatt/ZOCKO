@@ -9,9 +9,16 @@ verify_remote(src)
 verify_bluetooth(src)
 for module in ("slots.py", "ota.py", "usb_update.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
+for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py"):
+    assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
+for module in ("downloads.py", "transfers.py", "download_progress.py"):
+    assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
+import json
+policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
+assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
 menu = (src/"usr/share/zocko/web/index.html").read_text()
-assert "os:ota-usb" in menu and "os:power" in menu
-for dependency in ('usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay',
+assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu
+for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency
     assert item.is_symlink() or item.is_file(), dependency

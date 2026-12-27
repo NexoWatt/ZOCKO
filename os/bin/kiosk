@@ -5,7 +5,7 @@ xset s off
 [ ! -x /usr/lib/zocko/deck-display ] || /usr/lib/zocko/deck-display
 xsetroot -solid '#070b13'
 unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
-mkdir -p .config/zocko .config/retroarch .local/share .cache Downloads
+mkdir -p ZOCKO/Downloads ZOCKO/ROMs .config/zocko .config/retroarch .local/share .cache Downloads
 if [ ! -f .config/zocko/sd.json ]; then
   printf '%s\n' '{"folder":"/media/zocko/ROMs"}' > .config/zocko/sd.json
 fi

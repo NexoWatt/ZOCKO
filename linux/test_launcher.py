@@ -118,6 +118,7 @@ class LaunchTests(unittest.TestCase):
                 self.assertIn("--user-data-dir=/test/zocko-" + scope, args)
                 self.assertEqual(args[-2:], ["--", launcher.CLOUD[key][1]])
                 self.assertIn("--class=ZockoStream", args)
+                self.assertIn("--force-dark-mode", args)
                 self.assertIn("--start-maximized", args)
                 self.assertIn("--new-window", args)
                 self.assertFalse(any(arg.startswith(("--app=", "--kiosk", "--start-fullscreen")) for arg in args))
@@ -139,7 +140,8 @@ class LaunchTests(unittest.TestCase):
             self.spawn.assert_called_once_with([
                 "/snap/bin/chromium", "--user-data-dir=" + str(self.web_profile), "--profile-directory=Default",
                 "--no-first-run", "--no-default-browser-check", "--class=ZockoBrowser",
-                "--start-maximized", "--new-window", "--ozone-platform=x11", "--", url])
+                "--start-maximized", "--new-window", "--ozone-platform=x11", "--force-dark-mode",
+                "--disable-features=Translate", "--", url])
             self.assertEqual(self.call("api/browser", request)[0], 429)
             self.assertEqual(self.call("api/launch", '{"id":"steam"}')[0], 429)
             self.assertEqual(self.spawn.call_count, 1)

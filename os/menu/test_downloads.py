@@ -1,0 +1,195 @@
+"""Filesystem tests on Linux. Only synthetic local files are used."""
+import os
+from pathlib import Path
+import stat
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).parent))
+import downloads as d
+
+SYSTEMS = {'nes': {'ext': ['nes', 'bin']}, 'gba': {'ext': ['gba', 'bin']},
+           'n64': {'ext': ['n64']}, 'other': {'ext': ['iso', 'elf', 'exe', 'md']}}
+NES = b'NES\x1a' + bytes([1]) + bytes(11 + 16384)
+GBA = bytearray(192)
+GBA[3], GBA[0xb2] = 0xea, 0x96
+GBA[0xbd] = (-25 - sum(GBA[0xa0:0xbd])) & 255
+N64 = b'\x80\x37\x12\x40' + bytes(4092)
+
+
+class DownloadsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.inbox = self.root / 'Downloads'
+        self.inbox.mkdir()
+        self.library = self.root / 'ROMs'
+        self.reset()
+
+    def reset(self):
+        self.monitor = d.Downloads(self.inbox, self.library, SYSTEMS)
+        self.addCleanup(self.monitor.close)
+
+    def poll(self, count=2):
+        for _ in range(count):
+            self.monitor.scan()
+        return {i['name']: i for i in self.monitor.snapshot()['items']}
+
+    def games(self):
+        return [p for p in self.library.rglob('*') if p.is_file()]
+
+    def archive(self, name, *entries, compressed=False):
+        path = self.inbox / name
+        with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED if compressed else zipfile.ZIP_STORED) as z:
+            for file, data in entries:
+                z.writestr(file, data)
+        return path
+
+    def test_partial_rename_reboot(self):
+        target = 'Bären 2.NES'
+        tmp = self.inbox / (target + '.crdownload')
+        tmp.write_bytes(NES)
+        first = self.poll()[tmp.name]
+        self.assertEqual((first['state'], first['total'], first['received']), ('running', 0, len(NES)))
+        old = int(time.time()) - d.STALE - 5
+        os.utime(tmp, (old, old))
+        paused = self.poll()[tmp.name]
+        self.assertEqual((paused['state'], paused['time']), ('partial', old))
+        self.assertFalse(self.games())
+        path = tmp.rename(self.inbox / target)
+        self.assertEqual(self.poll(1)[target]['state'], 'complete')
+        self.assertFalse(self.games())
+        path.write_bytes(NES * 2)
+        self.assertEqual(self.poll(1)[target]['state'], 'complete')
+        item = self.poll(1)[target]
+        self.assertEqual((item['state'], item['system'], item['total']), ('library', 'nes', 2 * len(NES)))
+        self.assertTrue(path.samefile(self.library / 'nes' / target))
+        item['state'] = 'edited'
+        status = self.monitor.snapshot()
+        self.assertEqual(status['items'][0]['state'], 'library')
+        self.assertGreater(status['free'], 0)
+        self.assertGreaterEqual(status['total'], status['free'])
+        self.poll()
+        self.assertEqual(self.monitor.snapshot()['revision'], 1)
+        self.reset()
+        self.assertEqual(self.poll()[target]['state'], 'library')
+        self.assertEqual(len(self.games()), 1)
+
+    def test_duplicate_and_collision(self):
+        (self.inbox / 'Play.nes').write_bytes(NES)
+        (self.inbox / 'Play (1).nes').write_bytes(NES)
+        (self.inbox / 'Different.nes').write_bytes(NES)
+        dest = self.library / 'nes' / 'Different.nes'
+        dest.parent.mkdir(parents=True)
+        dest.write_bytes(b'old')
+        items = self.poll()
+        self.assertEqual(items['Different.nes']['state'], 'error')
+        self.assertEqual(dest.read_bytes(), b'old')
+        self.assertEqual(items['Play (1).nes']['state'], 'library')
+        self.assertFalse((dest.parent / 'Play (1).nes').exists())
+        self.assertTrue((dest.parent / 'Play.nes').exists())
+
+    def test_zip_single(self):
+        path = self.archive('One.zip', ('Title 1.gba', GBA), compressed=True)
+        original = path.read_bytes()
+        (self.inbox / 'Second.n64').write_bytes(N64)
+        items = self.poll()
+        self.assertEqual(items[path.name]['system'], 'gba')
+        self.assertEqual(items['Second.n64']['system'], 'n64')
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual((self.library / 'gba' / 'Title 1.gba').read_bytes(), GBA)
+        self.reset()
+        with mock.patch.object(d, 'space', return_value=(0, 500)):
+            self.assertEqual(self.poll()[path.name]['state'], 'library')
+        self.assertEqual(len(self.games()), 2)
+
+    def test_zip_invalid(self):
+        link = zipfile.ZipInfo('link.gba')
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        for i, member in enumerate((link, '../outside.nes', '/absolute.nes', 'sub/inner.nes',
+                                    'a\\b.nes', 'CON.nes', 'test.exe', 'other.zip')):
+            self.archive(str(i) + '.zip', (member, NES))
+        self.archive('two.zip', ('a.nes', NES), ('b.nes', NES))
+        self.archive('bomb.zip', ('big.gba', GBA + bytes(2 << 20)), compressed=True)
+        self.archive('program.zip', ('game.gba', b'MZprogram'))
+        corrupt = self.archive('bad.zip', ('bad.nes', NES + b'payload'))
+        corrupt.write_bytes(corrupt.read_bytes().replace(b'payload', b'changed'))
+        (self.inbox / 'empty.zip').write_bytes(b'bad')
+        for item in self.poll(6).values():
+            self.assertIn(item['state'], ('unknown', 'error'))
+        self.assertFalse(self.games())
+        self.assertFalse((self.root / 'outside.nes').exists())
+
+    def test_zip_storage(self):
+        self.archive('One.zip', ('one.nes', NES))
+        with mock.patch.object(d, 'space', return_value=(0, 500)):
+            self.assertIn('Speicher', self.poll()['One.zip']['detail'])
+            self.assertEqual(self.monitor.snapshot()['free'], 0)
+        self.assertFalse(self.games())
+
+    def test_unsafe_ambiguous(self):
+        for name in ('NUL.nes', 'COM1.nes', '.hidden.nes', 'script.exe.gba',
+                     'x.exe', 'x.elf', 'x.md', 'x.bin', 'x.iso', 'bad\nname.nes'):
+            (self.inbox / name).write_bytes(NES)
+        for i, data in enumerate((b'MZ', b'\x7fELF', b'#!', b'<html>', b'')):
+            (self.inbox / f'bad{i}.gba').write_bytes(data)
+        (self.inbox / 'invalid.nes').write_bytes(b'not a cartridge')
+        (self.inbox / 'short.nes').write_bytes(NES[:20])
+        (self.inbox / 'invalid.n64').write_bytes(bytes(4096))
+        (self.inbox / 'invalid.gba').write_bytes(bytes(192))
+        program = self.inbox / 'executable.nes'
+        program.write_bytes(NES)
+        program.chmod(0o755)
+        os.mkfifo(self.inbox / 'pipe.nes')
+        items = self.poll(6)
+        self.assertNotIn('pipe.nes', items)
+        self.assertNotIn('.hidden.nes', items)
+        self.assertEqual(items['x.bin']['state'], 'unknown')
+        self.assertFalse(self.games())
+
+    def test_symlinks(self):
+        original = self.root / 'original'
+        original.write_bytes(NES)
+        (self.inbox / 'source.nes').symlink_to(original)
+        (self.inbox / 'destination.nes').write_bytes(NES)
+        (self.inbox / 'folder.gba').write_bytes(GBA)
+        dest = self.library / 'nes' / 'destination.nes'
+        dest.parent.mkdir(parents=True)
+        dest.symlink_to(original)
+        (self.library / 'gba').symlink_to(self.root)
+        items = self.poll()
+        self.assertNotIn('source.nes', items)
+        self.assertEqual(items['destination.nes']['state'], 'error')
+        self.assertEqual(items['folder.gba']['state'], 'error')
+        self.assertFalse((self.root / 'folder.gba').exists())
+        self.assertTrue(dest.is_symlink())
+        self.inbox.rename(self.root / 'old')
+        self.inbox.symlink_to(self.root / 'old')
+        self.assertEqual(self.poll()['Downloads']['state'], 'error')
+
+    def test_background_worker(self):
+        (self.inbox / 'Pending.nes.crdownload').write_bytes(NES)
+        self.monitor.start()
+        self.monitor.start()
+        until = time.monotonic() + 2
+        while not self.monitor.snapshot()['items'] and time.monotonic() < until:
+            time.sleep(.01)
+        self.assertEqual(self.monitor.snapshot()['items'][0]['state'], 'running')
+        self.monitor.close()
+        self.assertFalse(self.monitor.thread.is_alive())
+
+    def test_bounded_newest_first(self):
+        for i in range(d.MAX_ITEMS + 4):
+            path = self.inbox / f'{i}.part'
+            path.write_bytes(b'x')
+            os.utime(path, (i, i))
+        self.assertEqual(list(self.poll()), [f'{n}.part' for n in range(d.MAX_ITEMS + 3, 3, -1)])
+
+
+if __name__ == '__main__':
+    unittest.main()

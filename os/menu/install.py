@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.5."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.6."""
 from pathlib import Path
 import json
 import shutil
@@ -61,12 +61,22 @@ def stock_core(name, paths):''')
                 return self.reply(200, zocko_cores.manager.request(data))
             return self.reply(200, zocko_os.request(data))
 ''')
+    text = change(text, 'import zocko_deck', 'import zocko_deck\nfrom transfers import Transfers')
+    text = change(text, 'self.sd = SDLibrary(config)',
+                  'self.sd = SDLibrary(config)\n        self.transfers = Transfers(ROM_HOME, SYSTEMS, PROFILE, APPS)')
+    text = change(text, '            self.sd.close()', '            self.sd.close()\n        if hasattr(self, "transfers"):\n            self.transfers.close()')
+    text = change(text, '        if route == "api/update-status":', """        if route in ("api/downloads", "api/download-status"):
+            return self.reply(200, {"ok": True, **self.server.transfers.status(route == "api/downloads")})
+        if route == "api/update-status":""")
+    # OS-wide Chromium policy takes precedence, including for running profiles.
+    text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
     return text
 
 
 def frontend(text):
     text = change(text, "const image=false; // replaced only in the OS staging copy",
                   "const image=true; // ZOCKO OS")
+    text = change(text, "  jet:'<path", '  download:\'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>\',\n  jet:\'<path')
     text = change(text, '<time></time>', '''<time></time>
 <button id="os-power" data-action="os:power" aria-label="Neu starten oder ausschalten" title="Neu starten oder ausschalten" aria-haspopup="dialog">
  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -79,10 +89,10 @@ def frontend(text):
                   "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
                   (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
-    text = change(text, 'function settings(){\n const row=', (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\nfunction settings(){\n const row=')
-    text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();')
+    text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
     text = change(text, 'function close(){\n portal.clear();', 'function close(){\n osClearWifi();osInputs.end();portal.clear();')
@@ -101,8 +111,9 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.5</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.6</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
+ row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
  row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
  row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+
@@ -110,10 +121,10 @@ def frontend(text):
  (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
  row('leave','exit','Energie','Neu starten oder ausschalten')+
  row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
- row('console','home','Zurück zu ZOCKO','Fenster wechseln und Spiele beenden')""")
+ row('console','home','Zurück zu ZOCKO','Controller-Tastatur und Fensterwechsel')""")
     text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}",
                         "+row('os:intro','play','Startlogo &amp; Ton','Animation und Ton beim Einschalten')")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Tippe über dem Browser auf „Zurück zu ZOCKO“. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Mit Share oder Select öffnest du die Tastatur. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
@@ -144,8 +155,8 @@ def frontend(text):
  sdPopup=true;
  const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
  const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
- const note='Im Webbrowser unter Persönlicher Ordner → ZOCKO → ROMs im Systemordner speichern, z. B. ZOCKO/ROMs/snes/. Danach hier neu laden. Am PC bei ausgeschaltetem Gerät auf der ersten Partition ROMs/snes/ oder BIOS/ verwenden.';
- dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
+ const note='Der Browser speichert automatisch auf dem Startmedium unter ZOCKO/Downloads. Eindeutige Spiele erscheinen in deiner Bibliothek. Am PC bei ausgeschaltetem Gerät auf der ersten Partition ROMs/snes/ oder BIOS/ verwenden.';
+ dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['os:downloads','Downloads'],['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
 }
 function showStarter(){showSD()}
 """)
@@ -182,12 +193,19 @@ function showStarter(){showSD()}
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
     text = change(text, "for(const a of romApps(s))options.push(",
                   "for(const a of romApps(s))if(a.id!=='retroarch')options.push(")
+    text = change(text, "Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.",
+                  "Downloads landen auf dem Startmedium. Mit Share oder Select öffnest du die Tastatur. PS oder Home führt zurück.")
+    text = change(text, "['browser:open','Öffnen'],['browser:save'", "['browser:open','Öffnen'],['os:downloads','Downloads'],['browser:save'")
+    text = change(text, "btn('retro:rescan',ico('refresh')+' Neu laden','plain')",
+                  """btn('os:downloads','Downloads<span class="dl-count"></span>','plain')+btn('retro:rescan',ico('refresh')+' Neu laden','plain')""")
     return text
 
 
 def install(target):
     server = target / "linux/launcher.py"
     ui = target / "web/index.html"
+    for helper in ("downloads", "download_progress", "transfers"):
+        shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())
     # Match the actual filenames supplied by Alpine's Beetle builds.

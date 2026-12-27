@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.5"
+VERSION = "0.11.6"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -163,7 +163,7 @@ def chromium_window(browser, profile, wm_class, url):
             "--no-first-run", "--no-default-browser-check", "--class=" + wm_class,
             "--start-maximized", "--new-window"]
     if console_session():
-        args.append("--ozone-platform=x11")
+        args.extend(["--ozone-platform=x11", "--force-dark-mode", "--disable-features=Translate"])
     return args + ["--", url]
 
 

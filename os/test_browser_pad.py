@@ -1,0 +1,152 @@
+"""Feed evdev-shaped streams into the GTK poller. No display, root or devices."""
+import itertools
+import os
+from pathlib import Path
+import struct
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parent / "bin"))
+import browser_pad as bp
+import pad
+
+
+def bitmap(keys, size):
+    return sum(1 << key for key in keys).to_bytes(size, "little")
+
+
+def event(key, value=1, stamp=0, kind=pad.EV_KEY):
+    return pad.EVENT.pack(*divmod(stamp, 1_000_000), kind, key, value)
+
+
+def axis(key, value):
+    return event(key, value, kind=bp.EV_ABS)
+
+
+def tap(key, duration=100000):
+    return event(key) + event(key, 0, duration)
+
+
+class PollTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 12
+        self.devices = {}
+        self.readers = {}
+        self.buttons = {304, 305, 307, 308, 310, 311, 314, 315, 316}
+        self.down = set()
+        self.axes = {bp.X: (127, 0, 255), bp.Y: (128, 0, 255),
+                     bp.RX: (0, -32767, 32767), bp.RY: (0, -32767, 32767),
+                     bp.HX: (0, -1, 1), bp.HY: (0, -1, 1)}
+        self.stub(pad, "devices", lambda: self.devices.items())
+        self.stub(pad, "candidate", lambda path: True)
+        self.stub(os, "open", self.open)
+        self.stub(bp.time, "clock_gettime", lambda _: self.now)
+        self.stub(bp.fcntl, "ioctl", self.ioctl)
+        self.pads = bp.BrowserPads()
+        self.addCleanup(self.pads.close)
+
+    def stub(self, obj, name, value):
+        mock = patch.object(obj, name, value)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def open(self, path, mode):
+        self.assertEqual(mode, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        return os.dup(self.readers[path])
+
+    def ioctl(self, fd, request, buf):
+        if request == pad.EVIOCGBIT_KEY:
+            return bitmap(self.buttons, 96)
+        if request == pad.EVIOCGKEY:
+            return bitmap(self.down, 96)
+        if request == bp.EVIOCGBIT_ABS:
+            return bitmap(self.axes, 8)
+        code = request - bp.EVIOCGABS
+        self.assertIn(code, self.axes)  # No grab or write ioctls.
+        return struct.pack('6i', *self.axes[code], 0, 0, 0)
+
+    def plug(self, path="/dev/input/event3"):
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        self.readers[path] = reader
+        os.set_blocking(reader, False)
+        self.devices[path] = pad.identity(os.fstat(reader))
+        self.now += 1
+        self.assertEqual(self.pads.poll(), ())
+        return writer
+
+    def send(self, writer, *events):
+        os.write(writer, b''.join(events))
+        return self.pads.poll()
+
+    def test_select_tap_and_other_keys(self):
+        w = self.plug()
+        self.assertEqual(self.send(w, event(314), event(314, 2)), ())
+        self.assertEqual(self.send(w, event(314, 0, 650000), event(314, 0)), ('toggle',))
+        self.assertEqual(self.send(w, tap(314, 650001), event(314, 1, 300), event(314, 0, 200)), ())
+        self.assertEqual(self.send(w, event(314), tap(304), event(314, 0)), ())
+        self.assertEqual(self.send(w, *(tap(k) for k in (304, 305, 308, 307, 310, 311, 315))),
+                         ('ok', 'close', 'delete', 'shift', 'prev', 'next', 'enter'))
+        self.assertEqual(self.pads.poll(), ())
+
+    def test_shortcuts_suppress_individual_actions_in_all_orders(self):
+        w = self.plug()
+        for order in itertools.permutations(pad.CHORD):
+            for key in order:
+                self.assertEqual(self.send(w, event(key)), ())
+            self.assertEqual(self.send(w, *(event(k, 0) for k in order)), ())
+        for key in pad.GUIDE:
+            self.assertEqual(self.send(w, tap(key), event(key), tap(314), tap(315), event(key, 0)), ())
+        for a, b in ((310, 307), (307, 310)):
+            self.assertEqual(self.send(w, event(a), event(b), event(b, 2), event(a, 0), event(b, 0)), ('toggle',))
+
+    def test_sticks_hats_dpad_and_joycon_duplicates(self):
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.X, 185), axis(bp.X, 255), axis(bp.X, 227),
+                                   axis(bp.HX, 1), tap(bp.RIGHT), axis(bp.X, 128), axis(bp.HX, 0)), ('right',))
+        self.assertEqual(self.send(w, axis(bp.Y, 0), axis(bp.Y, 38), axis(bp.Y, 255)), ('up', 'down'))
+        self.assertEqual(self.send(w, event(304), axis(bp.Y, 248), event(304, 0)), ('ok',))
+        self.assertEqual(self.send(w, axis(bp.Y, 128), axis(bp.RY, 1024), axis(bp.RX, -26000)), ('left',))
+        self.assertEqual(self.send(w, axis(bp.RX, 0), axis(bp.HY, 1), axis(bp.HY, 0)), ('down',))
+        self.assertEqual(self.send(w, *(tap(k) for k in (544, 545, 546, 547))), ('up', 'down', 'left', 'right'))
+
+    def test_held_on_connect_and_syn_dropped(self):
+        self.down.update((314, 304))
+        self.axes[bp.X] = 255, 0, 255
+        w = self.plug()
+        self.assertEqual(self.send(w, event(314, 0), event(304, 0), axis(bp.X, 217), axis(bp.X, 0)), ())
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.X, 0)), ('left',))
+        self.assertEqual(self.send(w, event(314), event(pad.SYN_DROPPED, kind=pad.EV_SYN),
+                                   tap(315), event(pad.SYN_REPORT, kind=pad.EV_SYN),
+                                   event(314, 0), event(304, 0), axis(bp.X, 240)), ())
+        self.assertEqual(self.send(w, tap(314)), ('toggle',))
+
+    def test_wii_remote(self):
+        self.axes.clear()
+        self.buttons = bp.REQUIRED['Wii'] | {407, 412}
+        w = self.plug()
+        self.assertEqual(self.send(w, *(tap(k) for k in (412, 103, 105, 106, 108, 304, 305, 257, 258, 407, 316))),
+                         ('toggle', 'up', 'left', 'right', 'down', 'ok', 'close', 'delete', 'shift', 'enter'))
+
+    def test_hotplug_replaced_device_and_two_controllers(self):
+        a = self.plug()
+        b = self.plug('/dev/input/event8')
+        self.assertEqual(self.send(a, event(310)), ())
+        self.assertEqual(self.send(b, tap(307)), ('shift',))
+        c = self.plug()
+        self.assertEqual(self.send(c, event(310, 0), tap(314)), ('toggle',))
+        self.devices.clear()
+        self.now += 1
+        self.assertEqual(self.pads.poll(), ())
+        self.assertFalse(self.pads.pads)
+        self.buttons.add(30)  # A composite keyboard node cannot pass the fd recheck.
+        self.plug()
+        self.assertFalse(self.pads.pads)
+        self.pads.close()
+        self.assertEqual(self.pads.poll(), ())
+
+
+if __name__ == "__main__":
+    unittest.main()

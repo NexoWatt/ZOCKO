@@ -65,3 +65,13 @@
  display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;
 }
 #popup .dialog:has([data-action="os:reboot"]) button{padding-inline:0}
+
+#os-downloads{display:grid;gap:.6em;margin:.8em 0;min-width:0}
+#os-downloads .dl-space{font-size:.87em;color:var(--acid)}
+.dl-list{display:grid;gap:.45em;overflow:auto;max-height:38vh}
+.dl-list article{min-width:0;display:grid;gap:.26em;padding:.6em .8em;border-radius:.7em;background:#20283a}
+.dl-list strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.95em}
+.dl-list span,.dl-list small{font-size:.82em;color:#cdd8eb;overflow-wrap:anywhere}
+.dl-list progress{width:100%;height:.55em;accent-color:var(--acid)}
+.dl-pages:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:.6em}
+#popup .dialog:has(#os-downloads){width:min(90vw,44em);max-height:94vh;overflow:auto}

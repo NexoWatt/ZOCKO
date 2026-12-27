@@ -60,33 +60,90 @@ class ExternalWindows(unittest.TestCase):
         self.assertFalse(bar["external_window"](123))
         bar["go_home"]()
 
+    def test_onscreen_keyboard(self):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        kb = helper['Keyboard']()
+        self.assertEqual(kb.action('ok'), 'q')
+        kb.action('shift')
+        self.assertEqual(kb.action('ok'), 'Q')
+        self.assertEqual(kb.action('ok'), 'q')
+        kb.action('up')
+        kb.action('left')
+        self.assertEqual(kb.action('ok'), '.')
+        kb.action('left')
+        self.assertEqual(kb.action('ok'), '@')
+        for action, expected in [('next','Tab'), ('prev','Shift+Tab'), ('enter','Return'),
+                                 ('close','close'), ('delete','BackSpace')]:
+            self.assertEqual(kb.action(action), expected)
+        kb.row, kb.column = 4, 1
+        self.assertIsNone(kb.action('ok'))
+        self.assertTrue(kb.symbols)
+        for _ in range(13):
+            for _ in range(17):
+                kb.action('right')
+                self.assertTrue(kb.label(kb.row, kb.column))
+            kb.action('down')
+        self.assertEqual(set(vars(kb)), {'row','column','upper','symbols'})
+        self.assertTrue(set(chr(i) for i in range(33,127)) <=
+                        set(''.join(helper['ROWS'][:4] + helper['SYMBOLS'][:4]) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+
     @patch.object(subprocess, "run")
     def test_os_bar_reserves_space_only_while_browsing(self, run):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        for width, height in [(640,480), (1280,720), (1920,1080), (3840,2160)]:
+            x,y = helper['safe_area'](width, height)
+            self.assertGreaterEqual(x,width*.05)
+            self.assertGreaterEqual(y,height*.05)
         repository = Mock()
         gtk = repository.Gtk
-        bar = gtk.Window.return_value
+        bar, panel = Mock(), Mock()
+        gtk.Window.side_effect = [bar, panel, Mock(), Mock(), Mock()]
         bar.get_scale_factor.return_value = 1
+        bar.get_preferred_height.return_value.natural_height = 80
+        panel.get_preferred_height.return_value.natural_height = 198
         screen = bar.get_screen.return_value
         screen.get_width.return_value = 800
+        screen.get_height.return_value = 600
         web, shell = Mock(), Mock()
-        web.get_root_origin.side_effect = [(0, 44), (0, 0), (0, 44)]
+        web.get_root_origin.side_effect = [(44, 80), (0, 0), (44, 80)]
         shell.get_root_origin.return_value = (0, 0)
-        screen.get_active_window.side_effect = [web, web, shell, web, None]
-        bar.get_visible.side_effect = lambda: bar.set_visible.call_args.args[0]
-        gtk.Box.return_value.get_preferred_height.return_value.natural_height = 44
+        screen.get_active_window.return_value = web
+        panel.get_visible.return_value = False
         repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456}.get(value, 42)
-        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository}):
+        pads, keyinput = Mock(), Mock()
+        actions = pads.BrowserPads.return_value.poll
+        actions.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('ok',)]
+        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository,
+                                      "browser_pad": pads, "browser_input": keyinput}), patch.object(sys, 'path', sys.path[:]):
+            def session():
+                callbacks = {args[0]: args[1] for args, _ in repository.GLib.timeout_add.call_args_list}
+                refresh, poll = callbacks[180], callbacks[30]
+                with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123):
+                    self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "44, 44, 80, 33"])
+                    refresh()
+                    poll()
+                    panel.show.assert_called_once()
+                    panel.get_visible.return_value = True
+                    refresh()
+                    poll()
+                    poll()
+                    screen.get_active_window.return_value = shell
+                    poll()  # Switched windows before refresh, must refuse delivery.
+                    refresh()
+                    poll()
+                    panel.hide.assert_called()
+                    panel.get_visible.return_value = False
+                    screen.get_active_window.return_value = web
+                    refresh()
+                    screen.get_active_window.return_value = None
+                    refresh()
+                self.assertEqual(keyinput.send.call_args_list, [call(123, 'q'), call(123, 'Tab')])
+            gtk.main.side_effect = session
             helper["main"]()
-        gtk.Button.return_value.connect.assert_called_once_with("clicked", helper["go_home"])
-        self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "0, 0, 44, 0"])
-        refresh = repository.GLib.timeout_add.call_args.args[1]
-        with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123):
-            for _ in range(5):
-                self.assertTrue(refresh())
         self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(False)])
         web.unfullscreen.assert_called_once_with()
         shell.unfullscreen.assert_not_called()
+        pads.BrowserPads.return_value.close.assert_called_once()
 
 
 class ConsoleTests(unittest.TestCase):

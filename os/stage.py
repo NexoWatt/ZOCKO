@@ -43,9 +43,9 @@ write('etc/zocko-id',slots.marker(arch))
 if arch=='aarch64':write('etc/pi5','5\n')
 write('etc/motd','ZOCKO OS\n')
 write('etc/hostname','zocko\n')
-# On the boot image require a destination for downloads even if the user
-# switches Chromium profiles. Never install this policy on a desktop host.
-write('etc/chromium/policies/managed/zocko-downloads.json','{"PromptForDownloadLocation":true}\n')
+# Save to the writable ext4 profile on the boot medium, not /tmp or boot FAT.
+write('etc/chromium/policies/managed/zocko-downloads.json',
+      '{"PromptForDownloadLocation":false,"DownloadDirectory":"/home/zocko/ZOCKO/Downloads"}\n')
 write('etc/hosts','127.0.0.1 localhost zocko\n::1 localhost zocko\n')
 write('etc/resolv.conf','')
 write('etc/timezone','Europe/Berlin\n')
@@ -123,7 +123,7 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','browser_bar.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','browser_bar.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)

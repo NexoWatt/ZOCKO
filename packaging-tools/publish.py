@@ -322,16 +322,20 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS für Pi 5 und PC** · Der Powerbutton neben der Uhr öffnet das Menü für Neustart und Ausschalten. "
-           "Beide Aktionen brauchen eine Bestätigung.\n\n"
+        + ("\n\n**ZOCKO OS für Pi 5 und PC** · Der externe Browser hat jetzt einen TV-Rand, eine dunkle ZOCKO-Leiste und Zoom. "
+           "Mit **Share oder Select** öffnest du die Tastatur für Anmeldungen. Mit **L1 / R1** wechselst du das Eingabefeld. Drücke die **PS- oder Home-Taste** kurz, um zu ZOCKO zurückzukehren.\n\n"
+           "**Retro → Downloads** · Der Webbrowser speichert automatisch auf dem Startmedium. "
+           "Bei bekannter Größe siehst du Prozentwerte, sonst die bisher geladenen Bytes. "
+           "Eindeutige Spiele kommen nach Abschluss in die Bibliothek. "
+           "[Formate und Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.6/os/README.md#spiele-und-bedienung)\n\n"
            "**USB-Updates ab installiertem 0.11.5** · Für eine neuere Version das passende Paket und die Signatur "
            "unverändert auf einen separaten FAT32- oder exFAT-Stick kopieren. "
            "Unter **System → Softwareupdate → Update vom USB-Stick** prüfen und bestätigen. "
-           "[USB-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.5/os/README.md#update-vom-usb-stick)\n\n"
+           "[USB-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.6/os/README.md#update-vom-usb-stick)\n\n"
            "**Von 0.11.3 oder 0.11.4 wechseln** · Einmal online über **System → Softwareupdate → Beta → Jetzt prüfen**. "
            "Bei WLAN-Problemen kommen USB-Tethering mit Android oder LAN infrage. "
            "Ohne Netzwerk das neue Image auf ein separates leeres Startmedium schreiben.\n\n"
-           if tag == "v0.11.5" else "")
+           if tag == "v0.11.6" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)
