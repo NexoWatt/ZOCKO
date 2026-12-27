@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.10."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.11."""
 from pathlib import Path
 import json
 import shutil
@@ -32,10 +32,16 @@ def backend(text):
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',
-                  '            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
+                  '            if app in ("ppsspp", "retroarch"):\n                return emulator_pads.configure(installed, "", app)\n            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
                   'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
-    text = change(text, 'import zocko_os', 'import zocko_os\nimport zocko_cores')
+    text = change(text, 'import zocko_os', 'import zocko_os\nimport zocko_cores\nimport emulator_pads')
+    text = change(text, 'def rom_command(entry, emulator, root=None, selected_core=None):', '''def rom_command(entry, emulator, root=None, selected_core=None):
+    argv = _rom_command(entry, emulator, root, selected_core)
+    return emulator_pads.configure(argv, system_key(entry.parts[0]), emulator)
+
+
+def _rom_command(entry, emulator, root=None, selected_core=None):''')
     text = change(text, 'def installed_core(name, paths):', '''def installed_core(name, paths):
     # The glibc runtime only receives SHA-256 verified cores. Never mix with musl.
     if name in zocko_cores.PINS:
@@ -131,7 +137,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.10</span></div><div class="settings">'+
+ return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.11</span></div><div class="settings">'+
  row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
  row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
  row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
@@ -243,7 +249,7 @@ function showStarter(){showSD()}
 def install(target):
     server = target / "linux/launcher.py"
     ui = target / "web/index.html"
-    for helper in ("downloads", "download_progress", "transfers"):
+    for helper in ("downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())

@@ -460,6 +460,8 @@ def browser(server, service, executable, launch):
         tap("os:diagnostics")
         page.locator('#popup [data-action="os:diagnostics"]').wait_for()
         assert "Erkannte Gamepads 2" in page.locator("#popup").inner_text()
+        assert "2 Gamepads (1 mit Profil, 1 mit Standardbelegung)" in page.locator("#popup").inner_text()
+        assert "Datenträger 4,5 %" in page.locator("#popup").inner_text()
         assert "124 MiB" in page.locator("#popup").inner_text()
         page.keyboard.press("Escape")
         tap("os:ota-storage")
@@ -624,14 +626,38 @@ def main():
             assert '"' + core + '"' in (path / "web/index.html").read_text()
         assert "bin" not in launcher.SYSTEMS["ps2"]["ext"] and "cue" in launcher.SYSTEMS["ps2"]["ext"]
         assert launcher.SYSTEMS["3ds"]["ext"] == ["3ds", "3dsx"]
+        # Exercise the generated OS launcher rather than a second copy of
+        # its command builder. Both the app and ROM routes need the defaults.
+        with patch.object(launcher, 'native_command', return_value=['PPSSPPQt']), \
+             patch.dict(os.environ, {'XDG_CONFIG_HOME': str(path/'config')}):
+            assert launcher.command('ppsspp') == ['PPSSPPQt']
+            psp=path/'config/ppsspp/PSP/SYSTEM/controls.ini'
+            assert '10-193' in psp.read_text()
+            psp.write_text('custom')
+            assert launcher.rom_command(Path('psp/game.iso'),'ppsspp')[0] == 'PPSSPPQt'
+            assert psp.read_text() == 'custom'
+        with patch.object(launcher, 'native_command', return_value=['retroarch']), \
+             patch.object(launcher, 'installed_core', return_value=path/'core.so'), \
+             patch.object(launcher.emulator_pads, 'RUNTIME', path), \
+             patch.object(launcher.emulator_pads, 'inventory', return_value=[]), \
+             patch.object(Path, 'home', return_value=path):
+            launch_args=launcher.rom_command(Path('nes/game.nes'),'retroarch')
+            assert launch_args[:2]==['retroarch','--appendconfig'] and launch_args[3:5]==['-L',str(path/'core.so')]
+            assert 'joypad_autoconfig_dir' in Path(launch_args[2]).read_text()
+            assert launcher.command('retroarch')==launch_args[:3]
+        print('OK · Native PSP and RetroArch app and ROM launch, persistent user profile')
         verify_service(zocko_os,path)
         test=path/'health'
         test.mkdir()
         (test/'zocko-pad-status').write_text('20 2')
         (test/'meminfo').write_text('MemAvailable:  126976 kB')
         (test/'vmstat').write_text('oom_kill 1')
+        (test/'pressure').mkdir()
+        (test/'pressure/io').write_text('some avg10=4.53 avg60=2.00 avg300=0.01 total=1234')
+        (test/'pressure/cpu').write_text('some avg10=101.00 avg60=0.00')
+        (test/'pressure/memory').write_text('')
         with patch.object(zocko_os.time,'monotonic',return_value=25):
-            assert zocko_os.diagnostics(test,test,test)==dict(ok=True,dock=True,pads=2,ram=124,oom=1)
+            assert zocko_os.diagnostics(test,test,test)==dict(ok=True,dock=True,pads=2,ram=124,oom=1,ioWait=4.5)
         with patch.object(zocko_os.time,'monotonic',return_value=100):
             assert not zocko_os.diagnostics(test,test,test)['dock']
         assert not zocko_os.request(dict(action='diagnostics',path='/etc'))['ok']
@@ -650,7 +676,7 @@ def main():
         def mock(req):
             nonlocal beta,usb
             if req["action"]=="diagnostics":
-                return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53)
+                return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53,controllers=2,profiles=1,generic=1,ioWait=4.5)
             if req["action"].startswith("intro-"):
                 with patch.object(zocko_os, "INTRO_MODE", path / "ui-intro-mode"), \
                      patch.object(zocko_os, "OS_ID", path / "zocko-id"), patch.object(zocko_os, "os", wraps=os) as user:

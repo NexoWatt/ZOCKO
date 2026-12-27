@@ -508,39 +508,54 @@ def main(heartbeat=None):
         redraw()
         reserve()
 
+    next_pulse = 0
+    input_timer = None
+
+    def report():
+        nonlocal next_pulse
+        now = time.monotonic()
+        if now >= next_pulse:
+            if not target:
+                # Keep the controller count current in System diagnostics.
+                # The separate Home shortcut monitor stays active throughout.
+                pads.scan()
+            if heartbeat is not None:
+                heartbeat()
+            pulse(len(pads.pads), now)
+            next_pulse = now + 3
+
     def refresh():
-        nonlocal active, target, nav
+        nonlocal active, target, nav, input_timer
         focused = screen.get_active_window()
         xid = xid_for(focused)
         if active != xid:
-            # Drop queued events and held stick directions across a focus change.
-            pads.poll()
             pads.set_pointer(False)
             nav = Navigation()
             active = xid
             target = xid if xid and external_window(xid) else None
+            if target:
+                pads.refocus()
+                if input_timer is None:
+                    input_timer = GLib.timeout_add(30, supervise(poll))
+            elif input_timer is not None:
+                GLib.source_remove(input_timer)
+                input_timer = None
             if panel.get_visible():
                 hide()
             for edge in edges:
                 edge.set_visible(bool(target))
             bar.set_visible(bool(target))
             paint()
-        if target and focused.get_root_origin()[1] == 0:
+        if not target:
+            report()
+        elif focused.get_root_origin()[1] == 0:
             focused.unfullscreen()
         return True
 
-    next_pulse = 0
-
     def poll():
-        nonlocal next_pulse
         try:
             actions = pads.poll()
-            now = time.monotonic()
-            if now >= next_pulse:
-                if heartbeat is not None:
-                    heartbeat()
-                pulse(len(pads.pads), now)
-                next_pulse = now + 3
+            report()
             if not target or target != xid_for(screen.get_active_window()):
                 return True
             for action in actions:
@@ -570,7 +585,6 @@ def main(heartbeat=None):
                 return False
         return tick
     GLib.timeout_add(180, supervise(refresh))
-    GLib.timeout_add(30, supervise(poll))
     try:
         Gtk.main()
     finally:

@@ -11,9 +11,12 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "browser_input.py", "browser_pad.py", "pad.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
+assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 import json
+names, ids = json.loads((src/'usr/share/libretro/autoconfig/zocko-index.json').read_text())
+assert 'Microsoft X-Box 360 pad' in names and all(pair in ids for pair in ([1118,654],[1356,1476],[1356,2508]))
 policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
 assert policy["TranslateEnabled"] is False
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False

@@ -56,6 +56,8 @@ class PollTests(unittest.TestCase):
         return os.dup(self.readers[path])
 
     def ioctl(self, fd, request, buf):
+        if request == bp.EVIOCGID:
+            return struct.pack('4H',3,getattr(self,'vendor',0x054c),0,1)
         if request == pad.EVIOCGBIT_KEY:
             return bitmap(self.buttons, 96)
         if request == pad.EVIOCGKEY:
@@ -123,6 +125,30 @@ class PollTests(unittest.TestCase):
                                    event(314, 0), event(304, 0), axis(bp.X, 240)), ())
         self.assertEqual(self.send(w, tap(314)), ('toggle',))
 
+    def test_refocus_after_game_discards_old_queue_and_held_inputs(self):
+        path = "/dev/input/event3"
+        w = self.plug(path)
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(w, axis(bp.X, 255), event(304)), ())
+        old = self.pads.pads[path][1]
+        # More stale clicks than a single read could discard. Reopening an
+        # evdev node gives the same device identity but a fresh client queue.
+        os.write(w, tap(305) * 70)
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        self.readers[path] = reader
+        node = os.fstat(old.fd)
+        self.down.add(304)
+        self.axes[bp.X] = 255, 0, 255
+        with patch.object(os, "fstat", return_value=node):
+            self.pads.refocus()
+        self.assertIsNot(old, self.pads.pads[path][1])
+        self.assertEqual(self.send(writer, event(304, 0), axis(bp.X, 245)), ())
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.assertEqual(self.send(writer, axis(bp.X, 128), axis(bp.X, 0), tap(304)), ("ok",))
+        self.assertLess(self.pads.motion()[0], 0)
+
     def test_four_button_pads_do_not_require_a_guide_key(self):
         for keys in ({304,305,307,308}, set(range(288,298))):
             self.assertTrue(pad.gamepad(sum(1 << key for key in keys)))
@@ -172,6 +198,7 @@ class PollTests(unittest.TestCase):
         self.assertEqual(self.send(w, event(bp.DOWN, 0), tap(304)), ('ok',))
 
     def test_virtual_pointer_xbox360_wired_axes_triggers_hats_and_shortcuts(self):
+        self.vendor = 0x045e
         self.axes.update({bp.X: (0, -32768, 32767), bp.Y: (0, -32768, 32767),
                           2: (0, 0, 255), 5: (0, 0, 255)})
         self.pads.set_virtual_pointer(True)
@@ -190,6 +217,16 @@ class PollTests(unittest.TestCase):
         self.assertEqual(self.pads.motion(), (0, 0, 0))
         self.assertEqual(self.send(w, axis(bp.HY, 0), tap(310), tap(311), tap(304)),
                          ('prev', 'next', 'ok'))
+
+    def test_xbox_x_and_y_use_the_same_positions_as_ps4_square_and_triangle(self):
+        self.vendor = 0x045e
+        w = self.plug()
+        self.assertEqual(self.send(w, tap(307), tap(308)), ('delete', 'shift'))
+        self.assertEqual(self.send(w, event(310), tap(308), event(310, 0)), ('toggle',))
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        self.assertEqual(self.send(w, event(307), axis(bp.HY, -1)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, -1))
 
     def test_virtual_pointer_ps4_keyboard_and_stale_hat(self):
         self.axes[bp.RX] = self.axes[bp.RY] = (127, 0, 255)

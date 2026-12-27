@@ -6,7 +6,7 @@ import struct
 import time
 
 import pad
-from nintendo import (EV_ABS, EVIOCGBIT_ABS, EVIOCGABS, SOUTH, EAST, NORTH, WEST,
+from nintendo import (EV_ABS, EVIOCGID, EVIOCGBIT_ABS, EVIOCGABS, SOUTH, EAST, NORTH, WEST,
                       L, R, LS, RS, MINUS, PLUS, UP, DOWN, LEFT, RIGHT, X, Y, RX, RY, HX, HY,
                       REQUIRED, normalized)
 
@@ -38,6 +38,14 @@ class Controls:
         self.pointer = pointer
         self.virtual = virtual
         self.buttons = BUTTONS.copy()
+        self.top = NORTH
+        if caps & (1 << WEST) and caps & (1 << NORTH):
+            # xpad exposes Xbox X as BTN_NORTH, Y as BTN_WEST. Keep the
+            # keyboard, scrolling and L1+top shortcut in the same positions.
+            _, vendor, _, _ = struct.unpack("4H", fcntl.ioctl(fd, EVIOCGID, bytes(8)))
+            if vendor == 0x045e:
+                self.buttons[NORTH], self.buttons[WEST] = "delete", "shift"
+                self.top = WEST
         self.dpad = DPAD.copy()
         for group in (WII_DPAD, XPAD_DPAD):
             if all(caps & (1 << k) for k in group):
@@ -202,7 +210,7 @@ class Controls:
                         return
             if key in self.dpad:
                 self.direction(key, self.dpad[key])
-            elif previous and {previous[0], key} == {L, NORTH}:
+            elif previous and {previous[0], key} == {L, self.top}:
                 self.actions.append("toggle")
             elif not self.held and key in self.buttons:
                 self.tap = key, stamp
@@ -230,7 +238,7 @@ class Controls:
 
 
 class BrowserPads(pad.Monitor):
-    """Call poll() regularly, including while hidden to discard unrelated inputs."""
+    """Poll while browsing. Reopen evdev on entry to drop all old inputs."""
     def __init__(self):
         super().__init__(selectors.DefaultSelector(), None)
         self.actions = []
@@ -269,6 +277,13 @@ class BrowserPads(pad.Monitor):
                 if first == IDLE:
                     first = movement
         return first
+
+    def refocus(self):
+        # A single read can leave more than 128 old events queued. New evdev
+        # clients start empty and Controls.sync() blocks held buttons/sticks.
+        super().close()
+        self.deadline = 0
+        self.poll()
 
     def poll(self):
         if self.selector is None:

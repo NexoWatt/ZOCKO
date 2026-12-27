@@ -99,8 +99,14 @@ function osAction(cmd){
  if(cmd==='power')return osPower();
  if(cmd==='diagnostics')return osRequest({action:'diagnostics'},'Systemdiagnose','Prüfe die Steuerung …',data=>{
    const info=[data.dock?'Browserleiste aktiv · Erkannte Gamepads '+data.pads:'Die Browserleiste meldet sich gerade nicht.'];
+   if(Number.isFinite(data.controllers)){
+     const other=data.controllers-data.profiles-data.generic;
+     info.push('Für RetroArch gefunden · '+data.controllers+' Gamepads ('+data.profiles+' mit Profil, '+data.generic+' mit Standardbelegung'+(other?', '+other+' ungeklärt':'')+')');
+   }
    if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');
    if(Number.isFinite(data.cpu))info.push('CPU '+data.cpu+' °C');
+   const wait=[['cpuWait','CPU'],['ioWait','Datenträger'],['memoryWait','RAM']].filter(([key])=>Number.isFinite(data[key])).map(([key,title])=>title+' '+data[key].toLocaleString('de-DE')+' %');
+   if(wait.length)info.push('Wartezeiten der letzten 10 s ('+wait.join(', ')+')');
    if(Number.isFinite(data.oom))info.push('Seit dem Start wegen Speichermangel beendete Prozesse '+data.oom);
    dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
           [['dismiss','Schließen'],['os:diagnostics','Aktualisieren']]);

@@ -71,7 +71,8 @@ def verify_bluetooth(root):
                 and 'GROUP="input", MODE="0660"' in line for line in raw_rules)
             for pid in ("0306", "0330")):
         raise ValueError("Check Dolphin generic HID permissions")
-    for pad in ("Nintendo Switch Left Joy-Con", "Nintendo Switch Right Joy-Con",
+    for pad in ("Sony DualShock 4 Controller", "Microsoft X-Box 360 pad",
+                "Nintendo Switch Left Joy-Con", "Nintendo Switch Right Joy-Con",
                 "Nintendo_Wii_Remote", "Nintendo_Wii_Remote_TR", "Nintendo_Wii_Remote_Classic_Controller"):
         require(f"usr/share/libretro/autoconfig/udev/{pad}.cfg")
 

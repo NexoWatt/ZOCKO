@@ -438,6 +438,16 @@ def diagnostics(runtime=Path('/run/user/1000'), proc=Path('/proc'), thermal=Path
             result[key] = value // 1024 if key == 'ram' else value
         except (OSError, StopIteration, IndexError, ValueError):
             pass
+    # Linux PSI measures the fraction of time one or more tasks had to
+    # wait. Only read an on-demand snapshot, no background sampler.
+    for resource in ('cpu', 'io', 'memory'):
+        try:
+            line = (proc / 'pressure' / resource).read_text().splitlines()[0]
+            match = re.match(r'some avg10=([0-9.]+) ', line)
+            if match and 0 <= (percent := float(match[1])) <= 100:
+                result[resource + 'Wait'] = round(percent, 1)
+        except (OSError, ValueError, IndexError):
+            pass
     for zone in thermal.glob('thermal_zone[0-9]*'):
         try:
             if (zone/'type').read_text().strip() in ('cpu-thermal', 'cpu_thermal', 'x86_pkg_temp'):
@@ -477,7 +487,15 @@ def request(data):
     if action == "web-resume":
         return resume_web() if set(data) == {"action"} else {"ok":False}
     if action == "diagnostics":
-        return diagnostics() if set(data) == {"action"} else {"ok":False}
+        if set(data) != {"action"}:
+            return {"ok": False}
+        result = diagnostics()
+        try:
+            import emulator_pads
+            result.update(emulator_pads.summary())
+        except (OSError, ValueError):
+            pass
+        return result
     if action in ("input-status", "input-done"):
         return input_setup(data)
     if isinstance(action, str) and action.startswith("intro-"):

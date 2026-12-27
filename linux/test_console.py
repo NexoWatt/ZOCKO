@@ -175,26 +175,33 @@ class ExternalWindows(unittest.TestCase):
         screen = bar.get_screen.return_value
         screen.get_width.return_value = 800
         screen.get_height.return_value = 600
-        web, shell = Mock(), Mock()
+        web, shell, other = Mock(), Mock(), Mock()
         web.get_root_origin.side_effect = [(44, 80), (0, 0), (44, 80)]
+        other.get_root_origin.return_value = (44, 80)
         shell.get_root_origin.return_value = (0, 0)
         screen.get_active_window.return_value = web
         panel.get_visible.return_value = False
-        repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456}.get(value, 42)
+        repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456, other: 789}.get(value, 42)
         pads, keyinput = Mock(), Mock()
-        pads.BrowserPads.return_value.pads = {}
-        actions = pads.BrowserPads.return_value.poll
-        # Inputs queued before each focus transition are discarded.
-        actions.side_effect = [('delete',), ('toggle',), ('ok',), ('next',), ('ok',), ('ok',), ('ok',), (), ()]
-        pads.BrowserPads.return_value.motion.return_value = (0, 0, 0)
+        reader = pads.BrowserPads.return_value
+        reader.pads = {}
+        reader.poll.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('next',), ()]
+        reader.motion.return_value = (0, 0, 0)
+        timers = repository.GLib.timeout_add
+        timers.side_effect = [19, 20, 21]
+        heartbeat, clock, status = Mock(), Mock(), Mock()
+        clock.monotonic.return_value = 10
         with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository,
                                       "browser_pad": pads, "browser_input": keyinput}), patch.object(sys, 'path', sys.path[:]):
             def session():
-                callbacks = {args[0]: args[1] for args, _ in repository.GLib.timeout_add.call_args_list}
-                refresh, poll = callbacks[180], callbacks[30]
-                with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123, pulse=Mock()):
+                self.assertEqual([x.args[0] for x in timers.call_args_list], [180])
+                refresh = timers.call_args.args[1]
+                with patch.dict(refresh.__globals__, external_window=lambda xid: xid in (123, 789),
+                                pulse=status, time=clock):
                     self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "44, 44, 80, 33"])
                     refresh()
+                    self.assertEqual(timers.call_args.args[0], 30)
+                    poll = timers.call_args.args[1]
                     poll()
                     panel.show.assert_called_once()
                     panel.get_visible.return_value = True
@@ -204,22 +211,40 @@ class ExternalWindows(unittest.TestCase):
                     screen.get_active_window.return_value = shell
                     poll()  # Switched windows before refresh, must refuse delivery.
                     refresh()
-                    poll()
+                    repository.GLib.source_remove.assert_called_once_with(20)
+                    # No fast timer or event reads while gaming. The normal
+                    # focus timer keeps both the watchdog and hotplug count live.
+                    reader.pads = {"pad": Mock()}
+                    for i in range(1, 38):
+                        clock.monotonic.return_value = 10 + i * .18
+                        refresh()
+                    self.assertEqual(reader.poll.call_count, 4)
+                    self.assertEqual(reader.scan.call_count, 2)
+                    self.assertEqual(heartbeat.call_count, 3)
+                    self.assertEqual([x.args[0] for x in status.call_args_list], [0, 1, 1])
                     panel.hide.assert_called()
                     panel.get_visible.return_value = False
                     screen.get_active_window.return_value = web
                     refresh()
+                    poll = timers.call_args.args[1]
+                    poll()
+                    screen.get_active_window.return_value = other
+                    refresh()
+                    poll()
+                    self.assertEqual(reader.refocus.call_count, 3)
+                    self.assertEqual([x.args[0] for x in timers.call_args_list], [180, 30, 30])
+                    self.assertEqual(keyinput.send.call_args_list, [call(123, 'q'), call(123, 'Tab'), call(123, 'Tab')])
+                    keyinput.pointer.assert_not_called()
+                    gtk.main_quit.assert_not_called()
+                    reader.poll.side_effect = TypeError('unexpected helper error')
+                    self.assertFalse(poll())
+                    gtk.main_quit.assert_called_once()
                     screen.get_active_window.return_value = None
                     refresh()
-                self.assertEqual(keyinput.send.call_args_list, [call(123, 'q'), call(123, 'Tab')])
-                keyinput.pointer.assert_not_called()
-                gtk.main_quit.assert_not_called()
-                actions.side_effect = TypeError('unexpected helper error')
-                self.assertFalse(poll())
-                gtk.main_quit.assert_called_once()
+                    self.assertEqual(repository.GLib.source_remove.call_args_list, [call(20), call(21)])
             gtk.main.side_effect = session
-            helper["main"]()
-        self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(False)])
+            helper["main"](heartbeat=heartbeat)
+        self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(True), call(False)])
         web.unfullscreen.assert_called_once_with()
         shell.unfullscreen.assert_not_called()
         pads.BrowserPads.return_value.close.assert_called_once()

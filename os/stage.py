@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Populate the immutable filesystem. Only touches paths in the target tree."""
 import slots
+from menu import emulator_pads
 import hashlib, json, os, re, shutil, subprocess as sp, sys
 from pathlib import Path
 src=Path(__file__).resolve().parent
@@ -111,12 +112,15 @@ SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", GROUP="input", MODE="0660"
 SUBSYSTEM=="hidraw", KERNEL=="hidraw[0-9]*", KERNELS=="000[35]:057E:0306.*", DRIVERS=="hid-generic", GROUP="input", MODE="0660"
 SUBSYSTEM=="hidraw", KERNEL=="hidraw[0-9]*", KERNELS=="000[35]:057E:0330.*", DRIVERS=="hid-generic", GROUP="input", MODE="0660"
 ''')
+emulator_pads.build_index(root/'usr/share/libretro/autoconfig')
 write('usr/share/zocko/retroarch.cfg','''video_fullscreen = "true"
 video_windowed_fullscreen = "true"
 video_driver = "gl"
 audio_driver = "pulse"
 input_driver = "x"
 input_joypad_driver = "udev"
+input_autodetect_enable = "true"
+joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"
 menu_driver = "rgui"
 menu_show_start_screen = "false"
 config_save_on_exit = "false"
