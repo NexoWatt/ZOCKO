@@ -170,15 +170,20 @@ Die öffentliche Beta enthält lokale Startwege für **39 Systeme**. Für die re
 
 **Ein einziges Abbild für eine persönliche Offline-Karte**
 
-Wenn dein Abbild bereits die 13 geprüften Archive enthält, schreibe es wie oben beschrieben auf eine leere Karte. ZOCKO zeigt beim Einrichten den aktuellen Kern an. Warte, bis die Controller-Einrichtung oder die Spieleauswahl erscheint. Unter **System → Retro-Emulatoren** kannst du **13 von 13** kontrollieren. Fehlende oder beschädigte Kopien kann ZOCKO aus intakten Archiven derselben Karte beim Start oder über **Von SD-Karte reparieren** wiederherstellen. Für den Import braucht der Pi kein Internet. Gespeicherte Kerne werden beim nächsten Start geprüft und nur bei Bedarf erneut entpackt.
+Der aktuelle Abbildhelfer im Hauptzweig installiert die 13 Kerne beim Erstellen des privaten Abbilds. Damit sind die Emulatoren für alle 56 Profile vor dem ersten Start eingerichtet. Die Kerne liegen auf der gemeinsamen Datenpartition und bleiben bei einem Wechsel zwischen A und B verfügbar, solange das Update dieselben Kernversionen erwartet. Die FAT-Partition enthält zusätzlich die geprüften Archive zur Offline-Reparatur.
 
-**Eigene Karte vorbereiten** · Die GitHub-Images und OTA-Pakete enthalten die 13 zusätzlichen Archive nicht. Für ein eigenes Abbild benötigst du die passende Quellversion, das Originalabbild mit der gleichnamigen .sig daneben und die 13 unveränderten ZIPs aus dem zur Zielarchitektur passenden Retro-Ordner. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Im Quellordner unter Linux mit Python 3.11+, OpenSSL, mtools und xz genügt für den Pi dieser Befehl.
+**Installation** · Sichere vorhandene Daten. Schreibe das fertige Abbild auf eine leere Karte oder ein eigenes Laufwerk. Das Schreiben ersetzt alle Partitionen auf dem Ziel. Unter **System → Retro-Emulatoren** kannst du **13 von 13** kontrollieren. Für die Kerne ist kein Download nötig. Spiele und gegebenenfalls benötigte BIOS- oder Systemdateien kommen separat hinzu.
+
+**Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 13 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 13 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.11.13-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.11.13-RPi5-Retro.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.11.13-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.11.13-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.11.13-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.11.13-PC-56.img.zst
 ```
 
-Der Helfer prüft die Signatur des Basisabbilds, Aufbau und Startdateien sowie alle ZIPs und enthaltenen Kerne. Er ergänzt nur die FAT-Partition und prüft das Ergebnis durch Rücklesen. Das neue persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv. Für PC entsprechend das PC-Basisabbild, x86_64-Archive und eine neue .img.zst-Datei mit zstd verwenden.
+Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
+
+Mit `--archives-only` oder dem älteren Helfer aus dem Tag v0.11.13 landen nur die Reparaturarchive auf der Karte. In diesem Fall entpackt ZOCKO die Kerne beim Erststart automatisch. Bei beiden Varianten kann ZOCKO beschädigte Kerne aus passenden Archiven reparieren. Ist die erwartete Version nach einem späteren Update eine andere, genügen die alten Archive dafür nicht mehr.
 
 **Alternative für das öffentliche Basisabbild ohne vorhandene Archive**
 

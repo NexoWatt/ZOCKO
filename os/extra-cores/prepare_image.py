@@ -3,7 +3,7 @@
 
 Use the matching ZOCKO source release, the original compressed image with
 its adjacent .sig and a directory of 13 local ZIPs for that architecture.
-Requires Python 3, OpenSSL, mtools and xz (Pi) or zstd (PC). No mounts,
+Requires Python 3, OpenSSL, mtools, e2fsprogs and xz (Pi) or zstd (PC). No mounts,
 network requests, root privileges or private signing key are needed.
 """
 import argparse
@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import subprocess as sp
@@ -57,9 +58,9 @@ def archives(folder, arch, work):
 
 def unpack(image, arch, work):
     # Keep MBR/BIOS and both OS slots plus data completely out of mtools' reach.
-    parts = [work / name for name in ("header", "boot.fat", "systems")]
+    parts = [work / name for name in ("header", "boot.fat", "systems", "data.ext4")]
     start, size, _ = slots.PARTS[0]
-    end = sum(slots.PARTS[-1][:2])
+    data_start, data_size, _ = slots.PARTS[-1]
     signature = Path(str(image) + ".sig")
     for path, limit in ((signature, 1024), (image, 2**31)):
         info = path.lstat()
@@ -74,7 +75,7 @@ def unpack(image, arch, work):
         src.seek(0)
         with sp.Popen([FORMATS[arch][1], "-dc"], stdin=src, stdout=sp.PIPE) as proc:
             with proc.stdout as stream:
-                for path, mib in zip(parts, (start, size, end - start - size)):
+                for path, mib in zip(parts, (start, size, data_start - start - size, data_size)):
                     with path.open("xb") as dst:
                         for _ in range(mib):
                             block = stream.read(slots.MIB)
@@ -144,6 +145,60 @@ def populate(fat, arch, files, work):
         raise ValueError("Rückleseprüfung der Startpartition fehlgeschlagen")
 
 
+def preinstall(data, arch, folder, work):
+    """Provision the player's persistent home inside the verified blank ext4 file."""
+    data = data.resolve()
+    if not data.is_file() or data.stat().st_size != slots.PARTS[3][1] * slots.MIB:
+        raise ValueError("Keine passende Datenpartition")
+    env = dict(os.environ, LC_ALL="C")
+
+    def inspect(command):
+        return sp.run(["debugfs", "-R", command, data], cwd=work, env=env,
+                      capture_output=True, check=True, text=True).stdout
+
+    sp.run(["e2fsck", "-fn", data], check=True, env=env)
+    if "/home/" in inspect("ls -p /"):
+        raise ValueError("Das Abbild enthält bereits ein Benutzerprofil")
+    base = Path("/home/.local/share/zocko/retro")
+    directories, targets = set(), []
+    # Only use internal, validated names in debugfs commands, never host paths.
+    for name in cores.required(arch):
+        spec = cores.PINS[name][arch]
+        if not re.fullmatch(r"[a-z0-9_]+", name) or not re.fullmatch(r"[0-9a-f]{64}", spec["so_sha256"]):
+            raise ValueError("Ungültige Kerndaten")
+        src = cores.filename(name)
+        target = cores.target(name, arch, base)
+        directories.update(p for p in target.parents if p != Path("/"))
+        targets.append((src, target, spec))
+        cores.extract(folder / (src + ".zip"), name, arch, work, threading.Event())
+    commands = []
+    entries = {}
+    for directory in sorted(directories):
+        commands.append(f"mkdir {directory}")
+        entries[directory] = ("directory", "0700", "040700")
+    for source, target, _ in targets:
+        commands.append(f"write {source} {target}")
+        entries[target] = ("regular", "0600", "0100600")
+    for path, (_, _, mode) in entries.items():
+        commands.extend([f"sif {path} uid 1000", f"sif {path} gid 1000", f"sif {path} mode {mode}"])
+    sp.run(["debugfs", "-w", "-f", "-", data], cwd=work, env=env, check=True,
+           input="\n".join(commands) + "\n", text=True, stdout=sp.DEVNULL)
+    # debugfs can return zero after an individual command failed.
+    sp.run(["e2fsck", "-fn", data], check=True, env=env)
+    for path, (kind, mode, _) in entries.items():
+        info = inspect(f"stat {path}")
+        if (not re.search(rf"Type:\s+{kind}\s+Mode:\s+{mode}\b", info)
+                or not re.search(r"User:\s+1000\s+Group:\s+1000\b", info)):
+            raise ValueError(f"Zugriffsprüfung fehlgeschlagen: {path}")
+    check = work / "readback.so"
+    for source, target, spec in targets:
+        (work / source).unlink()
+        inspect(f"dump {target} {check.name}")
+        if not cores.verified(check, spec):
+            raise ValueError(f"Rückleseprüfung fehlgeschlagen: {target}")
+        check.unlink()
+
+
 def compress(parts, arch, dest):
     _, codec, level = FORMATS[arch]
     original = hashlib.sha256()
@@ -167,7 +222,7 @@ def compress(parts, arch, dest):
             raise ValueError("Das komprimierte Abbild ist beschädigt")
 
 
-def build(image, folder, output):
+def build(image, folder, output, *, archives_only=False):
     arch = next((a for a, (suffix, _, _) in FORMATS.items()
                  if image.name == f"ZOCKO-OS-{slots.VERSION}-{slots.MODELS[a]}{suffix}"), None)
     if not arch or not output.name.endswith(FORMATS[arch][0]):
@@ -182,7 +237,11 @@ def build(image, folder, output):
         files = archives(folder, arch, work)
         print(f"13 Kerne geprüft. Prüfe und entpacke {image.name} …", flush=True)
         parts = unpack(image, arch, work)
-        populate(parts[1], arch, files, work)
+        with tempfile.TemporaryDirectory(dir=work) as fatcheck:
+            populate(parts[1], arch, files, Path(fatcheck))
+        if not archives_only:
+            print("Installiere Kerne auf der Datenpartition und prüfe alle Dateien …", flush=True)
+            preinstall(parts[3], arch, folder, work)
         print("Startdateien und Archive zurückgelesen. Komprimiere …", flush=True)
         with tempfile.TemporaryDirectory(dir=output.parent) as stage:
             packed = Path(stage) / ("private" + FORMATS[arch][0])
@@ -205,9 +264,12 @@ def main():
     parser.add_argument("image", type=Path, help="Originalabbild mit benachbarter .sig")
     parser.add_argument("folder", type=Path, help="Verzeichnis mit den 13 ZIP-Dateien")
     parser.add_argument("output", type=Path, help="Neues privates .img.xz oder .img.zst")
+    parser.add_argument("--archives-only", action="store_true",
+                        help="Nur Reparaturarchive einfügen, erst beim Start entpacken (ohne e2fsprogs)")
     args = parser.parse_args()
     try:
-        build(args.image.absolute(), args.folder.absolute(), args.output.absolute())
+        build(args.image.absolute(), args.folder.absolute(), args.output.absolute(),
+              archives_only=args.archives_only)
     except (OSError, ValueError, zipfile.BadZipFile, sp.CalledProcessError) as exc:
         parser.exit(1, f"Abbruch: {exc}\n")
 

@@ -50,7 +50,7 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 **Seit der Beta 0.11.8** · Auf dem Pi 5 und dem PC kannst du unter **System → Softwareupdate → Zur Vorversion** zum vorherigen System zurückkehren, wenn ein geprüfter Vorgänger vorhanden ist. Eine neue Karte hat zwei Systempartitionen. Updates wechseln zwischen A und B, normale Neustarts bleiben auf dem zuletzt bestätigten System. [Wie die Rückkehr funktioniert](os/README.md#zur-vorversion)
 
-**Seit 0.11.7** · Aus dem offiziellen Basisabbild und 13 lokal vorhandenen, geprüften Zusatzkernen lässt sich [ein eigenes Offline-Abbild](os/README.md#die-56-systemprofile) erstellen. ZOCKO richtet die Kerne beim ersten Start mit Fortschrittsanzeige ein und kann sie später von derselben Karte reparieren. Beim WLAN-Scan bleiben gleichnamige WPA3- und WPA2/WPA3-Zugangspunkte getrennt auswählbar.
+**Persönliches Offline-Abbild mit 56 Systemprofilen** · Der [Abbildhelfer](os/README.md#die-56-systemprofile) installiert die 13 lokal vorliegenden Zusatzkerne schon vor dem Schreiben der Karte. Die zusätzliche Sicherung auf der Startpartition ermöglicht Reparaturen ohne Internet. Beim WLAN-Scan bleiben gleichnamige WPA3- und WPA2/WPA3-Zugangspunkte getrennt auswählbar.
 
 **Seit 0.11.6** · Der Browser erhält einen TV-Rand, eine dunkle ZOCKO-Leiste und Zoom. Mit **Share / Select** öffnest du die Tastatur für Webanmeldungen. **R1 / L1** wechselt das Eingabefeld. Drücke die PS-Taste kurz, um zu ZOCKO zurückzukehren. Unter **Retro → Downloads** siehst du den Fortschritt. Der Browser speichert auf dem Startmedium. Eindeutige Spieledateien gelangen automatisch in die Bibliothek. [Bedienung und unterstützte Downloads](os/README.md#spiele-und-bedienung)
 

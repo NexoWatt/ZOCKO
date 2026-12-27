@@ -63,7 +63,7 @@ class PrivateImageTest(unittest.TestCase):
             prep.build(src, self.root, self.root / "wrong.img.zst")
         self.assertEqual(src.read_bytes(), b"untouched")
 
-    def fixture(self, arch):
+    def fixture(self, arch, preinstall=False):
         files = {"A/initramfs": b"init", "Retro/arch.txt": arch.encode(),
                  "Retro/provenance.json": json.dumps(self.pins).encode(),
                  "ZOCKO.txt": f"ZOCKO OS {slots.VERSION} / Testbild 1\r\n".encode("utf-8-sig")}
@@ -92,19 +92,30 @@ class PrivateImageTest(unittest.TestCase):
                              kind, start*2048, size*2048)
         header[510:512] = b"\x55\xaa"
         header[2047*512:2047*512+32] = slots.marker(arch).encode()
-        tail = b"".join(letter * slots.MIB for letter in (b"A", b"B", b"D"))
+        data = b"D" * slots.MIB
+        if preinstall:
+            datafile = self.root / "empty.ext4"
+            with datafile.open("xb") as f:
+                f.truncate(24 * slots.MIB)
+            slots.PARTS = (*slots.PARTS[:3], (67, 24, 131))
+            struct.pack_into("<I", header, 446 + 16 * 3 + 12, 24 * 2048)
+            sp.run(["mke2fs", "-q", "-F", "-t", "ext4", "-L", "ZOCKODATA", datafile], check=True)
+            data = datafile.read_bytes()
+        tail = b"A" * slots.MIB + b"B" * slots.MIB + data
         suffix, codec, _ = prep.FORMATS[arch]
         src = self.root / f"ZOCKO-OS-{slots.VERSION}-{slots.MODELS[arch]}{suffix}"
         with src.open("xb") as out:
             sp.run([codec, "-1", "-c"], input=header + fat.read_bytes() + tail, stdout=out, check=True)
         return src, self.root / ("private" + suffix), header, tail
 
-    def roundtrip(self, arch):
+    def roundtrip(self, arch, preinstall=False):
         for tool in ("openssl", "mformat", "mcopy", "mmd", prep.FORMATS[arch][1]):
             if not shutil.which(tool):
                 self.skipTest(f"{tool} missing")
+        if preinstall and any(not shutil.which(t) for t in ("debugfs", "mke2fs", "e2fsck")):
+            self.skipTest("e2fsprogs missing")
         folder = self.fake_archives(arch)
-        src, out, header, tail = self.fixture(arch)
+        src, out, header, tail = self.fixture(arch, preinstall)
         initial = prep.digest(src)
         key = self.root / "dummy"
         sig = Path(str(src) + ".sig")
@@ -116,12 +127,31 @@ class PrivateImageTest(unittest.TestCase):
             prep.build(src, folder, out)
         self.assertFalse(out.exists())
         sp.run(["openssl", "dgst", "-sha256", "-sign", key, "-out", sig, src], check=True)
-        prep.build(src, folder, out)
+        prep.build(src, folder, out, archives_only=not preinstall)
         self.assertEqual(prep.digest(src), initial)
         self.assertEqual(Path(str(out)+".sha256").read_text(), f"{prep.digest(out)}  {out.name}\n")
         raw = sp.check_output([prep.FORMATS[arch][1], "-dc", out])
         self.assertEqual(raw[:len(header)], header)
-        self.assertEqual(raw[-len(tail):], tail)
+        if preinstall:
+            self.assertEqual(raw[-len(tail):][:2 * slots.MIB], tail[:2 * slots.MIB])
+            datafile = self.root / "preinstalled.ext4"
+            datafile.write_bytes(raw[-24 * slots.MIB:])
+            sp.run(["e2fsck", "-fn", datafile], check=True)
+            sp.run(["debugfs", "-R", "rdump /home .", datafile], cwd=self.root, check=True)
+            home = self.root / "home/.local/share/zocko/retro"
+            with (patch.object(cores, "ARCH", arch), patch.object(cores, "HOME", home),
+                  patch.object(cores, "WRAPPER", shutil.which("openssl")),
+                  patch.object(cores, "SD", self.root / "no-card"),
+                  patch.object(cores, "obtain", side_effect=AssertionError) as fetch):
+                manager = cores.Manager()
+                manager.start(False, wait=True)
+                self.assertEqual(manager.state()["missing"], [])
+                self.assertEqual(manager.state()["total"], 13)
+                fetch.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "bereits"):
+                prep.preinstall(datafile, arch, folder, self.root)
+        else:
+            self.assertEqual(raw[-len(tail):], tail)
         fat = self.root / "recovered"
         fat.write_bytes(raw[len(header):-len(tail)])
         copied = prep.snapshot(fat, self.root / "readback")
@@ -143,6 +173,12 @@ class PrivateImageTest(unittest.TestCase):
 
     def test_pc(self):
         self.roundtrip("x86_64")
+
+    def test_preinstalled_pi(self):
+        self.roundtrip("aarch64", True)
+
+    def test_preinstalled_pc(self):
+        self.roundtrip("x86_64", True)
 
 
 if __name__ == "__main__":
