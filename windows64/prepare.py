@@ -9,6 +9,7 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -61,7 +62,7 @@ def obtain(job):
 
 def prepare_sources(cache, out):
     sources = json.loads((HERE / 'sources.json').read_text())
-    jobs = [(cache / name, url, sha) for name, (url, sha) in ASSETS.items()]
+    jobs = [] if os.environ.get('ZOCKO_CI_RUNTIME_DIR') else [(cache / name, url, sha) for name, (url, sha) in ASSETS.items()]
     jobs += [(cache / 'winlator' / name, WINLATOR + name, sha) for name, sha in sources.items()]
     with concurrent.futures.ThreadPoolExecutor(12) as pool:
         list(pool.map(obtain, jobs))
@@ -154,8 +155,12 @@ def stage(target, cache):
     assets.mkdir(parents=True, exist_ok=True)
     libs.mkdir(parents=True, exist_ok=True)
     prepare_sources(cache, target)
-    native(cache, assets, libs)
-    wine(cache, assets)
+    if snapshot := os.environ.get('ZOCKO_CI_RUNTIME_DIR'):
+        subprocess.run([sys.executable, '-B', HERE.parent / 'packaging-tools/ci-build-inputs.py',
+                        'runtime64', snapshot, target], check=True)
+    else:
+        native(cache, assets, libs)
+        wine(cache, assets)
     dest = target / 'java/org/zocko/launcher'
     dest.mkdir(parents=True, exist_ok=True)
     for src in HERE.glob('*.java'):

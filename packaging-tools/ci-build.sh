@@ -40,6 +40,7 @@ if [[ $mode == apps ]]; then
         sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
     fi
     for cmd in javac zip zstd keytool dpkg-deb; do command -v "$cmd" >/dev/null; done
+    export ZOCKO_CI_RUNTIME_DIR="$tmp"
     export ZOCKO_CORE_CACHE="$tmp/cores" ZOCKO_WIN64_CACHE="$tmp/win64" ZOCKO_WINDOWS_CACHE="$tmp/win32"
     python3 -B packaging-tools/ci-build-inputs.py apps "$tmp"
     bash android/ci-build.sh --test

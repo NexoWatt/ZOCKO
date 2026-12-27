@@ -2,8 +2,11 @@
 """Stage pinned offline Windows assets. Uses Python 3's standard library only."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -65,12 +68,7 @@ def obtain(cache, name, size, digest, start=None):
     return path
 
 
-def prepare(target, cache):
-    target = target.resolve()
-    cache = cache.resolve()
-    if target == HERE or cache == target or target in cache.parents:
-        raise SystemExit('Use a dedicated staging directory separate from source and cache.')
-    cache.mkdir(parents=True, exist_ok=True)
+def upstream(target, cache):
     disk = obtain(cache, DISK, DISK_SIZE, DISK_SHA)
     with tempfile.TemporaryFile() as web:
         for start, end, sha in RANGES:
@@ -86,11 +84,27 @@ def prepare(target, cache):
             for name in NOTICES:
                 name += '.txt'
                 (licenses / name).write_bytes(archive.read(PREFIX + 'licenses/' + name))
+    shutil.copyfile(disk, target / 'wine.zip')
+
+
+def prepare(target, cache):
+    target = target.resolve()
+    cache = cache.resolve()
+    if target == HERE or cache == target or target in cache.parents:
+        raise SystemExit('Use a dedicated staging directory separate from source and cache.')
+    cache.mkdir(parents=True, exist_ok=True)
+    if snapshot := os.environ.get('ZOCKO_CI_RUNTIME_DIR'):
+        subprocess.run([sys.executable, '-B', HERE.parent / 'packaging-tools/ci-build-inputs.py',
+                        'runtime32', snapshot, target], check=True)
+        if not verify(target / 'wine.zip', DISK_SIZE, DISK_SHA):
+            raise SystemExit('Win32 snapshot does not match the pinned Wine disk')
+    else:
+        upstream(target, cache)
+    licenses = target / 'licenses'
     for name in ('TinyCore.txt', 'Wine-LICENSE.txt', 'SOURCES.txt'):
         shutil.copyfile(HERE / name, licenses / name)
     shutil.copyfile(HERE / 'boot.js', target / 'boot.js')
     shutil.copyfile(HERE / 'index.html', target / 'index.html')
-    shutil.copyfile(disk, target / 'wine.zip')
     print(f'Boxedwine 26R2 ST-JIT + Wine 11 web ready in {target}')
 
 

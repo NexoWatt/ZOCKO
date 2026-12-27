@@ -1,4 +1,4 @@
-"""Restore pinned upstream inputs only. Never run or extract scripts from a release."""
+"""Restore pinned dependencies only. Never run scripts or application code from a release."""
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -13,7 +13,9 @@ import publish
 ROOT = Path(__file__).resolve().parents[1]
 # This is a fixed dependency snapshot. Do not change it during version bumps.
 BASE = "https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/"
+APK = "ZOCKO-0.11.0.apk"
 PINS = {
+    APK: "8f6acd8b90fe1f85479ce47e01e959c5c48de24ebe01f8d6cd07f11fe0ebc1c8",
     publish.CORES: "2a154ca9348e83783a758744856d426492ba997e5a87399c4d272a6f1be66147",
     publish.ANDROID_SRC: "de7b8feb3742d59df5657a3427e485a139a23e9d0dcc1a5cf5a80c8532a42ed2",
     publish.OS_SRC: "a54fa7ab34487c53da857ac72e6d0c9d601c593b8d473e5eafdf0a5934e84dff",
@@ -21,19 +23,20 @@ PINS = {
 
 
 def snapshot(directory, name):
+    limit = (256 if name == APK else 32) << 20
     path = directory / name
     if not path.exists():
         subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https", "-fsSL",
-                        "--retry", "4", "--max-time", "180", "--max-filesize", str(32 << 20),
+                        "--retry", "4", "--max-time", "300", "--max-filesize", str(limit),
                         "-o", str(path), BASE + name], check=True)
-    if path.stat().st_size > 32 << 20 or publish.file_digest(path) != PINS[name]:
+    if path.stat().st_size > limit or publish.file_digest(path) != PINS[name]:
         raise ValueError(f"Unexpected input archive: {name}")
     return path
 
 
-def copy(archive, name, target, expected=None):
+def copy(archive, name, target, expected=None, limit=16 << 20):
     if (PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts or "\\" in name
-            or archive.getinfo(name).file_size > 16 << 20):
+            or archive.getinfo(name).file_size > limit):
         raise ValueError(name)
     data = archive.read(name)
     if expected and hashlib.sha256(data).hexdigest() != expected:
@@ -56,6 +59,34 @@ def apps(directory):
             for name, sha in ((key + ".zip", spec["archive_sha256"]), (spec["source"], spec["source_sha256"])):
                 copy(archive, name, directory / "cores" / name, sha)
     winlator(snapshot(directory, publish.ANDROID_SRC), directory / "win64")
+
+
+def runtime(directory, destination, arch):
+    # This digest is pinned to the published, signed SHA256SUMS. CI needs no
+    # mutable R2 image and no HTTP byte-range service. Extract only the fixed
+    # runtime payload. Rebuild the app, its adapters and Winlator from source.
+    with ZipFile(snapshot(directory, APK)) as apk:
+        if arch == "runtime64":
+            assets = destination / "assets/win64"
+            libs = destination / "lib/arm64-v8a"
+            if (apk.read("assets/win64/libmap.json") != (ROOT / "windows64/libmap.json").read_bytes()
+                    or apk.read("assets/win64/SOURCES.txt") != (ROOT / "windows64/SOURCES.txt").read_bytes()):
+                raise ValueError("Update the Win64 runtime pin and source specifications together")
+            count = len(set(json.loads((ROOT / "windows64/libmap.json").read_text()).values()))
+            for name in ["libbox64.so"] + [f"libzwin{i:03}.so" for i in range(count)]:
+                copy(apk, "lib/arm64-v8a/" + name, libs / name, limit=32 << 20)
+            for name in ("alsa.conf", "libs.txt", "wine.zip", "prefix.zip"):
+                copy(apk, "assets/win64/" + name, assets / name, limit=128 << 20)
+        else:
+            if apk.read("assets/windows/licenses/SOURCES.txt") != (ROOT / "windows/SOURCES.txt").read_bytes():
+                raise ValueError("Update the Win32 runtime pin and source specifications together")
+            for name in ("boxedwine.js", "boxedwine.wasm", "boxedwine.css", "boxedwine-shell.js", "fsfs.js"):
+                copy(apk, "assets/windows/" + name, destination / name)
+            for label in ("AsmJit", "Boxedwine", "Emscripten", "SDL", "SIMDe", "SoftFloat", "libudfread", "zlib"):
+                name = "licenses/" + label + ".txt"
+                copy(apk, "assets/windows/" + name, destination / name)
+            copy(apk, "assets/windows/wine.zip", destination / "wine.zip", limit=96 << 20)
+    print(f"{arch} restored from verified {APK}")
 
 
 def system(directory):
@@ -82,5 +113,7 @@ def refresh():
 if __name__ == "__main__":
     if sys.argv[1:] == ["refresh-android"]:
         refresh()
+    elif len(sys.argv) == 4 and sys.argv[1] in ("runtime32", "runtime64"):
+        runtime(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[1])
     else:
         {"apps": apps, "os": system}[sys.argv[1]](Path(sys.argv[2]))
