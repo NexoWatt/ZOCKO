@@ -1,6 +1,9 @@
 """OS-only X11 return button. Never inspect a page, title or browser session."""
 import re
 import subprocess
+import os
+import time
+import tempfile
 
 
 def external_window(xid):
@@ -85,6 +88,84 @@ def safe_area(width, height):
     return (width * 55 + 999) // 1000, (height * 55 + 999) // 1000
 
 
+class Navigation:
+    """Controller routing outside the keyboard. Never inspect a web page."""
+
+    def __init__(self):
+        self.game = False
+        self.index = None
+        self.link = False
+
+    def route(self, action, items):
+        if action == 'hold-start' or (action == 'mode' and not self.game):
+            return 'switch'
+        if self.game:
+            return  # Do not translate cloud game buttons into browser shortcuts.
+        if action == 'toggle':
+            return 'keyboard'
+        if self.index is not None:
+            if action in ('prev', 'left', 'next', 'right'):
+                step = -1 if action in ('prev', 'left') else 1
+                self.index = (self.index + step) % len(items)
+            elif action in ('ok', 'enter'):
+                command = items[self.index]
+                self.index = None
+                return command
+            elif action in ('close', 'down', 'shift', 'up'):
+                self.index = None
+            return
+        if action in ('up', 'shift'):
+            self.index = items.index('Ctrl+r') if 'Ctrl+r' in items else 0
+        elif action in ('prev', 'left', 'next', 'right'):
+            self.link = True
+            return 'Shift+Tab' if action in ('prev', 'left') else 'Tab'
+        elif action == 'ok':
+            return 'Return' if self.link else 'click'
+        elif action == 'enter':
+            return 'Return'
+        else:
+            self.link = False
+            return {'close': 'Alt+Left', 'down': 'Page_Down', 'delete': 'Ctrl+r'}.get(action)
+
+
+def toolbar(width):
+    items = [('←  ZOCKO', 'home')]
+    for label, key, threshold in [('←', 'Alt+Left', 510), ('→', 'Alt+Right', 880),
+                                  ('Neu laden' if width >= 920 else '↻', 'Ctrl+r', 440),
+                                  ('Adresse', 'address', 630), ('−', 'Ctrl+minus', 790),
+                                  ('+', 'Ctrl+plus', 790), ('100 %', 'Ctrl+0', 1180),
+                                  ('Downloads', 'Ctrl+j', 1030)]:
+        if width >= threshold:
+            items.append((label, key))
+    items.extend([('Tastatur', 'keyboard'), ('Web', 'switch')])
+    return items
+
+
+def help_text(width, game, keyboard, menu):
+    if keyboard:
+        return 'L1 / R1  ·  Feld wechseln      Start  ·  Enter      Kreis / B  ·  Fertig' if width >= 700 else 'Start  ·  Enter     B  ·  Fertig'
+    if menu:
+        return '←  →  Auswählen       × / A  Bestätigen       ↓  Zur Webseite' if width >= 620 else '← →  Wählen    A  OK    ↓  Zurück'
+    if game:
+        return 'Spielmodus   ·   Options / Start 1 s halten für Web   ·   PS / Home für ZOCKO' if width >= 750 else 'Start 1 s halten für Web'
+    if width < 700:
+        return 'Stick  Maus    ↑  Menü    Share  Tastatur'
+    if width < 1024:
+        return 'Stick  Maus   ·   × / A  Klick   ·   ↑  Leiste   ·   Share  Tastatur   ·   R3  Spiel'
+    return 'Linker Stick  Maus     × / A  Klick     Rechter Stick  Scrollen     ↑  Leiste     Share  Tastatur     R3  Spiel     PS  ZOCKO'
+
+
+def pulse(count, now):
+    """Only monotonic time and the number of pad nodes in volatile user RAM."""
+    base = '/run/user/1000'
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', dir=base, delete=False) as f:
+            f.write(f"{int(now)} {count}")
+        os.replace(f.name, base + '/zocko-pad-status')
+    except OSError:
+        pass  # Diagnostics must never interfere with input.
+
+
 def main():
     import sys
     from pathlib import Path
@@ -96,7 +177,7 @@ def main():
     # In isolated mode only add the immutable directory of the OS helpers.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from browser_pad import BrowserPads
-    from browser_input import send
+    from browser_input import pointer, send
 
     def dock(title):
         window = Gtk.Window(title=title)
@@ -123,6 +204,25 @@ def main():
     active = None
     target = None
     buttons = []
+    controls = {}
+    nav = Navigation()
+    hint = None
+
+    def paint():
+        if not controls:
+            return
+        panel_up = panel.get_visible()
+        pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up)
+        for i, (command, widget) in enumerate(controls.items()):
+            context = widget.get_style_context()
+            if i == nav.index or (nav.index is None and command == ('keyboard' if panel_up else 'switch')):
+                context.add_class('selected')
+            else:
+                context.remove_class('selected')
+        controls['keyboard'].set_label('Fertig' if panel_up else 'Tastatur')
+        controls['switch'].set_label('Spiel' if nav.game else 'Web')
+        hint.set_text(help_text(screen.get_width(), nav.game, panel_up, nav.index is not None))
+
 
     def xid_for(window):
         return GdkX11.X11Window.get_xid(window) if window else None
@@ -171,19 +271,18 @@ def main():
         nonlocal keyboard
         panel.hide()
         keyboard = Keyboard()
-        toggle_button.set_label(toggle_text())
+        paint()
         reserve()
 
-    def toggle_text():
-        return 'Tastatur' if screen.get_width() < 920 else 'Tastatur  ·  Share'
-
-    def toggle(*_):
+    def toggle():
+        nav.index = None
         if panel.get_visible():
             hide()
         elif target and target == xid_for(screen.get_active_window()):
+            nav.game = False
             redraw()
             panel.show()
-            toggle_button.set_label('Fertig')
+            paint()
             reserve()
 
     def deliver(key):
@@ -192,10 +291,40 @@ def main():
             return False
         return True
 
-    def act(what):
-        if what == 'toggle':
+    def perform(command):
+        if not target or target != xid_for(screen.get_active_window()):
+            return
+        nav.index = None
+        if command not in ('Tab', 'Shift+Tab', 'Return'):
+            nav.link = False
+        if command == 'home':
+            go_home()
+        elif command == 'keyboard':
             toggle()
-        elif panel.get_visible():
+        elif command == 'address':
+            if deliver('Ctrl+l') and not panel.get_visible():
+                toggle()
+        elif command == 'switch':
+            nav.game = not nav.game
+            if panel.get_visible():
+                hide()
+        elif command == 'click':
+            pointer(target, click=True)
+        elif command:
+            deliver(command)
+        paint()
+
+    def act(what):
+        if not panel.get_visible():
+            previous = nav.index
+            command = nav.route(what, list(controls))
+            if command:
+                perform(command)
+            elif nav.index != previous:
+                paint()
+        elif what == 'toggle':
+            hide()
+        else:
             key = keyboard.action(what)
             if key == 'close':
                 hide()
@@ -210,6 +339,9 @@ def main():
         act('ok')
 
     def layout(*_):
+        nonlocal hint
+        controls.clear()
+        nav.index = None
         buttons.clear()
         for window in (bar, panel):
             if window.get_child():
@@ -223,12 +355,12 @@ def main():
         style.load_from_data(f"""
             window {{ background: #0a0e18; color: #ccd4e5; font: bold {font}px sans-serif; }}
             button {{ background: #20283a; color: #f7f9ff; border: 1px solid #354059;
-              border-radius: {gap+3}px; padding: 0 {gap*2}px; min-height: {size}px;
+              border-radius: {gap+3}px; padding: 0 {gap}px; min-height: {size}px;
               min-width: 0; font: bold {font}px sans-serif; box-shadow: none; text-shadow: none; }}
             button:hover {{background: #384967;}}
             button.key {{padding: 0; min-height: {max(20, size-5)}px;}}
-            button.home, button.selected {{background: #e4ff52; border-color: #e4ff52; color: #090f17;}}
-            button.home:hover, button:active {{background: #f5ffa6; color: #070b13;}}
+            button.selected {{background: #e4ff52; border-color: #e4ff52; color: #090f17;}}
+            button.selected:hover, button:active {{background: #f5ffa6; color: #070b13;}}
             .hint {{font-size: {max(10,round(font*.85))}px; color: #b7c1d9;}}
         """.encode())
         bar.move(0, 0)
@@ -237,33 +369,27 @@ def main():
         box.set_margin_end(x)
         box.set_margin_top(y)
         box.set_margin_bottom(gap)
-        home = button("←  Zurück zu ZOCKO" if w >= 510 else "← ZOCKO", go_home)
-        home.get_style_context().add_class('home')
-        box.pack_start(home, False, False, 0)
-        for label, key, threshold in [('←', 'Alt+Left', 510), ('→', 'Alt+Right', 650),
-                                      ('Neu laden', 'Ctrl+r', 980), ('−', 'Ctrl+minus', 690),
-                                      ('Zoom +', 'Ctrl+plus', 690), ('100 %', 'Ctrl+0', 1080),
-                                      ('Downloads', 'Ctrl+j', 920)]:
-            if w >= threshold:
-                box.pack_start(button(label, lambda _, k: deliver(k), key), False, False, 0)
-        nonlocal toggle_button
-        toggle_button = button('Fertig' if panel.get_visible() else toggle_text(), toggle)
-        box.pack_end(toggle_button, False, False, 0)
-        if w >= 860:
-            hint = Gtk.Label(label='PS / Home  ·  Zurück')
-            hint.get_style_context().add_class('hint')
-            box.pack_end(hint, False, False, gap)
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap)
+        row = Gtk.Box(spacing=gap)
+        for label, command in toolbar(w):
+            widget = button(label, lambda _, cmd: perform(cmd), command)
+            controls[command] = widget
+            if command == 'keyboard':
+                row.pack_start(Gtk.Box(), True, True, 0)
+            row.pack_start(widget, False, False, 0)
+        column.pack_start(row, False, False, 0)
+        hint = Gtk.Label()
+        hint.get_style_context().add_class('hint')
+        column.pack_start(hint, False, False, 0)
+        box.pack_start(column, True, True, 0)
         bar.add(box)
+        paint()
         keys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap)
         margin = max(x, (w - round(size * 30)) // 2)
         keys.set_margin_start(margin)
         keys.set_margin_end(margin)
         keys.set_margin_bottom(y)
         keys.set_margin_top(gap)
-        if w >= 710 and h >= 550:
-            hint = Gtk.Label(label='Steuerkreuz  ·  Auswählen       L1 / R1  ·  Feld wechseln       Start  ·  Enter       B / Kreis  ·  Fertig')
-            hint.get_style_context().add_class('hint')
-            keys.pack_start(hint, False, False, gap)
         for row, items in enumerate(ROWS):
             line = Gtk.Box(spacing=gap, homogeneous=True)
             for col in range(len(items)):
@@ -281,10 +407,14 @@ def main():
         reserve()
 
     def refresh():
-        nonlocal active, target
+        nonlocal active, target, nav
         focused = screen.get_active_window()
         xid = xid_for(focused)
         if active != xid:
+            # Drop queued events and held stick directions across a focus change.
+            pads.poll()
+            pads.set_pointer(False)
+            nav = Navigation()
             active = xid
             target = xid if xid and external_window(xid) else None
             if panel.get_visible():
@@ -292,21 +422,51 @@ def main():
             for edge in edges:
                 edge.set_visible(bool(target))
             bar.set_visible(bool(target))
+            paint()
         if target and focused.get_root_origin()[1] == 0:
             focused.unfullscreen()
         return True
 
+    next_pulse = 0
+
     def poll():
-        for action in pads.poll():
-            if target:
+        nonlocal next_pulse
+        try:
+            actions = pads.poll()
+            now = time.monotonic()
+            if now >= next_pulse:
+                pulse(len(pads.pads), now)
+                next_pulse = now + 3
+            if not target or target != xid_for(screen.get_active_window()):
+                return True
+            for action in actions:
                 act(action)
+            dx, dy, wheel = pads.motion()
+            if (dx or dy or wheel) and not nav.game and nav.index is None and not panel.get_visible():
+                nav.link = False
+                scale = max(1, screen.get_height() * bar.get_scale_factor() / 1080)
+                pointer(target, dx=round(dx * scale), dy=round(dy * scale), wheel=wheel)
+        except (OSError, ValueError, RuntimeError):
+            # A device or X11 window may disappear during a tick. GTK removes
+            # the timeout if an exception escapes it, silently losing all pads.
+            pads.set_pointer(False)
+            paint()
         return True
 
-    toggle_button = None
     layout()
     screen.connect("size-changed", layout)
-    GLib.timeout_add(180, refresh)
-    GLib.timeout_add(30, poll)
+    def supervise(callback):
+        def tick():
+            try:
+                return callback()
+            except Exception:
+                # A failed GTK timer is otherwise silently removed while
+                # leaving the window on screen. Restart this helper only.
+                Gtk.main_quit()
+                return False
+        return tick
+    GLib.timeout_add(180, supervise(refresh))
+    GLib.timeout_add(30, supervise(poll))
     try:
         Gtk.main()
     finally:

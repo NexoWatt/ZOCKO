@@ -418,10 +418,42 @@ def input_setup(data):
         return {"ok":False}
 
 
+def diagnostics(runtime=Path('/run/user/1000'), proc=Path('/proc'), thermal=Path('/sys/class/thermal')):
+    """Read-only snapshot. No URLs, account data, key history or device names."""
+    result = {"ok": True, "dock": False}
+    try:
+        fd = os.open(runtime / 'zocko-pad-status', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            stamp, count = map(int, os.read(fd, 48).split())
+        finally:
+            os.close(fd)
+        if 0 <= time.monotonic() - stamp <= 10 and 0 <= count <= 1024:
+            result.update(dock=True, pads=count)
+    except (OSError, ValueError):
+        pass
+    for name, field, key in [('meminfo','MemAvailable:', 'ram'), ('vmstat','oom_kill','oom')]:
+        try:
+            with (proc / name).open() as f:
+                value = next(int(line.split()[1]) for line in f if line.startswith(field+' '))
+            result[key] = value // 1024 if key == 'ram' else value
+        except (OSError, StopIteration, IndexError, ValueError):
+            pass
+    for zone in thermal.glob('thermal_zone[0-9]*'):
+        try:
+            if (zone/'type').read_text().strip() in ('cpu-thermal', 'cpu_thermal', 'x86_pkg_temp'):
+                result['cpu'] = round(int((zone/'temp').read_text()) / 1000)
+                break
+        except (OSError, ValueError):
+            pass
+    return result
+
+
 def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action == "diagnostics":
+        return diagnostics() if set(data) == {"action"} else {"ok":False}
     if action in ("input-status", "input-done"):
         return input_setup(data)
     if isinstance(action, str) and action.startswith("intro-"):

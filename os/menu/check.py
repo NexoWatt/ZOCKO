@@ -433,6 +433,11 @@ def browser(server, service, executable, launch):
         assert not any(c.args[0]['action']=='ota-apply' for c in service.call_args_list)
         print("OK · Online update follows the running service across UI reload, defers notice during games and never forces a restart")
         tap("page:3")
+        tap("os:diagnostics")
+        page.locator('#popup [data-action="os:diagnostics"]').wait_for()
+        assert "Erkannte Gamepads 2" in page.locator("#popup").inner_text()
+        assert "124 MiB" in page.locator("#popup").inner_text()
+        page.keyboard.press("Escape")
         tap("os:ota-storage")
         popup("os:ota-expand")
         page.keyboard.press("Escape")
@@ -596,6 +601,16 @@ def main():
         assert "bin" not in launcher.SYSTEMS["ps2"]["ext"] and "cue" in launcher.SYSTEMS["ps2"]["ext"]
         assert launcher.SYSTEMS["3ds"]["ext"] == ["3ds", "3dsx"]
         verify_service(zocko_os,path)
+        test=path/'health'
+        test.mkdir()
+        (test/'zocko-pad-status').write_text('20 2')
+        (test/'meminfo').write_text('MemAvailable:  126976 kB')
+        (test/'vmstat').write_text('oom_kill 1')
+        with patch.object(zocko_os.time,'monotonic',return_value=25):
+            assert zocko_os.diagnostics(test,test,test)==dict(ok=True,dock=True,pads=2,ram=124,oom=1)
+        with patch.object(zocko_os.time,'monotonic',return_value=100):
+            assert not zocko_os.diagnostics(test,test,test)['dock']
+        assert not zocko_os.request(dict(action='diagnostics',path='/etc'))['ok']
         verify_rollback(zocko_os,launcher,path)
         verify_intro(zocko_os,path)
         local = zocko_os.request
@@ -610,6 +625,8 @@ def main():
             usb=False
         def mock(req):
             nonlocal beta,usb
+            if req["action"]=="diagnostics":
+                return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53)
             if req["action"].startswith("intro-"):
                 with patch.object(zocko_os, "INTRO_MODE", path / "ui-intro-mode"), \
                      patch.object(zocko_os, "OS_ID", path / "zocko-id"), patch.object(zocko_os, "os", wraps=os) as user:

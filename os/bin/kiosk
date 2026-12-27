@@ -22,9 +22,8 @@ pulseaudio --start --exit-idle-time=-1
   fi
   timeout -s KILL 3 feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png || :
 )
-/usr/bin/python3 -B /usr/lib/zocko/pad.py &
-/usr/bin/python3 -B /usr/lib/zocko/nintendo.py &
-/usr/bin/python3 -I -B /usr/lib/zocko/browser_bar.py &
+# Keep the three independent input helpers tied to this session's PID.
+/usr/bin/python3 -B /usr/lib/zocko/pad.py --supervise "$$" &
 # Only local, digest-pinned SD archives. No network request at boot.
 /usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_cores.py --import-sd --show-progress
 echo 'ZOCKO OS - kiosk'

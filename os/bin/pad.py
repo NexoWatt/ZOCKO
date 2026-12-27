@@ -4,8 +4,11 @@ import glob
 import os
 from pathlib import Path
 import selectors
+import signal
 import stat
 import struct
+import subprocess
+import sys
 import time
 
 EVENT = struct.Struct("llHHi")  # Linux input_event on x86_64 and aarch64
@@ -14,6 +17,7 @@ SYN_REPORT, SYN_DROPPED = 0, 3
 CHORD = {310, 311, 315}  # BTN_TL, BTN_TR, BTN_START
 GUIDE = {316, 102, 172}  # BTN_MODE, KEY_HOME, KEY_HOMEPAGE on gamepads only
 SHORT_US = 650_000
+RECOVER_US = 2_000_000
 # _IOC(_IOC_READ, 'E', nr, KEY_CNT/8) from linux/input.h on both OS targets.
 KEY_BYTES = 0x300 // 8
 EVIOCGBIT_KEY = 0x80004521 | (KEY_BYTES << 16)
@@ -32,6 +36,10 @@ def gamepad(bits):
     # of a composite device, even when they also advertise a Home key.
     if any(map(has, (30, 44, 272, 273))):  # KEY_A/Z and BTN_LEFT/RIGHT
         return False
+    # Several generic USB pads have neither Guide nor both shoulders.
+    # Require a full face-button group on those devices.
+    if all(map(has, (304, 305, 307, 308))) or all(map(has, range(288, 292))):
+        return True
     return (has(304) or (has(288) and has(289))) and (
         all(map(has, CHORD)) or any(map(has, GUIDE)))
 
@@ -61,13 +69,14 @@ def candidate(path):
 
 
 class Buttons:
-    def __init__(self, fd):
+    def __init__(self, fd, recover=None):
         self.fd = fd
+        self.recover = recover
         self.sync()
 
     def sync(self):
         bits = bitmap(self.fd, EVIOCGKEY)
-        self.held = {key for key in CHORD if bits & (1 << key)}
+        self.held = {key for key in range(bits.bit_length()) if bits & (1 << key)}
         self.guide = None
         self.dropped = False
 
@@ -84,28 +93,37 @@ class Buttons:
         if key in GUIDE:
             stamp = seconds * 1_000_000 + micros
             if value:
-                if not self.held and self.guide is None:
-                    self.guide = key, stamp
-            elif self.guide and self.guide[0] == key:
-                _, start = self.guide
+                if self.held.isdisjoint(CHORD | GUIDE) and self.guide is None:
+                    self.guide = key, stamp, not self.held
+                elif key not in self.held:
+                    self.guide = None
+                self.held.add(key)
+            else:
+                self.held.discard(key)
+            if not value and self.guide and self.guide[0] == key:
+                _, start, isolated = self.guide
                 self.guide = None
+                # Only a deliberate, isolated hold and release can restart
+                # the browser controls. Never trigger on wake or key repeat.
+                if isolated and self.recover and RECOVER_US <= stamp - start <= 10_000_000:
+                    self.recover()
                 return 0 <= stamp - start <= SHORT_US
             return False
         if value:
             self.guide = None  # Do not consume Guide + another button as a tap.
-        if key in CHORD:
-            if not value:
-                self.held.discard(key)
-            elif key not in self.held:
-                self.held.add(key)
-                return self.held == CHORD
+        if not value:
+            self.held.discard(key)
+        elif key not in self.held:
+            self.held.add(key)
+            return key in CHORD and CHORD.issubset(self.held)
         return False
 
 
 class Monitor:
-    def __init__(self, selector, go_home):
+    def __init__(self, selector, go_home, recover=None):
         self.selector = selector
         self.go_home = go_home
+        self.recover = recover
         self.pads = {}
 
     def remove(self, path):
@@ -118,7 +136,7 @@ class Monitor:
 
     def attach(self, fd, kind):
         if gamepad(bitmap(fd, EVIOCGBIT_KEY)):
-            return Buttons(fd)
+            return Buttons(fd, self.recover)
 
     def scan(self):
         found = dict(devices())
@@ -186,12 +204,107 @@ class Monitor:
                     self.read(key.data)
 
 
-if __name__ == "__main__":
+def listen(recover=None):
     from browser_bar import go_home
 
     with selectors.DefaultSelector() as selector:
-        monitor = Monitor(selector, go_home)
+        monitor = Monitor(selector, go_home, recover)
         try:
             monitor.run()
         finally:
             monitor.close()
+
+
+HELPERS = ("pad.py", "nintendo.py", "browser_bar.py")
+
+
+def child(parent, name, outgoing):
+    # Linux: if our watchdog itself disappears, never leave orphaned
+    # readers, virtual controllers or docks in the next X11 session.
+    import ctypes
+    import runpy
+    if name not in HELPERS:
+        raise ValueError("Invalid helper")
+    if ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != parent:
+        return
+    here = Path(__file__).resolve().parent
+    sys.path.insert(0, str(here))
+    if name == "pad.py":
+        os.set_inheritable(outgoing, False)
+        listen(lambda: os.write(outgoing, b"R"))
+    else:
+        runpy.run_path(str(here / name), run_name="__main__")
+
+
+def stop(proc):
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=.35)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=.35)
+        except subprocess.TimeoutExpired:
+            pass  # Keep tracking this child until it has actually exited.
+
+
+def recover_console(children):
+    # A stopped GTK process can hold an X server grab. Releasing just
+    # that child also removes stale edge windows and a stuck keyboard.
+    bar = children.get("browser_bar.py")
+    if bar is not None:
+        stop(bar)
+    # Include minimized console windows. No Alt+F4, browser termination,
+    # or unverified keystrokes to the frontmost site. Limit a stuck WM.
+    try:
+        subprocess.run(["xdotool", "search", "--class", "^ZockoConsole$",
+                        "windowactivate", "--sync"], timeout=1.5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def supervise(owner):
+    # kiosk execs session.py without changing PID. Tie helper lifetimes
+    # to this exact parent even if a failed X display is respawned.
+    incoming, outgoing = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    children, retry = {}, {}
+    try:
+        while owner > 1 and os.getppid() == owner:
+            now = time.monotonic()
+            for name in HELPERS:
+                proc = children.get(name)
+                if proc is not None and proc.poll() is None:
+                    continue
+                if now < retry.get(name, 0):
+                    continue
+                retry[name] = now + 2
+                fds = (outgoing,) if name == "pad.py" else ()
+                try:
+                    children[name] = subprocess.Popen(
+                        [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+                         "--child", str(os.getpid()), name, str(outgoing if fds else -1)],
+                        pass_fds=fds)
+                except OSError:
+                    continue
+            try:
+                if os.read(incoming, 4096):
+                    recover_console(children)
+            except BlockingIOError:
+                pass
+            time.sleep(.25)
+    finally:
+        os.close(incoming)
+        os.close(outgoing)
+        for proc in children.values():
+            stop(proc)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--supervise":
+        supervise(int(sys.argv[2]))
+    elif len(sys.argv) == 5 and sys.argv[1] == "--child":
+        child(int(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+    else:
+        listen()

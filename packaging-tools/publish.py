@@ -322,21 +322,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.11.8 · Pi 5 und PC**\n\n"
-           "Nach einem Update von 0.11.7 kannst du im Menü **System → Softwareupdate → Zur Vorversion** "
-           "einmalig das zuletzt bestätigte System testen. ZOCKO prüft den Inhalt vor dem Neustart. "
-           "Erst wenn die Oberfläche auf dem anderen System startet, wird es zum normalen Startsystem. "
-           "Bei einem Fehlstart bleibt der letzte bestätigte Bereich der Standard.\n\n"
-           "**Eine Karte, zwei Systempartitionen** · Jede Installation schreibt nur in den jeweils inaktiven Bereich. "
-           "Damit wird dort die ältere Sicherung ersetzt. Beim normalen Einschalten bleibt die bestätigte Version aktiv. "
-           "Eine neue Karte hat bis zum ersten Update keine Vorversion. Die Rückkehr betrifft das OS. "
-           "Einstellungen, Spielstände und persönliche Zusatzkerne bleiben auf der Datenpartition.\n\n"
-           "**Von 0.11.7** · Unter **System → Softwareupdate** den Kanal **Beta** wählen und die Installation bestätigen. "
-           "Nach der Meldung **Neustart zum Testen** wählen. Das funktioniert auch mit einer vorbereiteten Retro-Karte. "
+        + ("\n\n**ZOCKO OS 0.11.9 · Pi 5 und PC**\n\n"
+           "Im Browser steuert der linke Stick die Maus, der rechte scrollt. Kreuz oder A klickt. "
+           "Steuerkreuz nach oben öffnet die Leiste. Share öffnet die Tastatur. "
+           "Vor dem Cloud-Spiel R3 drücken. Zum Webmodus Start eine Sekunde halten und loslassen. "
+           "Wenn die Leiste hängt, PS oder Home zwei Sekunden allein halten und loslassen. "
+           "Die Steuerung versucht, ZOCKO wieder nach vorn zu holen. Bei einem blockierten Betriebssystem "
+           "kann weiterhin ein Neustart nötig sein. Die Funktion der Cloud-Dienste hängt vom Anbieter ab.\n\n"
+           "Unter **System → Softwareupdate** den Kanal **Beta** wählen und die Installation bestätigen. "
+           "Nach dem Wechsel von 0.11.7 oder 0.11.8 ist **Zur Vorversion** für das geprüfte vorherige System verfügbar. "
            "Die öffentlichen Downloads enthalten die 13 persönlichen Zusatzarchive nicht. "
-           "[A/B-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.8/os/README.md#zur-vorversion)\n\n"
-           "Die Tests simulieren Startwechsel und Ausfälle. Ein Test am physischen Gerät steht noch aus.\n\n"
-           if tag == "v0.11.8" else "")
+           "[Anleitung für Pi 5 und PC](https://github.com/NexoWatt/ZOCKO/blob/v0.11.9/os/README.md)\n\n"
+           "Die Tests verwenden simulierte Eingaben und Systemwechsel. Ein Test am physischen Pi steht noch aus.\n\n"
+           if tag == "v0.11.9" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)

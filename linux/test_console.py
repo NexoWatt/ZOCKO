@@ -60,6 +60,42 @@ class ExternalWindows(unittest.TestCase):
         self.assertFalse(bar["external_window"](123))
         bar["go_home"]()
 
+    def test_browser_controller_routes_page_bar_keyboard_and_game(self):
+        dock = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        for width in (480, 640, 800, 1024, 1280, 1920, 3840):
+            items = [key for _,key in dock["toolbar"](width)]
+            self.assertEqual(len(items), len(set(items)))
+            nav = dock["Navigation"]()
+            def route(action):
+                return nav.route(action, items)
+            self.assertEqual(route('ok'),'click')
+            self.assertEqual(route('right'),'Tab')
+            self.assertEqual(route('ok'),'Return')
+            self.assertEqual(route('prev'),'Shift+Tab')
+            self.assertEqual(route('close'),'Alt+Left')
+            self.assertEqual(route('delete'),'Ctrl+r')
+            self.assertEqual(route('down'),'Page_Down')
+            self.assertEqual(route('enter'),'Return')
+            self.assertEqual(route('toggle'),'keyboard')
+            self.assertIsNone(route('up'))
+            self.assertEqual(route('ok'),'Ctrl+r')
+            for item in items:
+                route('shift')
+                for _ in range(len(items)):
+                    if items[nav.index] == item:
+                        break
+                    route('right')
+                self.assertEqual(route('ok'),item)
+                self.assertIsNone(nav.index)
+            route('up')
+            route('close')
+            self.assertIsNone(nav.index)
+            self.assertEqual(route('mode'),'switch')
+            nav.game = True
+            for act in ('mode','toggle','up','down','right','close','enter','delete','shift','prev','ok'):
+                self.assertIsNone(route(act))
+            self.assertEqual(route('hold-start'),'switch')
+
     def test_onscreen_keyboard(self):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
         kb = helper['Keyboard']()
@@ -111,14 +147,17 @@ class ExternalWindows(unittest.TestCase):
         panel.get_visible.return_value = False
         repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456}.get(value, 42)
         pads, keyinput = Mock(), Mock()
+        pads.BrowserPads.return_value.pads = {}
         actions = pads.BrowserPads.return_value.poll
-        actions.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('ok',)]
+        # Inputs queued before each focus transition are discarded.
+        actions.side_effect = [('delete',), ('toggle',), ('ok',), ('next',), ('ok',), ('ok',), ('ok',), (), ()]
+        pads.BrowserPads.return_value.motion.return_value = (0, 0, 0)
         with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository,
                                       "browser_pad": pads, "browser_input": keyinput}), patch.object(sys, 'path', sys.path[:]):
             def session():
                 callbacks = {args[0]: args[1] for args, _ in repository.GLib.timeout_add.call_args_list}
                 refresh, poll = callbacks[180], callbacks[30]
-                with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123):
+                with patch.dict(refresh.__globals__, external_window=lambda xid: xid == 123, pulse=Mock()):
                     self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "44, 44, 80, 33"])
                     refresh()
                     poll()
@@ -138,6 +177,11 @@ class ExternalWindows(unittest.TestCase):
                     screen.get_active_window.return_value = None
                     refresh()
                 self.assertEqual(keyinput.send.call_args_list, [call(123, 'q'), call(123, 'Tab')])
+                keyinput.pointer.assert_not_called()
+                gtk.main_quit.assert_not_called()
+                actions.side_effect = TypeError('unexpected helper error')
+                self.assertFalse(poll())
+                gtk.main_quit.assert_called_once()
             gtk.main.side_effect = session
             helper["main"]()
         self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(False)])

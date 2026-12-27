@@ -33,7 +33,7 @@ class PollTests(unittest.TestCase):
         self.now = 12
         self.devices = {}
         self.readers = {}
-        self.buttons = {304, 305, 307, 308, 310, 311, 314, 315, 316}
+        self.buttons = {304, 305, 307, 308, 310, 311, 314, 315, 316, 317, 318}
         self.down = set()
         self.axes = {bp.X: (127, 0, 255), bp.Y: (128, 0, 255),
                      bp.RX: (0, -32767, 32767), bp.RY: (0, -32767, 32767),
@@ -123,12 +123,141 @@ class PollTests(unittest.TestCase):
                                    event(314, 0), event(304, 0), axis(bp.X, 240)), ())
         self.assertEqual(self.send(w, tap(314)), ('toggle',))
 
+    def test_four_button_pads_do_not_require_a_guide_key(self):
+        for keys in ({304,305,307,308}, set(range(288,298))):
+            self.assertTrue(pad.gamepad(sum(1 << key for key in keys)))
+            self.assertFalse(pad.gamepad(sum(1 << key for key in keys | {30})))
+        self.buttons = set(range(288,298))
+        w = self.plug()
+        self.assertEqual(self.send(w, *(tap(k) for k in (288,289,290,291,292,293,296,297))),
+                         ('ok','close','delete','shift','prev','next','toggle','enter'))
+
     def test_wii_remote(self):
         self.axes.clear()
         self.buttons = bp.REQUIRED['Wii'] | {407, 412}
         w = self.plug()
         self.assertEqual(self.send(w, *(tap(k) for k in (412, 103, 105, 106, 108, 304, 305, 257, 258, 407, 316))),
                          ('toggle', 'up', 'left', 'right', 'down', 'ok', 'close', 'delete', 'shift', 'enter'))
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(w, tap(407, 900000), tap(106), tap(304)), ('hold-start', 'right', 'ok'))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+
+    def test_controller_mode_on_release_and_never_on_home_chord(self):
+        w = self.plug()
+        self.assertEqual(self.send(w, event(317), event(317, 2)), ())
+        self.assertEqual(self.send(w, event(317, 0), tap(318), tap(315, 799999),
+                                   tap(315, 800000)), ('mode', 'mode', 'enter', 'hold-start'))
+        self.assertEqual(self.send(w, event(315, 1, 200), event(315, 0, 100)), ())
+        for key in (317, 318, 315):
+            for guide in pad.GUIDE:
+                for a, b in ((key, guide), (guide, key)):
+                    self.assertEqual(self.send(w, event(a), tap(b), event(a, 0, 1000000)), ())
+        for order in itertools.permutations(pad.CHORD):
+            self.assertEqual(self.send(w, *(event(k) for k in order),
+                                       *(event(k, 0, 1200000) for k in order)), ())
+
+    def test_ps4_pointer_moves_while_held_and_ignores_jitter(self):
+        self.axes[bp.RX] = self.axes[bp.RY] = (127, 0, 255)
+        w = self.plug()
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(w, axis(bp.X, 149), axis(bp.Y, 105),
+                                   axis(bp.RY, 139), axis(bp.RX, 255)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.X, 170)), ())
+        slow, dy, wheel = self.pads.motion()
+        self.assertTrue(0 < slow < 5)
+        self.assertEqual((dy, wheel), (0, 0))
+        self.assertEqual(self.send(w, axis(bp.X, 255)), ())
+        fast = self.pads.motion()
+        self.assertTrue(fast[0] > slow)
+        for _ in range(5):
+            self.pads.set_pointer(True)
+            self.assertEqual(self.pads.poll(), ())
+            self.assertEqual(self.pads.motion(), fast)
+        self.assertEqual(self.send(w, axis(bp.Y, 0), tap(304)), ('ok',))
+        x, y, _ = self.pads.motion()
+        self.assertGreater(x, 0)
+        self.assertEqual(x, -y)
+        self.assertLessEqual(x*x+y*y, (fast[0]+1)**2)
+        self.assertEqual(self.send(w, axis(bp.Y, 128), axis(bp.X, 128),
+                                   axis(bp.RY, 255)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 1))
+
+    def test_right_stick_vertical_scroll_bounded_and_reversible(self):
+        self.pads.set_pointer(True)  # Newly attached devices inherit the current mode.
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.RY, -32767)), ())
+        ticks = [self.pads.motion()[2] for _ in range(33)]
+        self.assertEqual(ticks[0], -1)
+        self.assertTrue(set(ticks) <= {-1, 0})
+        self.assertTrue(1 < -sum(ticks) <= 9)
+        self.assertEqual(self.send(w, axis(bp.RY, 32767)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 1))
+        self.send(w, axis(bp.RY, 0))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        jitter = []
+        for value in [11001, 10999] * 5:
+            self.send(w, axis(bp.RY, value))
+            jitter.append(self.pads.motion()[2])
+        self.assertEqual(sum(jitter), 1)
+
+    def test_pointer_respects_dpad_and_keyboard_transition(self):
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.X, 255), event(304)), ('right',))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(w, event(304, 0), axis(bp.X, 240), axis(bp.Y, 0),
+                                   axis(bp.X, 128)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.Y, 128), axis(bp.X, 0),
+                                   axis(bp.HX, 1), tap(bp.RIGHT), axis(bp.HX, 0),
+                                   tap(bp.UP), tap(314)), ('right', 'up', 'toggle'))
+        self.assertLess(self.pads.motion()[0], 0)
+        self.pads.set_pointer(False)
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, axis(bp.X, 12)), ())
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.X, 0)), ('left',))
+
+    def test_pointer_stops_on_lost_events_suspend_hotplug_and_close(self):
+        self.pads.set_pointer(True)
+        self.axes[bp.X] = 255, 0, 255
+        w = self.plug()
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.send(w, axis(bp.X, 128), axis(bp.X, 255))
+        self.assertGreater(self.pads.motion()[0], 0)
+        self.send(w, event(pad.SYN_DROPPED, kind=pad.EV_SYN))
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.assertEqual(self.send(w, tap(304), event(pad.SYN_REPORT, kind=pad.EV_SYN)), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        self.send(w, axis(bp.X, 128), axis(bp.X, 255))
+        self.assertGreater(self.pads.motion()[0], 0)
+        self.now += 1.1
+        self.assertEqual(self.pads.poll(), ())
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+        b = self.plug('/dev/input/event8')
+        self.send(w, axis(bp.X, 128), axis(bp.X, 255))
+        self.send(b, axis(bp.X, 128), axis(bp.X, 0))
+        self.assertGreater(self.pads.motion()[0], 0)
+        del self.devices['/dev/input/event3']
+        self.now += 1
+        self.pads.poll()
+        self.assertLess(self.pads.motion()[0], 0)
+        self.pads.close()
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
+
+    def test_udev_permission_retry_and_read_failure_stop_motion(self):
+        self.pads.set_pointer(True)
+        with patch.object(os, "open", side_effect=PermissionError()):
+            w = self.plug()
+        self.assertFalse(self.pads.pads)
+        self.now += 1
+        self.assertEqual(self.pads.poll(), ())
+        self.send(w, axis(bp.X, 255))
+        self.assertGreater(self.pads.motion()[0], 0)
+        with patch.object(os, "read", side_effect=OSError("unplugged")):
+            self.assertEqual(self.send(w, tap(304)), ())
+        self.assertFalse(self.pads.pads)
+        self.assertEqual(self.pads.motion(), (0, 0, 0))
 
     def test_hotplug_replaced_device_and_two_controllers(self):
         a = self.plug()

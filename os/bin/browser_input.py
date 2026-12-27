@@ -1,4 +1,4 @@
-"""One-way key delivery from the OS dock to the focused external browser.
+"""One-way key and pointer delivery to the focused external browser.
 
 No text buffers, clipboard, subprocesses or per-key diagnostics. The dock
 selects a browser XID. Verify that same XID again while sending every key.
@@ -18,7 +18,7 @@ _COMMANDS = {
     "Alt+Left": ("Alt_L", "Left"), "Alt+Right": ("Alt_L", "Right"),
     "Ctrl+r": ("Control_L", "r"), "Ctrl+plus": ("Control_L", "plus"),
     "Ctrl+minus": ("Control_L", "minus"), "Ctrl+0": ("Control_L", "0"),
-    "Ctrl+j": ("Control_L", "j"),
+    "Ctrl+j": ("Control_L", "j"), "Ctrl+l": ("Control_L", "l"),
 }
 _U = c.c_ulong
 _PTR = c.c_void_p
@@ -144,11 +144,92 @@ def _deliver(x, xt, display, xid, key):
             x.XChangeKeyboardMapping(display, spare, 1, c.byref(_U(0)), 1)
 
 
-def send(xid, key):
-    """Send exactly one printable character or one supported browser action."""
-    if type(xid) is not int or not 1 < xid <= 0xffffffff or type(key) is not str:
-        return False
-    if key not in _COMMANDS and not (len(key) == 1 and key.isprintable()):
+def _query(x, display, window):
+    root, child, mask = _U(), _U(), c.c_uint()
+    rx, ry, wx, wy = (c.c_int() for _ in range(4))
+    if not x.XQueryPointer(display, _U(window), c.byref(root), c.byref(child),
+                           c.byref(rx), c.byref(ry), c.byref(wx), c.byref(wy), c.byref(mask)):
+        return None
+    # Refuse a drag, modified click, or a button already held on a real mouse.
+    if mask.value & ~16:
+        return None
+    return root.value, child.value, rx.value, ry.value, wx.value, wy.value
+
+
+def _destination(x, display, xid, dx, dy):
+    current = _query(x, display, xid)
+    if not current:
+        return None
+    root, _, rx, ry, wx, wy = current
+    base = _U()
+    left, top = c.c_int(), c.c_int()
+    w, h, border, depth = (c.c_uint() for _ in range(4))
+    if not x.XGetGeometry(display, _U(xid), c.byref(base), c.byref(left), c.byref(top),
+                          c.byref(w), c.byref(h), c.byref(border), c.byref(depth)):
+        return None
+    if base.value != root or root != x.XDefaultRootWindow(display):
+        return None
+    # Geometry is parent-relative under Openbox. Get the client origin in
+    # physical root pixels from the same pointer sample on both windows.
+    screen = x.XDefaultScreen(display)
+    x0, y0 = rx - wx, ry - wy
+    right = min(x.XDisplayWidth(display, screen), x0 + w.value)
+    bottom = min(x.XDisplayHeight(display, screen), y0 + h.value)
+    x0, y0 = max(0, x0), max(0, y0)
+    if x0 >= right or y0 >= bottom:
+        return None
+    if not (x0 <= rx < right and y0 <= ry < bottom):
+        if not (dx or dy):
+            return None  # Never turn a click on the dock into a page click.
+        rx, ry = (x0 + right) // 2, (y0 + bottom) // 2
+    return root, screen, max(x0, min(rx + dx, right - 1)), max(y0, min(ry + dy, bottom - 1))
+
+
+def _under_pointer(x, display, root, xid, px, py):
+    # A rectangle test alone would click an overlapping panel or popup.
+    # Follow the visible hit-test path through the window manager's frames.
+    parent = root
+    for _ in range(8):
+        hit = _query(x, display, parent)
+        if not hit or hit[0] != root or hit[2:4] != (px, py) or not hit[1]:
+            return False
+        parent = hit[1]
+        if parent == xid:
+            return True
+    return False
+
+
+def _point(x, xt, display, xid, dx, dy, wheel, click):
+    with _atomic(x, display):
+        if not _active(x, display, xid):
+            return False
+        target = _destination(x, display, xid, dx, dy)
+        if not target:
+            return False
+        root, screen, px, py = target
+        if (dx or dy) and not xt.XTestFakeMotionEvent(display, screen, px, py, _U(0)):
+            return False
+        if not click and not wheel:
+            return True
+        # A context menu can own the pointer even if it is nowhere near
+        # the cursor. Probe for an existing grab, then release ours before
+        # sending any buttons. No other client can grab while _atomic holds.
+        if x.XGrabPointer(display, _U(xid), 1, 0, 1, 1, _U(0), _U(0), _U(0)) != 0:
+            return False
+        x.XUngrabPointer(display, _U(0))
+        button = 1 if click else 5 if wheel > 0 else 4
+        for _ in range(abs(wheel) or 1):
+            if not _under_pointer(x, display, root, xid, px, py):
+                return False
+            if not xt.XTestFakeButtonEvent(display, button, 1, _U(0)):
+                return False
+            if not xt.XTestFakeButtonEvent(display, button, 0, _U(0)):
+                return False
+        return True
+
+
+def _dispatch(fn, xid, *args):
+    if type(xid) is not int or not 1 < xid <= 0xffffffff:
         return False
     try:
         x, xt = c.CDLL("libX11.so.6"), c.CDLL("libXtst.so.6")
@@ -163,8 +244,23 @@ def send(xid, key):
             event, error, major, minor = (c.c_int() for _ in range(4))
             if not xt.XTestQueryExtension(display, c.byref(event), c.byref(error), c.byref(major), c.byref(minor)):
                 return False
-            return _deliver(x, xt, display, xid, key)
+            return fn(x, xt, display, xid, *args)
         finally:
             x.XCloseDisplay(display)
     except (OSError, AttributeError, c.ArgumentError):
         return False
+
+
+def send(xid, key):
+    """Send exactly one printable character or one supported browser action."""
+    if type(key) is not str or key not in _COMMANDS and not (len(key) == 1 and key.isprintable()):
+        return False
+    return _dispatch(_deliver, xid, key)
+
+
+def pointer(xid, dx=0, dy=0, wheel=0, click=False):
+    """Move in X11 pixels or send a primary click or wheel steps (positive down)."""
+    if (type(click) is not bool or any(type(n) is not int for n in (dx, dy, wheel))
+            or abs(wheel) > 8 or click and wheel or not (dx or dy or wheel or click)):
+        return False
+    return _dispatch(_point, xid, dx, dy, wheel, click)

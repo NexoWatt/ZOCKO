@@ -1,7 +1,7 @@
 'use strict';
 /* Only the native host can download, verify and install a package. */
 window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,online})=>{
- const current='0.11.8';
+ const current='0.11.9';
  let status='idle',version='',format='',note='',last=0,timer,generation=0;
  const automatic=()=>read('updateAuto',true)===true;
  const beta=()=>read('updateChannel','stable')==='beta';

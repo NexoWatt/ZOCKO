@@ -100,6 +100,29 @@ class PadTests(unittest.TestCase):
                   press(PS, 1, 60000), press(PS, 0, 10000))
         self.assertEqual(self.home.call_count, 3)
 
+    def test_isolated_long_guide_restarts_controls_only_on_release(self):
+        recovery = Mock()
+        self.monitor.recover = recovery
+        w = self.plug()
+        self.monitor.scan()
+        for i, guide in enumerate([PS, 102, 172]):
+            self.send(w, press(guide), press(guide, 2, 2100000))
+            self.assertEqual(recovery.call_count, i)
+            self.send(w, press(guide, 0, 2200000), press(guide, 0, 2200001))
+            self.assertEqual(recovery.call_count, i + 1)
+        self.send(w, press(PS), press(PS, 0, 1999999),
+                  press(PS), press(PS, 0, 10000001),
+                  press(PS), press(304), press(PS, 0, 2200000),
+                  press(PS), press(304, 0), press(PS, 0, 2200000),
+                  press(PS), sync(3), sync(0), press(PS, 0, 2200000))
+        self.assertEqual(recovery.call_count, 3)
+        self.home.assert_not_called()
+        self.send(w, press(PS), press(PS, 0, 120000))
+        self.home.assert_called_once_with()
+        # A previously held face button does not block the normal short Home.
+        self.send(w, press(304), press(PS), press(PS, 0, 120000), press(304, 0))
+        self.assertEqual(self.home.call_count, 2)
+
     def test_two_pads_and_reused_path(self):
         left = self.plug()
         right = self.plug("/dev/input/event5")
@@ -175,6 +198,52 @@ class DiscoveryTests(unittest.TestCase):
              patch.object(pad.os, "lstat", side_effect=[info, Mock(st_mode=stat.S_IFLNK), FileNotFoundError()]):
             self.assertEqual(list(pad.devices()), [(PATH, (6, 12, 14))])
             paths.assert_called_once_with("/dev/input/event[0-9]*")
+
+
+class HelperTests(unittest.TestCase):
+    def test_hung_dock_is_recycled_without_killing_the_browser(self):
+        helpers = {name: Mock() for name in pad.HELPERS}
+        bar = helpers["browser_bar.py"]
+        bar.poll.return_value = None
+        bar.wait.side_effect = pad.subprocess.TimeoutExpired("dock", .35)
+        with patch.object(pad.subprocess, "run",
+                          side_effect=pad.subprocess.TimeoutExpired("xdotool", 1.5)) as activate:
+            pad.recover_console(helpers)
+        bar.terminate.assert_called_once_with()
+        bar.kill.assert_called_once_with()
+        helpers["pad.py"].terminate.assert_not_called()
+        helpers["nintendo.py"].terminate.assert_not_called()
+        activate.assert_called_once_with(
+            ["xdotool", "search", "--class", "^ZockoConsole$", "windowactivate", "--sync"],
+            timeout=1.5)
+
+    def test_supervisor_restores_only_exited_helpers_and_stops_with_owner(self):
+        listener, mapper, dock, replacement = [Mock() for _ in range(4)]
+        listener.poll.return_value = 1
+        for instance in (mapper, dock, replacement):
+            instance.poll.return_value = None
+        with patch.object(pad.os, "getppid", side_effect=[13, 13, 13, 1]), \
+                patch.object(pad.time, "monotonic", side_effect=[0, .25, 2]), \
+                patch.object(pad.time, "sleep"), \
+                patch.object(pad.subprocess, "Popen",
+                             side_effect=[listener, mapper, dock, replacement]) as launch:
+            pad.supervise(13)
+        self.assertEqual([c.args[0][-2] for c in launch.call_args_list],
+                         ["pad.py", "nintendo.py", "browser_bar.py", "pad.py"])
+        self.assertEqual([len(c.kwargs["pass_fds"]) for c in launch.call_args_list], [1, 0, 0, 1])
+        listener.terminate.assert_not_called()
+        for proc in (mapper, dock, replacement):
+            proc.terminate.assert_called_once_with()
+            proc.kill.assert_not_called()
+
+    def test_child_cannot_run_a_user_path_or_outlive_supervisor(self):
+        with self.assertRaises(ValueError):
+            pad.child(1, "../../other.py", -1)
+        with patch("ctypes.CDLL") as libc, patch.object(pad.os, "getppid", return_value=8), \
+                patch.object(pad, "listen") as listen:
+            libc.return_value.prctl.return_value = 0
+            pad.child(2, "pad.py", -1)
+            listen.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -97,6 +97,14 @@ function osAction(cmd){
  if(cmd.startsWith('downloads'))return transfers.action(cmd);
  if(cmd==='update')return osUpdate('ota-status');
  if(cmd==='power')return osPower();
+ if(cmd==='diagnostics')return osRequest({action:'diagnostics'},'Systemdiagnose','Prüfe die Steuerung …',data=>{
+   const info=[data.dock?'Browserleiste aktiv · Erkannte Gamepads '+data.pads:'Die Browserleiste meldet sich gerade nicht.'];
+   if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');
+   if(Number.isFinite(data.cpu))info.push('CPU '+data.cpu+' °C');
+   if(Number.isFinite(data.oom))info.push('Seit dem Start wegen Speichermangel beendete Prozesse '+data.oom);
+   dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
+          [['dismiss','Schließen'],['os:diagnostics','Aktualisieren']]);
+ });
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
  if(cmd.startsWith('cores-'))return osCores(cmd);
