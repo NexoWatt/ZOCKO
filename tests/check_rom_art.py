@@ -132,6 +132,13 @@ def check(browser):
     icon('#rom-grid', MATCH)
     page.locator('#retro-search').fill('teststrecke')
     photo('#rom-grid', LOCAL, LIME)
+    # In portrait, a filtered row can contain only a single imported game.
+    # Its absolutely positioned cover cannot provide the row's intrinsic height.
+    page.set_viewport_size({'width': 390, 'height': 844})
+    photo('#rom-grid', LOCAL, LIME)
+    image = card('#rom-grid', LOCAL).locator('img.rom-art')
+    assert image.bounding_box()['height'] >= 64
+    page.set_viewport_size({'width': 1024, 'height': 600})
     tap('page:0')
     photo('.console-side', LOCAL, LIME)
     assert set(local) == {LOCAL, MATCH, OTHER}, local
