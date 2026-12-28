@@ -1,0 +1,456 @@
+"""Private per-title graphics choices for OS launches. No shell, game writes or global modesets."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import tempfile
+import threading
+
+import hardware
+import native_games
+import steam_requirements
+
+LABELS = {"auto": "Automatisch", "performance": "Leistung", "balanced": "Ausgewogen",
+          "quality": "Qualität", "off": "Spielvorgabe"}
+EMULATORS = {"retroarch": "retroarch", "zocko-retro": "retroarch", "dolphin-emu": "dolphin",
+             "PPSSPPQt": "ppsspp", "mednafen": "mednafen"}
+PROFILES = Path.home() / ".config/zocko/game-graphics.json"
+CACHE = Path.home() / ".local/share/zocko/compatibility"
+LOCK = threading.Lock()
+_LAUNCHER = None
+# Only send parameters understood by the game's own parser. The Steam process
+# may be shared across launches, so don't attach environment overrides to it.
+SOURCE = {"220", "240", "320", "380", "400", "420", "440", "500", "550", "570", "620", "730", "4000"}
+UNITY = {"874390", "367520"}  # Reviewed separately from Steam's OS compatibility.
+UNREAL = {"996580", "1172620", "1672970"}
+
+
+def _key(value):
+    if not isinstance(value, str) or not 1 <= len(value) <= 80:
+        return None
+    if value.startswith("zlocal:"):
+        value = value[7:]
+        if not value.startswith(("exe:", "native:")):
+            return None
+    if value.startswith("steam:"):
+        return value if re.fullmatch(r"steam:[1-9][0-9]{0,9}", value) and int(value[6:]) < 0xffffffff else None
+    if re.fullmatch(r"(?:rom|exe):[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}", value):
+        return value
+    if value.startswith("native:") and value[7:] in native_games.GAMES:
+        return value
+
+
+def _read(path, limit=131072):
+    # No FIFO waits or symlink traversal through a user-owned profile.
+    if path.resolve() != path:
+        raise ValueError
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError
+        data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError
+        return data
+
+
+def _write(path, content):
+    if not path.is_absolute() or path.parent.resolve() != path.parent or path.is_symlink():
+        raise ValueError
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    file = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with file:
+            file.write(content)
+        os.replace(file.name, path)
+    finally:
+        Path(file.name).unlink(missing_ok=True)
+
+
+def _mode(key, mode=None):
+    with LOCK:
+        try:
+            settings = json.loads(_read(PROFILES))
+        except FileNotFoundError:
+            settings = {}
+        if (type(settings) is not dict or len(settings) > 1024 or
+                any(k != _key(k) or not isinstance(v, str) or v not in LABELS for k, v in settings.items())):
+            raise ValueError
+        if mode is not None:
+            if mode == "auto":
+                settings.pop(key, None)
+            else:
+                settings[key] = mode
+            if len(settings) > 1024:
+                raise ValueError
+            _write(PROFILES, json.dumps(settings, sort_keys=True).encode())
+        return settings.get(key, "auto")
+
+
+def _runtime():
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/run/user/1000")
+
+
+def _fragment(contents, suffix=".cfg"):
+    data = contents.encode()
+    path = _runtime() / ("zocko-graphics-" + hashlib.sha256(data).hexdigest()[:24] + suffix)
+    _write(path, data)
+    return str(path)
+
+
+def _screen(text):
+    """Use the primary output's *rotated* geometry, not the combined X11 desktop."""
+    screens = []
+    for line in text.splitlines():
+        if line and not line[0].isspace():
+            match = re.match(r"^\S+ connected (primary )?(\d{3,5})x(\d{3,5})[+-]\d+[+-]\d+", line)
+            if match:
+                w, h = int(match[2]), int(match[3])
+                if 320 <= w <= 16384 and 240 <= h <= 16384:
+                    screens.append([bool(match[1]), w, h, 60])
+        elif screens and match and "*" in line:
+            rate = re.search(r"\s(\d{1,3}(?:\.\d+)?)\*", line)
+            if rate and 24 <= float(rate[1]) <= 500:
+                screens[-1][-1] = round(float(rate[1]))
+    return tuple(max(screens, key=lambda screen: screen[0])[1:]) if screens else None
+
+
+def _ram(key):
+    if key.startswith("steam:"):
+        number = key[6:]
+        try:
+            details = json.loads(_read(CACHE / (number + ".json")))
+            if type(details) is dict and str(details.get("id")) == number:
+                limit = details.get("ramMiB")
+                if type(limit) is int and 0 < limit <= 1024 * 1024:
+                    return limit
+        except (OSError, ValueError, RuntimeError):
+            pass
+        return steam_requirements.MINIMUM.get(number, [0])[0]
+    return 0
+
+
+def set_launcher(launcher):
+    """Reuse ZOCKO's own client selection and bounded Steam VDF reader."""
+    global _LAUNCHER
+    _LAUNCHER = launcher
+
+
+def _installed_engine(root):
+    # Inspect only file types, sizes and well-known relative names. Never
+    # read launch options, load a library or run a command from a game.
+    folder = _LAUNCHER.directory
+
+    def regular(fd, name):
+        try:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            return stat.S_ISREG(info.st_mode) and info.st_size > 0
+        except OSError:
+            return False
+
+    found = set()
+    with folder(root) as fd, os.scandir(fd) as entries:
+        win, linux = regular(fd, "UnityPlayer.dll"), regular(fd, "UnityPlayer.so")
+        try:
+            engine = stat.S_ISDIR(os.stat("Engine", dir_fd=fd, follow_symlinks=False).st_mode)
+        except OSError:
+            engine = False
+        if not (win or linux or engine):
+            return "steam"
+        for index, entry in enumerate(entries):
+            if index >= 256:
+                return "steam"
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            name = entry.name
+            if (win or linux) and name.endswith("_Data") and len(name) > 5:
+                stem = name[:-5]
+                if (win and regular(fd, stem + ".exe")) or (
+                        linux and (regular(fd, stem + ".x86_64") or regular(fd, stem))):
+                    try:
+                        with folder(root / name) as data:
+                            if regular(data, "globalgamemanagers"):
+                                found.add("unity")
+                    except OSError:
+                        pass
+            if engine and name != "Engine":
+                for platform, extension in (("Win64", ".exe"), ("Linux", "")):
+                    try:
+                        with folder(root / name / "Binaries" / platform) as binaries:
+                            if not regular(binaries, f"{name}-{platform}-Shipping{extension}"):
+                                continue
+                        with folder(root / name / "Content/Paks"):
+                            found.add("unreal")
+                    except OSError:
+                        pass
+    return found.pop() if len(found) == 1 else "steam"
+
+
+def _detect_steam(number, client):
+    if _LAUNCHER is None or not _LAUNCHER.steam_id(number):
+        return "steam"
+    client = client or _LAUNCHER.native_command("app_steam")
+    if client:
+        for root in _LAUNCHER.steam_libraries(client):
+            apps = root / "steamapps"
+            try:
+                with _LAUNCHER.directory(apps) as fd:
+                    spec = _LAUNCHER.steam_vdf(fd, f"appmanifest_{number}.acf", "appstate")
+                title, name = spec.get("name"), spec.get("installdir")
+                if (spec.get("appid") != number or spec.get("stateflags") != "4"
+                        or not isinstance(title, str) or not title.strip() or not title.isprintable()
+                        or not isinstance(name, str) or not name or not name.isprintable()
+                        or "/" in name or "\\" in name or name in (".", "..")
+                        or name.startswith(("SteamLinuxRuntime", "Steamworks Shared", "Proton "))):
+                    continue
+                return _installed_engine(apps / "common" / name)
+            except (OSError, ValueError):
+                continue
+    return "steam"
+
+
+def _backend(key, emulator, client=None):
+    if key.startswith("steam:"):
+        game = key[6:]
+        if game in SOURCE:
+            return "source"
+        if game in UNITY:
+            return "unity"
+        if game in UNREAL:
+            return "unreal"
+        return "openttd" if game == "1536610" else _detect_steam(game, client)
+    if key.startswith("exe:"):
+        return "wine"
+    if key.startswith("native:"):
+        return native_games.GAMES[key[7:]].executable
+    return emulator or "retro"
+
+
+def _profile(key, emulator, mode, client=None):
+    d = hardware.request({"action": "hardware"})
+    if not d.get("ok"):
+        raise ValueError
+    screen = _screen(hardware._probe("/usr/bin/xrandr", "--current"))
+    width, height, refresh = screen or (1280, 720, 60)
+    gpu = d.get("vulkan") or d.get("renderer") or "GPU unbekannt"
+    cores, ram = d.get("cores") or 0, d.get("ramTotal") or 0
+    arm = d.get("arch") == "aarch64"
+    backend = _backend(key, emulator, client)
+    required = _ram(key)
+    accelerated = (d.get("accelerated") is True or bool(d.get("vulkan"))) and not hardware.SOFTWARE.search(gpu)
+    limited = not accelerated or cores < 4 or ram < 3072 or ram < required
+    discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
+    effective = mode
+    if mode == "auto":
+        if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart"))):
+            effective = "performance"
+        elif not arm and discrete and cores >= 6 and ram >= max(12288, required * 1.5):
+            effective = "quality"
+        else:
+            effective = "balanced"
+
+    level = {"performance": 0, "balanced": 1, "quality": 2, "off": 1}[effective]
+    # Preserve the active aspect ratio (including a Deck's 16:10 display).
+    max_width = (1280, 1600, 2560)[level]
+    if mode == "auto" and arm:
+        max_width = 1280
+    factor = min(1.0, max_width / width, max_width * 0.75 / height)
+    w, h = (int(edge * factor) // 2 * 2 for edge in (width, height))
+    fps = min(refresh, (30 if arm or limited else 120, 60, 120)[level])
+    scale = min((1, 2, 4)[level], max(1, round(height / (272 if backend == "ppsspp" else 528))))
+    size = f"{w} × {h}"
+    sync = ("VSync nach Spiel, Standard aus", "VSync nach Spiel, Standard an", "VSync an")[level]
+    filter_name = "weich" if level == 2 else "scharf"
+    note = "Zielwerte. Spiele können eigene Einstellungen bevorzugen."
+    if effective == "off":
+        summary = "Unveränderter Spielstart."
+        note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
+    elif backend in ("retroarch", "mednafen"):
+        summary = f"Bildfilter {filter_name} · " + ("ganzzahlige Skalierung" if not level else "Seitenverhältnis erhalten")
+        note = "Originaltempo der Konsole. Die interne 3D-Auflösung bestimmt der Emulator."
+    elif backend in ("dolphin", "ppsspp"):
+        summary = f"{scale}× interne Auflösung · " + ("ohne MSAA" if backend == "dolphin" else "Vollbild")
+        note = "Das Spiel behält sein Originaltempo. Ein höherer Faktor benötigt mehr Grafikleistung."
+        if backend == "ppsspp":
+            note += "PPSSPP speichert in dieser Sitzung keine Änderungen an den Einstellungen."
+    elif backend == "retro":
+        summary = "Je nach Emulator werden Bildfilter oder interne Auflösung angepasst."
+        note = "Nur bei lokalem Emulatorstart. Das Spiel behält sein Originaltempo."
+    elif backend in ("love", "luanti"):
+        summary = "Mesa · " + sync
+        note = "Nur bei kompatiblen OpenGL-Treibern. Die Auflösung wählt das Spiel."
+    elif backend == "wine":
+        summary = f"Wine-Desktop {size} · DXVK-Ziel {fps} FPS"
+        note = "Der FPS-Wert greift nur bei aktivem, kompatiblem DXVK."
+    elif backend == "steam":
+        summary = f"Empfehlung im Spiel · {size} · {fps} FPS"
+        note = "Für diesen Steam-Titel fehlen sichere Startoptionen. Stelle die Werte im Spiel selbst ein."
+    else:
+        summary = f"Startauflösung {size}" + (f" · Ziel {fps} FPS" if backend in ("source", "pingus.bin", "wesnoth") else "")
+    if required and ram and ram < required:
+        note += f" Steam nennt mindestens {required} MiB RAM. Grafikoptionen ersetzen keinen Speicher."
+    if arm and key.startswith("steam:"):
+        note += " FEX und ARM64-Proton setzen einen kompatiblen Titel voraus."
+    display = f"{width} × {height} · {refresh} Hz" if screen else "Bildschirm unbekannt · Ziel bis 1280 × 720"
+    processor = d.get("cpuModel") or ("ARM64" if arm else "x86-64")
+    device = " · ".join(filter(None, (d.get("model"), processor, gpu, f"{cores} Threads" if cores else None,
+                                      f"{ram} MiB RAM" if ram else None, display)))
+    return dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
+                fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend)
+
+
+def request(data):
+    """Only a catalogue key, optional emulator tag and enumerated mode cross the API."""
+    if type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000:
+        return {"ok": False}
+    key, emulator = _key(data.get("id")), data.get("emulator", "")
+    fields = {"action", "id"} | ({"emulator"} if "emulator" in data else set())
+    mode = None
+    if data.get("action") == "graphics-set":
+        fields.add("mode")
+        mode = data.get("mode")
+        if not isinstance(mode, str) or mode not in LABELS:
+            return {"ok": False}
+    elif data.get("action") != "graphics-status":
+        return {"ok": False}
+    if not key or fields != set(data) or (emulator != "" and emulator not in EMULATORS.values()):
+        return {"ok": False}
+    try:
+        return _profile(key, emulator, _mode(key, mode))
+    except (OSError, RuntimeError, ValueError):
+        return {"ok": False, "error": "Das Grafikprofil konnte nicht geladen oder gespeichert werden."}
+
+
+def _identify(args, game_id):
+    """Match only known ZOCKO launch recipes. Never infer a title from a ROM's basename."""
+    program = Path(args[0]).name
+    if program in EMULATORS:
+        key = _key(game_id)
+        if key and key.startswith(("rom:", "pack:")) and len(args) > 1 and Path(args[-1]).is_absolute():
+            return key, EMULATORS[program]
+    elif program in ("flatpak", "bwrap") and len(args) >= 4 and args[-2] == "-applaunch":
+        if ((program == "flatpak" and args[-3] == "com.valvesoftware.Steam") or
+                (program == "bwrap" and args[-3].endswith("/steamrtarm64/steam"))):
+            return _key("steam:" + args[-1]), ""
+    elif (program == "flatpak" and len(args) >= 4 and args[-2] == "org.winehq.Wine" and
+          args[-3].startswith("--env=WINEPREFIX=") and args[-1].lower().endswith(".exe")):
+        return _key("exe:" + Path(args[-3]).name), ""
+    elif args[:2] == ["/bin/busybox", "env"]:
+        for slug, game in native_games.GAMES.items():
+            root = native_games.STORE / os.uname().machine / slug
+            if args == native_games._argv(game, root):
+                return "native:" + slug, ""
+    return None, ""
+
+
+def _retroarch(args, level):
+    if "-L" not in args or any(value.startswith("--appendconfig=") for value in args):
+        return args
+    fragment = _fragment('config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
+                         f'video_scale_integer = "{str(level == 0).lower()}"\n'
+                         f'video_smooth = "{str(level == 2).lower()}"\n')
+    if "--appendconfig" in args:
+        index = args.index("--appendconfig") + 1
+        args[index] += "|" + fragment  # Preserve controller bindings and their priority.
+        return args
+    return [args[0], "--appendconfig", fragment, *args[1:]]
+
+
+def _mednafen(args, level):
+    if "-force_module" not in args:
+        return args
+    system = args[args.index("-force_module") + 1]
+    if system not in ("md", "sms", "gg", "ss", "pce", "pcfx"):
+        return args
+    text = ""
+    if "-ovconfig" in args:
+        index = args.index("-ovconfig") + 1
+        path = Path(args[index])
+        if path != _runtime() / f"zocko-pad-{system}.cfg":
+            return args
+        text = _read(path).decode() + "\n"
+    text += f"{system}.videoip {int(level == 2)}\n{system}.stretch {'aspect' if level else 'aspect_int'}\n"
+    fragment = _fragment(text)
+    if "-ovconfig" in args:
+        args[index] = fragment
+        return args
+    return args[:-1] + ["-ovconfig", fragment, args[-1]]
+
+
+def _psp(args, scale, level):
+    # PPSSPP 1.19.3 immediately saves --appendconfig. Passing the *current*
+    # CPU mode first disables settings writes. Never replace the Memory Stick.
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    try:
+        text = _read(config / "ppsspp/PSP/SYSTEM/ppsspp.ini", 1024**2).decode("utf-8-sig")
+    except FileNotFoundError:
+        text = ""
+    current = re.search(r"^\s*CPUCore\s*=\s*(\S+)", text, re.M | re.I)
+    flag = {"0": "-i", "1": "-j", "2": "-r", "3": "-J"}.get(current[1] if current else "1")
+    if not flag or any(a.startswith("--appendconfig") for a in args):
+        return args
+    fragment = _fragment(f"[Graphics]\nInternalResolution = {scale}\n"
+                         f"AnisotropyLevel = {(0, 1, 2)[level]}\nTexScalingLevel = 1\n", ".ini")
+    return [args[0], flag, "--appendconfig=" + fragment, "--fullscreen", *args[1:]]
+
+
+def _wine(args, size, fps):
+    # explorer creates a virtual desktop in this game's existing prefix.
+    # Preserve the selected EXE as one argument even when its path has spaces.
+    path = args[-1]
+    if not path.startswith("/") or any(ch in path for ch in ('"', ':', '\\')):
+        return args
+    windows_path = "Z:" + path.replace("/", "\\")
+    return [*args[:-2], f"--env=DXVK_CONFIG=dxvk.maxFrameRate = {fps}", args[-2],
+            r"C:\windows\explorer.exe", f"/desktop=ZOCKO,{size}", windows_path]
+
+
+def prepare(argv, game_id=None):
+    """Return a launch-local command. Diagnostics and profile I/O must never block normal play."""
+    if not argv or os.getuid() != 1000 or os.geteuid() != 1000:
+        return argv
+    try:
+        args = [os.fsdecode(arg) for arg in argv]
+        key, emulator = _identify(args, game_id)
+        if not key:
+            return argv
+        mode = _mode(key)
+        if mode == "off":
+            return argv
+        p = _profile(key, emulator, mode, args[:-2] if key.startswith("steam:") else None)
+        target, level, scale = p["backend"], p["level"], p["scale"]
+        w, h, fps = str(p["width"]), str(p["height"]), str(p["fps"])
+        size = f"{w}x{h}"
+        if target == "dolphin" and "-e" in args:
+            return [args[0], "-C", f"GFX.Settings.InternalResolution={scale}", "-C", "GFX.Settings.MSAA=1",
+                    "-C", "GFX.Settings.SSAA=False", *args[1:]]
+        if target == "ppsspp":
+            return _psp(args, scale, level)
+        if target == "retroarch":
+            return _retroarch(args, level)
+        if target == "mednafen":
+            return _mednafen(args, level)
+        if target == "wine":
+            return _wine(args, size, fps)
+        if target == "supertux2":
+            return args + ["--geometry", size]
+        if target == "supertuxkart":
+            return args + ["--screensize=" + size]
+        if target == "openttd":
+            return args + ["-r", size]
+        if target == "wesnoth":
+            return args + ["--resolution", size, "--max-fps", fps]
+        if target == "pingus.bin":
+            return args + ["--geometry", size, "--fps", fps]
+        if target in ("love", "luanti"):
+            return [*args[:2], "vblank_mode=" + str(level + 1), *args[2:]]
+        if target == "source":
+            return args + ["-w", w, "-h", h, "+fps_max", fps]
+        if target == "unity":
+            return args + ["-screen-width", w, "-screen-height", h]
+        if target == "unreal":
+            return args + ["-ResX=" + w, "-ResY=" + h]
+    except (OSError, RuntimeError, TypeError, ValueError, IndexError):
+        pass
+    return argv

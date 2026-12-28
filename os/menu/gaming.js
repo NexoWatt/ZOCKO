@@ -54,7 +54,8 @@ window.zockoGames=(()=>{
      ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],
      pc()?['deck:status','Steam und Proton']:['games:arm','Steam für ARM64'],
      pc()?['games:windows','Windows mit Wine']:['games:proton','Windows mit Proton'],
-     ['os:cores-status','Retro-Emulatoren'],['quality:list','Spielprofile'],done],
+     ...(!pc()?[['games:android','Android auf dem Pi 5']]:[]),['os:cores-status','Retro-Emulatoren'],
+     ['quality:list','Spielprofile'],['games:lookup','Steam-Spiel prüfen'],done],
      '<div class="local-note">Wähle eine Quelle. ZOCKO prüft den Startweg und den freien Platz vor der Einrichtung.</div>');
  }
  function nativeList(group,id){
@@ -69,7 +70,7 @@ window.zockoGames=(()=>{
          (g.installed?'Installiert':g.available?g.mb+' MiB':'Prüfen')]),home,done],
        '<div class="local-note">Die Größen geben den benötigten freien Platz an.</div>');
      const actions=game.installed?[
-       ['games:play:'+id,'Spielen'],['games:remove:'+id,'Deinstallieren']]:
+       ['games:play:'+id,'Spielen'],['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel'],['games:remove:'+id,'Deinstallieren']]:
        game.removable?[['games:remove:'+id,'Reste entfernen']]:game.available?[['games:install:'+id,'Installation prüfen']]:
        [['os:ota-storage','Speicherplatz prüfen']];
      menu(game.name,[game.detail,game.reason].filter(Boolean).join(' '),[...actions,back,home],
@@ -95,7 +96,7 @@ window.zockoGames=(()=>{
    if(r.busy)return running(r,false,'windows');
    const game=r.games?.find(g=>g.id===id);
    if(game&&r.wine)return menu(game.name,game.detail+'. Starte nur Dateien aus vertrauenswürdiger Quelle. Das Spiel hat Zugriff auf seinen Ordner und das Wine-Profil.',
-     [['games:windows','Zurück'],['games:run:'+id,'Mit Wine starten']]);
+     [['games:windows','Zurück'],['games:run:'+id,'Mit Wine starten'],['games:graphics:zlocal:exe:'+id,'Grafik für dieses Spiel']]);
    const games=r.games||[],start=page*6;
    const tools=r.wine?[...games.slice(start,start+6).map(g=>['games:exe:'+g.id,g.name]),
      ...(page?[['games:windows:'+(page-1),'‹ Vorherige']]:[]),...(games.length>start+6?[['games:windows:'+(page+1),'Weitere ›']]:[]),
@@ -104,9 +105,96 @@ window.zockoGames=(()=>{
      [...tools,['games:windows','Neu suchen'],home,done],
      '<div class="local-note">Lege deine entpackten, portablen Spiele in ZOCKO/Windows oder ZOCKO/Downloads/Windows ab. Verwende pro Spiel einen eigenen Ordner. Installationsprogramme und Kopierschutz können Probleme verursachen.</div>');
  }
+ const steamId=a=>a?.steamId||a?.id?.match(/^steam:(\d+)$/)?.[1];
+ const graphicsKey=a=>steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
+ function options(a,internal){
+   const list=[];
+   const supported=!a.system||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
+   if(!internal&&supported&&graphicsKey(a))list.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
+   if(steamId(a))list.push(['games:requirements:'+steamId(a),'Steam-Anforderungen']);
+   return list;
+ }
+ const profiles={auto:'Automatisch',performance:'Leistung',balanced:'Ausgewogen',quality:'Qualität',off:'Spielvorgabe'};
+ function graphics(id,mode){
+   const a=get(id),key=graphicsKey(a);
+   if(!key)return menu('Grafik','Lade die Spielebibliothek neu.',[home,done]);
+   const emulator=a.system?emulatorChoice(a)?.id:'';
+   const em=['retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
+   request({action:mode?'graphics-set':'graphics-status',id:key,...em,...(mode?{mode}:{})},r=>{
+     const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
+     menu(a.name,r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
+       facts([['Auswahl',profiles[r.mode]],['Beim Start',r.label]])+
+       '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(r.note)+'</div>');
+   });
+ }
+ let androidToken='';
+ function androidBoot(step){
+   if(pc())return selection();
+   const back=['games:android','Zurück'];
+   if(step==='check')return request({action:'android-check'},r=>{
+     if(!r.token)return menu('Android','Bitte erneut prüfen.',[back,done]);
+     androidToken=r.token;
+     menu('Jetzt zu Android wechseln?','ZOCKO startet den Pi einmal vom USB-Laufwerk. Speichere vorher deine Spiele. Android kann auf die SD-Karte zugreifen. Verwende nur ein selbst geprüftes Medium.',
+       [back,['games:android:start','Ich vertraue dem Medium · neu starten']],
+       '<div class="local-note">Für die Rückkehr Android ausschalten, das Laufwerk abziehen und den Pi mit der ZOCKO-Karte starten.</div>');
+   });
+   if(step==='start'&&androidToken){
+     const token=androidToken;
+     androidToken='';
+     return request({action:'android-boot',confirm:'yes',token},()=>menu('Android','Der Pi startet neu. Lass das Android-Laufwerk angeschlossen.',[done]));
+   }
+   androidToken='';
+   if(step==='guide')return menu('Android vorbereiten','1. Sichere deine Daten. Verwende ein eigenes USB-Laufwerk mit einem passenden Android für den Pi 5. Das Schreiben des Abbilds löscht dieses Laufwerk.',
+     [back,done],'<div class="local-note">2. Aktiviere in der config.txt des Android-Laufwerks dtoverlay=android-usb. Teste den ersten Start ohne SD-Karte. Schalte den Pi anschließend ganz aus.</div>'+
+     '<div class="local-note">3. Starte ZOCKO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Die Anleitung und das Prüfprogramm findest du unter github.com/NexoWatt/ZOCKO im Ordner os/android.</div>');
+   menu('Android auf dem Pi 5','Android läuft als eigenes Betriebssystem direkt auf dem Pi 5. Du brauchst ein vorbereitetes Android-USB-Laufwerk und ZOCKO auf der microSD.',
+     [['games:android:check','Android-Laufwerk prüfen'],['games:android:guide','Vorbereitung und erster Start'],home,done],
+     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK bei Bedarf unter Android. Dein USB-Stick für Softwareupdates dient nur zum Aktualisieren.</div>');
+ }
+ function lookup(){
+   menu('Steam-Spiel prüfen','Gib die App-ID aus der Steam-Adresse ein. Für store.steampowered.com/app/730/ ist das 730.',
+     [['games:find','Spiel auswählen'],home,done],
+     '<input type="text" inputmode="numeric" id="steam-game-id" maxlength="10" aria-label="Steam-App-ID" placeholder="Steam-App-ID" autocomplete="off">'+
+     '<div class="game-numbers">'+[1,2,3,4,5,6,7,8,9,0,'⌫'].map(n=>btn('games:digit:'+n,n+'','plain')).join('')+'</div>');
+ }
+ function requirements(id,load){
+   if(!/^[1-9]\d{0,9}$/.test(id))return lookup();
+   const action=load?'requirements-refresh':'requirements-status';
+   request({action,id,...(load?{confirm:'yes'}:{})},async r=>{
+     const current=modal.firstChild;
+     if(load){
+       await refresh();
+       if(modal.hidden||current!==modal.firstChild)return;
+       render(true);
+     }
+     const g=r.item, a=all().find(a=>steamId(a)===id);
+     const profile=hub.profile();
+     const fit=window.zockoCompatibility(a||{steamId:id},{...profile,requirements:{[id]:g}});
+     const info=g?[['Minimum',g.source],['Stand',g.date],['Prozessor',g.processor||'Keine Angabe'],['Grafik',g.graphics||'Keine Angabe'],
+       ['Linux-Version',g.linux?'Auf Steam gelistet':'Nicht gelistet'],['Steam Deck',['Ungeprüft','Nicht unterstützt','Spielbar','Verifiziert'][g.deck]||'Keine Angabe']]:[];
+     menu(g?.name||a?.name||'Steam · '+id,fit?.note||'Für diese App-ID sind keine Anforderungen gespeichert.',
+       [['games:fetch:'+id,g?'Bei Steam aktualisieren':'Bei Steam abrufen'],...(a?[['quality:title:'+a.id,'Zum Spielprofil']]:[]),
+         ['games:lookup','Andere App-ID'],home,done],(info.length?facts(info):'')+
+       '<div class="local-note">Beim Abruf erhält Steam die App-ID '+esc(id)+' und deine IP-Adresse. Das Ergebnis bleibt auf diesem Gerät. Die Bewertung für Steam Deck gilt für SteamOS.</div>');
+   });
+ }
  function action(value){
    const [cmd,id]=value.split(':');
-   if(['linux','ports','native'].includes(cmd))return nativeList(cmd,id);
+   if(cmd==='ports')return window.zockoPorts.action(value);
+   if(cmd==='graphics')return graphics(value.slice(9));
+   if(cmd==='profile'&&Object.hasOwn(profiles,id))return graphics(value.slice(9+id.length),id);
+   if(cmd==='android')return androidBoot(id);
+   if(cmd==='lookup')return lookup();
+   if(cmd==='digit'||cmd==='find'){
+     const input=modal.querySelector('#steam-game-id');
+     if(!input)return lookup();
+     if(cmd==='find')return requirements(input.value.trim(),false);
+     if(id==='⌫')input.value=input.value.slice(0,-1);
+     else if(/^\d$/.test(id)&&input.value.length<10)input.value+=id;
+     return;
+   }
+   if(cmd==='requirements'||cmd==='fetch')return requirements(id,cmd==='fetch');
+   if(['linux','native'].includes(cmd))return nativeList(cmd,id);
    if(cmd==='arm')return request({action:'games-status'},arm);
    if(cmd==='windows'||cmd==='exe')return request({action:'games-status'},r=>windows(r,cmd==='exe'?id:'',cmd==='windows'&&/^\d+$/.test(id)?+id:0));
    if(cmd==='proton')return menu('Windows mit Proton','Starte Steam und wähle in den Eigenschaften des Spiels unter Kompatibilität eine ARM64-Proton-Version. Für eine eigene EXE wähle zuerst „Steam-fremdes Spiel hinzufügen“. Steam lädt Proton. Grafikleistung, Kopierschutz oder Anti-Cheat können den Start verhindern.',[['games:arm','Steam und Proton prüfen'],home]);
@@ -133,5 +221,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open};
+ return {action,entries,open,options};
 })();

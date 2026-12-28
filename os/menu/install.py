@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.0."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.1."""
 from pathlib import Path
 import json
 import shutil
@@ -26,9 +26,12 @@ def backend(text):
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required"')
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
-                        'def launch(argv):\n    zocko_os.launch_native(argv)\n\n\n')
+                         "def launch(argv, game_id=None):\n    zocko_os.launch_native(argv, game_id)\n\n\n")
+    text = change(text, "                launch(argv)\n", '                if route == "api/rom":\n                    launch(argv, data["id"])\n                else:\n                    launch(argv)\n')
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
                   '''self.pc = PCSetup(sys.modules[__name__])
+        import game_graphics
+        game_graphics.set_launcher(sys.modules[__name__])
         self.deck = zocko_deck.SteamSetup(sys.modules[__name__])
         self.steam_link = SteamAccount(Path.home()/".config/zocko", zocko_deck.open_steam_page)
         zocko_os.start_bluetooth()''')
@@ -46,7 +49,10 @@ def backend(text):
     text = change(text, 'steam = steam_games(client) if client and device["arch"] == "x86_64" else {}',
                   """device["steamArm"] = bool(device["arch"] == "arm64" and client)
             steam = steam_games(client) if client else {}
-            import gaming
+            import gaming, steam_requirements
+            ids = {app['steamId'] for app in APPS.values() if app.get('steamId')}
+            ids.update(key[6:] for key in steam)
+            device["requirements"] = steam_requirements.inventory(ids)
             device.update(gaming.device_info(device["steamArm"]))
             local_titles = gaming.inventory()""")
     text = change(text, '"steamGames": sorted(steam.values()', '"localTitles": local_titles, "steamGames": sorted(steam.values()')
@@ -131,11 +137,11 @@ def frontend(text):
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
                   "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
-                  (HERE / 'gaming.css').read_text() + '\n' + (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
+                  (HERE / 'gaming.css').read_text() + '\n' + (HERE / 'ports.css').read_text() + '\n' + (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
     text = change(text, " if(id.startsWith('droid:'))", " if(id.startsWith('zlocal:'))return window.zockoGames.open(id);\n if(id.startsWith('droid:'))")
-    text = change(text, 'function settings(){\n const row=', (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
@@ -163,7 +169,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.0');")
+                        "return osSystem.view(row,'0.12.1');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Mit Share oder Select öffnest du die Tastatur. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -278,8 +284,10 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
+    shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
+    shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())
     # Match the actual filenames supplied by Alpine's Beetle builds.

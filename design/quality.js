@@ -139,6 +139,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    const actions=[];
    if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
    if(check&&a.system&&/^(rom|pack):/.test(a.id))actions.push(['retro:options:'+a.id,'Spieloptionen']);
+   if(window.zockoGames)actions.push(...window.zockoGames.options(a,internal));
    if(window.zockoGames&&a.steamId&&hub.profile().arch==='arm64')actions.push(['games:arm','Steam für ARM64 prüfen']);
    if(check?.kind==='setup')actions.push(['book:details:'+a.id,'Installation prüfen']);
    if(internal)actions.push(['quality:setmode:'+a.id,'Profil · '+(modes[v.mode]||'Gerätestandard')]);

@@ -153,6 +153,7 @@ for asset in ('mark.svg', 'type.svg'):
 p=base/'linux/console/session.py'
 p.write_text(p.read_text().replace('monotonic() + 12','monotonic() + 40').replace('"/usr/bin/zocko"','"/usr/local/bin/zocko"').replace('"/usr/bin/touch"','"/bin/touch"').replace('"/usr/bin/touch ','"/bin/touch '))
 sp.run([sys.executable,'-B',str(src/'menu/install.py'),str(base)],check=True)
+sp.run([sys.executable,'-B',str(src/'menu/ports.py'),'--bundle',str(base/'linux')],check=True)
 if arch=='x86_64':sp.run([sys.executable,'-B',str(src/'steam/controls.py'),str(base)],check=True)
 p=base/'linux/launcher.py'
 p.write_text(p.read_text().replace('"--disable-session-crashed-bubble",','"--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-background-networking", "--disk-cache-size=67108864",'))

@@ -30,6 +30,25 @@ def test(browser, pc):
             body=req.post_data_json
             action=body['action']
             if action.startswith(('games-','native-')):requests.append(body)
+            if action=='ports-list':
+                item=dict(name="Mr. Rescue",status="LÖVE",reason="Spieldaten mit LÖVE",arch=["aarch64","x86_64"],genres=["arcade"],
+                          requirements=[],runtime=["LÖVE"],archiveMB=12,complete=True,game="mrrescue",installed=False)
+                return route.fulfill(json=dict(ok=True,total=1,supported=1,count=1,page=0,pages=1,arch=device["arch"],
+                                  free=512,release="2026-12-19",complete=True,loading=False,message="",entries=[item]))
+            if action.startswith(('android-', 'graphics-', 'requirements-')):
+                requests.append(body)
+            if action=='android-check':
+                return route.fulfill(json=dict(ok=True,token='test'))
+            if action.startswith('graphics-'):
+                return route.fulfill(json=dict(ok=True,mode=body.get("mode","auto"),label="Ausgewogen",device="GPU <img>",
+                                  summary="Startauflösung 1280 × 720",note="Nur dieses Spiel"))
+            if action.startswith('requirements-'):
+                item=None
+                if action=='requirements-refresh':
+                    item=dict(id='123',name="Test <img>",deck=2,source="Linux",processor="64 bit",date="2026-12-28",
+                              graphics="<img src=x>",ramMiB=8192,storageMB=3000,linux=True)
+                    device["requirements"]={"123":item}
+                return route.fulfill(json=dict(ok=True,item=item))
             if action=='games-status':
                 return route.fulfill(json=dict(ok=True,arm=arm,free=14,minimum=4 if pc else 10,wine=True,games=[exe]))
             if action=='native-install':
@@ -51,6 +70,11 @@ def test(browser, pc):
         if os.getenv('ZOCKO_CAPTURE'):
             page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f"local-{w}-{pc}.png"))
     tap('games:ports')
+    tap('games:ports:search')
+    tap('games:ports:key:m')
+    assert page.locator('#ports-search').input_value()=='m'
+    tap('games:ports:go')
+    tap('games:ports:show:0')
     tap('games:native:mrrescue')
     tap('games:install:mrrescue')
     assert all(r['action']=='native-status' for r in requests)
@@ -61,11 +85,34 @@ def test(browser, pc):
     tap('dismiss')
     tap('filter:2','main')
     page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').tap()
+    tap('games:graphics:zlocal:native:mrrescue')
+    tap('games:profile:performance:zlocal:native:mrrescue')
+    expect(page.locator('#popup')).to_contain_text('✓ Leistung')
+    assert dict(action='graphics-set',id='zlocal:native:mrrescue',mode='performance') in requests
+    assert not page.locator('#popup img').count()
+    tap('quality:title:zlocal:native:mrrescue')
+    tap('games:graphics:zlocal:native:mrrescue')
+    tap('games:profile:auto:zlocal:native:mrrescue')
+    expect(page.locator('#popup')).to_contain_text('✓ Automatisch')
+    tap('dismiss')
+    page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').tap()
     tap('games:play:mrrescue')
     expect(page.locator('#popup')).to_be_hidden()
     assert dict(action='native-play',id='mrrescue') in requests
     tap('games:home','main')
+    tap('games:lookup')
+    for n in '123':tap('games:digit:'+n)
+    tap('games:find')
+    expect(page.locator('#popup')).to_contain_text('App-ID 123')
+    assert not any(r['action']=='requirements-refresh' for r in requests)
+    tap('games:fetch:123')
+    expect(page.locator('#popup')).to_contain_text('Spielbar')
+    expect(page.locator('#popup')).to_contain_text('RAM prüfen')
+    assert dict(action='requirements-refresh',confirm='yes',id='123') in requests
+    assert not page.locator('#popup img').count()
+    tap('games:home')
     if pc:
+        assert not page.locator('#popup [data-action="games:android"]').count()
         tap('games:windows')
         tap('games:exe:'+exe['id'])
         expect(page.locator('#popup')).to_contain_text('Windows <svg>')
@@ -73,6 +120,17 @@ def test(browser, pc):
         expect(page.locator('#popup')).to_be_hidden()
         assert dict(action='games-exe',id=exe['id'],confirm='yes') in requests
     else:
+        tap('games:android')
+        tap('games:android:guide')
+        tap('games:android')
+        tap('games:android:check')
+        expect(page.locator('#popup')).to_contain_text('Speichere vorher')
+        assert not any(r['action']=='android-boot' for r in requests)
+        tap('games:android:start')
+        expect(page.locator('#popup')).to_contain_text('Der Pi startet neu')
+        assert dict(action='android-boot',confirm='yes',token='test') in requests
+        tap('dismiss')
+        tap('games:home','main')
         tap('games:arm')
         expect(page.locator('#popup')).to_contain_text('16 KiB')
         assert not page.locator('#popup img,[data-action="games:setup:arm"]').count()

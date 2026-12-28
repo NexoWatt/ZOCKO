@@ -81,6 +81,7 @@ if [ -x /usr/bin/glib-compile-schemas ]; then
   glib-compile-schemas --targetdir=/run/schemas /usr/share/glib-2.0/schemas || :
 fi
 if [ -f /etc/pi5 ]; then
+  [ -c /dev/vcio ] || modprobe vcio || :
   i=0
   until ls /sys/class/drm/card?-HDMI-A-* >/dev/null 2>&1 || [ $i -gt 40 ]; do sleep .25; i=$((i+1)); done
   for connector in /sys/class/drm/card?-HDMI-A-*; do

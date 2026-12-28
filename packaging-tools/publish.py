@@ -322,6 +322,21 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.1 · Grafikprofile, Spiele und Android auf dem Pi 5**\n\n"
+           "- **System → Spiele → Spielprofile** wählt die Grafik für unterstützte Spiele beim Start. "
+           "Select öffnet die Einstellungen des Titels. Bei unbekannten Steam-Spielen zeigt ZOCKO eine Empfehlung. "
+           "[Unterstützte Startoptionen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/menu/GRAPHICS.md)\n"
+           "- Über **Steam-Spiel prüfen** kannst du mit einer App-ID Mindestanforderungen und, soweit verfügbar, "
+           "die Steam-Deck-Bewertung von Valve abrufen und auf dem Gerät speichern.\n"
+           "- **Lokal spielen** bietet den durchsuchbaren PortMaster-Katalog, 25 ausgewählte LÖVE-Spiele und sechs Linux-Spiele bzw. Laufzeiten. "
+           "Der Filter **Mit ZOCKO-Startweg** zeigt die installierbaren Einträge.\n"
+           "- **[Android auf dem Pi 5](https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/android/README.md)** startet experimentell "
+           "von einem eigenen, vorbereiteten Android-USB-Laufwerk. ZOCKO bleibt auf microSD. Ein Android-System ist separat erforderlich. "
+           "Gerätetests auf echten Pi-5- und Deck-Systemen stehen noch aus.\n"
+           "- Ab 0.11.0 über **System → Softwareupdate → Beta → Jetzt prüfen**, "
+           "ab 0.11.5 auch als [USB-Update mit Signatur](https://nexowatt.github.io/ZOCKO/#usb). "
+           "Dafür brauchst du nur die beiden Dateien für dein Modell. Ein neuer Downloadversuch läuft bis einschließlich 0.11.13 von vorn.\n\n"
+           if tag == "v0.12.1" else "")
         + ("\n\n**ZOCKO 0.12.0 · Lokal spielen**\n\n"
            "- Bibliothek → Lokal spielen bündelt vier Linux-Spiele, fünf ausgewählte PortMaster-Titel und Retro-Emulatoren. "
            "Zusätzliche Spiele und Laufzeiten werden erst nach deiner Bestätigung geladen.\n"

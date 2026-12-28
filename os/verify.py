@@ -11,8 +11,9 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "steam_requirements.py", "steam_minimum.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
+assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()
 assert (src/'etc/udev/rules.d/73-zocko-wiiled.rules').read_bytes() == (Path(__file__).parent/'73-zocko-wiiled.rules').read_bytes()
@@ -34,7 +35,7 @@ for tool in ("glxinfo", "vulkaninfo"):
 kernel, = (src / "lib/modules").glob("*-*-*")
 modules = {Path(line.partition(":")[0]).name.split(".ko")[0] for index in ("modules.builtin", "modules.dep")
            for line in (kernel / index).read_text().splitlines()}
-graphics = {"vc4", "v3d"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
+graphics = {"vc4", "v3d", "vcio"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
 if src.name == "x86_64":
     assert any((src / "lib/firmware/nvidia").glob("*/gsp/gsp-*.bin.zst"))

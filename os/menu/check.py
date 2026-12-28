@@ -204,6 +204,35 @@ def verify_rollback(osmenu, launcher, path):
     print("OK · Rollback accepts only explicit confirmation and excludes running native games")
 
 
+def verify_launch_profile(osmenu, launcher, path):
+    """Match UI settings, the generated launcher and the command passed to Popen."""
+    import game_graphics as graphics
+    marker = path / "profile-test"
+    marker.touch()
+    hardware = dict(ok=True, model="Pi 5", arch="aarch64", cores=4, ramTotal=8050, accelerated=True, vulkan="V3D")
+    rom = "rom:" + "c"*32
+    args = ["/usr/bin/retroarch", "-L", "/usr/lib/libretro/bsnes_libretro.so", "/games/Race.sfc"]
+    with patch.object(osmenu, "OS_ID", marker), patch.object(osmenu.subprocess, "Popen") as start, \
+         patch.object(osmenu.threading, "Thread") as thread, patch.object(os, "getuid", return_value=1000), \
+         patch.object(os, "geteuid", return_value=1000), patch.object(graphics, "PROFILES", path/"profile-test.json"), \
+         patch.object(graphics.hardware, "request", return_value=hardware), patch.object(graphics.hardware, "_probe", return_value=""), \
+         patch.dict(os.environ, XDG_RUNTIME_DIR=str(path)):
+        for mode in ("auto", "quality", "off"):
+            result = osmenu.request(dict(action="graphics-set", id=rom, emulator="retroarch", mode=mode))
+            assert result["ok"] and result["mode"] == mode
+            launcher.launch(args, rom)
+            command = start.call_args.args[0]
+            if mode == "off":
+                assert command == args
+            else:
+                assert command[1] == "--appendconfig" and command[3:] == args[1:]
+                smooth = "true" if mode == "quality" else "false"
+                assert f'video_smooth = "{smooth}"' in Path(command[2]).read_text()
+            thread.call_args.kwargs["target"]()
+        assert start.call_count == 3
+    print("OK · Per-title profile from the OS request through emulator launch and reset")
+
+
 def verify_intro(osmenu, path):
     setting = path / ".config/zocko/intro-mode"
     identity = path / "zocko-id"
@@ -822,6 +851,7 @@ def main():
         assert zocko_os.emulator_name(["/usr/bin/dolphin-emu","private.iso"])=="Dolphin"
         verify_emulator_routes(launcher,path)
         verify_service(zocko_os,path)
+        verify_launch_profile(zocko_os,launcher,path)
         test=path/'health'
         test.mkdir()
         (test/'zocko-pad-status').write_text('20 2')

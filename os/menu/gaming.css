@@ -8,3 +8,7 @@
 .game-facts small,.local-note {color:#bfcfe0;font-size:.88em}
 .local-note {margin:.75em 0;line-height:1.45}
 @media (max-width:480px){.local-games .actions {grid-template-columns:1fr}}
+.local-games #steam-game-id {display:block;width:100%;min-width:0;padding:.6em 1em;color:inherit;background:#0a1a2e;border:1px solid #679ca8;border-radius:.6em;font-size:1.15em}
+.local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35rem;margin:.5rem 0 1rem}
+.local-games .game-numbers button {min-width:0;padding:.3em;justify-content:center}
+.local-games .game-numbers button:last-child {grid-column:span 2}
