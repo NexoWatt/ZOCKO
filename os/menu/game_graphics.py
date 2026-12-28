@@ -10,6 +10,8 @@ import threading
 
 import hardware
 import native_games
+import retro_graphics as retro
+import standalone_graphics
 import steam_requirements
 
 LABELS = {"auto": "Automatisch", "performance": "Leistung", "balanced": "Ausgewogen",
@@ -20,6 +22,7 @@ PROFILES = Path.home() / ".config/zocko/game-graphics.json"
 CACHE = Path.home() / ".local/share/zocko/compatibility"
 LOCK = threading.Lock()
 _LAUNCHER = None
+_METER = None  # One selected title until the kiosk restarts. No telemetry or disk writes.
 # Only send parameters understood by the game's own parser. The Steam process
 # may be shared across launches, so don't attach environment overrides to it.
 SOURCE = {"220", "240", "320", "380", "400", "420", "440", "500", "550", "570", "620", "730", "4000"}
@@ -101,7 +104,7 @@ def _fragment(contents, suffix=".cfg"):
     return str(path)
 
 
-def _screen(text, *, with_connector=False):
+def _screen(text, *, with_connector=False, default_refresh=60):
     """Use the primary output's *rotated* geometry, not the combined X11 desktop."""
     screens = []
     for line in text.splitlines():
@@ -110,7 +113,7 @@ def _screen(text, *, with_connector=False):
             if match:
                 w, h = int(match[2]), int(match[3])
                 if 320 <= w <= 16384 and 240 <= h <= 16384:
-                    screens.append([bool(match[1]), line.split()[0], w, h, 60])
+                    screens.append([bool(match[1]), line.split()[0], w, h, default_refresh])
         elif screens and match and "*" in line:
             rate = re.search(r"\s(\d{1,3}(?:\.\d+)?)\*", line)
             if rate and 24 <= float(rate[1]) <= 500:
@@ -259,7 +262,22 @@ def _profile(key, emulator, mode, client=None):
     required = _ram(key)
     accelerated = (d.get("accelerated") is True or bool(d.get("vulkan"))) and not hardware.SOFTWARE.search(gpu)
     mini = mode == "auto" and _j3455_hd500(d)
-    limited = mini or not accelerated or cores < 4 or ram < 3072 or ram < required
+    pi5 = arm and (d.get("model") or "").startswith("Raspberry Pi 5")
+    # A Vulkan device does not prove that the GL context used by a core is accelerated.
+    retro_target = backend in (*retro.RETRO, "dolphin", "ppsspp", "mednafen")
+    gl_fallback = (d.get("accelerated") is False or hardware.SOFTWARE.search(d.get("renderer") or ""))
+    low = ((d.get("cpuTemp") or 0) >= 75 or
+           (d.get("ramAvailable") is not None and d["ramAvailable"] < 768))
+    limited = not accelerated or cores < 4 or ram < 3072 or ram < required
+    if retro_target and (low or gl_fallback or (pi5 and not re.search(r"\bV3D[V]?\b", gpu + " " + (d.get("renderer") or ""), re.I))):
+        limited = True
+    if mini and backend not in ("ppsspp", retro.N64, "melonds", "desmume"):
+        limited = True
+    if backend == "flycast" and arm:
+        limited = True
+    if backend == "pcsx_rearmed" and key.startswith("pack:"):
+        limited = True  # No extra detail from scaling the included 2D demos.
+    native_pc = backend == retro.N64 and not arm and not mini and not limited and mode == "auto"
     discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
     effective = mode
     if mode == "auto":
@@ -270,6 +288,8 @@ def _profile(key, emulator, mode, client=None):
         else:
             effective = "balanced"
 
+    if mode == "auto" and backend == retro.N64 and arm and not pi5:
+        effective = "performance"
     level = {"performance": 0, "balanced": 1, "quality": 2, "off": 1}[effective]
     # Preserve the active aspect ratio (including a Deck's 16:10 display).
     max_width = (1280, 1600, 2560)[level]
@@ -304,6 +324,11 @@ def _profile(key, emulator, mode, client=None):
         scale = max(multiplier for multiplier in (1, 2, 4, 8) if multiplier <= scale)
         summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
         note = "PS2 im Originalformat. Eigene Spieleinstellungen können Vorrang haben."
+    elif backend in retro.CORES:
+        summary, note = retro.describe(backend, level, native_pc=native_pc,
+                                       packed=key.startswith("pack:"), pi=arm)
+        if backend in retro.LIBRARIES:
+            note += " Eigene Kern- oder Spieleinstellungen können Vorrang haben."
     elif backend in ("retroarch", "mednafen"):
         summary = f"Bildfilter {filter_name} · " + ("ganzzahlige Skalierung" if not level else "Seitenverhältnis erhalten")
         note = "Originaltempo der Konsole. Die interne 3D-Auflösung bestimmt der Emulator."
@@ -311,7 +336,9 @@ def _profile(key, emulator, mode, client=None):
         summary = f"{scale}× interne Auflösung · " + ("ohne MSAA" if backend == "dolphin" else "Vollbild")
         note = "Das Spiel behält sein Originaltempo. Ein höherer Faktor benötigt mehr Grafikleistung."
         if backend == "ppsspp":
-            note += "PPSSPP speichert in dieser Sitzung keine Änderungen an den Einstellungen."
+            note += " PPSSPP speichert in dieser Sitzung keine Änderungen an den Einstellungen."
+        else:
+            note += " Bekannte Shader werden vorab geladen. Der Start kann länger dauern."
     elif backend == "retro":
         summary = "Je nach Emulator werden Bildfilter oder interne Auflösung angepasst."
         note = "Nur bei lokalem Emulatorstart. Das Spiel behält sein Originaltempo."
@@ -327,7 +354,9 @@ def _profile(key, emulator, mode, client=None):
     else:
         summary = f"Startauflösung {size}" + (f" · Ziel {fps} FPS" if backend in ("source", "pingus.bin", "wesnoth") else "")
     if mini:
-        note = "ZOCKO wählt für den J3455 mit HD Graphics 500 automatisch „Leistung“. " + note
+        note = f"ZOCKO wählt für den J3455 mit HD Graphics 500 automatisch „{LABELS[effective]}“. " + note
+    if mode == "auto" and retro_target and low and not native_pc:
+        note += " Wenig freier RAM oder hohe CPU-Temperatur beim Start."
     if required and ram and ram < required:
         note += f" Steam nennt mindestens {required} MiB RAM. Grafikoptionen ersetzen keinen Speicher."
     if arm and key.startswith("steam:"):
@@ -337,14 +366,19 @@ def _profile(key, emulator, mode, client=None):
     device = " · ".join(filter(None, (d.get("model"), processor, gpu, f"{cores} Threads" if cores else None,
                                       f"{ram} MiB RAM" if ram else None, display)))
     return dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
-                fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend)
+                fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend, nativePC=native_pc)
 
 
 def request(data):
     """Only a catalogue key, optional emulator tag and enumerated mode cross the API."""
     if type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
+    global _METER
     key, emulator = _key(data.get("id")), data.get("emulator", "")
+    if not isinstance(emulator, str) or emulator not in ("", *retro.RETRO, *EMULATORS.values()):
+        return {"ok": False}
+    if emulator in retro.CORES and not (key and key.startswith(("rom:", "pack:"))):
+        return {"ok": False}
     fields = {"action", "id"} | ({"emulator"} if "emulator" in data else set())
     mode = None
     if data.get("action") == "graphics-set":
@@ -352,12 +386,25 @@ def request(data):
         mode = data.get("mode")
         if not isinstance(mode, str) or mode not in LABELS:
             return {"ok": False}
+    elif data.get("action") == "graphics-meter":
+        fields.add("enabled")
+        if (type(data.get("enabled")) is not bool or emulator not in retro.RETRO
+                or not key or not key.startswith(("rom:", "pack:"))):
+            return {"ok": False}
     elif data.get("action") != "graphics-status":
         return {"ok": False}
-    if not key or fields != set(data) or (emulator not in ("", "play", "xemu", "xenia_edge") and emulator not in EMULATORS.values()):
+    if not key or fields != set(data):
         return {"ok": False}
     try:
-        return _profile(key, emulator, _mode(key, mode))
+        profile = _profile(key, emulator, _mode(key, mode))
+        if emulator in retro.RETRO and key.startswith(("rom:", "pack:")):
+            with LOCK:
+                if data.get("enabled") is True:
+                    _METER = key
+                elif data.get("enabled") is False and key == _METER:
+                    _METER = None
+                profile["meter"] = key == _METER
+        return profile
     except (OSError, RuntimeError, ValueError):
         return {"ok": False, "error": "Das Grafikprofil konnte nicht geladen oder gespeichert werden."}
 
@@ -368,9 +415,10 @@ def _identify(args, game_id):
     if program in EMULATORS:
         key = _key(game_id)
         if key and key.startswith(("rom:", "pack:")) and len(args) > 1 and Path(args[-1]).is_absolute():
-            if (program == "zocko-retro" and args[-3:-1] ==
-                    ["-L", "/opt/zocko-retro/cores/play_libretro.so"]):
-                return key, "play"
+            if program in ("retroarch", "zocko-retro") and len(args) >= 4 and args[-3] == "-L":
+                core = retro.identify(program, args[-2])
+                if core != "retroarch":
+                    return key, core
             if program == "zocko-retro" and len(args) >= 4 and args[-3] == "-L":
                 for name in ("xemu", "xenia_edge"):
                     if re.fullmatch(r"/home/zocko/[.]local/share/zocko/retro/aarch64/[0-9a-f]{64}/" +
@@ -479,14 +527,25 @@ def focus_pause(argv):
     return argv
 
 
-def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
+def with_meter(argv, key):
+    """RetroArch reports frontend FPS, not unique frames rendered by the game."""
+    if (not key or key != _METER or not argv or Path(argv[0]).name not in ("retroarch", "zocko-retro")
+            or "-L" not in argv or os.getuid() != 1000 or os.geteuid() != 1000):
+        return argv
+    try:
+        return _append_retroarch(argv, _fragment('fps_show = "true"\nfps_update_interval = "60"\n'))
+    except (OSError, ValueError, RuntimeError):
+        return argv
+
+
+def _retroarch(args, level, ps2_scale=None, core_opt=None, *, sharp=False, private=False):
     if "-L" not in args:
         return args
     options = ""
-    if xbox_opt is not None:
-        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", xbox_opt):
+    if core_opt is not None:
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", core_opt):
             return args
-        options = f'core_options_path = "{xbox_opt}"\nglobal_core_options = "true"\n'
+        options = f'core_options_path = "{core_opt}"\nglobal_core_options = "true"\n'
     if ps2_scale is not None:
         # Keep PS2 core settings session-local and independent of controller cfg.
         path = _fragment(f'play_res_multi = "{ps2_scale}x"\nplay_presentation_mode = "Fit Screen"\n'
@@ -496,10 +555,18 @@ def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
         options = f'core_options_path = "{path}"\nglobal_core_options = "true"\n'
     # PS2 and Xbox use 1x internally on the Pi. Integer scaling here would
     # shrink a 480-line frame to just 480 of 720 lines despite Fit Screen.
-    integer = level == 0 and ps2_scale is None and xbox_opt is None
-    fragment = _fragment(options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
-                         f'video_scale_integer = "{str(integer).lower()}"\n'
-                         f'video_smooth = "{str(level == 2).lower()}"\n')
+    integer = level == 0 and ps2_scale is None and core_opt is None
+    smooth = level == 2 and not sharp
+    config = (options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
+              f'video_scale_integer = "{str(integer).lower()}"\n'
+              f'video_smooth = "{str(smooth).lower()}"\n')
+    if private and core_opt is not None:
+        # Keep the config with its one-off options so both leave with the session.
+        cfg = Path(core_opt).with_name("session.cfg")
+        _write(cfg, config.encode())
+        fragment = str(cfg)
+    else:
+        fragment = _fragment(config)
     return _append_retroarch(args, fragment)
 
 
@@ -524,23 +591,6 @@ def _mednafen(args, level):
     return args[:-1] + ["-ovconfig", fragment, args[-1]]
 
 
-def _psp(args, scale, level):
-    # PPSSPP 1.19.3 immediately saves --appendconfig. Passing the *current*
-    # CPU mode first disables settings writes. Never replace the Memory Stick.
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    try:
-        text = _read(config / "ppsspp/PSP/SYSTEM/ppsspp.ini", 1024**2).decode("utf-8-sig")
-    except FileNotFoundError:
-        text = ""
-    current = re.search(r"^\s*CPUCore\s*=\s*(\S+)", text, re.M | re.I)
-    flag = {"0": "-i", "1": "-j", "2": "-r", "3": "-J"}.get(current[1] if current else "1")
-    if not flag or any(a.startswith("--appendconfig") for a in args):
-        return args
-    fragment = _fragment(f"[Graphics]\nInternalResolution = {scale}\n"
-                         f"AnisotropyLevel = {(0, 1, 2)[level]}\nTexScalingLevel = 1\n", ".ini")
-    return [args[0], flag, "--appendconfig=" + fragment, "--fullscreen", *args[1:]]
-
-
 def _wine(args, size, fps):
     # explorer creates a virtual desktop in this game's existing prefix.
     # Preserve the selected EXE as one argument even when its path has spaces.
@@ -552,14 +602,15 @@ def _wine(args, size, fps):
             r"C:\windows\explorer.exe", f"/desktop=ZOCKO,{size}", windows_path]
 
 
-def prepare(argv, game_id=None):
+def prepare(argv, game_id=None, *, session=None):
     """Return a launch-local command. Diagnostics and profile I/O must never block normal play."""
     if not argv or os.getuid() != 1000 or os.geteuid() != 1000:
         return argv
     try:
         args = [os.fsdecode(arg) for arg in argv]
         key, emulator = _identify(args, game_id)
-        if not key:
+        if not key or emulator == retro.N64:
+            # n64_session applies its own user choice after checking the cartridge.
             return argv
         mode = _mode(key)
         if mode == "off":
@@ -568,13 +619,14 @@ def prepare(argv, game_id=None):
         target, level, scale = p["backend"], p["level"], p["scale"]
         w, h, fps = str(p["width"]), str(p["height"]), str(p["fps"])
         size = f"{w}x{h}"
-        if target == "dolphin" and "-e" in args:
-            return [args[0], "-C", f"GFX.Settings.InternalResolution={scale}", "-C", "GFX.Settings.MSAA=1",
-                    "-C", "GFX.Settings.SSAA=False", *args[1:]]
-        if target == "ppsspp":
-            return _psp(args, scale, level)
+        if target in ("dolphin", "ppsspp"):
+            return standalone_graphics.prepare(args, p, _read, _fragment)
+        if target in retro.LIBRARIES:
+            values = retro.options(target, level, key, args[-1])
+            opt = retro.session_file(target, values, _runtime(), session, _read)
+            return _retroarch(args, level, core_opt=opt, sharp=True, private=True)
         if target in ("xemu", "xenia_edge"):
-            return _retroarch(args, level, xbox_opt=xbox_options(target, level, scale))
+            return _retroarch(args, level, core_opt=xbox_options(target, level, scale))
         if target == "play":
             return _retroarch(args, level, scale)
         if target == "retroarch":

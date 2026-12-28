@@ -96,7 +96,8 @@ class Profiles(unittest.TestCase):
         dolphin = ["dolphin-emu", "-b", "-e", "/game/Title.wbfs"]
         self.assertEqual(graphics.prepare(dolphin, ROM),
                          ["dolphin-emu", "-C", "GFX.Settings.InternalResolution=1",
-                          "-C", "GFX.Settings.MSAA=1", "-C", "GFX.Settings.SSAA=False", *dolphin[1:]])
+                          "-C", "GFX.Settings.MSAA=1", "-C", "GFX.Settings.SSAA=False",
+                          "-C", "GFX.Settings.WaitForShadersBeforeStarting=True", *dolphin[1:]])
         self.assertIn("Originaltempo", self.profile(ROM, emulator="dolphin")["note"])
         retro = ["retroarch", "-L", "/core.so", "/game/Title.sfc"]
         config = Path(graphics.prepare(retro, ROM)[2]).read_text()

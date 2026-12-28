@@ -47,7 +47,7 @@ def _owner(pid):
         return None
 
 
-def _running(profile):
+def _running(profile, *, allow_background=False):
     # A browser may still be starting or X11 may not publish its PID. A
     # SingletonLock can veto opening another window, never authorize focus.
     try:
@@ -55,7 +55,10 @@ def _running(profile):
         if not re.fullmatch(r"[1-9][0-9]{0,8}", pid) or not PROC.is_dir():
             return True
         (PROC / pid).stat()
-        return _owner(pid) in (None, profile)
+        owner = _owner(pid)
+        # Chromium may remain alive to complete a download. A verified
+        # background owner with no candidate windows can accept a new URL.
+        return owner is None or (owner == profile and not allow_background)
     except FileNotFoundError:
         return False
     except OSError:
@@ -72,13 +75,15 @@ def _run(*args, search=False):
 
 def _window(xid):
     props = _run("xprop", "-notype", "-id", xid, "WM_CLASS", "_NET_WM_PID",
-                 "_NET_WM_WINDOW_TYPE", "WM_TRANSIENT_FOR", "_NET_WM_STATE")
+                 "_NET_WM_WINDOW_TYPE", "WM_TRANSIENT_FOR", "_NET_WM_STATE", "WM_WINDOW_ROLE")
     if not re.search(rb'^WM_CLASS = "[^"\n]*", "ZockoStream"$', props, re.M):
         return None
     pid = re.search(rb"^_NET_WM_PID = ([1-9][0-9]{0,8})$", props, re.M)
     if not pid:
         return None
     owner = _owner(int(pid[1]))
+    if owner and re.search(rb'^WM_WINDOW_ROLE = "(?:pop-up|popup|bubble)"$', props, re.M):
+        return "helper"
     kind = re.search(rb"^_NET_WM_WINDOW_TYPE = (.*)$", props, re.M)
     transient = re.search(rb"^WM_TRANSIENT_FOR(?: = |: window id # )", props, re.M)
     if not owner or transient or (kind and kind[1] != b"_NET_WM_WINDOW_TYPE_NORMAL"):
@@ -135,25 +140,32 @@ def resume(argv):
         if len(ids) > 32:
             raise OSError(ERROR)
         target = None
+        background = True
         for raw in reversed(ids):
             if not re.fullmatch(rb"[1-9][0-9]{0,9}", raw) or int(raw) > 0xffffffff:
+                background = False
                 continue
             xid = raw.decode("ascii")
             info = _window(xid)
-            if info and info[0] == profile:
+            if info == "helper":
+                continue
+            if not info:
+                background = False
+                continue
+            if info[0] == profile:
                 if b"_NET_WM_STATE_HIDDEN" not in info[2]:
                     target = xid, info[1]
                     break
                 if target is None:
                     target = xid, info[1]
         if target is None:
-            if _running(profile):
+            if _running(profile, allow_background=background):
                 raise OSError(ERROR)
             return False
         xid, pid = target
         _run("xdotool", "windowactivate", "--sync", xid)
         current = _window(xid)
-        if not current or current[:2] != (profile, pid) or _run("xdotool", "getactivewindow") != xid.encode():
+        if not current or current == "helper" or current[:2] != (profile, pid) or _run("xdotool", "getactivewindow") != xid.encode():
             raise OSError(ERROR)
         if b"_NET_WM_STATE_FULLSCREEN" not in current[2]:
             _fullscreen(xid)

@@ -57,7 +57,7 @@ def launch_native(argv, game_id=None, n64="auto", *, quiet=False, session_id=Non
     """Serialize identical game starts across the ROM, port and PC launch paths."""
     import game_sessions
     stream = game_sessions.stream_key(argv)
-    key = game_id or session_id or stream
+    key = game_id or stream or session_id
     if not key:
         return _launch_native(argv, game_id, n64, quiet=quiet)
     with game_sessions.LOCK:
@@ -75,10 +75,11 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     # or consults a PID or path supplied by the UI. Browsers can coexist with a game.
     import game_graphics
     label = emulator_name(argv)
-    argv = game_graphics.prepare(argv, game_id)
-    argv = game_graphics.focus_pause(argv)
     resources = contextlib.ExitStack()
     try:
+        argv = game_graphics.prepare(argv, game_id, session=resources)
+        argv = game_graphics.focus_pause(argv)
+        argv = game_graphics.with_meter(argv, game_id)
         session = resources.enter_context(OS_ID.open("rb"))
         fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
         if label == "mupen64plus_next":

@@ -15,9 +15,13 @@ def exercise(browser, arch, model):
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     errors, requests = [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    metrics = dict(ok=True, model=model, arch=arch, cpuLoad=None, ramTotal=8096, ramAvailable=7500,
-                   cpuTemp=61, cores=4, renderer='V3D <img src=x>', accelerated=True,
-                   vulkan='Test GPU', vulkanVersion='1.3.0', cpuModel='CPU')
+    pi = model.startswith('Raspberry Pi 5')
+    mini = model == 'ZOCKO PC'
+    metrics = dict(ok=True, model=model, arch=arch, cpuLoad=None, ramTotal=8096, ramAvailable=7168,
+                   cpuTemp=61, cores=4, renderer='V3D <img src=x>' if pi else 'Intel HD Graphics 500' if mini else 'AMD',
+                   accelerated=True, vulkan='Test GPU', vulkanVersion='1.3.0',
+                   cpuModel='Intel(R) Celeron(R) CPU J3455 @ 1.50GHz' if mini else 'CPU',
+                   display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
     def fake(route):
         req = route.request
@@ -31,9 +35,11 @@ def exercise(browser, arch, model):
             action = req.post_data_json['action']
             requests.append(action)
             if action == 'hardware':
+                assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
             if action == 'performance':
-                return route.fulfill(json=dict(metrics, cpuLoad=17, cpuTemp=62))
+                assert req.post_data_json == dict(action='performance')
+                return route.fulfill(json=dict(ok=True, cpuLoad=17, cpuTemp=62, ramAvailable=4096, ramTotal=8096))
         return route.fulfill(json=dict(ok=False))
 
     page.route('**/*', fake)
@@ -65,17 +71,27 @@ def exercise(browser, arch, model):
         assert page.evaluate("""() => [...document.querySelectorAll('#os-system,#os-system button,.os-title,.os-index,.os-options')].every(e=>e.scrollWidth<=e.clientWidth+1)"""),(model,w,h)
         tap('os:hardware')
         page.locator('#os-hardware').wait_for()
-        assert 'Vulkan 1.3.0' in page.inner_text('#popup') and not page.locator('#popup img').count()
+        info = page.inner_text('#popup')
+        assert 'Vulkan 1.3.0' in info and not page.locator('#popup img').count()
+        assert 'Hardware aktiv' in info and '7 GiB verfügbar' in info
+        assert '3840 × 2160 · %d Hz' % metrics['display']['hz'] in info
+        assert ('60 Hz wählen' in info) == (pi or mini)
+        assert ('V3D nutzt den RAM nach Bedarf' in info) == pi
+        if mini:
+            assert 'J3455' in info and 'Intel HD Graphics 500' in info
         assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (model,w,h)
+        assert page.evaluate("""() => new Set([...document.querySelectorAll('#popup .actions button')].map(e=>e.offsetTop)).size === 1"""), (model,w,h)
         if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
             page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'hardware-{arch}-{w}.png'))
         pad('b')
         if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
             page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'system-{arch}-{w}.png'))
-    metrics.update(accelerated=False,vulkan=None,renderer='llvmpipe')
+    metrics.update(accelerated=False,vulkan=None,renderer='llvmpipe',display=None)
     tap('os:hardware')
     page.locator('.os-cpu',has_text='17 %').wait_for()
-    assert 'Softwaremodus' in page.inner_text('#popup') and 'Keine Hardware bestätigt' in page.inner_text('#popup')
+    info = page.inner_text('#popup')
+    assert 'Softwaremodus' in info and 'Keine Hardware bestätigt' in info
+    assert '4 GiB verfügbar' in info and 'Nicht ermittelt' in info and '60 Hz' not in info
     tap('os:benchmark')
     page.locator('#os-bench').wait_for()
     pad('b')
@@ -99,5 +115,6 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('ZOCKO_CHROMIUM'))
         exercise(browser,'arm64','Raspberry Pi 5')
+        exercise(browser,'x86_64','ZOCKO PC')
         exercise(browser,'x86_64','Steam Deck OLED')
         browser.close()
