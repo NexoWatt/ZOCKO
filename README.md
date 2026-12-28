@@ -43,7 +43,7 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 **Spiele auf der Systemkarte** · Wenn Windows unter `ROMs` nur wenige GiB zeigt, nutze in ZOCKO OS **System → Spiele übertragen**. Damit gelangen Spiele vom PC, vom USB-Stick oder aus dem ROMs-Ordner auf die große Datenpartition. Für neue Pi-5-Karten ab 64 GB gibt es zusätzlich [40 GiB zum Kopieren im Windows-Explorer](os/card/README.md). Das Schreiben des Abbilds löscht das Ziel. Das Softwareupdate erhält die Aufteilung.
 
-**Neu in 0.12.4** · Beim Spielen in ZOCKO OS bleibt das grüne RetroArch-Menü geschlossen. Mit **PS** oder **Guide** kommst du zurück zu ZOCKO. [Controller und Einstellungen](os/README.md#gamepads-im-emulator)
+**Neu in 0.12.4** · [TV-Ansicht und Spielauflösung](os/README.md#fernseher-und-spielauflösung) von HD bis 4K, eigene Dialoge für PlayStation und Gaming-PC unter **Remote** sowie direkter Spielstart im Vollbild. Beim Spielen in ZOCKO OS bleibt das grüne RetroArch-Menü geschlossen. Mit **PS** oder **Guide** kommst du zurück zu ZOCKO. [Controller und Einstellungen](os/README.md#gamepads-im-emulator)
 
 **Seit 0.12.3** · **System → Speicherplatz → USB-Spielespeicher** liest eigene Spiele direkt von einem separaten USB-Stick oder einer Festplatte. Über **Spiele löschen** kannst du lokale Einzeldateien und passende Downloads nach Prüfung entfernen. [Ordner, Automatik und Auswerfen](os/README.md#usb-spielespeicher). Für N64 stehen ein eigenes Testbild und zwei alternative Startmodi über die [N64-Bildhilfe](os/README.md#nintendo-64-bei-schwarzem-bild) bereit.
 
@@ -101,7 +101,7 @@ Im Assistenten stehen Anleitungen für die originalen Joy-Con der ersten Switch 
 
 [Remote-Menü im Browser ansehen](https://nexowatt.github.io/ZOCKO/spielen/#remote/os) · [Kopplung und Voraussetzungen](os/README.md#remote-play)
 
-Wähle **Remote** und öffne bei der ersten Verbindung die Anleitung **Kopplung**. ZOCKO OS für PC und Raspberry Pi 5 bringt Chiaki für PS4 und PS5 sowie Moonlight für deinen Spiele-PC mit. Für PlayStation brauchst du den Kopplungscode und je nach System die PSN-Account-ID in Base64. Auf dem Spiele-PC richtest du Sunshine ein. Xbox Remote Play nutzt den Webzugang von Microsoft. Auf dem PC und Steam Deck kannst du zusätzlich Steam einrichten. Für Remote Play muss das jeweilige Gerät erreichbar sein. Die Browser-Vorschau zeigt die Einrichtung. Die beiden lokalen Clients laufen im installierten OS.
+Wähle **Remote → PlayStation** oder **Remote → Gaming-PC**. Kopple das Gerät und wähle **Ziel merken** und **Vollbild starten**. ZOCKO OS für PC und Raspberry Pi 5 bringt Chiaki für PS4 und PS5 sowie Moonlight für deinen Spiele-PC mit. Für PlayStation brauchst du den Kopplungscode und je nach System die PSN-Account-ID in Base64. Auf dem Spiele-PC richtest du Sunshine ein. Xbox Remote Play nutzt den Webzugang von Microsoft. Auf dem PC und Steam Deck kannst du zusätzlich Steam einrichten. Für Remote Play muss das jeweilige Gerät erreichbar sein. Die Browser-Vorschau zeigt die Einrichtung. Die beiden lokalen Clients laufen im installierten OS.
 
 ## Browser und Speicherort
 

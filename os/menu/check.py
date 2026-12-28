@@ -130,18 +130,17 @@ def verify_remote(server, launcher):
     with patch.object(launcher, "executable", side_effect=available), patch.object(launcher, "launch") as launch:
         apps, _, _ = launcher.app_inventory()
         assert {app["id"] for app in apps if app["native"]} >= {"chiaki", "moonlight"}
-        for client in ("chiaki", "moonlight"):
+        for client in ("chiaki", "moonlight", "dolphin", "retroarch", "ppsspp"):
             server.next_launch = 0
             conn = http.client.HTTPConnection(server.host)
             conn.request("POST", server.session + "api/launch", json.dumps({"id": client}),
                          {"Content-Type": "application/json", "Origin": server.origin})
             reply = conn.getresponse()
-            assert reply.status == 200 and json.load(reply)["ok"]
+            assert reply.status == 400 and "ZOCKO" in json.load(reply)["error"]
             conn.close()
-            launch.assert_called_once_with(["/usr/bin/" + client])
-            launch.reset_mock()
+            launch.assert_not_called()
     server.next_launch = 0
-    print("OK · OS inventory and local Remote Play launch for Chiaki and Moonlight")
+    print("OK · OS inventory and refusal of bare desktop windows")
 
 
 def verify_service(osmenu, path):
@@ -310,6 +309,44 @@ def verify_intro(osmenu, path):
     print("OK · Startup modes, atomic user setting, no privileged calls")
 
 
+def check_tv_home(page):
+    # Resize a running session just as with an HDMI screen change.
+    for width, height in ((1280,720),(1920,1080),(2560,1440),(3840,2160)):
+        page.set_viewport_size(dict(width=width, height=height))
+        problems = page.evaluate("""() => {
+            const rect=e=>e.getBoundingClientRect(), bad=[];
+            const nav=[...document.querySelectorAll('header nav button')];
+            const status=rect(document.querySelector('header .status'));
+            for(const e of nav) {
+                if(parseFloat(getComputedStyle(e).fontSize)<innerWidth*.012 ||
+                   rect(e).right>status.left || e.clientWidth+1<e.scrollWidth) bad.push(e.innerText);
+            }
+            const toast=document.querySelector('#toast'), saved=toast.textContent, hidden=toast.hidden;
+            toast.hidden=false;
+            toast.textContent='Update bereit · Neustart unter System → Softwareupdate';
+            const notice=rect(toast), legend=rect(document.querySelector('footer .legend'));
+            if(notice.right>=legend.left || notice.bottom>innerHeight || toast.scrollHeight>toast.clientHeight+1)
+                bad.push('Update');
+            const cards=[...document.querySelectorAll('.console-tiles .console-cover')];
+            if(cards.length!==6)bad.push('Kacheln');
+            for(const [i,tile] of cards.entries()){
+                const title=tile.querySelector('strong'), text=title.textContent;
+                title.textContent='Ein außergewöhnlich langes Spielabenteuer für die ganze Familie';
+                const card=rect(tile), label=rect(tile.querySelector('.cloud-label')), caption=rect(title);
+                if(card.left<0 || card.right>innerWidth || card.bottom>=notice.top ||
+                   (i && rect(cards[i-1]).right>=card.left) || label.bottom>=caption.top ||
+                   caption.bottom>card.bottom || caption.right>card.right || !caption.height ||
+                   parseFloat(getComputedStyle(title).fontSize)<innerWidth*.012)bad.push(text);
+                title.textContent=text;
+            }
+            toast.hidden=hidden;toast.textContent=saved;
+            return bad;
+        }""")
+        assert not problems, (width, height, problems)
+    page.set_viewport_size(dict(width=960, height=520))
+    print("OK · TV navigation, six covers, long titles and update notice on HD through UHD")
+
+
 def check_power_button(page, tap, pad):
     power = page.locator("header #os-power")
     assert power.get_attribute("aria-label") == "Neu starten oder ausschalten"
@@ -395,6 +432,7 @@ def browser(server, service, executable, launch):
             page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
 
         check_power_button(page, tap, pad)
+        check_tv_home(page)
         tap("page:7")
         tap("browser:show")
         assert "ZOCKO Web" in page.locator("#popup").inner_text()
@@ -431,11 +469,41 @@ def browser(server, service, executable, launch):
                 assert 'Base64' in page.locator('#popup').inner_text()
             popup('dismiss')
             server.next_launch = 0
-            with page.expect_response(server.origin+server.session+'api/launch') as response:
-                tap('remote:start:'+key)
-            assert response.value.ok and launch.call_args.args[0]==[command],key
-        assert launch.call_count==3
-        print("OK · Chiaki, Moonlight and Xbox Remote Play commands through the OS menu")
+            if key=='xboxremote':
+                with page.expect_response(server.origin+server.session+'api/launch') as response:
+                    tap('remote:start:'+key)
+                assert response.value.ok and launch.call_args.args[0]==[command],key
+                continue
+            tap('remote:start:'+key)
+            page.locator('#popup [data-action="room:address"]').wait_for()
+            for width,height in ((1280,720),(1920,1080),(3840,2160),(960,520)):
+                page.set_viewport_size(dict(width=width,height=height))
+                assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1'),(key,width)
+            if key=='chiaki':
+                popup('room:register')
+                assert 'Base64' in page.locator('#popup').inner_text()
+                popup("room:cancel")
+            else:
+                popup("room:program")
+                popup("room:clear")
+                popup("room:key:49")
+                assert page.locator('#room-text').input_value()=="1"
+                page.locator('#room-text').fill('Steam Big Picture')
+                popup('room:accept')
+                popup("room:profile")
+            popup('room:address')
+            page.locator('#room-text').fill('192.168.1.23')
+            popup("room:accept")
+            popup("room:save")
+            page.locator('#popup [data-action="room:forget"]').wait_for()
+            popup('room:start')
+            page.locator('#popup').wait_for(state="hidden")
+            expected='remote-ps' if key=='chiaki' else 'remote-stream'
+            last=next(c.args[0] for c in reversed(service.call_args_list) if c.args[0]["action"]==expected)
+            assert last['host']=='192.168.1.23'
+            assert last.get('name')=='Test PS5' if key=='chiaki' else last['app']=='Steam Big Picture'
+        assert launch.call_count==1
+        print("OK · Chiaki and Moonlight setup, profiles and direct launches in ZOCKO, Xbox full screen")
         tap("page:2")
         tap("cloud:0")
         assert "Share + Options" in page.locator("main").text_content()
@@ -648,6 +716,11 @@ def browser(server, service, executable, launch):
         tap("retro:system:psx")
         assert "BIOS/" in page.locator("#popup").inner_text()
         assert "PCSX ReARMed kann ohne BIOS starten" in page.locator("#popup").inner_text()
+        popup('room:games:psx')
+        popup('retro:options:pack:sternwache')
+        assert page.locator('#popup [data-action="games:graphics:pack:sternwache"]').count()==1
+        popup('dismiss')
+        tap("retro:system:psx")
         for key in ("sternwache", "schaltwerk"):
             assert page.locator(f'#popup [data-action="retro:launch:pack:{key}"]').count() == 1
         assert "Spieleordner öffnen" not in page.locator("#popup").inner_text()
@@ -673,6 +746,15 @@ def browser(server, service, executable, launch):
             assert actions.call_args.args[0]==dict(action="xbox-install",system="xbox",confirm="yes")
             popup("dismiss")
             tap("page:4")
+            tap("retro:tab:2")
+            before = launch.call_count
+            page.locator('main [data-item="dolphin"]').first.tap()
+            tap("retro:configure:dolphin")
+            assert "Nutzungsstatistik" in page.locator('#popup').inner_text()
+            assert page.locator('#popup [data-action="retro:system:gc"]').count()==1
+            popup("dismiss")
+            assert launch.call_count == before
+            page.keyboard.press("Escape")
             tap("retro:tab:2")
             tap("os:consoles")
             popup("retro:system:ps2")
@@ -707,9 +789,22 @@ def browser(server, service, executable, launch):
                 devices["xbox"].update(arm=True,installed=True,ready=True,detail="Vulkan",engine="xemu")
                 popup("os:consoles")
                 popup("os:consoles:xbox360")
+                page.locator('#popup [data-action="os:consoles:confirm:xbox360"]').wait_for()
+                for action in ('os:bt','os:audio','os:rom-drive'):
+                    assert page.locator(f'#popup [data-action="{action}"]').count()==1
                 popup("os:consoles:confirm:xbox360")
                 assert "Xenia Edge" in page.locator("#popup").inner_text() and "Libretro" in page.locator("#popup").inner_text()
                 popup("dismiss")
+                disc = launcher.ROM_HOME/'xbox'/'Test Disc.iso'
+                disc.parent.mkdir(parents=True,exist_ok=True)
+                disc.write_bytes(b'UI fixture, never executed')
+                tap("os:consoles")
+                popup("os:consoles:xbox")
+                popup('room:games:xbox')
+                page.locator('#popup [data-action^="retro:options:"]').first.tap()
+                assert page.locator('#popup [data-action^="games:graphics:"]').count()==1
+                popup('dismiss')
+                disc.unlink()
                 tap("os:consoles")
                 popup("os:consoles:xbox")
                 server.next_launch = 0
@@ -749,7 +844,8 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","players") for call in service.call_args_list)
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","players",
+                                              "remote-status","remote-save","remote-stream","remote-ps") for call in service.call_args_list)
         tap("os:audio")
         page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
         assert not page.locator('#popup img').count()
@@ -981,7 +1077,7 @@ def browser(server, service, executable, launch):
         active("sound")
         popup("dismiss")
         assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
-        assert launch.call_count == 4
+        assert launch.call_count == 2
         tap("os:wifi")
         page.locator('#popup [data-action="os:lan-status"]').wait_for()
         assert "Aktiv über LAN" in page.locator('#popup').inner_text()
@@ -1200,6 +1296,10 @@ def main():
             usb=False
         def mock(req):
             nonlocal beta,usb
+            if req["action"]=="remote-status":
+                return dict(ok=True,devices=['Test PS5'],active='',profile={})
+            if req["action"] in ("remote-save","remote-ps","remote-stream"):
+                return dict(ok=True)
             if req["action"]=="diagnostics":
                 return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53,emulator=dict(name="mednafen_snes",code=-11),controllers=2,profiles=1,generic=1,ioWait=4.5)
             if req["action"].startswith("intro-"):
@@ -1266,7 +1366,7 @@ def main():
             verify_remote(server, launcher)
             if args.chromium:
                 def fake_executable(*names):
-                    return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open','retroarch')),None)
+                    return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open','retroarch','dolphin-emu')),None)
                 def fake_core(name):
                     return path / (name + '_libretro.so') if name in ('pcsx_rearmed','mednafen_psx','play','mupen64plus_next') else None
                 with patch.object(launcher,'executable',side_effect=fake_executable), \

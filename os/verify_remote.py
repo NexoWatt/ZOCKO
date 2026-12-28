@@ -1,8 +1,18 @@
 """Verify the target filesystem, including plugins loaded dynamically by Qt/SDL."""
 import json
+from xml.etree import ElementTree
 
 
 def verify_remote(root):
+    base = root / "usr/share/zocko/linux"
+    for filename in ("remote_pc.py", "remote_ps.py", "remote_play.py", "retroarch-play.cfg"):
+        if not (base / filename).is_file():
+            raise ValueError(f"Missing OS integration: {filename}")
+    wm = ElementTree.parse(base / "console/openbox.xml")
+    fullscreen = {rule.get("class") for rule in wm.findall(".//{*}application")
+                  if rule.get("type") == "normal" and rule.findtext("{*}fullscreen") == "yes"}
+    if not {"Chiaki", "Moonlight", "com.moonlight_stream.Moonlight"} <= fullscreen:
+        raise ValueError("Missing kiosk fullscreen rules for Remote Play")
     apps = json.loads((root / "usr/share/zocko/linux/catalog.json").read_text())["apps"]
     commands = {app["id"]: app["linux"]["commands"] for app in apps
                 if app["id"] in ("chiaki", "moonlight")}

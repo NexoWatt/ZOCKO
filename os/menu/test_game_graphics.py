@@ -64,20 +64,38 @@ class Profiles(unittest.TestCase):
                            vulkan="AMD Radeon RX 7700 XT")
 
     def test_play_core_private_options(self):
-        args = ["/usr/local/bin/zocko-retro","--appendconfig","/tmp/controller.cfg",
-                "-L","/opt/zocko-retro/cores/play_libretro.so","/roms/ps2/one.iso"]
-        for mode,scale in (("auto",1),("quality",4)):
-            self.assertEqual(self.profile(ROM, mode, emulator="play")["scale"], scale)
-            out = graphics.prepare(args, ROM)
-            self.assertEqual(args[-3:],out[-3:])
-            self.assertTrue(out[2].startswith("/tmp/controller.cfg|"))
-            content = Path(out[2].split("|")[1]).read_text()
-            opts = Path(content.split('"')[1])
-            self.assertEqual(opts.parent,self.runtime)
-            self.assertIn(f'play_res_multi = "{scale}x"',opts.read_text())
-            self.assertIn('play_presentation_mode = "Fit Screen"',opts.read_text())
-        self.profile(ROM,"off",emulator="play")
-        self.assertEqual(graphics.prepare(args,ROM),args)
+        args = ["/usr/local/bin/zocko-retro", "--appendconfig", "/tmp/controller.cfg",
+                "-L", "/opt/zocko-retro/cores/play_libretro.so", "/roms/ps2/one.iso"]
+        for size, mode, scale in (("1280x720", "auto", 1), ("1920x1080", "balanced", 2),
+                                  ("2560x1440", "quality", 2), ("3840x2160", "quality", 4),
+                                  ("3840x2160", "auto", 1)):
+            with self.subTest(size=size, mode=mode):
+                self.screen.return_value = f"HDMI-1 connected primary {size}+0+0"
+                profile = self.profile(ROM, mode, emulator="play")
+                self.assertEqual(profile["scale"], scale)
+                self.assertIn(f"{scale}×", profile["summary"])
+                out = graphics.prepare(args, ROM)
+                self.assertEqual(args[-3:], out[-3:])
+                self.assertTrue(out[2].startswith("/tmp/controller.cfg|"))
+                content = Path(out[2].split("|")[1]).read_text()
+                self.assertIn('video_force_aspect = "true"', content)
+                self.assertIn('video_scale_integer = "false"', content)
+                opts = Path(content.split('"')[1])
+                self.assertEqual(opts.parent, self.runtime)
+                self.assertIn(f'play_res_multi = "{scale}x"', opts.read_text())
+                self.assertIn('play_presentation_mode = "Fit Screen"', opts.read_text())
+        self.profile(ROM, "off", emulator="play")
+        self.assertEqual(graphics.prepare(args, ROM), args)
+
+    def test_ps1_performance_keeps_integer_scaling_and_core_settings(self):
+        args = ["/usr/local/bin/zocko-retro", "-L", "/opt/zocko-retro/cores/pcsx_rearmed_libretro.so",
+                "/roms/psx/one.chd"]
+        self.profile(ROM, "performance", emulator="retroarch")
+        out = graphics.prepare(args, ROM)
+        self.assertEqual(out[-3:], args[-3:])
+        content = Path(out[2]).read_text()
+        self.assertIn('video_scale_integer = "true"', content)
+        self.assertNotIn("core_options_path", content)
 
     def test_arm_xbox_profiles_keep_system_and_license_policy(self):
         for name in ("xemu", "xenia_edge"):
@@ -90,6 +108,8 @@ class Profiles(unittest.TestCase):
                 self.assertEqual(cmd[-3:],args[-3:])
                 self.assertTrue(cmd[2].startswith("pads.cfg|system.cfg|"))
                 profile = Path(cmd[2].split("|")[-1]).read_text()
+                self.assertIn('video_force_aspect = "true"', profile)
+                self.assertIn('video_scale_integer = "false"', profile)
                 opts = Path(profile.split('"')[1]).read_text()
                 if name == "xemu":
                     self.assertIn('xemu_surface_scale = "1"' if mode=="auto" else 'xemu_surface_scale = "2"',opts)
@@ -219,7 +239,8 @@ class Profiles(unittest.TestCase):
 
     def test_focus_pause_overrides_old_profile_only_for_running_game(self):
         base = self.home / "retroarch.cfg"
-        original = 'pause_nonactive = "false"\nvideo_windowed_fullscreen = "false"\ninput_driver = "x"\n'
+        original = ('pause_nonactive = "false"\nvideo_windowed_fullscreen = "false"\n'
+                    'video_fullscreen = "false"\ninput_driver = "x"\n')
         original += ('menu_driver = "rgui"\ninput_menu_toggle = "f1"\ninput_menu_toggle_btn = "10"\n'
                      'input_menu_toggle_gamepad_combo = "3"\npause_on_disconnect = "true"\n')
         base.write_text(original)
@@ -241,7 +262,7 @@ class Profiles(unittest.TestCase):
                 for line in (base.read_text() + Path(pause).read_text()).splitlines():
                     key, value = line.split(' = ')
                     settings[key] = value.strip('"')
-                for key in ("pause_nonactive", "video_windowed_fullscreen"):
+                for key in ("pause_nonactive", "video_windowed_fullscreen", "video_fullscreen"):
                     self.assertEqual(settings[key], "true")
                 for key in ("config_save_on_exit", "auto_overrides_enable", "menu_pause_libretro",
                             "desktop_menu_enable", "ui_companion_start_on_boot",
@@ -267,8 +288,50 @@ class Profiles(unittest.TestCase):
             prepared = graphics.prepare(args, ROM)
             result = graphics.focus_pause(prepared)
             self.assertEqual(result[1:3], ["-C", "Dolphin.Interface.PauseOnFocusLost=True"])
-            self.assertEqual(result[3:], prepared[1:])
+            self.assertEqual(result[-len(prepared[1:]):], prepared[1:])
             self.assertEqual(result[-5:], args[1:])
+
+    def test_dolphin_session_overrides_old_profile_without_writing_it(self):
+        ini = self.config / "dolphin-emu/Dolphin.ini"
+        ini.parent.mkdir(parents=True)
+        old = ("[Display]\nFullscreen = False\nRenderToMain = True\n"
+               "[Analytics]\nPermissionAsked = False\nEnabled = True\nID = old\n"
+               "[Interface]\nPauseOnFocusLost = False\n")
+        ini.write_text(old)
+        with patch.object(launcher, "native_command", return_value=["/usr/bin/dolphin-emu"]), \
+                patch.object(Path, "home", return_value=self.home):
+            for entry in ("gc/Title One.iso", "wii/Test; Game.wbfs"):
+                args = launcher.rom_command(Path(entry), "dolphin", self.home)
+                for mode in ("auto", "off"):
+                    self.profile(ROM, mode, emulator="dolphin")
+                    result = graphics.focus_pause(graphics.prepare(args, ROM))
+                    self.assertEqual(result[-3:], ["-b", "-e", str(self.home / entry)])
+                    self.assertEqual(result.count("-b"), 1)
+                    flags = result[1:-3]
+                    self.assertEqual(flags[::2], ["-C"] * len(flags[1::2]))
+                    values = dict(item.split("=", 1) for item in flags[1::2])
+                    self.assertEqual(values["Dolphin.Display.Fullscreen"], "True")
+                    self.assertEqual(values["Dolphin.Display.FullscreenDisplayRes"], "Auto")
+                    self.assertEqual(values["Dolphin.Analytics.PermissionAsked"], "True")
+                    self.assertEqual(values["Dolphin.Analytics.Enabled"], "False")
+                    self.assertEqual(values["Dolphin.Analytics.ID"], "0" * 32)
+                    self.assertEqual(values["Dolphin.Interface.PauseOnFocusLost"], "True")
+                    self.assertEqual("GFX.Settings.InternalResolution" in values, mode != "off")
+        self.assertEqual(ini.read_text(), old)
+
+    def test_dolphin_session_is_limited_to_native_game_starts(self):
+        app = "/usr/bin/dolphin-emu"
+        for args in ([app, "-e", "/games/Game.iso"], [app, "--exec=/games/Game.iso"],
+                     [app, "--batch", "--exec", "/games/Game.iso"]):
+            result = graphics.focus_pause(args)
+            self.assertEqual(result.count("-b") + result.count("--batch"), 1)
+            self.assertIn("Dolphin.Analytics.Enabled=False", result)
+            self.assertEqual(result[-1], args[-1])
+        for args in ([app], [app, "-e"], [app, "--exec="], ["other", "-e", "/games/A.iso"]):
+            self.assertEqual(graphics.focus_pause(args), args)
+        with patch.object(os, "geteuid", return_value=0):
+            args = [app, "-b", "-e", "/games/A.iso"]
+            self.assertEqual(graphics.focus_pause(args), args)
 
     def test_focus_pause_does_not_interfere_with_other_launchers(self):
         for args in (["retroarch"], ["dolphin-emu"], ["mednafen", "/game.md"],

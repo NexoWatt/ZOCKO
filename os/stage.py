@@ -186,6 +186,11 @@ for name in ['slots.py','ota.py','usb_update.py','previous-system.json']:
 shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')
 for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:
     shutil.copyfile(repo/name,base/name)
+# Kiosk-only rules. The desktop packages keep their window manager defaults.
+wm=base/'linux/console/openbox.xml'
+assert wm.read_text().count('</openbox_config>')==1
+wm.write_text(wm.read_text().replace('</openbox_config>',
+              (src/'menu/remote-windows.xml').read_text()+'</openbox_config>'))
 shutil.copyfile(src/'pc/splash.png',base/'splash.png')
 (base/'intro').mkdir(exist_ok=True)
 for asset in ('boot.py', 'start.wav', 'badge.svg'):

@@ -1,3 +1,31 @@
+/* Scale TV controls with the menu font, including on UHD displays. */
+@media(orientation:landscape){
+ .dialog{width:min(90vw,46em);padding:min(2.65vw,1.6em)}
+ .dialog .actions{gap:min(1.45vw,.75em)}
+}
+.dialog{overflow-wrap:anywhere}
+.dialog .actions button{
+ height:auto;min-height:max(36px,2.85em);min-width:0;max-width:100%;
+ white-space:normal;overflow-wrap:anywhere;line-height:1.24;padding:.58em 1.05em;
+}
+@media(max-height:440px) and (orientation:landscape){
+ .dialog .actions button{min-height:33px;padding-block:.4em}
+}
+@media(min-width:951px) and (orientation:landscape){
+ header nav button,header .status{font-size:max(12px,calc(1.4 * var(--unit)))}
+ .cover .caption{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .cover .caption strong{font-size:max(12px,calc(1.35 * var(--unit)))}
+ .cover .caption small{font-size:max(10px,calc(1.1 * var(--unit)))}
+ /* Reserve up to two lines each for title and status. Fit cover art in the space left. */
+ :is(.book-grid,.library-rows) .tile[data-system]{font-size:max(12px,calc(1.51 * var(--unit)))}
+ :is(.book-grid,.library-rows) .tile[data-system] :is(strong,small){
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.24;flex:none;
+ }
+ :is(.book-grid,.library-rows) .tile.has-rom-art .game-photo.rom-art{
+  position:static;flex:1;min-height:0;height:auto;
+ }
+}
 @media(min-width:1350px){#popup .dialog:has(.steam-guide){width:66vw}}
 .os-list{display:grid;gap:.55em;padding:.6em;max-height:42vh;overflow:auto}
 .os-list .plain{width:100%;display:flex;align-items:center;gap:1em;min-width:0}
@@ -37,12 +65,12 @@
  #popup .dialog:has([role=note]+.os-entry) button{min-height:8vh;height:8vh}
 }
 #os-power{
- display:grid;place-items:center;width:clamp(36px,3.55vw,92px);aspect-ratio:1;
+ display:grid;place-items:center;width:max(36px,calc(3.55 * var(--unit)));aspect-ratio:1;
  border-radius:50%;border:1px solid #ffffff38;background:#ffffff0c;
 }
 #os-power svg{width:53%}
 #os-power:is(:hover,:focus-visible,.sel){color:var(--acid);border-color:currentColor;background:#dfff5414}
-#os-update{display:flex;align-items:center;justify-content:center;gap:.32em;min-height:clamp(36px,3.55vw,92px);
+#os-update{display:flex;align-items:center;justify-content:center;gap:.32em;min-height:max(36px,calc(3.55 * var(--unit)));
  min-width:36px;padding:0 .62em;font-size:.84em;border-radius:1em;background:#26344a;color:#c1eaff}
 #os-update[data-phase=ready]{background:var(--acid);color:#0a0c12}
 #os-update[data-phase=failed]{background:#512d34;color:#ffc6bd}
