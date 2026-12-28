@@ -25,6 +25,7 @@ async function osSteam(action){
    const options=waiting?[['steam-account:cancel','Anmeldung abbrechen']]:
      linked?[['steam-account:games','Meine Steam-Spiele']]:
      [['steam-account:begin','Mit Steam anmelden'],['retro:launch:steam_games','Spieleliste im Web']];
+   if(!waiting&&!pc)options.push(['games:arm','Steam für ARM64 prüfen']);
    if(!waiting&&pc)options.push(hub.native(get('app_steam'))?['deck:open','Steam-Client öffnen']:['deck:status','Steam einrichten']);
    if(!waiting&&!pc)options.push(['remote:help:moonlight','Vom PC streamen']);
    if(!waiting)options.push(['hub:details:geforcenow','GeForce NOW']);
@@ -33,7 +34,7 @@ async function osSteam(action){
    options.push(['dismiss','Schließen']);
    const guide=waiting?'Scanne den QR-Code mit der Steam-Mobile-App oder nutze Share für die Tastatur.':
       pc?'Zum Installieren und Spielen meldest du dich separat im Steam-Client an.':
-      'Auf dem Pi spielst du per Streaming. Prüfe beim Cloud-Anbieter, ob er dein Spiel unterstützt.';
+      'Prüfe für lokale Spiele die ARM64-Einrichtung. Die Webanmeldung öffnet nur deine Spieleliste.';
    dialog(title,note,options,'<p class="steam-guide">'+esc(guide)+'</p>');
    if(!waiting)return;
    // Re-check only while this very dialog is open. Never overwrite another

@@ -45,8 +45,11 @@ test: ui
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
 	python3 -B os/menu/test_hardware.py
+	python3 -B os/menu/test_native_games.py
+	python3 -B os/menu/test_gaming.py
 	python3 -B os/steam/check.py
 	python3 -B os/steam/test_account.py
+	python3 -B os/steam/test_arm_steam.py
 
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
@@ -73,11 +76,13 @@ test-ui: ui
 	python3 -B tests/check_rom_art.py
 	python3 -B tests/check_pc.py
 	python3 -B tests/check_android_pc.py
+	python3 -B tests/check_android_games.py
 	python3 -B tests/check_analog.py
 	python3 -B tests/check_gameplay.py
 	python3 -B tests/check_quality.py
 	python3 -B tests/check_readiness.py
 	python3 -B os/menu/check_system.py
+	python3 -B os/menu/check_gaming.py
 	python3 -B tests/check_emulators.py
 	python3 -B tests/check_retro.py
 	python3 -B tests/check_store.py
@@ -87,14 +92,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.16.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.0.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.16_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.0_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.16.zip --verify
+	python3 dist/ZOCKO-0.12.0.zip --verify

@@ -122,6 +122,15 @@ def system(directory):
     if hashlib.sha256(graphics).hexdigest() != "9c34f5ee3cec0fcbd74b04a7ab253e20ac505a6a68bbc484fc72ee7f794438c7":
         raise ValueError("Unexpected Alpine graphics recipes")
     extra_recipes(directory, io.BytesIO(graphics))
+    # Repacked text files from github.com/alpinelinux/aports, unchanged at
+    # main/apk-tools 1ab06b81452f9ddca1beed16552c2244afe2fac1 and
+    # main/alpine-keys b9f23becced4d7b3ccc0fa0f28530243ccd314a0.
+    # Only the matching revisions from the signed APK index use this cache.
+    encoded = (ROOT / "packaging-tools/alpine-games.b64").read_bytes()
+    games = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(games).hexdigest() != "7dcc22c85a2042828fcc9d10b092b5cca2077decc89068287bd66806ecdcc2a4":
+        raise ValueError("Unexpected Alpine games recipes")
+    extra_recipes(directory, io.BytesIO(games))
     # BlueZ activates NetworkManager's Bluetooth plugin (libmm-glib).
     # Preserve the original Alpine recipes for modemmanager and py3-dbus.
     encoded = (ROOT / "packaging-tools/alpine-bluetooth.b64").read_bytes()

@@ -532,6 +532,14 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if isinstance(action, str) and action.startswith(("native-", "games-")):
+        if os.getuid() != USER or os.geteuid() != USER:
+            return {"ok": False, "error": "Nur in der ZOCKO-Sitzung verfügbar."}
+        if action.startswith("native-"):
+            import native_games
+            return native_games.request(data)
+        import gaming
+        return gaming.request(data)
     if action in ("players", "assign-player"):
         return player_request(data)
     if action in ("hardware", "performance"):

@@ -97,10 +97,18 @@
 #apc-help{font-size:.9em}
 #apc-error:empty{display:none}
 #apc-error{color:#ffaf95}
-@media (max-width:760px) and (orientation:landscape){
+@media (max-width:880px) and (orientation:landscape){
  .book-tools:has(.pc-link) button{font-size:11.5px;padding:0 .6em}
  .book-tools:has(.pc-link) button .ico{display:none}
+}
+@media (max-width:760px) and (orientation:landscape){
  .hub-filters:has(.pc-link) button{font-size:11.5px;padding-inline:.63em}
+}
+@media (max-width:650px) and (orientation:landscape){
+ .book-tools:has(.pc-link){gap:4px}
+ .book-tools:has(.pc-link) button{padding:0 .42em}
+ .book-tools:has(.pc-link) button[data-action^="book:"]{font-size:0;width:36px;border-radius:8px}
+ .book-tools:has(.pc-link) button[data-action^="book:"] .ico{display:block;width:18px;height:18px}
 }
 @media (max-width:530px){
  .apc .pc-tiles,.apc-fields{grid-template-columns:1fr}

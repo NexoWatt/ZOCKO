@@ -12,8 +12,9 @@ const osSystem=(()=>{
      row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
      row('os:downloads','download','Downloads','Fortschritt und neue Spiele'),
      row('quality:open','tune','Gameplay','FPS-Anzeige und Leistungsprofile')+
+     row('games:home','pad','Lokal spielen','Spiele installieren, PortMaster und Windows')+
      row('quality:list','play','Spielprofile','Startmöglichkeiten und eigene Tests')+
-     (pc?row('deck:status','steam','Steam und Proton',hub.native(get('app_steam'))?'Steam starten und aktualisieren':'PC-Spiele auf diesem Gerät einrichten'):'')+
+     (pc?row('deck:status','steam','Steam und Proton',hub.native(get('app_steam'))?'Steam starten und aktualisieren':'PC-Spiele auf diesem Gerät einrichten'):row('games:arm','steam','Steam für ARM64','Voraussetzungen, FEX und Proton prüfen'))+
      row('book:steam','person','Steam-Konto',pc?'Konto verknüpfen und Spiele ansehen':'Spieleliste im Browser ansehen')+
      row('os:cores-status','pad','Retro-Emulatoren','Installierte Kerne prüfen und ergänzen')+
      row('refresh','refresh','Bibliothek neu laden','Apps und Spiele erneut suchen'),

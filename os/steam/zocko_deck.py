@@ -69,6 +69,9 @@ def model():
 
 
 def client():
+    if os.uname().machine == "aarch64":
+        import arm_steam
+        return arm_steam.client()
     # Keep APP as the last element: ZOCKO scans this Flatpak's own registered
     # Steam libraries, not those from a mounted SteamOS installation.
     path = Path.home() / ".local/share/flatpak/app" / APP / "x86_64/stable/active"
@@ -78,10 +81,14 @@ def client():
 
 
 def provision(action):
+    install_flatpak(action, REF, MIN_FREE_GIB, "Steam", client)
+
+
+def install_flatpak(action, ref, minimum, name, detected):
     if action not in ("install", "update"):
         raise ValueError("Unbekannter Auftrag.")
-    if action == "install" and shutil.disk_usage(Path.home()).free < MIN_FREE_GIB * 1024**3:
-        raise ValueError(f"Für die Ersteinrichtung werden {MIN_FREE_GIB} GiB freier Platz vorausgesetzt.")
+    if action == "install" and shutil.disk_usage(Path.home()).free < minimum * 1024**3:
+        raise ValueError(f"Für die Ersteinrichtung werden {minimum} GiB freier Platz vorausgesetzt.")
     if not pcsetup.system_tool(FLATPAK):
         raise ValueError("Flatpak fehlt im Systemabbild.")
 
@@ -98,13 +105,13 @@ def provision(action):
     if not available:
         raise ValueError(error or "Flathub ist nicht eingerichtet.")
     if action == "update":
-        if (pcsetup.output([FLATPAK, "info", "--user", "--show-origin", REF]) or "").strip() != "flathub":
-            raise ValueError("Steam stammt nicht aus der eingerichteten Flathub-Quelle.")
-        invoke("update", "--user", "--noninteractive", "--assumeyes", REF)
+        if (pcsetup.output([FLATPAK, "info", "--user", "--show-origin", ref]) or "").strip() != "flathub":
+            raise ValueError(f"{name} stammt nicht aus der eingerichteten Flathub-Quelle.")
+        invoke("update", "--user", "--noninteractive", "--assumeyes", ref)
     else:
-        invoke("install", "--user", "--noninteractive", "--assumeyes", "flathub", REF)
-    if not client():
-        raise ValueError("Steam wurde nach der Installation nicht erkannt.")
+        invoke("install", "--user", "--noninteractive", "--assumeyes", "flathub", ref)
+    if not detected():
+        raise ValueError(f"{name} wurde nach der Installation nicht erkannt.")
 
 
 class SteamSetup:
