@@ -11,6 +11,7 @@ function filenames(v) {
   return {
     pc: `ZOCKO-OS-${v}-PC-x86_64.img.zst`,
     pi: `ZOCKO-OS-${v}-RPi5-arm64.img.xz`,
+    piLarge: `ZOCKO-OS-${v}-RPi5-arm64-ROMs-40GiB.img.xz`,
     pcUpdate: `ZOCKO-OS-${v}-PC-x86_64.ota.zip`,
     piUpdate: `ZOCKO-OS-${v}-RPi5-arm64.ota.zip`,
     apk: `ZOCKO-${v}.apk`,
@@ -37,6 +38,7 @@ function validate(r) {
   const signed = [names.pc, names.pi, names.deb, names.zip,
     names.pcUpdate, names.piUpdate,
     `ZOCKO-SD-${v}.zip`, 'SHA256SUMS'];
+  if (compare(v, '0.12.1') >= 0) signed.push(names.piLarge);
   const expected = [...signed, ...signed.map(n => n + '.sig'), names.apk,
     'ZOCKO-Android-Kerne.zip', 'ZOCKO-Android-Quellen.zip', 'ZOCKO-OS-Quellen.zip'];
   const sizes = new Map();
@@ -44,7 +46,7 @@ function validate(r) {
     if (!expected.includes(asset?.name)) continue;
     if (sizes.has(asset.name) || asset.state !== 'uploaded'
         || !Number.isSafeInteger(asset.size) || asset.size <= 0
-        || (asset.name.endsWith('.ota.zip.sig') && asset.size > 4096)
+        || (asset.name.endsWith('.sig') && asset.size > 4096)
         || (asset.name.endsWith('.ota.zip') && asset.size > 1153 * 1024 ** 2)
         || asset.browser_download_url !== `${repo}/download/v${v}/${asset.name}`) return null;
     sizes.set(asset.name, asset.size);
@@ -77,9 +79,27 @@ function usbDownloads(release) {
     'Aktuell ist kein passendes USB-Paket für diese Auswahl verfügbar.';
 }
 
+function largeCard(release) {
+  const link = document.querySelector('[data-card]');
+  const signature = byId('card-signature');
+  const ready = release?.sizes.has(release.names.piLarge);
+  link.hidden = signature.hidden = !ready;
+  const sig = signature.querySelector('a');
+  if (!ready) {
+    link.removeAttribute('href');
+    sig.removeAttribute('href');
+    return;
+  }
+  const name = release.names.piLarge;
+  link.href = `${repo}/download/v${release.v}/${name}`;
+  sig.href = link.href + '.sig';
+  link.querySelector('small').textContent = filesize(release.sizes.get(name));
+}
+
 function show(release, alternative) {
   const {v, beta, names, sizes} = release;
   usbDownloads(release);
+  largeCard(release);
   for (const link of links) {
     const name = names[link.dataset.asset];
     link.href = `${repo}/download/v${v}/${name}`;
@@ -132,6 +152,7 @@ async function refresh() {
       show(beta);
     } else {
       usbDownloads(null);
+      largeCard(null);
       byId('status').textContent = 'Derzeit ist keine vollständige Version verfügbar. Sieh bitte auf GitHub unter „Alle Versionen“ nach.';
       for (const link of links) link.hidden = true;
       byId('notes').hidden = true;

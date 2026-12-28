@@ -20,6 +20,8 @@ def release(version, beta=False):
              f'ZOCKO-SD-{version}.zip', 'SHA256SUMS']
     for platform, extension in [('PC-x86_64', 'zst'), ('RPi5-arm64', 'xz')]:
         files.extend([base + platform + '.img.' + extension, base + platform + '.ota.zip'])
+    if tuple(map(int,version.split('.'))) >= (0,12,1):
+        files.append(base + 'RPi5-arm64-ROMs-40GiB.img.xz')
     files += [file + '.sig' for file in files]
     files += ['ZOCKO-Android-Kerne.zip', 'ZOCKO-Android-Quellen.zip',
               'ZOCKO-OS-Quellen.zip', f'ZOCKO-{version}.apk']
@@ -36,6 +38,14 @@ def check(page, version, beta):
     assert page.locator('article').count() == 3
     buttons = page.locator('[data-asset]')
     assert buttons.count() == 5
+    card = page.locator('[data-card]')
+    if tuple(map(int,version.split('.'))) >= (0,12,1):
+        url = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz'
+        assert card.is_visible() and card.get_attribute('href') == url
+        assert page.get_attribute('#card-signature a','href') == url+'.sig'
+    else:
+        assert not card.is_visible() and not card.get_attribute('href')
+        assert not page.get_attribute('#card-signature a','href')
     for name in (f'ZOCKO-OS-{version}-PC-x86_64.img.zst', f'ZOCKO-OS-{version}-RPi5-arm64.img.xz',
                  f'ZOCKO-{version}.apk', f'zocko_{version}_all.deb', f'ZOCKO-{version}.zip'):
         anchor = page.locator(f'[href="{REPO}/download/v{version}/{name}"]')
@@ -63,11 +73,14 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.0', True)
+    check(nojs, '0.12.1', True)
+    assert nojs.locator('#mobile [href="android-pi.html"]').count()==1
+    assert nojs.locator('#pi-android [href="android-pi.html"]').count()==1
+    assert nojs.locator('#graphics').count()==1
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
     assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '660 MB'
-    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.032 MB'
+    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.033 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
@@ -130,16 +143,31 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.11.16', True)
-    upcoming = release('0.12.0', True)
+    previous = release('0.12.0', True)
+    upcoming = release('0.12.1', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.11.16', True)
+    check(page, '0.12.0', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.0', True)
+    check(page, '0.12.1', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
+    assert page.inner_text('[data-card] small') == '260 MB'
+    for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
+        page.set_viewport_size(dict(width=width,height=800))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        assert page.locator('[data-card]').evaluate('a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().height>=44'),width
+    page.tap('#os [href="#speicher"]')
+    page.wait_for_selector('details#speicher[open]')
+    assert 'Formatieren' in page.inner_text('#speicher')
+    assert 'Amazon Luna' in page.text_content('#cloud-pad') and 'Spiele-Boost' in page.text_content('#boost')
+    visit([upcoming,release('0.12.0')])
+    check(page,'0.12.0',False)
+    page.tap('#switch')
+    check(page,'0.12.1',True)
+    page.tap('#switch')
+    check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
     check(page, '0.11.4', False)
     page.tap('#switch')
@@ -147,11 +175,13 @@ with sync_playwright() as pw:
     assert 'nächste Version' in page.text_content('#usb-state')
     page.tap('#switch')
     check(page, '0.11.4', False)
-    for bad in ('duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero', 'usb-url',
+    for bad in ('card-signature','duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero', 'usb-url',
                 'usb-signature', 'oversize-package', 'oversize-signature'):
         invalid = release('1.0.0')
         assets = invalid['assets']
-        if bad == 'duplicate':
+        if bad == 'card-signature':
+            assets.remove(next(a for a in assets if a['name'].endswith('40GiB.img.xz.sig')))
+        elif bad == 'duplicate':
             assets.append(assets[-1])
         elif bad == 'missing':
             del assets[3]
@@ -175,12 +205,13 @@ with sync_playwright() as pw:
         visit([invalid, stable])
         check(page, '0.11.9', False)
     visit([])
+    assert not page.is_visible('[data-card]') and not page.get_attribute('[data-card]','href')
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.0', True)
+    check(page, '0.12.1', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
     browser.close()
-    print('OK · Downloadseite, 5 Pakete, 2 USB-Paare, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')
+    print('OK · Downloadseite, 5 Standardpakete, großes Pi-Abbild, 2 USB-Paare, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')

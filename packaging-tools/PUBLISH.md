@@ -1,6 +1,6 @@
 # Eine ZOCKO-Version veröffentlichen
 
-Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.0 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
+Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.1 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
 
 ## GitHub Actions
 
