@@ -57,7 +57,7 @@ const transfers=(()=>{
    root.querySelector('.dl-pages span').textContent=(page+1)+' / '+Math.max(1,Math.ceil(lastSize/3))
  }
  async function poll(){
-   if(host!=='linux'||pending||document.hidden)return;
+   if(host!=='linux'||pending||document.hidden||!document.hasFocus())return;
    osTask.renderStatus();
    pending=true;
    const root=modal.querySelector('#os-downloads');

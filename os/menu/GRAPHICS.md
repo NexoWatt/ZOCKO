@@ -1,4 +1,4 @@
-# Grafik für einzelne Spiele in ZOCKO OS 0.12.7
+# Grafik für einzelne Spiele in ZOCKO OS 0.12.8
 
 Öffne im Spielprofil **Grafik für dieses Spiel**. ZOCKO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über ZOCKO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht ZOCKOs Startoptionen.
 

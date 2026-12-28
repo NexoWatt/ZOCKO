@@ -98,6 +98,7 @@ def request(data):
         # A current stream belongs only to this snapshot, never to the saved
         # history, recommendations or statistics for the next library request.
         playing = stats.pop("playing", {})
+        health = stats.pop("networkHealth", {})
         now = int(time.time()*1000)
         try:
             with _exclusive():
@@ -107,6 +108,8 @@ def request(data):
                           lunaHint=hint, played=[public(row) for row in live if "played" in row],
                           fresh=[], storageError=True)
         result["playing"] = playing
+        if health:
+            result["networkHealth"] = health
         return result
 
 

@@ -656,6 +656,16 @@ def request(data):
         return net_probe.request(data)
     if action in ("players", "assign-player"):
         return player_request(data)
+    if action in ("hdmi-status", "hdmi-test", "hdmi-keep", "hdmi-restore"):
+        if os.getuid() != USER or os.geteuid() != USER:
+            return {"ok":False}
+        if action == "hdmi-test":
+            import game_sessions
+            live = game_sessions.request({"action":"sessions"})
+            if not live.get("ok") or any(s["kind"] != "web" for s in live.get("sessions", [])):
+                return {"ok":False,"error":"Speichere und beende zuerst das laufende Spiel."}
+        import hdmi_test
+        return hdmi_test.request(data)
     if action in ("hardware", "performance"):
         import hardware
         return hardware.request(data)

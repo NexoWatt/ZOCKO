@@ -57,10 +57,16 @@ async function test(){
  chrome.runtime.onMessage.send({video:[58,3]},{id:'local',frameId:0,tab});
  assert.deepEqual(events.at(-1),{video:[58,3]});
  assert.ok(!JSON.stringify(events).includes('private'));
- let tick,now=0;
- const video={clientWidth:960,videoWidth:1280,getVideoPlaybackQuality:()=>({totalVideoFrames:now*60/1000,droppedVideoFrames:now*3/1000})};
- const document={hidden:false,querySelectorAll:()=>[video]};
- vm.runInNewContext(read('quality.js'),{document,innerWidth:1280,innerHeight:720,location:{hostname:'play.xbox.com'},performance:{now:()=>now},setInterval:cb=>{tick=cb},chrome:{runtime:{sendMessage:async msg=>events.push(JSON.parse(JSON.stringify(msg)))}}});
+ let tick,dispatch,now=0;
+ const video={clientWidth:960,videoWidth:1280,videoHeight:720,getVideoPlaybackQuality:()=>({totalVideoFrames:now*60/1000,droppedVideoFrames:now*3/1000})};
+ const document={hidden:false,querySelectorAll:()=>[video],addEventListener:(name,cb)=>{
+    assert.equal(name,'zocko-stream-health');dispatch=cb;
+ }};
+ class CustomEvent{constructor(detail,target=document){this.detail=detail;this.target=target}}
+ const values=[9,2,7,1280,720,60],raw=JSON.stringify(values);
+ vm.runInNewContext(read('quality.js'),{document,CustomEvent,innerWidth:1280,innerHeight:720,location:{hostname:'play.xbox.com'},
+   performance:{now:()=>now},setInterval:(cb,ms)=>{assert.equal(ms,4000);tick=cb},
+   chrome:{runtime:{sendMessage:async msg=>events.push(JSON.parse(JSON.stringify(msg)))}}});
  tick();now=4000;tick();
  assert.deepEqual(events.at(-1),{video:[57,5]});
  const count=events.length;document.hidden=true;now=8000;tick();
@@ -68,7 +74,7 @@ async function test(){
  // A file trailer with the same frame rate must not become a played game.
  document.hidden=false;
  const sample=()=>{now+=4000;tick()};
- sample();sample();
+ sample();dispatch(new CustomEvent(raw));sample();
  assert.deepEqual(events.at(-1),{video:[57,5]});
  const track={readyState:'live',enabled:true,muted:false};
  video.readyState=4;
@@ -77,7 +83,38 @@ async function test(){
  sample();assert.equal(events.at(-1).live,undefined);
  sample();assert.deepEqual(events.at(-1),{video:[57,5],live:true});
  const confirmed=events.at(-1);
+ const validHealth=[[0],[37],[4000],[-1,0,0],[37,0,48],[-1,1,120],[4000,5,10000],
+   ...[1,2,3,4,5].flatMap(codec=>[[-1,codec],[0,codec],[4000,codec]])]
+   .map(extra=>values.concat(extra));
+ const invalid=[null,{},[],[1,2],values.concat(1,2,3,4),[true,...values.slice(1)],['0',...values.slice(1)],
+   ...[-1,4001,0.5,true,'32',null].map(delay=>values.concat(delay)),
+   ...[-2,4001,0.5,true,'32',null].map(delay=>values.concat(delay,1)),
+   ...[-1,0,6,1.5,true,'1',null].flatMap(codec=>[values.concat(-1,codec),values.concat(37,codec)]),
+   ...[-1,10001,1.5,true,'1',null].map(rtt=>values.concat(-1,0,rtt)),
+   ...[[-2,0,10],[-1,-1,50],[-1,6,50],[4001,5,0]].map(extra=>values.concat(extra)),
+   [1.5,...values.slice(1)],...[4001,1001,2001,8193,8193,241].flatMap((n,i)=>
+     [values.map((v,j)=>j===i?n:v),values.map((v,j)=>j===i?(i===3||i===4?0:-1):v)])];
+ for(const event of [{detail:raw,target:document},new CustomEvent(raw,video),new CustomEvent(values),
+       new CustomEvent(raw.padStart(100)),new CustomEvent('{'),new CustomEvent('[1,2,3,640,480,60]'),
+       ...invalid.map(value=>new CustomEvent(JSON.stringify(value)))]){
+   dispatch(event);sample();assert.deepEqual(events.at(-1),confirmed);
+ }
+ const start=events.length;
+ for(let i=0;i<2000;i++)dispatch(new CustomEvent(raw));
+ assert.equal(events.length,start);
+ sample();assert.equal(events.length,start+1);
+ const measured={...confirmed,networkHealth:values};
+ assert.deepEqual(events.at(-1),measured);
+ for(const networkHealth of validHealth){
+   dispatch(new CustomEvent(JSON.stringify(networkHealth)));sample();
+   assert.deepEqual(events.at(-1),{...confirmed,networkHealth});
+ }
+ sample();assert.deepEqual(events.at(-1),confirmed); // Never replay a previous sample.
+ dispatch(new CustomEvent(raw));document.hidden=true;sample();
+ document.hidden=false;sample();sample();assert.deepEqual(events.at(-1),confirmed);
+ dispatch(new CustomEvent(raw));
  track.muted=true;sample();assert.equal(events.at(-1).live,undefined);
+ assert.equal(events.at(-1).networkHealth,undefined);
  track.muted=false;video.getBoundingClientRect=()=>({left:0,top:0,right:480,bottom:280});
  sample();sample();assert.equal(events.at(-1).live,undefined);
 
@@ -89,8 +126,21 @@ async function test(){
  const before=events.length;
  report(confirmed,{...tab,id:83});assert.equal(events.length,before);
  report();assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+ for(const source of [{id:'foreign',tab,frameId:0},{id:'local',tab,frameId:1},
+      {id:'local',tab:{...tab,active:false},frameId:0},{id:'local',tab:{...tab,url:'https://evil.example/'},frameId:0}]){
+    const n=events.length;chrome.runtime.onMessage.send(measured,source);assert.equal(events.length,n);
+ }
+ for(const bad of [...invalid,new Array(6),new Array(7),new Array(8),new Array(9)]){
+    report({...confirmed,networkHealth:bad});assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+ }
+ report({video:[57,5],networkHealth:values});assert.deepEqual(events.at(-1),{video:[57,5]});
+ report({...measured,video:[0,0]});assert.deepEqual(events.at(-1),{video:[0,0]});
+ report({...measured,secret:'private'});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth:values});
+ for(const networkHealth of validHealth){
+   report({...confirmed,networkHealth});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth});
+ }
  visit('https://luna.amazon.de/launch/B0ABC00000');
- report();assert.deepEqual(events.at(-1),{video:[57,5]});
+ report(measured);assert.deepEqual(events.at(-1),{video:[57,5]});
  visit(original);visit('https://luna.amazon.de/library');visit('https://luna.amazon.de/player/session');
  report();assert.deepEqual(events.at(-1),{video:[57,5]});
  const xbox='https://www.xbox.com/de-de/play/games/testspiel/9PH9X0760B0T';
@@ -99,6 +149,7 @@ async function test(){
  await new Promise(resolve=>setImmediate(resolve));
  visit('https://www.xbox.com/de-de/play/launch/testspiel/9PH9X0760B0T');
  report();assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox});
+ report(measured);assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox,networkHealth:values});
  visit('https://www.xbox.com/de-de/play/launch/testspiel/BT5P2X999VH2');
  report();assert.deepEqual(events.at(-1),{video:[57,5]});
  assert.ok(!JSON.stringify(events).includes('private'));

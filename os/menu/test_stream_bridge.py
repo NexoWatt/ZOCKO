@@ -20,6 +20,7 @@ import stream_bridge as bridge
 
 LUNA = "https://luna.amazon.de/game/forest-race/B0ABCDEFGH"
 XBOX = "https://play.xbox.com/de-de/games/star-race/9ABCDEF12345"
+HEALTH = [17, 8, 3, 1920, 1080, 60]
 
 
 def frame(data):
@@ -279,6 +280,49 @@ class Native(unittest.TestCase):
             self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
             self.assertNotIn("playing",self.listing())
 
+    def test_health_requires_playback_and_expires_independently_on_home(self):
+        self.start("luna", {"game":LUNA})
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        def snapshot(**data):
+            if data:
+                os.write(self.write, frame(data))
+            return bridge.request({"action":"stream-library"})
+
+        with patch.object(bridge,"time",clock):
+            for fields in ({}, {"video":[60,1]}, {"playing":LUNA},
+                           {"playing":XBOX,"video":[60,1]}, {"playing":LUNA,"video":[0,0]}):
+                self.assertNotIn("networkHealth",snapshot(**fields, networkHealth=HEALTH))
+            live = dict(playing=LUNA, video=[60,1])
+            for bad in (None, {}, [1,2], [True,*HEALTH[1:]], [1.1,*HEALTH[1:]], [*HEALTH,"private"]):
+                self.assertNotIn("networkHealth",snapshot(**live, networkHealth=bad))
+            result = snapshot(**live, networkHealth=HEALTH, at=10**14, origin="private")
+            self.assertEqual(result["networkHealth"], {"luna":HEALTH})
+            self.assertEqual(result["video"], {"luna":[60,1]})
+            self.assertNotIn("private",json.dumps(result))
+            clock.monotonic.return_value = 159.99
+            result = snapshot()
+            self.assertEqual(result["playing"], {})
+            self.assertEqual(result["networkHealth"], {"luna":HEALTH})
+            clock.monotonic.return_value = 160
+            self.assertNotIn("networkHealth",snapshot(**live))  # New video alone cannot renew it.
+            self.assertNotIn("networkHealth",self.listing())
+            self.assertIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
+            self.assertNotIn("networkHealth",snapshot(game=LUNA.replace("forest","another")))
+            self.assertNotIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
+            snapshot(game=LUNA)
+            self.assertIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
+            self.assertNotIn("networkHealth",snapshot(clear=True))
+
+    def test_xbox_health_cleared_with_history(self):
+        self.start("xbox", {"game":XBOX})
+        for value in (HEALTH, [*HEALTH, 0], [*HEALTH, 37], [*HEALTH, 4000],
+                      [*HEALTH, -1, 1], [*HEALTH, 37, 5], [*HEALTH, -1, 0, 79],
+                      [*HEALTH, 12, 4, 110], HEALTH):
+            os.write(self.write,frame(dict(playing=XBOX, video=[60,0], networkHealth=value)))
+            self.assertEqual(bridge.request({"action":"stream-library"})["networkHealth"], {"xbox":value})
+        self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
+        self.assertNotIn("networkHealth",self.listing())
+
     def test_invalid_messages_never_reach_provider(self):
         self.start("luna")
         for value in (None, 0, False, [], {"x":"y"}, XBOX, LUNA+"?", LUNA+"#account", LUNA+"/..",
@@ -299,6 +343,47 @@ class Native(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
+    def test_health_ranges_reject_floats_booleans_and_invalid_dimensions(self):
+        lower = [0,0,0,1,1,0,-1,0,0]
+        upper = [4000,1000,2000,8192,8192,240,4000,5,10000]
+        self.assertTrue(bridge.valid_health(lower))
+        self.assertTrue(bridge.valid_health(upper))
+        self.assertTrue(bridge.valid_health(upper[:-1]))
+        self.assertTrue(bridge.valid_health(upper[:-2]))
+        self.assertTrue(bridge.valid_health(upper[:-3]))
+        self.assertFalse(bridge.valid_health(lower[:-1]))
+        self.assertFalse(bridge.valid_health(lower[:-2]))
+        self.assertFalse(bridge.valid_health(upper+[0]))
+        for codec in range(1,6):
+            self.assertTrue(bridge.valid_health([*HEALTH,-1,codec]))
+            self.assertTrue(bridge.valid_health([*HEALTH,0,codec]))
+        for i in range(9):
+            for bad in (lower[i]-1, upper[i]+1, True, 1.0, "0", None):
+                value = [*HEALTH, 37, 2, 99]
+                value[i] = bad
+                self.assertFalse(bridge.valid_health(value))
+
+    def test_revalidate_health_time_game_and_video_on_local_socket(self):
+        current=bridge.title("luna",LUNA)
+        health=dict(at=99.5, game=current["id"], values=HEALTH, secret="private")
+        live=dict(ok=True, video=[60,0], games=[current], networkHealth=health)
+        with patch.object(bridge,"contact",side_effect=lambda p,q: live if p=="luna" else {}), \
+             patch.object(bridge.time,"monotonic",return_value=100):
+            result=bridge.request({"action":"stream-library"})
+            self.assertEqual(result["networkHealth"], {"luna":HEALTH})
+            self.assertNotIn("private",json.dumps(result))
+            invalid=({"video":None}, {"video":[0,0]}, {"video":[True,0]}, {"ok":False},
+                     {"networkHealth":[]}, {"playing":"other"}, {"games":[]}, {"games":[{"url":XBOX}]})
+            for change in invalid:
+                with patch.dict(live,change):
+                    self.assertNotIn("networkHealth",bridge.request({"action":"stream-library"}))
+            for change in ({"game":"other"}, {"at":40}, {"at":101}, {"at":True},
+                           {"at":10**450}, {"at":float("nan")}, {"values":["private"]},
+                           {"values":[*HEALTH,4001]}, {"values":[*HEALTH,-1,6]},
+                           {"values":[*HEALTH,-1,0,10001]}):
+                with patch.dict(health,change):
+                    self.assertNotIn("networkHealth",bridge.request({"action":"stream-library"}))
+
     def test_endpoint_requires_private_owned_directory(self):
         runtime = Mock()
         runtime.__truediv__ = lambda _, name: Path("/private") / name

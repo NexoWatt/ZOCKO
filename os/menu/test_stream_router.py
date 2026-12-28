@@ -43,6 +43,25 @@ class RouterTests(unittest.TestCase):
             self.bridge.assert_called_with("luna",{"open":""})
         self.resume.assert_not_called()
 
+    def test_stream_modes_are_optional_exclusive_and_keep_the_same_session_key(self):
+        import game_sessions
+        with patch.object(router.stream_session,"PROFILES",Path("/home/zocko/.local/share")):
+            for mode in ("", "direct:", "buffer:"):
+                for token,provider in (("luna","luna"), (next(iter(router.LUNA)),"luna"),
+                                       (next(iter(router.XBOX)),"xbox"), ("luna-compat","luna-compat"),
+                                       ("geforcenow","geforcenow")):
+                    with self.subTest(mode=mode,token=token):
+                        router.STARTED.clear()
+                        argv=router.prepare(mode+token,build)
+                        self.assertEqual(game_sessions.stream_key(argv),"screen:"+provider)
+                        for key,path in router.MODES.items():
+                            self.assertEqual(path in " ".join(argv),mode==key+":" and token!="luna-compat")
+                        if token=="luna-compat":
+                            self.assertIn("--disable-extensions",argv)
+                        self.assertTrue(argv[-1].startswith("https://"))
+                        router.closed("screen:"+provider)
+                        self.assertFalse(router.STARTED)
+
     def test_german_picks_use_the_luna_sign_in_origin(self):
         self.assertTrue(router.LUNA)
         for url in router.LUNA.values():

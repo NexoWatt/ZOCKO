@@ -1,0 +1,157 @@
+// Optional, per launch. No network requests, persistent data or media access.
+// Only a WebRTC video receiver with no provider-selected target is eligible.
+(() => {
+  'use strict';
+  const marker=Symbol.for('zocko-direct');
+  let direct=false;
+  try{
+    direct=globalThis[marker]===true;
+    delete globalThis[marker];
+  }catch{return}
+  const pc=globalThis.RTCPeerConnection?.prototype;
+  const rx=globalThis.RTCRtpReceiver?.prototype;
+  if(!pc || !rx || !('jitterBufferTarget' in rx) || typeof rx.getStats!=='function')return;
+  const watched=new WeakSet(), active=new WeakSet();
+  const formats=new Map([['video/h264',1],['video/h265',2],['video/hevc',2],
+                         ['video/vp8',3],['video/vp9',4],['video/av1',5]]);
+  function linked(stats,id,type){
+    if(typeof id!=='string'||!id)return;
+    const row=stats.get?.(id);
+    if(row?.type===type)return row;
+  }
+  function report(s,prior,stats){
+    if(!prior||prior.ssrc!==s.ssrc)return;
+    const received=s.packetsReceived-prior.packetsReceived, lost=Math.max(0,s.packetsLost-prior.packetsLost);
+    const frames=s.framesDecoded-prior.framesDecoded, seconds=s.totalDecodeTime-prior.totalDecodeTime;
+    const elapsed=s.timestamp-prior.timestamp;
+    if(!(received>0&&frames>0&&seconds>=0&&elapsed>=500&&elapsed<=10000))return;
+    const data=[Math.round(s.jitter*1000),Math.round(1000*lost/(received+lost)),
+      Math.round(seconds*1000/frames),s.frameWidth,s.frameHeight,Math.round(frames*1000/elapsed)];
+    // Both counters are cumulative. Divide added seconds by emitted frames.
+    if(Number.isSafeInteger(s.jitterBufferEmittedCount)&&Number.isSafeInteger(prior.jitterBufferEmittedCount)&&
+       s.jitterBufferEmittedCount>prior.jitterBufferEmittedCount&&prior.jitterBufferEmittedCount>=0&&
+       Number.isFinite(s.jitterBufferDelay)&&Number.isFinite(prior.jitterBufferDelay)&&prior.jitterBufferDelay>=0){
+      const count=s.jitterBufferEmittedCount-prior.jitterBufferEmittedCount;
+      const delay=(s.jitterBufferDelay-prior.jitterBufferDelay)*1000/count;
+      if(delay>=0&&delay<=4000)data.push(Math.round(delay));
+    }
+    // Follow the incoming video's references. Other candidate pairs may be idle.
+    const codec=linked(stats,s.codecId,'codec');
+    const format=typeof codec?.mimeType==='string'&&formats.get(codec.mimeType.toLowerCase());
+    const transport=linked(stats,s.transportId,'transport');
+    const rtt=linked(stats,transport?.selectedCandidatePairId,'candidate-pair')?.currentRoundTripTime;
+    const measured=Number.isFinite(rtt)&&rtt>=0&&rtt<=10;
+    if(format||measured){
+      if(data.length===6)data.push(-1);
+      data.push(format||0);
+      if(measured)data.push(Math.round(1000*rtt));
+    }
+    if(data.every(Number.isSafeInteger)){
+      // Only rounded measurements. Never send a WebRTC report or any endpoint identifiers.
+      document.dispatchEvent(new CustomEvent('zocko-stream-health',{detail:JSON.stringify(data)}));
+    }
+  }
+  function track(event){
+    const receiver=event.receiver, source=event.track;
+    if(!receiver||source?.kind!=='video'||
+       active.has(receiver))return;
+    active.add(receiver);
+    let own=null, bad=0, good=0, high=0, lower=0, previous=null, missed=0, timer;
+    let managed=receiver.jitterBufferTarget==null;
+    let stopped=false;
+    function stop(){
+      if(stopped)return;
+      stopped=true;
+      clearTimeout(timer);
+      active.delete(receiver);
+      source.removeEventListener('ended',stop);
+      try{
+        if(managed&&own!==null&&receiver.jitterBufferTarget===own)receiver.jitterBufferTarget=null;
+      }catch{}
+    }
+    function valid(){
+      return !stopped&&source.readyState==='live';
+    }
+    function setTarget(next){
+      if(receiver.jitterBufferTarget!==own)managed=false;
+      if(managed&&next!==own){
+        receiver.jitterBufferTarget=next;
+        own=next;
+      }
+    }
+    function target(video){
+      const ms=video.jitter*1000;
+      if(direct){
+        // A first reading is only a baseline. Require two complete, lossless
+        // intervals with moving video before requesting the minimum delay.
+        const stable=!missed&&previous&&ms<8&&video.packetsReceived>previous.packetsReceived&&
+          Number.isSafeInteger(video.packetsLost)&&video.packetsLost===previous.packetsLost&&
+          Number.isSafeInteger(video.framesDecoded)&&Number.isSafeInteger(previous.framesDecoded)&&
+          video.framesDecoded>previous.framesDecoded;
+        good=stable?good+1:0;
+        return good>=2?0:null;
+      }
+      bad=ms>=12?bad+1:0;
+      good=ms<8?good+1:0;
+      // Two consecutive samples to change tiers. The 20–24 ms gap
+      // keeps the current tier when jitter hovers near the boundary.
+      high=ms>=24?high+1:0;
+      lower=ms>=8&&ms<20?lower+1:0;
+      if(good>=3)return null;
+      if(high>=2)return 48;
+      if((own===null&&bad>=2)||(own===48&&lower>=2))return 32;
+      return own;
+    }
+    async function sample(){
+      try{
+        if(!valid())return stop();
+        const stats=await receiver.getStats();
+        if(!valid())return stop();
+        let video;
+        stats.forEach(s=>{
+          if(s.type==='inbound-rtp'&&(s.kind||s.mediaType)==='video'&&
+             Number.isFinite(s.jitter)&&s.jitter>=0&&Number.isSafeInteger(s.packetsReceived)&&
+             (!video||s.packetsReceived>video.packetsReceived))video=s;
+        });
+        if(video&&previous&&video.ssrc!==previous.ssrc){
+          previous=null;
+          bad=good=high=lower=0;
+        }
+        // Chromium can receive RTP padding while the sender has no video.
+        // Older receivers may expose only the packet counter.
+        if(!video||source.muted||video.packetsReceived===previous?.packetsReceived||
+           (Number.isSafeInteger(video.framesDecoded)&&video.framesDecoded===previous?.framesDecoded)){
+          bad=good=high=lower=0;
+          if(direct)setTarget(null);
+          if(++missed>=5)return stop();
+        }else{
+          try{report(video,previous,stats)}catch{}
+          if(!valid())return stop();
+          setTarget(target(video));
+          missed=0;
+          previous={ssrc:video.ssrc,packetsReceived:video.packetsReceived,packetsLost:video.packetsLost,
+            framesDecoded:video.framesDecoded,totalDecodeTime:video.totalDecodeTime,timestamp:video.timestamp,
+            jitterBufferDelay:video.jitterBufferDelay,jitterBufferEmittedCount:video.jitterBufferEmittedCount};
+        }
+        timer=setTimeout(sample,2000);
+      }catch{stop()}
+    }
+    source.addEventListener('ended',stop,{once:true});
+    timer=setTimeout(sample,2000);
+  }
+  // The track event does not bubble to the document. Register a passive
+  // listener before negotiation, forwarding the browser call unchanged.
+  const original=pc.setRemoteDescription;
+  if(typeof original!=='function')return;
+  try{
+    pc.setRemoteDescription=function setRemoteDescription(description){
+      try{
+        if(!watched.has(this)){
+          this.addEventListener('track',track);
+          watched.add(this);
+        }
+      }catch{}
+      return Reflect.apply(original,this,arguments);
+    };
+  }catch{}
+})();

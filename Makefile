@@ -62,6 +62,8 @@ test: ui
 	python3 -B os/menu/test_stream_router.py
 	python3 -B os/menu/test_stream_library.py
 	node os/menu/test_stream_tab.js
+	node os/menu/test_stream_buffer.js
+	python3 -B os/menu/test_hdmi_test.py
 	node os/menu/test_stream_home.js
 	python3 -B os/menu/test_link_speed.py
 	python3 -B os/menu/test_net_probe.py
@@ -134,14 +136,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.7.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.8.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.7_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.8_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.7.zip --verify
+	python3 dist/ZOCKO-0.12.8.zip --verify

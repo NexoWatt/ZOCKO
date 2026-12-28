@@ -95,6 +95,9 @@ class LinkTests(unittest.TestCase):
         for value in ("eth0", "wlan0", "aa:bb", "private-name", "0101A8C0", "2412", "ffff"):
             self.assertNotIn(value, str(result))
         self.assertIn("Internetgeschwindigkeit", result["note"])
+        self.assertEqual(wifi["quality"], "Signal stark")
+        self.assertEqual(lan["quality"], "")
+        self.assertEqual(wifi["recent"], "")
 
     def test_delta_error_and_reset(self):
         stats = self.adapter("eth0") / "statistics"
@@ -108,6 +111,7 @@ class LinkTests(unittest.TestCase):
             (stats / key).write_text(value)
         result = api.status()
         self.assertEqual(result["links"][0]["traffic"], "↓ 10 Mbit/s · ↑ 0,5 Mbit/s · Fehler 2 · Verworfen 3")
+        self.assertEqual(result["links"][0]["recent"], "Fehler +2 · Verworfen +3")
         self.assertIn("nehmen zu", result["note"])
         self.clock.return_value += 2
         (stats / "rx_bytes").write_text("1")
@@ -134,6 +138,87 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(result["links"][0]["speed"], "72,2 Mbit/s")
         self.assertIn("2,4 GHz", result["links"][0]["detail"])
         self.assertIn("5-GHz", result["note"])
+
+    def test_signal_levels_bands_and_stale_networkmanager_cache(self):
+        self.adapter("wlan0", wifi=True)
+        self.routes(lan=600, wifi=100)
+        for freq, dbm, band, expected in (
+                (2437, -70, "2,4 GHz", "schwach"), (5180, -69, "5 GHz", "mittel"),
+                (5925, -61, "6 GHz", "mittel"), (6115, -60, "6 GHz", "stark")):
+            with self.subTest(freq=freq, dbm=dbm):
+                self.iw = f"freq: {freq}.0 MHz\nsignal: {dbm} dBm"
+                self.signal = "*:15:2462 MHz\n"  # Cached before roaming.
+                result = api.status()
+                link, = result["links"]
+                self.assertEqual(link["quality"], "Signal " + expected)
+                self.assertIn(band, link["detail"])
+                self.assertNotIn("15 %", link["detail"])
+                self.assertIn("LAN", result["note"])
+                self.assertEqual("schwach" in result["note"], expected == "schwach")
+        self.iw = "freq: 5180\nsignal: -55 dBm"
+        self.signal = "*:27:5180 MHz\n"
+        link, = api.status()["links"]
+        self.assertEqual(link["quality"], "Signal stark")
+        self.assertNotIn("27 %", link["detail"])
+
+    def test_only_cached_signal_and_missing_strength(self):
+        self.adapter("wlan0", wifi=True)
+        self.routes(lan=600, wifi=100)
+        self.iw = None
+        for strength, expected in ((49, "schwach"), (50, "mittel"), (74, "mittel"), (75, "stark")):
+            self.signal = f"*:{strength}:6135 MHz\n"
+            link, = api.status()["links"]
+            self.assertIn("6 GHz", link["detail"])
+            self.assertEqual(link["quality"], "Signal " + expected)
+        self.signal = ":95:2462 MHz\n*:210:6135 MHz\n"
+        result = api.status()
+        self.assertEqual(result["links"][0]["quality"], "")
+        self.assertNotIn("schwach", result["note"])
+
+    def test_warnings_on_secondary_default_route_and_counter_reset(self):
+        self.adapter("eth0")
+        stats = self.adapter("wlan0", wifi=True) / "statistics"
+        self.routes()  # IPv4 on LAN, IPv6 on WLAN.
+        self.iw = "freq: 5180\nsignal: -78 dBm"
+        self.signal = ""
+        (stats / "rx_bytes").write_text("3000")
+        (stats / "tx_errors").write_text("8")
+        result = api.status()
+        self.assertIn("schwach", result["note"])
+        self.assertEqual(result["links"][1]["recent"], "")
+        self.clock.return_value += 4
+        (stats / "rx_errors").write_text("2")
+        result = api.status()
+        self.assertIn("WLAN-Fehler", result["note"])
+        self.assertEqual(result["links"][1]["recent"], "Fehler +2")
+        self.clock.return_value += 4
+        (stats / "rx_bytes").write_text("20")
+        (stats / "rx_errors").write_text("3")
+        result = api.status()
+        self.assertEqual(result["links"][1]["recent"], "")
+        self.assertIn("schwach", result["note"])
+        self.routes(ipv6="eth0")
+        self.clock.return_value += 4
+        (stats / "rx_errors").write_text("4")
+        result = api.status()
+        self.assertEqual(result["links"][1]["recent"], "Fehler +1")
+        self.assertNotIn("WLAN", result["note"])
+
+    def test_local_drops_are_not_stream_errors(self):
+        stats = self.adapter("eth0") / "statistics"
+        self.routes(ipv6="eth0")
+        api.status()
+        self.clock.return_value += 4
+        (stats / "rx_dropped").write_text("2")
+        (stats / "tx_dropped").write_text("5")
+        (stats / "tx_errors").unlink()
+        (stats / "rx_errors").write_text("3")
+        result = api.status()
+        self.assertEqual(result["links"][0]["recent"], "Verworfen +7")
+        self.assertIn("lokal", result["note"])
+        self.assertNotIn("Fehler", result["note"])
+        self.clock.return_value += 4
+        self.assertEqual(api.status()["links"][0]["recent"], "")
 
     def test_no_active_physical_interface_or_untrusted_name(self):
         self.nm += "wifi:connected:--debug\nwifi:connected:../../path\nwifi:disconnected:wlan1\n"

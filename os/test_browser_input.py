@@ -115,6 +115,17 @@ class Input(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("ZOCKO_TEST_XVFB") == "1", "requires isolated Xvfb and Openbox")
 class DisplayTest(unittest.TestCase):
+    def focus_browser(self, x, display, xid, pump):
+        # Wait for both Openbox and the focused X11 client to agree. Do not
+        # retry any input event, only the synthetic browser focus setup.
+        deadline = time.monotonic() + 3
+        while not keys._active(x, display, xid):
+            if time.monotonic() >= deadline:
+                self.fail("Timed out waiting for the browser's X11 input focus")
+            x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
+            x.XSync(display, 0)
+            pump(0.01)
+
     def test_pointer_and_overlay(self):
         import gi
         gi.require_version("Gtk", "3.0")
@@ -150,8 +161,7 @@ class DisplayTest(unittest.TestCase):
         display = c.c_void_p(x.XOpenDisplay(None))
         self.assertTrue(display)
         self.addCleanup(x.XCloseDisplay, display)
-        x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
-        x.XSync(display, 0)
+        self.focus_browser(x, display, xid, pump)
         self.assertFalse(keys.pointer(xid + 1, click=True))
         self.assertTrue(keys.pointer(xid, -10000, 10000))
         self.assertEqual(keys._query(x, display, xid)[4:], (0, window.get_size()[1] - 1))
@@ -162,8 +172,7 @@ class DisplayTest(unittest.TestCase):
         pump(0.1)
         # Openbox's click-to-focus reactivates GTK's hidden child. Chromium
         # keeps its X input focus on the top-level client.
-        x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
-        x.XSync(display, 0)
+        self.focus_browser(x, display, xid, pump)
         self.assertTrue(keys.pointer(xid, wheel=1))
         pump(0.1)
         self.assertTrue(keys.pointer(xid, wheel=-1))
@@ -213,9 +222,7 @@ class DisplayTest(unittest.TestCase):
         display = c.c_void_p(x.XOpenDisplay(None))
         self.assertTrue(display)
         self.addCleanup(x.XCloseDisplay, display)
-        x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
-        x.XSync(display, 0)
-        pump(0.05)
+        self.focus_browser(x, display, xid, pump)
         # Process X mapping events on the GTK thread while the sender is active.
         with ThreadPoolExecutor(max_workers=1) as worker:
             def deliver(key):
@@ -223,12 +230,16 @@ class DisplayTest(unittest.TestCase):
                 while not result.done():
                     pump(0.01)
                 self.assertTrue(result.result())
-                pump(0.03)
+                # Wait for GTK to consume the X events even on a busy VM.
+                # A wrong character must still fail the assertion below.
+                deadline = time.monotonic() + 1
+                while bool(entry.get_text()) == (key == "BackSpace") and time.monotonic() < deadline:
+                    pump(0.01)
             self.assertFalse(keys.send(xid + 1, "x"))
             for key in "Az @!+&?öüäÄÜÖß€£日🎲":
                 entry.set_text("")
                 deliver(key)
-                self.assertTrue(entry.get_text() == key)
+                self.assertEqual(entry.get_text(), key)
             deliver("BackSpace")
             self.assertFalse(entry.get_text())
             window.hide()
