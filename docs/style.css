@@ -132,6 +132,7 @@ h2 { font-size: clamp(1.58rem, 2.45vw, 2rem) }
   letter-spacing: -.02em;
   font-weight: 700;
 }
+[data-card] span span { display: block; font-size: .73rem; font-weight: 500; color: var(--muted); line-height: 1.35; margin-top: .18rem }
 .downloads a:first-child { background: var(--acid); color: #101402 }
 .downloads a:hover { border-color: var(--acid); background: #ffffff0f; color: var(--acid) }
 .downloads a:first-child:hover { background: #edff9b; color: #141800 }

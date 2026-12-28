@@ -80,6 +80,7 @@ test-ui: ui
 	python3 -B tests/check_portal.py
 	python3 -B tests/check_downloads.py
 	python3 -B tests/check_pi_card.py
+	python3 -B tests/check_android_pi.py
 	node tests/check_schip.js
 	python3 -B tests/check_ui.py
 	python3 -B tests/check_updates.py
