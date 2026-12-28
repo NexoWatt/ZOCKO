@@ -211,6 +211,12 @@ window.zockoGames=(()=>{
      if(cmd==='play'||cmd==='run')return request(cmd==='play'?{action:'native-play',id}:{action:'games-exe',id,confirm:'yes'},()=>{
        close();
      });
+     if(cmd==='uninstall')return request({action:'native-status'},r=>{
+       const game=r.games.find(g=>g.id===id&&g.installed);
+       if(r.busy||!game)return menu('Löschen nicht möglich','Bitte die Bibliothek neu laden und erneut versuchen.',[done]);
+       menu(game.name,'Spiel und zugehörige Installationsdateien auf diesem Gerät entfernen?',
+         [['dismiss','Abbrechen'],['games:yes-remove:'+id,'Deinstallieren']]);
+     });
      if(cmd==='install'||cmd==='remove')return request({action:'native-status'},r=>{
        const game=r.games.find(g=>g.id===id);
        if(!game)return selection();

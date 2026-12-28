@@ -592,6 +592,45 @@ def browser(server, service, executable, launch):
         assert page.locator('#popup .actions button').first.inner_text()=="Abbrechen"
         popup("dismiss")
         assert local.exists() and (inbox/"Testflug.nes").exists()
+        tap("page:1")
+        tile=page.locator(f'#book-grid [data-item="{key}"]').first
+        tile.focus()
+        assert 'Select' in page.locator('footer .mini').inner_text()
+        pad('select')
+        page.locator('#popup [data-action="os:rom-remove"]').wait_for()
+        assert 'Testflug.nes' in page.locator('#popup').inner_text()
+        pad('select')
+        assert page.locator('#popup .sel').inner_text()=='Abbrechen'
+        pad('a')
+        assert page.locator('#popup').is_hidden() and tile.evaluate("e=>e.classList.contains('sel')")
+        assert local.exists() and (inbox/"Testflug.nes").exists()
+        pad('rs')
+        assert page.locator('#popup').is_visible() and not page.locator('#popup [data-action="os:rom-remove"]').count()
+        pad('b')
+        tile.focus()
+        pad('select')
+        page.locator('#popup [data-action="os:rom-remove"]').wait_for()
+        pad('b')
+        assert local.exists() and backup.read_bytes()==b"fixture"
+        tile.focus()
+        pad('select')
+        page.locator('#popup [data-action="os:rom-remove"]').wait_for()
+        pad('right')
+        if not page.locator('#popup [data-action="os:rom-remove"].sel').count():
+            pad('down')
+        assert page.locator('#popup [data-action="os:rom-remove"].sel').count()==1
+        pad('a')
+        page.locator('#popup').wait_for(state="hidden")
+        assert not local.exists() and not (inbox/"Testflug.nes").exists()
+        assert backup.read_bytes()==b"fixture" and tile.count()==0
+        print("OK · Library Select, safe default, repeat, B, focus, R3 and explicit controller deletion")
+        tap("page:4")
+        # Repeat via the storage management list to cover both routes.
+        (inbox/"Testflug.nes").write_bytes(b"NES\x1a" + bytes([1]) + bytes(11 + 16384))
+        server.transfers.files.scan()
+        server.transfers.files.scan()
+        tap("retro:rescan")
+        page.locator('#rom-grid [aria-label="Optionen für Testflug"]').wait_for()
         unmapped = inbox/"Nicht zugeordnet.iso"
         unmapped.write_bytes(b"fixture")
         server.transfers.files.scan()
@@ -655,6 +694,13 @@ def browser(server, service, executable, launch):
             assert "USB-Speicher" in page.locator("#popup").inner_text()
             assert not page.locator('#popup [data-action^="os:rom-erase:"]').count()
             page.keyboard.press("Escape")
+            tap("page:1")
+            page.locator('#book-grid [data-item="'+game["id"]+'"]').first.focus()
+            pad('select')
+            assert 'externen Speicher' in page.locator('#popup').inner_text()
+            assert not page.locator('#popup [data-action="os:rom-remove"]').count()
+            pad('b')
+            tap("page:4")
             cart=cartridge(game["id"])
             assert cart["ok"] and base64.b64decode(cart["data"])==demo.read_bytes()
             assert not page.evaluate("""id=>fetch('./api/os',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -845,7 +891,7 @@ def browser(server, service, executable, launch):
         popup("os:off")
         page.keyboard.press("Escape")
         assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","players",
-                                              "remote-status","remote-save","remote-stream","remote-ps") for call in service.call_args_list)
+                                              "remote-status","remote-save","remote-stream","remote-ps","hardware") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
         tap("os:audio")
         page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
         assert not page.locator('#popup img').count()

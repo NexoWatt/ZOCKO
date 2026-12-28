@@ -152,6 +152,22 @@ class RuntimeTests(TestCase):
         self.assertNotIn("system_directory", config)
         self.assertNotIn("savefile_directory", config)
 
+    def test_xbox_first_vulkan_frame_uses_the_entire_display(self):
+        # Openbox may still be adding decorations when vk_x sizes its swapchain.
+        # Keep the common fullscreen policy and the HDMI mode selected by ZOCKO.
+        session = (build.HERE.parent / "menu/retroarch-play.cfg").read_text()
+        profile = (build.HERE / "xbox-vulkan.cfg").read_text()
+        options = {}
+        for line in (session + "\n" + profile).splitlines():
+            if line.startswith("video_"):
+                name, value = line.split("=", 1)
+                options[name.strip()] = value.strip().strip('"')
+        self.assertEqual(options["video_fullscreen"], "true")
+        self.assertEqual(options["video_windowed_fullscreen"], "true")
+        self.assertEqual(options["video_window_show_decorations"], "false")
+        self.assertNotIn("video_fullscreen_x", options)
+        self.assertNotIn("video_fullscreen_y", options)
+
 
 if __name__ == "__main__":
     main()

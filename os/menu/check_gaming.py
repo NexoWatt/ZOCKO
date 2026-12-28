@@ -260,6 +260,12 @@ def test(browser, pc):
     assert requests.count(dict(action='native-install',id='mrrescue',confirm='yes'))==1
     tap('dismiss')
     tap('filter:2','main')
+    page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').focus()
+    page.evaluate("()=>{window.padKey('select');window.padKeyUp('select')}")
+    expect(page.locator('#popup [data-action="games:yes-remove:mrrescue"]')).to_be_visible()
+    assert page.locator('#popup .sel').inner_text()=='Abbrechen'
+    tap('dismiss')
+    assert all(r['action']!='native-remove' for r in requests)
     page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').tap()
     tap('games:graphics:zlocal:native:mrrescue')
     tap('games:profile:performance:zlocal:native:mrrescue')

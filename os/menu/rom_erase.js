@@ -115,5 +115,27 @@ const romErase=(()=>{
    const match=/^rom-manage(?::([0-9]{1,4}))?$/.exec(cmd);
    if(match)return list(Number(match[1]||0));
  }
- return {action,local};
+ // Only the focused library tile may open the shortcut. No Select event
+ // ever dispatches a confirmation, even when held across a refresh.
+ function target(el){
+   if(tab!==1||pcOpen||!el?.isConnected||!el.closest('#book-grid'))return;
+   const a=get(idOf(el));
+   if(a&&(local(a)||/^cart:[a-f0-9]{64}$/.test(a.id)||
+     (a.zockoLocal&&/^zlocal:native:[a-z0-9_-]{1,48}$/.test(a.id))))return a;
+ }
+ function shortcut(el){
+   if(!modal.hidden||busy)return;
+   const a=target(el);
+   if(a){
+     if(local(a))return action('rom-erase:'+a.id);
+     if(a.zockoLocal)return window.zockoGames.action('uninstall:'+a.id.split(':')[2]);
+     return retroAction('forget:'+a.id);
+   }
+   const other=get(idOf(el));
+   if(other?.source==='usb'||other?.source==='sd')
+     return dialog(other.name,'Das Spiel liegt auf einem externen Speicher. ZOCKO liest diese Spiele nur. Zum Löschen schließe den Datenträger an deinen PC an.',
+       [['dismiss','Zurück'],['quality:title:'+other.id,'Spielprofil']]);
+   return quality.action('title:'+idOf(el));
+ }
+ return {action,local,target,shortcut};
 })();

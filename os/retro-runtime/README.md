@@ -30,6 +30,8 @@ Der Test prüft SHA-256 und Dateigröße des Kerns, fordert einen OpenGL-Core-Ko
 
 Der Desktop-Build von RetroArch für den Pi enthält neben OpenGL den Vulkan-Treiber für X11. Für die separat installierten und geprüften ARM64-Kerne xemu und Xenia Edge wählt das Startskript den Broadcom-Treiber über `VK_DRIVER_FILES`. Das Profil `xbox-vulkan.cfg` aktiviert Vulkan mit dem X11-Kontext `vk_x`. Die vorhandenen Konfigurationsdateien für Controller, Systemverzeichnis, Spieloptionen und Speicherstände bleiben Teil des Aufrufs. Die GLES3-Laufzeit für N64 und der PC-Build bleiben unverändert.
 
+Das Xbox-Profil schaltet Fensterrahmen und Titelleiste bereits vor der ersten Vulkan-Bildausgabe ab. Andernfalls kann Openbox bei 1280 × 720 zunächst nur 1278 × 697 Bildpunkte für das Spiel melden. Das Vollbild folgt der in ZOCKO gewählten Ausgabeauflösung. Die Einstellung 1× im Spielprofil betrifft die interne Auflösung des Emulators und lässt die HDMI-Auflösung unverändert.
+
 Die Laufzeit enthält unter anderem die glibc-Varianten von LZ4, Fontconfig, FreeType, libepoxy, libusb und libsamplerate. Die Pakete stammen wie der Vulkan-Loader und der Broadcom-Treiber aus dem geprüften Debian-13-Index. Die tatsächliche Kompatibilität des Spiels mit dem ARM64-Kern und der GPU ist separat zu prüfen.
 
 Nach einem ARM64-Build auf x86-64 lässt sich der Treiberumfang mit QEMU ohne ROM, Firmware oder angeschlossene Grafik prüfen. Der Eintrag für Vulkan sollte `yes` anzeigen.

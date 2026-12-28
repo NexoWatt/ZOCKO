@@ -445,6 +445,24 @@ function emulators(s,game){""")
                   "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em)});")
     profile = "if(host==='linux')options.push(['quality:title:'+a.id,'Spielprofil']);"
     text = change(text, profile, profile + "\n if(romErase.local(a))options.push(['os:rom-erase:'+a.id,'Vom Gerät löschen']);")
+    # OS library shortcut. Do not change Select inside games, modals, or the desktop launcher.
+    text = change(text, "if(key==='select')return quality.action('title:'+idOf(selection));",
+                  "if(tab===1&&!pcOpen&&key==='select')return romErase.shortcut(selection);\n"
+                  " if(key==='select'||key==='profile'||(tab===1&&!pcOpen&&key==='rs'))return quality.action('title:'+idOf(selection));")
+    text = change(text, "const key=map[e.key];if(!key)return;",
+                  "const key=tab===1&&!pcOpen&&e.key==='F1'?'profile':map[e.key];if(!key)return;")
+    text = change(text, "if(tab===0&&modal.hidden&&!pcOpen){", """if(tab===1&&modal.hidden&&!pcOpen){
+   const mini=$('footer .mini');
+   if(mini)mini.textContent=romErase.target(el)?'Select · Löschen    R3 · Spielprofil':'Gedrückt halten für Favoriten';
+ }
+ if(tab===0&&modal.hidden&&!pcOpen){""")
+    # Keep the save and its backup for cartridges reimported with the same content ID.
+    text = change(text, """const forget=id=>transaction(['titles','data','states'],'readwrite',s=>{
+   for(const table of ['data','titles','states'])s(table).delete(id);
+   s('states').delete([id,'previous']);""", """const forget=id=>transaction(['titles','data'],'readwrite',s=>{
+   for(const table of ['data','titles'])s(table).delete(id);""")
+    text = change(text, "return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr ZOCKO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.'",
+                  "return dialog('Spiel löschen?',arg.startsWith('cart:')?'Die interne Kopie von „'+(a?.name||'Spiel')+'“ wird gelöscht. Spielstand und Originaldatei bleiben erhalten.'")
     # Keep all native app entry points (including library, favourites and setup)
     # inside the controller-driven OS until the user expressly starts a session.
     text = change(text, "</style>\n</head>", (HERE / "living_room.css").read_text() + "</style>\n</head>")
