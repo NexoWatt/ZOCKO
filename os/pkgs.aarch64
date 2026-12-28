@@ -1,3 +1,2 @@
 linux-rpi mesa-vulkan-broadcom
 bubblewrap
-flatpak xdg-desktop-portal xdg-desktop-portal-gtk fuse3 xdg-user-dirs

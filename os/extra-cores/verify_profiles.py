@@ -1,5 +1,6 @@
 """Reject an incomplete published image. A mapping alone is not an installed emulator."""
 import json
+from pathlib import Path
 import zocko_cores as z
 
 
@@ -20,11 +21,21 @@ def verify_profiles(root):
     manifest = z.bundled_specs(extra)
     pi = root.name == "aarch64"
     assert set(manifest) == (z.PUBLIC if pi else z.PUBLIC - {"mupen64plus_next"})
+    for key, spec in z.XBOX_PINS.items():
+        assert not (extra / z.filename(key)).exists()
+        license_file = Path("licenses") / spec["license"]
+        assert (extra.parent / license_file).read_bytes() == (z.BASE / license_file).read_bytes()
+        if pi:
+            target = z.target(key, "aarch64", Path("/home/zocko/.local/share/zocko/retro"))
+            assert str(target) in (root / "usr/local/bin/zocko-retro").read_text()
+            for lib in spec["needed"]:
+                assert (extra.parent / "lib" / lib).is_file(), lib
     if pi:
         assert (extra.parent / "retroarch-gles3").stat().st_mode & 0o111
         for item in ("broadcom_icd.json", "lib/libvulkan_broadcom.so", "lib/libvulkan.so.1",
                      "lib/dri/zink_dri.so"):
             assert (extra.parent / item).is_file(), item
+        assert 'video_driver = "vulkan"' in (extra.parent / "xbox-vulkan.cfg").read_text()
     assert (extra.parent / "licenses/Play.txt").read_bytes() == (z.BASE / "licenses/Play.txt").read_bytes()
     assert 'video_driver = "glcore"' in (extra.parent / "play.cfg").read_text()
     assert z.verified(extra / z.filename("play"), z.PINS["play"][root.name])

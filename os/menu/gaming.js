@@ -109,7 +109,7 @@ window.zockoGames=(()=>{
  const graphicsKey=a=>steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
  function options(a,internal){
    const list=[];
-   const supported=!a.system||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
+   const supported=!a.system||emulatorChoice(a)?.armEngine||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
    if(!internal&&supported&&graphicsKey(a))list.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
    if(steamId(a))list.push(['games:requirements:'+steamId(a),'Steam-Anforderungen']);
    return list;
@@ -119,8 +119,8 @@ window.zockoGames=(()=>{
    const a=get(id),key=graphicsKey(a);
    if(!key)return menu('Grafik','Lade die Spielebibliothek neu.',[home,done]);
    const choice=a.system?emulatorChoice(a):null;
-   const emulator=choice?.core==='play'?'play':choice?.id;
-   const em=['play','retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
+   const emulator=choice?.core==='play'?'play':choice?.armEngine||choice?.id;
+   const em=['play','xemu','xenia_edge','retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
    request({action:mode?'graphics-set':'graphics-status',id:key,...em,...(mode?{mode}:{})},r=>{
      const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
      menu(a.name,r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],

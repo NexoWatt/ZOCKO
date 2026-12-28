@@ -19,6 +19,8 @@ PLATFORMS = {
     "x86_64": ("amd64", "x86_64-linux-gnu", "ld-linux-x86-64.so.2"),
     "aarch64": ("arm64", "aarch64-linux-gnu", "ld-linux-aarch64.so.1"),
 }
+XBOX_LIBS = {"liblz4.so.1", "libfontconfig.so.1", "libepoxy.so.0",
+             "libusb-1.0.so.0", "libsamplerate.so.0"}
 
 
 def valid(file, sha, size):
@@ -94,7 +96,10 @@ def inputs(cache, work, arch):
     if arch == "amd64":
         wanted.update(("libdrm-intel1", "libpciaccess0"))
     if arch == "arm64":
-        wanted.update(("libvulkan1", "mesa-vulkan-drivers"))
+        wanted.update(("libvulkan1", "libvulkan-dev", "mesa-vulkan-drivers",
+                       "liblz4-1", "libxxhash0", "libfontconfig1", "libfreetype6",
+                       "libbrotli1", "libpng16-16t64", "libepoxy0",
+                       "libusb-1.0-0", "libsamplerate0"))
     binary = {d["Package"]: d for d, _ in entries(binary_index, wanted)}
     if wanted != set(binary):
         raise ValueError(f"Missing packages: {wanted - set(binary)}")
@@ -182,6 +187,10 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
     todo = dependencies(exe) | dependencies(base / "dri/libdril_dri.so")
     if host.startswith("aarch64"):
         todo.update(play_vulkan(sysroot, dest))
+        shutil.copyfile(HERE / "xbox-vulkan.cfg", dest / "xbox-vulkan.cfg")
+        # Direct dependencies of Xenia Edge and xemu. The traversal below also
+        # resolves and validates their transitive libraries in this sysroot.
+        todo.update(XBOX_LIBS)
     if gles_src is not None:
         gles = gles_src / "retroarch"
         check_elf(gles, host)
@@ -220,7 +229,8 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
 
 def notices(cache, out, sysroot, src, binary, sources):
     out.mkdir(parents=True, exist_ok=True)
-    for f in ("download-sources.py", "packages.txt", "compile.sh", "build.py", "zocko-retro", "play.cfg", "README.md"):
+    for f in ("download-sources.py", "packages.txt", "compile.sh", "build.py", "zocko-retro",
+              "play.cfg", "xbox-vulkan.cfg", "README.md"):
         shutil.copyfile(HERE / f, out / f)
     shutil.copyfile(cache / "InRelease", out / "InRelease")
     shutil.copytree("/usr/share/common-licenses", out / "common-licenses", dirs_exist_ok=True)
