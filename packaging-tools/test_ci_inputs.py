@@ -13,6 +13,21 @@ system = runpy.run_path(str(HERE / 'ci-build-inputs.py'))['system']
 
 
 class RecipeTests(unittest.TestCase):
+    def test_real_game_recipes_in_source_kit(self):
+        get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
+        games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())
+        with ZipFile(io.BytesIO(games)) as archive, tempfile.TemporaryDirectory() as tmp:
+            for file in archive.namelist():
+                origin, revision = file.removesuffix('.tar.gz').split('--')
+                target = Path(tmp) / file
+                target.write_bytes(archive.read(file))
+                path, items = get_recipe(Path(tmp), (origin, "main", revision, ""))
+                self.assertEqual(path, target)
+                if origin == 'alpine-keys':
+                    self.assertEqual(items, [])
+                    with self.assertRaises(ValueError):
+                        get_recipe(Path(tmp), (origin, "community", revision, ""))
+
     def test_pinned_base_overlaps_game_recipes(self):
         games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())
         with ZipFile(io.BytesIO(games)) as archive:
