@@ -44,6 +44,8 @@ def check(page):
     page.route(PREFIX, lambda r: r.fulfill(body=SOURCE, content_type='text/html'))
     page.route(PREFIX + 'api/**', api)
     page.goto(PREFIX)
+    expect(page.locator('#tabs .active[data-action="page:0"]')).to_be_visible()
+    page.locator('[data-action="page:4"]').first.tap()
     page.wait_for_selector('[data-item="rom:aa"]')
 
     def button(name):

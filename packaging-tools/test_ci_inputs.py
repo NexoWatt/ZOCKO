@@ -43,6 +43,22 @@ class RecipeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 get_recipe(folder/'sources', ('onetbb', 'main', revision, ""))
 
+    def test_exact_wireless_recipe_offline(self):
+        get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
+        revision = "a035abb86237303106f41c29c843288e1a2466d4"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            with patch.dict(get_recipe.__globals__, urlopen=lambda *_a, **_kw: self.fail("unexpected download")):
+                _, items = get_recipe(folder/'sources', ('iw', 'main', revision, ""))
+            self.assertEqual([row[2] for row in items], ['iw-6.17.tar.xz'])
+            with self.assertRaises(ValueError):
+                get_recipe(folder/'sources', ('iw', 'community', revision, ""))
+
     def test_pinned_base_overlaps_game_recipes(self):
         games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())
         with ZipFile(io.BytesIO(games)) as archive:

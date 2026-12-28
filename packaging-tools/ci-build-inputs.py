@@ -170,6 +170,14 @@ def system(directory):
     if hashlib.sha256(onetbb).hexdigest() != "78a252a074ecc831f4c99388e0c5fb2560aab4ec6607b563b153969949721305":
         raise ValueError("Unexpected Alpine oneTBB recipe")
     extra_recipes(directory, io.BytesIO(onetbb), supplied=base_recipes)
+    # Reuse the exact main/iw aports archive from ZOCKO-OS-Quellen.zip
+    # v0.12.1, SHA-256 93b54ab29df292a7878903f8abab2b8bc9c097ed74e90090f6ee0a7481193ebd.
+    # A different revision in the signed APK index still requires a new source.
+    encoded = (ROOT / "packaging-tools/alpine-iw.b64").read_bytes()
+    wireless = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(wireless).hexdigest() != "fc28ae9c17c3f18b5b16a9ec9f5cf7148943f2f2cba81e49c8819c95401cba47":
+        raise ValueError("Unexpected Alpine iw recipe")
+    extra_recipes(directory, io.BytesIO(wireless), supplied=base_recipes)
 
 
 def refresh():

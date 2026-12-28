@@ -89,6 +89,8 @@ def check(browser, source):
         if action in ("input-status", "input-done"):
             if action=="input-done":marker["ready"]=True
             return route.fulfill(json={"ok":True,"ready":marker["ready"]})
+        if action == "stream-library":
+            return route.fulfill(json={"ok":True,"played":[],"fresh":[],"games":[],"video":{}})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
         if action in ("players","assign-player"):
