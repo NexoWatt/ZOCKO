@@ -11,7 +11,9 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "menu"))
 from nativecores.probe_n64 import cartridge
+from n64_session import system_config
 
 
 def check(root, work):
@@ -30,8 +32,16 @@ def check(root, work):
     base = (root / "usr/share/zocko/retroarch.cfg").read_text()
     config.write_text(base.replace("/media/zocko/BIOS", str(work / "bios")) +
                       '\naudio_enable = "false"\nvideo_vsync = "false"\n')
+    # Keep ZOCKO's own code and graphics. Only the two header CRCs select
+    # a known 16K EEPROM profile in the core's built-in cartridge database.
+    sample = cartridge()
+    sample[0x10:0x18] = bytes.fromhex("7C3829D9 6E8247CE")
     for suffix, code in (("z64", "B"), ("v64", "H"), ("n64", "I")):
-        image = array(code, cartridge())
+        private = work / ("session-" + suffix)
+        private.mkdir(mode=0o700)
+        session = private / "session.cfg"
+        session.write_text(system_config(private, pi=True))
+        image = array(code, sample)
         if code != "B":
             image.byteswap()
         game = work / ("Color Bars." + suffix)
@@ -39,12 +49,15 @@ def check(root, work):
         screenshot = work / (suffix + ".png")
         command = [*emulation, lib / "ld-linux-aarch64.so.1", "--inhibit-cache",
                    "--library-path", lib, runtime / "retroarch-gles3", "--verbose",
-                   "-c", config, "--max-frames", "4", "--max-frames-ss",
+                   "-c", config, "--appendconfig", session, "--max-frames", "4", "--max-frames-ss",
                    "--max-frames-ss-path", screenshot, "-L", core, game]
         result = subprocess.run(command, cwd=work, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, timeout=180)
         if result.returncode or not screenshot.exists():
             raise RuntimeError(result.stdout)
+        database = private / "Mupen64plus/mupen64plus.ini"
+        if not database.is_file() or "Goodname: Mario Party 3 (U)" not in result.stdout:
+            raise RuntimeError(f"N64 .{suffix}: private cartridge database lookup failed\n{result.stdout}")
         with Image.open(screenshot) as frame:
             rgb = frame.convert("RGB")
             colors = [rgb.getpixel((frame.width // 2, frame.height * row // 6)) for row in (1, 3, 5)]

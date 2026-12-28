@@ -206,15 +206,31 @@ const osSystem=(()=>{
  // Xorg changes last for this session only. The launcher owns the rollback
  // timer, including when the menu loses focus or this dialog is dismissed.
  let hdmiId;
- function hdmi(action){
-   const payload={action};
-   if(action==='hdmi-test')payload.confirm='yes';
+ function hdmiOptions(data){
+   if($('#os-playing')?.hidden===false)return [];
+   const options=[];
+   for(const preset of ['1080p','720p']){
+     const hz=data.targets?.[preset];
+     if(hz===60||hz===59.94)options.push([preset==='720p'?'os:hdmi-test-720':'os:hdmi-test',
+       preset+' testen · '+hz.toLocaleString('de-DE')+' Hz']);
+   }
+   return options;
+ }
+ async function hdmi(action){
+   const low=action==='hdmi-test-720';
+   const payload={action:low?'hdmi-test':action};
+   if(payload.action==='hdmi-test'){
+     // Also guard paused, in-menu games invisible to the X11 backend.
+     if(!await osSessions.guard('hdmi-test'))return;
+     payload.confirm='yes';
+     if(low)payload.preset='720p';
+   }
    if(action==='hdmi-keep'||action==='hdmi-restore')payload.id=hdmiId;
    osRequest(payload,'HDMI · Bildausgabe','Anzeige wird geprüft …',data=>{
      hdmiId=data.id;
      const back=['os:hardware','Zurück'];
      const restore=['os:hdmi-restore','Zurücksetzen'];
-     const target='1920 × 1080 · 60 Hz';
+     const target=data.target;
      if(data.state==='testing'){
        const until=performance.now()+data.seconds*1000;
        dialog('Ist das Bild gut zu sehen?',target+' · Ohne Bestätigung kehrt die bisherige Anzeige automatisch zurück.',
@@ -230,12 +246,15 @@ const osSystem=(()=>{
        tick();
        return;
      }
-     if(data.state==='kept')return dialog('HDMI · Bildausgabe',target+' aktiv bis zum Neustart. Vorher '+data.previous+'.',[back,restore]);
-     if(data.state==='available')return dialog('HDMI · Bildausgabe',
-       'Aktuell '+data.previous+'. '+target+' kann die Anzeige schneller reagieren lassen. Erst das Spiel beenden. Ohne Bestätigung wird das Bild automatisch zurückgesetzt.',
-       [back,['os:hdmi-test','1080p testen']]);
-     dialog('HDMI · Bildausgabe','Kein Wechsel nötig oder kein passender Modus erkannt. Der Test benötigt einen einzelnen aktiven HDMI-Ausgang mit Unterstützung für 1080p bei 60 Hz.',[back]);
+     const tests=hdmiOptions(data);
+     if(data.state==='kept')return dialog('HDMI · Bildausgabe',target+' aktiv bis zum Neustart. Vorher '+data.previous+'.',
+       [back,restore,...tests]);
+     if(data.state==='available')return dialog('HDMI · Bildausgabe','Aktuell '+data.previous+'. '+
+       (tests.length?(data.targets['720p']?'720p kann die Bildausgabe entlasten. Die Stream-Auflösung bestimmt der Anbieter. ':'')+
+       'Ohne Bestätigung kehrt das Bild nach zwölf Sekunden zurück.':'Beende zuerst das laufende Spiel.'),
+       [back,...tests]);
+     dialog('HDMI · Bildausgabe','Kein Wechsel nötig oder kein passender Modus erkannt. Der Test benötigt einen einzelnen aktiven HDMI-Ausgang mit 1080p oder 720p bei rund 60 Hz.',[back]);
    });
  }
- return {view,sync,jump,move,hardware,benchmark,hdmi};
+ return {view,sync,jump,move,hardware,benchmark,hdmi,hdmiOptions};
 })();

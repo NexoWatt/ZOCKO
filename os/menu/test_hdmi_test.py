@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import hdmi_test as hdmi
+import game_sessions
+import zocko_os
 
 
 def edid(serial=0):
@@ -24,8 +26,8 @@ def mode(res, hz, xid, current, extra=""):
             f"        v: height {h:>4} start 1084 end 1089 total 1125           clock {hz:>6}Hz\n")
 
 
-def output(current="0xab", res="3840x2160", hz="30.00", connector="HDMI-1", serial=0):
-    size = res if current == "0xab" else "1920x1080"
+def output(current="0xab", res="3840x2160", hz="30.00", connector="HDMI-1", serial=0, low=False):
+    size = res if current == "0xab" else "1280x720" if current in ("0xd0", "0xd1") else "1920x1080"
     return (f"Screen 0: minimum 320 x 200, current {size.replace('x', ' x ')}, maximum 7680 x 4320\n"
             f"{connector} connected primary {size}+0+0 ({current}) normal "
             "(normal left inverted right x axis y axis) 1000mm x 600mm\n"
@@ -37,13 +39,23 @@ def output(current="0xab", res="3840x2160", hz="30.00", connector="HDMI-1", seri
             + mode(res, hz, "0xab", current)
             + mode("1920x1080", "59.94", "0xc0", current)
             + mode("1920x1080", "60.00", "0xc1", current)
+            + (mode("1280x720", "59.94", "0xd0", current) + mode("1280x720", "60.00", "0xd1", current) if low else "")
             + "HDMI-2 disconnected (normal left inverted right x axis y axis)\n")
 
 
 class Modes(unittest.TestCase):
-    def selected(self, text):
-        screen = hdmi._target(hdmi._parse(text))
+    def selected(self, text, preset="1080p"):
+        screen = hdmi._target(hdmi._parse(text), preset)
         return screen.current if screen else None
+
+    def test_720p_never_reduces_refresh_or_uses_ambiguous_timings(self):
+        for current in ("0xab", "0xc1", "0xc0"):
+            self.assertEqual(self.selected(output(current, low=True), "720p"), "0xd1")
+        for text in (output(), output("0xd1", low=True), output("0xd0", low=True),
+                     output(hz="120.00", low=True), output(low=True).replace("59.94Hz", "60.00Hz"),
+                     output("0xc1", low=True).replace("0xd1) 148.500MHz", "0xd1) 148.500MHz Interlace")):
+            self.assertIsNone(self.selected(text, "720p"))
+        self.assertEqual(self.selected(output(low=True).replace("60.00Hz", "61.00Hz"), "720p"), "0xd0")
 
     def test_allowed_changes(self):
         for text in (output(), output(hz="60.00"), output(res="1920x1080", hz="50.00"),
@@ -82,6 +94,7 @@ class Modes(unittest.TestCase):
 
 STATUS = {"action": "hdmi-status"}
 TEST = {"action": "hdmi-test", "confirm": "yes"}
+LOW = dict(TEST, preset="720p")
 
 
 class Session(unittest.TestCase):
@@ -116,7 +129,7 @@ class Session(unittest.TestCase):
             return SimpleNamespace(stdout=self.alter(output(self.current)).encode())
         dry = "--dryrun" in command
         self.assertEqual(command[2 if dry else 1:-1], ("--output", "HDMI-1", "--mode"))
-        self.assertIn(command[-1], ("0xab", "0xc1"))
+        self.assertIn(command[-1], ("0xab", "0xc1", "0xd0", "0xd1"))
         if dry and self.fail == "dry":
             raise sp.CalledProcessError(1, command)
         if not dry:
@@ -133,6 +146,9 @@ class Session(unittest.TestCase):
     def test_reject_arbitrary_inputs_and_other_machines(self):
         for req in (None, {}, {"action": ["hdmi-status"]}, {"action": "hdmi-test"},
                     dict(TEST, confirm=True), dict(TEST, output="HDMI-1"), dict(STATUS, id=None),
+                    dict(TEST, preset=True), dict(TEST, preset=720), dict(TEST, preset=["720p"]),
+                    dict(TEST, preset="0xd1"), dict(TEST, preset="720p --rate 30"), dict(LOW, hz=60),
+                    {"action":"hdmi-test","preset":"720p"}, dict(LOW, confirm=False),
                     {"action": "hdmi-keep", "id": None}, {"action": "hdmi-restore", "id":"a"}):
             self.assertFalse(hdmi.request(req)["ok"])
         for mock in (patch.object(hdmi.os, "getuid", return_value=0),
@@ -144,13 +160,17 @@ class Session(unittest.TestCase):
             with mock:
                 self.assertEqual(hdmi.request(STATUS)["state"], "unavailable")
                 self.assertFalse(hdmi.request(TEST)["ok"])
+                self.assertFalse(hdmi.request(LOW)["ok"])
         self.process.assert_not_called()
 
     def test_keep_and_explicit_restore(self):
-        self.assertEqual(hdmi.request(STATUS), dict(ok=True, state="available", previous="3840 × 2160 · 30 Hz"))
+        self.assertEqual(hdmi.request(STATUS), dict(ok=True, state="available", previous="3840 × 2160 · 30 Hz",
+                                                   targets={"1080p":60}))
+        self.assertFalse(hdmi.request(LOW)["ok"])
         self.assertFalse(self.changes)
         result = hdmi.request(TEST)
         self.assertEqual(result["state"], "testing")
+        self.assertEqual(result["target"], "1920 × 1080 · 60 Hz")
         self.assertIn(result["seconds"], range(1, 13))
         token = result["id"]
         self.assertFalse(hdmi.request(TEST)["ok"])
@@ -162,6 +182,58 @@ class Session(unittest.TestCase):
         self.assertEqual(self.changes, ["0xc1"])
         self.assertEqual(hdmi.request({"action": "hdmi-restore", "id": token})["state"], "available")
         self.assertEqual(self.changes, ["0xc1", "0xab"])
+
+    def test_720p_explicit_only_5994_label_and_timer(self):
+        self.alter = lambda s: output(self.current, low=True).replace("60.00Hz", "61.00Hz")
+        self.assertEqual(hdmi.request(STATUS)["targets"], {"1080p":59.94, "720p":59.94})
+        self.assertFalse(self.changes)
+        with patch.object(hdmi, "_TRIAL_SECONDS", 0.1):
+            result = hdmi.request(LOW)
+            self.assertEqual(result["target"], "1280 × 720 · 59,94 Hz")
+            self.assertEqual(result["targets"], {})
+            self.assertFalse(hdmi.request(TEST)["ok"])
+            self.assertTrue(self.restored.wait(2))
+            self.assertFalse(hdmi.request({"action":"hdmi-keep", "id":result["id"]})["ok"])
+        self.assertEqual(self.changes, ["0xd0", "0xab"])
+
+    def test_1080p_at_boot_can_only_test_720p_when_rate_matches(self):
+        self.alter = lambda s: output(self.current, res="1920x1080", hz="60.00", low=True)
+        self.assertEqual(hdmi.request(STATUS)["targets"], {"720p":60})
+        self.assertFalse(hdmi.request(TEST)["ok"])
+        self.assertFalse(self.changes)
+        result = hdmi.request(LOW)
+        self.assertEqual(result["previous"], "1920 × 1080 · 60 Hz")
+        self.assertEqual(result["target"], "1280 × 720 · 60 Hz")
+        hdmi._expire(result["id"])
+        self.assertEqual(self.changes, ["0xd1", "0xab"])
+
+    def test_720p_after_kept_1080p_can_return_to_both_prior_modes(self):
+        self.alter = lambda s: output(self.current, low=True)
+        initial = hdmi.request(TEST)["id"]
+        kept = hdmi.request({"action":"hdmi-keep", "id":initial})
+        self.assertEqual(kept["targets"], {"720p":60})
+        self.assertFalse(hdmi.request(TEST)["ok"])
+        timeout = hdmi.request(LOW)
+        self.assertEqual(timeout["previous"], "1920 × 1080 · 60 Hz")
+        hdmi._expire(timeout["id"])
+        self.assertFalse(hdmi.request({"action":"hdmi-restore", "id":initial})["ok"])
+        self.assertEqual(hdmi.request(STATUS)["target"], "1920 × 1080 · 60 Hz")
+        low = hdmi.request(LOW)
+        self.assertEqual(hdmi.request({"action":"hdmi-keep", "id":low["id"]})["targets"], {})
+        self.assertFalse(hdmi.request(LOW)["ok"])
+        prior = hdmi.request({"action":"hdmi-restore", "id":low["id"]})
+        self.assertEqual(prior["state"], "kept")
+        self.assertEqual(prior["previous"], "3840 × 2160 · 30 Hz")
+        self.assertEqual(hdmi.request({"action":"hdmi-restore", "id":prior["id"]})["state"], "available")
+        self.assertEqual(self.changes, ["0xc1", "0xd1", "0xc1", "0xd1", "0xc1", "0xab"])
+
+    def test_launcher_blocks_720p_during_a_game_or_unknown_session(self):
+        with patch.object(game_sessions, "request") as sessions:
+            for kind in ("stream", "local", "remote", None):
+                sessions.return_value = {"ok":True,"sessions":[{"kind":kind}]} if kind else {"ok":False}
+                for request in (TEST, LOW):
+                    self.assertFalse(zocko_os.request(request)["ok"])
+        self.process.assert_not_called()
 
     def test_backend_timer_without_further_requests(self):
         with patch.object(hdmi, "_TRIAL_SECONDS", 0.07):

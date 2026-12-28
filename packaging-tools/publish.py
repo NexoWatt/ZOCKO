@@ -329,6 +329,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.11 · Anmelden, Cloud-Spiele und Steam**\n\n"
+           "- **Xbox und Ubisoft** · Anmeldefenster öffnen mit Websteuerung. Wähle das Textfeld mit R1 oder mit linkem Stick und A. Für die Tastatur im Spielmodus **View + Y** oder **Share + Dreieck** 0,8 Sekunden halten und loslassen. **B** schließt die Tastatur. **R3** schaltet von der Websteuerung ins Spiel.\n"
+           "- **Luna und Xbox** · Im Profil **Direkt** reagiert der Videopuffer auch auf Standbilder und gehäufte Bildausfälle. Hilfsdienste prüfen im Spiel weniger Eingaben und Fenster. **Cloud → Dienste → Stream einstellen → Messwerte & Tests** zeigt bei erkannten Spielen die Wiedergabe in FPS und den Anteil verworfener Bilder.\n"
+           "- **Pi 5** · Nach dem Spiel kannst du bei passendem Bildschirm 1080p oder 720p bei rund 60 Hz testen. Ohne Bestätigung schaltet die HDMI-Ausgabe nach zwölf Sekunden zurück. Der optionale Kurzpuffertest für Luna und Xbox kann Bildaussetzer und Tonversatz verursachen.\n"
+           "- **Nintendo 64** · Mupen64Plus-Next kann die Spieldatenbank jetzt trotz schreibgeschützter Karte anlegen. Unter **Retro → Optionen → N64 · Bild und Ton** prüft ZOCKO bei Mario Party 3 auch die Dateigröße und Prüfsumme. Die Spielstände behalten ihren Speicherort. Eigene Zusatzdateien in BIOS/Mupen64plus werden bei Modulstarts nicht geladen.\n"
+           "- **Bibliothek → Steam** · Öffne den installierten Client oder starte ein erkanntes Spiel. Bei der Rückkehr prüft ZOCKO die Steam-Spiele erneut. Steam auf ARM64 bleibt experimentell.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.11/os/README.md#spiele-und-bedienung). "
+           "Mit virtuellem Controller, Testformularen und lokalem Videostream geprüft. Die Reaktionszeit auf echten Konsolen bleibt zu messen.\n\n"
+           if tag == "v0.12.11" else "")
         + ("\n\n**ZOCKO OS 0.12.10 · Cloud-Steuerung**\n\n"
            "- **Pi 5 und x86-64-PC** · Ohne gespeicherte Auswahl gilt **Direkt**. Eine gespeicherte Wahl bleibt erhalten. Der Videopuffer reagiert schneller auf Schwankungen und wird nach längeren Pausen erneut geprüft.\n"
            "- **Cloud → Dienste → Stream einstellen** · Wähle am Pi 5 mit passendem Bildschirm **1080p testen** für rund 60 Hz. Beende vorher das Spiel. Bestätige das Bild oder warte zwölf Sekunden auf die Rückkehr zur vorherigen Ausgabe.\n"

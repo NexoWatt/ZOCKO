@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ZOCKO Bildschirmtastatur",
-  "version": "1.4",
+  "version": "1.5",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkTjqVJ30U8ANPZKzJiYTfqKd+Z1biYhJkop2JWlKUfP6Og5jE7EjGE2hb8xDC79s1xy1+JclYTSumpxSl+FvJWzap2K0TLJlhfDotAs38cotCOAlCYlYjdAf9T+EpcqrPI0G9wkrHbF3Ky4Dc4zl9jQuZScJFit98nmu/tevWEKYy1sCbYsRB3Mf+l+//fMhiabOQLZF6ggrLb1Pi6HuquBJbrk3DWR/e0ImAoXJlDbIztzF2T3jcKZUrK2dupUV9VqdpdRBGfE53p+VEpRff5W3/YI5WfstYjtOQDbLVM0MuXJigYkDCvP+1uti1cW/mN1WZ2C2VvA/mpPpwnx+vQIDAQAB",
   "permissions": [
     "nativeMessaging"

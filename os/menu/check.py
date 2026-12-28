@@ -687,7 +687,11 @@ def browser(server, service, executable, launch):
         n64 = drive/"n64"/"Z-Test.zip"
         n64.parent.mkdir()
         with zipfile.ZipFile(n64, "w") as archive:
-            archive.writestr("Demo.v64", bytes.fromhex("37804012")+bytes(8188))
+            # Synthetic short cartridge with European header CRCs in V64 order.
+            raw = bytearray(8192)
+            raw[:4] = bytes.fromhex("37804012")
+            raw[16:24] = bytes.fromhex("67c56041 5f0f3c45")
+            archive.writestr("Demo.v64", raw)
         active = remembered = False
         def usb_request(req):
             nonlocal active, remembered
@@ -739,7 +743,10 @@ def browser(server, service, executable, launch):
             popup("os:n64:check:"+n64_id)
             page.locator('#popup [data-action^="os:n64:video:"]').wait_for()
             assert "ZIP · V64" in page.locator("#popup").inner_text()
+            assert "Mario Party 3 · Europa" in page.locator("#popup").inner_text()
+            assert "kürzer als 32 MiB" in page.locator("#popup").inner_text()
             with patch.object(launcher,"launch") as n64_launch:
+                n64_launch.return_value.wait.side_effect = subprocess.TimeoutExpired("N64", 1.5)
                 popup("os:n64:probe:"+n64_id)
                 page.locator('#popup [data-action^="os:n64:check:"]').wait_for()
                 assert n64_launch.call_args.args[1:] == (n64_id,"probe")
@@ -758,6 +765,16 @@ def browser(server, service, executable, launch):
                 page.locator("#popup").wait_for(state="hidden")
                 assert n64_launch.call_args.args[1:] == (n64_id,"cpu")
                 server.next_launch = 0
+                tap("retro:options:"+n64_id)
+                popup("os:n64:check:"+n64_id)
+                n64_launch.return_value.wait.side_effect = None
+                n64_launch.return_value.wait.return_value = -11
+                popup("os:n64:auto:"+n64_id)
+                page.locator('#popup').get_by_text('Signal 11',exact=False).wait_for()
+                popup("os:n64:check:"+n64_id)
+                page.locator('#popup [data-action^="os:n64:video:"]').wait_for()
+                assert "„CPU-Test“" in page.locator("#popup").inner_text()
+                pad("b")
             tap("retro:options:"+n64_id)
             popup("games:graphics:"+n64_id)
             page.locator('#popup [data-action^="games:meter:on:"]').wait_for()

@@ -1,27 +1,32 @@
 /* One record per game. A store listing, a stream and an installed game are different capabilities. */
 window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
   byIds,tile,quality,items,systems,favorites,history,changePage,selectFilter})=>{
- const filters=['Alle','Favoriten','Lokal','Zuletzt','Installieren','Cloud'];
+ const filters=['Alle','Favoriten','Lokal','Zuletzt','Installieren','Cloud','Steam'];
  const titles=catalog.filter(a=>a.playId||a.steamId||a.kind==='Stream');
  const known=a=>!!a&&(a.kind==='Titel'||a.kind==='Stream'||!!a.playId);
  const listed=new Map(titles.map(a=>[a.id,a]));
  const steamDevice=()=>hub.profile().arch==='x86_64'||hub.profile().steamArm===true;
  const offers=()=>!mobile().allowed()&&(host()!=='linux'||steamDevice());
- const tabs=()=>offers()?[0,2,4,5,1,3]:[0,2,5,1,3];
+ const hasSteam=()=>window.zockoGames&&host()==='linux'&&hub.native(get('app_steam'));
+ const tabs=()=>[0,2,...(hasSteam()?[6]:[]),...(offers()?[4]:[]),5,1,3];
  let query='',current=0,local=[];
+ function syncSteam(games){
+   const installed=new Map(games.filter(a=>/^steam:[1-9][0-9]{0,9}$/.test(a.id)).map(a=>[a.id,a]));
+   for(const a of titles){
+     if(a.localId?.startsWith('steam:'))a.localId='';
+     if(a.steamId&&installed.delete('steam:'+a.steamId))a.localId='steam:'+a.steamId;
+   }
+   const extra=Array.from(installed.values(),a=>({id:a.id,name:String(a.name||a.id).slice(0,120),kind:'Steam',available:true,
+       isGame:true,native:true,icon:'steam',bg:'#10213b',hi:'#1e6688'}));
+   local=[...extra,...local.filter(a=>!a.id.startsWith('steam:'))];
+ }
  function sync(data){
    const pc=data.platform==='linux'&&data.hardware?.arch==='x86_64';
    const steam=(pc||data.platform==='linux'&&data.hardware?.steamArm===true)&&data.apps?.some(a=>a.id==='app_steam'&&a.native===true);
-   const installed=new Map((steam&&data.steamGames||[]).filter(a=>/^steam:[1-9][0-9]{0,9}$/.test(a.id)).map(a=>[a.id,a]));
    const waydroid=new Set((data.platform==='linux'&&data.androidGames||[]).map(a=>a.id));
-   for(const a of titles){
-     a.localId='';
-     if(data.platform==='linux'&&a.steamId&&installed.has('steam:'+a.steamId)){
-       a.localId='steam:'+a.steamId;installed.delete(a.localId);
-     }else if(a.playId&&waydroid.has('waydroid:'+a.playId))a.localId='waydroid:'+a.playId;
-   }
-   local=Array.from(installed.values(),a=>({id:a.id,name:String(a.name||a.id).slice(0,120),kind:'Steam',available:true,
-       isGame:true,native:true,icon:'steam',bg:'#10213b',hi:'#1e6688'}));
+   for(const a of titles)a.localId=a.playId&&waydroid.has('waydroid:'+a.playId)?'waydroid:'+a.playId:'';
+   local=[];
+   syncSteam(steam&&data.steamGames||[]);
    if(data.platform==='linux'&&window.zockoGames) local.push(...window.zockoGames.entries(data));
    if(data.platform==='android')local.push(...mobile().games());
    if(pc){
@@ -85,6 +90,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(current===3)list=byIds(history());
    if(current===4)list=titles.filter(canInstall);
    if(current===5)list=titles.filter(a=>a.kind==='Stream');
+   if(current===6)list=[get('app_steam'),...games.filter(a=>(a.localId||a.id).startsWith('steam:'))];
    const q=query.trim().toLocaleLowerCase('de');
    if(mobile().allowed())list=list.filter(a=>!a.playId||a.kind==='Stream'||a.steamId);
    if(!q)return list;
@@ -111,11 +117,12 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
  }
  function view(filter){
    current=filter;
-   if(current===4&&!offers())current=0;
+   if(!tabs().includes(current))current=0;
    const buttons=tabs().map(i=>btn('filter:'+i,filters[i],current===i?'active':'')).join('');
    const p=hub.profile(),model=esc(p.model||p.os);
    const device=btn('book:device',ico('tune')+' '+(host()==='browser'?'Vorschau · ':'')+model,'book-device');
-   const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':
+   const label=current===6?'Hier siehst du installierte Spiele. Öffne Steam für deine ganze Sammlung.':
+     current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':
      current===4&&host()==='linux'?'Steam-Angebote für dieses Gerät. Prüfe vor dem Kauf die Anforderungen und die Proton-Kompatibilität.':'';
    const tools='<div class="book-tools"><input id="book-search" aria-label="Bibliothek durchsuchen" type="search" maxlength="70" placeholder="Spiel oder Plattform suchen …" value="'+esc(query)+'">'+
      btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('quality:list','Spielprofile','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
@@ -177,7 +184,13 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
  async function start(a){
    if(!a?.localId)return details(a);
    close();
-   try{if(await openExternal(a.localId,null)){logged(a.id);return}}catch{}
+   const steam=window.zockoGames&&a.localId.startsWith('steam:');
+   try{
+     if(await openExternal(a.localId,null)){logged(a.id);return}
+     if(steam)return; // The active-session dialog already handled this request.
+   }catch(error){
+     if(steam&&error.message)return dialog(a.name,error.message,[['dismiss','Schließen']]);
+   }
    await refresh();render(true);show('Spiel nicht mehr erreichbar. Die Bibliothek wurde aktualisiert.');
  }
  async function action(key){
@@ -229,5 +242,5 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      show('Der Store ist nicht erreichbar. Prüfe die Verbindung und die App.');
    }
  }
- return {sync,view,grid,action,details,known,start,tabs,local:()=>[...local],search:q=>{query=q},reset:()=>{query=''}};
+ return {sync,syncSteam,view,grid,action,details,known,start,tabs,local:()=>[...local],search:q=>{query=q},reset:()=>{query=''}};
 };

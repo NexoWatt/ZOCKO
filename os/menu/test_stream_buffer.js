@@ -100,6 +100,65 @@ function unsupported(){
 async function check(){
   unsupported();
   {
+    // Lack of network loss does not guarantee smooth video. A single
+    // dropped frame is tolerated. A burst (at least 5%) or freeze is not.
+    const {sample,writes}=fixture(null,true);
+    const read=(framesDropped,freezeCount=0)=>sample(3,{framesDropped,freezeCount});
+    await read(0);await read(0);await read(1);await read(4);
+    assert.deepEqual(writes,[0]);
+    await read(8);
+    assert.deepEqual(writes,[0,null]);
+    await read(8);await read(8);await read(8,1);
+    assert.deepEqual(writes,[0,null,0,null]);
+    await read(8,1);await read(8,1);
+    assert.deepEqual(writes,[0,null,0,null,0]);
+  }
+  for(const direct of [true,false]){
+    const {rx,series,writes,timers,track,pc,end}=fixture(null,direct);
+    const stable=direct?[1,1,1]:[31,31];
+    await series(...stable);
+    const target=direct?0:48;
+    for(const state of ['mute','disconnect']){
+      const event=state==='mute'?track:pc;
+      if(event===track)track.muted=true;
+      else pc.connectionState='disconnected';
+      event.dispatchEvent(new Event(event===track?'mute':'connectionstatechange'));
+      assert.equal(timers.size,0);
+      assert.equal(rx.target,null);
+      track.muted=false;pc.connectionState='connected';
+      event.dispatchEvent(new Event(event===track?'unmute':'connectionstatechange'));
+      await new Promise(setImmediate);
+      assert.equal(timers.size,1);
+      assert.equal(rx.target,null);
+      await series(...stable.slice(1));
+      assert.equal(rx.target,target);
+    }
+    track.muted=true;
+    track.dispatchEvent(new Event('mute'));
+    end();
+    track.muted=false;
+    track.dispatchEvent(new Event('unmute'));
+    assert.equal(timers.size,0);
+    assert.deepEqual(writes,[target,null,target,null,target,null]);
+  }
+  for(const reject of [true,false]){
+    // A stats promise from before a pause may settle after the new baseline.
+    const {rx,series,tick,track,timers,writes}=fixture(null,true);
+    await series(1,1,1);
+    let finish;
+    rx.getStats=()=>new Promise((resolve,fail)=>{finish=reject?fail:resolve});
+    const pending=tick();
+    track.muted=true;track.dispatchEvent(new Event('mute'));
+    delete rx.getStats;
+    track.muted=false;track.dispatchEvent(new Event('unmute'));
+    await new Promise(setImmediate);
+    finish(rx.stats);
+    await pending;
+    assert.equal(timers.size,1);
+    await series(1,1);
+    assert.deepEqual(writes,[0,null,0]);
+  }
+  {
     const {series,writes,timers,delays,track,pc}=fixture(null,true);
     await series(2,2,2);
     assert.deepEqual(delays,[750,750,750,750]);

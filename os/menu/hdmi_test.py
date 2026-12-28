@@ -17,6 +17,7 @@ import boost
 
 
 _TRIAL_SECONDS = 12  # leave time to inspect and restore within 15 seconds
+_PRESETS = {"1080p": (1920, 1080), "720p": (1280, 720)}
 _lock = threading.Lock()
 _trial = None
 _FAILED = (OSError, sp.SubprocessError)
@@ -39,6 +40,7 @@ class Trial:
     deadline: float
     timer: threading.Timer
     kept: bool = False
+    prior: "Trial | None" = None
 
 
 def _parse(text):
@@ -88,15 +90,16 @@ def _parse(text):
     return Screen(connector, hashlib.sha256(raw).digest(), current, modes)
 
 
-def _target(screen):
-    if not screen:
+def _target(screen, preset="1080p"):
+    if not screen or preset not in _PRESETS:
         return None
     w, h, hz = screen.modes[screen.current]
-    if not 23 <= hz <= 60 or (hz >= 59.94 and w <= 1920 and h <= 1080):
+    width, height = _PRESETS[preset]
+    if not 23 <= hz <= 60 or (hz >= 59.94 and w <= width and h <= height):
         return None
     # Prefer exactly 60.00. Do not trade a higher refresh rate for a lower one.
     for rate in (60.0, 59.94):
-        matches = [xid for xid, mode in screen.modes.items() if mode == (1920, 1080, rate)]
+        matches = [xid for xid, mode in screen.modes.items() if mode == (width, height, rate)]
         if len(matches) > 1:
             return None
         if matches and rate >= hz:
@@ -119,13 +122,27 @@ def _mode(screen, *flags):
     _run(*flags, "--output", screen.connector, "--mode", screen.current)
 
 
+def _label(screen):
+    w, h, hz = screen.modes[screen.current]
+    return f"{w} × {h} · {hz:g} Hz".replace(".", ",")
+
+
 def _status(screen):
     if not screen:
         return dict(ok=True, state="unavailable")
-    w, h, hz = screen.modes[screen.current]
-    result = dict(ok=True, previous=f"{w} × {h} · {hz:g} Hz", state="available")
+    current = _trial.target if _trial else screen
+    targets = {}
+    if not _trial or _trial.kept:
+        for preset in _PRESETS:
+            target = _target(current, preset)
+            if target:
+                targets[preset] = target.modes[target.current][2]
+    if not targets and not _trial:
+        return dict(ok=True, state="unavailable")
+    result = dict(ok=True, previous=_label(_trial.before if _trial else screen),
+                  targets=targets, state="available")
     if _trial:
-        result.update(id=_trial.token, state="kept" if _trial.kept else "testing")
+        result.update(id=_trial.token, target=_label(_trial.target), state="kept" if _trial.kept else "testing")
         if not _trial.kept:
             result["seconds"] = max(0, math.ceil(_trial.deadline - time.monotonic()))
     return result
@@ -145,6 +162,11 @@ def _restore():
     _trial = None
     if now != t.before:
         return dict(ok=False, error="Bildausgabe hat sich geändert. HDMI-Verbindung prüfen.")
+    if t.prior:
+        # A follow-up 720p test can return to a confirmed 1080p output.
+        # Keep the original display recoverable, invalidating stale buttons.
+        _trial = t.prior
+        _trial.token = secrets.token_hex(12)
     return _status(now)
 
 
@@ -169,7 +191,7 @@ def _start(before, target):
     timer = threading.Timer(_TRIAL_SECONDS, _expire, (token,))
     timer.daemon = True
     timer.start()  # do not change modes if the watchdog cannot start
-    _trial = Trial(before, target, token, time.monotonic() + _TRIAL_SECONDS, timer)
+    _trial = Trial(before, target, token, time.monotonic() + _TRIAL_SECONDS, timer, prior=_trial)
     try:
         _mode(target)
         if _screen() == target:
@@ -188,7 +210,8 @@ def request(data):
     if type(data) is not dict:
         return invalid
     status = data == {"action": "hdmi-status"}
-    start = data == {"action": "hdmi-test", "confirm": "yes"}
+    low = data == {"action": "hdmi-test", "confirm": "yes", "preset": "720p"}
+    start = low or data == {"action": "hdmi-test", "confirm": "yes"}
     event = data.get("action")
     if not (status or start or (event in ("hdmi-keep", "hdmi-restore") and set(data) == {"action", "id"})):
         return invalid
@@ -197,7 +220,7 @@ def request(data):
         return _status(None) if status else invalid
     try:
         with _lock:
-            if _trial:
+            if _trial and not (low and _trial.kept):
                 if not _trial.kept and time.monotonic() >= _trial.deadline:
                     result = _restore()
                     return result if status else invalid
@@ -220,9 +243,12 @@ def request(data):
             if not (status or start):
                 return invalid
             before = _screen()
-            target = _target(before)
             if status:
-                return _status(before if target else None)
+                return _status(before)
+            if _trial and before != _trial.target:
+                _trial = None
+                return invalid
+            target = _target(before, "720p" if low else "1080p")
             return _start(before, target) if target else dict(ok=False, error=_ERROR)
     except (*_FAILED, RuntimeError):
         return dict(ok=False, error=_ERROR)

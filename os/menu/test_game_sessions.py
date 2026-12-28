@@ -25,7 +25,7 @@ class Games(unittest.TestCase):
         self.runtime.mkdir(mode=0o700)
         self.enterContext(patch.multiple(games, USER=os.getuid(), PROC=self.proc, RUNTIME=self.runtime,
                                          _started={}, _tokens={}, _closing=set(), _pending={},
-                                         _stream_deadlines={}, _closing_windows={}))
+                                         _stream_deadlines={}, _closing_windows={}, _arm_steam=None))
         self.enterContext(patch.object(stream_router, "STARTED", {}))
         self.enterContext(patch.dict(os.environ, DISPLAY=':20'))
         self.enterContext(patch.multiple(stream_session, PROC=self.proc, PROFILES=root))
@@ -353,6 +353,36 @@ class Games(unittest.TestCase):
         self.assertNotIn('starting',self.rows()[0])
         del self.windows[16]
         self.assertFalse(games.guard(A))
+
+    def test_arm_steam_uses_guest_pid_only_in_its_own_sandbox(self):
+        client = self.process(310)
+        client.poll.return_value = None
+        with patch.object(os, 'uname') as platform:
+            platform.return_value.machine = 'aarch64'
+            games.remember_steam(client)
+        self.window(70, 42, 'steam_app_730')
+        # A host process with the same PID and an unrelated namespace must
+        # never be mistaken for Steam's game, even under the same user.
+        self.process(42)
+        self.process(313, sid=90)
+        (self.proc/'313/status').write_text('NSpid:\t313\t42\n')
+        self.assertEqual(self.rows(), [])
+        self.process(314, sid=310)
+        (self.proc/'314/status').write_text('NSpid:\t314\t42\n')
+        games.pending('steam:730')
+        row, = self.rows()
+        self.assertNotIn('starting', row)
+        self.assertEqual(row['game'], 'steam:730')
+        self.assertEqual(games._window(70).pid, 314)
+        self.assertTrue(self.resume(row['id'])['ok'])
+        self.assertEqual(self.focused, [70])
+        self.process(315, sid=310)
+        (self.proc/'315/status').write_text('NSpid:\t315\t98\t42\n')
+        self.assertFalse(self.end(row['id'])['ok'])
+        self.message.assert_not_called()
+        (self.proc/'315/status').unlink()
+        client.poll.return_value = 0
+        self.assertEqual(self.rows(), [])
 
 
 if __name__ == '__main__':

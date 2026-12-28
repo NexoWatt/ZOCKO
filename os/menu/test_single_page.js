@@ -46,6 +46,13 @@ checkOpen('https://store.steampowered.com/login/', 'shop', '', true);
 checkOpen('/game', '', 'width=1024,height=600', true);
 checkOpen('/oauth2/authorize', 'signin', 'popup', false);
 checkOpen('/login', '_blank', 'width=640', false);
+for (const url of ['https://connect.ubisoft.com/#/login/', 'https://account.ubisoft.com/',
+                   'https://account.xbox.com/', 'https://login.live.com/']) {
+  checkOpen(url, 'signin', 'width=640,height=600', false);
+  checkOpen(url, '_blank', 'noreferrer', true);
+}
+checkOpen('https://connect.ubisoft.com.example.org/#/login/', 'signin', '', true);
+checkOpen('http://connect.ubisoft.com/#/login/', 'signin', '', true);
 checkOpen('https://login.live.com/authorize', '_blank', 'noopener', true);
 for (const target of ['_self','_parent','_top','payment-frame']) checkOpen('/store', target, '', false);
 for (const url of ['', 'about:blank', 'data:,text', 'file:///local', 'https://name@test.invalid/'])
@@ -67,6 +74,9 @@ timers.shift()();
 assert.equal(link.target, 'changed-by-app');
 link.relList = {contains: relation => relation === 'opener'};
 click(link);
+const named = Object.assign(new Anchor('signin'), {href:'https://connect.ubisoft.com/#/login/'});
+click(named);
+assert.equal(named.target, 'signin');
 click(Object.assign(new Anchor(), {download:''}));
 click(new Anchor(), true);
 click(new Anchor('payment-frame'));

@@ -131,7 +131,34 @@
     expiry = setTimeout(() => { gesture = undefined; }, 650);
     check(request);
   }
-  window.addEventListener('focusin', event => { if (event.isTrusted) check(gesture); }, true);
+  // Only on these HTTPS sign-in origins may a preselected account field or
+  // the next step after a redirect request the keyboard without a click.
+  // Never look at a field's contents or pass page information to the OS.
+  const amazonLogin = (location.origin === 'https://www.amazon.de' ||
+    location.origin === 'https://www.amazon.com') && /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
+  const signIn = self.origin === location.origin && (amazonLogin || new Set(['https://login.live.com', 'https://account.live.com',
+    'https://login.microsoftonline.com', 'https://account.xbox.com',
+    'https://connect.ubisoft.com', 'https://account.ubisoft.com',
+    'https://login.ubisoft.com']).has(location.origin));
+  function signInFocus() {
+    if (!signIn || pressed) return;
+    const field = activeField();
+    if (!(field instanceof HTMLInputElement) || field === gesture?.field ||
+        (gesture && !gesture.sent && gesture.related(field)) ||
+        !(field.type === 'email' || field.type === 'password' ||
+          /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete))) return;
+    arm({related:next => next === field});
+  }
+  window.addEventListener('focusin', event => {
+    if (!event.isTrusted) return;
+    check(gesture);
+    signInFocus();
+  }, true);
+  if (signIn) {
+    // A popup can receive native focus after its form was already rendered.
+    window.addEventListener('focus', event => { if (event.isTrusted) signInFocus(); });
+    window.addEventListener('pageshow', event => { if (event.isTrusted) signInFocus(); });
+  }
 
   function pointer(event) {
     const path = event.composedPath();
@@ -186,6 +213,8 @@
   window.addEventListener('keyup', event => {
     if (!isTab(event) || gesture?.tab) return;
     const target = event.composedPath()[0];
-    if (editor(target)) arm({tab:true, related:field => field === target});
+    // The destination may already have armed a sign-in request on focusin.
+    if (editor(target) && gesture?.field !== target && !gesture?.related(target))
+      arm({tab:true, related:field => field === target});
   }, true);
 })();

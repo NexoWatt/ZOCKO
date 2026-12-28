@@ -121,7 +121,7 @@ def check_arm_setup(page, tap, arm, job, requests, data, steam_calls):
         expect(button(primary)).to_have_text(label)
         expect(button('games:arm-details')).to_have_text('Details')
         expect(button('dismiss')).to_be_visible()
-        expect(popup.locator('.actions button')).to_have_count(3)
+        expect(popup.locator('.actions button')).to_have_count(4 if arm['ready'] else 3)
         expect(popup.locator('button.sel')).to_have_count(1)
         assert not popup.locator('img').count()
         check_tv_dialog(page,'Steam für ARM64')
@@ -129,6 +129,7 @@ def check_arm_setup(page, tap, arm, job, requests, data, steam_calls):
     tap('games:home','main')
     tap('games:arm')
     status('games:arm','Neu prüfen')
+    expect(page.locator('main [data-action="filter:6"]')).to_have_count(0)
     expect(popup).to_contain_text('16 KiB')
     assert not downloads()
 
@@ -172,9 +173,10 @@ def check_arm_setup(page, tap, arm, job, requests, data, steam_calls):
     steam['native']=True
     job.update(busy=False,failed=False,message='Steam für ARM64 wurde eingerichtet.')
     status('games:steam','Steam starten')
+    expect(page.locator('main [data-action="filter:6"]')).to_have_text('Steam')
     expect(popup).not_to_contain_text('Prüfsumme falsch.')
     assert not steam_calls
-    with page.expect_response('**/api/apps'), page.expect_response('**/api/launch'):
+    with page.expect_response('**/api/launch'):
         tap('games:steam')
     expect(popup).to_be_hidden()
     assert steam_calls==[dict(id='app_steam')]
@@ -207,12 +209,66 @@ def check_arm_setup(page, tap, arm, job, requests, data, steam_calls):
     tap('games:confirm:fex')
     expect(popup).to_contain_text('Arch-Linux-Abbild')
     assert downloads()==[install,install,dict(action='games-fex',confirm='yes')]
-    tap('dismiss')
+    with page.expect_response('**/api/apps',timeout=8000):
+        tap('dismiss')
+        expect(popup).to_be_hidden()
+        arm.update(fex=True)
+        device.update(armFex=True)
+        job.update(busy=False,failed=False,message='FEX-Gastsystem ist eingerichtet.')
     expect(popup).to_be_hidden()
-    arm.update(fex=True)
-    device.update(armFex=True)
-    job.update(busy=False,failed=False,message='FEX-Gastsystem ist eingerichtet.')
+    assert not steam_calls
     print('OK · ARM64 Steam consent, background failure, retry, first launch, cancelled search and separate FEX setup')
+
+
+def check_arm_library(page, tap, data, calls):
+    """The client is local. No input from the storefront or the account is needed."""
+    data['steamGames']=[dict(id='steam:105600',name='Terraria'),dict(id='steam:98765',name='Test <img>')]
+    tap('page:0','body')
+    hub=page.locator('.play-hub')
+    expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
+    page.keyboard.press('ArrowRight')
+    expect(hub.locator('button.sel')).to_have_text('Steam')
+    with page.expect_response('**/api/launch'):
+        page.keyboard.press('Enter')
+    assert calls==[dict(id='app_steam')]
+    with page.expect_response('**/api/steam-library'):
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    tap('page:1','nav')
+    tap('filter:6','main')
+    grid=page.locator('#book-grid')
+    expect(grid.locator('button')).to_have_count(3)
+    expect(grid.locator('button').first).to_have_attribute('data-item','app_steam')
+    expect(grid.locator('[data-item="game_terraria"]')).to_have_count(1)
+    expect(grid.locator('[data-item="steam:98765"]')).to_contain_text('Test <img>')
+    expect(grid.locator('[data-item="steam:98765"] img')).to_have_count(0)
+    for w,h in ((800,480),(1280,720),(1920,1080),(3840,2160)):
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.locator('.book-tabs').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),(w,h)
+    page.set_viewport_size(dict(width=800,height=480))
+    with page.expect_response('**/api/launch'):
+        grid.locator('[data-item="game_terraria"]').tap()
+    assert calls[-1]==dict(id='steam:105600')
+    data['steamGames'].pop(0)
+    with page.expect_response('**/api/steam-library'):
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(grid.locator('[data-item="game_terraria"]')).to_have_count(0)
+    with page.expect_response('**/api/launch'):
+        grid.locator('[data-item="steam:98765"]').tap()
+    assert calls[-1]==dict(id='steam:98765')
+    data['steamGames']=[]
+    with page.expect_response('**/api/steam-library'):
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(grid.locator('button')).to_have_count(1)
+    tap('page:7','nav')
+    tap('hub:details:app_steam','main')
+    expect(page.locator('#popup button.sel')).to_have_text('Steam starten')
+    tap('games:steam-library')
+    expect(page.locator('main [data-action="filter:6"].active')).to_be_visible()
+    expect(grid.locator('button')).to_have_count(1)
+    tap('filter:2','main')
+    expect(grid.locator('[data-item="zlocal:native:mrrescue"]')).to_have_count(1)
+    calls.clear()
+    print('OK · Pi home shortcut, Steam-only collection, new and removed installs, keyboard and touch launches')
 
 
 def test(browser, pc):
@@ -241,6 +297,8 @@ def test(browser, pc):
         if req.url==URL:return route.fulfill(content_type='text/html',body=PAGE)
         if not req.url.startswith(URL+'api/'):return route.abort()
         if req.url.endswith('/apps'):return route.fulfill(json=data)
+        if req.url.endswith('/steam-library'):
+            return route.fulfill(json=dict(ok=True,steamGames=data.get('steamGames',[])))
         if req.url.endswith('/download-status'):return route.fulfill(json=downloads)
         if req.url.endswith(('/steam-game','/launch','/browser')):
             steam_calls.append(req.post_data_json)
@@ -252,8 +310,9 @@ def test(browser, pc):
                 assert not pc
                 hdmi_calls.append(body)
                 if action=='hdmi-test':
-                    return route.fulfill(json=dict(ok=True,state='testing',seconds=12,id='abc',previous='3840 × 2160 · 30 Hz'))
-                return route.fulfill(json=dict(ok=True,state='available',previous='3840 × 2160 · 30 Hz'))
+                    target='1280 × 720 · 59,94 Hz' if body.get('preset')=='720p' else '1920 × 1080 · 60 Hz'
+                    return route.fulfill(json=dict(ok=True,state='testing',seconds=12,id='abc',previous='3840 × 2160 · 30 Hz',target=target))
+                return route.fulfill(json=dict(ok=True,state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94}))
             if action=='stream-library':return route.fulfill(json=dict(ok=True,**live))
             if action=='sessions':
                 polls.append(True)
@@ -460,7 +519,7 @@ def test(browser, pc):
         assert dict(action='android-boot',confirm='yes',token='test') in requests
         tap('dismiss')
         check_arm_setup(page,tap,arm,job,requests,data,steam_calls)
-        tap('book:refresh','main')
+        check_arm_library(page,tap,data,steam_calls)
     tap('filter:4','main')
     expect(page.locator('#book-grid [data-item="game_stardew"]')).to_contain_text('Platz prüfen')
     ids=[a['steamId'] for a in json.loads((ROOT/'linux/catalog.json').read_text())['apps'] if a.get('steamId')]
@@ -612,7 +671,7 @@ def test(browser, pc):
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     expect(hub.locator('h1')).to_have_text(live['games'][0]['name'])
     expect(hub.locator('h1 img')).to_have_count(0)
-    expect(hub.locator('.plain')).to_have_text('Verbindung beenden')
+    expect(hub.locator('[data-action^="session:ask:"]')).to_have_text('Verbindung beenden')
     for w,h in ((320,640),(568,320),(800,480),(1280,720),(1920,1080),(2560,1440),(3840,2160)):
         page.set_viewport_size(dict(width=w,height=h))
         boxes=page.evaluate('''async ()=>{
@@ -640,7 +699,7 @@ def test(browser, pc):
     # refresh-only loop. Exercise both the manual and automatic recovery.
     sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',starting=True,remaining=15))
     page.evaluate("window.dispatchEvent(new Event('focus'))")
-    expect(hub.locator('.plain')).to_have_text('Start freigeben')
+    expect(hub.locator('[data-action^="session:ask:"]')).to_have_text('Start freigeben')
     hub.locator('.main').click()
     expect(page.locator('#popup')).to_contain_text('15 Sekunden')
     sessions[0]['remaining']=12
@@ -656,7 +715,7 @@ def test(browser, pc):
     assert operations[-1]==dict(action='session-end',id=game_id,confirm='yes')
     sessions.append(dict(id=game_id,kind='stream',game='screen:luna',starting=True))
     page.evaluate("window.dispatchEvent(new Event('focus'))")
-    expect(hub.locator('.plain')).to_have_text('Start freigeben')
+    expect(hub.locator('[data-action^="session:ask:"]')).to_have_text('Start freigeben')
     hub.locator('.main').click()
     expect(page.locator('#popup')).to_contain_text('15 Sekunden')
     sessions.clear()
@@ -674,12 +733,21 @@ def test(browser, pc):
     if not pc:
         check_tv_dialog(page,'Stream einstellen')
         assert hdmi_calls==[dict(action='hdmi-status')]
+        expect(page.locator('#popup [data-action="os:hdmi-test-720"]')).to_have_text('720p testen · 59,94 Hz')
         tap('os:hdmi-test')
         expect(page.locator('#popup')).to_contain_text('Ist das Bild gut zu sehen?')
         assert hdmi_calls[-1]==dict(action='hdmi-test',confirm='yes')
         tap('os:hdmi-restore')
         expect(page.locator('#popup')).to_contain_text('HDMI · Bildausgabe')
         assert hdmi_calls[-1]==dict(action='hdmi-restore',id='abc')
+        page.keyboard.press('Escape')
+        tap('cloud:buffer','main')
+        tap('os:hdmi-test-720')
+        expect(page.locator('#popup')).to_contain_text('1280 × 720 · 59,94 Hz')
+        assert hdmi_calls[-1]==dict(action='hdmi-test',confirm='yes',preset='720p')
+        expect(page.locator('#popup button.sel')).to_have_attribute('data-action','os:hdmi-restore')
+        tap('os:hdmi-restore')
+        expect(page.locator('#popup')).to_contain_text('HDMI · Bildausgabe')
         page.keyboard.press('Escape')
     else:
         tap('dismiss')
@@ -689,11 +757,13 @@ def test(browser, pc):
     expect(page.locator('#popup')).to_contain_text('Fenster gestartet mit Ruhiges Bild')
     expect(page.locator('#popup')).to_contain_text('Browser ca. 36 ms')
     expect(page.locator('#popup [data-action="os:hdmi-test"]')).to_have_count(0)
+    expect(page.locator('#popup [data-action="os:hdmi-test-720"]')).to_have_count(0)
     tap('session:show')
     expect(page.locator('#popup')).to_contain_text('Verbindung beenden')
     tap('dismiss')
     sessions.clear()
     live['networkHealth']=dict(luna=[4,5,7,1920,1080,60,13,1,37],xbox=[6,0,9,1280,720,60,-1,2])
+    live['playback']=dict(luna=[54,10],xbox=[60,0])
     for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
         tap('cloud:buffer','main')
         expect(page.locator('#popup')).to_contain_text('RTT 37 ms · Browser ca. 36 ms')
@@ -704,6 +774,7 @@ def test(browser, pc):
         expect(page.locator('#popup')).not_to_contain_text('Puffer -1')
         expect(page.locator('#popup [data-action="os:boost"]')).to_have_text('Netzwerk prüfen' if pc else 'Spiele-Boost & Netzwerk')
         expect(page.locator('#popup')).to_contain_text('Verlust 0,5 %')
+        expect(page.locator('#popup')).to_contain_text('Wiedergabe 54 FPS · 10 % verworfen')
         expect(page.locator('#popup')).to_contain_text('Xbox · 1280')
         check_tv_dialog(page,'Messwerte & Tests')
         tap('cloud:buffer')
@@ -736,8 +807,25 @@ def test(browser, pc):
         tap('cloud:buffer','main')
         expect(page.locator('#popup')).to_contain_text('✓ Browserstandard')
         tap('cloud:buffer-details')
+        tap('cloud:buffer-trial-xbox')
+        check_tv_dialog(page,'Xbox mit kurzem Puffer testen?')
+        expect(page.locator('#popup button.sel')).to_have_text('Zurück')
+        expect(page.locator('#popup')).to_contain_text('Tonversatz')
+        tap('cloud:buffer-details')
+        assert len(steam_calls)==count+1
+        tap('cloud:buffer-trial-xbox')
+        with page.expect_response('**/api/launch'):
+            tap('cloud:buffer-try-xbox')
+        assert steam_calls[-1]==dict(id='screen:trial:xbox')
+        sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',streamMode='trial'))
+        tap('cloud:buffer','main')
+        expect(page.locator('#popup')).to_contain_text('✓ Browserstandard')
+        expect(page.locator('#popup')).to_contain_text('Fenster gestartet mit Xbox-Test')
+        tap('cloud:buffer-details')
+        expect(page.locator('#popup [data-action^="cloud:buffer-trial"]')).to_have_count(0)
+        sessions.clear()
     else:
-        expect(page.locator('#popup [data-action="cloud:buffer-trial"]')).to_have_count(0)
+        expect(page.locator('#popup [data-action^="cloud:buffer-trial"]')).to_have_count(0)
     tap('test')
     expect(page.locator('#popup')).to_contain_text('Bewege beide Sticks')
     tap('dismiss')

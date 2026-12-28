@@ -16,7 +16,12 @@
   }
   // An OAuth handshake may need to return a result to window.opener before
   // closing. A normal sign-in link has no such dependency.
-  const auth = u => /^(?:accounts|id|login|auth|oauth|signin)[.]/i.test(u.hostname) ||
+  // Ubisoft Connect can put the complete login route in the fragment.
+  // A named window also works as a POST target without rel="opener".
+  const identity = new Set(['https://connect.ubisoft.com', 'https://account.ubisoft.com',
+    'https://ubisoftconnect.com', 'https://account.xbox.com','https://account.live.com',
+    'https://login.live.com', 'https://login.microsoftonline.com']);
+  const auth = u => identity.has(u.origin) || /^(?:accounts|id|login|auth|oauth|signin)[.]/i.test(u.hostname) ||
     /\/(?:oauth2?|authorize|openid|sso|signin|sign-in|authenticate)(?:[./_-]|$)/i.test(u.pathname);
   function samePage(event) {
     if (event.defaultPrevented) return;
@@ -29,10 +34,13 @@
     const element = override && override.hasAttribute('formtarget') ? override : node;
     const attr = element === node ? 'target' : 'formtarget';
     const old = element.getAttribute(attr);
-    if (!external(old ?? document.querySelector('base[target]')?.target)) return;
+    const target = old ?? document.querySelector('base[target]')?.target;
+    if (!external(target)) return;
     const action = override && override.hasAttribute('formaction') ? override.formAction : form ? node.action : node.href;
     const url = web(action);
-    if (!url || (auth(url) && node.relList?.contains('opener'))) return;
+    if (!url || (auth(url) && (node.relList?.contains('opener') ||
+        (!/^_blank$/i.test(target) && !node.relList?.contains('noopener') &&
+         !node.relList?.contains('noreferrer'))))) return;
     // Leave the native click/submit intact, including POST bodies and SPA
     // cancellation. A microtask can run before Chromium's default action.
     element.setAttribute(attr, '_self');

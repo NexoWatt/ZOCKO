@@ -158,9 +158,12 @@ class Monitor:
             ignore_axes(fd)
             return Buttons(fd, self.recover)
 
-    def scan(self, *, master_only=False):
+    def discover(self):
         found = dict(devices())
-        rows = player_table() if found else ()
+        return found, player_table() if found else ()
+
+    def scan(self, *, master_only=False):
+        found, rows = self.discover()
         self.players = {p["path"]: p for p in rows if p["path"] in found}
         master = next((path for path, player in self.players.items() if player["master"]), None)
         if master_only:

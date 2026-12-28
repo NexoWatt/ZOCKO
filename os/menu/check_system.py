@@ -23,7 +23,7 @@ def exercise(browser, arch, model):
                    cpuModel='Intel(R) Celeron(R) CPU J3455 @ 1.50GHz' if mini else 'CPU',
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
-    hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz')
+    hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
     def fake(route):
         req = route.request
         if req.url == URL:
@@ -35,14 +35,18 @@ def exercise(browser, arch, model):
         if req.url == URL + 'api/os':
             action = req.post_data_json['action']
             requests.append(action)
+            if action=='sessions':
+                return route.fulfill(json=dict(ok=True,sessions=[]))
             if action == 'hardware':
                 assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
             if action.startswith('hdmi-'):
                 assert pi
                 if action=='hdmi-test':
-                    assert req.post_data_json==dict(action=action,confirm='yes')
-                    hdmi.update(state='testing',seconds=12,id='abc')
+                    assert req.post_data_json in (dict(action=action,confirm='yes'),dict(action=action,confirm='yes',preset='720p'))
+                    low=req.post_data_json.get('preset')=='720p'
+                    hdmi.update(state='testing',seconds=12,id='abc',
+                                target='1280 × 720 · 59,94 Hz' if low else '1920 × 1080 · 60 Hz')
                 if action in ('hdmi-keep','hdmi-restore'):
                     assert req.post_data_json==dict(action=action,id='abc')
                     hdmi.update(state='kept' if action=='hdmi-keep' else 'available')
@@ -110,14 +114,31 @@ def exercise(browser, arch, model):
     assert bool(page.locator('#popup [data-action="os:hdmi-status"]').count())==pi
     if pi:
         tap('os:hdmi-status')
+        page.locator('#popup',has_text='720p testen · 59,94 Hz').wait_for()
+        assert 'hdmi-test' not in requests
         tap('os:hdmi-test')
         page.locator('#hdmi-count',has_text='Bisher').wait_for()
+        assert '1920 × 1080 · 60 Hz' in page.inner_text('#popup')
         assert page.locator('.sel[data-action="os:hdmi-restore"]').count()
         tap('os:hdmi-keep')
         page.locator('#popup',has_text='bis zum Neustart').wait_for()
         tap('os:hdmi-restore')
         page.locator('#popup',has_text='1080p testen').wait_for()
         assert hdmi['state']=='available'
+        hdmi.update(previous='1920 × 1080 · 59,94 Hz',targets={'720p':59.94})
+        page.locator('#popup [data-action="os:hardware"]').tap()
+        tap('os:hdmi-status')
+        page.locator('#popup',has_text=hdmi['previous']).wait_for()
+        assert not page.locator('#popup [data-action="os:hdmi-test"]').count()
+        tap('os:hdmi-test-720')
+        page.locator('#hdmi-count',has_text=hdmi['previous']).wait_for()
+        assert page.locator('.sel[data-action="os:hdmi-restore"]').count()
+        assert '1280 × 720 · 59,94 Hz' in page.inner_text('#popup')
+        tap('os:hdmi-keep')
+        page.locator('#popup',has_text='1280 × 720 · 59,94 Hz aktiv bis zum Neustart').wait_for()
+        tap('os:hdmi-restore')
+        page.locator('#popup',has_text='720p testen').wait_for()
+        assert requests.count('hdmi-test')==2
     pad('b')
     metrics.update(accelerated=False,vulkan=None,renderer='llvmpipe',display=None)
     tap('os:hardware')

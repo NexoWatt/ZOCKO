@@ -50,7 +50,7 @@ class ExternalWindows(unittest.TestCase):
         for name in ("ZockoStream", "ZockoCatalog", "ZockoBrowser", "ZockoConsole", "Firefox", "ZockoStreamX"):
             run.return_value.stdout = f'WM_CLASS = "chromium", "{name}"\n'.encode()
             self.assertEqual(bar["external_window"](123), name if name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"} else None)
-            self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS"])
+            self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS", "WM_WINDOW_ROLE"])
         activate = call(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$", "windowactivate"], timeout=3)
         with patch.object(subprocess, "check_output") as check:
             run.reset_mock()
@@ -124,6 +124,8 @@ class ExternalWindows(unittest.TestCase):
     @patch.object(subprocess, "run")
     def test_fullscreen_stream_login_and_return(self, run):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        requests, writer = os.pipe()  # main closes the input after the session.
+        self.addCleanup(os.close, writer)
         repository, pads, keys = Mock(), Mock(), Mock()
         gtk = repository.Gtk
         bar, panel = Mock(), Mock()
@@ -197,7 +199,7 @@ class ExternalWindows(unittest.TestCase):
                 bridge = sys.modules['web_keyboard']
                 bridge.requested.return_value = 'keyboard'
                 poll()
-                bridge.requested.assert_called_with(None, unittest.mock.ANY, target=123)
+                bridge.requested.assert_called_with(requests, unittest.mock.ANY, target=123)
                 panel.show.assert_called_with()
                 self.assertTrue(panel.get_visible())
                 reader.set_game.assert_called_with(False)
@@ -216,6 +218,7 @@ class ExternalWindows(unittest.TestCase):
                 keys.pointer.assert_not_called()
                 keys.send.assert_called_once_with(123, 'q')
                 bridge.requested.return_value = 'keyboard'
+                os.write(writer, b'k')  # Incoming field request with no pad event.
                 poll()
                 self.assertTrue(panel.get_visible())
                 # No remaining client, but _NET_ACTIVE_WINDOW is still set.
@@ -229,7 +232,7 @@ class ExternalWindows(unittest.TestCase):
                 gtk.main_quit.assert_not_called()
 
         gtk.main.side_effect = session
-        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository, "web_keyboard": Mock(listen=lambda: None),
+        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository, "web_keyboard": Mock(listen=lambda: requests),
                                       "browser_pad": pads, "browser_input": keys}), patch.object(sys, 'path', sys.path[:]):
             sys.modules["web_keyboard"].requested.return_value = False
             helper["main"]()

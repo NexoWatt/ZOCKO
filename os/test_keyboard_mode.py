@@ -1,13 +1,54 @@
 """Automatic login keyboard stays separate from ordinary cloud controls."""
 from pathlib import Path
+import os
 import sys
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
-from browser_bar import Keyboard, Navigation
+from browser_bar import Keyboard, Navigation, external_window
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_only_stream_popups_start_in_web_mode(self):
+        with patch("browser_bar.subprocess.run") as run:
+            for name, role, expected in (
+                ("ZockoStream", "pop-up", "StreamPopup"), ("ZockoStream", "popup", "StreamPopup"),
+                ("ZockoStream", "browser", "ZockoStream"), ("ZockoStream", "bubble", "ZockoStream"),
+                ("ZockoBrowser", "pop-up", "ZockoBrowser"), ("Chrome", "pop-up", None),
+                ("ZockoStreamX", "popup", None), ("ZockoConsole", "pop-up", None),
+            ):
+                props = f'WM_CLASS = "app", "{name}"\nWM_WINDOW_ROLE = "{role}"\n'
+                run.return_value = Mock(returncode=0, stdout=props.encode())
+                self.assertEqual(external_window(20), expected)
+                self.assertEqual(run.call_args.args[0][-2:], ["WM_CLASS", "WM_WINDOW_ROLE"])
+
+    def test_skip_idle_focus_queries_without_draining_popup_request(self):
+        nav = Navigation()
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        self.assertFalse(nav.idle_game((), False, reader))
+        nav.game = True
+        self.assertTrue(nav.idle_game((), False, reader))
+        self.assertTrue(nav.idle_game((), False, None))
+        for action in ("hold-pair", "hold-keyboard"):
+            self.assertFalse(nav.idle_game((action,), False, reader))
+        os.write(writer, b"k")
+        self.assertFalse(nav.idle_game((), False, reader))
+        self.assertEqual(os.read(reader, 1), b"k")
+
+    def test_direct_keyboard_temporarily_unlocks_only_the_panel(self):
+        nav = Navigation()
+        nav.game = nav.direct = True
+        self.assertFalse(nav.locked(True))
+        self.assertTrue(nav.locked(False))
+        self.assertFalse(nav.idle_game((), True, None))
+        self.assertIsNone(nav.field("hide", True))
+        self.assertIsNone(nav.field("keyboard", True))
+        for action in ("ok", "enter", "toggle", "next", "shift", "close"):
+            self.assertIsNone(nav.route(action, []))
+
     def test_stream_field_exposes_only_the_keyboard(self):
         nav = Navigation()
         nav.game = True

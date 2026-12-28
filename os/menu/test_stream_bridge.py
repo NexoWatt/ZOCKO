@@ -313,6 +313,25 @@ class Native(unittest.TestCase):
             self.assertIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
             self.assertNotIn("networkHealth",snapshot(clear=True))
 
+    def test_playback_is_limited_to_the_current_game_and_expires(self):
+        self.start("luna", {"game":LUNA})
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        def snapshot(**data):
+            if data:
+                os.write(self.write, frame(data))
+            return bridge.request({"action":"stream-library"}).get("playback")
+
+        with patch.object(bridge,"time",clock):
+            self.assertIsNone(snapshot(video=[59,2],playback=[60,0]))
+            self.assertIsNone(snapshot(playing=XBOX,video=[59,2]))
+            self.assertEqual(snapshot(playing=LUNA,video=[53,11],playback=[60,0]),{"luna":[53,11]})
+            clock.monotonic.return_value = 150
+            self.assertEqual(snapshot(video=[30,0]),{"luna":[53,11]})  # A trailer cannot replace it.
+            clock.monotonic.return_value = 160
+            self.assertIsNone(snapshot())
+            self.assertEqual(snapshot(playing=LUNA,video=[60,0]),{"luna":[60,0]})
+            self.assertIsNone(snapshot(game=LUNA.replace("forest","another")))
+
     def test_estimated_display_delay_is_separate_from_rtt_and_expires(self):
         self.start("luna", {"game":LUNA})
         clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)

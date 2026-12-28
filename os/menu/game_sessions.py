@@ -34,6 +34,7 @@ _pending = {}
 _STREAM_GRACE = 15
 _stream_deadlines = {}
 _closing_windows = {}
+_arm_steam = None
 OTHER = 'Beende zuerst das laufende Spiel über Home.'
 CONFIRM = 'Das Spiel wird beendet. Falls eine Rückfrage erscheint, bestätige sie im Spiel.'
 
@@ -75,6 +76,51 @@ def _process(pid):
             return int(fields[3]), int(fields[19])
     except (OSError, ValueError, IndexError):
         return
+
+
+def remember_steam(proc):
+    """Keep the live ARM sandbox handle without marking the client as a game."""
+    global _arm_steam
+    if os.uname().machine == 'aarch64' and proc is not None:
+        _arm_steam = proc
+
+
+def steam_running():
+    return _arm_steam is not None and _arm_steam.poll() is None
+
+
+def _steam_host_pid(guest):
+    """Steam reports a PID from bubblewrap's private namespace in X11.
+
+    Only resolve it inside our own live Linux session. A same-numbered
+    desktop PID, or two nested namespaces with a matching ID, is unsafe.
+    """
+    if not steam_running():
+        return
+    leader = _arm_steam.pid
+    found = None
+    with os.scandir(PROC) as processes:
+        for index, entry in enumerate(processes):
+            if index >= 8192:
+                return
+            if not entry.name.isdecimal():
+                continue
+            pid = int(entry.name)
+            owner = _process(pid)
+            if not owner or owner[0] != leader or pid == leader:
+                continue
+            try:
+                with (PROC / entry.name / 'status').open('rb') as handle:
+                    line = re.search(rb'^NSpid:[ \t]+([0-9 \t]+)$', handle.read(8192), re.M)
+                ids = line[1].split() if line else ()
+                if len(ids) >= 2 and int(ids[0]) == pid and int(ids[-1]) == guest:
+                    if found is not None:
+                        return
+                    found = pid
+            except (OSError, ValueError):
+                continue
+    if steam_running() and _arm_steam.pid == leader:
+        return found
 
 
 def register(proc, kind, game):
@@ -127,12 +173,20 @@ def _window(xid):
             or re.search(rb'^WM_TRANSIENT_FOR(?: = |: window id # )', props, re.M)
             or re.search(rb'^WM_WINDOW_ROLE = "(?:pop-up|popup|bubble)"$', props, re.M)):
         return
-    owner = _process(int(pid[1]))
+    host_pid = int(pid[1])
+    isolated = _arm_steam is not None and re.fullmatch(rb'steam_app_[1-9][0-9]{0,9}', app[1], re.I)
+    if isolated:
+        host_pid = _steam_host_pid(host_pid)
+        if host_pid is None:
+            return
+    owner = _process(host_pid)
+    if isolated and (not owner or owner[0] != _arm_steam.pid):
+        return
     if owner:
         state = re.search(rb'^_NET_WM_STATE = (.*)$', props, re.M)
         flags = state[1].replace(b',', b' ').split() if state else ()
         if b'_NET_WM_STATE_SKIP_TASKBAR' not in flags:
-            return Window(xid, int(pid[1]), owner[1], owner[0], os.fsdecode(app[1]),
+            return Window(xid, host_pid, owner[1], owner[0], os.fsdecode(app[1]),
                           b'_NET_WM_STATE_FULLSCREEN' in flags, b'_NET_WM_STATE_HIDDEN' in flags)
 
 

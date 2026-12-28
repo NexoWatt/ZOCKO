@@ -138,6 +138,29 @@ class PollTests(unittest.TestCase):
                             self.assertEqual(self.send(w, event(first, 0, 900_000 + held)), expected)
                             self.assertEqual(self.send(w, event(last, 0, 4_000_000)), ())
 
+    def test_direct_keyboard_needs_select_and_top_on_one_master(self):
+        for self.vendor, top in ((0x054c, 307), (0x045e, 308)):
+            for game in (False, True):
+                self.pads.set_game(game)
+                w = self.plug()
+                for a, b in ((314, top), (top, 314)):
+                    for first, last in ((a, b), (b, a)):
+                        for held in (799_999, 800_000, 1_500_000):
+                            self.assertEqual(self.send(w, event(a), event(b, stamp=400_000)), ())
+                            self.assertEqual(self.send(w, event(b, 2, 500_000)), ())
+                            expected = ("hold-keyboard",) if held >= 800_000 else ()
+                            self.assertEqual(self.send(w, event(first, 0, 400_000 + held)), expected)
+                            self.assertEqual(self.send(w, event(last, 0, 3_000_000)), ())
+                release = event(top, 0, 2_000_000) + event(314, 0, 2_000_000)
+                self.assertEqual(self.send(w, event(314), event(top), tap(316), release), ())
+                self.assertEqual(self.send(w, event(314), event(top), event(pad.SYN_DROPPED, kind=pad.EV_SYN),
+                                           event(pad.SYN_REPORT, kind=pad.EV_SYN), release), ())
+                other = 308 if top == 307 else 307
+                self.assertEqual(self.send(w, event(314), tap(other, 2_000_000), event(314, 0)), ())
+                self.assertEqual(self.send(w, event(314), event(top)), ())
+                self.pads.set_game(not game)
+                self.assertEqual(self.send(w, release), ())
+
     def test_game_lock_blocks_pointer_scroll_and_every_individual_button(self):
         # Without EVIOCSMASK, keep tracking live axes while ignoring actions.
         self.mask_supported = False
