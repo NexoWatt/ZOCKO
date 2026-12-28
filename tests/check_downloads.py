@@ -63,10 +63,10 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.11.16', True)
+    check(nojs, '0.12.0', True)
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
-    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '659 MB'
+    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '660 MB'
     assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.032 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
@@ -130,15 +130,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.11.15', True)
-    upcoming = release('0.11.16', True)
+    previous = release('0.11.16', True)
+    upcoming = release('0.12.0', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.11.15', True)
+    check(page, '0.11.16', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.11.16', True)
+    check(page, '0.12.0', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     visit([release('0.11.5',True), release('0.11.4')])
     check(page, '0.11.4', False)
@@ -178,7 +178,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.11.16', True)
+    check(page, '0.12.0', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
