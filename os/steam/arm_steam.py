@@ -244,6 +244,15 @@ def forward_uri(uri, *, installed_id=None):
     # library and appmanifest. Never accept this confirmation from a web page.
     if match[1] == "run" and (type(installed_id) is not str or installed_id != match[2]):
         raise ValueError("Steam-Spiel ist nicht installiert.")
+    return _send(uri)
+
+
+def open_big_picture():
+    """Only the fixed, local client action may reopen the controller UI."""
+    return _send("steam://open/bigpicture")
+
+
+def _send(uri):
     if os.uname().machine != "aarch64" or os.getuid() != UID or os.geteuid() != UID:
         raise ValueError("Steam ARM64 benötigt das Pi-System und den ZOCKO-Benutzer.")
     try:

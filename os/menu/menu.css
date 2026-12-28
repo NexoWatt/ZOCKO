@@ -27,6 +27,11 @@
  }
 }
 @media(min-width:1350px){#popup .dialog:has(.steam-guide){width:66vw}}
+@media(orientation:landscape) and (max-width:720px){
+ .book-tabs:has([data-action="filter:6"]){gap:4px}
+ .book-tabs:has([data-action="filter:6"]) button{padding-inline:.55em}
+ .book-tabs:has([data-action="filter:6"].active)~.book-notice{display:none}
+}
 .os-list{display:grid;gap:.55em;padding:.6em;max-height:42vh;overflow:auto}
 .os-list .plain{width:100%;display:flex;align-items:center;gap:1em;min-width:0}
 .os-list b{overflow:hidden;text-overflow:ellipsis;white-space:pre;flex:1;text-align:left}

@@ -26,6 +26,15 @@ BAD_ZIP = "Archiv nicht lesbar oder mehrdeutig. Bitte eine einzelne .z64-, .v64-
 NO_RUNTIME = "Der private N64-Arbeitsspeicher ist nicht verfügbar. Bitte ZOCKO neu starten."
 CHANGED = "Die N64-Datei hat sich geändert. Bitte den Download oder Kopiervorgang abschließen."
 
+# Product code, region, Mupen64Plus INI CRC1/CRC2, whole-image CRC32.
+# No-Intro Nintendo 64 (BigEndian), 2026-07-28 via data.spludlow.co.uk.
+# Identification for the local file check only, never proof of authenticity.
+MARIO_PARTY_3 = {
+    b"NMVP": ("Europa", bytes.fromhex("C5674160 0F5F453C"), 0x813B13F2),
+    b"NMVE": ("USA", bytes.fromhex("7C3829D9 6E8247CE"), 0xB7445DDC),
+    b"NMVJ": ("Japan", bytes.fromhex("0B0AB4CD 7B158937"), 0x3FC04053),
+}
+
 
 class Invalid(ValueError):
     """Fixed diagnostic for display by the launcher."""
@@ -70,22 +79,53 @@ def _temporary(session, name):
     return Path(folder) / name
 
 
+def _big_endian(block, order):
+    if order == "z64":
+        return block
+    words = array("H" if order == "v64" else "I", block)
+    words.byteswap()
+    return words
+
+
+def _blocks(source, size, order):
+    while size:
+        block = source.read(min(size, CHUNK))
+        if len(block) != min(size, CHUNK):
+            raise Invalid(CHANGED)
+        size -= len(block)
+        yield _big_endian(block, order)
+    if source.read(1):
+        raise Invalid(CHANGED)
+
+
 def _copy(source, size, order, target):
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
     with os.fdopen(os.open(target, flags, 0o600), "wb") as out:
-        while size:
-            block = source.read(min(size, CHUNK))
-            if len(block) != min(size, CHUNK):
-                raise Invalid(CHANGED)
-            size -= len(block)
-            if order == "z64":
-                out.write(block)
-            else:
-                words = array("H" if order == "v64" else "I", block)
-                words.byteswap()
-                out.write(words)
-        if source.read(1):
-            raise Invalid(CHANGED)
+        for block in _blocks(source, size, order):
+            out.write(block)
+
+
+def _cartridge_report(source, size, order):
+    source.seek(0)
+    raw = source.read(0x40)
+    if len(raw) != 0x40:
+        raise Invalid(CHANGED)
+    header = bytes(_big_endian(raw, order))
+    edition = MARIO_PARTY_3.get(header[0x3b:0x3f])
+    if not edition:
+        edition = next((row for row in MARIO_PARTY_3.values() if row[1] == header[0x10:0x18]), None)
+    if not edition:
+        return {}
+    region, _, expected = edition
+    integrity = "short" if size < 32 << 20 else "different"
+    if size == 32 << 20:
+        source.seek(0)
+        checksum = 0
+        for block in _blocks(source, size, order):
+            checksum = zlib.crc32(block, checksum)
+        if checksum == expected:
+            integrity = "match"
+    return {"cartridge": "Mario Party 3 · " + region, "integrity": integrity}
 
 
 def _read(path, session=None):
@@ -121,7 +161,10 @@ def _read(path, session=None):
                 raise Invalid("Der N64-Dateikopf ist ungültig. Bitte Format und Originaldatei prüfen.")
             result = dict(format=order, archive=archive, size=size)
             target = path
-            if session is not None and (archive or order != "z64" or path.suffix.lower() != ".z64"):
+            if session is None:
+                # Never add a second full read to a launch or block a modified copy.
+                result.update(_cartridge_report(source, size, order))
+            elif archive or order != "z64" or path.suffix.lower() != ".z64":
                 target = _temporary(session, path.with_suffix(".z64").name)
                 source.seek(0)
                 _copy(source, size, order, target)
@@ -138,7 +181,7 @@ def _read(path, session=None):
 
 
 def inspect(path):
-    """Return format (from the bytes), archive flag and uncompressed size in bytes."""
+    """Return format, archive flag, size in bytes and optional cartridge diagnostics."""
     return _read(path)[0]
 
 

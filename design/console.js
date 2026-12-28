@@ -8,7 +8,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
  function quick(a){
    const source=a.id.startsWith('win32:')?a.kind:a.kind==='Remote'?'Remote Play':a.localId||a.isGame?'Installiert':a.kind==='Offline'?'Offline':a.kind;
    return '<button class="console-quick" data-item="'+esc(a.id)+'" data-action="run"><b style="--accent:'+a.hi+'">'+
-     (window.ZArt.image(a)||localImage(a)||ico(a.icon||(a.system?'cart':a.id)))+'</b>'+
+     (window.ZArt.image(a)||localImage(a)||ico(a.icon||(a.system?'cart':a.localId?.startsWith('steam:')?'steam':a.id)))+'</b>'+
      '<span><strong>'+esc(a.name)+'</strong><small>'+esc(source)+'</small></span>'+ico('play')+'</button>';
  }
  const unique=ids=>[...new Set(ids)].map(get).filter(Boolean);
@@ -34,7 +34,9 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
  function banner(s){
    const poster=s?.item&&localImage(s.item);
    const actions=s?btn(s.play,ico('play')+s.primary,'main')+(s.stop?btn(s.stop,s.secondary,'plain'):''):
-     btn('page:1',ico('pad')+'Bibliothek','main')+btn('page:5','Remote Play','plain');
+     btn('page:1',ico('pad')+'Bibliothek','main')+
+     (window.zockoGames&&get('app_steam')?.native?btn('games:steam',ico('steam')+'Steam','plain'):'')+
+     btn('page:5','Remote Play','plain');
    return '<div class="hub-art" aria-hidden="true">'+(poster||controller)+'</div><div class="copy">'+
      '<div class="pill">'+(s?'<i></i>'+esc(s.status):'Spiel auswählen')+'</div>'+
      '<h1 dir="auto">'+esc(s?s.title:'Deine Spiele')+'</h1>'+

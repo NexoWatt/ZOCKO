@@ -106,6 +106,60 @@ class KeyboardBridge(unittest.TestCase):
         """ + (EXT / "focus.js").read_text())
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_login_redirect_autofocus_and_nested_password(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(3500)
+            self._mock_keyboard(page)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            def fixture(route):
+                url = route.request.url
+                if url.endswith("/launch"):
+                    return route.fulfill(content_type="text/html", body="""
+                        <iframe src="https://connect.ubisoft.com/embedded"></iframe>""")
+                if url.endswith("/embedded"):
+                    return route.fulfill(content_type="text/html", body="""
+                        <input type=password><input id=code autocomplete=one-time-code>""")
+                route.fulfill(content_type="text/html", body="""
+                    <input type=email autocomplete=webauthn autofocus>
+                    <input type=password><input id=ghost type=password style="opacity:0">
+                    <input id=search type=search><input id=name autocomplete="username webauthn">""")
+            page.route("**/*", fixture)
+            for url in ("https://login.live.com.invalid/", "http://login.live.com/",
+                        "https://www.amazon.de/cart", "https://connect.ubisoft.com:8443/"):
+                page.goto(url)
+                page.wait_for_function("document.activeElement.type==='email'")
+                page.wait_for_timeout(80)
+                self.assertEqual(page.evaluate("calls"), [])
+            for url in ("https://login.live.com/", "https://www.amazon.de/ap/signin",
+                        "https://connect.ubisoft.com/#/login/"):
+                page.goto(url)
+                page.wait_for_function("calls.length===1")
+                page.evaluate("document.querySelector('[type=password]').focus()")
+                page.wait_for_function("calls.length===2")
+                page.evaluate("ghost.focus()")
+                page.wait_for_function("hides===1")
+                page.evaluate("document.querySelector('#search').focus()")
+                page.wait_for_timeout(80)
+                self.assertEqual(page.evaluate("calls"), ["show", "show"])
+                page.evaluate("document.getElementById('name').focus()")
+                page.wait_for_function("calls.length===3")
+                self.assertEqual(page.evaluate("confirmations"), [[None, True]] * 3)
+            page.goto("https://play.xbox.com/launch")
+            page.keyboard.press("Tab")
+            frame = page.frames[1]
+            frame.wait_for_function("calls.length===1")
+            page.keyboard.press("Tab")
+            frame.wait_for_function("calls.length===2")
+            self.assertEqual(page.evaluate("calls"), [])
+            self.assertEqual(frame.evaluate("confirmations"), [[None, True]] * 2)
+            self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
     def test_dom(self):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:

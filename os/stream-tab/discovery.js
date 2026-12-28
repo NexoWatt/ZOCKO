@@ -5,7 +5,10 @@
  const labels=/^(?:neu(?: bei (?:amazon )?luna| (?:im|bei) (?:xbox )?game pass)?|neu hinzugefügt|kürzlich (?:hinzugefügt|erschienen)|neue spiele|new(?: (?:on|to) (?:amazon )?luna| (?:to|on) (?:xbox )?game pass)?|recently added|new releases|new games)$/i;
  let sent='', timer;
  function scan(){
-   if(document.hidden||document.querySelector('video[src^="blob:"]')?.srcObject)return;
+   // WebRTC attaches a MediaStream through srcObject, usually with no src
+   // attribute at all. Skip the catalogue walk while the player is running.
+   if(document.hidden||Array.from(document.querySelectorAll('video')).some(v=>
+       !v.paused&&!v.ended&&v.srcObject?.active&&v.srcObject.getVideoTracks?.().length))return;
    for(const h of document.querySelectorAll('h1,h2,h3,[role="heading"]')){
      if(!h.getClientRects().length||!labels.test(h.textContent.trim()))continue;
      let parent=h.parentElement;

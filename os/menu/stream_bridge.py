@@ -72,7 +72,7 @@ def valid_delay(value):
 
 
 # Independent expiry so a fresh screen measurement cannot revive old network data.
-MEASUREMENTS = {"networkHealth": valid_health, "displayDelay": valid_delay}
+MEASUREMENTS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
 
 
 def visit(games, item):
@@ -177,8 +177,11 @@ def serve():
                             now=time.monotonic()
                             playing_until=now+LIVE_SECONDS
                             for key, valid in MEASUREMENTS.items():
-                                if valid(msg.get(key)):
-                                    readings[key]=dict(at=now,game=games[0]["id"],values=msg[key])
+                                # Bind playback to the verified live sample. Ordinary video
+                                # updates can describe trailers on the provider's game page.
+                                value=msg.get("video" if key=="playback" else key)
+                                if valid(value):
+                                    readings[key]=dict(at=now,game=games[0]["id"],values=value)
                             if not started:
                                 games[0]["played"]=time.time_ns()//1_000_000
                                 started=True

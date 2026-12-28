@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "nativecores"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -57,6 +58,65 @@ class N64FileTest(unittest.TestCase):
         with n64.prepare(path) as normal:
             self.assertEqual(normal, path)
         self.assertEqual(path.read_bytes(), self.game)
+
+    def test_party_regions_from_either_product_code_or_header_pair(self):
+        editions = ((b"NMVP", "Europa", "C5674160 0F5F453C"),
+                    (b"NMVE", "USA", "7C3829D9 6E8247CE"),
+                    (b"NMVJ", "Japan", "0B0AB4CD 7B158937"))
+        for width, order in ((1, "z64"), (2, "v64"), (4, "n64")):
+            for code, region, pair in editions:
+                for offset, field in ((0x3b, code), (0x10, bytes.fromhex(pair))):
+                    with self.subTest(order=order, region=region, field=field):
+                        data = bytearray(self.game[:4096])
+                        data[offset:offset+len(field)] = field
+                        path = self.write("Unknown.Z64", swap(data, width))
+                        self.assertEqual(n64.inspect(path), dict(format=order, size=4096, archive=False,
+                                         cartridge="Mario Party 3 · " + region, integrity="short"))
+        for code in (b"NMVA", b"NMWP"):
+            data = bytearray(self.game[:4096])
+            data[0x3b:0x3f] = code
+            data[0x10:0x18] = bytes.fromhex("C5674160 6E8247CE")  # Not a pair.
+            path = self.write("Mario Party 3 (USA).z64", data)
+            self.assertEqual(n64.inspect(path), dict(format="z64", size=4096, archive=False))
+
+    def test_party_check_reads_whole_normalized_image_only_at_expected_size(self):
+        size = 32 << 20
+        head = bytearray(self.game[:4096])
+        head[0x3b:0x3f] = b"NMVE"
+        tail = b"TEST"
+        # Compare with our synthetic big-endian fixture, never a commercial image.
+        checksum = zlib.crc32(head)
+        for _ in range(31):
+            checksum = zlib.crc32(bytes(1 << 20), checksum)
+        checksum = zlib.crc32(bytes((1 << 20) - len(head) - len(tail)) + tail, checksum)
+        for width in (1, 2, 4):
+            with self.subTest(width=width):
+                path = self.write("Test.v64", swap(head, width))
+                with path.open("r+b") as output:
+                    output.seek(size - len(tail))
+                    output.write(swap(tail, width))
+                with patch.dict(n64.MARIO_PARTY_3, {b"NMVE": ("USA", bytes(8), checksum)}):
+                    self.assertEqual(n64.inspect(path)["integrity"], "match")
+                    with path.open("r+b") as output:
+                        output.seek(size - 1)
+                        output.write(b"!")
+                    self.assertEqual(n64.inspect(path)["integrity"], "different")
+        with path.open("ab") as output:
+            output.write(bytes(4))
+        with patch.object(zlib, "crc32", side_effect=AssertionError("unexpected checksum")):
+            self.assertEqual(n64.inspect(path)["integrity"], "different")
+
+    def test_party_archive_warning_does_not_change_launch_or_save_name(self):
+        data = bytearray(self.game[:4096])
+        data[0x3b:0x3f] = b"NMVP"
+        path = self.archive("other.N64", swap(data, 4))
+        self.assertEqual(n64.inspect(path), dict(format="n64", size=4096, archive=True,
+                         cartridge="Mario Party 3 · Europa", integrity="short"))
+        with patch.object(n64, "_cartridge_report", side_effect=AssertionError("check on launch")):
+            with n64.prepare(path) as normal:
+                self.assertEqual(normal.name, "Übung 1.z64")
+                self.assertEqual(normal.read_bytes(), data)
+        self.assertEqual(list(self.runtime.iterdir()), [])
 
     def test_magic_controls_conversion_including_misnamed_files(self):
         # Exercise the last partial chunk as well as a full chunk.

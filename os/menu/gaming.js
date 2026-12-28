@@ -28,22 +28,57 @@ window.zockoGames=(()=>{
    }
    handler(r);
  }
- async function observe(native,back){
+ // After a client launch or handoff, rescan once on return. Do not poll
+ // Steam or walk the ROM library in the background while someone plays.
+ let steamRevision=0, armObserver=0;
+ function watchSteam(){
+   ++steamRevision;
+   window.addEventListener('focus',steamReturn,{once:true});
+ }
+ async function steamReturn(){
+   const revision=steamRevision;
+   if(!hub.native(get('app_steam')))return;
+   let r;
+   try{r=await hostAPI('steam-library')}catch{}
+   if(revision!==steamRevision||!r?.ok||!Array.isArray(r.steamGames))return;
+   book.syncSteam(r.steamGames);
+   if(document.hasFocus()&&[0,1].includes(tab)&&!pcOpen&&!osRollbackPending&&!testing&&
+      !Retro.active&&!window.jetInput&&!portal.game()&&!document.activeElement?.matches('input,textarea,select'))render(true);
+ }
+ function observe(native,back){
    const current=modal.firstChild;
+   const setup=!native&&back==='arm', revision=setup?++armObserver:0;
+   const visible=()=>current===modal.firstChild&&!modal.hidden;
+   const expired=()=>setup?revision!==armObserver:!visible();
    const check=async()=>{
-     if(current!==modal.firstChild||modal.hidden)return;
+     if(expired())return;
+     if(setup&&!document.hasFocus()){
+       window.addEventListener('focus',check,{once:true});
+       return;
+     }
      let item;
      try{item=await hostAPI('os',{action:native?'native-status':'games-status'})}catch{}
-     if(current!==modal.firstChild||modal.hidden)return;
+     if(expired())return;
+     if(!visible()&&!item?.ok)return;
      if(!item?.ok)return menu(title,'Status nicht erreichbar.',[['games:'+back,'Neu prüfen'],done]);
      if(item.busy){
+       if(!visible()){setTimeout(check,4500);return}
        current.querySelector('p').textContent=item.message;
        const bar=current.querySelector('progress');
        if(bar&&item.progress)bar.value=item.progress;
        setTimeout(check,1200);return;
      }
-     // Report setup results even if a separate games inventory is slow.
-     if(!native&&back==='arm')return arm(item);
+     if(setup){
+       // Dismissing progress must not prevent the Steam shortcut from
+       // appearing. Never reopen the dialog or launch the client here.
+       if(visible())arm(item);
+       if(item.arm?.ready&&!item.failed){
+         await refresh();
+         if(!expired()&&document.hasFocus()&&!Retro.active&&!window.jetInput&&!testing&&!portal.game()&&
+            !document.activeElement?.matches('input,textarea,select'))render(true);
+       }
+       return;
+     }
      await refresh();
      if(current!==modal.firstChild||modal.hidden)return;
      render(true);
@@ -107,7 +142,7 @@ window.zockoGames=(()=>{
    let primary,info;
    if(s.ready){
      primary=['games:steam','Steam starten'];
-     info='Steam ist eingerichtet. Melde dich im Steam-Fenster an.';
+     info='Melde dich in Steam an. Mit Home kommst du zurück. Unter Bibliothek → Steam findest du deine installierten Spiele.';
    }else if(!s.canInstall){
      primary=['games:arm','Neu prüfen'];
      info=s.message;
@@ -120,10 +155,10 @@ window.zockoGames=(()=>{
      info='ZOCKO lädt Steam von Valve und die Debian-Laufzeit auf deinen Pi. Die Pi-Version ist experimentell.';
    }
    const note=failed?'<p role="alert" class="steam-failure">'+esc(r.message)+'</p>':'';
-   menu('Steam für ARM64',info,[primary,['games:arm-details','Details'],done],
+   menu('Steam für ARM64',info,[primary,...(s.ready?[['games:steam-library','Installierte Spiele']]:[]),['games:arm-details','Details'],done],
      note+(s.canInstall&&!low?'<div class="local-note">'+esc(space)+'</div>':''));
  }
- async function startSteam(){
+ async function startSteam(library=false){
    if(!hub.native(get('app_steam'))){
      // A completed installation need not wait for a full library scan.
      // Only refresh when launching a client we haven't seen before.
@@ -134,7 +169,8 @@ window.zockoGames=(()=>{
      if(!hub.native(get('app_steam')))return menu('Steam für ARM64','Steam wurde noch nicht erkannt.',
        [['games:arm','Neu prüfen'],done]);
    }
-   close();
+   if(!modal.hidden)close();
+   if(library){pcOpen=false;tab=1;filter=6;book.reset();render();$('#frame').scrollTop=0;return}
    return run('app_steam');
  }
  function windows(r,id,page){
@@ -253,7 +289,7 @@ window.zockoGames=(()=>{
    if(cmd==='arm'||cmd==='arm-details')return request({action:'games-status'},r=>arm(r,cmd==='arm-details'));
    if(cmd==='windows'||cmd==='exe')return request({action:'games-status'},r=>windows(r,cmd==='exe'?id:'',cmd==='windows'&&/^\d+$/.test(id)?+id:0));
    if(cmd==='proton')return menu('Windows mit Proton','Starte Steam und wähle in den Eigenschaften des Spiels unter Kompatibilität eine ARM64-Proton-Version. Für eine eigene EXE wähle zuerst „Steam-fremdes Spiel hinzufügen“. Steam lädt Proton. Grafikleistung, Kopierschutz oder Anti-Cheat können den Start verhindern.',[['games:arm','Steam und Proton prüfen'],home]);
-   if(cmd==='steam')return startSteam();
+   if(cmd==='steam'||cmd==='steam-library')return startSteam(cmd==='steam-library');
    if(cmd==='setup'&&id==='fex')return menu('FEX herunterladen?',
      'ZOCKO lädt mehrere Gigabyte für Linux-x86-Spiele. Beende Steam vorher.',
      [['games:arm-details','Zurück'],['games:confirm:fex','Herunterladen']]);
@@ -284,5 +320,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options};
+ return {action,entries,open,options,watchSteam};
 })();

@@ -1,6 +1,7 @@
 """N64 launch profiles and lifetimes using ZOCKO's own colour bars only."""
 from contextlib import ExitStack
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -55,7 +56,9 @@ class N64Session(unittest.TestCase):
                 self.assertIn('global_core_options = "true"', config)
                 for key in ("video_threaded", "video_scale_integer", "video_shader_enable", "config_save_on_exit"):
                     self.assertIn(f'{key} = "false"', config)
-                for key in ("game_specific_options", "auto_overrides_enable", "savestate_auto_load"):
+                for key in ("game_specific_options", "auto_overrides_enable"):
+                    self.assertIn(f'{key} = "false"', config)
+                for key in ("savestate_auto_load", "savestate_auto_save"):
                     self.assertEqual(f'{key} = "false"' in config, mode in ("video", "cpu"))
                 for key, value in {"audio_sync": "true", "audio_rate_control": "true",
                                    "audio_latency": "80", "audio_resampler_quality": "2"}.items():
@@ -70,6 +73,9 @@ class N64Session(unittest.TestCase):
         cfg = Path(args[2].split("|")[-1])
         opt = cfg.parent / "game.opt"
         self.assertEqual(cfg.read_text(), n64.config(mode, opt, pi))
+        self.assertIn(f'system_directory = "{cfg.parent}"', cfg.read_text())
+        self.assertNotIn("savefile_directory", cfg.read_text())
+        self.assertNotIn("savestate_directory", cfg.read_text())
         self.assertEqual(opt.read_text(), n64.options(mode))
         self.assertEqual(cfg.parent.stat().st_mode & 0o777, 0o700)
         return rom, cfg, opt
@@ -78,11 +84,16 @@ class N64Session(unittest.TestCase):
         original = self.args.copy()
         with ExitStack() as first:
             a = self.files(n64.command(self.args, "auto", first), "auto")
+            database = a[1].parent / "Mupen64plus" / "mupen64plus.ini"
+            database.parent.mkdir()
+            database.write_text("Test")
             with ExitStack() as second:
                 b = self.files(n64.command(self.args, "cpu", second), "cpu")
                 self.assertTrue(set(a).isdisjoint(b))
             self.assertFalse(any(path.exists() for path in b))
             self.assertTrue(all(path.exists() for path in a))
+            self.assertTrue(database.exists())
+        self.assertFalse(database.exists())
         self.assertEqual(self.args, original)
         self.assertEqual(list(self.run.iterdir()), [])
 
@@ -99,8 +110,8 @@ class N64Session(unittest.TestCase):
                 if profile == "off":
                     cfg = Path(result[2].split("|")[-1])
                     self.assertIn('video_context_driver = "egl_x"', cfg.read_text())
+                    self.assertIn(f'system_directory = "{cfg.parent}"', cfg.read_text())
                     self.assertNotIn("core_options_path", cfg.read_text())
-                    cfg.unlink()
                 else:
                     self.files(result, effective)
                 self.files(n64.command(self.args, "auto", session, game_id=other), "auto")
@@ -116,7 +127,12 @@ class N64Session(unittest.TestCase):
         args = ["/usr/bin/retroarch", "-L", "/usr/lib/libretro/mupen64plus_next_libretro.so", str(self.game)]
         with ExitStack() as session:
             regular = n64.command(args, "auto", session)
-            self.assertEqual(regular[:-1], args[:-1])
+            self.assertEqual(regular[:2], [args[0], "--appendconfig"])
+            self.assertEqual(regular[3:-1], args[1:-1])
+            cfg = Path(regular[2])
+            self.assertIn(f'system_directory = "{cfg.parent}"', cfg.read_text())
+            self.assertNotIn("video_driver", cfg.read_text())
+            self.assertNotIn("core_options_path", cfg.read_text())
             self.assertEqual(Path(regular[-1]).read_bytes(), self.bars)
             _, cfg, _ = self.files(n64.command(args, "video", session), "video", pi=False)
             self.assertNotIn("egl_x", cfg.read_text())
@@ -124,6 +140,20 @@ class N64Session(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     n64.command(args, mode, session)
         self.assertEqual(list(self.run.iterdir()), [])
+
+    def test_early_failure_or_signal_is_visible_but_slow_start_is_allowed(self):
+        n64.check_start(None)
+        with subprocess.Popen([sys.executable, "-c", "raise SystemExit(2)"]) as child:
+            with self.assertRaisesRegex(ValueError, "Fehlercode 2"):
+                n64.check_start(child)
+        with patch("subprocess.Popen") as proc:
+            proc.wait.return_value = -11
+            with self.assertRaisesRegex(ValueError, "Signal 11"):
+                n64.check_start(proc)
+            proc.wait.side_effect = subprocess.TimeoutExpired("private", 1.5)
+            n64.check_start(proc)
+            proc.terminate.assert_not_called()
+            proc.kill.assert_not_called()
 
     def test_probe_uses_only_the_builtin_test_pattern(self):
         with ExitStack() as session:

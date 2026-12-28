@@ -96,6 +96,7 @@ class Controls:
         # or game. Wait until it is centred/released before using it again.
         self.tap = None
         self.pair_since = None
+        self.pair_action = None
         self.directions = {}
         self.blocked = {axis for axis, pos in self.values.items() if abs(pos) > DEAD_ZONE}
         for pair in ((X, Y), (RX, RY)):
@@ -224,9 +225,15 @@ class Controls:
                         return
             # Both presses must be fresh on this controller. Never infer a
             # press from EVIOCGKEY after a mode change, hotplug or dropped SYN.
-            if (previous and previous[0] in self.pair_keys and key in self.pair_keys
-                    and self.pair_keys[previous[0]] != self.pair_keys[key]
-                    and self.held == {previous[0]} and stamp >= previous[1]):
+            pair = ({self.buttons.get(previous[0]), self.buttons.get(key)}
+                    if previous and self.held == {previous[0]} and stamp >= previous[1] else set())
+            if pair == {"toggle", "enter"} and key in self.pair_keys and previous[0] in self.pair_keys:
+                self.pair_action = "hold-pair"
+                self.pair_since = stamp
+            elif pair == {"toggle", "shift"}:
+                # View + Y / Share + triangle. Use the actual face position
+                # (xpad swaps NORTH/WEST), not a hardcoded Linux button id.
+                self.pair_action = "hold-keyboard"
                 self.pair_since = stamp
             elif self.game:
                 if not self.held and key in self.buttons:
@@ -240,8 +247,9 @@ class Controls:
             self.held.add(key)
         else:
             if self.pair_since is not None and key in self.held:
-                if stamp - self.pair_since >= PAIR_US:
-                    self.actions.append("hold-pair")
+                threshold = MODE_US if self.pair_action == "hold-keyboard" else PAIR_US
+                if stamp - self.pair_since >= threshold:
+                    self.actions.append(self.pair_action)
                 self.pair_since = None
             self.held.discard(key)
             if key in self.dpad:

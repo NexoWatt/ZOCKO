@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.10."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.11."""
 from pathlib import Path
 import json
 import shutil
@@ -30,7 +30,7 @@ def backend(text):
     text = change(text, "                launch(argv)\n", """                if route == "api/rom":
                     launch(argv, data["id"])
                 elif (route == "api/launch" and Path(argv[0]).name != "xdg-open"
-                      and (app.startswith(("console:", "steam:", "heroic:", "waydroid:"))
+                      and (app.startswith(("console:", "heroic:", "waydroid:"))
                            or app == "geforcenow" or app == "steam" and Path(argv[0]).name == "steamlink")):
                     launch(argv, session_id=app)
                 else:
@@ -64,6 +64,14 @@ def backend(text):
             device.update(gaming.device_info(device["steamArm"]))
             local_titles = gaming.inventory()""")
     text = change(text, '"steamGames": sorted(steam.values()', '"localTitles": local_titles, "steamGames": sorted(steam.values()')
+    text = change(text, '        if route == "api/apps":', '''        if route == "api/steam-library":
+            # Home after Steam: only re-read manifests, not the USB/ROM trees.
+            client = native_command("app_steam")
+            if not client:
+                return self.error(404, "Steam nicht gefunden.")
+            games = sorted(steam_games(client).values(), key=lambda row: row["name"].casefold())
+            return self.reply(200, {"ok": True, "steamGames": games})
+        if route == "api/apps":''')
     text = change(text, 'def rom_command(entry, emulator, root=None, selected_core=None):', '''def rom_command(entry, emulator, root=None, selected_core=None):
     argv = _rom_command(entry, emulator, root, selected_core)
     return emulator_pads.configure(argv, system_key(entry.parts[0]), emulator)
@@ -124,7 +132,10 @@ def stock_core(name, paths):''')
                         return self.reply(200, {"ok": True, "data": cart})''')
     text = change(text, '                    launch(argv, data["id"])',
                   '''                    with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():
-                        launch(argv, data["id"], data.get("n64", "auto"))''')
+                        proc = launch(argv, data["id"], data.get("n64", "auto"))
+                    if zocko_os.emulator_name(argv) == "mupen64plus_next":
+                        import n64_session
+                        n64_session.check_start(proc)''')
     text = change(text, 'set(data) in ({"id", "emulator"}, {"id", "emulator", "core"})',
                   'set(data) in ({"id", "emulator"}, {"id", "emulator", "core"}, {"id", "emulator", "core", "n64"})')
     text = change(text, '                    argv = rom_command(entry, data["emulator"], root, data.get("core"))',
@@ -191,19 +202,23 @@ def stock_core(name, paths):''')
                 except (ValueError, OSError) as exc:
                     return self.error(400, str(exc))
             elif route == "api/browser" and set(data) == {"url"}:""")
-    text = change(text, '                if route == "api/rom":\n                    with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():', """                if route == "api/steam-game" or (route=="api/launch" and app.startswith(("steam:","install:"))):
+    text = change(text, '                if route == "api/rom":\n                    with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():', """                if route == "api/steam-game" or (route == "api/launch" and (app == "app_steam" or app.startswith(("steam:", "install:")))):
                     import steam_game
                     try:
                         import game_sessions
+                        if route == "api/launch" and app == "app_steam" and argv[-1] != "-bigpicture":
+                            raise ValueError("Steam ist nicht mehr verfügbar. Prüfe die Einrichtung unter System → Spiele.")
                         game = app if route == "api/launch" and app.startswith("steam:") else None
                         with game_sessions.LOCK:
                             resumed = game and game_sessions.guard(game)
                             forwarded = not resumed and steam_game.forward(argv)
                             if game and forwarded:
                                 game_sessions.pending(game)
-                        if resumed or forwarded:
-                            self.server.next_launch = time.monotonic() + 1
-                            return self.reply(200, {"ok":True,"resumed":True})
+                            if not resumed and not forwarded:
+                                proc = launch(argv, session_id=game) if game else launch(argv)
+                                game_sessions.remember_steam(proc)
+                        self.server.next_launch = time.monotonic() + 1
+                        return self.reply(200, {"ok": True, "resumed": bool(resumed or forwarded)})
                     except ValueError as exc:
                         return self.error(400, str(exc))
                 if route == "api/rom":
@@ -269,7 +284,9 @@ def frontend(text):
                   (HERE / 'gaming.css').read_text() + '\n' + (HERE / 'ports.css').read_text() + '\n' + (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
-    text = change(text, " if(id.startsWith('droid:'))", " if(id.startsWith('zlocal:'))return window.zockoGames.open(id);\n if(id.startsWith('droid:'))")
+    text = change(text, " if(id.startsWith('droid:'))", """ if(id.startsWith('steam:'))return book.start({...a,localId:id});
+ if(id.startsWith('zlocal:'))return window.zockoGames.open(id);
+ if(id.startsWith('droid:'))""")
     text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'n64.js').read_text() + '\n' + (HERE / 'rom_erase.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'free.js').read_text() + '\n' + (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
@@ -299,8 +316,8 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.10');")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+                        "return osSystem.view(row,'0.12.11');")
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
@@ -308,7 +325,7 @@ def frontend(text):
     text = change(text, "host()==='linux'?'Linux':'Vorschau'", "host()==='linux'?'ZOCKO OS':'Vorschau'")
     text = change(text, "function poll(){\n   if(host()!=='browser'", "function poll(){\n   if(host()==='android'")
     text = change(text, "Die Spiele laufen beim Anbieter. Öffne den Dienst und prüfe Spiel, Gerät und Tarif.",
-                  "Direkt im Spielmodus · Für die Maus Share + Options oder View + Menü 1,2 s halten. Mit R3 zurück ins Spiel.")
+                  "Tastatur im Feld · View + Y oder Share + Dreieck 0,8 s halten und loslassen. Maus · Share + Options oder View + Menü 1,2 s halten. R3 zum Spiel.")
     text = text.replace("read('streamWindow',true)", "true")
     text = change(text, "const allowed=()=>hub.profile().os==='linux'&&hub.profile().arch==='x86_64'&&(demo()||host()==='linux');",
                   "const allowed=()=>false;")
@@ -319,7 +336,19 @@ def frontend(text):
     text = change(text, "if(a.id==='shop_steam')options.unshift(['book:steam','Steam-Konto']);",
                   "if(a.id==='shop_steam')options.unshift(['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
     text = change(text, "if(a.id==='app_steam')options.push(['book:steam','Steam-Konto']);",
-                  "if(a.id==='app_steam')options.unshift(['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
+                  """if(a.id==='app_steam'&&native(a))return dialog('Steam',
+     'Der Client öffnet sich im Big-Picture-Modus. Mit Home kommst du zurück zu ZOCKO.',
+     [['games:steam','Steam starten'],['games:steam-library','Installierte Spiele'],['free:home','Free-to-Play'],
+      ['deck:status','Einstellungen'],['book:steam','Webkonto'],['hub:web:app_steam','Webshop'],['dismiss','Schließen']]);
+   if(a.id==='app_steam')options.unshift(['free:home','Free-to-Play'],['book:steam','Steam-Konto']);""")
+    text = change(text, " if(recommended||tab===0||tab===1&&filter!==5&&a.localId){",
+                  """ if(tab===1&&filter===6&&a.localId?.startsWith('steam:'))return book.start(a);
+ if(recommended||tab===0||tab===1&&filter!==5&&a.localId){""")
+    text = change(text, "  return await res.json()\n}", """  const result=await res.json();
+  if(result?.ok&&(endpoint==='steam-game'||endpoint==='launch'&&/^(app_steam$|steam:|install:)/.test(body?.id)))
+    window.zockoGames.watchSteam();
+  return result
+}""")
     text = change(text, "const pc=host()==='linux'&&hub().profile().arch==='x86_64';",
                   "const pc=host()==='linux'&&(hub().profile().arch==='x86_64'||hub().profile().steamArm);")
     text = change(text, "options.push(['book:store:'+a.id,'Preis bei Steam']);",
@@ -330,7 +359,7 @@ def frontend(text):
     text = text.replace("'PC einrichten'", "'Steam und Proton'").replace("' PC einrichten'", "' Steam und Proton'")
     text = text.replace("if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);", "")
     text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
-    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. Share / Select öffnet die Tastatur. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt ZOCKO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
+    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. Im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt ZOCKO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
     text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Spiele starten im Vollbild. Für die Web-Leiste Share + Options oder View + Menü 1,2 Sekunden halten und loslassen.")
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
     text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
@@ -494,7 +523,7 @@ setInterval(clock,20000);""")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
  if(id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
     text = change(text, "async function hostAPI(endpoint,body){", """async function hostAPI(endpoint,body){
-  if(endpoint==='launch'&&body?.id?.startsWith('screen:')&&!['screen:luna-compat','screen:trial:luna'].includes(body.id)){
+  if(endpoint==='launch'&&body?.id?.startsWith('screen:')&&!['screen:luna-compat','screen:trial:luna','screen:trial:xbox'].includes(body.id)){
     const mode=osStreams.mode();
     if(mode==='direct'||mode==='buffer')body={...body,id:'screen:'+mode+':'+body.id.slice(7)};
   }""")
@@ -513,8 +542,12 @@ setInterval(clock,20000);""")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
                   """if(osN64.supports(a))options.push(['os:n64:check:'+a.id,'N64 · Bild und Ton']);
  if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
+    text = change(text, "async function via(a,key){", "async function via(a,key,n64Choice){")
     text = change(text, "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{})});",
-                  "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em)});")
+                  "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em,n64Choice)});")
+    text = change(text, "if(res.ok){logged(a.id);close();return}", "if(res.ok){logged(a.id);close();return true}")
+    text = change(text, "dialog(em.name,why,[['retro:scan','Neu prüfen']",
+                  "dialog(em.name,why,[...(osN64.supports(a)&&em.core==='mupen64plus_next'?[['os:n64:check:'+a.id,'N64 · Bild und Ton']]:[]),['retro:scan','Neu prüfen']")
     profile = "if(host==='linux')options.push(['quality:title:'+a.id,'Spielprofil']);"
     text = change(text, profile, profile + "\n if(romErase.local(a))options.push(['os:rom-erase:'+a.id,'Vom Gerät löschen']);")
     # OS library shortcut. Do not change Select inside games, modals, or the desktop launcher.

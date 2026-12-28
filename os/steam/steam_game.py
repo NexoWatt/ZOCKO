@@ -27,6 +27,14 @@ def forward(argv):
     if os.uname().machine != "aarch64":
         return False
     import arm_steam
-    if argv[-2:-1]==["-applaunch"]:
-        return arm_steam.forward_uri("steam://run/"+argv[-1],installed_id=argv[-1])
-    return arm_steam.forward_uri(argv[-1])
+    import game_sessions
+    if argv[-1] == "-bigpicture":
+        sent = arm_steam.open_big_picture()
+    elif argv[-2:-1]==["-applaunch"]:
+        sent = arm_steam.forward_uri("steam://run/"+argv[-1],installed_id=argv[-1])
+    else:
+        sent = arm_steam.forward_uri(argv[-1])
+    if not sent and game_sessions.steam_running():
+        # Also covers client updates and the interval before the FIFO opens.
+        raise ValueError("Steam läuft bereits und ist noch nicht bereit. Versuche es gleich erneut.")
+    return sent

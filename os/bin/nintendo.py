@@ -302,6 +302,28 @@ class Mapper(pad.Monitor):
             return None
         return product
 
+    def discover(self):
+        # Only Wii menu keys and LEDs depend on player slots. Don't walk
+        # every pad's capabilities or wait for the seat lock for Joy-Cons.
+        found = {}
+        wii = False
+        for path, node in pad.devices():
+            current = self.pads.get(path)
+            if current and current[0] == node:
+                side = current[1].kind
+            else:
+                try:
+                    side = SIDES.get(self.probe(path))
+                except (OSError, ValueError):
+                    continue  # Retry incomplete hotplug on the next scan.
+                if not side:
+                    continue
+            found[path] = node
+            wii |= side == "Wii"
+        # Resolve all seats, including non-Nintendo pads, on the very
+        # first Wii scan and every scan until the last remote disappears.
+        return found, pad.player_table() if wii else ()
+
     def attach(self, fd, product):
         if not matches(fd, product):
             return None

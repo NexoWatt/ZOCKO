@@ -62,7 +62,7 @@ class RouterTests(unittest.TestCase):
                         router.closed("screen:"+provider)
                         self.assertFalse(router.STARTED)
 
-    def test_one_process_playout_experiment_exclusively_for_a_fresh_pi_luna(self):
+    def test_one_process_playout_experiment_exclusively_for_a_fresh_pi_provider(self):
         def window(key):
             args=build(key)
             return [*args[:-2],"--ozone-platform=x11",*args[-2:]]
@@ -72,49 +72,58 @@ class RouterTests(unittest.TestCase):
         pi=self.enterContext(patch.object(router.boost,"pi5",return_value=True))
         busy=self.enterContext(patch.object(router.stream_session,"_running",return_value=False))
         uname.return_value.machine="aarch64"
-        for name in ("direct:luna","buffer:luna","luna","luna-compat","direct:xbox"):
+        for name in ("direct:luna","buffer:luna","luna","luna-compat","direct:xbox","buffer:xbox","xbox"):
             router.STARTED.clear()
-            self.assertNotIn(router.LUNA_TRIAL,router.prepare(name,window))
+            self.assertNotIn(router.PLAYOUT_TRIAL,router.prepare(name,window))
         router.STARTED.clear()
-        args=router.prepare("trial:luna",window)
-        self.assertIn(router.LUNA_TRIAL,args[:-2])
-        self.assertIn(router.MODES["direct"]," ".join(args))
-        self.assertEqual(args[-2:],["--","https://luna.amazon.de/"])
-        with patch.object(router.stream_session,"_arguments",return_value=args):
-            self.assertEqual(router.launch_mode(55,"screen:luna"),"trial")
-            self.assertIsNone(router.launch_mode(55,"screen:xbox"))
-        stripped=[arg for arg in args if not arg.startswith("--load-extension=")]
-        with patch.object(router.stream_session,"_arguments",return_value=stripped):
-            self.assertEqual(router.launch_mode(55,"screen:luna"),"trial")
-        router.closed("screen:luna")
-        self.assertFalse(router.STARTED)
-        busy.return_value=True
-        self.assertRaisesRegex(ValueError,"Downloads",router.prepare,"trial:luna",window)
-        busy.return_value=False
-        for bad in (build,lambda _:window("xbox"),lambda _:["/tmp/browser",*window("luna")[1:]],
-                    lambda _: [*window("luna")[:-2],"--force-fieldtrials=Other/",*window("luna")[-2:]],
-                    lambda _: [*window("luna")[:-1],"https://luna.amazon.de/other"]):
-            self.assertRaises(ValueError,router.prepare,"trial:luna",bad)
-        env["CHROMIUM_USER_FLAGS"]="user"
-        self.assertRaises(ValueError,router.prepare,"trial:luna",window)
-        env.clear()
-        pi.return_value=False
-        self.assertRaises(ValueError,router.prepare,"trial:luna",window)
-        pi.return_value=True
-        uname.return_value.machine="x86_64"
-        self.assertRaises(ValueError,router.prepare,"trial:luna",window)
-
-    def test_ordinary_start_cannot_reuse_a_background_luna_trial(self):
-        root=self.store.parent/"zocko-luna"
-        root.mkdir()
-        (root/"SingletonLock").symlink_to("host-72")
-        with patch.object(router.stream_session,"PROFILES",self.store.parent), \
-             patch.object(router,"launch_mode",return_value="trial") as check:
-            self.assertRaisesRegex(ValueError,"Luna-Test",router.prepare,"direct:luna",build)
-            check.assert_called_once_with(72,"screen:luna")
+        for bad in ("trial:luna-compat","trial:direct:xbox","trial:xbox_all","trial:geforcenow"):
+            self.assertRaises(ValueError,router.prepare,bad,window)
+        for provider,other in (("luna","xbox"),("xbox","luna")):
+            token="trial:"+provider
+            args=router.prepare(token,window)
+            busy.assert_called_with(router.stream_session.PROFILES/("zocko-"+provider))
+            self.assertIn(router.PLAYOUT_TRIAL,args[:-2])
+            self.assertIn(router.MODES["direct"]," ".join(args))
+            self.assertEqual(args[-2:],["--",APPS[provider]["url"]])
+            with patch.object(router.stream_session,"_arguments",return_value=args):
+                self.assertEqual(router.launch_mode(55,"screen:"+provider),"trial")
+                self.assertIsNone(router.launch_mode(55,"screen:"+other))
+            stripped=[arg for arg in args if not arg.startswith("--load-extension=")]
+            with patch.object(router.stream_session,"_arguments",return_value=stripped):
+                self.assertEqual(router.launch_mode(55,"screen:"+provider),"trial")
+            router.closed("screen:"+provider)
             self.assertFalse(router.STARTED)
-            check.return_value="direct"
-            self.assertNotIn(router.LUNA_TRIAL,router.prepare("direct:luna",build))
+            busy.return_value=True
+            self.assertRaisesRegex(ValueError,"Downloads",router.prepare,token,window)
+            busy.return_value=False
+            for bad in (build,lambda _:window(other),lambda _:["/tmp/browser",*window(provider)[1:]],
+                        lambda _: [*window(provider)[:-2],"--force-fieldtrials=Other/",*window(provider)[-2:]],
+                        lambda _: [*window(provider)[:-1],APPS[other]["url"]],
+                        lambda _: [*window(provider)[:-1],APPS[provider]["url"]+"?trial=1"]):
+                self.assertRaises(ValueError,router.prepare,token,bad)
+            env["CHROMIUM_USER_FLAGS"]="user"
+            self.assertRaises(ValueError,router.prepare,token,window)
+            env.clear()
+            pi.return_value=False
+            self.assertRaises(ValueError,router.prepare,token,window)
+            pi.return_value=True
+            uname.return_value.machine="x86_64"
+            self.assertRaises(ValueError,router.prepare,token,window)
+            uname.return_value.machine="aarch64"
+
+    def test_ordinary_start_cannot_reuse_a_background_trial(self):
+        for provider in ("xbox","luna"):
+            root=self.store.parent/("zocko-"+provider)
+            root.mkdir()
+            (root/"SingletonLock").symlink_to("host-72")
+            with patch.object(router.stream_session,"PROFILES",self.store.parent), \
+                 patch.object(router,"launch_mode",return_value="trial") as check:
+                self.assertRaisesRegex(ValueError,provider.title()+"-Test",router.prepare,"direct:"+provider,build)
+                check.assert_called_once_with(72,"screen:"+provider)
+                self.assertFalse(router.STARTED)
+                check.return_value="direct"
+                self.assertNotIn(router.PLAYOUT_TRIAL,router.prepare("direct:"+provider,build))
+                router.STARTED.clear()
 
     def test_german_picks_use_the_luna_sign_in_origin(self):
         self.assertTrue(router.LUNA)

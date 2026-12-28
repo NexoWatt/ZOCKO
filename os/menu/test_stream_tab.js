@@ -16,6 +16,17 @@ const chrome={
 const environment=vm.createContext({chrome,URL,setTimeout,clearTimeout});
 const route=url=>vm.runInContext('route('+JSON.stringify(url)+')',environment);
 async function test(){
+ // Xbox enters the catalogue without a trailing slash. Later navigation
+ // to a game can take place inside the same document.
+ const catalogue=JSON.parse(fs.readFileSync(path.join(__dirname,'../../linux/catalog.json'),'utf8'));
+ const xboxHome=catalogue.apps.find(app=>app.id==='xbox').url;
+ for(const path of ['manifest.json','../stream-buffer/manifest.json']){
+   const matches=JSON.parse(read(path)).content_scripts[0].matches;
+   const xbox=matches.filter(m=>m.includes('xbox.com'));
+   assert.deepEqual(xbox,['https://play.xbox.com/*',
+     ...['*/',''].flatMap(prefix=>['','?*','/*'].map(suffix=>'https://www.xbox.com/'+prefix+'play'+suffix))]);
+   assert.ok(xbox.some(pattern=>pattern.replace('*/','de-DE/')===xboxHome));
+ }
  vm.runInContext(read('worker.js'),environment);
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(events,[{provider:'luna'}]);
@@ -27,12 +38,20 @@ async function test(){
  const links=[sampleURL+'?private=123#private',sampleURL,'https://evil.example/game/bad','https://luna.amazon.de/user/private'];
  heading.parentElement={querySelectorAll:s=>s==='a[href]'?links.map(href=>({href,getClientRects:()=>[1]})):[heading]};
  const timers=[];
- const doc={hidden:false,querySelector:()=>null,querySelectorAll:()=>[heading],addEventListener(){}};
+ let videos=[],walks=0;
+ const doc={hidden:false,querySelectorAll:s=>{if(s==='video')return videos;walks++;return [heading]},addEventListener(){}};
  const sendMessage=async m=>chrome.runtime.onMessage.send(m,{id:'local',frameId:0,tab});
  vm.runInNewContext(read('discovery.js'),{document:doc,window:{addEventListener(){}},URL,location:new URL(tab.url),
     setTimeout:f=>timers.push(f),clearTimeout:()=>{},chrome:{runtime:{sendMessage}}});
  timers.forEach(f=>f());
  assert.deepEqual(events.at(-1),{fresh:[sampleURL]});
+ const initialWalks=walks;
+ videos=[{srcObject:{active:true,getVideoTracks:()=>[{}]}}];
+ timers.forEach(f=>f());
+ assert.equal(walks,initialWalks);
+ videos[0].paused=true;
+ timers.forEach(f=>f());
+ assert.ok(walks>initialWalks);
  const total=events.length;
  heading.textContent='Meine Spiele';
  links[0]='https://luna.amazon.de/game/no';
@@ -85,6 +104,13 @@ async function test(){
  sample();assert.equal(events.at(-1).live,undefined);
  sample();assert.deepEqual(events.at(-1),{video:[57,5],live:true});
  const confirmed=events.at(-1);
+ const trailer={...video,srcObject:null,clientWidth:1280};
+ document.querySelectorAll=()=>[trailer,video];
+ video.videoWidth=480;video.videoHeight=270;
+ sample();
+ assert.deepEqual(events.at(-1),confirmed);
+ video.videoWidth=1280;video.videoHeight=720;
+ document.querySelectorAll=()=>[video];
  const validHealth=[[0],[37],[4000],[-1,0,0],[37,0,48],[-1,1,120],[4000,5,10000],
    ...[1,2,3,4,5].flatMap(codec=>[[-1,codec],[0,codec],[4000,codec]])]
    .map(extra=>values.concat(extra));
@@ -122,20 +148,28 @@ async function test(){
 
  // The browser timing API is optional. Only the median for the same
  // foreground track may be forwarded. Omit partial, invalid or stale data.
- video.getBoundingClientRect=()=>({left:0,top:0,right:1190,bottom:690});
+ let layouts=0;
+ video.getBoundingClientRect=()=>{layouts++;return {left:0,top:0,right:1190,bottom:690}};
  video.requestVideoFrameCallback=fn=>{callback=fn;return 1};
  video.cancelVideoFrameCallback=()=>{callback=null};
  function measure(rows){
+   const before=layouts;
    for(const ms of rows){
      callback(now,{receiveTime:now,expectedDisplayTime:now+ms,rtpTimestamp:12345});
      const again=timeout;timeout=null;again?.();
    }
+   assert.equal(layouts,before,'no layout reads in video callbacks');
    sample();
  }
  sample();
  video.srcObject.getVideoTracks=()=>[{...track,enabled:false},track];
  measure([2000,29,30,31,16]);
  assert.deepEqual(events.at(-1),{...confirmed,displayDelay:30});
+ measure([-1,11,12,-2,13,14,4001,10]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:12});
+ measure(Array(8).fill(-1));
+ assert.equal(timeout,null);
+ assert.deepEqual(events.at(-1),confirmed);
  for(const rows of [[30],[12,21,31,-1],[0,2,3,4001],[NaN],[Infinity]]){
    measure(rows);assert.deepEqual(events.at(-1),confirmed);
  }

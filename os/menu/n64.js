@@ -11,8 +11,8 @@ const osN64=(()=>{
    const value=read(preference(id),'auto');
    return allowed(value)?value:'auto';
  }
- function settings(a,em){
-   return supports(a)&&em.core===core?{n64:mode(a.id)}:{};
+ function settings(a,em,choice){
+   return supports(a)&&em.core===core?{n64:allowed(choice)?choice:mode(a.id)}:{};
  }
  async function archives(id,page=0){
    const back=['os:downloads','Zu Downloads'];
@@ -40,8 +40,8 @@ const osN64=(()=>{
    if(part==='add'&&/^inbox:[a-f0-9]{32}$/.test(id))return archives(id);
    if(!supports(a))return show('N64-Spiel nicht verfügbar. Bitte die Bibliothek neu laden.');
    if(allowed(part)){
-     write(preference(id),part);
-     return via(a,key);
+     if(await via(a,key,part))write(preference(id),part);
+     return;
    }
    if(part==='probe'){
      dialog('N64-Testbild','ZOCKO zeigt für einige Sekunden drei Farbbalken. Die Spieldatei bleibt dabei geschlossen.',[['dismiss','Schließen']]);
@@ -66,7 +66,13 @@ const osN64=(()=>{
    const current=mode(id);
    const profiles=pi()?Object.entries(piLabels).map(([m,label])=>['os:n64:'+m+':'+id,label]):[];
    const sound=pi()?'Bei Tonaussetzern probiere „Ton stabilisieren“. Der größere Puffer kann den Ton leicht verzögern. ':'';
-   dialog('N64 · Bild und Ton',a.name+' · '+format+' · Dateikopf erkannt. Gewählt ist „'+(labels[current]||piLabels[current])+'“.',
+   const check=r.cartridge&&({
+     short:'Die Datei ist kürzer als 32 MiB. Prüfe, ob die Kopie vollständig ist.',
+     match:'Die Prüfsumme stimmt mit der bekannten Fassung überein.',
+     different:'Die Datei weicht von der bekannten Fassung ab. Sie kann verändert oder beschädigt sein.'
+   })[r.integrity];
+   const status=check?r.cartridge+' · '+format+' · '+check:a.name+' · '+format+' · Dateikopf erkannt.';
+   dialog('N64 · Bild und Ton',status+' Gewählt ist „'+(labels[current]||piLabels[current])+'“.',
      [['os:n64:auto:'+id,'Standard starten'],...profiles,test,
       ['os:n64:video:'+id,'Mit Bildhilfe starten'],['os:n64:cpu:'+id,'CPU-Test starten'],back],
      '<div class="local-note">Beende zuerst das laufende Spiel. '+sound+

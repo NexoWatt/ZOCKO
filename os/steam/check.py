@@ -140,8 +140,12 @@ def browser(path, executable, launcher, deck):
         def tap(action, prefix="#popup "):
             page.locator(prefix + '[data-action="'+action+'"]').first.tap()
 
+        def account():
+            tap("games:more", "main ")
+            tap("book:steam")
+
         tap("page:3", "")
-        tap("book:steam", "main ")
+        account()
         with patch.object(server.steam_link, 'launch') as open_page:
             tap("steam-account:begin")
             page.locator('[data-action="steam-account:cancel"]').wait_for()
@@ -155,11 +159,11 @@ def browser(path, executable, launcher, deck):
         tap('dismiss')
         # A simulated verified identity, never an actual user's account.
         with patch.object(server.steam_link, 'identity', '76561198000000001'), patch.object(deck, 'open_steam_page') as games:
-            tap("book:steam", "main ")
+            account()
             tap('steam-account:games')
             page.locator('#popup').wait_for(state='hidden')
             games.assert_called_once_with('https://steamcommunity.com/profiles/76561198000000001/games/?tab=all')
-            tap("book:steam", "main ")
+            account()
             tap('steam-account:forget')
             tap('steam-account:unlink')
             page.locator('[data-action="steam-account:begin"]').wait_for()
@@ -177,6 +181,9 @@ def browser(path, executable, launcher, deck):
         steam = deck.client()
         assert launcher.command("app_steam") == steam + ["-bigpicture"]
         assert launcher.steam_command("steam:12345") == steam + ["-applaunch","12345"]
+        with patch.object(launcher,"scan_games",side_effect=AssertionError("unexpected full ROM scan")):
+            inventory=page.evaluate("async ()=>(await fetch('./api/steam-library')).json()")
+            assert inventory["ok"] and [row["id"] for row in inventory["steamGames"]]==["steam:12345"]
         game = next(app for app in launcher.APPS.values() if app.get("steamId"))
         assert launcher.steam_command("install:"+game["id"]) == steam + ["steam://install/"+game["steamId"]]
         tap("deck:proton")
@@ -192,6 +199,14 @@ def browser(path, executable, launcher, deck):
         # both cold start and an active ARM client without launching Steam.
         import steam_game
         import datetime
+        server.next_launch=0
+        with patch.object(steam_game,"forward",return_value=True) as resume:
+            result=page.evaluate("""async ()=>(await fetch('./api/launch',{
+                method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'app_steam'})
+            })).json()""")
+            assert result["ok"] and result["resumed"]
+            resume.assert_called_once_with(steam+["-bigpicture"])
+            assert launch.call_count==2
         def ask(**data):
             server.next_launch=0
             return page.evaluate("""async payload=>(await fetch('./api/steam-game',{

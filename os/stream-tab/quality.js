@@ -19,37 +19,44 @@ function healthSample(raw,v){
           Number.isInteger(data[i])&&data[i]>=min[i]&&data[i]<=max))return data;
   }catch{} // Invalid page events must not affect ordinary video statistics.
 }
-function liveTrack(v){
+function liveTrack(v,checkLayout=true){
   // Ordinary trailers use a file or MediaSource. Require an active browser
   // MediaStream, a visible player and the same live video track over two samples.
   const source=v.srcObject;
-  if(!source?.active||!source.getVideoTracks||v.readyState<2||document.hasFocus?.()===false||
-     v.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false)return;
-  const rect=v.getBoundingClientRect();
-  if(Math.min(innerWidth,rect.right)-Math.max(0,rect.left)<innerWidth/2||
-     Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top)<innerHeight/2)return;
+  if(!source?.active||!source.getVideoTracks||v.readyState<2||document.hasFocus?.()===false)return;
+  if(checkLayout){
+    if(v.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false)return;
+    const rect=v.getBoundingClientRect();
+    if(Math.min(innerWidth,rect.right)-Math.max(0,rect.left)<innerWidth/2||
+       Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top)<innerHeight/2)return;
+  }
   return source.getVideoTracks().find(t=>t.enabled&&!t.muted&&t.readyState==='live');
 }
-// Five snapshots per four seconds, only on the current live foreground player.
+// Five valid snapshots per four seconds, only on the current live foreground player.
 // receiveTime is the last incoming packet, expectedDisplayTime is the browser's
 // prediction. The result excludes the TV and is not controller-to-screen time.
 function measureDisplay(sample){
   const {v,track}=sample;
   if(!track||typeof v.requestVideoFrameCallback!=='function')return;
   const samples=[];
+  let attempts=0;
   function next(){
     if(prior!==sample||document.hidden||document.hasFocus?.()===false)return;
     try{
       sample.callback=v.requestVideoFrameCallback((now,meta)=>{
         sample.callback=null;
-        if(prior!==sample||document.hidden||liveTrack(v)!==track)return;
+        // Check geometry at both ends of the interval. Avoid forcing style
+        // or layout updates in the path that presents a new video frame.
+        if(prior!==sample||document.hidden||liveTrack(v,false)!==track)return;
         const {receiveTime,expectedDisplayTime}=meta;
         const ms=expectedDisplayTime-receiveTime;
-        if(!Number.isFinite(receiveTime)||!Number.isFinite(expectedDisplayTime)||
-           receiveTime<sample.now-1000||ms<0||ms>4000)return;
-        samples.push(ms);
-        if(samples.length<5)sample.next=setTimeout(next,250);
-        else sample.delay=Math.round(samples.sort((a,b)=>a-b)[2]);
+        // A very short playout target sometimes yields an already-past
+        // prediction. Never clamp it to zero or discard four good readings.
+        if(!Number.isFinite(receiveTime)||!Number.isFinite(expectedDisplayTime))return;
+        if(receiveTime>=sample.now-1000&&ms>=0&&ms<=4000)samples.push(ms);
+        attempts++;
+        if(samples.length===5)sample.delay=Math.round(samples.sort((a,b)=>a-b)[2]);
+        else if(attempts<8)sample.next=setTimeout(next,250);
       });
     }catch{} // Frame timing is optional, even on a working stream.
   }
@@ -64,11 +71,20 @@ setInterval(()=>{
   const raw=pendingHealth;
   pendingHealth=undefined;
   if(document.hidden){prior=null;return}
-  const v=Array.from(document.querySelectorAll('video')).filter(v=>!v.paused&&!v.ended&&v.videoWidth>=640&&v.clientWidth>=320&&v.getVideoPlaybackQuality)
-    .sort((a,b)=>b.clientWidth-a.clientWidth)[0];
+  // A trailer may stay mounted behind the game. Prefer the foreground
+  // MediaStream even when an adaptive player temporarily falls below 640 pixels wide.
+  let v,track,width=0;
+  for(const candidate of document.querySelectorAll('video')){
+    if(candidate.paused||candidate.ended||!candidate.videoWidth||!candidate.getVideoPlaybackQuality)continue;
+    const size=candidate.clientWidth;
+    if(size<320)continue;
+    track=liveTrack(candidate);
+    if(track){v=candidate;break}
+    if(candidate.videoWidth>=640&&size>width){v=candidate;width=size}
+  }
   if(!v){prior=null;return}
   const q=v.getVideoPlaybackQuality(), now=performance.now();
-  const old=prior;prior={v,now,track:liveTrack(v),total:q.totalVideoFrames,dropped:q.droppedVideoFrames};
+  const old=prior;prior={v,now,track,total:q.totalVideoFrames,dropped:q.droppedVideoFrames};
   measureDisplay(prior);
   if(old?.v!==v)return;
   const dt=now-old.now, n=prior.total-old.total, d=prior.dropped-old.dropped;

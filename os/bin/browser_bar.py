@@ -1,5 +1,6 @@
 """ZOCKO Web, the native OS browser interface. Never inspect a page, title or browser session."""
 import re
+import select
 import subprocess
 import os
 import time
@@ -11,15 +12,19 @@ import sys
 def external_window(xid):
     """Classify external browsers or selected game windows without reading titles."""
     try:
-        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS"],
+        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE"],
                                 capture_output=True, timeout=1)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if result.returncode == 0:
-        match = re.fullmatch(rb'WM_CLASS = "[^"]*", "(Zocko(?:Browser|Stream|Catalog))"', result.stdout.strip())
+    if result.returncode == 0 and result.stdout:
+        wm_class, *roles = result.stdout.splitlines()
+        match = re.fullmatch(rb'WM_CLASS = "[^"]*", "(Zocko(?:Browser|Stream|Catalog))"', wm_class)
         if match:
+            if match[1] == b"ZockoStream" and roles in ([b'WM_WINDOW_ROLE = "pop-up"'],
+                                                        [b'WM_WINDOW_ROLE = "popup"']):
+                return "StreamPopup"
             return match[1].decode("ascii")
-        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', result.stdout.strip(), re.I):
+        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', wm_class, re.I):
             return "Game"
 
 
@@ -219,6 +224,7 @@ class Navigation:
         self.index = None
         self.link = False
         self.automatic = False
+        self.direct = False
 
     def field(self, request, visible):
         # Manual keyboards are controlled exclusively by the user. Repeated
@@ -230,9 +236,15 @@ class Navigation:
             return 'close'
 
     def locked(self, visible):
-        # A confirmed text field can temporarily borrow the controller for
-        # typing. Browser actions and mouse movement stay locked while gaming.
-        return self.game and not (visible and self.automatic)
+        # A confirmed field or deliberate two-button hold can open the panel.
+        # No web navigation, pointer, or mode change is needed for either.
+        return self.game and not (visible and (self.automatic or self.direct))
+
+    def idle_game(self, actions, visible, requests):
+        # Chromium consumes the actual pad. This helper needs X11 only for
+        # a deliberate shortcut, an active keyboard or a native request.
+        return (self.locked(visible) and not actions and
+                (requests is None or not select.select([requests], [], [], 0)[0]))
 
     def route(self, action, items):
         if action == 'hold-pair':
@@ -316,7 +328,7 @@ def help_text(width, keyboard=False, switch=False):
                 else 'Zurück  ·  Select + Start 1,2 s halten')
     if width < 700:
         return 'Web  ·  ← →  Wählen    A  Öffnen    B  Schließen'
-    return 'Webmodus     ← →  Wählen      A / ×  Öffnen      B / ○  Schließen      R3  Spielmodus'
+    return 'Webmodus     L1 / R1  Feld      A / ×  Öffnen      Select  Tastatur      R3  Spielmodus'
 
 
 def dimensions(width, height):
@@ -443,7 +455,7 @@ def main(heartbeat=None):
     def hide():
         nonlocal keyboard
         panel.hide()
-        nav.automatic = False
+        nav.automatic = nav.direct = False
         keyboard = Keyboard()
         nav.index = nav.tools = None
         overlay.hide()
@@ -460,10 +472,12 @@ def main(heartbeat=None):
             overlay.show(time.monotonic())
             paint()
 
-    def toggle():
+    def toggle(*, direct=False):
         if panel.get_visible():
             hide()
-        elif target and target == xid_for(screen.get_active_window()) and (not nav.game or nav.automatic):
+        elif target and target == xid_for(screen.get_active_window()) and (not nav.game or nav.automatic or direct):
+            nav.direct = direct
+            nav.tools = nav.index = None
             overlay.hide()
             redraw()
             panel.show()
@@ -673,7 +687,7 @@ def main(heartbeat=None):
             target = xid if kind and not game else None
             if watcher:
                 watcher.close()
-            stream = kind == "ZockoStream"
+            stream = kind in ("ZockoStream", "StreamPopup")
             watcher = StreamState(xid) if target else None
             if target:
                 pads.refocus()
@@ -684,7 +698,9 @@ def main(heartbeat=None):
                 input_timer = None
             # A second launch may reuse an existing provider profile and
             # Chromium can ignore startup flags then. Request fullscreen once.
-            set_mode(stream)
+            # A sign-in popup needs a pointer and field navigation. The
+            # provider window regains its game lock when it comes forward.
+            set_mode(kind == "ZockoStream", announce=kind == "StreamPopup")
             if target:
                 focused.fullscreen()
         if not target:
@@ -705,11 +721,19 @@ def main(heartbeat=None):
         try:
             actions = pads.poll()
             report()
-            if not target or target != xid_for(screen.get_active_window()):
+            if not target:
                 return True
+            if nav.idle_game(actions, panel.get_visible(), requests):
+                return True
+            if target != xid_for(screen.get_active_window()):
+                return True
+            # Do not drain a new popup's request before refresh sees its XID.
             request = web_keyboard.requested(requests, focused_since, target=target)
             if "hold-pair" in actions:
                 perform("switch")
+                return True
+            if "hold-keyboard" in actions:
+                toggle(direct=True)
                 return True
             event = nav.field(request, panel.get_visible())
             if event:
@@ -719,7 +743,8 @@ def main(heartbeat=None):
                     perform("keyboard")
                 else:
                     hide()
-                pads.refocus()
+                if not nav.game:
+                    pads.refocus()
                 return True
             if nav.locked(panel.get_visible()):
                 return True

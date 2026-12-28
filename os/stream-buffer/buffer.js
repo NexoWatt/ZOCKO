@@ -62,20 +62,33 @@
     const available=()=>receiver.playoutDelayHint==null&&receiver.jitterBufferTarget===own;
     let managed=available();
     const peer=event.currentTarget;
-    let stopped=false;
+    let stopped=false, suspended=false, generation=0;
     function stop(){
       if(stopped)return;
       stopped=true;
       clearTimeout(timer);
       active.delete(receiver);
       source.removeEventListener('ended',stop);
+      source.removeEventListener('mute',changed);
+      source.removeEventListener('unmute',changed);
       peer?.removeEventListener('connectionstatechange',changed);
       try{
         if(managed&&own!==null&&available())receiver.jitterBufferTarget=null;
       }catch{}
     }
     function changed(){
-      if(peer?.connectionState==='closed')stop();
+      if(!valid())return stop();
+      // A paused or disconnected track can go on receiving padding. Give
+      // the browser control straight away, without polling through a pause.
+      const paused=source.muted||['disconnected','failed'].includes(peer?.connectionState);
+      if(paused===suspended)return;
+      suspended=paused;
+      generation++;
+      clearTimeout(timer);
+      previous=null;
+      bad=good=high=lower=missed=0;
+      if(!paused)return sample(); // Get a fresh baseline as soon as video returns.
+      try{setTarget(null)}catch{stop()}
     }
     function valid(){
       return !stopped&&source.readyState==='live'&&peer?.connectionState!=='closed';
@@ -92,11 +105,16 @@
       if(direct){
         // A first reading is only a baseline. Require two complete, lossless
         // intervals with moving video before requesting the minimum delay.
+        // Late frames and freezes can occur even on a lossless LAN. Treat
+        // a freeze or a burst of dropped frames as an unstable interval.
+        const dropped=video.framesDropped-previous?.framesDropped;
+        const decoded=video.framesDecoded-previous?.framesDecoded;
         const stable=!missed&&previous&&ms<8&&video.packetsReceived>previous.packetsReceived&&
           video.timestamp-previous.timestamp>=500&&video.timestamp-previous.timestamp<=2500&&
           Number.isSafeInteger(video.packetsLost)&&video.packetsLost===previous.packetsLost&&
           Number.isSafeInteger(video.framesDecoded)&&Number.isSafeInteger(previous.framesDecoded)&&
-          video.framesDecoded>previous.framesDecoded;
+          decoded>0&&!(video.freezeCount>previous.freezeCount)&&
+          !(dropped>=2&&dropped*20>=decoded+dropped);
         good=stable?good+1:0;
         return good>=2?0:null;
       }
@@ -112,9 +130,11 @@
       return own;
     }
     async function sample(){
+      const current=generation;
       try{
         if(!valid())return stop();
         const stats=await receiver.getStats();
+        if(current!==generation)return;
         if(!valid())return stop();
         let video;
         stats.forEach(s=>{
@@ -138,20 +158,25 @@
           if(missed>=5&&!direct)return stop();
         }else{
           try{report(video,previous,stats)}catch{}
+          if(current!==generation)return;
           if(!valid())return stop();
           setTarget(target(video));
           missed=0;
           previous={ssrc:video.ssrc,packetsReceived:video.packetsReceived,packetsLost:video.packetsLost,
             framesDecoded:video.framesDecoded,totalDecodeTime:video.totalDecodeTime,timestamp:video.timestamp,
+            framesDropped:video.framesDropped,freezeCount:video.freezeCount,
             jitterBufferDelay:video.jitterBufferDelay,jitterBufferEmittedCount:video.jitterBufferEmittedCount};
         }
         if(valid())timer=setTimeout(sample,direct&&missed<3?750:2000);
         else stop();
-      }catch{stop()}
+      }catch{if(current===generation)stop()}
     }
     source.addEventListener('ended',stop,{once:true});
+    source.addEventListener('mute',changed);
+    source.addEventListener('unmute',changed);
     peer?.addEventListener('connectionstatechange',changed);
     timer=setTimeout(sample,direct?750:2000);
+    changed();
   }
   // The track event does not bubble to the document. Register a passive
   // listener before negotiation, forwarding the browser call unchanged.

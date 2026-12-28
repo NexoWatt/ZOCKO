@@ -134,6 +134,8 @@ class Install(unittest.TestCase):
         self.assertFalse(arm.forward_uri("steam://install/42"))  # Stale FIFO, no reader.
         fd = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
         self.addCleanup(os.close, fd)
+        self.assertTrue(arm.open_big_picture())
+        self.assertEqual(os.read(fd, 100), b"steam steam://open/bigpicture\n")
         for action in ("install", "store", "run"):
             uri = "steam://" + action + "/42"
             options = {"installed_id": "42"} if action == "run" else {}
@@ -141,7 +143,8 @@ class Install(unittest.TestCase):
             self.assertEqual(os.read(fd, 100), f"steam {uri}\n".encode("ascii"))
         for bad in (None, {}, "steam://run/42", "steam://install/٠١", "steam://store/0",
                     "steam://store/4294967295", "steam://install/42\nsteam -exitsteam",
-                    "steam://run/42//-x", "steam://openurl/https://example.org", "steam://install/01"):
+                    "steam://run/42//-x", "steam://openurl/https://example.org", "steam://install/01",
+                    "steam://open/bigpicture", "steam://open/bigpicture\nsteam -exitsteam"):
             with self.assertRaises(ValueError):
                 arm.forward_uri(bad)
         with self.assertRaises(ValueError):

@@ -173,6 +173,52 @@ class ProfileTests(unittest.TestCase):
 
 
 class AttachTests(unittest.TestCase):
+    def test_only_wii_needs_slot_scans_including_hotplug_and_reused_paths(self):
+        path, other = "/dev/input/event1", "/dev/input/event2"
+        nodes = {other: (1, 2, 3)}
+        readers = {}
+        product = 0x2006
+
+        def plug():
+            reader, writer = os.pipe()
+            self.addCleanup(os.close, reader)
+            self.addCleanup(os.close, writer)
+            readers[path] = reader
+            nodes[path] = pad.identity(os.fstat(reader))
+
+        mapper = n.Mapper(Mock())
+        self.addCleanup(mapper.close)
+        players = [{"path": path, "master": True, "slot": 1}]
+        with patch.object(pad, "devices", lambda: nodes.items()), \
+                patch.object(pad, "player_table", return_value=players) as seats, \
+                patch.object(mapper, "probe", side_effect=lambda p: product if p == path else None), \
+                patch.object(n.fcntl, "ioctl", side_effect=lambda *args: device(product)(*args)), \
+                patch.object(os, "open", side_effect=lambda p, _: os.dup(readers[p])), \
+                patch.object(n, "Virtual"), patch("wiiled.set_player", return_value=True) as led:
+            mapper.scan()  # A non-Nintendo controller only.
+            plug()
+            mapper.scan()
+            mapper.scan()
+            seats.assert_not_called()
+            self.assertIn("L", mapper.sources)
+            product = 0x0306
+            plug()  # Wii replaces the Joy-Con under the same event number.
+            mapper.scan()
+            seats.assert_called_once_with()
+            self.assertTrue(mapper.pads[path][1].menu)
+            led.assert_called_once_with(path, 1)
+            players[0].update(master=False, slot=2)
+            mapper.scan()
+            self.assertEqual(seats.call_count, 2)
+            self.assertFalse(mapper.pads[path][1].menu)
+            led.assert_called_with(path, 2)
+            del nodes[path]
+            mapper.scan()
+            self.assertEqual(seats.call_count, 2)
+            self.assertFalse(mapper.pads)
+            self.assertFalse(mapper.players)
+            self.assertFalse(mapper.lights)
+
     def test_wii_menu_only_for_master_and_lights_follow_slots_and_reconnect(self):
         a, b = "/dev/input/event1", "/dev/input/event2"
         fds, nodes = {}, {}
