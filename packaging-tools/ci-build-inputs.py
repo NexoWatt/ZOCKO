@@ -113,6 +113,15 @@ def system(directory):
     if hashlib.sha256(remote).hexdigest() != "e56541511cd1cc5c6a2fd19f870461f5c7c27d64bdc81fce2de8deb1181c73fb":
         raise ValueError("Unexpected Alpine Remote Play recipes")
     extra_recipes(directory, io.BytesIO(remote))
+    # Repacked text files from github.com/alpinelinux/aports, unchanged at
+    # community/mesa-demos 6bd45b53fb316dc01bda59f5feaf1e127eb64f22 and
+    # main/vulkan-tools 9a5ab7effde3f07f7f335db1e674f1bca7d07e11.
+    # Only the matching revisions from the signed APK index use this cache.
+    encoded = (ROOT / "packaging-tools/alpine-graphics.b64").read_bytes()
+    graphics = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(graphics).hexdigest() != "9c34f5ee3cec0fcbd74b04a7ab253e20ac505a6a68bbc484fc72ee7f794438c7":
+        raise ValueError("Unexpected Alpine graphics recipes")
+    extra_recipes(directory, io.BytesIO(graphics))
     # BlueZ activates NetworkManager's Bluetooth plugin (libmm-glib).
     # Preserve the original Alpine recipes for modemmanager and py3-dbus.
     encoded = (ROOT / "packaging-tools/alpine-bluetooth.b64").read_bytes()
