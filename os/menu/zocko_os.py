@@ -60,6 +60,7 @@ def launch_native(argv, game_id=None):
     import game_graphics
     label = emulator_name(argv)
     argv = game_graphics.prepare(argv, game_id)
+    argv = game_graphics.focus_pause(argv)
     session = OS_ID.open("rb")
     try:
         fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)

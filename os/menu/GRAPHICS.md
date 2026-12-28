@@ -2,7 +2,7 @@
 
 Öffne im Spielprofil **Grafik für dieses Spiel**. ZOCKO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über ZOCKO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht ZOCKOs Startoptionen.
 
-**Automatisch** prüft beim Start erneut, welche Grafikeinheit, CPU, Speichermenge, Prozessorarchitektur und Bildschirmgröße verfügbar sind. Der Wechsel zwischen dem eingebauten Steam-Deck-Display und einem Fernseher wird dadurch berücksichtigt. **Leistung**, **Ausgewogen** und **Qualität** legen das Profil für diesen Titel fest. **Spielvorgabe** lässt die Startoptionen unverändert. Mit **Automatisch** entfernst du die gespeicherte Auswahl.
+**Automatisch** prüft beim Start erneut, welche Grafikeinheit, CPU, Speichermenge, Prozessorarchitektur und Bildschirmgröße verfügbar sind. Der Wechsel zwischen dem eingebauten Steam-Deck-Display und einem Fernseher wird dadurch berücksichtigt. **Leistung**, **Ausgewogen** und **Qualität** legen das Profil für diesen Titel fest. **Spielvorgabe** überlässt Auflösung und Bildfilter dem Spiel. Die Fokus-Pause für RetroArch und Dolphin bleibt aktiv. RetroArch verwendet dafür ein randloses Vollbildfenster. Mit **Automatisch** entfernst du die gespeicherte Auswahl.
 
 ## Was automatisch gewählt wird
 

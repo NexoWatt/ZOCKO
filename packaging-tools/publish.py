@@ -330,6 +330,12 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.2 · PlayStation und Xbox**\n\n"
+           "- **Zuletzt gespielt** und **Neu & empfohlen** auf der Startseite verbinden lokale Spiele mit erkannten Luna- und Xbox-Titeln. "
+           "Unter **Cloud → Meine Cloud** lässt sich Luna einblenden und der lokale Cloud-Verlauf vor einem Kontowechsel leeren. "
+           "Den Zugang prüft der Anbieter.\n"
+           "- **Cloud → Meine Cloud** zeigt zuletzt erkannte Luna- und Xbox-Spielseiten und verfügbare Videomesswerte. "
+           "Bei erneutem Aufruf wird das laufende Cloud-Fenster aktiviert. Fokus-Pause für RetroArch und Dolphin. "
+           "Online-Partien können beim Wechsel weiterlaufen.\n"
            "- **System → Spiele → PlayStation und Xbox** zeigt die Einrichtung für die erkannte Hardware. "
            "PS1 mit PCSX ReARMed und PS2 mit Play! sind in beiden OS-Abbildern und den Updates enthalten. "
            "PS2 ist experimentell und startet auf dem Pi automatisch mit einfacher Auflösung.\n"

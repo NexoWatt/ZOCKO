@@ -1,0 +1,63 @@
+"""One cloud window per provider. The caller serializes launches under the launcher lock."""
+import json
+from pathlib import Path
+import re
+import time
+
+import stream_bridge
+import stream_performance
+import stream_session
+import stream_library
+
+LUNA = {"luna-"+row[0]:"https://luna.amazon.com/game/"+row[2]
+        for row in json.loads(Path(__file__).with_name("luna.json").read_text())}
+XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
+        for row in json.loads(Path(__file__).with_name("xbox_picks.json").read_text())}
+STARTED = {}
+EXTENSION = "/usr/share/zocko/stream-tab"
+
+
+def prepare(token, build):
+    """Return None after activating an existing tab, or argv for the first window."""
+    deep = ""
+    if token in XBOX:
+        deep = XBOX[token]
+        if not stream_bridge.title("xbox",deep):
+            raise ValueError("Prüfe die Xbox-Spielseite.")
+        token = "xbox"
+    if token in LUNA:
+        deep = LUNA[token]
+        if not stream_bridge.title("luna",deep):
+            raise ValueError("Prüfe die Luna-Spielseite.")
+        token = "luna"
+    if re.fullmatch(r"recent-[a-f0-9]{24}", token):
+        item = next((row for row in stream_bridge.inventory() if row["id"] == token[7:]), None)
+        if not item:
+            item = stream_library.lookup(token[7:])
+        if not item:
+            raise ValueError("Diese Sitzung ist beendet. Öffne den Dienst erneut.")
+        token, deep = item["provider"], item["url"]
+    argv = build(token)
+    if "--class=ZockoStream" not in argv:
+        return argv
+    profile = next((v for v in argv if v.startswith("--user-data-dir=")), "")
+    provider = next((key for key in stream_bridge.SITES if profile.endswith("/zocko-"+key)), None)
+    if provider:
+        if token != provider:
+            deep = argv[-1]
+        if stream_bridge.contact(provider, {"open":deep}).get("ok") is True:
+            return None
+    # Prefer the exact live tab. During login or after extension loss, resume
+    # the verified provider process without navigating away or opening a tab.
+    if stream_session.resume(argv):
+        return None
+    now = time.monotonic()
+    if now - STARTED.get(profile, -10) < 6:
+        raise ValueError("Die Cloud startet bereits. Warte kurz auf das Fenster.")
+    if provider:
+        index = next(i for i, flag in enumerate(argv) if flag.startswith("--load-extension="))
+        argv[index] += "," + EXTENSION
+        if deep:
+            argv[-1] = deep
+    STARTED[profile] = now
+    return stream_performance.tune(argv)

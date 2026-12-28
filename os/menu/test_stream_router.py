@@ -1,0 +1,141 @@
+"""Cloud launch and resume paths with no provider credentials or real network."""
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+import stream_router as router
+
+
+APPS={row["id"]:row for row in json.loads((Path(__file__).resolve().parents[2]/"linux/catalog.json").read_text())["apps"]}
+
+
+def build(key):
+    row=APPS[key]
+    scope=key if row["kind"]=="Cloud" else "xbox"
+    return ["/usr/bin/chromium","--user-data-dir=/home/zocko/.local/share/zocko-"+scope,
+            "--class=ZockoStream","--start-fullscreen","--load-extension=/usr/share/zocko/web-keyboard","--",row["url"]]
+
+
+class RouterTests(unittest.TestCase):
+    def setUp(self):
+        root=Path(self.enterContext(TemporaryDirectory()))
+        self.store=root/"stream-recent.json"
+        self.enterContext(patch.object(router.stream_library,"STORE",self.store))
+        self.enterContext(patch.object(router,"STARTED",{}))
+        self.bridge=self.enterContext(patch.object(router.stream_bridge,"contact",return_value={}))
+        self.resume=self.enterContext(patch.object(router.stream_session,"resume",return_value=False))
+
+    def test_luna_first_then_return_without_loading_provider_again(self):
+        argv=router.prepare("luna",build)
+        self.assertIn(router.EXTENSION,argv[-3])
+        self.assertEqual(argv[-1],"https://luna.amazon.de/")
+        self.assertRaises(ValueError,router.prepare,"luna",build)
+        self.resume.return_value=True
+        self.assertIsNone(router.prepare("luna",build))
+        self.resume.reset_mock()
+        self.bridge.return_value={"ok":True}
+        for _ in range(20):
+            self.assertIsNone(router.prepare("luna",build))
+            self.bridge.assert_called_with("luna",{"open":""})
+        self.resume.assert_not_called()
+
+    def test_explicit_title_goes_to_its_own_tab(self):
+        url="https://luna.amazon.de/game/test"
+        game=router.stream_bridge.title("luna",url)
+        self.bridge.return_value={"ok":True}
+        with patch.object(router.stream_bridge,"inventory",return_value=[game]):
+            self.assertIsNone(router.prepare("recent-"+game["id"],build))
+            self.bridge.assert_called_with("luna",{"open":url})
+            self.assertRaises(ValueError,router.prepare,"recent-"+"d"*24,build)
+        for key,row in APPS.items():
+            if row["kind"]=="Stream":
+                self.assertIsNotNone(router.stream_bridge.title("xbox",row["url"]),row["url"])
+                self.assertIsNone(router.prepare(key,build))
+                self.bridge.assert_called_with("xbox",{"open":row["url"]})
+
+    def test_provider_separation(self):
+        for key,app in APPS.items():
+            if app["kind"]=="Cloud":
+                argv=router.prepare(key,build)
+                self.assertTrue(argv[1].endswith("zocko-"+key))
+                self.assertIn("--start-fullscreen",argv)
+                self.assertEqual(router.EXTENSION in argv[-3],key in ("luna","xbox"))
+                self.assertEqual(argv[-1],app["url"])
+        self.resume.side_effect=OSError("window")
+        self.assertRaises(OSError,router.prepare,"geforcenow",build)
+
+    def test_prepared_title_cards_start_and_reopen_in_own_profiles(self):
+        for provider, cards in (("luna",router.LUNA), ("xbox",router.XBOX)):
+            self.assertTrue(cards)
+            for key, url in cards.items():
+                with self.subTest(key=key):
+                    router.STARTED.clear()
+                    self.bridge.return_value={}
+                    self.assertIsNotNone(router.stream_bridge.title(provider,url))
+                    argv=router.prepare(key,build)
+                    self.assertEqual(argv[1],"--user-data-dir=/home/zocko/.local/share/zocko-"+provider)
+                    self.assertIn("--start-fullscreen",argv)
+                    self.assertIn(router.EXTENSION,argv[-3])
+                    self.assertEqual(argv[-2:],["--",url])
+                    self.bridge.return_value={"ok":True}
+                    self.resume.reset_mock()
+                    self.assertIsNone(router.prepare(key,build))
+                    self.bridge.assert_called_with(provider,{"open":url})
+                    self.resume.assert_not_called()
+
+    def test_recent_reopens_after_window_close_then_forgets_on_clear(self):
+        for provider,cards in (("luna",router.LUNA),("xbox",router.XBOX)):
+            url=next(iter(cards.values()))
+            game=router.stream_bridge.title(provider,url)
+            ident="recent-"+game["id"]
+            game["played"]=time.time_ns()//1_000_000
+            with patch.object(router.stream_bridge,"inventory",return_value=[game]):
+                response=router.stream_library.request({"action":"stream-library"})
+                self.assertEqual(response["played"][0]["id"],game["id"])
+                self.assertNotIn(url,json.dumps(response))
+            # The live bridge no longer reports this game, and no existing
+            # process can be focused. Only the persisted reference remains.
+            with patch.object(router.stream_bridge,"inventory",return_value=[]):
+                self.bridge.return_value={}
+                argv=router.prepare(ident,build)
+                self.assertEqual(argv[-2:],["--",url])
+                self.assertEqual(argv[1],build(provider)[1])
+                self.bridge.return_value={"ok":True}
+                self.assertIsNone(router.prepare(ident,build))
+                self.bridge.assert_called_with(provider,{"open":url})
+                self.assertTrue(router.stream_library.request({"action":"stream-clear"})["ok"])
+                self.assertRaises(ValueError,router.prepare,ident,build)
+
+    def test_rejects_bad_stored_urls_before_start_or_activation(self):
+        constructor=Mock(side_effect=build)
+        with patch.object(router.stream_bridge,"inventory",return_value=[]):
+            for provider,url in (
+                ("luna","https://luna.amazon.de/game/test?session=private"),
+                ("luna","https://luna.amazon.de/game/test#profile"),
+                ("luna","https://luna.amazon.de@evil.invalid/game/test"),
+                ("luna","https://luna.amazon.de/account"),
+                ("luna","https://127.0.0.1/game/test"),
+                ("xbox","https://play.xbox.com/de-de/products/9ABCDEF12345/title?token=private"),
+                ("xbox","https://luna.amazon.de/game/test"),
+                ("xbox","file:///tmp/test"),
+            ):
+                with self.subTest(url=url):
+                    ident=hashlib.sha256(url.encode()).hexdigest()[:24]
+                    self.store.write_text(json.dumps([{"provider":provider,"url":url,"id":ident,
+                                                       "played":time.time_ns()//1_000_000}]))
+                    self.assertRaises(ValueError,router.prepare,"recent-"+ident,constructor)
+        for table in (router.LUNA,router.XBOX):
+            key=next(iter(table))
+            with patch.dict(table,{key:"https://127.0.0.1/game/test"}):
+                self.assertRaises(ValueError,router.prepare,key,constructor)
+        constructor.assert_not_called()
+        self.bridge.assert_not_called()
+        self.resume.assert_not_called()
+
+
+if __name__=="__main__":
+    unittest.main()

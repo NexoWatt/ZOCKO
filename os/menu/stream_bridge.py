@@ -1,0 +1,260 @@
+#!/usr/bin/python3 -I
+"""One native port per streaming profile. Only confirmed launches are saved in the device history."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import socket
+import stat
+import struct
+import sys
+import time
+from urllib.parse import urlsplit
+
+ORIGIN = "chrome-extension://poncelkccloiocibpcgcifdfbonldnhc/"
+RUNTIME = Path("/run/user/1000")
+SITES = {"luna": ("luna.amazon.de", "luna.amazon.com"), "xbox": ("play.xbox.com", "www.xbox.com")}
+LUNA = re.compile(r"/game/([A-Za-z0-9_-]{1,100})(?:/[A-Z0-9]{10})?")
+XBOX = re.compile(r"/(?:[a-z]{2}-[a-z]{2}/)?(?:play/)?(?:products|games)/(?:([A-Za-z0-9_-]{1,100})/)?([A-Z0-9]{12})",re.I)
+PRODUCT = re.compile(r"/(?:[a-z]{2}-[a-z]{2}/)?products/([A-Z0-9]{12})/([A-Za-z0-9_-]{1,100})",re.I)
+MAX = 1024
+
+
+def title(provider, address):
+    if not isinstance(address, str) or not address.isascii() or not address.isprintable() or len(address)>200:
+        return None
+    try:
+        u = urlsplit(address)
+    except ValueError:
+        return None
+    if u.netloc not in SITES[provider] or address != "https://" + u.netloc + u.path:
+        return None
+    match = (LUNA if provider == "luna" else XBOX).fullmatch(u.path)
+    if provider == "xbox" and (product := PRODUCT.fullmatch(u.path)):
+        label = product[2]
+    elif match:
+        label = match[1] or match[2]
+    else:
+        return None
+    label = label.replace("-", " ").replace("_", " ").strip()
+    if not label:
+        return None
+    return dict(id=hashlib.sha256(address.encode()).hexdigest()[:24], name=label.title()[:80],
+                provider=provider, url=address)
+
+
+def valid_video(value):
+    return (type(value) is list and len(value)==2 and all(type(n) is int for n in value)
+            and 0<=value[0]<=240 and 0<=value[1]<=100)
+
+
+def visit(games, item):
+    """Keep the original start when revisiting a page, including during pause."""
+    known = next((game for game in games if game["id"] == item["id"]), item)
+    rows = [known] + [game for game in games if game["id"] != item["id"]]
+    if len(rows) > 24:
+        # A long run of previews must not evict the last confirmed game.
+        newest = max(rows, key=lambda row: row.get("played", 0))
+        rows.pop(-2 if newest is rows[-1] else -1)
+    return rows
+
+
+def endpoint(provider):
+    if provider not in SITES or os.getuid()!=1000 or os.geteuid()!=1000:
+        raise ValueError
+    s=RUNTIME.lstat()
+    if s.st_uid!=1000 or not stat.S_ISDIR(s.st_mode) or s.st_mode & 0o077:
+        raise ValueError
+    return str(RUNTIME / ("zocko-stream-" + provider + ".sock"))
+
+
+def send(data):
+    payload = json.dumps(data).encode()
+    sys.stdout.buffer.write(struct.pack("=I",len(payload)) + payload)
+    sys.stdout.buffer.flush()
+
+
+def receive():
+    def read_exact(count):
+        result=b""
+        while len(result)<count:
+            block=os.read(0,count-len(result))
+            if not block:
+                raise EOFError
+            result+=block
+        return result
+    size, = struct.unpack("=I",read_exact(4))
+    if not 0<size<=MAX:
+        raise ValueError
+    data = json.loads(read_exact(size))
+    if type(data) is not dict:
+        raise ValueError
+    return data
+
+
+def serve():
+    # Unbuffered reads keep select() and the two consecutive greeting messages in sync.
+    hello = receive()
+    provider=hello["provider"]
+    path=endpoint(provider)
+    with socket.socket(socket.AF_UNIX) as server:
+        if os.path.lexists(path):
+            if not stat.S_ISSOCK(os.lstat(path).st_mode):
+                return
+            try:
+                with socket.socket(socket.AF_UNIX) as check:
+                    check.settimeout(.2)
+                    check.connect(path)
+                return
+            except ConnectionRefusedError:
+                os.unlink(path)
+        server.bind(path)
+        os.chmod(path,0o600)
+        server.listen(3)
+        seq=0
+        stats={}
+        games=[]
+        started=False
+        pending=None
+        try:
+            while True:
+                ready,_,_=select.select([sys.stdin,server],[],[],2 if pending else None)
+                if pending and time.monotonic()>deadline:
+                    pending.close()
+                    pending=None
+                if sys.stdin in ready:
+                    msg=receive()
+                    item=title(provider,msg.get("game"))
+                    if item:
+                        games=visit(games,item)
+                        started=False
+                    elif msg=={"clear":True}:
+                        games=[]
+                        stats={}
+                    elif provider=="luna" and msg.get("lunaHint") is True:
+                        stats["lunaHint"]=True
+                    elif isinstance(msg.get("fresh"),list):
+                        stats["fresh"]=[url for url in msg["fresh"][:4] if title(provider,url)]
+                    elif valid_video(msg.get("video")):
+                        stats["video"]=msg["video"]
+                        # The worker sends this canonical page only for a live
+                        # track in the same foreground tab. Ignore client dates.
+                        if not started and games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
+                            games[0]["played"]=time.time_ns()//1_000_000
+                            started=True
+                            if __name__=="__main__":
+                                # The kiosk may only regain focus after this window closes.
+                                try:
+                                    stream_library.record(games[0])
+                                except OSError:
+                                    pass
+                    elif pending and type(msg.get("seq")) is int and msg.get("seq")==seq:
+                        try:
+                            pending.sendall(json.dumps({"ok":msg.get("ok") is True}).encode())
+                        except OSError:
+                            pass
+                        pending.close()
+                        pending=None
+                if server not in ready:
+                    continue
+                client,_=server.accept()
+                try:
+                    client.settimeout(.35)
+                    req=json.loads(client.recv(MAX))
+                    if req=={"action":"list"}:
+                        client.sendall(json.dumps({"ok":True,"games":games,**stats}).encode())
+                    elif req=={"action":"clear"}:
+                        games=[]
+                        stats={}
+                        client.sendall(b'{"ok":true}')
+                    elif type(req) is dict and set(req)=={"open"} and not pending:
+                        dest=req["open"]
+                        if type(dest) is not str or len(dest)>200:
+                            continue
+                        if dest and not title(provider,dest):
+                            if provider!="xbox":
+                                continue
+                            u=urlsplit(dest)
+                            if (u.netloc not in SITES[provider] or dest!="https://"+u.netloc+u.path or
+                                    not re.fullmatch(r"/(?:[a-zA-Z]{2}-[a-zA-Z]{2}/(?:play/)?gallery/all-games|remoteplay)/?",u.path)):
+                                continue
+                        seq+=1
+                        send(dict(seq=seq,url=dest))
+                        pending=client
+                        deadline=time.monotonic()+1.6
+                except (OSError,ValueError,TypeError):
+                    pass
+                finally:
+                    if client is not pending:
+                        client.close()
+        finally:
+            if pending:
+                pending.close()
+            os.unlink(path)
+
+
+def contact(provider,request):
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(2 if "open" in request else .35)
+            client.connect(endpoint(provider))
+            client.sendall(json.dumps(request).encode())
+            client.shutdown(socket.SHUT_WR)
+            data=client.makefile("rb").read(24576)
+            result=json.loads(data)
+            return result if type(result) is dict else {}
+    except (FileNotFoundError,ConnectionRefusedError,ValueError,OSError):
+        return {}
+
+
+def inventory(stats=None):
+    entries=[]
+    for provider in SITES:
+        state=contact(provider,{"action":"list"})
+        items=state.get("games")
+        if stats is not None and provider=="luna" and state.get("lunaHint") is True:
+            stats["lunaHint"]=True
+        if stats is not None and isinstance(state.get("fresh"),list):
+            for url in state["fresh"][:4]:
+                if item:=title(provider,url):
+                    stats.setdefault("fresh",[]).append(item)
+        if stats is not None and valid_video(state.get("video")):
+            stats[provider]=state["video"]
+        if type(items) is list:
+            rows=[]
+            now=time.time_ns()//1_000_000
+            for raw in items[:24]:
+                if type(raw) is dict and (item:=title(provider,raw.get("url"))):
+                    stamp=raw.get("played")
+                    if type(stamp) is int and 1_577_836_800_000<=stamp<=now:
+                        item["played"]=stamp
+                    rows.append(item)
+            entries.extend(sorted(rows,key=lambda row:-row.get("played",0)))
+    return entries
+
+
+def request(data):
+    if data=={"action":"stream-clear"}:
+        done=True
+        for provider in SITES:
+            if contact(provider,{"action":"list"}).get("ok") and not contact(provider,{"action":"clear"}).get("ok"):
+                done=False
+        return {"ok":done}
+    if data=={"action":"stream-library"}:
+        stats={}
+        rows=inventory(stats)
+        stats.pop("fresh",None)
+        return dict(ok=True,lunaHint=stats.pop("lunaHint",False),games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats)
+    return {"ok":False}
+
+
+if __name__=="__main__":
+    if len(sys.argv)>=2 and sys.argv[1]==ORIGIN:
+        try:
+            sys.path.insert(0,str(Path(__file__).resolve().parent))
+            import stream_library
+            serve()
+        except (ValueError,OSError,EOFError,KeyError,struct.error,TypeError):
+            pass

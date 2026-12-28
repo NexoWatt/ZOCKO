@@ -137,6 +137,18 @@ def stock_core(name, paths):''')
                         return self.error(404, "Prüfe deine Xbox-Einrichtung.")
                 elif app.startswith("screen:"):''')
     text = change(text, '"localTitles": local_titles,', '"consoles": xbox.request({"action":"xbox-status"}).get("devices", {}), "localTitles": local_titles,')
+    text = change(text, '                        argv = stream_window(app.partition(":")[2])', '''                        import stream_router
+                        try:
+                            argv = stream_router.prepare(app.partition(":")[2], stream_window)
+                        except OSError as exc:
+                            raise ValueError("Cloud-Fenster konnte nicht aktiviert werden. Bitte erneut versuchen.") from exc
+                        if argv is None:
+                            self.server.next_launch = time.monotonic() + 0.4
+                            return self.reply(200, {"ok": True, "resumed": True})''')
+    text = change(text, '        if route == "api/os":', '''        if route == "api/os":
+            if isinstance(data, dict) and data.get("action") in ("stream-library","stream-clear"):
+                import stream_library
+                return self.reply(200, stream_library.request(data))''')
     return text
 
 
@@ -321,6 +333,42 @@ function emulators(s,game){""")
     text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Einrichtung prüfen'],['dismiss','Zurück']]);
  dialog(em.name,why,[""")
     text = change(text, "const scan=host==='linux'?btn('retro:scan'", "const scan=host==='linux'?btn('os:consoles','PlayStation und Xbox','plain')+btn('retro:scan'")
+    picks = json.dumps(json.loads((HERE / "luna.json").read_text()),ensure_ascii=False)
+    xbox = json.dumps(json.loads((HERE / "xbox_picks.json").read_text()),ensure_ascii=False)
+    text = change(text, "const homeScreen=window.ZConsole", "const lunaPicks="+picks+
+                  ".map(([key,name,path,hi,bg])=>({id:'luna-'+key,name,hi,bg,kind:'Luna',provider:'luna',search:'Amazon Luna'}));\n"+
+                  "const xboxPicks="+xbox+".map(([key,name,path,hi,bg])=>({id:'pick-'+key,name,hi,bg,kind:'Xbox',provider:'xbox',search:'Xbox Cloud'}));\nconst homeScreen=window.ZConsole")
+    text = change(text, "window.ZConsole=({get,btn,", "window.ZConsole=({streams,get,btn,")
+    text = change(text, "window.ZConsole({get,btn,", "window.ZConsole({streams:()=>osStreams,get,btn,")
+    text = change(text, "cloudGames.map(cloud).join('')", "streams().homeTitles(cloudGames,cloud)")
+    text = change(text, "function home(){return homeScreen.home()}", "function home(){queueMicrotask(()=>osStreams.refresh());return homeScreen.home()}")
+    text = change(text, "function logged(id){recent=", "function logged(id){osStreams.stamp(id);recent=")
+    text = change(text, "case 'clear':fav=[];recent=[];", "case 'clear':osStreams.forget();fav=[];recent=[];")
+    text = change(text, "<h2>Schnellstart</h2>'+btn('page:1','Bibliothek '+ico('arrow'),'link')", "'+streams().heading()")
+    text = change(text, "fast.map(quick).join('')", "streams().shortcuts(fast,quick)")
+    text = change(text, "esc(source)+'</small></span>'+ico('play')", "esc(a.source||source)+'</small></span>'+ico('play')")
+    text = change(text, """class="console-quick" data-item="'+esc(a.id)+'" data-action="run">""",
+                  """class="console-quick" data-item="'+esc(a.id)+'" data-action="'+(a.action||'run')+'">""")
+    text = change(text, '<h2>Cloud-Spiele</h2>', '<h2>Neu &amp; empfohlen</h2>')
+    text = change(text, "'Alle '+catalog.filter(a=>a.kind==='Stream').length+' ansehen '", "'Cloud-Spiele '")
+    text = change(text, "))),catalog.filter(a=>a.kind==='Stream'),", "))),[...lunaPicks,...xboxPicks,...catalog.filter(a=>a.kind==='Stream')],")
+    text = change(text, "if(a.kind==='Stream')return homeScreen.cloud(a);", "if(a.provider)return osStreams.tile(a);if(a.kind==='Stream')return homeScreen.cloud(a);")
+    text = change(text, "Eine Kachel öffnet direkt die Xbox-Spielseite. Melde dich dort an. Gerät, Lizenz und Tarif bestimmen, ob du spielen kannst.", "Empfehlungen für Luna und Xbox. Wähle die Spielseite. Der Anbieter prüft Region, Gerät und Abo. Ein Wechsel zu einem anderen Titel kann das aktuelle Spiel beenden.")
+    text = change(text, "const cloudViews=['Dienste','Spiele','Eigene Käufe'];",
+                  (HERE / 'stream_shelf.js').read_text() + "\nconst cloudViews=['Dienste','Spiele','Eigene Käufe','Meine Cloud'];")
+    text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===3)return osStreams.cards();")
+    text = change(text, "const heads=[1,0,2].map", "if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,0,3,2].map")
+    text = change(text, "function cloudAction(id){", """function cloudAction(id){
+ if(id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+    text = change(text, "cloudPage===1?'Spiel suchen …'", "cloudPage===1||cloudPage===3?'Spiel suchen …'")
+    text = change(text, "btn('retro:launch:xbox_all','Xbox-Katalog','plain')+", """(cloudPage===3?btn('cloud:tiles','Luna auf Startseite','plain')+btn('cloud:refresh','Aktualisieren','plain')+btn('cloud:clear','Liste leeren','plain'):
+ btn('retro:launch:xbox_all','Xbox-Katalog','plain')+""")
+    text = change(text, "btn('retro:guide',ico('info')+' Einrichtung','link')+'</div>'+",
+                  "btn('retro:guide',ico('info')+' Einrichtung','link'))+'</div>'+")
+    text = change(text, "Ein Kauf allein garantiert keinen Cloud-Zugang.'",
+                  "Ein Kauf allein garantiert keinen Cloud-Zugang.',\n  'Zuletzt geöffnete Spielseiten dieser Sitzung. Erkannte Spielstarts bleiben auf dem Gerät. Vor dem Kontowechsel Liste leeren. Online-Spiele können weiterlaufen.'")
+    text = change(text, "(cloudPage+(key==='rt'?1:2))%3", "[1,0,3,2][([1,0,3,2].indexOf(cloudPage)+(key==='rt'?1:3))%4]")
+    text = change(text, "cloudPage=[0,1,2].includes", "cloudPage=[0,1,2,3].includes")
     return text
 
 
@@ -331,8 +379,11 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox", "xbox_disc"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
+    shutil.copyfile(HERE / "xbox_picks.json", server.with_name("xbox_picks.json"))
+    shutil.copyfile(HERE / "luna.json", server.with_name("luna.json"))
+    server.with_name("stream_bridge.py").chmod(0o755)
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
     source = backend(server.read_text())

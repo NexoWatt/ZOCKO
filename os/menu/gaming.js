@@ -18,6 +18,7 @@ window.zockoGames=(()=>{
    const panel=modal.firstChild;
    let r;
    try{r=await hostAPI('os',data)}catch{}
+   if(r?.ok&&['native-play','games-exe'].includes(data.action))logged('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id);
    if(panel!==modal.firstChild||modal.hidden)return;
    if(!r?.ok)return menu(title,r?.error||'Prüfung fehlgeschlagen. Versuche es erneut.',[home,done]);
    handler(r);
@@ -208,7 +209,7 @@ window.zockoGames=(()=>{
    if(cmd==='cancel')return request({action:'native-cancel'},()=>menu(title,'Abbruch angefordert.',[home,done]));
    if(valid(id)){
      if(cmd==='play'||cmd==='run')return request(cmd==='play'?{action:'native-play',id}:{action:'games-exe',id,confirm:'yes'},()=>{
-       close();logged('zlocal:'+(cmd==='play'?'native':'exe')+':'+id);
+       close();
      });
      if(cmd==='install'||cmd==='remove')return request({action:'native-status'},r=>{
        const game=r.games.find(g=>g.id===id);
