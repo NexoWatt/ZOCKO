@@ -8,11 +8,11 @@ const osSessions=(()=>{
  const item=s=>get(s.game)||get(s.game.replace(/^screen:/,''))||
     (s.game.startsWith('steam:')&&all().find(a=>a.localId===s.game));
  const label=s=>s.name||osStreams.liveTitle(s.game)||item(s)?.name||
-    ({chiaki:'PlayStation',moonlight:'Gaming-PC','screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna'}[s.game])||
+    ({chiaki:'PlayStation',moonlight:'Gaming-PC','screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game])||
     ({stream:'Cloud-Spiel',remote:'Remote Play'}[s.kind])||'Lokales Spiel';
  function describe(s){
    const a=item(s), stream=s.kind==='stream', remote=s.kind==='remote';
-   const platform=stream?({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna'}[s.game]||'Cloud-Gaming'):
+   const platform=stream?({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game]||'Cloud-Gaming'):
      remote?'Remote Play':s.game.startsWith('steam:')?'Steam':system(a?.system)?.name||'Lokal';
    return {item:a,title:label(s),platform:s===parked?platform+' · Pausiert':platform,
      status:s.starting?'Spiel startet':s.closing?'Beenden prüfen':'Aktive Sitzung',

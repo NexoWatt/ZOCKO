@@ -9,7 +9,7 @@ import stream_performance
 import stream_session
 import stream_library
 
-LUNA = {"luna-"+row[0]:"https://luna.amazon.com/game/"+row[2]
+LUNA = {"luna-"+row[0]:"https://luna.amazon.de/game/"+row[2]
         for row in json.loads(Path(__file__).with_name("luna.json").read_text())}
 XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
         for row in json.loads(Path(__file__).with_name("xbox_picks.json").read_text())}
@@ -23,6 +23,21 @@ def closed(game):
     if name in stream_session.PROVIDERS:
         profile = stream_session.PROFILES / ("zocko-" + name)
         STARTED.pop("--user-data-dir=" + str(profile), None)
+
+
+def _luna_compat(build):
+    """Separate Chromium data, native navigation and default media/graphics settings."""
+    base = build("luna")
+    expected = "--user-data-dir=" + str(stream_session.PROFILES / "zocko-luna")
+    if (len(base) < 5 or base[1] != expected or base[-2:] != ["--", "https://luna.amazon.de/"]
+            or "--class=ZockoStream" not in base):
+        raise ValueError("Das Luna-Profil konnte nicht geprüft werden.")
+    # No user-supplied path, URL, UA or flags. Never load the regular stream
+    # bridge here. It owns the normal Luna profile and its session only.
+    return [base[0], expected + "-compat", "--profile-directory=Default",
+            "--no-first-run", "--no-default-browser-check", "--class=ZockoStream",
+            "--ozone-platform=x11", "--start-fullscreen", "--disable-extensions",
+            "--", base[-1]]
 
 
 def prepare(token, build):
@@ -45,7 +60,8 @@ def prepare(token, build):
         if not item:
             raise ValueError("Diese Sitzung ist beendet. Öffne den Dienst erneut.")
         token, deep = item["provider"], item["url"]
-    argv = build(token)
+    compat = token == "luna-compat"
+    argv = _luna_compat(build) if compat else build(token)
     if "--class=ZockoStream" not in argv:
         return argv
     import game_sessions
@@ -73,4 +89,5 @@ def prepare(token, build):
     STARTED[profile] = now
     # Do not keep an empty provider profile resident for background apps.
     # An explicit download helper window may still outlive the stream.
-    return stream_performance.tune([*argv[:2], "--disable-background-mode", *argv[2:]])
+    args = [*argv[:2], "--disable-background-mode", *argv[2:]]
+    return args if compat else stream_performance.tune(args)

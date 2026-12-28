@@ -492,7 +492,9 @@ setInterval(clock,20000);""")
     text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===3)return osStreams.cards();")
     text = change(text, "const heads=[1,0,2].map", "if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,0,3,2].map")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
- if(id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+ if(id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+    text = change(text, "btn('cloud:gta','GTA VI','plain')+",
+                  "(cloudPage===0?btn('cloud:luna-check','Luna-Browser prüfen','plain'):'')+btn('cloud:gta','GTA VI','plain')+")
     text = change(text, "cloudPage===1?'Spiel suchen …'", "cloudPage===1||cloudPage===3?'Spiel suchen …'")
     text = change(text, "btn('retro:launch:xbox_all','Xbox-Katalog','plain')+", """(cloudPage===3?btn('cloud:tiles','Luna auf Startseite','plain')+btn('cloud:refresh','Aktualisieren','plain')+btn('cloud:clear','Liste leeren','plain'):
  btn('retro:launch:xbox_all','Xbox-Katalog','plain')+""")

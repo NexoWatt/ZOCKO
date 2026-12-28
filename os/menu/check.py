@@ -523,6 +523,21 @@ def browser(server, service, executable, launch):
             page.locator('main [data-item="luna"]').first.tap()
         assert response.value.ok and launch.call_args.args[0]==["screen:luna"]
         print("OK · Luna runs in the dedicated stream profile with controller handoff help")
+        import launcher, stream_session, stream_router
+        tap('cloud:luna-check')
+        assert 'H.264' in page.locator('#popup').inner_text() and 'Opus' in page.locator('#popup').inner_text()
+        popup('dismiss')
+        tap('cloud:luna-check')
+        server.next_launch = 0
+        with patch.object(launcher,"launch") as compat_launch, patch.object(launcher,'stream_window',return_value=["/usr/bin/chromium",
+                 "--user-data-dir="+str(stream_session.PROFILES/"zocko-luna"),"--class=ZockoStream",
+                 "--kiosk","--","https://luna.amazon.de/"]), patch.object(stream_session,'resume',return_value=False), \
+             patch.object(stream_router,"STARTED",{}), page.expect_response(server.origin+server.session+'api/launch') as response:
+            popup('cloud:luna-compat')
+        assert response.value.ok and compat_launch.call_count == 1 and '--disable-extensions' in compat_launch.call_args.args[0]
+        assert compat_launch.call_args.args[0][1].endswith('/zocko-luna-compat')
+        assert page.locator('#popup').is_hidden()
+        print("OK · Local Luna browser check and isolated Chromium launch")
         import stream_bridge
         sample=stream_bridge.title("luna","https://luna.amazon.de/game/testspiel/B0ABC01234")
         import stream_library

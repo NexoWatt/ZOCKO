@@ -145,7 +145,30 @@ const osStreams=(()=>{
    }catch{recentPages=[];updateLive(null)}
    finally{busy=false;if(again){const clear=again==='clear';again=false;refresh(clear)}}
  }
+ function lunaCheck(){
+   // Local launcher capabilities only. No account data, WebRTC connection,
+   // video capture, download, external test site or stored fingerprint.
+   const version=navigator.userAgent.match(/\bChrom(?:e|ium)\/(\d{1,4})\./)?.[1];
+   function offered(kind,mime){
+     try{
+       const codecs=window.RTCRtpReceiver?.getCapabilities?.(kind)?.codecs;
+       if(Array.isArray(codecs))return codecs.some(c=>c.mimeType?.toLowerCase()===mime)?'ja':'nein';
+     }catch{}
+     return 'unbekannt';
+   }
+   const video=offered('video','video/h264'),audio=offered('audio','audio/opus');
+   const report='Chromium '+(version||'· Version unbekannt')+' · WebRTC im Menü · H.264 '+video+' · Opus '+audio+'. ';
+   const advice=video==='nein'||audio==='nein'?'Prüfe zuerst das ZOCKO-Systemupdate. ':
+     'Ob das Gerät spielen darf, prüft Amazon. ';
+   dialog('Amazon Luna · Browser prüfen', report+advice+
+     'Bei Browserwarnung zuerst Luna beenden. Im Kompatibilitätsmodus öffnet sich ein eigenes Profil ohne ZOCKO-Erweiterungen. Für die erneute Anmeldung kann eine Tastatur nötig sein. Home führt zurück.',
+     [['cloud:luna-compat','Kompatibilitätsmodus'],['cloud:luna','Luna normal öffnen'],['dismiss','Zurück']]);
+   modal.firstChild.classList.add('local-games');
+ }
  async function open(id){
+   if(id==='luna-check')return lunaCheck();
+   const luna=id==='luna'||id==='luna-compat';
+   if(luna&&!modal.hidden)close();
    if(id==='more'){offset=offset+3>=last().length?0:offset+3;return render(true)}
    if(id==='clear'){
      recent=recent.filter(id=>!['Stream','Cloud'].includes(get(id)?.kind));write('recent',recent);
@@ -158,7 +181,7 @@ const osStreams=(()=>{
    if(['set-auto','set-show','set-hide'].includes(id)){
       write('lunaTiles',id.slice(4));close();return changePage(0);
    }
-   if(!/^recent-[a-f0-9]{24}$/.test(id)&&![...lunaPicks,...xboxPicks].some(a=>a.id===id))return;
+   if(!luna&&!/^recent-[a-f0-9]{24}$/.test(id)&&![...lunaPicks,...xboxPicks].some(a=>a.id===id))return;
    try{
      if(!await osSessions.guard('screen:'+id))return;
      const res=await hostAPI('launch',{id:'screen:'+id});

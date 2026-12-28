@@ -554,6 +554,22 @@ def test(browser, pc):
     tap('session:show')
     expect(page.locator('#popup')).to_be_hidden()
     expect(hub.locator('.main')).to_have_text('Bibliothek')
+    tap('page:2','body')
+    tap('cloud:0','main')
+    tap('cloud:luna-check','main')
+    check_tv_dialog(page,'Amazon Luna · Browser prüfen')
+    expect(page.locator('#popup')).to_contain_text('Chromium')
+    tap('dismiss')
+    page.evaluate("""() => Object.defineProperty(window, 'RTCRtpReceiver', {
+        configurable:true, value:{getCapabilities(kind) {
+            if(kind==='audio')throw Error('not supported');
+            return {codecs:[{mimeType:'video/VP9'}]};
+        }}
+    })""")
+    tap('cloud:luna-check','main')
+    expect(page.locator('#popup')).to_contain_text('H.264 nein · Opus unbekannt')
+    expect(page.locator('#popup')).to_contain_text('Systemupdate')
+    tap('dismiss')
     assert not errors,errors
     page.close()
 

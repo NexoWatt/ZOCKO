@@ -57,6 +57,16 @@ class Resume(unittest.TestCase):
             self.fail(f"unexpected X11 command {args[0]}")
         return subprocess.CompletedProcess(args, 0, out)
 
+    def test_luna_and_compatibility_profile_do_not_resume_each_other(self):
+        self.window(501, 201, "luna")
+        self.assertFalse(session.resume(self.argv("luna-compat")))
+        self.window(502, 202, "luna-compat")
+        self.assertTrue(session.resume(self.argv("luna")))
+        self.assertEqual(self.focus, "501")
+        self.assertTrue(session.resume(self.argv("luna-compat")))
+        self.assertEqual(self.focus, "502")
+        self.assertIsNone(session._profile(self.argv("luna-compat-other")))
+
     def test_select_provider_not_last_window_or_login_popup(self):
         self.window(4097, 101, "luna")
         self.window(4098, 102, "geforcenow")
