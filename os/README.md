@@ -1,13 +1,25 @@
 # ZOCKO OS 0.12.1 · Testabbilder mit A/B-Updates
 
-Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
+Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, dauerhaften Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
 | Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.1-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.1-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
 | PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.1-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
+
+## Spiele-Boost und Verbindung
+
+Öffne **System → Spiele-Boost** auf dem Pi 5 oder **System → LAN & WLAN** auf dem PC. Die Anzeige aktualisiert sich alle vier Sekunden, solange das Fenster geöffnet ist.
+
+- **Boost einschalten** ist auf dem Raspberry Pi 5 Model B optional. Die Wahl bleibt gespeichert. Bei einem aktiven Cloud-Spiel im ZOCKO-Streamfenster, integrierten Spielen und erkannten externen Spielfenstern wie RetroArch fordert ZOCKO das Linux-Profil `performance` an. Das gilt auch im Menü des jeweiligen Cloud-Anbieters. Im Webmodus oder nach Rückkehr zu ZOCKO läuft die Anforderung innerhalb von etwa zehn Sekunden aus. Ein nicht erkanntes Fenster bleibt beim normalen Profil.
+- Das Profil nutzt die [vom System erlaubte CPU-Leistung](https://docs.kernel.org/admin-guide/pm/cpufreq.html). Es ändert weder Taktgrenzen noch Spannung oder Lüftersteuerung. Mehr Wärme und Stromverbrauch sind möglich. Achte auf gute Kühlung und ein geeignetes Netzteil. Bei 75 °C, aktueller Unterspannung, Drosselung oder fehlenden Sensordaten nimmt ZOCKO seine Anforderung zurück. Nach einer Pause müssen die Warnungen verschwunden und höchstens 67 °C erreicht sein. Diese beiden Schwellen gelten für den ZOCKO-Boost. Die Schutzfunktionen des Pi bleiben aktiv.
+- **Verbindung zum Router** zeigt, was der Treiber meldet. Bei LAN siehst du die ausgehandelte Geschwindigkeit, bei WLAN nach Möglichkeit Funkrate, Frequenz und Empfang. Die Pfeile zeigen den aktuellen Datenverkehr zwischen zwei Messungen. Bei parallelen Verbindungen markiert **Standardroute** den üblicherweise verwendeten Weg.
+- **Internet testen** lädt nach Bestätigung bis zu 10 MB Testdaten über HTTPS von [Cloudflare](https://speed.cloudflare.com). Cloudflare sieht deine öffentliche IP-Adresse. Das Ergebnis enthält eine Schätzung der Downloadgeschwindigkeit, die mittlere der fünf nach Größe sortierten Antwortzeiten und die durchschnittliche Änderung aufeinanderfolgender Antwortzeiten. Die Messung läuft höchstens 25 Sekunden. Eine neue Messung ist nach einer Minute möglich. Die angezeigten Werte gelten für den Testdienst. Der Weg zum Luna-Spielserver kann abweichen.
+
+**Bei Rucklern** verbinde den Pi möglichst über LAN und pausiere größere Übertragungen. Teste das Spiel bei gleicher Auflösung erneut. Bei WLAN und gutem Empfang lässt sich unter **Netzwerk → Nur 5 GHz** ein Zugang gezielt auf 5 GHz einrichten, wenn derselbe Netzwerkname mit passender Sicherheit auf beiden Bändern erkannt wurde. Das bisherige Profil bleibt erhalten. Für die automatische Bandwahl wähle das Netz regulär. ZOCKO deaktiviert bei seinen WLAN-Profilen den Energiesparmodus. Weder der CPU-Boost noch die Anzeige erhöhen die verfügbare Internetbandbreite oder garantieren eine bestimmte Bildrate.
 
 ## Grafik und Spielprofile
 
@@ -155,7 +167,9 @@ Wenn der Master ausgeht, übernimmt vorübergehend ein anderer verfügbarer Cont
 ## Spiele und Bedienung
 
 - Die Oberfläche unterstützt Touch, Maus, Tastatur und Gamepad. In einem externen Spielfenster holt **Super + Z** die Oberfläche nach vorn. Ein unterstützter Controller kann dafür **L1 + R1 + Start** verwenden. **Alt + F4** schließt das Vordergrundfenster. Speichere zuerst deinen Fortschritt.
-- Websites, Shops und Cloud-Dienste starten in normalen maximierten Browserfenstern. **← ZOCKO** in der Leiste darüber holt das Menü nach vorn. Der Zurück-Pfeil im Browser führt innerhalb der Website zurück. **Alt + Tab** zeigt wieder das offene Fenster. ZOCKO OS beendet den Vollbildmodus dieser externen Browserfenster automatisch, damit die Rückkehrtaste erreichbar bleibt. Native Spiele und die Spieleauswahl behalten ihr Vollbild.
+- Öffne **Cloud → Amazon Luna** oder einen anderen Cloud-Dienst. Das eigene Chromium-Fenster startet im Vollbild. **F11** wechselt die Browseransicht. Mit dem Controller hältst du **Options / Start** eine Sekunde und lässt los, um die Websteuerung zu erreichen. Prüfe die Adresse, bevor du dich anmeldest. **Guide / PS / Home** oder **Super + Z** holt ZOCKO nach vorn. Die Website kann für ihren eigenen Videoplayer eine zusätzliche Bestätigung verlangen.
+- Websites und Shops öffnen weiterhin mit Browserleiste. **← ZOCKO** holt das Menü nach vorn. Der Zurück-Pfeil im Browser führt innerhalb der Website zurück. **Alt + Tab** wechselt das Fenster.
+- **System → Spiele übertragen** kopiert eigene Spiele vom PC im Heimnetz, vom USB-Stick oder aus dem sichtbaren Ordner ROMs in den persönlichen Speicher. [Karte behalten oder neu einrichten](card/README.md)
 - Eigene Spiele kopierst du bei ausgeschaltetem Gerät am Computer auf die sichtbare Partition **ZOCKO** unter **ROMs** in den Systemordner, beispielsweise `ROMs/nes`, `ROMs/gb` oder `ROMs/psx`. Verwende nur eigene, vertrauenswürdige Dateien. Die Ordnerliste enthält auch Profile ohne installierten Emulator.
 
 ### Gamepads im Emulator
@@ -180,7 +194,7 @@ Unter **System → Systemdiagnose** zählt ZOCKO die aktuell erkannten Eingabege
 - Unter **Apps → ZOCKO Web** kannst du eine HTTPS-Adresse öffnen oder als Startseite speichern. **Weiter surfen** holt ein bereits geöffnetes Browserfenster zurück. Links aus demselben Profil öffnen sich als Tabs. Cloud-Anbieter behalten ihre getrennten Profile.
 - Die ZOCKO-Leiste liegt mit Abstand zum TV-Rand über der Webseite. Das Menü **ZOCKO Web ▾** (kleine Displays **Tabs & mehr** oder **Menü**) öffnet eine Auswahl mit 16 Funktionen. Hier kannst du Tabs anlegen, wechseln, nach Bestätigung schließen oder wieder öffnen. Außerdem findest du die Suche auf der aktuellen Seite, den Verlauf, die Downloads und die Zoomstufen. **Kreis / B** schließt das Menü.
 - Für ZOCKO OS ist die integrierte Übersetzung von Chromium über die Systemrichtlinie `TranslateEnabled` ausgeschaltet. Webseiten können eigene Sprachoptionen anzeigen. Die echte Chromium-Adresszeile zeigt dir bei Anmeldungen, welche Seite geöffnet ist. Prüfe vor dem Tippen die Adresse und das aktive Feld.
-- **Web** ist beim Öffnen vorausgewählt. Bewege mit dem linken Stick den Mauszeiger und klicke mit **Kreuz / A**. Der rechte Stick scrollt vertikal. Mit **Steuerkreuz rechts / links** oder **R1 / L1** wechselst du zwischen Feldern und Links. **Kreuz / A** aktiviert jetzt die Auswahl. Bewege den linken Stick, um wieder zu klicken. **Kreis / B** geht eine Seite zurück, **Quadrat** lädt neu.
+- **Web** ist beim normalen Surfen vorausgewählt. Cloud-Fenster starten im Spielmodus. Bewege mit dem linken Stick den Mauszeiger und klicke mit **Kreuz / A**. Der rechte Stick scrollt vertikal. Mit **Steuerkreuz rechts / links** oder **R1 / L1** wechselst du zwischen Feldern und Links. **Kreuz / A** aktiviert jetzt die Auswahl. Bewege den linken Stick, um wieder zu klicken. **Kreis / B** geht eine Seite zurück, **Quadrat** lädt neu.
 - **Steuerkreuz hoch** oder **Dreieck** markiert die Leiste. Mit links und rechts erreichst du alle sichtbaren Schaltflächen, mit **Kreuz / A** führst du die Auswahl aus. Die Leiste startet auf **Neu laden**. Der Eintrag **Adresse** öffnet die Adresszeile und die Bildschirmtastatur. **Kreis / B** oder **Steuerkreuz abwärts** schließt die Auswahl.
 - **Spielmodus** schaltet die Übersetzung von Tasten in Mausklicks und Webseitenbefehle ab. Drücke **R3** (rechten Stick drücken) oder wähle **Web** in der Leiste. Für die Rückkehr zum Webmodus **Options / Start** eine Sekunde halten und loslassen. Die Webseite kann das Gamepad in beiden Modi selbst erkennen. Bei manchen Spielen lösen Tasten auch im Webmodus Spielaktionen aus.
 - **PS4 und Xbox 360** · Verwende ein USB-Datenkabel für den DualShock 4 oder einen kabelgebundenen Xbox-360-Controller. Die folgenden Tasten entsprechen sich jeweils auf PS4 und Xbox 360. Kreuz und A bestätigen, Kreis und B gehen zurück, Share und Back öffnen die Tastatur, Options und Start schalten bei längerem Drücken zwischen Web- und Spielmodus um. PS und Guide holen ZOCKO zurück.
@@ -201,7 +215,7 @@ Unter **System → Systemdiagnose** zählt ZOCKO die aktuell erkannten Eingabege
 - Auf dem PC gibt es zusätzlich die [Einrichtung für Steam und Proton](steam/README.md). Steam wird nach deiner Zustimmung von Flathub bezogen. Proton lädt über Steam. Play! für PS2 ist ein optionaler Kern. Die Android-Windows-Laufzeit und proprietäre Konsolenclients sind separat.
 - Cloud-Angebote brauchen Internet, ein passendes Konto und einen vom Dienst unterstützten Browser. Die Verfügbarkeit von Streams, Anmeldungen, DRM und den Spielcovern hängt vom jeweiligen Anbieter ab.
 - Die Systempartition ist schreibgeschützt. Das Gerät bindet die FAT32-Partition mit den ROMs im Betrieb lesend ein und öffnet sie zum Schreiben der Startdateien eines Updates kurzzeitig für den Systemdienst. Das Profil, Spielstände und WLAN-Daten bleiben auf der separaten ext4-Partition des Startmediums. Behandle den Datenträger wie ein Gerät mit angemeldeten Konten. Es gibt keine Verschlüsselung oder Benutzertrennung für mehrere Spieler.
-- Das Abbild belegt 7 GiB. Für Bootdateien und Spiele sind 3 GiB vorgesehen, für beide Systempartitionen je 1 GiB und für den persönlichen Bereich zunächst 2.047 MiB. **System → Speicherplatz → Speicher erweitern** vergrößert nach Bestätigung nur die letzte Partition auf dem ZOCKO-Startmedium. Nutze dafür einen ausschließlich für ZOCKO vorgesehenen Datenträger mit 512 Byte logischer Sektorgröße und ohne weitere Daten am Ende. Maximal werden knapp 2 TiB adressiert. Für Steam empfehlen wir eine externe SSD ab 128 GB.
+- Das Standardabbild belegt 7 GiB. Das große Pi-Abbild belegt 44 GiB und erweitert die erste Partition von 3 auf 40 GiB. Im Standardabbild sind für Bootdateien und Spiele 3 GiB vorgesehen, für beide Systempartitionen je 1 GiB und für den persönlichen Bereich zunächst 2.047 MiB. **System → Speicherplatz → Speicher erweitern** vergrößert nach Bestätigung nur die letzte Partition auf dem ZOCKO-Startmedium. Nutze dafür einen ausschließlich für ZOCKO vorgesehenen Datenträger mit 512 Byte logischer Sektorgröße und ohne weitere Daten am Ende. Maximal werden knapp 2 TiB adressiert. Für Steam empfehlen wir eine externe SSD ab 128 GB.
 
 ## Die 56 Systemprofile
 
@@ -302,7 +316,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 | Bereich | Größe zu Beginn | Zweck |
 |---|---:|---|
-| 1 · ZOCKO | 3 GiB | Gemeinsame Startauswahl, eigene Startdateien je System, ROMs und BIOS |
+| 1 · ZOCKO | 3 oder 40 GiB | Gemeinsame Startauswahl, eigene Startdateien je System, ROMs und BIOS |
 | 2 · System A | 1 GiB | Erste Installation |
 | 3 · System B | 1 GiB | Reserviert für das erste Update |
 | 4 · ZOCKODATA | 2.047 MiB | Einstellungen, Verbindungen, Spielstände, Downloads und persönliche Kerne |

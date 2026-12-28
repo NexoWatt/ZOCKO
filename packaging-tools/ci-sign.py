@@ -1,4 +1,4 @@
-"""Sign only the 11 packages from a separate build job, without release credentials."""
+"""Sign only the 12 packages from a separate build job, without release credentials."""
 import argparse
 import base64
 import hashlib
@@ -101,7 +101,7 @@ def main():
         version, code = inputs()
         os.environ.pop("ZOCKO_RELEASE_CERT_SHA256", None)
         publish.check_packages(DIST, version, code, releasing=False)
-        print("Alle elf Eingabedateien geprüft.")
+        print("Alle zwölf Eingabedateien geprüft.")
         return
 
     if not args.check_keys:
@@ -132,7 +132,7 @@ def main():
         (work / "update.encrypted.pem").unlink()
         run(sys.executable, "-B", TOOLS / "publish.py", "--sign",
             ZOCKO_UPDATE_KEY=str(key), ZOCKO_RELEASE_CERT_SHA256=CERT)
-    print("20 geprüfte Dateien für die Freigabe bereit.")
+    print("22 geprüfte Dateien für die Freigabe bereit.")
 
 
 if __name__ == "__main__":

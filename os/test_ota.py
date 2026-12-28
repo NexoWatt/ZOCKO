@@ -109,6 +109,19 @@ class Updates(unittest.TestCase):
         self.new.write_bytes(self.new.read_bytes()+b"x")
         with self.assertRaises(ota.Failure):ota.verify(self.new,sig,pub)
 
+    def test_transfer_guard(self):
+        marker = self.work / "disk-activity"
+        marker.touch()
+        service = ota.Updater(marker)
+        with marker.open("rb") as session:
+            ota.fcntl.flock(session, ota.fcntl.LOCK_EX)
+            with self.assertRaises(ota.Failure), service.transfer_guard():
+                self.fail("overlap")
+            ota.fcntl.flock(session, ota.fcntl.LOCK_UN)
+            with service.transfer_guard(), self.assertRaises(BlockingIOError):
+                ota.fcntl.flock(session, ota.fcntl.LOCK_EX | ota.fcntl.LOCK_NB)
+            ota.fcntl.flock(session, ota.fcntl.LOCK_EX | ota.fcntl.LOCK_NB)
+
     def test_layout(self):
         raw=bytearray(512)
         raw[-2:]=b"\x55\xaa"
@@ -120,6 +133,37 @@ class Updates(unittest.TestCase):
         with self.assertRaises(ota.Failure):ota.layout(raw,2**28,tag,"aarch64")
         raw[454]=1
         with self.assertRaises(ota.Failure):ota.layout(raw,2**28,tag,self.arch)
+
+    def test_windows_large_rom_cards_only_exact_contiguous_pi_layouts(self):
+        for size in (3,8,16,40,88,176):
+            raw=bytearray(512)
+            raw[-2:]=b"\x55\xaa"
+            parts=slots.card_parts(1024*size,"aarch64")
+            self.assertEqual(parts[0],(1,1024*size,12))
+            self.assertEqual([p[1] for p in parts[1:]],[1024,1024,2047])
+            cursor=1
+            for i,(start,length,kind) in enumerate(parts):
+                self.assertEqual(cursor,start)
+                struct.pack_into("<B3xII",raw,450+i*16,kind,start*2048,length*2048)
+                cursor+=length
+            sectors=cursor*2048+7*1024*2048
+            tag=slots.marker("aarch64").encode()
+            self.assertEqual(ota.layout(raw,sectors,tag,"aarch64"),(2047*2048,(2047+7168)*2048))
+            with self.assertRaises(ota.Failure):
+                ota.layout(raw,cursor*2048-1,tag,"aarch64")
+            for pos in (450,454,458,466,470,474,482,486,490,498,502):
+                bad=bytearray(raw)
+                bad[pos]^=1
+                with self.assertRaises(ota.Failure):
+                    ota.layout(bad,sectors,tag,"aarch64")
+            struct.pack_into("<I",raw,506,(2047+7168)*2048)
+            self.assertEqual(ota.layout(raw,sectors,tag,"aarch64"),((2047+7168)*2048,)*2)
+            if size!=3:
+                with self.assertRaises(ota.Failure):
+                    ota.layout(raw,sectors,slots.marker("x86_64").encode(),"x86_64")
+        for size in (0, 2048, 16383, 16385, 20480, 9999999):
+            with self.assertRaises(ValueError):
+                slots.card_parts(size,"aarch64")
 
     def update(self):
         with patch.object(slots,"VERSION",self.v):

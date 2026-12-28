@@ -6,9 +6,9 @@ Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mob
 
 1. Prüfe den Code und die Änderungen seit dem letzten Release. Bereite die höhere Version im Projektverzeichnis vor, beispielsweise mit `python3 -B packaging-tools/ci-plan.py --prepare 0.11.1 --channel Beta`. Für eine stabile Ausgabe verwende `--channel Stabil` mit einer eigenen, höheren Nummer. Das Skript erhöht den Android-Code, aktualisiert die Paketnamen und erstellt `release-plan.json`. Es führt keinen Commit und keinen Upload aus.
 2. Prüfe den Diff und übernimm alle zusammengehörigen Änderungen in einem Commit nach `main`. Eine Änderung von `release-plan.json` auf diesem Zweig startet [ZOCKO veröffentlichen](https://github.com/NexoWatt/ZOCKO/actions/workflows/release.yml). Gewöhnliche Codeänderungen lösen keine Freigabe aus. Alternativ lässt sich auf `main` ein Lauf mit dem vorbereiteten Quellstand und dem gewünschten Kanal manuell starten.
-3. Der Lauf prüft Versionsfolge und Quellstand, baut Android und Linux sowie die PC- und Pi-Systeme getrennt und prüft die elf Ergebnisse ohne Freigabeschlüssel. Die kurzlebigen Testartefakte sind für die Pipeline bestimmt. Die Test-APK trägt keine Freigabesignatur.
+3. Der Lauf prüft Versionsfolge und Quellstand, baut Android und Linux sowie die PC- und Pi-Systeme getrennt und prüft die zwölf Ergebnisse ohne Freigabeschlüssel. Die kurzlebigen Testartefakte sind für die Pipeline bestimmt. Die Test-APK trägt keine Freigabesignatur.
 4. Öffne den wartenden Lauf. Prüfe den Commit einschließlich Workflow, Build- und Signierskripten, den Kanal und die Testergebnisse. Wähle nur für einen vertrauenswürdigen Stand **Review deployments → zocko-release → Approve and deploy**. Als Prüfer ist nur das Konto NexoWatt vorgesehen. Eine abgelehnte Freigabe verhindert den Signierschritt.
-5. Die Signierung und die erneute Kontrolle erfolgen auf einem separaten Runner. Nur der letzte Job darf das Release schreiben. Er prüft die 20 Dateien vor und nach der Veröffentlichung. Die Downloadseite liest das neue Release von GitHub ein. Bei einem Fehler alle Jobs neu starten, da die übergebenen Artefakte pro Versuch getrennt sind. Vorher auf einen bereits angelegten Entwurf prüfen.
+5. Die Signierung und die erneute Kontrolle erfolgen auf einem separaten Runner. Nur der letzte Job darf das Release schreiben. Er prüft die 22 Dateien vor und nach der Veröffentlichung. Die Downloadseite liest das neue Release von GitHub ein. Bei einem Fehler alle Jobs neu starten, da die übergebenen Artefakte pro Versuch getrennt sind. Vorher auf einen bereits angelegten Entwurf prüfen.
 
 ### Testen ohne Veröffentlichung
 
@@ -52,7 +52,7 @@ python3 -B packaging-tools/linux_zip.py dist
 
 Für 0.11.1 enthält `packaging-tools/alpine-recipes.zip` 45 zusätzliche, unveränderte Alpine-Paketrezepte mit den zugehörigen Patches. Der Build prüft vor dem Einlesen die SHA-256-Summe und wählt über den Paketnamen und die genaue Revision aus der Alpine-Paketdatenbank aus. Er führt keine APKBUILD-Datei aus. Herkunft und Prüfsummen stehen im erzeugten Quellenarchiv unter `Pakete.tsv` und `Distfiles.tsv`. Bei einem Paketwechsel ermittelt `os/sources.py` fehlende Revisionen neu.
 
-Beide Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/` übernehmen. Erstelle das OS-Quellenarchiv aus denselben Paketständen mit `os/sources.py`. Kontrolliere die benötigten Pfade mit `python3 -B os/sources.py --help`. Die Veröffentlichung berücksichtigt genau elf Nutzdateien.
+Alle drei Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/` übernehmen. Erstelle das OS-Quellenarchiv aus denselben Paketständen mit `os/sources.py`. Kontrolliere die benötigten Pfade mit `python3 -B os/sources.py --help`. Die Veröffentlichung berücksichtigt genau zwölf Nutzdateien.
 
 | Inhalt | Dateiname | Eigene Signaturdatei |
 |---|---|---|
@@ -62,6 +62,7 @@ Beide Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/` üb
 | Spielespeicher für SD | `ZOCKO-SD-0.11.0.zip` | Ja |
 | PC-Startabbild | `ZOCKO-OS-0.11.0-PC-x86_64.img.zst` | Ja |
 | PC-Systemupdate | `ZOCKO-OS-0.11.0-PC-x86_64.ota.zip` | Ja |
+| Pi-5-Abbild ab 64 GB | `ZOCKO-OS-0.12.1-RPi5-arm64-ROMs-40GiB.img.xz` | Ja |
 | Pi-5-Startabbild | `ZOCKO-OS-0.11.0-RPi5-arm64.img.xz` | Ja |
 | Pi-5-Systemupdate | `ZOCKO-OS-0.11.0-RPi5-arm64.ota.zip` | Ja |
 | Android-Kerne und Quellstände | `ZOCKO-Android-Kerne.zip` | Über die signierte Prüfsummenliste |
@@ -74,7 +75,7 @@ Prüfe vor der Weitergabe Bildrechte, Lizenztexte und die Verfügbarkeit aller b
 
 ## Offline signieren und prüfen
 
-Beende laufende Builds. Für den folgenden Signaturschritt werden `ZOCKO_UPDATE_KEY` und `ZOCKO_RELEASE_CERT_SHA256` benötigt. Nach der Prüfung entstehen sieben Signaturen mit zusätzlicher Endung `.sig` sowie `SHA256SUMS` und `SHA256SUMS.sig`. Der Befehl ersetzt bestehende Signaturdateien nach erfolgreicher Prüfung. Die 18 Einträge der Liste umfassen alle elf Nutzdateien und ihre sieben separaten Signaturen.
+Beende laufende Builds. Für den folgenden Signaturschritt werden `ZOCKO_UPDATE_KEY` und `ZOCKO_RELEASE_CERT_SHA256` benötigt. Nach der Prüfung entstehen acht Signaturen mit zusätzlicher Endung `.sig` sowie `SHA256SUMS` und `SHA256SUMS.sig`. Der Befehl ersetzt bestehende Signaturdateien nach erfolgreicher Prüfung. Die 20 Einträge der Liste umfassen alle zwölf Nutzdateien und ihre acht separaten Signaturen.
 
 ```sh
 python3 -B packaging-tools/publish.py --sign
@@ -112,6 +113,6 @@ Für eine Vorabversion ausführen.
 python3 -B packaging-tools/publish.py --publish --beta
 ```
 
-Nur bei einer Veröffentlichung erstellt das Skript für den Upload separate Kopien aller 20 Dateien. Plane dafür ausreichend freien Speicher im Build-Verzeichnis ein. Nach der lokalen Prüfung erstellt die GitHub CLI einen Entwurf für den geprüften Commit. Das Skript kontrolliert vor der Freigabe den Kanal, die Ziel-Revision, Dateianzahl, Namen, Größen und GitHub-SHA-256-Werte. Danach vergleicht es die veröffentlichten Dateien einschließlich ihrer Downloadadressen. Nur stabile Releases werden als neuestes Release markiert.
+Nur bei einer Veröffentlichung erstellt das Skript für den Upload separate Kopien aller 22 Dateien. Plane dafür ausreichend freien Speicher im Build-Verzeichnis ein. Nach der lokalen Prüfung erstellt die GitHub CLI einen Entwurf für den geprüften Commit. Das Skript kontrolliert vor der Freigabe den Kanal, die Ziel-Revision, Dateianzahl, Namen, Größen und GitHub-SHA-256-Werte. Danach vergleicht es die veröffentlichten Dateien einschließlich ihrer Downloadadressen. Nur stabile Releases werden als neuestes Release markiert.
 
 Bei einem Fehler vor der Veröffentlichung kann ein Entwurf zurückbleiben. Nach einem Fehler bei der abschließenden Kontrolle kann das Release bereits öffentlich sein. Kontrolliere in beiden Fällen die [Releases](https://github.com/NexoWatt/ZOCKO/releases). Bestehende Entwürfe und veröffentlichte Versionen werden nicht überschrieben.

@@ -15,6 +15,12 @@ Gamepads vor dem Spielstart einschalten. Retro > Spiele wendet die Belegung an.
 System > Systemdiagnose zeigt erkannte Pads und verfügbare RetroArch-Profile.
 Retro > Downloads zeigt Übertragungen und automatisch erkannte Spiele.
 System > Speicherplatz zeigt den freien Platz und die mögliche Erweiterung.
+Windows zeigt nur die Startpartition mit ROMs. Formatiere keine anderen Partitionen.
+System > Spiele übertragen kopiert in den Datenbereich. Wähle Vom PC im Heimnetz,
+Vom USB-Stick oder Aus ROMs auf der Karte. Die Originale bleiben auf der Quelle.
+Dateien ab 4 GiB über das private Heimnetz oder einen separaten exFAT-Stick senden.
+Cloud-Spiele starten im Vollbild. F11 wechselt die Ansicht. Guide holt ZOCKO zurück.
+System > Spiele-Boost auf dem Pi zeigt LAN und WLAN. Der CPU-Boost ist optional.
 Der Powerbutton neben der Uhr öffnet das Menü für Neustart und Ausschalten.
 System A und B wechseln bei Updates. Es bleiben die aktuelle und die letzte Version.
 Bei Platzmangel prüft ZOCKO, ob es das Update im RAM speichern kann.

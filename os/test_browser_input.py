@@ -12,6 +12,19 @@ import browser_input as keys
 
 
 class Input(unittest.TestCase):
+    def test_only_the_focused_stream_can_receive_fullscreen(self):
+        x, xt = Mock(), Mock()
+        x.XStringToKeysym.return_value = 0xffc8
+        x.XKeysymToKeycode.return_value = 95
+        with patch.object(keys, "_active", side_effect=[False, True]) as active:
+            self.assertFalse(keys._stream_toggle(x, xt, None, 123))
+            xt.XTestFakeKeyEvent.assert_not_called()
+            self.assertTrue(keys._stream_toggle(x, xt, None, 123))
+            self.assertEqual(active.call_args.args[-1], (b"ZockoStream",))
+        x.XStringToKeysym.assert_called_once_with(b"F11")
+        self.assertEqual([event.args[1:3] for event in xt.XTestFakeKeyEvent.call_args_list],
+                         [(95, 1), (95, 0)])
+
     def test_whitelist_before_display(self):
         with patch.object(keys.c, "CDLL") as library:
             for xid in (None, True, 0, 1, -2, "1234", 2**32):

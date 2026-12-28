@@ -1,5 +1,5 @@
 alpine-baselayout busybox busybox-binsh busybox-static musl-utils ca-certificates-bundle tzdata
-e2fsprogs e2fsprogs-extra kmod su-exec eudev dbus dbus-x11 networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb
+e2fsprogs e2fsprogs-extra kmod su-exec eudev dbus dbus-x11 networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb iw
 bluez py3-dbus linux-firmware-brcm linux-firmware-rtl_bt
 xorg-server xf86-input-libinput xkeyboard-config xauth xdpyinfo xset xrandr xsetroot openbox mesa-dri-gallium mesa-egl mesa-gbm mesa-gl mesa-gles libdrm
 font-dejavu fontconfig alsa-utils alsa-ucm-conf pulseaudio pulseaudio-utils pulseaudio-alsa

@@ -62,7 +62,7 @@ else
             python3 -B os/sources.py --pc /work/cache/x86_64 --pi /work/cache/aarch64 \
                 --repo /work/cache/repo --cache /work/sources --debian-apt
         '
-    for file in PC-x86_64.img.zst RPi5-arm64.img.xz PC-x86_64.ota.zip RPi5-arm64.ota.zip; do
+    for file in PC-x86_64.img.zst RPi5-arm64.img.xz RPi5-arm64-ROMs-40GiB.img.xz PC-x86_64.ota.zip RPi5-arm64.ota.zip; do
         mv "$tmp/work/cache/ZOCKO-OS-$version-$file" dist/
     done
     mv "$tmp/work/src/dist/ZOCKO-OS-Quellen.zip" dist/

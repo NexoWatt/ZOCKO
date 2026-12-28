@@ -34,6 +34,10 @@ for arch in x86_64 aarch64; do
     else
         xz -T4 -0 -k "$image"
         xz -dc "$image.xz" | cmp - "$image"
+        wide="${image%.img}-ROMs-40GiB.img.xz"
+        sha=$(sha256sum < "$image.xz" | cut -d' ' -f1)
+        python3 -B "$dir/card/prepare.py" "$image.xz" --sha256 "$sha" --rom-gib 40 --output "$wide"
+        python3 -B "$dir/card/verify.py" "$wide" "$image" "$work/boot"
     fi
     # Retain both APK roots for depmod and source matching. The CI runner
     # needs only the validated compressed disk and OTA bundle after this.
@@ -43,4 +47,4 @@ for arch in x86_64 aarch64; do
     fi
 done
 cd "$cache"
-sha256sum ZOCKO-OS-0.12.1-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.12.1-SHA256.txt
+sha256sum ZOCKO-OS-0.12.1-{PC-x86_64.img.zst,RPi5-arm64.img.xz,RPi5-arm64-ROMs-40GiB.img.xz} > ZOCKO-OS-0.12.1-SHA256.txt

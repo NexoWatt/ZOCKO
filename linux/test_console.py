@@ -46,7 +46,7 @@ class ExternalWindows(unittest.TestCase):
         run.return_value.returncode = 0
         for name in ("ZockoStream", "ZockoCatalog", "ZockoBrowser", "ZockoConsole", "Firefox", "ZockoStreamX"):
             run.return_value.stdout = f'WM_CLASS = "chromium", "{name}"\n'.encode()
-            self.assertEqual(bar["external_window"](123), name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"})
+            self.assertEqual(bar["external_window"](123), name if name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"} else None)
             self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS"])
         run.reset_mock()
         bar["go_home"]()
@@ -95,6 +95,83 @@ class ExternalWindows(unittest.TestCase):
             for act in ('mode','toggle','up','down','right','close','enter','delete','shift','prev','ok'):
                 self.assertIsNone(route(act))
             self.assertEqual(route('hold-start'),'switch')
+
+    def test_stream_observes_fullscreen_only_on_state_change(self):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        with patch.object(subprocess, "Popen") as spawn, patch.object(os, "set_blocking"), \
+                patch.object(os, "read", side_effect=[
+                    b"_NET_WM_STATE = _NET_WM_STATE_MAXIMIZED_VERT\n_NET_WM_STATE = _NET_WM_STATE_FUL",
+                    b"LSCREEN, _NET_WM_STATE_FOCUSED\n", BlockingIOError(),
+                    b"_NET_WM_STATE = _NET_WM_STATE_FULLSCREEN\n",
+                    b"_NET_WM_STATE = _NET_WM_STATE_FOCUSED\n", b""]):
+            watcher = helper["StreamState"](123)
+            self.assertEqual(spawn.call_args.args[0][-3:], ["123", "-spy", "_NET_WM_STATE"])
+            self.assertEqual([watcher.changed() for _ in range(6)], [None, True, None, None, False, None])
+            watcher.close()
+            spawn.return_value.wait.assert_called_once()
+
+    @patch.object(subprocess, "run")
+    def test_fullscreen_stream_login_and_return(self, run):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        repository, pads, keys = Mock(), Mock(), Mock()
+        gtk = repository.Gtk
+        bar, panel, left, right, bottom = [Mock() for _ in range(5)]
+        gtk.Window.side_effect = [bar, panel, left, right, bottom]
+        bar.get_scale_factor.return_value = 1
+        bar.get_preferred_height.return_value.natural_height = 80
+        panel.get_visible.return_value = False
+        screen = bar.get_screen.return_value
+        screen.get_width.return_value, screen.get_height.return_value = 1280, 720
+        stream = screen.get_active_window.return_value
+        repository.GdkX11.X11Window.get_xid.return_value = 123
+        reader = pads.BrowserPads.return_value
+        reader.players = {}
+        reader.motion.return_value = (0, 0, 0)
+        reader.poll.side_effect = [('ok', 'toggle', 'delete'), ('hold-start',), ('toggle',), ('mode',)]
+        timers = repository.GLib.timeout_add
+        watcher = Mock()
+        watcher.changed.side_effect = [True, None, False, True, False, True]
+        watcher.fullscreen = True
+
+        def session():
+            refresh = timers.call_args.args[1]
+            with patch.dict(refresh.__globals__, external_window=lambda xid: "ZockoStream",
+                            StreamState=lambda xid: watcher, pulse=Mock()):
+                refresh()
+                poll = timers.call_args.args[1]
+                refresh()
+                stream.fullscreen.assert_called_once()
+                stream.unfullscreen.assert_not_called()
+                for dock in (bar, left, right, bottom):
+                    dock.set_visible.assert_called_once_with(False)
+                poll()
+                keys.send.assert_not_called()
+                keys.pointer.assert_not_called()
+                panel.show.assert_not_called()
+                poll()  # Hold Start to enter web mode.
+                keys.toggle_stream.assert_called_once_with(123)
+                bar.set_visible.assert_called_with(True)
+                watcher.fullscreen = False
+                refresh()
+                poll()  # Share / Select can now open the keyboard.
+                panel.show.assert_called_once()
+                poll()  # R3 to resume the stream.
+                self.assertEqual(keys.toggle_stream.call_count, 2)
+                bar.set_visible.assert_called_with(False)
+                refresh()
+                refresh()  # Physical F11 also restores the toolbar.
+                bar.set_visible.assert_called_with(True)
+                refresh()
+                bar.set_visible.assert_called_with(False)
+                stream.unfullscreen.assert_not_called()
+                gtk.main_quit.assert_not_called()
+
+        gtk.main.side_effect = session
+        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository, "web_keyboard": Mock(listen=lambda: None),
+                                      "browser_pad": pads, "browser_input": keys}), patch.object(sys, 'path', sys.path[:]):
+            sys.modules["web_keyboard"].requested.return_value = False
+            helper["main"]()
+        watcher.close.assert_called_once()
 
     def test_web_tools_grid_focus_and_confirmation(self):
         dock = runpy.run_path(str(self.bin_dir / 'browser_bar.py'))
