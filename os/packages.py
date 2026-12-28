@@ -44,6 +44,11 @@ cmd=[str(apk),'--root',str(root),'--no-scripts','--usermode','--arch',arch,'--ke
 if not (root/'lib/apk/db/installed').exists():
     sp.run(cmd+['add','--initdb'],check=True)
 wanted=(src/'pkgs').read_text().split()+(src/('pkgs.'+arch)).read_text().split()
+# Resolve the optional game packages against the same signed indexes. No
+# game payloads are added to the read-only system or the release archive.
+from menu.native_games import GAMES
+optional = sorted({pkg for game in GAMES.values() for pkg in game.packages})
+sp.run(cmd+['add','--simulate',*optional],check=True,stdout=sp.DEVNULL)
 listing=sp.check_output(cmd+['add','--simulate',*wanted],text=True)
 available={}
 for r in ['main','community']:

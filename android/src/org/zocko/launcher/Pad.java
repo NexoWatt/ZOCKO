@@ -110,6 +110,18 @@ public final class Pad {
         return active() && NativeGames.play(host,library,id);
     }
 
+    @JavascriptInterface public String androidGames() {
+        return active() ? AndroidGames.list(host) : "{}";
+    }
+
+    @JavascriptInterface public boolean showAndroidGames(boolean enabled) {
+        return active() && AndroidGames.enable(host, enabled);
+    }
+
+    @JavascriptInterface public boolean playAndroidGame(String id) {
+        return active() && AndroidGames.play(host, id);
+    }
+
     @JavascriptInterface public String windows() {
         return active() ? WinLibrary.list(host) : "{}";
     }

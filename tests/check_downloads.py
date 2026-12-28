@@ -63,11 +63,11 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.11.15', True)
+    check(nojs, '0.11.16', True)
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
-    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '657 MB'
-    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '920 MB'
+    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '659 MB'
+    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.032 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
@@ -178,7 +178,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.11.15', True)
+    check(page, '0.11.16', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors

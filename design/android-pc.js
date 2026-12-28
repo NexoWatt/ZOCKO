@@ -1,5 +1,5 @@
 /* One Android package. A PC can provide WebRTC playback through its own web front end. */
-window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,render,show,enter,leave,logged})=>{
+window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,render,refresh,show,enter,leave,logged})=>{
  const allowed=()=>hub.profile().os==='android';
  function origin(text){
    if(typeof text!=='string'||text.length>500||!/^https:\/\//i.test(text)||/[?#@\\\s]/.test(text))return '';
@@ -11,8 +11,55 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    }catch{return ''}
  }
  const address=()=>origin(read('remoteOrigin',''));
+ const hasAndroidGames=()=>!!(android?.androidGames&&android.showAndroidGames&&android.playAndroidGame);
+ let installed=new Map(),enabled=false,scanFailed=false;
+ function syncAndroid(){
+   installed.clear();enabled=false;scanFailed=false;
+   if(!hasAndroidGames())return;
+   try{
+     const data=JSON.parse(android.androidGames());
+     enabled=data.enabled===true;
+     if(!Array.isArray(data.games)){scanFailed=true;return}
+     if(!enabled)return;
+     for(const g of data.games){
+       if(typeof g?.id!=='string'||g.id.length>255||!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/i.test(g.id)||
+          typeof g.name!=='string'||installed.has(g.id))continue;
+       const name=g.name.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,120);
+       installed.set(g.id,{id:'droid:'+g.id,name:name||g.id,kind:'Android · Installiert',
+         available:true,isGame:true,native:true,icon:'pad',bg:'#102d34',hi:'#13614f'});
+     }
+   }catch{installed.clear();scanFailed=true}
+ }
+ async function androidLibrary(cmd,id){
+   if(!hasAndroidGames())return;
+   if(cmd==='installed'){
+     const info=scanFailed?'Android konnte die Spieleliste nicht laden.':enabled?
+       (installed.size?installed.size+' in der Bibliothek unter „Lokal“.':'Keine startbaren Apps mit Android-Spielkategorie gefunden.'):
+       'ZOCKO durchsucht die Startmenü-Einträge dieses Profils nach installierten Spielen. Die Liste bleibt auf diesem Gerät. Spiele öffnen in ihrer eigenen App.';
+     return dialog('Android-Spiele',info,[
+       ...(enabled||scanFailed?[['apc:rescan','Neu suchen'],['apc:disable','Ausblenden und Suche abschalten']]:
+         [['apc:enable','Spiele in der Bibliothek anzeigen']]),['dismiss','Zurück']]);
+   }
+   if(['enable','disable','rescan'].includes(cmd)){
+     close();
+     if(cmd!=='rescan'&&!android.showAndroidGames(cmd==='enable'))return show('Einstellung konnte nicht gespeichert werden.');
+     await refresh();render(true);
+     if(scanFailed)return show('Android konnte die Spieleliste nicht laden.');
+     if(!enabled)return show('Die Suche nach Android-Spielen ist ausgeschaltet.');
+     return show(installed.size?'Android-Spiele in „Bibliothek → Lokal“ · '+installed.size:'Keine als Spiel gekennzeichnete App gefunden.');
+   }
+   const game=installed.get(id);
+   if(!enabled||!game)return show('Spiel nicht mehr verfügbar. Bitte neu suchen.');
+   if(cmd==='android')return dialog(game.name,'Öffnet die installierte Android-App '+id+'. Zurück zu ZOCKO über die App-Übersicht.',
+     [['apc:playandroid:'+id,'Spiel starten'],['dismiss','Zurück']]);
+   close();
+   if(android.playAndroidGame(id))return logged(game.id);
+   await refresh();render(true);
+   show('Android konnte das Spiel nicht öffnen. Prüfe, ob es noch installiert und aktiviert ist.');
+ }
  let packages=[],busy=false,x64=false;
  function sync(){
+   syncAndroid();
    packages=[];busy=false;x64=false;
    if(!android?.windows)return;
    try{
@@ -24,8 +71,9 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
  }
  const edition=g=>g.nativeMode?(g.x64?'Windows · x64':'Windows · WoW64'):'Windows · 32 Bit';
  const size=bytes=>bytes>=1073741824?(bytes/1073741824).toFixed(1)+' GiB':Math.ceil(bytes/1048576)+' MiB';
- const games=()=>packages.map(g=>({id:'win32:'+g.id,name:String(g.name).slice(0,128),kind:edition(g),
-    available:true,isGame:true,native:true,icon:'proton',bg:'#193549',hi:'#294582',winCover:g.cover}));
+ const games=()=>Array.from(installed.values()).sort((a,b)=>a.name.localeCompare(b.name,'de')).concat(
+   packages.map(g=>({id:'win32:'+g.id,name:String(g.name).slice(0,128),kind:edition(g),
+    available:true,isGame:true,native:true,icon:'proton',bg:'#193549',hi:'#294582',winCover:g.cover})));
  const pathLabel=s=>String(s).split('/').pop().slice(0,80);
  function local(){
    const items=packages.map(g=>'<button class="win-tile" data-action="apc:game:'+g.id+'">'+
@@ -87,6 +135,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    const [cmd,arg]=key.split(':');
    if(cmd==='back')return leave();
    if(!allowed())return;
+   if(['installed','enable','disable','rescan','android','playandroid'].includes(cmd))return androidLibrary(cmd,arg);
    if(['add','pick','pick64','game','run','scan','delete','remove'].includes(cmd))return windows(key);
    if(cmd==='open'){close();return enter()}
    if(cmd==='save'){
@@ -104,5 +153,5 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
      return hub.action('web:'+arg);
    }
  }
- return {action,allowed,view,sync,games};
+ return {action,allowed,view,sync,games,hasAndroidGames};
 };

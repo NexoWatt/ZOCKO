@@ -1,6 +1,6 @@
 # Steam und Proton auf ZOCKO OS für PC
 
-Das PC-Abbild für x86-64 enthält die Einrichtung für Steam, die erforderlichen Flatpak-Werkzeuge und Geräteeinstellungen für das Steam Deck. Steam selbst wird nach Bestätigung aus dem Community-Paket auf [Flathub](https://flathub.org/apps/com.valvesoftware.Steam) geladen. Proton und die Spiele stellt Steam bereit. Dafür brauchst du Internet, ein Steam-Konto und bei kostenpflichtigen Spielen eine Lizenz. Das Raspberry-Pi-Abbild bietet diese Funktion nicht an.
+Das PC-Abbild für x86-64 enthält die Einrichtung für Steam, die erforderlichen Flatpak-Werkzeuge und Geräteeinstellungen für das Steam Deck. Steam selbst wird nach Bestätigung aus dem Community-Paket auf [Flathub](https://flathub.org/apps/com.valvesoftware.Steam) geladen. Proton und die Spiele stellt Steam bereit. Dafür brauchst du Internet, ein Steam-Konto und bei kostenpflichtigen Spielen eine Lizenz. Für den Raspberry Pi gibt es die separate [experimentelle ARM64-Einrichtung](ARM64.md).
 
 ## Auf dem Steam Deck testen
 

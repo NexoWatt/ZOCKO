@@ -10,7 +10,13 @@ name = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root/'android/AndroidManifest.xml')
 activities = {a.get(name+'name'): a.get(name+'exported') for a in manifest.findall('.//activity')}
 assert activities == {'.MainActivity':'true','.StreamActivity':'false','.BrowserActivity':'false','.BrowserActivity$Legacy':'false','.WinActivity':'false','.Win64Activity':'false','.NativePlayerActivity':'false'}
-assert not manifest.findall('.//queries')
+# Optional local games can see launchable activities only, never unrestricted packages.
+queries = manifest.findall('.//queries')
+assert len(queries)==1 and [n.tag for n in queries[0]] == ['intent']
+assert [(n.tag, n.attrib) for n in queries[0][0]] == [
+    ('action', {name+'name':'android.intent.action.MAIN'}),
+    ('category', {name+'name':'android.intent.category.LAUNCHER'})]
+assert all(n.get(name+'name') != 'android.permission.QUERY_ALL_PACKAGES' for n in manifest.findall('uses-permission'))
 browser = (src/'BrowserActivity.java').read_text()
 assert 'addJavascriptInterface' not in browser and 'setDownloadListener' in browser
 assert 'Intent.ACTION_CREATE_DOCUMENT' in (src/'BrowserDownloads.java').read_text()

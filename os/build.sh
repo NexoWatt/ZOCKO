@@ -15,9 +15,12 @@ for arch in x86_64 aarch64; do
       aarch64) model=RPi5-arm64;;
     esac
     work=$cache/work-$arch
-    image=$cache/ZOCKO-OS-0.11.16-$model.img
+    image=$cache/ZOCKO-OS-0.12.0-$model.img
     python3 -B "$dir/packages.py" "$cache" "$arch"
     python3 -B "$dir/retro-runtime/build.py" "$cache/$arch" "$cache/retro-runtime"
+    if [[ $arch == aarch64 ]]; then
+        python3 -B "$dir/steam/arm_index.py" "$cache/retro-runtime/Packages-arm64.xz" "$cache/$arch"
+    fi
     if [[ $arch == aarch64 ]]; then python3 -B "$dir/n64.py" "$cache/$arch" "$cache/n64"; fi
     python3 -B "$dir/extra-cores/stage.py" "$cache/$arch" "$cache/retro-archive"
     "$dir/image.sh" "$cache/$arch" "$work" "$image"
@@ -40,4 +43,4 @@ for arch in x86_64 aarch64; do
     fi
 done
 cd "$cache"
-sha256sum ZOCKO-OS-0.11.16-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.11.16-SHA256.txt
+sha256sum ZOCKO-OS-0.12.0-{PC-x86_64.img.zst,RPi5-arm64.img.xz} > ZOCKO-OS-0.12.0-SHA256.txt

@@ -35,7 +35,11 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
  // An executable or core proves a launch route, never a particular frame rate.
  function readiness(a){
    if(host()!=='linux'||!isGame(a))return null;
-   const state=(kind,label,note,local=false)=>({kind,label,note,local});
+   const fit=window.zockoCompatibility?.(a,hub.profile());
+   const state=(kind,label,note,local=false)=>({
+     kind,label:fit?.warning&&(local||kind==='setup')?fit.warning:label,
+     note:fit?note+' '+fit.note:note,local
+   });
    const internal=()=>state('builtin','Integriert','ZOCKO startet das Spiel direkt auf diesem Gerät.',true);
    if(a.id==='jet'||a.kind==='Offline')return internal();
    if(a.system){
@@ -51,15 +55,18 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      return state('installed','Emulator erkannt','Start über '+selected.name+'. Je nach Spiel kann Firmware erforderlich sein.',true);
    }
    if(a.localId||a.isGame){
-     const client=a.localId?'Steam':a.kind;
+     const client=a.localId?.startsWith('waydroid:')?'Android · Waydroid':a.localId?'Steam':a.kind;
+     if(a.zockoLocal)return state(a.available?'installed':'missing',a.available?client+' · bereit':'Voraussetzung fehlt',a.note,a.available);
+     if(hub.profile().steamArm&&client==='Steam')return state('check','Steam · ARM-Test','Installiert. Windows-Titel brauchen ARM64-Proton, Linux-x86-Spiele eine passende FEX-Umgebung.',true);
      return state('installed',client+' · installiert','ZOCKO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
    }
+   if(a.steamId&&hub.profile().steamArm)return state('setup','Steam · ARM-Test','Prüfe für diesen Titel die Grafikvoraussetzungen und die passende Übersetzung. Die Installation ist experimentell.');
    if(a.steamId&&hub.profile().arch==='x86_64'){
      if(!hub.native(get('app_steam')))return state('setup','Steam einrichten','Richte Steam ein und prüfe dort die Systemanforderungen.');
      return state('setup','Über Steam installieren',a.compatibility?'Prüfe vor der Installation die Proton-Kompatibilität.':'Prüfe vor der Installation die Linux-Systemanforderungen.');
    }
    if(a.kind==='Stream')return state('cloud','Nur Cloud','Für dieses Gerät ist nur der Cloud-Zugang hinterlegt.');
-   return state('missing','Kein lokaler Start',a.steamId?'ZOCKO unterstützt die lokale Steam-Installation derzeit nur auf x86-64.':'Für dieses Gerät ist keine lokale Fassung hinterlegt.');
+   return state('missing','Kein lokaler Start',a.steamId?(window.zockoGames?'Unter Lokal spielen kannst du die Unterstützung für Steam auf diesem Gerät prüfen.':'Für dieses System ist kein passender Steam-Client eingerichtet.'):'Für dieses Gerät ist keine lokale Fassung hinterlegt.');
  }
  function caption(result,text){
    return '<small'+(result?' data-readiness="'+result.kind+'" title="'+esc(result.note)+'"':'')+'>'+esc(text)+'</small>';
@@ -132,6 +139,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    const actions=[];
    if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
    if(check&&a.system&&/^(rom|pack):/.test(a.id))actions.push(['retro:options:'+a.id,'Spieloptionen']);
+   if(window.zockoGames&&a.steamId&&hub.profile().arch==='arm64')actions.push(['games:arm','Steam für ARM64 prüfen']);
    if(check?.kind==='setup')actions.push(['book:details:'+a.id,'Installation prüfen']);
    if(internal)actions.push(['quality:setmode:'+a.id,'Profil · '+(modes[v.mode]||'Gerätestandard')]);
    if(cap.local&&cap.cloud)actions.push(['quality:route:'+a.id,'Bevorzugt · '+(routes[v.route]||routes.auto)]);

@@ -4,13 +4,17 @@
 
 Installiere die einzelne ARM64-APK. Öffne **System → Handheld-Modus**. Prüfe den freien Speicher und die gemeldete Windows-Unterstützung. Wähle **Als Start-App wählen** und bestätige den Android-Dialog. Wenn dein Gerät eine eigene Auswahl für die Start-App anbietet, kannst du sie dort ändern. Die Home-Taste öffnet danach ZOCKO. Zur Rückkehr zum ursprünglichen Launcher wählst du unter **System → Handheld-Modus → Startbildschirm ändern** deine bisherige Start-App.
 
-Spiele, Windows und Cloud verwenden verschiedene, interne Ansichten derselben App. Die Anmeldeseite des Cloud-Dienstes erhält keinen Zugriff auf die native ZOCKO-Schnittstelle. Prüfe vor dem Anmelden die sichtbare Anbieter-Domain. Die Schaltfläche **Zurück zu ZOCKO** bleibt sichtbar. Auch Android-Zurück, L1 + R1 + Start oder F10 beenden diese Cloud-Ansicht. Login und Stream müssen vom Dienst in Android WebView unterstützt werden.
+Unter **Bibliothek → Android-Spiele** kannst du die Suche nach installierten Spielen einschalten. Dazu musst du ZOCKO nicht als Startbildschirm festlegen. ZOCKO prüft die Startmenü-Einträge des aktuellen Profils und zeigt nur aktivierte Apps mit Spielkategorie unter **Lokal** an. Die Liste bleibt auf dem Gerät. Bestätige den Start der gewünschten App und wechsle über die Android-App-Übersicht zurück zu ZOCKO. Über **Android-Spiele** kannst du die Suche ausschalten. Deine Spiele bleiben installiert.
+
+Interne Spiele, Windows und Cloud verwenden verschiedene Ansichten derselben App. Die Anmeldeseite des Cloud-Dienstes erhält keinen Zugriff auf die native ZOCKO-Schnittstelle. Prüfe vor dem Anmelden die sichtbare Anbieter-Domain. Die Schaltfläche **Zurück zu ZOCKO** bleibt sichtbar. Auch Android-Zurück, L1 + R1 + Start oder F10 beenden diese Cloud-Ansicht. Login und Stream müssen vom Dienst in Android WebView unterstützt werden.
 
 ## Browser
 
 In der gehosteten Webfassung haben eigene HTTPS-Seiten eine feste Rückkehrleiste. **Im Tab öffnen** eignet sich für gesperrte Einbettungen. Cloud-Dienste und Anmeldeseiten lassen sich über einen eigenen Tab aufrufen. Schließe ihn, um wieder zu ZOCKO zu wechseln. Die Web-Emulatoren starten auf der ZOCKO-Website. Mit der Rückkehrtaste im Spieler gelangst du wieder zur Auswahl.
 
 ## Linux heute
+
+Auf einem Linux-Desktop mit Wayland erkennt ZOCKO Android-Spiele aus dem Katalog in einer bereits laufenden Waydroid-Sitzung. Öffne **Bibliothek → Neu suchen → Lokal**. ZOCKO prüft vor dem Start erneut, ob Waydroid und der Spieleintrag verfügbar sind. Die Gerätearchitektur und die Anforderungen des Spiels entscheiden, ob es läuft. Das ZOCKO-OS-Abbild verwendet X11 und enthält kein Waydroid.
 
 Die [eigene X11-Sitzung](linux/console/README.md) startet im Vollbild. **Super + Z** holt ZOCKO nach vorn. Cloud-Dienste nutzen standardmäßig ein eigenes Chromium-Profil je Anbieter. Mit **Alt + F4** beendest du das Streaming-Fenster. Webseiten öffnen im normalen, maximierten Fenster. In ZOCKO OS bleibt eine eigene Rückkehrleiste sichtbar. Unter **System → Cloud-Fenster** kannst du weiterhin den Standardbrowser wählen.
 

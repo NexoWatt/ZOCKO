@@ -11,7 +11,7 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()
@@ -23,6 +23,12 @@ icds = {Path(json.loads(manifest.read_text())["ICD"]["library_path"]).name
 for driver in drivers:
     lib = f"libvulkan_{driver}.so"
     assert lib in icds and (src / "usr/lib" / lib).is_file(), lib
+assert (src / "sbin/apk").stat().st_mode & 0o111
+assert any((src / "etc/apk/keys").glob("*.pub"))
+assert (src / "usr/share/zocko/linux/arm_steam.py").read_bytes() == (Path(__file__).parent / "steam/arm_steam.py").read_bytes()
+if src.name == "aarch64":
+    assert (src / "usr/bin/bwrap").stat().st_mode & 0o111
+    assert "libc6" in json.loads((src / "usr/share/zocko/arm-runtime.json").read_bytes())
 for tool in ("glxinfo", "vulkaninfo"):
     assert (src / "usr/bin" / tool).stat().st_mode & 0o111, tool
 kernel, = (src / "lib/modules").glob("*-*-*")

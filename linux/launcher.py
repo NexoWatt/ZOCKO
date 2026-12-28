@@ -26,7 +26,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.11.16"
+VERSION = "0.12.0"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -457,6 +457,47 @@ def steam_command(action):
     if action not in steam_games(client, app_id):
         raise FileNotFoundError("Spiel nicht installiert. Bitte die Bibliothek aktualisieren.")
     return client + ["-applaunch", app_id]
+
+
+def waydroid_catalog():
+    return {app["playId"]: app["name"] for app in APPS.values() if
+            re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+", app.get("playId", ""))}
+
+
+def waydroid_client():
+    return executable("waydroid") if os.environ.get("WAYLAND_DISPLAY") else None
+
+
+def waydroid_games(client):
+    """Only games with known Android IDs, in a running local Wayland session."""
+    if not client:
+        return []
+
+    def output(*args):
+        result = subprocess.run([client, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=1.5, check=True)
+        if len(result.stdout) > 1024 * 1024:
+            return ""
+        return result.stdout.decode("utf-8", "replace")
+
+    try:
+        status = output("status")
+        if not all(re.search(rf"^{field}:[ \t]+RUNNING[ \t]*$", status, re.M)
+                   for field in ("Session", "Container")):
+            return []
+        listing = output("app", "list")
+    except (OSError, subprocess.SubprocessError):
+        return []
+    # Waydroid prints one category per indented line or after "categories:".
+    # Do not expose app labels, unrelated packages or session metadata to the UI.
+    launchable = set()
+    for record in re.split(r"^Name:", listing, flags=re.M)[1:]:
+        package = re.search(r"^packageName:[ \t]+([a-zA-Z0-9_.]+)[ \t]*$", record, re.M)
+        categories = re.search(r"^categories:(.*)", record, re.M | re.S)
+        if package and categories and "android.intent.category.LAUNCHER" in categories[1].split():
+            launchable.add(package[1])
+    return [{"id": "waydroid:" + package, "name": name}
+            for package, name in waydroid_catalog().items() if package in launchable]
 
 
 def cover_dimensions(width, height):
@@ -1278,6 +1319,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "consoleSession": console_session(),
                                     "steamGames": sorted(steam.values(), key=lambda row: row["name"].casefold()),
                                     "heroicGames": sorted(heroic.values(), key=lambda row: row["name"].casefold()),
+                                    "androidGames": waydroid_games(waydroid_client()),
                                     "wineGames": wine,
                                     "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
@@ -1363,6 +1405,14 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(400, "Unbekanntes PC-Spiel.")
                     opener = executable("xdg-open")
                     argv = [opener, "https://www.protondb.com/app/" + number] if opener else None
+                elif app.startswith("waydroid:"):
+                    package = app.partition(":")[2]
+                    if package not in waydroid_catalog():
+                        return self.error(400, "Unbekanntes Android-Spiel.")
+                    client = waydroid_client()
+                    if not any(row["id"] == app for row in waydroid_games(client)):
+                        return self.error(404, "Prüfe die Waydroid-Sitzung und die Installation des Spiels.")
+                    argv = [client, "app", "launch", package]
                 elif app.startswith("heroic:"):
                     if hardware_info()["arch"] != "x86_64":
                         return self.error(400, "Heroic benötigt hier einen Linux-PC mit x86-64.")

@@ -322,6 +322,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.0 · Lokal spielen**\n\n"
+           "- Bibliothek → Lokal spielen bündelt vier Linux-Spiele, fünf ausgewählte PortMaster-Titel und Retro-Emulatoren. "
+           "Zusätzliche Spiele und Laufzeiten werden erst nach deiner Bestätigung geladen.\n"
+           "- Pi 5 mit Vulkan und [experimentellem Steam für ARM64](https://github.com/NexoWatt/ZOCKO/blob/v0.12.0/os/steam/ARM64.md), "
+           "optionalem FEX-Gastsystem und Hinweisen zu Proton. Auf Steam Deck und PC gibt es zusätzlich Wine für eigene portable Windows-Spiele.\n"
+           "- Spielprofile zeigen lokale Startwege und Speicherhinweise für 22 Steam-Titel. Unterstützung und Leistung hängen vom Spiel ab. "
+           "Die Android-App kann nach Zustimmung installierte Android-Spiele anzeigen. Die OS-Abbilder enthalten kein Android.\n"
+           "- **Ab 0.11.0** direkt über System → Softwareupdate → Beta → Jetzt prüfen. "
+           "Ab 0.11.5 sind auch [USB-Updates mit Signatur](https://nexowatt.github.io/ZOCKO/#usb) möglich. "
+           "Bei älteren Versionen zuerst ausreichend Platz auf der Datenpartition bereitstellen. "
+           "Bis einschließlich 0.11.13 startet ein unterbrochener Download beim nächsten Versuch von vorn. "
+           "Gerätetests auf echten Pi- und Deck-Systemen stehen aus.\n\n"
+           if tag == "v0.12.0" else "")
         + ("\n\n**ZOCKO OS 0.11.16 · Grafik und Spielebibliothek**\n\n"
            "- System → Grafik & Leistung zeigt die erkannten OpenGL- und Vulkan-Treiber, CPU-Last, Temperatur und RAM. "
            "Der 720p-Test misst die 2D-Ausgabe des Menüs.\n"
