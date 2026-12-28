@@ -158,7 +158,9 @@ def stock_core(name, paths):''')
                   'window_mode, "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard"]')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
-    text = change(text, '                if app.startswith("screen:"):', '''                if app == "console:xbox":
+    text = change(text, '                if app.startswith("screen:"):', '''                if app in ("chiaki", "moonlight") or app in ROM_APPS:
+                    return self.error(400, "Öffne Remote oder wähle ein Spiel in ZOCKO.")
+                if app == "console:xbox":
                     try:
                         argv = xbox.command("xbox", None)
                     except ValueError as exc:
@@ -343,8 +345,8 @@ function emulators(s,game){""")
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
-    text = change(text, "for(const a of romApps(s))options.push(",
-                  "for(const a of romApps(s))if(a.id!=='retroarch')options.push(")
+    text = change(text, "for(const a of romApps(s))options.push(['retro:launch:'+a.id,a.name+(a.native?' öffnen':' einrichten')]);",
+                  "osRoom.consoleOptions(s,options);")
     text = change(text, "Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.",
                   "Weiter surfen holt das letzte offene Fenster zurück. ↑ öffnet die Leiste. Tippe ins Textfeld oder drücke Share oder Back für die Tastatur. Downloads laufen im Hintergrund weiter, auch wenn du das Webfenster schließt.")
     text = change(text, '<strong>Webbrowser</strong><small>', '<strong>ZOCKO Web</strong><small>')
@@ -443,6 +445,54 @@ function emulators(s,game){""")
                   "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em)});")
     profile = "if(host==='linux')options.push(['quality:title:'+a.id,'Spielprofil']);"
     text = change(text, profile, profile + "\n if(romErase.local(a))options.push(['os:rom-erase:'+a.id,'Vom Gerät löschen']);")
+    # OS library shortcut. Do not change Select inside games, modals, or the desktop launcher.
+    text = change(text, "if(key==='select')return quality.action('title:'+idOf(selection));",
+                  "if(tab===1&&!pcOpen&&key==='select')return romErase.shortcut(selection);\n"
+                  " if(key==='select'||key==='profile'||(tab===1&&!pcOpen&&key==='rs'))return quality.action('title:'+idOf(selection));")
+    text = change(text, "const key=map[e.key];if(!key)return;",
+                  "const key=tab===1&&!pcOpen&&e.key==='F1'?'profile':map[e.key];if(!key)return;")
+    text = change(text, "if(tab===0&&modal.hidden&&!pcOpen){", """if(tab===1&&modal.hidden&&!pcOpen){
+   const mini=$('footer .mini');
+   if(mini)mini.textContent=romErase.target(el)?'Select · Löschen    R3 · Spielprofil':'Gedrückt halten für Favoriten';
+ }
+ if(tab===0&&modal.hidden&&!pcOpen){""")
+    # Keep the save and its backup for cartridges reimported with the same content ID.
+    text = change(text, """const forget=id=>transaction(['titles','data','states'],'readwrite',s=>{
+   for(const table of ['data','titles','states'])s(table).delete(id);
+   s('states').delete([id,'previous']);""", """const forget=id=>transaction(['titles','data'],'readwrite',s=>{
+   for(const table of ['data','titles'])s(table).delete(id);""")
+    text = change(text, "return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr ZOCKO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.'",
+                  "return dialog('Spiel löschen?',arg.startsWith('cart:')?'Die interne Kopie von „'+(a?.name||'Spiel')+'“ wird gelöscht. Spielstand und Originaldatei bleiben erhalten.'")
+    # Keep all native app entry points (including library, favourites and setup)
+    # inside the controller-driven OS until the user expressly starts a session.
+    text = change(text, "</style>\n</head>", (HERE / "living_room.css").read_text() + "</style>\n</head>")
+    text = change(text, "function settings(){\n const row=",
+                  (HERE / "living_room.js").read_text() + "\nfunction settings(){\n const row=")
+    text = change(text, "if(action.startsWith('remote:'))return remote.action(action.slice(7));",
+                  "if(action.startsWith('room:'))return osRoom.action(action.slice(5));\n if(action.startsWith('remote:start:')&&osRoom.manages(action.slice(13)))return osRoom.load(action.slice(13));\n if(action.startsWith('remote:'))return remote.action(action.slice(7));")
+    text = change(text, "if(host==='linux'&&a.kind==='Emulator'&&a.native){",
+                  "if(osRoom.manages(id))return osRoom.load(id);\n if(host==='linux'&&a.kind==='Emulator'&&a.native){")
+    text = change(text, "async function openExternal(id,url){",
+                  "async function openExternal(id,url){\n if(osRoom.manages(id)){await osRoom.load(id);return false}")
+    text = change(text, "let displayName=a.name;", "let displayName=osRoom.label(a);")
+    text = change(text, "esc(app?.name||'Emulator')+' · Spiele", "esc(app?osRoom.label(app):'Konsole')+' · Spiele")
+    text = change(text, "btn('retro:configure:'+group,'Einstellungen','plain')",
+                  "btn('retro:configure:'+group,'Spieloptionen','plain')")
+    text = replace_part(text, "  case 'configure':", "  case 'emulator':",
+                        "  case 'configure':return osRoom.consolePanel(arg);\n")
+    text = change(text, "Nach der ersten Kopplung wählst du dein Gerät im jeweiligen Programm. Zurück mit Super + Z oder L1 + R1 + Start.",
+                  "Wähle eine Verbindung und merke dir das Ziel auf diesem Gerät. Mit PS oder Guide kommst du zurück. Eine offene Verbindung kannst du hier fortsetzen.")
+    text = change(text, "Öffne Moonlight und wähle den PC aus. Falls er fehlt, füge ihn über seine lokale IP-Adresse hinzu.",
+                  "Wähle Gaming-PC. Trage unter IPv4 im Heimnetz die Adresse des PCs ein und drücke „PC koppeln“.")
+    text = change(text, "Gib die angezeigte PIN in Sunshine auf dem PC ein. Wähle danach ein Spiel oder den Desktop in Moonlight.",
+                  "Gib die PIN aus Moonlight in Sunshine auf dem PC ein. Wähle danach in ZOCKO unter Programm den Desktop oder gib den exakten Spielenamen aus Sunshine ein.")
+    text = change(text, "Teste zunächst 720p bei 60 Bildern pro Sekunde.", "Teste am Pi zuerst 720p mit 30 Bildern pro Sekunde.")
+    text = change(text, "Wähle die Konsole in Chiaki oder gib ihre lokale IP-Adresse ein.",
+                  "Öffne „Konsole koppeln“ in ZOCKO. Wähle die Konsole in Chiaki oder gib die lokale IP-Adresse ein.")
+    text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
+                  """if(preferred?.armEngine||(['psx','ps2','psp','gc','wii'].includes(s.id)&&preferred&&['retroarch','ppsspp','dolphin'].includes(preferred.id)))
+   options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
+ if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
     return text
 
 
@@ -453,7 +503,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))

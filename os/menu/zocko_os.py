@@ -53,7 +53,7 @@ def emulator_name(argv):
     return {"mednafen": "Mednafen", "PPSSPPQt": "PPSSPP", "dolphin-emu": "Dolphin"}.get(app)
 
 
-def launch_native(argv, game_id=None, n64="auto"):
+def launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
     # or consults a PID or path supplied by the UI. Multiple games can coexist.
@@ -71,7 +71,8 @@ def launch_native(argv, game_id=None, n64="auto"):
         elif n64 != "auto":
             raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
-                                pass_fds=(session.fileno(),))
+                                pass_fds=(session.fileno(),),
+                                **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
     except BaseException:
         resources.close()
         raise
@@ -91,6 +92,7 @@ def launch_native(argv, game_id=None, n64="auto"):
                 status["code"] = code
 
     threading.Thread(target=wait, daemon=True).start()
+    return proc
 
 
 def start_bluetooth():
@@ -616,6 +618,9 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if isinstance(action, str) and action.startswith("remote-"):
+        import remote_play
+        return remote_play.current.request(data, launch_native)
     if isinstance(action, str) and action.startswith(("native-", "games-", "ports-", "graphics-", "requirements-", "share-")):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok": False, "error": "Nur in der ZOCKO-Sitzung verfügbar."}

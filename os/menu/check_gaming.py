@@ -10,6 +10,36 @@ PAGE=install.frontend((ROOT/'web/index.html').read_text())
 URL='http://127.0.0.1:38760/'+'a'*32+'/'
 
 
+def check_tv_dialog(page, title):
+    """Keep the live Pi session open while switching between HD and UHD displays."""
+    previous=page.viewport_size
+    dialog=page.locator('#popup .dialog')
+    expect(dialog.locator('h2')).to_have_text(title)
+    for w,h in ((1280,720),(1920,1080),(2560,1440),(3840,2160)):
+        page.set_viewport_size(dict(width=w,height=h))
+        issues=dialog.evaluate("""async d=>{
+            await document.fonts.ready;
+            const issues=[], buttons=[...d.querySelectorAll('.actions button')];
+            if(d.clientWidth<innerWidth*.44)issues.push('narrow dialog: '+d.clientWidth);
+            if(!buttons.length)issues.push('missing actions');
+            for(const e of [d,...buttons]){
+                if(e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1)
+                    issues.push('overflow: '+(e===d?'dialog':e.textContent));
+            }
+            const boxes=buttons.map(b=>b.getBoundingClientRect());
+            boxes.forEach((b,i)=>{
+                const font=parseFloat(getComputedStyle(buttons[i]).fontSize);
+                if(font<innerWidth*.011)issues.push('small label: '+buttons[i].textContent);
+                if(b.height<1.8*font)issues.push('short button: '+buttons[i].textContent);
+                if(boxes.slice(0,i).some(a=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top))
+                    issues.push('overlap: '+buttons[i].textContent);
+            });
+            return issues;
+        }""")
+        assert not issues,(title,w,h,issues)
+    page.set_viewport_size(previous)
+
+
 def check_boost(page, tap, pc, calls, state):
     tap('page:3','body')
     tap('os:boost','body')
@@ -176,12 +206,17 @@ def test(browser, pc):
         tap('os:ota-storage','body')
         expect(page.locator('#popup')).to_contain_text('Startpartition für Windows und ROMs')
         tap('os:roms')
+        tap('os:rom-drive')
+        expect(page.locator('#popup [data-action="os:rom-use"]')).to_be_visible()
+        check_tv_dialog(page,'USB-Spielespeicher')
+        tap('os:roms')
         tap('os:rom-usb')
         tap('os:rom-scan')
         expect(page.locator('#popup')).to_contain_text('5 GiB')
         tap('os:rom-cancel')
         tap('os:roms')
         tap('os:rom-card')
+        check_tv_dialog(page,'Spiele der Startkarte')
         tap('os:rom-card-scan')
         assert not any(r['action']=='rom-import' for r in requests)
         tap('os:rom-import')
@@ -197,7 +232,14 @@ def test(browser, pc):
         tap('dismiss')
         requests.clear()
     tap('page:1','body')
+    if not pc:
+        tap('book:device','main')
+        check_tv_dialog(page,'Gerät und Apps')
+        tap('dismiss')
     tap('games:home','main')
+    if not pc:
+        check_tv_dialog(page,'Lokal spielen')
+        print('OK · Raspberry Pi 5 kiosk dialogs from 720p to 4K')
     for w,h in ((320,640),(568,320),(800,480),(1280,800)):
         page.set_viewport_size(dict(width=w,height=h))
         assert page.evaluate("""() => [...document.querySelectorAll('#popup button,#popup .dialog')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
@@ -218,6 +260,12 @@ def test(browser, pc):
     assert requests.count(dict(action='native-install',id='mrrescue',confirm='yes'))==1
     tap('dismiss')
     tap('filter:2','main')
+    page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').focus()
+    page.evaluate("()=>{window.padKey('select');window.padKeyUp('select')}")
+    expect(page.locator('#popup [data-action="games:yes-remove:mrrescue"]')).to_be_visible()
+    assert page.locator('#popup .sel').inner_text()=='Abbrechen'
+    tap('dismiss')
+    assert all(r['action']!='native-remove' for r in requests)
     page.locator('#book-grid [data-item="zlocal:native:mrrescue"]').tap()
     tap('games:graphics:zlocal:native:mrrescue')
     tap('games:profile:performance:zlocal:native:mrrescue')

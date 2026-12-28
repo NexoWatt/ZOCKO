@@ -1,0 +1,25 @@
+#popup .dialog:has(.room-fields,.room-badge,.room-keys){width:min(92vw,53em);max-height:92vh;overflow-y:auto}
+.room-fields,.room-keys{display:grid;gap:.6em;margin:.8em 0}
+#popup .room-field{display:flex;align-items:center;text-align:left;height:auto;min-height:2.85em;white-space:normal;width:100%;gap:1em;padding:.8em 1em}
+.room-field span{color:var(--muted);flex:0 0 32%}
+.room-field b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.room-field svg,.room-badge svg{width:1.35em;height:1.35em;flex:none;color:var(--acid)}
+.room-badge,.room-note{display:flex;align-items:center;gap:.8em;border-radius:.85em;background:#98b7ff12;padding:.8em 1em;font-size:.94em;line-height:1.45;color:#dce7fe}
+.room-keys{grid-template-columns:repeat(10,minmax(0,1fr))}
+.room-keys.numeric{grid-template-columns:repeat(6,minmax(0,1fr))}
+#popup .room-keys button{padding-inline:0;min-width:0;min-height:2.55em}
+@media(max-width:620px){.room-keys{grid-template-columns:repeat(6,minmax(0,1fr))}#popup .room-field{flex-wrap:wrap;gap:.3em}.room-field span{flex-basis:100%}}
+@media(max-height:520px){#popup .room-keys button{min-height:2.1em}.room-fields,.room-keys{gap:.42em}.room-badge,.room-note{font-size:.84em}}
+/* Keep the cover, title and provider separate at TV viewing distance. */
+@media(min-width:900px) and (min-height:500px){
+ .console-tiles .console-cover strong{overflow-wrap:anywhere;line-height:1.16;max-width:100%}
+ .console-tiles .cloud-label{font-size:.79em}
+ body:has(.console-top) footer{font-size:calc(1.27 * var(--unit))}
+ body:has(.console-top):has(#toast:not([hidden])) footer .mini{visibility:hidden}
+ body:has(.console-top) #toast{
+   bottom:5vh;left:var(--inset);transform:translateY(50%);max-width:55vw;max-height:9vh;
+   font-size:calc(1.26 * var(--unit));line-height:1.26;padding:.42em .86em;
+   overflow:auto;overflow-wrap:anywhere;text-align:left;background:#1f293d;color:var(--fg);
+   box-shadow:inset .23em 0 var(--acid)
+ }
+}

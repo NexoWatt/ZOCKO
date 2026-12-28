@@ -83,7 +83,8 @@ const osConsoles=(()=>{
      'Lege mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne eigene xbox_hdd.qcow2 erstellt xemu eine Festplatte mit freiem Dashboard.':
      'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
    const message=[data.message,d.detail,d.available?files:'',d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
-   if(d.available)actions.push(['os:roms','Spiele übertragen']);
+   if(d.ready&&games.length&&d.arm)actions.push(['room:games:'+id,'Grafik und Spieloptionen']);
+   if(d.available)actions.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
    actions.push(['os:consoles:microsoft','Xbox Store und Cloud'],['os:consoles:'+id,'Neu prüfen'],...back);
    dialog(title(id),message,actions);
  }

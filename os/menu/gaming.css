@@ -1,5 +1,5 @@
-.dialog.local-games {width:min(43rem,94vw);overflow-wrap:anywhere}
-.local-games .actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.dialog.local-games {width:min(43em,94vw);overflow-wrap:anywhere}
+.local-games .actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55em;align-items:stretch}
 .local-games .actions button {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start;line-height:1.28}
 .local-games .actions button:last-child:nth-child(odd) {grid-column:1/-1}
 .local-games progress {width:100%;accent-color:#58dec6}
@@ -9,6 +9,6 @@
 .local-note {margin:.75em 0;line-height:1.45}
 @media (max-width:480px){.local-games .actions {grid-template-columns:1fr}}
 .local-games #steam-game-id {display:block;width:100%;min-width:0;padding:.6em 1em;color:inherit;background:#0a1a2e;border:1px solid #679ca8;border-radius:.6em;font-size:1.15em}
-.local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35rem;margin:.5rem 0 1rem}
+.local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35em;margin:.5em 0 1em}
 .local-games .game-numbers button {min-width:0;padding:.3em;justify-content:center}
 .local-games .game-numbers button:last-child {grid-column:span 2}

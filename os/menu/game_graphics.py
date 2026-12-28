@@ -283,6 +283,9 @@ def _profile(key, emulator, mode, client=None):
         summary = f"xemu · Vulkan · {scale}× interne Auflösung"
         note = "Auf dem Pi 5 ist 1× empfohlen. Wähle bei Bildfehlern oder Ruckeln Leistung."
     elif backend == "play":
+        # Play! accepts 1x, 2x, 4x and 8x. For example, a 1440p display
+        # gives a 3x budget, so request 2x and show that same value in ZOCKO.
+        scale = max(multiplier for multiplier in (1, 2, 4, 8) if multiplier <= scale)
         summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
         note = "PS2 im Originalformat. Eigene Spieleinstellungen können Vorrang haben."
     elif backend in ("retroarch", "mednafen"):
@@ -414,14 +417,40 @@ def _append_retroarch(args, fragment):
 PLAY_ONLY = str(Path(__file__).with_name("retroarch-play.cfg"))
 
 
+# Dolphin 2606a's Qt frontend checks PermissionAsked even in batch mode.
+# -C overrides the base INI in memory. A non-identifying placeholder keeps
+# Dolphin from generating and saving a new ID even when reporting is disabled.
+_DOLPHIN_PLAY = (
+    "Dolphin.Interface.PauseOnFocusLost=True",
+    "Dolphin.Display.Fullscreen=True",
+    "Dolphin.Display.FullscreenDisplayRes=Auto",
+    "Dolphin.Analytics.Enabled=False",
+    "Dolphin.Analytics.PermissionAsked=True",
+    "Dolphin.Analytics.ID=" + "0" * 32,
+)
+
+
+def _dolphin_play(argv):
+    args = [os.fsdecode(arg) for arg in argv]
+    for i, flag in enumerate(args[1:], 1):
+        if ((flag in ("-e", "--exec") and i + 1 < len(args) and args[i + 1])
+                or (flag.startswith("--exec=") and flag != "--exec=")):
+            # Keep controller and game-specific graphics arguments. Batch
+            # hides the main window and turns off RenderToMain for this run.
+            if "-b" not in args and "--batch" not in args:
+                args.insert(i, "-b")
+            return [args[0], *(part for option in _DOLPHIN_PLAY for part in ("-C", option)), *args[1:]]
+    return argv
+
+
 def focus_pause(argv):
-    """Request native focus handling even when a game's graphics profile is off."""
+    """Apply game-only UI and focus settings even when the graphics profile is off."""
     if not argv or os.getuid() != 1000 or os.geteuid() != 1000:
         return argv
     try:
         app = Path(argv[0]).name
-        if app == "dolphin-emu" and "-e" in argv:
-            return [argv[0], "-C", "Dolphin.Interface.PauseOnFocusLost=True", *argv[1:]]
+        if app == "dolphin-emu":
+            return _dolphin_play(argv)
         if app in ("retroarch", "zocko-retro") and "-L" in argv:
             args = [os.fsdecode(arg) for arg in argv]
             # RetroArch's X11 backend treats exclusive fullscreen as always
@@ -447,8 +476,11 @@ def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
         if not re.fullmatch(r"/[A-Za-z0-9._/-]+", path):
             return args
         options = f'core_options_path = "{path}"\nglobal_core_options = "true"\n'
+    # PS2 and Xbox use 1x internally on the Pi. Integer scaling here would
+    # shrink a 480-line frame to just 480 of 720 lines despite Fit Screen.
+    integer = level == 0 and ps2_scale is None and xbox_opt is None
     fragment = _fragment(options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
-                         f'video_scale_integer = "{str(level == 0).lower()}"\n'
+                         f'video_scale_integer = "{str(integer).lower()}"\n'
                          f'video_smooth = "{str(level == 2).lower()}"\n')
     return _append_retroarch(args, fragment)
 

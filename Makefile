@@ -48,6 +48,9 @@ test: ui
 	python3 -B os/menu/test_boost.py
 	python3 -B os/menu/test_stream_performance.py
 	python3 -B os/menu/test_stream_session.py
+	python3 -B os/menu/test_remote_pc.py
+	python3 -B os/menu/test_remote_ps.py
+	python3 -B os/menu/test_remote_play.py
 	python3 -B os/menu/test_stream_bridge.py
 	python3 -B os/menu/test_stream_router.py
 	python3 -B os/menu/test_stream_library.py

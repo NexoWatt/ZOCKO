@@ -95,6 +95,10 @@ class _Message(c.Structure):
 
 
 def _fullscreen(xid):
+    _window_request(xid)
+
+
+def _window_request(xid, *, close=False):
     # The dock requests the same state on focus changes. ADD is idempotent
     # even if it runs first or the window was already the active one.
     x = c.CDLL("libX11.so.6")
@@ -105,14 +109,14 @@ def _fullscreen(xid):
         raise OSError(ERROR)
     try:
         root = c.c_ulong(x.XDefaultRootWindow(display))
-        state = x.XInternAtom(display, b"_NET_WM_STATE", 0)
+        state = x.XInternAtom(display, b"_NET_CLOSE_WINDOW" if close else b"_NET_WM_STATE", 0)
         full = x.XInternAtom(display, b"_NET_WM_STATE_FULLSCREEN", 0)
         # Allocate the full XEvent union, not only its client-message member.
         storage = (c.c_long * 24)()
         event = _Message.from_buffer(storage)
         event.type, event.synthetic, event.display = 33, 1, display.value
         event.window, event.message, event.format = int(xid), state, 32
-        event.data[:] = (1, full, 0, 2, 0)
+        event.data[:] = (0, 2, 0, 0, 0) if close else (1, full, 0, 2, 0)
         if not x.XSendEvent(display, root, 0, (1 << 19) | (1 << 20), c.byref(event)):
             raise OSError(ERROR)
     finally:

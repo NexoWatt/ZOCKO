@@ -329,7 +329,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.12.4 · Spielen ohne das grüne RetroArch-Menü**\n\n"
+        + ("\n\n**ZOCKO OS 0.12.4 · TV-Ansicht bis 4K und Remote Play**\n\n"
+           "- Auf Fernsehern skalieren Dialoge, Beschriftungen und Tasten gemeinsam. Die Update-Meldung auf der Startseite lässt die Spiele frei.\n"
+           "- **Bibliothek → Select** öffnet bei löschbaren Spielen die Abfrage mit **Abbrechen** als Vorauswahl. **R3** oder **F1** öffnet das Spielprofil. USB-Spiele bleiben schreibgeschützt.\n"
+           "- **Remote → PlayStation oder Gaming-PC** für Kopplung, Zielauswahl, Vollbild und Fortsetzen. Für die erste Kopplung in Chiaki können Maus und Tastatur nötig sein. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.4/os/README.md#remote-play)\n"
+           "- **Retro → Systeme** bietet Controller, Ton und Grafik je Spiel für unterstützte Systeme. Dolphin startet das Spiel im Vollbild ohne Nutzungsstatistik. PS2, Xbox und Xbox 360 bleiben auf dem Pi experimentell. Die 4K-Oberfläche erfordert keine 4K-Spielauflösung.\n"
            "- Beim Spielstart aus ZOCKO OS bleibt das RetroArch-Menü auch mit älteren Controllerprofilen geschlossen. "
            "**PS**, **Guide** oder **Home** holt ZOCKO zurück. Alternativ **L1 + R1 + Start** drücken.\n"
            "- ZOCKO überspringt für diese Sitzung automatische RetroArch-Overrides. Eigene Konfigurationsdateien bleiben erhalten. "
