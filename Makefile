@@ -50,6 +50,7 @@ test: ui
 	python3 -B os/steam/check.py
 	python3 -B os/steam/test_account.py
 	python3 -B os/steam/test_arm_steam.py
+	python3 -B packaging-tools/test_ci_inputs.py
 
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
