@@ -44,6 +44,24 @@ for expected in ('kind = pc ? "" : getIntent().getStringExtra("kind")', 'onPageC
                  'KEYCODE_F11', 'KEYCODE_BUTTON_MODE', 'KEYCODE_GUIDE', 'BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE'):
     assert expected in stream, expected
 assert stream.index('player.addView(web') < stream.index('player.addView(exit')
+# Immediate motion is for the focused fullscreen game only. Never intercept
+# raw events or change Android's touch, button or mouse dispatch.
+stick = stream[stream.index('private void updateStickDispatch()'):stream.index('private void gamingPage(')]
+assert 'Build.VERSION.SDK_INT < 30 || web == null || !web.isAttachedToWindow()' in stick
+assert 'fullscreen && resumed && web.hasWindowFocus() && web.isFocused()' in stick
+assert 'if (direct == directStick) return;' in stick
+assert ('web.requestUnbufferedDispatch(direct ? InputDevice.SOURCE_CLASS_JOYSTICK '
+        ': InputDevice.SOURCE_CLASS_NONE)') in ' '.join(stick.split())
+assert stream.count('requestUnbufferedDispatch(') == 1
+assert 'dispatchGenericMotionEvent(' not in stream + screen
+assert 'web.setOnFocusChangeListener((view, focused) -> updateStickDispatch())' in stream
+for method in ('gamingPage(boolean trusted)', 'onWindowFocusChanged(boolean focused)',
+               'onPause()', 'onResume()'):
+    body = stream.split('void ' + method + ' {', 1)[1].split('\n    }', 1)[0]
+    assert 'updateStickDispatch();' in body, method
+    if method in ('onPause()', 'onResume()'):
+        assignment = 'resumed = ' + ('true' if method == 'onResume()' else 'false')
+        assert body.index(assignment) < body.index('updateStickDispatch();')
 browser = (src / 'BrowserActivity.java').read_text()
 assert 'setWebChromeClient(' not in browser and 'downloads::offer' in browser
 assert 'KEYCODE_BUTTON_B' in browser and 'KEYCODE_BUTTON_B' not in stream + screen

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import stat
 import struct
+import sys
 import threading
 import time
 import zipfile
@@ -14,6 +15,7 @@ import zlib
 MAX_ITEMS = 48
 MAX_SCAN = 4096
 MAX_MEMBER = 128 << 20
+IMPORT_NICE = 5
 RESERVE = 64 << 20
 STALE = 120
 TEMP = ('.crdownload', '.part', '.partial', '.tmp', '.download')
@@ -189,6 +191,15 @@ class Downloads:
         return dict(current, items=[item.copy() for item in current['items']])
 
     def _run(self):
+        # Linux niceness is per native thread. Keep ZIP decompression below
+        # games without changing the launcher or the children it starts.
+        if sys.platform == 'linux' and threading.current_thread() is self.thread:
+            try:
+                tid = threading.get_native_id()
+                if tid != os.getpid() and os.getpriority(os.PRIO_PROCESS, tid) < IMPORT_NICE:
+                    os.setpriority(os.PRIO_PROCESS, tid, IMPORT_NICE)
+            except (AttributeError, OSError):
+                pass  # The importer still works where priority changes are denied.
         while not self.stop.is_set():
             self.scan()
             self.stop.wait(1.25)

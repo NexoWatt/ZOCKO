@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +34,7 @@ public final class StreamActivity extends WebScreen {
     private LinearLayout tools;
     private Button exit, expand;
     private boolean eligible, fullscreen, automatic = true;
+    private boolean resumed, directStick;
     private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT;
 
     static boolean open(MainActivity host, String url, boolean pc, String kind) {
@@ -83,6 +85,18 @@ public final class StreamActivity extends WebScreen {
         }
     }
 
+    private void updateStickDispatch() {
+        // Android normally batches axis changes until a frame callback.
+        // Only request immediate joystick motion for a focused game. Leave
+        // touch scrolling, mouse input and button dispatch to the WebView.
+        if (Build.VERSION.SDK_INT < 30 || web == null || !web.isAttachedToWindow()) return;
+        boolean direct = fullscreen && resumed && web.hasWindowFocus() && web.isFocused();
+        if (direct == directStick) return;
+        web.requestUnbufferedDispatch(direct ? InputDevice.SOURCE_CLASS_JOYSTICK
+                : InputDevice.SOURCE_CLASS_NONE);
+        directStick = direct;
+    }
+
     private void gamingPage(boolean trusted) {
         eligible = trusted;
         expand.setVisibility(trusted ? View.VISIBLE : View.GONE);
@@ -93,6 +107,7 @@ public final class StreamActivity extends WebScreen {
         exit.setVisibility(hide ? View.VISIBLE : View.GONE);
         systemBars(hide);
         if (web != null) web.requestFocus();
+        updateStickDispatch();
     }
 
     private void toggle() {
@@ -117,6 +132,7 @@ public final class StreamActivity extends WebScreen {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused && fullscreen) systemBars(true);
+        updateStickDispatch();
     }
 
     @Override public void onCreate(Bundle state) {
@@ -153,6 +169,7 @@ public final class StreamActivity extends WebScreen {
         FrameLayout player = new FrameLayout(this);
         layout.addView(player, new LinearLayout.LayoutParams(FILL, 0, 1));
         web = new WebView(this);
+        web.setOnFocusChangeListener((view, focused) -> updateStickDispatch());
         player.addView(web, FILL, FILL);
         // This touch target belongs to ZOCKO, outside the WebView and its DOM.
         exit = button("‹ ZOCKO", v -> onBackPressed());
@@ -241,7 +258,19 @@ public final class StreamActivity extends WebScreen {
         web = null;
     }
 
-    @Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onPause() {
+        resumed = false;
+        updateStickDispatch();
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.onResume();
+        resumed = true;
+        updateStickDispatch();
+    }
+
     @Override protected void onDestroy() { destroyWeb(); super.onDestroy(); }
 }

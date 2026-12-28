@@ -63,6 +63,27 @@ class Tests(unittest.TestCase):
             self.start.assert_called_once()
             self.assertEqual(guard.call_count,2)
 
+    def test_running_chiaki_never_starts_a_second_client_to_list_devices(self):
+        with patch("game_sessions.guard", side_effect=[False, True, False]) as guard:
+            self.assertTrue(self.send(**PS)["ok"])
+            self.process.args = self.start.call_args.args[0]
+            self.devices.assert_called_once_with()
+            self.devices.reset_mock()
+            self.devices.return_value = []
+            self.assertTrue(self.send(**PS)["resumed"])
+            self.assertFalse(self.send(**PS)["ok"])  # Never relaunch if refocus failed.
+            for other in (dict(PS, name="Other"), dict(PS, host="10.0.0.13"),
+                          dict(PS, extra="x"), dict(PS, host="example.org")):
+                self.assertFalse(self.send(**other)["ok"])
+            self.assertEqual(guard.call_count, 3)
+            self.devices.assert_not_called()
+            # A fresh session always checks the registration again.
+            self.process.poll.return_value = 0
+            self.session.started = -10
+            self.assertFalse(self.send(**PS)["ok"])
+            self.devices.assert_called_once_with()
+            self.start.assert_called_once()
+
     def test_pc_pair_then_profile(self):
         self.assertTrue(self.send(action="remote-pair", host=PC["host"])["ok"])
         self.start.assert_called_once_with(["/usr/bin/moonlight", "pair", PC["host"]], quiet=True)

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -204,6 +205,42 @@ class DownloadsTests(unittest.TestCase):
         self.assertEqual(title.read_bytes(), NES)
         self.monitor.close()
         self.assertFalse(self.monitor.thread.is_alive())
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux per-thread priorities')
+    def test_zip_worker_priority_isolated_from_launcher_and_children(self):
+        before = os.getpriority(os.PRIO_PROCESS, 0)
+        self.archive('Game.zip', ('Game.nes', NES), compressed=True)
+        self.monitor.scan()  # Observe the download before the worker imports it.
+        self.assertFalse(self.games())
+        self.monitor.start()
+        title = self.library / 'nes/Game.nes'
+        until = time.monotonic() + 3
+        while not title.exists() and time.monotonic() < until:
+            time.sleep(.01)
+        self.assertEqual(title.read_bytes(), NES)
+        tid = self.monitor.thread.native_id
+        self.assertNotEqual(tid, os.getpid())
+        self.assertEqual(os.getpriority(os.PRIO_PROCESS, tid), max(before, 5))
+        self.assertEqual(os.getpriority(os.PRIO_PROCESS, 0), before)
+        child = subprocess.check_output([sys.executable, '-I', '-B', '-c',
+                                         'import os; print(os.getpriority(os.PRIO_PROCESS, 0))'])
+        self.assertEqual(int(child), before)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux per-thread priorities')
+    def test_priority_is_optional_and_never_raised(self):
+        for inherited, attempts in ((10, 0), (5, 0), (0, 1)):
+            self.reset()
+            with self.subTest(inherited=inherited), \
+                    mock.patch.object(os, 'getpriority', return_value=inherited), \
+                    mock.patch.object(os, 'setpriority', side_effect=PermissionError) as adjust, \
+                    mock.patch.object(self.monitor, 'scan', side_effect=self.monitor.stop.set) as scan:
+                self.monitor.start()
+                self.monitor.thread.join(2)
+                self.assertFalse(self.monitor.thread.is_alive())
+                scan.assert_called_once_with()
+                self.assertEqual(adjust.call_count, attempts)
+                if attempts:
+                    adjust.assert_called_once_with(os.PRIO_PROCESS, self.monitor.thread.native_id, 5)
 
     def test_running_transfer_visible_among_recent_files(self):
         slow = self.inbox / 'Test.zip.crdownload'

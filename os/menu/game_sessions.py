@@ -416,6 +416,11 @@ def request(data):
                         deadline = _stream_deadlines.get(key.game)
                         if deadline is not None:
                             row['remaining'] = max(0, math.ceil(deadline - time.monotonic()))
+                    if key.kind == 'stream' and win:
+                        import stream_router
+                        mode = stream_router.launch_mode(win.pid, key.game)
+                        if mode:
+                            row['streamMode'] = mode
                     rows.append(row)
                 return {'ok':True, 'sessions':rows}
             if data['id'] in current:

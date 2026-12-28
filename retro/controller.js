@@ -65,7 +65,8 @@
  }
  function create({android,down,up,dialog,close,show,isGame=()=>false,isTest=()=>false}){
    const slots=new Map();
-   let last=null,wizard=null,repeat=null,frame=0,asleep=document.hidden;
+   const webPads=!android&&typeof navigator.getGamepads==='function';
+   let last=null,wizard=null,repeat=null,frame=null,asleep=true;
    function device(slot,id,label,web){
      let d=slots.get(slot);
      if(d&&d.id!==id){disconnect(slot);d=null}
@@ -248,8 +249,8 @@
      for(const raw of keys)press(d,raw);
    }
    function poll(){
-     frame=requestAnimationFrame(poll);
      if(asleep)return;
+     frame=requestAnimationFrame(poll);
      let list;
      try{list=Array.from(navigator.getGamepads()||[])}catch{list=[]}
      const present=new Set();
@@ -266,16 +267,22 @@
    }
    function blur(){
      asleep=true;
+     if(frame!==null){cancelAnimationFrame(frame);frame=null}
      release();
    }
-   function focus(){asleep=document.hidden}
-   function visibility(){if(document.hidden)blur();else focus()}
+   // An X11 launcher can remain visible underneath the streaming window.
+   // Keep one polling loop only while focused. Android delivers native events.
+   function focus(){
+     if(document.hidden||(webPads&&document.hasFocus?.()===false))return blur();
+     asleep=false;
+     if(webPads&&frame===null)frame=requestAnimationFrame(poll);
+   }
    function unplug(e){if(!android&&e.gamepad)disconnect('web/'+e.gamepad.index)}
    window.addEventListener('blur',blur);
    window.addEventListener('focus',focus);
    window.addEventListener('gamepaddisconnected',unplug);
-   document.addEventListener('visibilitychange',visibility);
-   if(!android&&typeof navigator.getGamepads==='function')frame=requestAnimationFrame(poll);
+   document.addEventListener('visibilitychange',focus);
+   focus();
 
    // Changes stay in memory until the user explicitly saves the preview.
    const abort=['pad:abort','Abbrechen'];
@@ -440,14 +447,14 @@
      }
    }
    function destroy(){
-     cancelAnimationFrame(frame);release();cancel();
-     if(window.padAxes===nativeAxes)delete window.padAxes;
-     if(window.padRelease===release)delete window.padRelease;
-     if(window.ZPad.read===read)delete window.ZPad.read;
      window.removeEventListener('blur',blur);
      window.removeEventListener('focus',focus);
      window.removeEventListener('gamepaddisconnected',unplug);
-     document.removeEventListener('visibilitychange',visibility);
+     document.removeEventListener('visibilitychange',focus);
+     blur();cancel();
+     if(window.padAxes===nativeAxes)delete window.padAxes;
+     if(window.padRelease===release)delete window.padRelease;
+     if(window.ZPad.read===read)delete window.ZPad.read;
    }
    window.padAxes=nativeAxes;
    window.padRelease=release;

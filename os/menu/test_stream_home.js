@@ -15,7 +15,7 @@ const base=[
 let library={ok:true,played:[],games:[],fresh:[]};
 let now=100;
 const args={
- osSessions:{paint(){}},
+ hub:{profile:()=>({arch:'arm64',model:'Raspberry Pi 5'})},osSessions:{paint(){}},
  get:id=>base.find(a=>a.id===id),all:()=>base,read:(k,d)=>state.get(k)??d,
  write:(k,v)=>state.set(k,v),host:'linux',recent:[],tab:0,Date:{now:()=>++now},
  modal:{hidden:true},pcOpen:false,$:()=>({inert:false}),render:()=>{},
@@ -27,6 +27,25 @@ const code=fs.readFileSync(path.join(__dirname,'stream_shelf.js'),'utf8')+';osSt
 const boot=()=>vm.runInNewContext(code,{...args});
 async function check(){
  let shelf=boot();
+ assert.equal(shelf.mode(),'direct');
+ for(const choice of ['buffer','default','direct','malformed']){
+   state.set('streamMode',choice);
+   assert.equal(shelf.mode(),choice==='malformed'?'default':choice);
+ }
+ state.delete('streamMode');
+ for(const model of ['Linux-PC','Steam Deck']){
+   const pc=vm.runInNewContext(code,{...args,hub:{profile:()=>({model,arch:'x86_64'})}});
+   assert.equal(pc.mode(),'direct');
+   for(const choice of ['buffer','default','direct']){
+     state.set('streamMode',choice);
+     assert.equal(pc.mode(),choice);
+   }
+   state.delete('streamMode');
+ }
+ for(const model of ['Raspberry Pi 4','Linux-Gerät','Raspberry Pi 50']){
+   const other=vm.runInNewContext(code,{...args,hub:{profile:()=>({model,arch:'arm64'})}});
+   assert.equal(other.mode(),'default');
+ }
  const recent=()=>shelf.shortcuts([],a=>a.name+'|');
  assert.equal(shelf.homeTitles([],()=>''),'');
  for(const a of base.slice(0,7))shelf.stamp(a.id);

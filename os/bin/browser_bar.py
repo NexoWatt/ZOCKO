@@ -35,6 +35,19 @@ def game_pulse():
         pass
 
 
+class GameLease:
+    """Request the existing opt-in profile immediately on entry, then renew it."""
+    def __init__(self):
+        self.renew_at = 0
+
+    def update(self, playing, now):
+        if not playing:
+            self.renew_at = 0
+        elif now >= self.renew_at:
+            game_pulse()
+            self.renew_at = now + 3
+
+
 class StreamState:
     """Observe the active browser’s fullscreen state without polling X11 in a subprocess per frame."""
     def __init__(self, xid):
@@ -620,12 +633,14 @@ def main(heartbeat=None):
         redraw()
         position_keyboard()
 
+    lease = GameLease()
     next_pulse = 0
     input_timer = None
 
     def report():
         nonlocal next_pulse
         now = time.monotonic()
+        lease.update(game or (target and nav.game), now)
         if now >= next_pulse:
             if not target:
                 # Keep the controller count current in System diagnostics.
@@ -634,8 +649,6 @@ def main(heartbeat=None):
             if heartbeat is not None:
                 heartbeat()
             pulse(len(pads.players), now)
-            if game or (target and nav.game):
-                game_pulse()
             next_pulse = now + 3
 
     def refresh():

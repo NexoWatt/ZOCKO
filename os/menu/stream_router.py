@@ -1,9 +1,11 @@
 """One cloud window per provider. The caller serializes launches under the launcher lock."""
 import json
+import os
 from pathlib import Path
 import re
 import time
 
+import boost
 import stream_bridge
 import stream_performance
 import stream_session
@@ -16,6 +18,38 @@ XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
 STARTED = {}
 EXTENSION = "/usr/share/zocko/stream-tab"
 MODES = {"buffer": "/usr/share/zocko/stream-buffer", "direct": "/usr/share/zocko/stream-direct"}
+
+
+# Only by explicit request for a fresh regular Luna process on Pi 5.
+# This Chromium trial overrides the sender's video playout range and can
+# trade A/V sync or late frames for latency. Never part of automatic tuning.
+LUNA_TRIAL = "--force-fieldtrials=WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:40/"
+
+
+def launch_mode(pid, game):
+    """What the verified browser was started with, not the current menu preference."""
+    argv = stream_session._arguments(pid)
+    name = game.removeprefix("screen:")
+    if (name not in stream_session.PROVIDERS or not argv or
+            stream_session._profile(argv) != stream_session.PROFILES / ("zocko-" + name)):
+        return None
+    if name == "luna-compat":
+        return "compat"
+    flags = argv[1:argv.index("--")] if "--" in argv else argv[1:]
+    # The playout range belongs to the Chromium process even if the
+    # extension was disabled or failed to start.
+    if name == "luna" and LUNA_TRIAL in flags:
+        return "trial"
+    extensions = [flag.split("=", 1)[1] for flag in flags if flag.startswith("--load-extension=")]
+    if len(extensions) != 1 or "--disable-extensions" in flags:
+        return None
+    paths = extensions[0].split(",")
+    if "/usr/share/zocko/web-keyboard" not in paths:
+        return None
+    loaded = [mode for mode, path in MODES.items() if path in paths]
+    if len(loaded) > 1:
+        return None
+    return loaded[0] if loaded else "default"
 
 
 def closed(game):
@@ -43,6 +77,12 @@ def _luna_compat(build):
 
 def prepare(token, build):
     """Return None after activating an existing tab, or argv for the first window."""
+    trial = token == "trial:luna"
+    if trial:
+        if (os.uname().machine != "aarch64" or not boost.pi5()
+                or os.getenv("CHROMIUM_USER_FLAGS")):
+            raise ValueError("Der Luna-Test benötigt den ZOCKO-Browser auf einem Raspberry Pi 5.")
+        token = "direct:luna"
     mode, sep, title = token.partition(":")
     extension = MODES.get(mode) if sep else None
     if extension:
@@ -67,6 +107,18 @@ def prepare(token, build):
         token, deep = item["provider"], item["url"]
     compat = token == "luna-compat"
     argv = _luna_compat(build) if compat else build(token)
+    if trial:
+        expected = "--user-data-dir=" + str(stream_session.PROFILES / "zocko-luna")
+        if (not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+                or argv[1:2] != [expected] or stream_session._profile(argv, require_class=True) is None
+                or argv[-2:] != ["--", "https://luna.amazon.de/"] or "--" in argv[1:-2]
+                or "--ozone-platform=x11" not in argv or "--disable-extensions" in argv
+                or len([a for a in argv if a.startswith("--load-extension=")]) != 1
+                or any(s.startswith("--force-fieldtrial") for s in argv)):
+            raise ValueError("Der Luna-Test ist mit diesem Browserstart nicht verfügbar.")
+        if stream_session._running(stream_session.PROFILES / "zocko-luna"):
+            raise ValueError("Beende zuerst Luna und warte, bis alle Downloads abgeschlossen sind.")
+        argv = [*argv[:-2], LUNA_TRIAL, *argv[-2:]]
     if "--class=ZockoStream" not in argv:
         return argv
     import game_sessions
@@ -86,6 +138,16 @@ def prepare(token, build):
     now = time.monotonic()
     if now - STARTED.get(profile, -10) < 6:
         raise ValueError("Die Cloud startet bereits. Warte kurz auf das Fenster.")
+    if provider == "luna" and not trial:
+        # A download can keep the process alive after the last window closes.
+        # Don't inherit a previous experiment on a new, ordinary launch.
+        try:
+            link = stream_session.PROFILES / "zocko-luna" / "SingletonLock"
+            suffix = link.readlink().name.rsplit("-", 1)[-1]
+            if re.fullmatch(r"[1-9][0-9]{0,8}", suffix) and launch_mode(int(suffix), "screen:luna") == "trial":
+                raise ValueError("Der Luna-Test wird noch beendet. Warte offene Downloads ab und versuche es erneut.")
+        except OSError:
+            pass
     if provider:
         index = next(i for i, flag in enumerate(argv) if flag.startswith("--load-extension="))
         argv[index] += "," + EXTENSION

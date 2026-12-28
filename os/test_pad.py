@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import selectors
 import stat
+import struct
 import sys
 import tempfile
 import unittest
@@ -40,6 +41,7 @@ class PadTests(unittest.TestCase):
         self.addCleanup(self.monitor.close)
         self.nodes = {}
         self.state = {}
+        self.masks = []
         self.capabilities = set(CAPS)
         self.stub(pad, "devices", lambda: self.nodes.items())
         self.preferred = "/dev/input/event5"
@@ -58,6 +60,10 @@ class PadTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def ioctl(self, fd, request, buf):
+        if request == 0x40104593:
+            self.assertEqual(buf, struct.pack("IIQ", 3, 0, 0))
+            self.masks.append(fd)
+            return buf
         if request == pad.EVIOCGBIT_ABS:
             return bytes(8)
         self.assertEqual(len(buf), 96)
@@ -86,6 +92,32 @@ class PadTests(unittest.TestCase):
         self.assertTrue(ready)
         for key, _ in ready:
             self.monitor.read(key.data)
+
+    def test_only_mask_axes_on_each_new_gamepad_reader(self):
+        self.plug()
+        self.capabilities = {30, 31}
+        self.monitor.scan()
+        self.assertEqual(self.masks, [])
+        self.capabilities = CAPS
+        self.monitor.scan()
+        self.monitor.scan()
+        self.assertEqual(self.masks, [self.monitor.pads[PATH][1].fd])
+        self.plug()
+        self.monitor.scan()
+        self.assertEqual(len(self.masks), 2)
+
+    def test_home_when_kernel_rejects_filter(self):
+        def unsupported(fd, request, buf):
+            if request == pad.EVIOCSMASK:
+                raise OSError("unsupported")
+            return self.ioctl(fd, request, buf)
+
+        writer = self.plug()
+        with patch.object(pad.fcntl, "ioctl", unsupported):
+            self.monitor.scan()
+        self.send(writer, pad.EVENT.pack(0, 0, pad.EV_ABS, 0, 15000),
+                  press(PS), press(PS, 0, 80000))
+        self.home.assert_called_once_with()
 
     def test_chord_all_orders_no_repeat_and_rearm(self):
         writer = self.plug()

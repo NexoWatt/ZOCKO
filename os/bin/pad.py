@@ -12,7 +12,7 @@ import sys
 import time
 
 EVENT = struct.Struct("llHHi")  # Linux input_event on x86_64 and aarch64
-EV_SYN, EV_KEY = 0, 1
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 SYN_REPORT, SYN_DROPPED = 0, 3
 CHORD = {310, 311, 315}  # BTN_TL, BTN_TR, BTN_START
 GUIDE = {316, 102, 172}  # BTN_MODE, KEY_HOME, KEY_HOMEPAGE on gamepads only
@@ -23,6 +23,18 @@ KEY_BYTES = 0x300 // 8
 EVIOCGBIT_KEY = 0x80004521 | (KEY_BYTES << 16)
 EVIOCGBIT_ABS = 0x80084523
 EVIOCGKEY = 0x80004518 | (KEY_BYTES << 16)
+EVIOCSMASK = 0x40104593  # _IOW('E', 0x93, struct input_mask)
+
+
+def ignore_axes(fd):
+    """Keep stick/trigger traffic out of this evdev reader's queue only."""
+    try:
+        # Empty EV_ABS allowlist. Other clients, including the actual game,
+        # still receive every axis. Closing this fd discards its filter.
+        fcntl.ioctl(fd, EVIOCSMASK, struct.pack("IIQ", EV_ABS, 0, 0))
+        return True
+    except OSError:
+        return False  # Older kernels can still filter in userspace.
 
 
 def bitmap(fd, request):
@@ -143,6 +155,7 @@ class Monitor:
 
     def attach(self, fd, kind):
         if controller_fd(fd, bitmap(fd, EVIOCGBIT_KEY)):
+            ignore_axes(fd)
             return Buttons(fd, self.recover)
 
     def scan(self, *, master_only=False):

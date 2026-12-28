@@ -57,7 +57,11 @@
        active.has(receiver))return;
     active.add(receiver);
     let own=null, bad=0, good=0, high=0, lower=0, previous=null, missed=0, timer;
-    let managed=receiver.jitterBufferTarget==null;
+    // Chromium exposes two distinct JS properties backed by the same native
+    // minimum. A legacy provider hint also takes precedence over our request.
+    const available=()=>receiver.playoutDelayHint==null&&receiver.jitterBufferTarget===own;
+    let managed=available();
+    const peer=event.currentTarget;
     let stopped=false;
     function stop(){
       if(stopped)return;
@@ -65,15 +69,19 @@
       clearTimeout(timer);
       active.delete(receiver);
       source.removeEventListener('ended',stop);
+      peer?.removeEventListener('connectionstatechange',changed);
       try{
-        if(managed&&own!==null&&receiver.jitterBufferTarget===own)receiver.jitterBufferTarget=null;
+        if(managed&&own!==null&&available())receiver.jitterBufferTarget=null;
       }catch{}
     }
+    function changed(){
+      if(peer?.connectionState==='closed')stop();
+    }
     function valid(){
-      return !stopped&&source.readyState==='live';
+      return !stopped&&source.readyState==='live'&&peer?.connectionState!=='closed';
     }
     function setTarget(next){
-      if(receiver.jitterBufferTarget!==own)managed=false;
+      if(!available())managed=false;
       if(managed&&next!==own){
         receiver.jitterBufferTarget=next;
         own=next;
@@ -85,6 +93,7 @@
         // A first reading is only a baseline. Require two complete, lossless
         // intervals with moving video before requesting the minimum delay.
         const stable=!missed&&previous&&ms<8&&video.packetsReceived>previous.packetsReceived&&
+          video.timestamp-previous.timestamp>=500&&video.timestamp-previous.timestamp<=2500&&
           Number.isSafeInteger(video.packetsLost)&&video.packetsLost===previous.packetsLost&&
           Number.isSafeInteger(video.framesDecoded)&&Number.isSafeInteger(previous.framesDecoded)&&
           video.framesDecoded>previous.framesDecoded;
@@ -123,7 +132,10 @@
            (Number.isSafeInteger(video.framesDecoded)&&video.framesDecoded===previous?.framesDecoded)){
           bad=good=high=lower=0;
           if(direct)setTarget(null);
-          if(++missed>=5)return stop();
+          missed++;
+          // Padding may outlast a pause. Keep one slow check on a live direct
+          // receiver so the same track can recover without renegotiation.
+          if(missed>=5&&!direct)return stop();
         }else{
           try{report(video,previous,stats)}catch{}
           if(!valid())return stop();
@@ -133,11 +145,13 @@
             framesDecoded:video.framesDecoded,totalDecodeTime:video.totalDecodeTime,timestamp:video.timestamp,
             jitterBufferDelay:video.jitterBufferDelay,jitterBufferEmittedCount:video.jitterBufferEmittedCount};
         }
-        timer=setTimeout(sample,2000);
+        if(valid())timer=setTimeout(sample,direct&&missed<3?750:2000);
+        else stop();
       }catch{stop()}
     }
     source.addEventListener('ended',stop,{once:true});
-    timer=setTimeout(sample,2000);
+    peer?.addEventListener('connectionstatechange',changed);
+    timer=setTimeout(sample,direct?750:2000);
   }
   // The track event does not bubble to the document. Register a passive
   // listener before negotiation, forwarding the browser call unchanged.

@@ -67,6 +67,14 @@ def valid_health(value):
     return all(type(n) is int and lo <= n <= hi for n, lo, hi in zip(value, minimum, HEALTH_MAX))
 
 
+def valid_delay(value):
+    return type(value) is int and 0 <= value <= 4000
+
+
+# Independent expiry so a fresh screen measurement cannot revive old network data.
+MEASUREMENTS = {"networkHealth": valid_health, "displayDelay": valid_delay}
+
+
 def visit(games, item):
     """Keep the original start when revisiting a page, including during pause."""
     known = next((game for game in games if game["id"] == item["id"]), item)
@@ -135,7 +143,7 @@ def serve():
         games=[]
         started=False
         playing_until=0
-        health=None
+        readings={}
         pending=None
         try:
             while True:
@@ -150,13 +158,13 @@ def serve():
                     item=title(provider,msg.get("game"))
                     if item:
                         if not games or games[0]["id"]!=item["id"]:
-                            health=None
+                            readings.clear()
                         games=visit(games,item)
                         started=False
                     elif msg=={"clear":True}:
                         games=[]
                         stats={}
-                        health=None
+                        readings.clear()
                     elif provider=="luna" and msg.get("lunaHint") is True:
                         stats["lunaHint"]=True
                     elif isinstance(msg.get("fresh"),list):
@@ -168,8 +176,9 @@ def serve():
                         if games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
                             now=time.monotonic()
                             playing_until=now+LIVE_SECONDS
-                            if valid_health(msg.get("networkHealth")):
-                                health=dict(at=now,game=games[0]["id"],values=msg["networkHealth"])
+                            for key, valid in MEASUREMENTS.items():
+                                if valid(msg.get(key)):
+                                    readings[key]=dict(at=now,game=games[0]["id"],values=msg[key])
                             if not started:
                                 games[0]["played"]=time.time_ns()//1_000_000
                                 started=True
@@ -197,15 +206,16 @@ def serve():
                         now=time.monotonic()
                         if games and now<playing_until:
                             reply["playing"]=games[0]["id"]
-                        if health and 0 <= now-health["at"] < HEALTH_SECONDS:
-                            reply["networkHealth"]=health
-                        else:
-                            health=None
+                        for key, reading in list(readings.items()):
+                            if 0 <= now-reading["at"] < HEALTH_SECONDS:
+                                reply[key]=reading
+                            else:
+                                del readings[key]
                         client.sendall(json.dumps(reply).encode())
                     elif req=={"action":"clear"}:
                         games=[]
                         stats={}
-                        health=None
+                        readings.clear()
                         playing_until=0
                         client.sendall(b'{"ok":true}')
                     elif type(req) is dict and set(req)=={"open"} and not pending:
@@ -276,13 +286,14 @@ def inventory(stats=None):
                             stats.setdefault("playing",{})[provider]=item["id"]
                         # The socket is local but still untrusted. Never pass
                         # through timestamps, URLs, other games or extra fields.
-                        health=state.get("networkHealth")
-                        if (type(health) is dict and health.get("game")==item["id"] and
-                                state.get("playing",item["id"])==item["id"] and
-                                type(health.get("at")) in (int,float) and health["at"]>=0 and
-                                sampled-HEALTH_SECONDS < health["at"] <= sampled and
-                                valid_health(health.get("values"))):
-                            stats.setdefault("networkHealth",{})[provider]=health["values"]
+                        for key, valid in MEASUREMENTS.items():
+                            reading=state.get(key)
+                            if (type(reading) is dict and reading.get("game")==item["id"] and
+                                    state.get("playing",item["id"])==item["id"] and
+                                    type(reading.get("at")) in (int,float) and reading["at"]>=0 and
+                                    sampled-HEALTH_SECONDS < reading["at"] <= sampled and
+                                    valid(reading.get("values"))):
+                                stats.setdefault(key,{})[provider]=reading["values"]
                     stamp=raw.get("played")
                     if type(stamp) is int and 1_577_836_800_000<=stamp<=now:
                         item["played"]=stamp
@@ -302,10 +313,10 @@ def request(data):
         stats={}
         rows=inventory(stats)
         stats.pop("fresh",None)
-        health=stats.pop("networkHealth",{})
+        metrics={key:stats.pop(key) for key in MEASUREMENTS if key in stats}
         return dict(ok=True,lunaHint=stats.pop("lunaHint",False),playing=stats.pop("playing",{}),
                     games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats,
-                    **({"networkHealth":health} if health else {}))
+                    **metrics)
     return {"ok":False}
 
 
