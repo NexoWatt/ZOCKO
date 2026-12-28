@@ -1,0 +1,39 @@
+# Grafik für einzelne Spiele in ZOCKO OS 0.12.1
+
+Öffne im Spielprofil **Grafik für dieses Spiel**. ZOCKO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über ZOCKO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht ZOCKOs Startoptionen.
+
+**Automatisch** prüft beim Start erneut, welche Grafikeinheit, CPU, Speichermenge, Prozessorarchitektur und Bildschirmgröße verfügbar sind. Der Wechsel zwischen dem eingebauten Steam-Deck-Display und einem Fernseher wird dadurch berücksichtigt. **Leistung**, **Ausgewogen** und **Qualität** legen das Profil für diesen Titel fest. **Spielvorgabe** lässt die Startoptionen unverändert. Mit **Automatisch** entfernst du die gespeicherte Auswahl.
+
+## Was automatisch gewählt wird
+
+- Bei fehlender Grafikbeschleunigung, weniger als vier CPU-Threads oder unter 3 GiB nutzbarem RAM beginnt ZOCKO mit **Leistung**. Das gilt auch, wenn die lokal gespeicherten Steam-Mindestanforderungen mehr RAM nennen, als das System meldet.
+- Auf ARM64 wählt ZOCKO bei Steam, Dolphin und SuperTuxKart ebenfalls **Leistung**. Bei leichteren Spielen ist **Ausgewogen** möglich. Für automatische Startauflösungen ist die Breite auf dem Pi auf 1280 Pixel begrenzt.
+- Bei ausgewählten leistungsstärkeren PC-Grafikkarten, mindestens sechs CPU-Threads und ausreichend RAM kann ZOCKO **Qualität** wählen. Ansonsten gilt **Ausgewogen**.
+- Die Zielbreiten liegen bei höchstens 1280, 1600 oder 2560 Pixeln. ZOCKO erhält das Seitenverhältnis und berücksichtigt das primäre Display. Ein 1280 × 800 großes Steam-Deck-Display bleibt so bei 1280 × 800. Falls X11 keine Auflösung liefert, verwendet ZOCKO 1280 × 720 als vorsichtige Vorgabe.
+
+Diese Regeln sind Startwerte. Sie messen keine Bildrate im Spiel und garantieren keine bestimmte Leistung. Nur Spiele mit passenden Startoptionen erhalten ein FPS-Ziel. Auf dem Pi oder bei knapper Leistung sind das im Profil **Leistung** höchstens 30 FPS, auf stärkeren PCs bis zu 120. **Ausgewogen** zielt auf bis zu 60 FPS und **Qualität** auf bis zu 120 FPS. Die erkannte Bildwiederholrate begrenzt diese Werte.
+
+## Welche Einstellungen tatsächlich übergeben werden
+
+| Startweg | Änderung beim Start |
+| --- | --- |
+| SuperTux, SuperTuxKart, OpenTTD | Auflösung über die jeweilige Kommandozeile |
+| Pingus und The Battle for Wesnoth | Auflösung und FPS-Ziel |
+| LÖVE-Spiele aus PortMaster und Luanti | VSync-Vorgabe für kompatible Mesa-OpenGL-Treiber. Leistung und Ausgewogen erlauben dem Spiel, den Standard zu ändern. Qualität fordert synchronisierte Ausgabe an. Das Spiel wählt die Auflösung. |
+| Dolphin | Interne Auflösung abhängig von Profil und Bildschirm, maximal 1×, 2× oder 4×. MSAA und SSAA werden abgeschaltet. |
+| PPSSPPQt | Interne Auflösung bis 1×, 2× oder 4×, Vollbild und Texturfilter. In dieser Sitzung speichert PPSSPP keine Einstellungsänderungen. Für Änderungen im Emulator wähle **Spielvorgabe**. Spielstände bleiben auf demselben Memory Stick. |
+| RetroArch und Mednafen | Bei Leistung ganzzahlige Skalierung, bei Ausgewogen scharfes Bild mit beibehaltenem Seitenverhältnis und bei Qualität ein weicherer Filter. Eigene Core-, Modul- und Spielprofile können Vorrang haben. |
+| Steam auf PC und Pi | Bekannte Titel bekommen Startoptionen für Source, Unity, Unreal oder OpenTTD. Für weitere installierte Titel prüft ZOCKO die Steam-Bibliothek auf typische Unity- oder Unreal-Dateien. Ohne eindeutige Zuordnung erscheint eine Empfehlung für die Einstellungen im Spiel. |
+| Windows-EXE über Wine | Virtueller Desktop im eigenen Wine-Profil des Spiels und FPS-Ziel für kompatible DXVK-Versionen. WineD3D nutzt das DXVK-Limit nicht. |
+
+Bei Emulatoren verändert ZOCKO das Spieltempo nicht. Steam, Proton und FEX müssen für den Titel und die Hardware geeignet sein. Spiele können Optionen ignorieren oder ihre eigenen Einstellungen behalten. Die ZOCKO-Auswahl entfernt keine vom Spiel selbst gespeicherten Werte.
+
+## Technische Hinweise
+
+Die Auswahl pro Spielkennung liegt in `~/.config/zocko/game-graphics.json`. Hardwaredaten, ROM-Pfade, Konten und Startbefehle werden dort nicht gespeichert. Temporäre Emulatoroptionen liegen im privaten Laufzeitverzeichnis der Sitzung. Die Grafikeinrichtung ändert weder den X11-Desktop noch die Systemkonfiguration. Das Spiel selbst kann im Vollbild einen anderen Anzeigemodus verwenden.
+
+Die Erkennung nutzt den aktiven Steam-Client und dessen registrierte Bibliotheken. ZOCKO prüft die App-ID und den Installationsstatus. Bei Unity werden Player-Bibliothek, passendes Programm und Spieldaten benötigt. Bei Unreal werden der Engine-Ordner, eine passende Shipping-Datei und der Datenordner geprüft. Die Suche ist auf 256 Einträge im Installationsordner begrenzt. ZOCKO folgt dort keinen symbolischen Links und startet keine Erkennungsprogramme aus dem Spielordner. Die Kommandozeile verwendet ausschließlich fest hinterlegte Optionen und berechnete Zahlenwerte.
+
+Die Umsetzung orientiert sich an [Dolphin 2606a](https://github.com/dolphin-emu/dolphin/blob/2606a/Source/Core/Core/Config/GraphicsSettings.cpp), [PPSSPP 1.19.3](https://github.com/hrydgard/ppsspp/blob/v1.19.3/UI/NativeApp.cpp), [RetroArch](https://github.com/libretro/RetroArch/blob/master/docs/retroarch.6), [Mednafen](https://mednafen.github.io/documentation/mednafen.html), [Steam](https://help.steampowered.com/en/faqs/view/7d01-d2dd-d75e-2955) und [DXVK](https://github.com/doitsujin/dxvk/wiki/Configuration).
+
+Die Offline-Tests laufen mit `python3 -B os/menu/test_game_graphics.py`. Sie prüfen Startbefehle, simulierte Geräte, den Umgang mit vorhandenen Einstellungen und die Erkennung in temporären Steam-Bibliotheken. Die tatsächliche Bildausgabe und Geschwindigkeit einzelner Spiele auf Pi 5 und Steam Deck müssen noch auf den Geräten geprüft werden.

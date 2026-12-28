@@ -1,6 +1,6 @@
 # Steam auf dem Raspberry Pi 5
 
-ZOCKO OS 0.12.0 kann den experimentellen ARM64-Client von Steam direkt auf dem Pi einrichten. Er läuft lokal und braucht zum Spielen keinen zweiten PC. Valve unterstützt ARM-Geräte derzeit nicht offiziell. Auch eine erfolgreiche Installation sagt nichts über die Bildrate oder Kompatibilität eines einzelnen Spiels aus.
+ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf dem Pi einrichten. Er läuft lokal und braucht zum Spielen keinen zweiten PC. Valve unterstützt ARM-Geräte derzeit nicht offiziell. Auch eine erfolgreiche Installation sagt nichts über die Bildrate oder Kompatibilität eines einzelnen Spiels aus.
 
 ## Einrichtung
 

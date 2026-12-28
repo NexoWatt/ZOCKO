@@ -1,0 +1,281 @@
+"""OS graphics profiles with real launch recipes and synthetic hardware. No X server required."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.extend((str(ROOT / "linux"), str(ROOT / "os/steam")))
+import arm_steam
+import launcher
+import game_graphics as graphics
+import hardware
+import native_games
+
+ROM = "rom:" + "a" * 32
+EXE = "b" * 32
+TV = """Screen 0: minimum 16 x 16, current 5760 x 2160, maximum 16384 x 16384
+HDMI-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis)
+   1920x1080  50.00*+
+HDMI-2 connected primary 3840x2160+1920+0 (normal left inverted right x axis y axis)
+   3840x2160  60.00+  119.88*
+"""
+DECK = """eDP connected primary 1280x800+0+0 right (normal left inverted right x axis y axis)
+   800x1280   90.00*+
+"""
+
+
+class Profiles(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.runtime = self.home / "run"
+        self.runtime.mkdir()
+        self.config = self.home / "config"
+        self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.runtime), XDG_CONFIG_HOME=str(self.config)))
+        self.enterContext(patch.multiple(graphics, PROFILES=self.config / "zocko/game-graphics.json",
+                                         CACHE=self.home / "requirements"))
+        self.enterContext(patch.object(os, "getuid", return_value=1000))
+        self.enterContext(patch.object(os, "geteuid", return_value=1000))
+        self.arch = self.enterContext(patch.object(os, "uname", return_value=SimpleNamespace(machine="aarch64")))
+        self.device = dict(ok=True, model="Raspberry Pi 5", arch="aarch64", cores=4, ramTotal=7860,
+                           cpuModel="Cortex-A76", vulkan="V3D 7.1", accelerated=True)
+        self.probe = self.enterContext(patch.object(hardware, "request", return_value=self.device))
+        self.screen = self.enterContext(patch.object(hardware, "_probe", return_value=TV))
+        self.enterContext(patch.object(native_games, "STORE", self.home / "native"))
+
+    def native(self, key):
+        return native_games._argv(native_games.GAMES[key], native_games.STORE / self.arch.return_value.machine / key)
+
+    def profile(self, key, mode=None, **options):
+        request = dict(action="graphics-status", id=key, **options)
+        if mode:
+            request.update(action="graphics-set", mode=mode)
+        response = graphics.request(request)
+        self.assertTrue(response["ok"], response)
+        return response
+
+    def pc(self):
+        self.arch.return_value.machine = "x86_64"
+        self.device.update(model="ZOCKO PC", arch="x86_64", cores=12, ramTotal=16000,
+                           vulkan="AMD Radeon RX 7700 XT")
+
+    def test_device_policy_and_primary_output(self):
+        self.assertEqual(graphics._screen(TV), (3840, 2160, 120))
+        self.assertEqual(graphics._screen(DECK), (1280, 800, 90))
+        self.assertIsNone(graphics._screen("missing output"))
+        self.assertEqual(self.profile("native:supertuxkart")["effective"], "performance")
+        self.assertEqual(self.profile("native:supertux")["effective"], "balanced")
+        self.pc()
+        self.assertEqual(self.profile("steam:730")["effective"], "quality")
+        for low in ({"cores": 2}, {"ramTotal": 2000}, {"vulkan": "llvmpipe"}, {"vulkan": None, "accelerated": False}):
+            with patch.dict(self.device, low):
+                self.assertEqual(self.profile("steam:730")["effective"], "performance")
+        self.screen.return_value = DECK
+        self.device.update(model="Steam Deck OLED", vulkan="AMD Custom GPU")
+        current = self.profile("native:supertuxkart")
+        self.assertEqual((current["effective"], current["width"], current["height"]), ("balanced", 1280, 800))
+        self.screen.assert_called_with("/usr/bin/xrandr", "--current")
+
+    def test_native_title_overrides_and_ports(self):
+        kart = self.native("supertuxkart")
+        self.assertEqual(graphics.prepare(kart), kart + ["--screensize=1280x720"])
+        self.assertEqual(self.profile("zlocal:native:supertuxkart", "quality")["mode"], "quality")
+        self.assertEqual(graphics.prepare(kart)[-1], "--screensize=2560x1440")
+        self.assertEqual(graphics.prepare(self.native("supertux"))[-2:], ["--geometry", "1280x720"])
+        self.assertEqual(graphics.prepare(self.native("openttd"))[-2:], ["-r", "1280x720"])
+        self.assertEqual(graphics.prepare(self.native("pingus"))[-4:], ["--geometry", "1280x720", "--fps", "60"])
+        self.assertEqual(graphics.prepare(self.native("wesnoth"))[-4:], ["--resolution", "1280x720", "--max-fps", "60"])
+        for slug, game in native_games.GAMES.items():
+            if game.digest or slug == "luanti":
+                cmd = self.native(slug)
+                result = graphics.prepare(cmd)
+                self.assertEqual(result[:3], ["/bin/busybox", "env", "vblank_mode=2"])
+                self.assertEqual(result[3:], cmd[2:])
+        self.assertNotIn("vblank_mode", os.environ)
+        self.profile("native:supertuxkart", "off")
+        self.assertEqual(graphics.prepare(kart), kart)
+        self.profile("native:supertuxkart", "auto")
+        self.assertEqual(json.loads(graphics.PROFILES.read_text()), {})
+        self.assertNotIn(str(self.home), str(self.profile("native:supertuxkart")))
+
+    def test_ppsspp_preserves_existing_cpu_and_user_files(self):
+        system = self.config / "ppsspp/PSP/SYSTEM"
+        system.mkdir(parents=True)
+        ini = system / "ppsspp.ini"
+        save = system.parent / "SAVEDATA" / "test.bin"
+        save.parent.mkdir()
+        save.write_bytes(b"untouched save")
+        args = ["/usr/bin/PPSSPPQt", "/game/Title One.iso"]
+        for cpu, flag in enumerate(["-i", "-j", "-r", "-J"]):
+            ini.write_text(f"[CPU]\nCPUCore = {cpu}\n")
+            result = graphics.prepare(args, ROM)
+            self.assertEqual(result[1], flag)
+            self.assertTrue(result[2].startswith("--appendconfig="))
+            fragment = Path(result[2].split("=", 1)[1])
+            self.assertEqual(fragment.parent, self.runtime)
+            self.assertIn("InternalResolution = 2", fragment.read_text())
+            self.assertEqual(result[-1], args[-1])
+            self.assertEqual(ini.read_text(), f"[CPU]\nCPUCore = {cpu}\n")
+        self.assertEqual(save.read_bytes(), b"untouched save")
+
+    def test_dolphin_keeps_input_and_does_not_change_other_roms(self):
+        args = ["dolphin-emu", "-C", "Wiimote.Wiimote1.Source=2", "-b", "-e", "/game/Title.wbfs"]
+        self.assertIn("GFX.Settings.InternalResolution=1", graphics.prepare(args, ROM))
+        self.profile(ROM, "quality", emulator="dolphin")
+        result = graphics.prepare(args, ROM)
+        self.assertIn("GFX.Settings.InternalResolution=4", result)
+        self.assertEqual(result[-5:], args[1:])
+        self.assertIn("GFX.Settings.InternalResolution=1", graphics.prepare(args, ROM.replace("a", "f")))
+
+    def test_retroarch_preserves_controller_fragment_and_saves(self):
+        pads = self.runtime / "pads.cfg"
+        pads.write_text('input_driver = "x"')
+        for exe in ("retroarch", "zocko-retro"):
+            args = [exe, "--appendconfig", str(pads), "-L", "/core.so", "/game/Title.sfc"]
+            result = graphics.prepare(args, "pack:sternwache")
+            first, fragment = result[2].split("|")
+            self.assertEqual(first, str(pads))
+            self.assertEqual(result.count("--appendconfig"), 1)
+            self.assertEqual(result[-3:], args[-3:])
+            self.assertEqual(args[2], str(pads))
+            self.assertIn('config_save_on_exit = "false"', Path(fragment).read_text())
+            self.assertNotIn("savefile", Path(fragment).read_text())
+            self.assertEqual(pads.read_text(), 'input_driver = "x"')
+
+    def test_mednafen_combines_input_override(self):
+        pad = self.runtime / "zocko-pad-md.cfg"
+        pad.write_text("sound.driver sdl\n")
+        args = ["mednafen", "-force_module", "md", "-ovconfig", str(pad), "/game/Title.md"]
+        result = graphics.prepare(args, ROM)
+        self.assertEqual(result.count("-ovconfig"), 1)
+        fragment = Path(result[-2]).read_text()
+        self.assertIn("sound.driver sdl", fragment)
+        self.assertIn("md.videoip 0", fragment)
+        self.assertEqual(pad.read_text(), "sound.driver sdl\n")
+
+    def test_steam_client_arguments_and_unknown_titles(self):
+        arm = ["/usr/bin/bwrap", "--clearenv", "--", "/home/zocko/.local/share/Steam/steamrtarm64/steam"]
+        pc = ["/usr/bin/flatpak", "run", "--user", "com.valvesoftware.Steam"]
+        for client in (arm, pc):
+            self.assertEqual(graphics.prepare(client + ["-bigpicture"]), client + ["-bigpicture"])
+            install = client + ["steam://install/730"]
+            self.assertEqual(graphics.prepare(install), install)
+            for title, flags in [("730", ["-w", "1280", "-h", "720", "+fps_max", "30"]),
+                                 ("874390", ["-screen-width", "1280", "-screen-height", "720"]),
+                                 ("996580", ["-ResX=1280", "-ResY=720"]),
+                                 ("1536610", ["-r", "1280x720"]), ("123456", [])]:
+                command = client + ["-applaunch", title]
+                self.assertEqual(graphics.prepare(command), command + flags)
+        self.assertIn("Empfehlung", self.profile("steam:123456")["summary"])
+
+    def test_steam_registered_libraries_engine_evidence_and_real_arm_command(self):
+        self.enterContext(patch.object(graphics, "_LAUNCHER", None))
+        graphics.set_launcher(launcher)
+        self.enterContext(patch.object(Path, "home", return_value=self.home))
+        with patch.object(arm_steam, "status", return_value={"ready": True, "fex": True}), \
+                patch.object(arm_steam, "local", side_effect=lambda name, *args: self.home / name):
+            client = arm_steam.client()
+        self.assertIn(arm_steam.PROVIDER, client)
+        self.enterContext(patch.object(launcher, "native_command", return_value=client))
+        apps = self.home / ".local/share/Steam/steamapps"
+        root = apps / "common" / "Example"
+        root.mkdir(parents=True)
+        manifest = apps / "appmanifest_123456.acf"
+        content = '"AppState" { "appid" "123456" "StateFlags" "4" "name" "Trial" "installdir" "Example" }'
+        manifest.write_text(content)
+        command = client + ["-applaunch", "123456"]
+        self.assertEqual(graphics.prepare(command), command)
+        player = root / "UnityPlayer.so"
+        player.write_bytes(b"test")
+        self.assertEqual(graphics.prepare(command), command)
+        (root / "Example.x86_64").write_bytes(b"test")
+        data = root / "Example_Data"
+        data.mkdir()
+        (data / "globalgamemanagers").write_bytes(b"test")
+        self.assertEqual(graphics.prepare(command), command + ["-screen-width", "1280", "-screen-height", "720"])
+        self.assertEqual(self.profile("steam:123456")["backend"], "unity")
+        for bad in [content.replace('"4"', '"3"'), content.replace("123456", "123"),
+                    content.replace("Example", "../Example")]:
+            manifest.write_text(bad)
+            self.assertEqual(graphics.prepare(command), command)
+        manifest.write_text(content)
+        player.rename(self.home / "outside")
+        player.symlink_to(self.home / "outside")
+        self.assertEqual(graphics.prepare(command), command)
+        player.unlink()
+        (root / "Engine").mkdir()
+        binary = root / "Trial/Binaries/Win64/Trial-Win64-Shipping.exe"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"test")
+        (root / "Trial/Content/Paks").mkdir(parents=True)
+        self.assertEqual(graphics.prepare(command), command + ["-ResX=1280", "-ResY=720"])
+        player.write_bytes(b"test")  # Ambiguous engines must not receive flags.
+        self.assertEqual(graphics.prepare(command), command)
+        player.unlink()
+        root.rename(self.home / "elsewhere")
+        root.symlink_to(self.home / "elsewhere")
+        self.assertEqual(graphics.prepare(command), command)
+
+    def test_steam_store_cache_is_checked_by_appid(self):
+        self.pc()
+        self.assertEqual(graphics._ram("steam:730"), 8192)
+        self.assertEqual(graphics._ram("steam:9999999"), 0)
+        graphics.CACHE.mkdir()
+        path = graphics.CACHE / "730.json"
+        path.write_text('{"id": 730, "ramMiB": 24576}')
+        status = self.profile("steam:730")
+        self.assertEqual(status["effective"], "performance")
+        self.assertIn("24576", status["note"])
+        path.write_text('{"id": 570, "ramMiB": 24576}')
+        self.assertEqual(self.profile("steam:730")["effective"], "quality")
+
+    def test_wine_isolated_prefix_and_spaces(self):
+        self.pc()
+        cmd = ["flatpak", "run", "--nofilesystem=host:reset", "--filesystem=/game",
+               "--env=WINEPREFIX=/profiles/" + EXE, "org.winehq.Wine", "/game/Game Name.exe"]
+        result = graphics.prepare(cmd)
+        self.assertEqual(result[:5], cmd[:5])
+        self.assertIn("--env=DXVK_CONFIG=dxvk.maxFrameRate = 120", result)
+        self.assertEqual(result[-2:], ["/desktop=ZOCKO,2560x1440", r"Z:\game\Game Name.exe"])
+        self.profile("zlocal:exe:" + EXE, "off")
+        self.assertEqual(graphics.prepare(cmd), cmd)
+
+    def test_non_game_launches_and_bad_requests(self):
+        for command in ([], ["chromium", "https://example.org"], ["retroarch"], ["flatpak", "install"],
+                        ["/bin/busybox", "env", "/tmp/supertux2"], ["bwrap", "bad", "-applaunch", "730"]):
+            self.assertEqual(graphics.prepare(command), command)
+        for name in ("unknown-emu", "flycast", "mgba"):
+            self.assertEqual(graphics.prepare([name, "/game/test.rom"], ROM), [name, "/game/test.rom"])
+        self.probe.assert_not_called()
+        for request in (None, {}, {"action": "graphics-status", "id": ROM, "path": "/game"},
+                        {"action": "graphics-set", "id": "native:bad", "mode": "quality"},
+                        {"action": "graphics-set", "id": ROM, "mode": "test; command"},
+                        {"action": "graphics-status", "id": ROM, "emulator": "shell"},
+                        {"action": "graphics-set", "id": ["x"], "mode": []}):
+            self.assertFalse(graphics.request(request)["ok"])
+        with patch.object(os, "geteuid", return_value=0):
+            self.assertFalse(graphics.request(dict(action="graphics-status", id=ROM))["ok"])
+            self.assertEqual(graphics.prepare(self.native("supertux")), self.native("supertux"))
+        self.assertFalse(graphics.PROFILES.exists())
+
+    def test_corruption_and_links_do_not_break_launch_or_replace_user_files(self):
+        cmd = self.native("supertux")
+        graphics.PROFILES.parent.mkdir(parents=True)
+        graphics.PROFILES.write_text("broken")
+        self.assertEqual(graphics.prepare(cmd), cmd)
+        graphics.PROFILES.unlink()
+        save = self.home / "save.dat"
+        save.write_text("{}")
+        graphics.PROFILES.symlink_to(save)
+        request = dict(action="graphics-set", id=ROM, mode="off")
+        self.assertFalse(graphics.request(request)["ok"])
+        self.assertEqual(graphics.prepare(cmd), cmd)
+        self.assertEqual(save.read_text(), "{}")
+
+
+if __name__ == "__main__":
+    unittest.main()

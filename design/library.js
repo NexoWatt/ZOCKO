@@ -151,6 +151,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    }
    const fit=window.zockoCompatibility?.(a,p);
    if(fit&&(route||a.localId))hint+=fit.note+' ';
+   if(a.steamId&&window.zockoGames)options.push(...window.zockoGames.options(a,false));
    if(a.steamId&&window.zockoGames&&p.arch==='arm64')options.push(['games:arm','Steam für ARM64 prüfen']);
    if(a.steamId)options.push(['book:steam','Steam-Konto']);
    if(a.steamId&&mobile().allowed())options.push(['apc:open','Eigener PC und Cloud']);

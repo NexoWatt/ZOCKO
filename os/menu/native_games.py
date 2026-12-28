@@ -23,7 +23,7 @@ STORE = HOME / ".local/share/zocko-native"
 APK = Path("/sbin/apk")
 KEYS = Path("/etc/apk/keys")
 ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.25"
-PORTS = "https://github.com/PortsMaster/PortMaster-New/releases/download/2025-08-14_1207"
+PORTS = "https://github.com/PortsMaster/PortMaster-New/releases/download"
 MIB = 1024 ** 2
 MACHINES = {"aarch64": 183, "x86_64": 62}
 
@@ -38,10 +38,14 @@ class Game:
     data: str
     size: int = 0
     digest: str = ""
+    release: str = ""
+    payload: str = ""
+    archive: str = ""
 
 
-def _port(name, detail, size, digest):
-    return Game(name, detail, 320 + 2 * (size // MIB), ("love",), "love", "game.love", size, digest)
+def _port(name, detail, size, digest, release="2025-08-14_1207", payload="", archive=""):
+    return Game(name, detail, 320 + 2 * (size // MIB), ("love",), "love", "game.love",
+                size, digest, release, payload, archive)
 
 
 # Sizes and SHA-256 from the official release's asset metadata. Only these
@@ -55,6 +59,10 @@ GAMES = {
                     ("openttd", "openttd-lang", "openttd-opengfx"), "openttd", "usr/share/games/openttd"),
     "luanti": Game("Luanti", "Blockwelten · Spiel nach dem Start unter „Inhalte“ laden · Maus und Tastatur",
                    512, ("luanti", "luanti-lang"), "luanti", "usr/share/luanti/builtin"),
+    "wesnoth": Game("The Battle for Wesnoth", "Fantasy-Rundenstrategie · Maus und Tastatur",
+                    1280, ("wesnoth",), "wesnoth", "usr/share/wesnoth"),
+    "pingus": Game("Pingus", "Pinguin-Rätsel · Maus und Tastatur",
+                   384, ("pingus",), "pingus.bin", "usr/share/pingus"),
     "mrrescue": _port("Mr. Rescue", "Feuerwehr-Arcade · Gamepad oder Tastatur", 12018785,
                       "a62874edf1247b6d14e26cab22f9bc3dea6c1448607cbda6f62512bf165f4423"),
     "maxdownforce": _port("Max Downforce", "Arcade-Rennen gegen die Uhr · Tastatur", 24294512,
@@ -65,6 +73,66 @@ GAMES = {
                       "f4062f78bcfb5edeffd76acbba456fac6b0a939b2af5c849e617b1a6cf07c1f0"),
     "goinghomerevisited": _port("Going Home Revisited", "Erkundung und Geschichte · Tastatur", 6235832,
                                "c5bbdc3dd687ec0036c6a0bbde784a56b44c16816277068d214a8f38aca102c1"),
+    "guessword": _port("Guess Word", "Wörter raten", 375043,
+        "f36e72db4d17c01ab3ee01372845158b4524d0e240777674b3f1e6decaf94e4b",
+        "2026-12-19_2234", "guessword/gamedata/"),
+    "goldminer": _port("Gold Miner", "Goldsuche auf Zeit", 1686437,
+        "16fa0b1cf8ce9dcf190a902329ed13485ea7f5ddbee5552df55ef8d710578c19",
+        "2026-12-13_2238", "goldminer/gamedata/"),
+    "gonefishing": _port("Gone Fishing", "Angeln in Pixelwelten", 66877262,
+        "b548e3d1ecb25608af4f41e5afd407aec69045bcacf31a1b59b11b4e5a1097b2",
+        "2026-11-02_1442", "gonefishing/gonefishing.love"),
+    "linovictus": _port("Linovictus: Portable Edition", "Weltraum-Arcade", 35116489,
+        "dd28099e4140338cd7fc692999dadac1f963c60455f2f5a7c921233069d4aa6e",
+        "2026-10-24_2025", "linovictus/linovictus.love"),
+    "iyfct": _port("In Your Face City Trains", "Hindernislauf am Bahnsteig", 1777978,
+        "4ab05a0eba9b21ea0382091d7b312a62ac47b044af0c2e95bd9244003836400c",
+        "2026-10-17_2016", "iyfct/gamedata/"),
+    "dinolove2d": _port("Dino Love2D", "Dinosaurier-Lauf", 49297,
+        "d2812a897a854cef5ebd7638389504208f71f0c28eda5143381f4c906ac6916d",
+        "2026-10-05_1447", "dinolove2d/Dino-Love2D.love"),
+    "thehermetictower": _port("The Hermetic Tower", "Fantasy-Abenteuer", 16743539,
+        "b6db0446b0423328473dd2e08f7e0207955caf6833c411bd53c6f01091116238",
+        "2026-09-23_2213", "thehermetictower/thehermetictower.love"),
+    "copter": _port("Copter", "Hubschrauber-Arcade", 4940097,
+        "fd778525bf65eaeb563ee35fc49ed0f932997b91f06a00a0910bdc54313c9116",
+        "2026-09-18_0145", "copter/copter.love"),
+    "emojimerge": _port("Emoji Merge", "Emoji-Puzzle", 4998755,
+        "7504a9d85b7adc4615a8792279b3797ee19d1e070fce33db2a6a0dcf65ec8263",
+        "2026-08-13_2211", "emojimerge/emojimerge.love"),
+    "labyrinthoflegendaryloot": _port("Labyrinth of Legendary Loot", "Rundenbasiertes Dungeon-Abenteuer", 48010497,
+        "4a3b96e7885bd3e49f6c4acab036e381fac8fef8940cc0b853e2c96aef76115e",
+        "2026-08-13_2211", "labyrinthoflegendaryloot/gamedata/LabyrinthOfLegendaryLoot-1.12.love"),
+    "leadhaul": _port("Lead Haul", "Action aus der Ego-Perspektive", 7231687,
+        "d746cb49bc0d02fac15a79dff193ec85d9cd3ab27059c8d23161d16dd3ed5cc8",
+        "2026-05-14_1654", "leadhaul/leadhaul.love"),
+    "100liljumps": _port("100 Lil Jumps", "Geschicklichkeit mit 100 Sprüngen", 87022919,
+        "7e28ca7d8a37d8e6f77100a9a34a6d3f87d5de47c16e3b1891179617207afc99",
+        "2025-12-24_0552", "100liljumps/100liljumps.love"),
+    "runmaverick": _port("Run Maverick, Run!", "Hindernislauf", 3244700,
+        "3157c74b03effbdd64e0c3c7d7303509cc3d908fad91292e7df2b96c24611320",
+        "2025-10-04_1030", "runmaverick/gamedata/runmaverick.love"),
+    "bananaduck": _port("Banana Duck", "Plattform-Abenteuer", 5034424,
+        "da24aa9a273071ffc44cd1fba91bd6a6b4aaf5c46f6a33806de6d2e7bef7eb4f",
+        "2025-08-14_1207", "bananaduck/game/", "banana.duck"),
+    "justanotherpong": _port("Just Another Pong", "Tischtennis-Arcade", 1473124,
+        "67ff1ac29b106e1b1e76de8fd77eba7c3159028f78dca3f94129564f6620f925",
+        "2025-08-14_1207", "justanotherpong/gamedata/just-another-pong.love"),
+    "roadinvaders": _port("Road Invaders", "Rennspiel und Puzzle", 4266289,
+        "182efd7e74ad7083591e46ab3b84ec454f201e0737b2ed56e9859bf4fe61a6f3",
+        "2025-08-14_1207", "roadinvaders/game/", "road.invaders"),
+    "curseofthearrow": _port("Curse of the Arrow", "Abenteuer mit Bogen", 24702539,
+        "3285f104f2d1e09639ee1b3b15d8b361cc1549ad1d0b3b4b062eb06ec48fb80c",
+        "2025-07-27_0947", "curseofthearrow/gamedata/"),
+    "clockwind": _port("Clockwind", "Zeitreise-Puzzle", 406000,
+        "3cff32bb2a22eaf3067899638327b1a98881d6576b145798f90302bd26049fe0",
+        "2025-07-24_0745", "clockwind/gamedata/"),
+    "nova_pinball": _port("Nova Pinball", "Flipper", 15076658,
+        "7f948eb0cd857315f10a1ad082e413c612696da4810e82fb3563b06b42cadb08",
+        "2025-07-24_0745", "nova_pinball/game/"),
+    "paused": _port("PAUSED", "Physik-Puzzle", 7197946,
+        "6291acd7c60765b0d18e0bc92657e523dd8019aa990f951f3b25b5c14b1dfd34",
+        "2025-07-24_0745", "paused/game/"),
 }
 
 _lock = threading.Lock()
@@ -133,12 +201,36 @@ def _packages(game, root, arch):
                 proc.kill()
 
 
+def _pack_love(source, prefix, destination):
+    """Repackage only the audited game directory. No files are extracted."""
+    seen = set()
+    total = 0
+    with zipfile.ZipFile(destination, "x", zipfile.ZIP_DEFLATED, compresslevel=1) as output:
+        for item in source.infolist():
+            _check()
+            if not item.filename.startswith(prefix) or item.is_dir():
+                continue
+            name = item.filename[len(prefix):]
+            total += item.file_size
+            if (total > 128 * MIB or len(seen) >= 8192 or name in seen or "\\" in name
+                    or any(part in ("", ".", "..") for part in name.split("/"))
+                    or (item.external_attr >> 16) & 0o170000 == 0o120000
+                    or name.lower().endswith((".sh", ".dll", ".exe", ".so", ".dylib"))):
+                raise Failure("Unerwarteter Inhalt im PortMaster-Archiv.")
+            seen.add(name)
+            with source.open(item) as src, output.open(name, "w") as out:
+                shutil.copyfileobj(src, out, length=256 * 1024)
+        if "main.lua" not in seen:
+            raise Failure("Spieldaten fehlen.")
+
+
 def _download_port(key, game, root):
     _progress(73, "PortMaster-Spiel wird geladen …")
     archive = root / "port.zip"
     digest = hashlib.sha256()
     count = 0
-    with urllib.request.urlopen(f"{PORTS}/{key}.zip", timeout=30) as response, archive.open("xb") as out:
+    url = f"{PORTS}/{game.release}/{game.archive or key}.zip"
+    with urllib.request.urlopen(url, timeout=30) as response, archive.open("xb") as out:
         while True:
             _check()
             chunk = response.read(256 * 1024)
@@ -154,11 +246,14 @@ def _download_port(key, game, root):
         raise Failure("PortMaster-Download unvollständig oder Prüfsumme falsch.")
     # Keep only game data. Never extract paths or run .sh files from the ZIP.
     with zipfile.ZipFile(archive) as source:
-        member = source.getinfo(f"{key}/{key}.love")
-        if not 0 < member.file_size <= 128 * MIB:
-            raise Failure("Ungültige Spieldatei.")
-        with source.open(member) as data, (root / game.data).open("xb") as out:
-            shutil.copyfileobj(data, out, length=256 * 1024)
+        if game.payload.endswith("/"):
+            _pack_love(source, game.payload, root / game.data)
+        else:
+            member = source.getinfo(game.payload or f"{key}/{key}.love")
+            if not 0 < member.file_size <= 128 * MIB:
+                raise Failure("Ungültige Spieldatei.")
+            with source.open(member) as data, (root / game.data).open("xb") as out:
+                shutil.copyfileobj(data, out, length=256 * 1024)
     archive.unlink()
 
 
@@ -194,6 +289,10 @@ def _argv(game, root):
         args.extend(["--fullscreen", "--datadir", str(root / game.data)])
     elif game.executable == "supertuxkart":
         args.append("--fullscreen")
+    elif game.executable == "wesnoth":
+        args.extend(["--data-dir", str(root / game.data)])
+    elif game.executable == "pingus.bin":
+        args.extend(["--datadir", str(root / game.data)])
     return args
 
 

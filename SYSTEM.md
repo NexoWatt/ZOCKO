@@ -14,7 +14,7 @@ In der gehosteten Webfassung haben eigene HTTPS-Seiten eine feste Rückkehrleist
 
 ## Linux heute
 
-Auf einem Linux-Desktop mit Wayland erkennt ZOCKO Android-Spiele aus dem Katalog in einer bereits laufenden Waydroid-Sitzung. Öffne **Bibliothek → Neu suchen → Lokal**. ZOCKO prüft vor dem Start erneut, ob Waydroid und der Spieleintrag verfügbar sind. Die Gerätearchitektur und die Anforderungen des Spiels entscheiden, ob es läuft. Das ZOCKO-OS-Abbild verwendet X11 und enthält kein Waydroid.
+Auf einem Linux-Desktop mit Wayland erkennt ZOCKO Android-Spiele aus dem Katalog in einer bereits laufenden Waydroid-Sitzung. Öffne **Bibliothek → Neu suchen → Lokal**. ZOCKO prüft vor dem Start erneut, ob Waydroid und der Spieleintrag verfügbar sind. Die Gerätearchitektur und die Anforderungen des Spiels entscheiden, ob es läuft. ZOCKO OS verwendet X11. Auf dem Pi 5 kannst du mit microSD und einem eigenen Android-Laufwerk [direkt in Android starten](os/android/README.md). Dafür startet der Pi neu.
 
 Die [eigene X11-Sitzung](linux/console/README.md) startet im Vollbild. **Super + Z** holt ZOCKO nach vorn. Cloud-Dienste nutzen standardmäßig ein eigenes Chromium-Profil je Anbieter. Mit **Alt + F4** beendest du das Streaming-Fenster. Webseiten öffnen im normalen, maximierten Fenster. In ZOCKO OS bleibt eine eigene Rückkehrleiste sichtbar. Unter **System → Cloud-Fenster** kannst du weiterhin den Standardbrowser wählen.
 

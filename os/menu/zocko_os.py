@@ -47,10 +47,13 @@ def emulator_name(argv):
     return {"mednafen": "Mednafen", "PPSSPPQt": "PPSSPP", "dolphin-emu": "Dolphin"}.get(app)
 
 
-def launch_native(argv):
+def launch_native(argv, game_id=None):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
     # or consults a PID or path supplied by the UI. Multiple games can coexist.
+    import game_graphics
+    label = emulator_name(argv)
+    argv = game_graphics.prepare(argv, game_id)
     session = OS_ID.open("rb")
     try:
         fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -61,7 +64,6 @@ def launch_native(argv):
         raise
 
     global _last_emulator
-    label = emulator_name(argv)
     if label:
         # Keep a reference per launch so a late exit from a background game
         # can never replace the status of the latest one.
@@ -299,6 +301,9 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if updates is not None and action in ("android-check", "android-boot"):
+        import android_boot
+        return android_boot.handle(request, updates)
     if request == {"action": "usb-announce"}:
         return announce_usb()
     if updates is not None and action and action.startswith("ota-"):
@@ -532,9 +537,18 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
-    if isinstance(action, str) and action.startswith(("native-", "games-")):
+    if isinstance(action, str) and action.startswith(("native-", "games-", "ports-", "graphics-", "requirements-")):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok": False, "error": "Nur in der ZOCKO-Sitzung verfügbar."}
+        if action.startswith("ports-"):
+            import ports
+            return ports.request(data)
+        if action.startswith("graphics-"):
+            import game_graphics
+            return game_graphics.request(data)
+        if action.startswith("requirements-"):
+            import steam_requirements
+            return steam_requirements.request(data)
         if action.startswith("native-"):
             import native_games
             return native_games.request(data)

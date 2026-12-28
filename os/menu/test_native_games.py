@@ -56,7 +56,8 @@ class NativeTests(unittest.TestCase):
     def package_bytes(key):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr(f"{key}/{key}.love", b"fixture")
+            member = games.GAMES[key].payload or f"{key}/{key}.love"
+            archive.writestr(member + ("main.lua" if member.endswith("/") else ""), b"fixture")
             archive.writestr("../escaped", b"denied")
             archive.writestr("run.sh", b"denied")
         return stream.getvalue()
@@ -128,11 +129,17 @@ class NativeTests(unittest.TestCase):
                         self.assertIn(f"SUPERTUXKART_DATADIR={root}/usr/share/supertuxkart", argv)
                     if game.digest:
                         self.assertEqual(argv[-1], str(root / "game.love"))
-                        self.assertEqual((root / "game.love").read_bytes(), b"fixture")
+                        if game.payload.endswith("/"):
+                            with zipfile.ZipFile(root / "game.love") as f:
+                                self.assertEqual(f.namelist(), ["main.lua"])
+                                self.assertEqual(f.read("main.lua"), b"fixture")
+                        else:
+                            self.assertEqual((root / "game.love").read_bytes(), b"fixture")
                         self.assertFalse((root.parent / "escaped").exists())
                         self.assertFalse((root / "run.sh").exists())
                         self.assertFalse((root / "port.zip").exists())
-                        self.download.assert_called_with(f"{games.PORTS}/{key}.zip", timeout=30)
+                        self.download.assert_called_with(
+                            f"{games.PORTS}/{game.release}/{game.archive or key}.zip", timeout=30)
                     self.assertEqual(self.change(key, "remove")["progress"], 100)
                     self.assertFalse(root.exists())
 
