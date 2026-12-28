@@ -73,7 +73,7 @@ def _adapters(deadline):
     for row in _probe(deadline, *NM, "TYPE,STATE,DEVICE", "device", "status").splitlines():
         fields = row.split(":")
         if len(fields) == 3:
-            connected = fields[1] in ("connected", "connected (externally)")
+            connected = fields[1] == "connected" or fields[1].startswith("connected (")
             types[fields[2]] = fields[0] if connected and fields[0] in ("wifi", "ethernet") else ""
     try:
         paths = sorted(NET.iterdir())

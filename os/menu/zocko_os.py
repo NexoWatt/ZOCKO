@@ -143,18 +143,59 @@ def local_ip(lines):
     return ""
 
 
+def lan_policy(request):
+    """NetworkManager owns per-device checks, route penalties and persistence."""
+    action = request.get("action")
+    if request != {"action":"lan-status"} and not (
+            action in ("lan-check-on","lan-check-off") and request == {"action":action,"confirm":"yes"}):
+        return {"ok":False}
+    try:
+        import dbus
+    except ImportError:
+        return {"ok":False,"error":"Netzwerkdienst nicht verfügbar. LAN bleibt bevorzugt."}
+    bus = None
+    try:
+        service = "org.freedesktop.NetworkManager"
+        bus = dbus.SystemBus(private=True)
+        manager = bus.get_object(service, "/org/freedesktop/NetworkManager", introspect=False)
+        props = dbus.Interface(manager, "org.freedesktop.DBus.Properties")
+        if not props.Get(service, "ConnectivityCheckAvailable", timeout=2):
+            return {"ok":False,"error":"Die optionale Internetprüfung ist nicht verfügbar."}
+        if action != "lan-status":
+            if action == "lan-check-on" and str(props.Get(service, "ConnectivityCheckUri", timeout=2)) != "https://nexowatt.github.io/ZOCKO/net.txt":
+                return {"ok":False,"error":"Unerwartete Prüfadresse. Aktualisiere das System."}
+            props.Set(service, "ConnectivityCheckEnabled", dbus.Boolean(action=="lan-check-on",variant_level=1),
+                      signature="ssv",timeout=3)
+        enabled = bool(props.Get(service,"ConnectivityCheckEnabled",timeout=2))
+        if action != "lan-status" and enabled != (action=="lan-check-on"):
+            return {"ok":False,"error":"Die Einstellung wurde nicht übernommen."}
+        return {"ok":True,"enabled":enabled}
+    except (OSError, RuntimeError, TypeError, ValueError, dbus.exceptions.DBusException):
+        return {"ok":False,"error":"Netzwerkdienst nicht erreichbar. LAN bleibt bevorzugt."}
+    finally:
+        if bus is not None:
+            bus.close()
+
+
 def status():
     devices = nm("-t", "-f", "TYPE,STATE,DEVICE", "device", "status").splitlines()
+    import link_speed
+    routes = link_speed._defaults()
     active = {}
     for row in devices:
         kind, _, rest = row.partition(":")
         state, _, name = rest.partition(":")
-        if state == "connected":
-            active[kind] = name
+        if (state == "connected" or state.startswith("connected (")) and kind in ("ethernet","wifi") and link_speed.DEVICE.fullmatch(name):
+            if kind not in active or name == routes.get("IPv4") or (
+                    active[kind] != routes.get("IPv4") and name == routes.get("IPv6")):
+                active[kind] = name
     result = dict(ok=True, ethernet="ethernet" in active, wifi="wifi" in active,
                   radio=any(d.startswith("wifi:") for d in devices), networks=[])
-    iface = active.get("wifi") or active.get("ethernet")
-    if iface and re.fullmatch(r"[a-zA-Z0-9][\w.-]{0,14}", iface):
+    labels = {dev: ("LAN" if kind == "ethernet" else "WLAN") for kind,dev in active.items()}
+    result["routes"] = {family:labels.get(dev,"Andere") for family,dev in routes.items()}
+    iface = next((routes[f] for f in ("IPv4","IPv6") if routes.get(f) in labels),
+                 active.get("ethernet") or active.get("wifi"))
+    if iface:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             result["ip"] = local_ip(nm("-t", "-e", "no", "-f", "IP4.ADDRESS,IP6.ADDRESS",
                                         "device", "show", iface, wait=3))
@@ -336,6 +377,8 @@ def dispatch(request):
             return updates.handle(request)
         except ota.Failure as exc:
             return {"ok":False,"error":str(exc)}
+    if action in ("lan-status","lan-check-on","lan-check-off"):
+        return lan_policy(request)
     if set(request) == {"action"} and action == "status":
         return status()
     if action == "connect" and set(request) in ({"action", "ssid", "password", "kind"},

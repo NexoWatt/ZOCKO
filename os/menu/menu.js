@@ -90,14 +90,31 @@ const osAudio=(()=>{
 function osDualBand(){
  dialog('5 GHz auswählen','Nur für guten Empfang in der Nähe des Routers. Der gespeicherte Zugang verwendet dann nur 5 GHz. Für die automatische Bandwahl wähle das Netz regulär.',[['os:wifi','Zurück']],'<div class="os-list">'+wifiChoices.map((a,i)=>a.dualBand?btn('os:select:'+i+':a',esc(a.ssid)+' · '+(a.kind==='sae'?'WPA3':a.mixed?'WPA2/3':'WPA2'),'plain'):'').join('')+'</div>');
 }
+function osLanPolicy(cmd){
+ const title='LAN-Vorrang', back=['os:wifi','Netzwerk'];
+ if(cmd==='lan-ask')return dialog('Internetprüfung aktivieren?',
+   'NetworkManager ruft regelmäßig über aktive Verbindungen eine kleine Testdatei auf nexowatt.github.io ab. GitHub sieht die öffentliche IP-Adresse. Das kostet etwas Datenvolumen und kann eine laufende Partie beim Wechsel unterbrechen.',[
+     ['os:lan-status','Abbrechen'],['os:lan-check-on','Aktivieren']]);
+ const payload=cmd==='lan-status'?{action:cmd}:{action:cmd,confirm:'yes'};
+ return osRequest(payload,title,'Einstellung wird geprüft …',data=>{
+    const hint=data.enabled?'Internetprüfung aktiv. Ist nur WLAN online, erhält es Vorrang, bis LAN wieder erreichbar ist.':
+       'Internetprüfung aus. Aktiviere sie für den Wechsel bei Internetausfall trotz eingestecktem Kabel.';
+    dialog(title,'LAN hat Vorrang. Ein gespeichertes WLAN bleibt als Reserve verbunden. Fällt das Kabel oder Dock aus, übernimmt das verfügbare WLAN. '+hint,[
+       back,data.enabled?['os:lan-check-off','Internetprüfung aus']:['os:lan-ask','Internetprüfung ein'],['dismiss','Schließen']]);
+ });
+}
 function osNetworks(data){
  wifiChoices=data.networks;
- const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):'',data.ip].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
+ const v4=data.routes?.IPv4,v6=data.routes?.IPv6;
+ const route=v4&&v6&&v4!==v6?'IPv4 '+v4+' · IPv6 '+v6:v4||v6;
+ const via=route?'Aktiv über '+route:'';
+ const reserve=data.ethernet&&data.wifi&&route==='LAN';
+ const state=[via,data.ethernet&&!via?'LAN verbunden':'',data.wifi?(reserve?'WLAN in Reserve':'WLAN verbunden')+(data.current?' · '+data.current:''):'',data.ip].filter(Boolean).join(' · ')||'Kein Netzwerk verbunden';
  const note=!data.radio?(data.ethernet?'Kein WLAN-Adapter erkannt.':'Kein WLAN-Adapter erkannt. Nutze ein LAN-Kabel.'):
    data.scanDelayed?'WLAN-Suche verzögert. Die Liste zeigt den letzten Stand. Bitte erneut suchen.':
    !wifiChoices.length?'Kein passendes WLAN gefunden. Bitte erneut suchen.':'Wähle ein privates WLAN mit WPA2 oder WPA3.';
  const list=wifiChoices.map((a,i)=>btn('os:select:'+i,ico('wifi')+'<b>'+esc(a.ssid)+'</b><small>'+(a.mixed?'WPA2/3':a.kind==='sae'?'WPA3':'WPA2')+' · '+a.strength+' %</small>','plain')).join('');
- dialog('Netzwerk',state,[['os:wifi','Neu suchen'],...(wifiChoices.some(n=>n.dualBand)?[['os:dual','Nur 5 GHz']]:[]),['os:boost','Verbindung prüfen'],['dismiss','Zurück']],'<p>'+esc(note)+'</p><div class="os-list">'+list+'</div>');
+ dialog('Netzwerk',state,[['os:lan-status','LAN-Vorrang'],['os:wifi','Neu suchen'],...(wifiChoices.some(n=>n.dualBand)?[['os:dual','Nur 5 GHz']]:[]),['os:boost','Verbindung prüfen'],['dismiss','Zurück']],'<p>'+esc(note)+'</p><div class="os-list">'+list+'</div>');
 }
 function osKeyboard(){
  const chars=keyboardPage===0?'1234567890qwertzuiopasdfghjklyxcvbnm.-_':
@@ -173,6 +190,7 @@ function osAction(cmd){
  if(cmd==='consoles'||cmd.startsWith('consoles:'))return osConsoles.show(cmd.slice(9));
  if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');
+ if(['lan-status','lan-ask','lan-check-on','lan-check-off'].includes(cmd))return osLanPolicy(cmd);
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);
  if(cmd==='dual')return osDualBand();
  const choice=/^select:(\d+)(?::(wpa2|bg|a))?$/.exec(cmd);

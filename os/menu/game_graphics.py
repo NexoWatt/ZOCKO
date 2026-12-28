@@ -25,6 +25,8 @@ _LAUNCHER = None
 SOURCE = {"220", "240", "320", "380", "400", "420", "440", "500", "550", "570", "620", "730", "4000"}
 UNITY = {"874390", "367520"}  # Reviewed separately from Steam's OS compatibility.
 UNREAL = {"996580", "1172620", "1672970"}
+RESOLUTION_BACKENDS = {"source", "unity", "unreal", "wine", "openttd", "supertux2",
+                       "supertuxkart", "wesnoth", "pingus.bin"}
 
 
 def _key(value):
@@ -99,7 +101,7 @@ def _fragment(contents, suffix=".cfg"):
     return str(path)
 
 
-def _screen(text):
+def _screen(text, *, with_connector=False):
     """Use the primary output's *rotated* geometry, not the combined X11 desktop."""
     screens = []
     for line in text.splitlines():
@@ -108,12 +110,14 @@ def _screen(text):
             if match:
                 w, h = int(match[2]), int(match[3])
                 if 320 <= w <= 16384 and 240 <= h <= 16384:
-                    screens.append([bool(match[1]), w, h, 60])
+                    screens.append([bool(match[1]), line.split()[0], w, h, 60])
         elif screens and match and "*" in line:
             rate = re.search(r"\s(\d{1,3}(?:\.\d+)?)\*", line)
             if rate and 24 <= float(rate[1]) <= 500:
                 screens[-1][-1] = round(float(rate[1]))
-    return tuple(max(screens, key=lambda screen: screen[0])[1:]) if screens else None
+    if screens:
+        primary = max(screens, key=lambda screen: screen[0])
+        return tuple(primary[1:] if with_connector else primary[2:])
 
 
 def _ram(key):
@@ -231,8 +235,8 @@ def _profile(key, emulator, mode, client=None):
     d = hardware.request({"action": "hardware"})
     if not d.get("ok"):
         raise ValueError
-    screen = _screen(hardware._probe("/usr/bin/xrandr", "--current"))
-    width, height, refresh = screen or (1280, 720, 60)
+    screen = _screen(hardware._probe("/usr/bin/xrandr", "--current"), with_connector=True)
+    connector, width, height, refresh = screen or ("", 1280, 720, 60)
     gpu = d.get("vulkan") or d.get("renderer") or "GPU unbekannt"
     cores, ram = d.get("cores") or 0, d.get("ramTotal") or 0
     arm = d.get("arch") == "aarch64"
@@ -253,7 +257,12 @@ def _profile(key, emulator, mode, client=None):
     level = {"performance": 0, "balanced": 1, "quality": 2, "off": 1}[effective]
     # Preserve the active aspect ratio (including a Deck's 16:10 display).
     max_width = (1280, 1600, 2560)[level]
-    if mode == "auto" and arm:
+    # Docking does not give the Deck a faster GPU. Limit only the game's
+    # requested resolution, leaving the display mode and emulator clocks alone.
+    docked_game = (d.get("model") in ("Steam Deck LCD", "Steam Deck OLED")
+                   and connector and not connector.startswith("eDP")
+                   and backend in RESOLUTION_BACKENDS)
+    if mode == "auto" and (arm or docked_game):
         max_width = 1280
     factor = min(1.0, max_width / width, max_width * 0.75 / height)
     w, h = (int(edge * factor) // 2 * 2 for edge in (width, height))

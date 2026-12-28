@@ -118,6 +118,28 @@ class Profiles(unittest.TestCase):
         self.assertEqual((current["effective"], current["width"], current["height"]), ("balanced", 1280, 800))
         self.screen.assert_called_with("/usr/bin/xrandr", "--current")
 
+    def test_deck_docked_auto_caps_only_launch_resolution(self):
+        self.pc()
+        steam = ["/usr/bin/flatpak", "run", "--user", "com.valvesoftware.Steam", "-applaunch", "730"]
+        kart = self.native("supertuxkart")
+        for model in ("Steam Deck LCD", "Steam Deck OLED"):
+            self.device.update(model=model, vulkan="AMD Custom GPU")
+            self.screen.return_value = DECK
+            self.assertEqual(graphics.prepare(kart)[-1], "--screensize=1280x800")
+            self.screen.return_value = DECK.replace(" primary", "") + TV
+            self.assertEqual(graphics.prepare(kart)[-1], "--screensize=1280x720")
+            self.assertEqual(graphics.prepare(steam), steam + ["-w", "1280", "-h", "720", "+fps_max", "60"])
+            self.assertEqual(self.profile("steam:123456")["width"], 1600)
+            self.assertEqual(self.profile(ROM, emulator="dolphin")["scale"], 2)
+            for mode, size in (("balanced", "1600x900"), ("quality", "2560x1440")):
+                self.profile("native:supertuxkart", mode)
+                self.assertEqual(graphics.prepare(kart)[-1], "--screensize=" + size)
+            self.profile("native:supertuxkart", "off")
+            self.assertEqual(graphics.prepare(kart), kart)
+            self.profile("native:supertuxkart", "auto")
+        self.device.update(model="ZOCKO PC")
+        self.assertEqual(graphics.prepare(kart)[-1], "--screensize=1600x900")
+
     def test_native_title_overrides_and_ports(self):
         kart = self.native("supertuxkart")
         self.assertEqual(graphics.prepare(kart), kart + ["--screensize=1280x720"])

@@ -333,6 +333,14 @@ function emulators(s,game){""")
     text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Einrichtung prüfen'],['dismiss','Zurück']]);
  dialog(em.name,why,[""")
     text = change(text, "const scan=host==='linux'?btn('retro:scan'", "const scan=host==='linux'?btn('os:consoles','PlayStation und Xbox','plain')+btn('retro:scan'")
+    # OS boots into the same mixed shelf that the Start button selects.
+    text = change(text, "test(location.pathname))tab=4;", "test(location.pathname))tab=0;")
+    text = change(text, "selection=el;el.classList.add('sel');", """selection=el;el.classList.add('sel');
+ if(tab===0&&modal.hidden&&!pcOpen){
+   const mini=$('footer .mini');
+   if(mini)mini.textContent=el.matches('.console-quick,.console-cover')?
+     (el.querySelector('strong')?.textContent||'Spielen'):'Gedrückt halten für Favoriten';
+ }""")
     picks = json.dumps(json.loads((HERE / "luna.json").read_text()),ensure_ascii=False)
     xbox = json.dumps(json.loads((HERE / "xbox_picks.json").read_text()),ensure_ascii=False)
     text = change(text, "const homeScreen=window.ZConsole", "const lunaPicks="+picks+
