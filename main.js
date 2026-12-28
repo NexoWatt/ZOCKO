@@ -149,7 +149,12 @@ function tile(a,tiny){
      detail=system(a.system).name+' · '+label+(a.available===false?' · Neu wählen':a.source==='sd'?' · SD':'');
    }
  }
- return '<button data-action="run" data-item="'+attrib(a.id)+'" data-system="'+attrib(a.system||'')+'" class="tile'+(thumb?' photo':'')+'" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(displayName)+'</strong>'+(tiny?'':'<small>'+esc(detail)+'</small>')+'</button>';
+ const check=quality.readiness(a);
+ if(check){
+   if(a.system)detail=check.label+' · '+system(a.system).name;
+   else if(a.id!=='jet')detail=check.label;
+ }
+ return '<button data-action="run" data-item="'+attrib(a.id)+'" data-system="'+attrib(a.system||'')+'" class="tile'+(thumb?' photo':'')+'" style="--hi:'+a.hi+';--bg:'+a.bg+';--ic:'+(a.id==='geforcenow'?'#9ae545':'white')+'" title="'+esc(a.name)+'">'+(fav.includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+icon+'<strong>'+esc(displayName)+'</strong>'+(tiny?'':quality.caption(check,detail))+'</button>';
 }
 function readScore(){try{return Math.max(0,Number(localStorage.getItem('jetBest'))||0)}catch{return 0}}
 const btn=(a,t,c='')=>'<button class="'+c+'" data-action="'+a+'">'+t+'</button>';
@@ -224,7 +229,7 @@ const searchBox=()=>'<input type="search" id="retro-search" placeholder="Suchen 
 function visibleText(s){return String(s).toLowerCase().includes(query.trim().toLowerCase())}
 let store;
 function retroStore(){
- return store??=window.ZStore({catalog,get,host:()=>host,hub:()=>hub,btn,esc,ico,dialog,favorites:()=>fav});
+ return store??=window.ZStore({catalog,get,host:()=>host,hub:()=>hub,btn,esc,ico,dialog,favorites:()=>fav,readiness:quality.readiness});
 }
 function discover(){return retroStore().grid(group,query)}
 function pickInfo(a){return retroStore().shopDetails(a)}
@@ -359,7 +364,7 @@ const hub=window.ZHub({browser,webplay,webSystems:()=>profiles.filter(s=>isInteg
 const remote=window.ZRemote({host:()=>host,hub,btn,esc,ico,get,dialog,close,run,show,refresh,render,
  steamSetup:()=>act(hub.native(get('app_steam'))?'deck:open':'deck:status')});
 const book=window.ZLibrary({get,catalog,webplay,mobile:()=>apc,host:()=>host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
- byIds,tile,items:()=>({apps,roms:retroList(),clients:catalog.filter(a=>supported(a)&&!['Katalog','Stream','Titel'].includes(a.kind)&&(a.kind!=='Plattform'||hub.native(a))&&(a.kind!=='Tipp'||(android&&a.available)))}),
+ byIds,tile,quality:()=>quality,items:()=>({apps,roms:retroList(),clients:catalog.filter(a=>supported(a)&&!['Katalog','Stream','Titel'].includes(a.kind)&&(a.kind!=='Plattform'||hub.native(a))&&(a.kind!=='Tipp'||(android&&a.available)))}),
  systems:system,favorites:()=>fav,history:()=>recent,changePage,selectFilter:i=>{filter=i;book.reset();render()}});
 let pcOpen=false,pcReturn=7;
 const apc=window.ZAndroidPC({host:()=>host,android,hub,get,read,write,btn,esc,ico,dialog,close,render,refresh,show,logged,
@@ -369,7 +374,10 @@ const pc=window.ZPC({host:()=>host,hub,btn,esc,ico,dialog,close,run,call:hostAPI
  active:()=>pcOpen===true,enter:()=>{if(!pcOpen)pcReturn=tab;pcOpen=true;tab=7;render();$('#frame').scrollTop=0},
  leave:library=>{pcOpen=false;tab=library?1:pcReturn;if(library){book.reset();filter=4}render();$('#frame').scrollTop=0}});
 const quality=window.ZockoQuality=window.ZQuality({host:()=>host,hub,android,get,all,dialog,read,write,btn,esc,show,close,run,
- online:()=>online,canPlay:a=>!!emulatorChoice(a)});
+ online:()=>online,canPlay:a=>!!emulatorChoice(a),emulatorState:a=>{
+   const s=system(a.system),selected=emulatorChoice(a,s);
+   return {selected,missingCore:!selected&&!!s?.cores?.length&&romApps(s,a).some(em=>em.id==='retroarch'&&em.native)};
+ }});
 const updates=window.ZUpdates({host:()=>host,android,call:hostAPI,open:id=>run(id),read,write,dialog,close,toast:show,
  allowed:()=>modal.hidden&&!window.jetInput&&!Retro.active,online:()=>{clock();return online}});
 function deviceMode(){
@@ -385,7 +393,7 @@ function deviceMode(){
 }
 function settings(){
  const row=(id,ic,title,detail)=>btn(id,ico(ic)+'<span>'+title+'<small>'+detail+'</small></span>'+ico('arrow'),'row');
- return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.11.15</span></div><div class="settings">'+row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+row('update:show','refresh','Updates',updates.label())+(android?.webDownloads?row('web-progress','refresh','Web-Downloads','Fortschritt und Abbrechen'):'')+(apc.allowed()?row('home-mode','home','Handheld-Modus',android?(hub.profile().homeScreen?'ZOCKO ist Startbildschirm':'Als Startbildschirm einrichten'):'Android · Vorschau'):'')+(host==='linux'||host==='browser'&&!apc.allowed()?row('console','home',consoleSession?'ZOCKO-Sitzung':'Konsolenmodus',consoleSession?'Super + Z für das Hauptmenü':'Als Linux-Sitzung anmelden'):'')+(host==='linux'?row('screen','xbox','Cloud-Fenster',read('streamWindow',true)?'Eigenes Fenster':'Standardbrowser'):'')+(apc.allowed()?row('apc:open','proton','PC-Spiele','Windows lokal und Streaming'):'')+(pc.allowed()?row('pc:open','proton','Linux-PC einrichten','Steam, Proton, Heroic und Wine'):'')+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Sticks, Trigger und Tasten prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit',consoleSession?'Sitzung beenden':'ZOCKO verlassen',consoleSession?'Abmelden und zur Anmeldung zurück':'Zurück zum System'))+'</div>';
+ return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.11.16</span></div><div class="settings">'+row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+row('update:show','refresh','Updates',updates.label())+(android?.webDownloads?row('web-progress','refresh','Web-Downloads','Fortschritt und Abbrechen'):'')+(apc.allowed()?row('home-mode','home','Handheld-Modus',android?(hub.profile().homeScreen?'ZOCKO ist Startbildschirm':'Als Startbildschirm einrichten'):'Android · Vorschau'):'')+(host==='linux'||host==='browser'&&!apc.allowed()?row('console','home',consoleSession?'ZOCKO-Sitzung':'Konsolenmodus',consoleSession?'Super + Z für das Hauptmenü':'Als Linux-Sitzung anmelden'):'')+(host==='linux'?row('screen','xbox','Cloud-Fenster',read('streamWindow',true)?'Eigenes Fenster':'Standardbrowser'):'')+(apc.allowed()?row('apc:open','proton','PC-Spiele','Windows lokal und Streaming'):'')+(pc.allowed()?row('pc:open','proton','Linux-PC einrichten','Steam, Proton, Heroic und Wine'):'')+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Sticks, Trigger und Tasten prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit',consoleSession?'Sitzung beenden':'ZOCKO verlassen',consoleSession?'Abmelden und zur Anmeldung zurück':'Zurück zum System'))+'</div>';
 }
 function buttons(){
  const scope=modal.hidden?$('#frame'):modal;
@@ -404,7 +412,7 @@ function render(keep=false){
  updates.refresh();
  if(tab===4&&retroPage===0)paintCovers();
  romArt.scan(stage);
- $('footer').innerHTML='<div class="mini">'+(tab===3||pcOpen?'ZOCKO · 0.11.15':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3||pcOpen?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
+ $('footer').innerHTML='<div class="mini">'+(tab===3||pcOpen?'ZOCKO · 0.11.16':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3||pcOpen?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
  const scrollView=$('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
  const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id);
  choose(next||preferred(),false);
@@ -607,6 +615,7 @@ function romMenu(a){
  if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);
  if(packed)options.push(['retro:starter','ZIP für SD-Karte']);
  if(a.id.startsWith('cart:')||(android&&!packed&&a.source!=='sd'))options.push(['retro:forget:'+a.id,'Entfernen']);
+ if(host==='linux')options.push(['quality:title:'+a.id,'Spielprofil']);
  options.push(['dismiss','Zurück']);
  const where=packed?'SD-Starterpaket':a.id.startsWith('cart:')?'Interne Kopie auf diesem Gerät':a.source==='sd'?'SD-Karte':'Lokale Datei';
  let hint='';
@@ -614,10 +623,10 @@ function romMenu(a){
  else if(insideOnly()&&!preferred)hint='Nur Katalog. Für diese Datei ist kein interner Emulator enthalten.';
  else if(nativeSystem(s.id))hint=(packed?a.description+' ':'')+coreNames[s.id]+(android?' · Lokaler Start in ZOCKO.':' · In der Android-APK spielbar.');
  else if(packed)hint=a.description+(host==='browser'?' Die vier Konsolentitel im SD-Paket benötigen einen Emulator unter Linux.':'');
+ else if(host==='linux')hint=quality.readiness(a).note;
  else if(a.ext==='elf')hint='PS2-Programm für PCSX2.';
  else if(a.ext==='exe')hint='PS-X EXE für einen PS1-Emulator.';
- else if(host==='linux'&&!preferred)hint='Noch kein passender Emulator oder Core erkannt.';
- if(host==='linux'&&preferred)hint+=' Aktuelle Auswahl · '+preferred.name;
+ if(host==='linux'&&preferred&&(packed||!hint.includes(preferred.name)))hint+=' Aktuelle Auswahl · '+preferred.name;
  dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);
 }
 async function startCart(a){
@@ -893,7 +902,7 @@ async function act(action,el){
   case 'help':return dialog('So spielst du','Tippe auf ein Spiel. Langes Drücken oder X speichert es als Favorit. Bis zu fünf Apps oder Dienste erscheinen im Schnellstart. Mit L/R oder Q/E wechselst du den Bereich. In Retro wechseln die Trigger die Unterseiten. In den integrierten Emulatoren öffnet L oder Esc die Pause. Start ist Enter, Select ist die Leertaste. Pfeiltasten bewegen die Auswahl, A oder Enter startet, B oder Esc führt zurück. In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück. Für Cloud-Spiele brauchst du Internet und gegebenenfalls ein Konto beim Anbieter. Dort gelten dessen Spiel- und Geräteanforderungen.');
   case 'reset':return dialog('Einträge löschen?','Favoriten und Verlauf werden auf diesem Gerät geleert. Dein Jetstrom-Rekord bleibt erhalten.',[['dismiss','Abbrechen'],['clear','Löschen']]);
   case 'clear':fav=[];recent=[];write('favorites',[]);write('recent',[]);close();render(true);show('Einträge gelöscht');return;
-  case 'about':return dialog('ZOCKO 0.11.15','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote nutzen unter Android die integrierte Webansicht. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT. Emulatoren, Windows-Laufzeit und Schriften unter eigenen Lizenzen.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
+  case 'about':return dialog('ZOCKO 0.11.16','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote nutzen unter Android die integrierte Webansicht. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT. Emulatoren, Windows-Laufzeit und Schriften unter eigenen Lizenzen.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
   case 'licenses':return dialog('Lizenzen','ZOCKO · JSNES · Game Boy · mGBA · TotalSMS · PCSX-ReARMed · Play! · ParaLLEl · Boxedwine · Box64 · Winlator · Wine · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
   case 'console':return dialog('ZOCKO als Linux-Sitzung',consoleSession?'Du bist im Konsolenmodus. Mit Super + Z holst du ZOCKO zurück. Alt + Tab wechselt zwischen Spielen und Programmen. Über System kannst du dich abmelden. Speichere vorher alle Spielstände.':'Installiere auf deinem Linux-PC das Debian-Paket mit Openbox. Melde dich ab und wähle auf dem X11-Anmeldebildschirm ZOCKO als Sitzung. Dein anderer Desktop bleibt auswählbar. Im Browser wird nur die Oberfläche gezeigt.',[['dismiss','Schließen']]);
   case 'screen':return dialog('Cloud-Fenster','Im eigenen Fenster hat jeder Cloud-Anbieter ein getrenntes Chromium-Profil. Die Browserleiste bleibt sichtbar. Mit Alt + F4 schließt du die Sitzung. Im Konsolenmodus holt Super + Z das Menü zurück.',[['screen-app','Eigenes Fenster'],['screen-web','Standardbrowser'],['dismiss','Abbrechen']]);
@@ -963,7 +972,7 @@ const keyDown=key=>{
  if(!modal.hidden)return;
  if(key==='l'||key==='r')return changePage(order[(order.indexOf(tab)+(key==='r'?1:-1)+order.length)%order.length]);
  if(tab===1&&['lt','rt'].includes(key)){
-   const tabs=insideOnly()?[0,2,5,1,3]:[0,2,4,5,1,3];filter=tabs[(tabs.indexOf(filter)+(key==='rt'?1:tabs.length-1))%tabs.length];book.reset();return render();
+   const tabs=book.tabs();filter=tabs[(tabs.indexOf(filter)+(key==='rt'?1:tabs.length-1))%tabs.length];book.reset();return render();
  }
  if(pcOpen&&['lt','rt'].includes(key))return;
  if(tab===7&&['lt','rt'].includes(key))return hub.step(key==='rt'?1:-1);

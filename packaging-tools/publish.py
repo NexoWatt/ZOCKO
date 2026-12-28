@@ -322,6 +322,18 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.11.16 · Grafik und Spielebibliothek**\n\n"
+           "- System → Grafik & Leistung zeigt die erkannten OpenGL- und Vulkan-Treiber, CPU-Last, Temperatur und RAM. "
+           "Der 720p-Test misst die 2D-Ausgabe des Menüs.\n"
+           "- Bibliothek → Lokal zeigt Spiele mit erkanntem Startweg. Select öffnet das Spielprofil. "
+           "Treiber und Emulatoren allein garantieren keine Spielleistung.\n"
+           "- Raspberry Pi 5 mit Broadcom Vulkan. Auf dem Steam Deck und x86-64-PCs gibt es zusätzlich "
+           "den Filter Installieren für Steam-Titel. Steam auf dem Pi bleibt auf den Kontozugriff beschränkt.\n"
+           "- Online unter System → Softwareupdate → Beta → Jetzt prüfen oder über die "
+           "[USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) mit Paket und Signatur. "
+           "Bis 0.11.14 auf der Datenpartition rund 1 GiB am Pi und 1,2 GiB am PC frei halten. "
+           "Gerätetests auf echten Pi- und Deck-Systemen stehen noch aus.\n\n"
+           if tag == "v0.11.16" else "")
         + ("\n\n**ZOCKO OS 0.11.15 · Speicherplatz und Systemupdates**\n\n"
            "Bei aktivem System A schreibt das nächste Update auf B, danach wieder auf A. "
            "Unter System → Speicherplatz siehst du das Ziel und die freien MiB. "

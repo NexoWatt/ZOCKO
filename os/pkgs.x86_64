@@ -1,6 +1,7 @@
 linux-lts linux-firmware-none linux-firmware-i915 linux-firmware-xe linux-firmware-amdgpu linux-firmware-intel linux-firmware-rtl_nic linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89
 libretro-mupen64plus
-flatpak xdg-desktop-portal xdg-desktop-portal-gtk fuse3 xinput steam-devices xdg-user-dirs mesa-vulkan-ati mesa-vulkan-intel vulkan-loader linux-firmware-mediatek
+flatpak xdg-desktop-portal xdg-desktop-portal-gtk fuse3 xinput steam-devices xdg-user-dirs mesa-vulkan-ati mesa-vulkan-intel linux-firmware-mediatek
+mesa-vulkan-nouveau linux-firmware-nvidia
 linux-firmware-ath11k
 linux-firmware-qca
 mesa-va-gallium intel-media-driver libva-intel-driver
