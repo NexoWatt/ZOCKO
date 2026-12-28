@@ -172,13 +172,15 @@ def frontend(text):
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
                         "return osSystem.view(row,'0.12.1');")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Mit Share oder Select öffnest du die Tastatur. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
     text = change(text, "linux:'Linux'})[host]", "linux:'ZOCKO OS'})[host]")
     text = change(text, "host()==='linux'?'Linux':'Vorschau'", "host()==='linux'?'ZOCKO OS':'Vorschau'")
     text = change(text, "function poll(){\n   if(host()!=='browser'", "function poll(){\n   if(host()==='android'")
+    text = change(text, "Die Spiele laufen beim Anbieter. Öffne den Dienst und prüfe Spiel, Gerät und Tarif.",
+                  "Direkt im Spielmodus · Für die Maus Share + Options oder View + Menü 1,2 s halten. Mit R3 zurück ins Spiel.")
     text = text.replace("read('streamWindow',true)", "true")
     text = change(text, "const allowed=()=>hub.profile().os==='linux'&&hub.profile().arch==='x86_64'&&(demo()||host()==='linux');",
                   "const allowed=()=>false;")
@@ -188,8 +190,8 @@ def frontend(text):
     text = text.replace("'PC einrichten'", "'Steam und Proton'").replace("' PC einrichten'", "' Steam und Proton'")
     text = text.replace("if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);", "")
     text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
-    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Options / Start eine Sekunde halten und loslassen oder F11 drücken. Share / Select öffnet die Tastatur. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt ZOCKO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
-    text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Spiele starten im Vollbild. Für die Web-Leiste Options / Start eine Sekunde halten und loslassen oder F11 drücken.")
+    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. Share / Select öffnet die Tastatur. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt ZOCKO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
+    text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Spiele starten im Vollbild. Für die Web-Leiste Share + Options oder View + Menü 1,2 Sekunden halten und loslassen.")
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
     text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
     text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")

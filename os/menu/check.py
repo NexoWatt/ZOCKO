@@ -402,6 +402,14 @@ def browser(server, service, executable, launch):
             assert response.value.ok and launch.call_args.args[0]==[command],key
         assert launch.call_count==3
         print("OK · Chiaki, Moonlight and Xbox Remote Play commands through the OS menu")
+        tap("page:2")
+        tap("cloud:0")
+        assert "Share + Options" in page.locator("main").text_content()
+        server.next_launch = 0
+        with page.expect_response(server.origin+server.session+'api/launch') as response:
+            page.locator('main [data-item="luna"]').first.tap()
+        assert response.value.ok and launch.call_args.args[0]==["screen:luna"]
+        print("OK · Luna runs in the dedicated stream profile with controller handoff help")
         tap("page:4")
         tap("os:downloads")
         inbox = server.transfers.inbox
@@ -689,7 +697,7 @@ def browser(server, service, executable, launch):
         active("sound")
         popup("dismiss")
         assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
-        assert launch.call_count == 3
+        assert launch.call_count == 4
         tap("os:wifi")
         assert 'WPA2/3' in page.locator('#popup [data-action="os:select:0"]').inner_text()
         assert 'WPA3' in page.locator('#popup [data-action="os:select:1"]').inner_text()

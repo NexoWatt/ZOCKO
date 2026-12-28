@@ -336,7 +336,7 @@ def publish(tag, files, beta):
            "**System → Speicherplatz** ermöglicht die Übernahme von Spielen in den großen Datenbereich per USB, von ROMs oder aus dem Heimnetz. "
            "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/card/README.md)\n"
            "- **Cloud-Spiele** wie Amazon Luna öffnen in ZOCKO OS im Vollbild. F11 wechselt die Ansicht. "
-           "Für die Websteuerung Options / Start eine Sekunde halten und loslassen. Guide oder Super + Z führt ins Menü.\n"
+           "Für die Maus Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. R3 wechselt zurück ins Spiel. Guide oder Super + Z führt ins Menü.\n"
            "- **System → Spiele-Boost** auf dem Pi 5 bietet ein optionales CPU-Leistungsprofil mit Temperatur- und Versorgungsprüfung. "
            "LAN- und WLAN-Daten sowie ein optionaler Internettest stehen auch auf dem PC bereit.\n"
            "- **System → Spiele → Spielprofile** wählt die Grafik für unterstützte Spiele beim Start. "

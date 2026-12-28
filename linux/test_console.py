@@ -94,7 +94,8 @@ class ExternalWindows(unittest.TestCase):
             nav.game = True
             for act in ('mode','toggle','up','down','right','close','enter','delete','shift','prev','ok'):
                 self.assertIsNone(route(act))
-            self.assertEqual(route('hold-start'),'switch')
+            self.assertIsNone(route('hold-start'))
+            self.assertEqual(route('hold-pair'),'switch')
 
     def test_stream_observes_fullscreen_only_on_state_change(self):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
@@ -127,7 +128,8 @@ class ExternalWindows(unittest.TestCase):
         reader = pads.BrowserPads.return_value
         reader.players = {}
         reader.motion.return_value = (0, 0, 0)
-        reader.poll.side_effect = [('ok', 'toggle', 'delete'), ('hold-start',), ('toggle',), ('mode',)]
+        reader.poll.side_effect = [('ok', 'toggle', 'delete', 'up', 'mode', 'hold-start', 'close'),
+                                   ('hold-pair','ok','delete'), ('toggle',), ('mode','ok'), ('toggle','hold-start','ok')]
         timers = repository.GLib.timeout_add
         watcher = Mock()
         watcher.changed.side_effect = [True, None, False, True, False, True]
@@ -148,7 +150,11 @@ class ExternalWindows(unittest.TestCase):
                 keys.send.assert_not_called()
                 keys.pointer.assert_not_called()
                 panel.show.assert_not_called()
-                poll()  # Hold Start to enter web mode.
+                reader.set_game.assert_called_with(True)
+                reader.motion.assert_not_called()
+                poll()  # Only the deliberate two-button hold enters web mode.
+                reader.set_game.assert_called_with(False)
+                keys.pointer.assert_not_called()
                 keys.toggle_stream.assert_called_once_with(123)
                 bar.set_visible.assert_called_with(True)
                 watcher.fullscreen = False
@@ -159,8 +165,14 @@ class ExternalWindows(unittest.TestCase):
                 self.assertEqual(keys.toggle_stream.call_count, 2)
                 bar.set_visible.assert_called_with(False)
                 refresh()
-                refresh()  # Physical F11 also restores the toolbar.
-                bar.set_visible.assert_called_with(True)
+                refresh()  # Provider drops fullscreen. Game controls stay isolated.
+                bar.set_visible.assert_called_with(False)
+                reader.set_game.assert_called_with(True)
+                reader.motion.return_value=(42,-30,1)
+                poll()
+                keys.pointer.assert_not_called()
+                keys.send.assert_not_called()
+                self.assertEqual(keys.toggle_stream.call_count, 2)
                 refresh()
                 bar.set_visible.assert_called_with(False)
                 stream.unfullscreen.assert_not_called()

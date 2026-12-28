@@ -8,7 +8,9 @@ Im Browser bewegt der linke Stick die Maus. Kreuz/A klickt. Rechts scrollen.
 Steuerkreuz hoch öffnet die Leiste. Links/Rechts wählt, Kreuz/A bestätigt.
 ZOCKO Web in der Leiste bietet Tabs, Suche, Zoom und D-Pad als Maus.
 Apps > ZOCKO Web > Weiter surfen holt den offenen Browser zurück.
-R3 aktiviert Spielmodus. Start 1 s halten und loslassen führt zum Webmodus.
+Cloud startet im Spielmodus. Zur Maussteuerung beide Tasten 1,2 s halten und loslassen.
+PlayStation: Share/Create + Options. Xbox: View + Menü oder Back + Start.
+R3 schaltet die Browsersteuerung vor dem Spielen wieder aus.
 Bei blockierter Leiste PS/Home allein 2 s halten, dann loslassen.
 Share/Select öffnet die Bildschirmtastatur im Browser. R1 wechselt das Feld.
 Gamepads vor dem Spielstart einschalten. Retro > Spiele wendet die Belegung an.

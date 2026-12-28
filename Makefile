@@ -25,6 +25,7 @@ test: ui
 	python3 -B os/test_usb_update.py
 	python3 -B os/test_pad.py
 	python3 -B os/test_browser_pad.py
+	python3 -B os/test_controller_xorg.py
 	python3 -B os/test_browser_input.py
 	python3 -B os/test_browser_commands.py
 	python3 -B os/test_web_keyboard.py

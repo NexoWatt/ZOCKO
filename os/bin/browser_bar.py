@@ -160,6 +160,10 @@ class Navigation:
         self.link = False
 
     def route(self, action, items):
+        if action == 'hold-pair':
+            return 'switch'
+        if self.game:
+            return  # A single game button can never re-enable browser controls.
         if self.tools is not None:
             selection, command = self.tools.route(action)
             if not selection:
@@ -167,8 +171,6 @@ class Navigation:
             return command
         if action == 'hold-start' or (action == 'mode' and not self.game):
             return 'switch'
-        if self.game:
-            return  # Do not translate cloud game buttons into browser shortcuts.
         if action == 'toggle':
             return 'keyboard'
         if self.index is not None:
@@ -245,7 +247,7 @@ def help_text(width, game, keyboard, menu):
     if menu:
         return '←  →  Auswählen       × / A  Bestätigen       ↓  Zur Webseite' if width >= 620 else '← →  Wählen    A  OK    ↓  Zurück'
     if game:
-        return 'Spielmodus   ·   Options / Start 1 s halten für Web   ·   PS / Home für ZOCKO' if width >= 750 else 'Start 1 s halten für Web'
+        return 'Spielmodus · Share + Options oder View + Menü 1,2 s halten für Web' if width >= 750 else 'Select + Start · 1,2 s für Web'
     if width < 700:
         return 'Stick  Maus    ↑  Menü    Share  Tastatur'
     if width < 1024:
@@ -318,6 +320,7 @@ def main(heartbeat=None):
             return
         panel_up = panel.get_visible()
         tools = nav.tools
+        pads.set_game(nav.game)
         pads.set_virtual_pointer(nav.virtual)
         pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
         grid.set_visible(tools is not None)
@@ -416,6 +419,9 @@ def main(heartbeat=None):
         bar.set_visible(visible)
 
     def set_mode(game, *, request=False):
+        # Cut input at the evdev reader and again at the dispatch boundary.
+        # Neither the provider nor a transient loss of fullscreen unlocks it.
+        pads.set_game(game)
         nav.game = game
         nav.index = nav.tools = None
         nav.link = False
@@ -646,8 +652,8 @@ def main(heartbeat=None):
             report()
         elif stream:
             changed = stream.changed()
-            if changed is not None and changed != nav.game:
-                set_mode(changed)
+            if changed and not nav.game:
+                set_mode(True)
         elif focused.get_root_origin()[1] == 0:
             focused.unfullscreen()
         return True
@@ -658,11 +664,23 @@ def main(heartbeat=None):
             report()
             if not target or target != xid_for(screen.get_active_window()):
                 return True
+            if nav.game:
+                # Read and discard stale text-field requests without sending
+                # any clicks, scrolls, shortcuts or typing to the game.
+                web_keyboard.requested(requests, focused_since)
+                if "hold-pair" in actions:
+                    perform("switch")
+                return True
             if (web_keyboard.requested(requests, focused_since)
-                    and not nav.game and nav.index is None and not nav.tools and not panel.get_visible()):
+                    and nav.index is None and not nav.tools and not panel.get_visible()):
                 perform("keyboard")
             for action in actions:
+                if action == "hold-pair" or (stream and action == "mode"):
+                    perform("switch")
+                    return True
                 act(action)
+                if nav.game:
+                    return True
             dx, dy, wheel = pads.motion()
             if (dx or dy or wheel) and not nav.game and nav.index is None and not nav.tools and not panel.get_visible():
                 nav.link = False

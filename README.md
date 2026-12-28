@@ -39,7 +39,7 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 ## ZOCKO OS für Pi 5 und PC
 
-**Cloud-Gaming** · Die Cloud-Kacheln öffnen in ZOCKO OS im Vollbild. Halte für die Anmeldung **Options / Start** eine Sekunde und lasse los. **R3** schaltet zurück ins Spiel. Unter **System → Spiele-Boost** kannst du auf dem Pi 5 das CPU-Leistungsprofil für Spiele aktivieren und [LAN, WLAN und Internet prüfen](os/README.md#spiele-boost-und-verbindung).
+**Cloud-Gaming** · Die Cloud-Kacheln öffnen in ZOCKO OS im Vollbild. Halte für die Anmeldung **Share + Options** oder **View + Menü** 1,2 Sekunden und lasse los. **R3** schaltet zurück ins Spiel. Unter **System → Spiele-Boost** kannst du auf dem Pi 5 das CPU-Leistungsprofil für Spiele aktivieren und [LAN, WLAN und Internet prüfen](os/README.md#spiele-boost-und-verbindung).
 
 **Spiele auf der Systemkarte** · Wenn Windows unter `ROMs` nur wenige GiB zeigt, nutze in ZOCKO OS **System → Spiele übertragen**. Damit gelangen Spiele vom PC, vom USB-Stick oder aus dem ROMs-Ordner auf die große Datenpartition. Für neue Pi-5-Karten ab 64 GB gibt es zusätzlich [40 GiB zum Kopieren im Windows-Explorer](os/card/README.md). Das Schreiben des Abbilds löscht das Ziel. Das Softwareupdate erhält die Aufteilung.
 
@@ -61,7 +61,7 @@ Falls der Download auf einem älteren System abbricht, verwende ab installiertem
 
 **Seit der Beta 0.11.10** · Auf dem Pi 5 und PC bündelt [ZOCKO Web](os/README.md#zocko-web) Tabs, Seitensuche, Zoom und Downloads in einem Menü für Controller und Touch. Auch ohne Analogsticks kannst du den Mauszeiger steuern. Chromium stellt die Seiten dar. Die Übersetzung ist in ZOCKO OS abgeschaltet. Eine Überwachung startet die Browserleiste bei einem Stillstand neu.
 
-**Seit der Beta 0.11.9** · Der Browser lässt sich [mit dem Controller bedienen](os/README.md). Der linke Stick bewegt den Mauszeiger, der rechte scrollt. Mit dem Steuerkreuz nach oben erreichst du die Leiste. Drücke R3 vor dem Cloud-Spiel und halte zum Zurückwechseln Start eine Sekunde. Hängt die Leiste, halte PS oder Home zwei Sekunden allein gedrückt und lasse los.
+**Seit der Beta 0.11.9** · Der Browser lässt sich [mit dem Controller bedienen](os/README.md). Der linke Stick bewegt den Mauszeiger, der rechte scrollt. Mit dem Steuerkreuz nach oben erreichst du die Leiste. Drücke R3 vor dem Cloud-Spiel und halte zum Zurückwechseln Share + Options oder View + Menü 1,2 Sekunden. Hängt die Leiste, halte PS oder Home zwei Sekunden allein gedrückt und lasse los.
 
 **Seit der Beta 0.11.8** · Auf dem Pi 5 und dem PC kannst du unter **System → Softwareupdate → Zur Vorversion** zum vorherigen System zurückkehren, wenn ein geprüfter Vorgänger vorhanden ist. Eine neue Karte hat zwei Systempartitionen. Updates wechseln zwischen A und B, normale Neustarts bleiben auf dem zuletzt bestätigten System. [Wie die Rückkehr funktioniert](os/README.md#zur-vorversion)
 
@@ -145,7 +145,7 @@ Installiere **ZOCKO-0.12.1.apk**. ZOCKO installiert keine zusätzlichen Apps. Be
 
 **Apps → PC-Spiele → Windows lokal** erkennt EXE-Dateien für x86 und x64. Kleine x86-Importe verwenden weiterhin Boxedwine. x64, gemischte Pakete und größere Importe nutzen experimentell Box64 und Proton Wine 11. Die bisherige Importgrenze von 128 MiB entfällt. Der Import ist durch den freien Speicher, 100.000 Einträge und 256 GiB entpackte Daten begrenzt. Die x64-Laufzeit benötigt Android ab 12, ARM64 und 4-KiB-Speicherseiten. Getestet wurden die Dateiverarbeitung und das Starten des Wine-Laders. Es gibt noch keinen vollständigen x64-Spieltest auf einem Android-Gerät. [Installation und Grenzen](android/WINDOWS.md)
 
-**Cloud** lässt ZOCKO im Browser geöffnet. Nach **Im Tab öffnen** schließt du zur Rückkehr den Anbieter-Tab. In der Android-App öffnen unterstützte Cloud-Spielseiten im Vollbild. Tippe auf **‹ ZOCKO** zum Beenden oder halte die Taste für die Webleiste. Android-Zurück, L1 + R1 + Start oder F10 beenden die Webansicht. Die Linux-Ausgabe öffnet Cloud-Spiele im eigenen Chromium-Fenster mit Vollbild und getrenntem Profil. F11 wechselt die Ansicht. In ZOCKO OS hältst du für die Websteuerung Options / Start eine Sekunde und lässt los. Guide oder Super + Z führt zurück ins Menü. Für **Remote → Eigener Gaming-PC** brauchst du einen kompatiblen HTTPS-Streaming-Server. Einen nativen PS4/PS5-Client enthält die APK noch nicht.
+**Cloud** lässt ZOCKO im Browser geöffnet. Nach **Im Tab öffnen** schließt du zur Rückkehr den Anbieter-Tab. In der Android-App öffnen unterstützte Cloud-Spielseiten im Vollbild. Tippe auf **‹ ZOCKO** zum Beenden oder halte die Taste für die Webleiste. Android-Zurück, L1 + R1 + Start oder F10 beenden die Webansicht. Die Linux-Ausgabe öffnet Cloud-Spiele im eigenen Chromium-Fenster mit Vollbild und getrenntem Profil. F11 wechselt die Ansicht. In ZOCKO OS hältst du für die Websteuerung Share + Options oder View + Menü 1,2 Sekunden und lässt los. Guide oder Super + Z führt zurück ins Menü. Für **Remote → Eigener Gaming-PC** brauchst du einen kompatiblen HTTPS-Streaming-Server. Einen nativen PS4/PS5-Client enthält die APK noch nicht.
 
 ## Titelbilder und Retro Store
 
