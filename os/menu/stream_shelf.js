@@ -19,6 +19,9 @@ const osStreams=(()=>{
    times=Object.fromEntries([[id,Date.now()],...Object.entries(times).filter(([k])=>k!==id).slice(0,29)]);
    write('playedAt',times);offset=0;
  }
+ function forgetId(id){
+   delete times[id];write('playedAt',times);offset=0;
+ }
  function forget(){
    write('playedAt',times={});played=[];recentPages=[];offset=0;
    hostAPI('os',{action:'stream-clear'}).catch(()=>show('Cloud-Verlauf konnte nicht gelöscht werden.'));
@@ -156,5 +159,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {cards,open,refresh,homeTitles,tile,heading,shortcuts,stamp,forget};
+ return {cards,open,refresh,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
 })();

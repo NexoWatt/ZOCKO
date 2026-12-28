@@ -1,4 +1,4 @@
-ZOCKO OS 0.12.2 / Testbild 1
+ZOCKO OS 0.12.3 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Spielerplätze 1 bis 4 dort auswählen. Controller 1 steuert Menü und Browser.
@@ -18,8 +18,12 @@ System > Systemdiagnose zeigt erkannte Pads und verfügbare RetroArch-Profile.
 Retro > Downloads zeigt Übertragungen und automatisch erkannte Spiele.
 System > Speicherplatz zeigt den freien Platz und die mögliche Erweiterung.
 Windows zeigt nur die Startpartition mit ROMs. Formatiere keine anderen Partitionen.
+System > Speicherplatz > USB-Spielespeicher liest direkt vom externen
+USB-Stick oder einer Festplatte (eine exFAT- oder FAT32-Partition, ROMs/snes
+usw.). Auswerfen vor dem Abziehen. Getrennt von System und USB-Update halten.
+System > Speicherplatz > Spiele löschen entfernt bestätigte interne Dateien.
 System > Spiele übertragen kopiert in den Datenbereich. Wähle Vom PC im Heimnetz,
-Vom USB-Stick oder Aus ROMs auf der Karte. Die Originale bleiben auf der Quelle.
+Von USB kopieren oder Aus ROMs auf der Karte. Die Originale bleiben auf der Quelle.
 Dateien ab 4 GiB über das private Heimnetz oder einen separaten exFAT-Stick senden.
 Cloud-Spiele starten im Vollbild. F11 wechselt die Ansicht. Guide holt ZOCKO zurück.
 System > Spiele-Boost auf dem Pi zeigt LAN und WLAN. Der CPU-Boost ist optional.

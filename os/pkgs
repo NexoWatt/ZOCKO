@@ -13,4 +13,4 @@ chiaki moonlight-qt qt5-qtbase-x11 qt6-qtbase-x11 qt6-qtdeclarative sdl2-compat
 feh xdotool unclutter-xfixes gtk+3.0 py3-gobject3 librsvg xprop
 openssl sfdisk partx
 mesa-utils vulkan-tools vulkan-loader
-apk-tools alpine-keys
+apk-tools alpine-keys libarchive

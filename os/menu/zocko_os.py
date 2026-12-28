@@ -53,7 +53,7 @@ def emulator_name(argv):
     return {"mednafen": "Mednafen", "PPSSPPQt": "PPSSPP", "dolphin-emu": "Dolphin"}.get(app)
 
 
-def launch_native(argv, game_id=None):
+def launch_native(argv, game_id=None, n64="auto"):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
     # or consults a PID or path supplied by the UI. Multiple games can coexist.
@@ -61,13 +61,19 @@ def launch_native(argv, game_id=None):
     label = emulator_name(argv)
     argv = game_graphics.prepare(argv, game_id)
     argv = game_graphics.focus_pause(argv)
-    session = OS_ID.open("rb")
+    resources = contextlib.ExitStack()
     try:
+        session = resources.enter_context(OS_ID.open("rb"))
         fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        if label == "mupen64plus_next":
+            import n64_session
+            argv = n64_session.command(argv, n64, resources)
+        elif n64 != "auto":
+            raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
                                 pass_fds=(session.fileno(),))
     except BaseException:
-        session.close()
+        resources.close()
         raise
 
     global _last_emulator
@@ -79,7 +85,7 @@ def launch_native(argv, game_id=None):
 
     def wait():
         # Some programs close inherited descriptors during startup.
-        with session:
+        with resources:
             code = proc.wait()
             if label:
                 status["code"] = code
@@ -352,6 +358,10 @@ def dispatch(request):
     action = request.get("action")
     if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play"):
         return booster.handle(request)
+    if updates is not None and action in ("rom-usb-status", "rom-usb-open", "rom-usb-eject",
+                                         "rom-usb-remember", "rom-usb-forget"):
+        import rom_usb
+        return rom_usb.handle(request, updates)
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
         import rom_import
         return rom_import.handle(request, updates)
@@ -374,7 +384,12 @@ def dispatch(request):
                     except BlockingIOError:
                         return {"ok": False, "error": "Beende zuerst alle Spiele, Apps und Browserfenster."}
                     return updates.handle(request)
-            return updates.handle(request)
+            first_boot = action == "ota-healthy" and not updates.ok
+            result = updates.handle(request)
+            if first_boot and result.get("ok"):
+                import rom_usb
+                result["usbRestored"] = bool(rom_usb.restore(updates))
+            return result
         except ota.Failure as exc:
             return {"ok":False,"error":str(exc)}
     if action in ("lan-status","lan-check-on","lan-check-off"):
@@ -419,6 +434,8 @@ def serve():
     os.environ["PATH"]="/sbin:/bin:/usr/sbin:/usr/bin"
     os.umask(0o077)
     updates = ota.Updater(OS_ID)
+    import rom_usb
+    rom_usb.handle({"action": "rom-usb-status"}, updates)
     import boost
     booster = boost.Controller()
     booster.start()

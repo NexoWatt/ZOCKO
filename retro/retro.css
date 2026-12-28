@@ -167,5 +167,5 @@ nav button{font-size:clamp(12px,1.4vw,27px)}
 @media(max-aspect-ratio:1/1){
  .library-rows .game-entry>.tile{min-height:max(124px,28vw)}
 }
-.game-entry>.game-options{position:absolute;top:.34em;right:.34em;background:#070a13dc;color:#f6f7fb;display:grid;place-items:center;min-height:30px;min-width:30px;height:2.4em;width:2.4em;border:1px solid #ffffff27;border-radius:50%;z-index:1}
+.game-entry>.game-options{position:absolute;top:.34em;right:.34em;background:#070a13dc;color:#f6f7fb;display:grid;place-items:center;min-height:30px;min-width:30px;height:2.4em;width:2.4em;border:1px solid #ffffff27;border-radius:50%;z-index:3}
 .game-entry>.tile .star{right:auto;left:.42em}

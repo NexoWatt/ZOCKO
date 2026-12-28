@@ -169,6 +169,7 @@ class Downloads:
                 for ext in spec['ext']:
                     self.extensions.setdefault(ext.lower(), set()).add(system)
         self.cache = {}
+        self.guard = threading.Lock()
         self.revision = 0
         self.status = dict(free=0, total=0, revision=0, items=[])
         self.stop = threading.Event()
@@ -198,6 +199,15 @@ class Downloads:
         with os.fdopen(os.open(name, READ, dir_fd=inbox), 'rb') as file, ExitStack() as stack:
             if identity(os.fstat(file.fileno())) != identity(info):
                 raise ValueError
+            if info.st_nlink == 2 and name.lower().endswith((".7z", ".zip")):
+                # An archive explicitly linked to an N64 title in the menu.
+                try:
+                    with directory(self.library / "n64") as dest:
+                        linked = os.stat(name, dir_fd=dest, follow_symlinks=False)
+                        if os.path.samestat(info, linked):
+                            return "library", "n64", "In der Bibliothek."
+                except FileNotFoundError:
+                    pass
             entry = None
             if name.lower().endswith('.zip'):
                 archive, entry = zip_entry(stack, file, info.st_size)
@@ -243,6 +253,10 @@ class Downloads:
             return 'library', system, 'In der Bibliothek.'
 
     def scan(self):
+        with self.guard:
+            return self._scan()
+
+    def _scan(self):
         try:
             with directory(self.inbox) as inbox:
                 free, total = space(inbox)

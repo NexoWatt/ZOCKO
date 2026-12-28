@@ -1,6 +1,6 @@
 # Eine ZOCKO-Version veröffentlichen
 
-Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.1 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
+Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.2 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
 
 ## GitHub Actions
 
@@ -62,7 +62,7 @@ Alle drei Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/`
 | Spielespeicher für SD | `ZOCKO-SD-0.11.0.zip` | Ja |
 | PC-Startabbild | `ZOCKO-OS-0.11.0-PC-x86_64.img.zst` | Ja |
 | PC-Systemupdate | `ZOCKO-OS-0.11.0-PC-x86_64.ota.zip` | Ja |
-| Pi-5-Abbild ab 64 GB | `ZOCKO-OS-0.12.1-RPi5-arm64-ROMs-40GiB.img.xz` | Ja |
+| Pi-5-Abbild ab 64 GB | `ZOCKO-OS-0.12.2-RPi5-arm64-ROMs-40GiB.img.xz` | Ja |
 | Pi-5-Startabbild | `ZOCKO-OS-0.11.0-RPi5-arm64.img.xz` | Ja |
 | Pi-5-Systemupdate | `ZOCKO-OS-0.11.0-RPi5-arm64.ota.zip` | Ja |
 | Android-Kerne und Quellstände | `ZOCKO-Android-Kerne.zip` | Über die signierte Prüfsummenliste |

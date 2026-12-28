@@ -43,9 +43,11 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 **Spiele auf der Systemkarte** · Wenn Windows unter `ROMs` nur wenige GiB zeigt, nutze in ZOCKO OS **System → Spiele übertragen**. Damit gelangen Spiele vom PC, vom USB-Stick oder aus dem ROMs-Ordner auf die große Datenpartition. Für neue Pi-5-Karten ab 64 GB gibt es zusätzlich [40 GiB zum Kopieren im Windows-Explorer](os/card/README.md). Das Schreiben des Abbilds löscht das Ziel. Das Softwareupdate erhält die Aufteilung.
 
-**Cloud in 0.12.2** · Auf der Startseite stehen **Zuletzt gespielt** und **Neu & empfohlen**. Über **Cloud → Meine Cloud → Luna auf Startseite** bestimmst du die Sichtbarkeit. Leere den Cloud-Verlauf vor einem Kontowechsel. Öffne Luna nach der Rückkehr zu ZOCKO erneut, um dein laufendes Fenster zurückzuholen. **Cloud → Meine Cloud** zeigt in dieser Sitzung erkannte Luna- und Xbox-Spielseiten und verfügbare Videomesswerte. Bei Cloud-Spielen vor dem Wechsel im Spiel pausieren. Die integrierten Spiele, RetroArch und Dolphin unterstützen die automatische Fokus-Pause.
+**Neu in 0.12.3** · **System → Speicherplatz → USB-Spielespeicher** liest eigene Spiele direkt von einem separaten USB-Stick oder einer Festplatte. Über **Spiele löschen** kannst du lokale Einzeldateien und passende Downloads nach Prüfung entfernen. [Ordner, Automatik und Auswerfen](os/README.md#usb-spielespeicher). Für N64 stehen ein eigenes Testbild und zwei alternative Startmodi über die [N64-Bildhilfe](os/README.md#nintendo-64-bei-schwarzem-bild) bereit.
 
-**Beta 0.12.2** · Auf ZOCKO OS unter **System → Spiele → PlayStation und Xbox** siehst du die verfügbaren Emulatoren. PS1 mit PCSX ReARMed und PS2 mit Play! sind im Systemabbild und im Update enthalten. Die [Xbox-Einrichtung](os/README.md#playstation-und-xbox) prüft zuerst das Gerät. Auf dem Pi 5 kannst du xemu und Xenia Edge mit Vulkan als experimentelle ARM64-Kerne einrichten. Auf einem geeigneten PC laufen die Einrichtung für xemu und Xenia Canary. Über die offiziellen Store- und Bibliotheksseiten lassen sich Konsolenkäufe verwalten. Für PlayStation Remote Play brauchst du eine eigene PS4 oder PS5. Store-Käufe liefern keine lokalen Spieldateien für die Emulatoren.
+**Cloud seit 0.12.2** · Auf der Startseite stehen **Zuletzt gespielt** und **Neu & empfohlen**. Über **Cloud → Meine Cloud → Luna auf Startseite** bestimmst du die Sichtbarkeit. Leere den Cloud-Verlauf vor einem Kontowechsel. Öffne Luna nach der Rückkehr zu ZOCKO erneut, um dein laufendes Fenster zurückzuholen. **Cloud → Meine Cloud** zeigt in dieser Sitzung erkannte Luna- und Xbox-Spielseiten und verfügbare Videomesswerte. Bei Cloud-Spielen vor dem Wechsel im Spiel pausieren. Die integrierten Spiele, RetroArch und Dolphin unterstützen die automatische Fokus-Pause.
+
+**Seit 0.12.2** · Auf ZOCKO OS unter **System → Spiele → PlayStation und Xbox** siehst du die verfügbaren Emulatoren. PS1 mit PCSX ReARMed und PS2 mit Play! sind im Systemabbild und im Update enthalten. Die [Xbox-Einrichtung](os/README.md#playstation-und-xbox) prüft zuerst das Gerät. Auf dem Pi 5 kannst du xemu und Xenia Edge mit Vulkan als experimentelle ARM64-Kerne einrichten. Auf einem geeigneten PC laufen die Einrichtung für xemu und Xenia Canary. Über die offiziellen Store- und Bibliotheksseiten lassen sich Konsolenkäufe verwalten. Für PlayStation Remote Play brauchst du eine eigene PS4 oder PS5. Store-Käufe liefern keine lokalen Spieldateien für die Emulatoren.
 
 **Seit 0.12.1** · Mit **Select → Grafik für dieses Spiel** siehst du die [automatischen Grafikeinstellungen](os/menu/GRAPHICS.md) und kannst sie für jeden unterstützten Titel ändern. **System → Spiele → Steam-Spiel prüfen** ruft auf Wunsch die Systemanforderungen für eine Steam-App-ID ab. Im PortMaster-Katalog findest du mit dem Filter **Mit ZOCKO-Startweg** die unterstützten Titel. Auf einem Pi 5 mit ZOCKO auf der microSD kannst du [Android einmalig von einem eigenen USB-Laufwerk starten](os/android/README.md). Der Wechsel startet den Pi neu und ist experimentell.
 
@@ -83,7 +85,7 @@ Bei fehlendem Ton öffne **System → Tonausgabe**, wähle den HDMI-Ausgang, ste
 
 Beim Einschalten erscheint das animierte ZOCKO-Logo. Unter **System → Startlogo & Ton** kannst du die Animation oder den Ton abschalten. Die WLAN-Einrichtung bietet eine einblendbare Passwortkontrolle, mehr Zeit für die Adressvergabe und gezielte Wiederholungen. [WLAN einrichten und ältere Versionen aktualisieren](os/README.md#wlan-und-update-von-0113).
 
-Das Basisabbild 0.12.2 enthält lokale Emulatoren für **40 der 56 Systemprofile**. Dazu gehören N64 auf beiden Geräten, DOSBox Pure, Atari 5200 und ColecoVision. Weitere 16 Systeme teilen sich 12 optionale Kerne. Du kannst sie [auf der SD-Karte für den ersten Start vorbereiten](os/README.md#die-56-systemprofile) oder in **System → Retro-Emulatoren** direkt vom jeweiligen Anbieter beziehen. Die Verfügbarkeit einzelner Spieletitel hängt von den eigenen Dateien, der Firmware und der Hardware ab.
+Das Basisabbild 0.12.3 enthält lokale Emulatoren für **40 der 56 Systemprofile**. Dazu gehören N64 auf beiden Geräten, DOSBox Pure, Atari 5200 und ColecoVision. Weitere 16 Systeme teilen sich 12 optionale Kerne. Du kannst sie [auf der SD-Karte für den ersten Start vorbereiten](os/README.md#die-56-systemprofile) oder in **System → Retro-Emulatoren** direkt vom jeweiligen Anbieter beziehen. Die Verfügbarkeit einzelner Spieletitel hängt von den eigenen Dateien, der Firmware und der Hardware ab.
 
 ## Controller beim ersten Start
 
@@ -141,7 +143,7 @@ Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favorite
 
 ## Android mit einer einzigen APK
 
-Installiere **ZOCKO-0.12.2.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. Über **System → Android-Spiele** kannst du die Suche nach installierten Spielen im eigenen Profil aktivieren und wieder ausschalten. Android muss die App als Spiel erkennen und einen Startbildschirm dafür bereitstellen. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
+Installiere **ZOCKO-0.12.3.apk**. ZOCKO installiert keine zusätzlichen Apps. Beim Wechsel von 0.7.0 bleiben bereits separat installierte Programme und ihre Daten auf dem Gerät. Über **System → Android-Spiele** kannst du die Suche nach installierten Spielen im eigenen Profil aktivieren und wieder ausschalten. Android muss die App als Spiel erkennen und einen Startbildschirm dafür bereitstellen. Die Berechtigung für Paketinstallationen ist für bestätigte Updates von ZOCKO selbst vorgesehen.
 
 **System → Handheld-Modus** zeigt freien Speicher, den Status als Startbildschirm und die Verfügbarkeit von Windows x64. Mit **Als Start-App wählen** legst du ZOCKO über die Android-Systemauswahl als Startbildschirm fest. Die APK ist für ARM64. Ein Geräte-Image muss getrennt für das jeweilige Board gebaut und getestet werden. [Startbildschirm und Systemintegration](SYSTEM.md)
 
@@ -297,11 +299,11 @@ Zusätzlich werden für den ARM64-Build das Android NDK r27d (`ANDROID_NDK_HOME`
 Android benötigt Bash, zip, ein JDK ab 17 mit javac und keytool sowie das Android SDK mit Plattform 35 und Build Tools 35.0.0. ANDROID_HOME muss auf den lokalen SDK-Ordner zeigen. Standardmäßig signiert das Skript mit einem lokalen Entwicklungsschlüssel unter ~/.android/zocko-local. Keine Signaturschlüssel, Passwörter oder Nutzerdaten in ein Auslieferungspaket kopieren.
 
 ```sh
-bash android/build.sh ./dist/ZOCKO-0.12.2.apk
-python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.2_all.deb
+bash android/build.sh ./dist/ZOCKO-0.12.3.apk
+python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.3_all.deb
 python3 -B packaging-tools/sd_pack.py ./dist
 python3 -B packaging-tools/linux_zip.py ./dist
-python3 dist/ZOCKO-0.12.2.zip --verify
+python3 dist/ZOCKO-0.12.3.zip --verify
 ```
 
 Das DEB-Skript verwendet dpkg-deb. Der ZIP-Build prüft, dass alle drei Ausgaben dieselbe Oberfläche enthalten. Siehe auch [Linux-Anleitung](linux/README.md). Der Zusatz für pi-gen ist experimentell. Für den MANGMI Air X wird hier Android als Basis verwendet. Das Debian-Paket ist kein Installationsweg für das Handheld unter ROCKNIX.
