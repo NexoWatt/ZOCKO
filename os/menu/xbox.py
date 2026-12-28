@@ -1,7 +1,7 @@
 """Experimental Xbox emulation in the unprivileged OS session.
 
-xemu runs as its verified Flathub application. Xenia Canary ships glibc
-AppImages, so launch the pinned Linux build inside Freedesktop, not on musl.
+ARM64 uses pinned Libretro cores and the immutable glibc/Vulkan runtime.
+The x86-64 build uses xemu on Flathub or Xenia Canary in Freedesktop.
 No browser-supplied paths, firmware downloads or host executable imports.
 """
 from functools import lru_cache
@@ -23,6 +23,7 @@ import urllib.request
 
 import hardware
 import pcsetup
+import xbox_disc
 import zocko_deck
 
 HOME = Path.home()
@@ -37,7 +38,9 @@ SHA256 = "6fe3eec2fec791de14db7889a49774b641f9ccf4979bb33b188613fcbaba8fdf"
 PROFILE = ".var/app/app.xemu.xemu/data/xemu/xemu/zocko"
 STORAGE = ".local/share/zocko/xenia"
 FILES = {"bootrom_path": "mcpx_1.0.bin", "flashrom_path": "bios.bin", "hdd_path": "xbox_hdd.qcow2"}
-SOFTWARE = {"LIBGL_ALWAYS_SOFTWARE": "true", "GALLIUM_DRIVER": "llvmpipe"}
+ARM_ROOT = ".local/share/zocko/console-system"
+ARM_FILES = {**FILES, "flashrom_path": "Complex_4627v1.03.bin"}
+ARM_CORES = {"xbox": "xemu", "xbox360": "xenia_edge"}
 SYSTEMS = ("xbox", "xbox360")
 MIB = 1024**2
 _lock = threading.Lock()
@@ -61,11 +64,8 @@ def trusted(package):
     return (pcsetup.output([zocko_deck.FLATPAK, "info", "--user", "--show-origin", package]) or "").strip() == "flathub"
 
 
-def gl4(software):
-    # xemu also creates a desktop GL 4.0 context with its Vulkan backend.
+def gl4():
     env = dict(os.environ, LC_ALL="C")
-    if software:
-        env.update(SOFTWARE)
     try:
         process = subprocess.run(["/usr/bin/glxinfo", "-B"], check=True, timeout=2, env=env,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -74,16 +74,31 @@ def gl4(software):
     out = process.stdout.decode("utf-8", "replace")
     renderer, accelerated = hardware._gl(out)
     gl = re.search(r"^OpenGL (?:core profile )?version string:\s+(\d+)\.", out, re.M)
-    valid = ("llvmpipe" in (renderer or "").lower() if software else accelerated is True)
-    return bool(gl and int(gl[1]) >= 4 and valid)
+    return bool(gl and int(gl[1]) >= 4 and accelerated is True)
+
+
+def engine(system, arch):
+    if system == "xbox":
+        return "xemu"
+    return "Xenia Edge" if arch == "aarch64" else "Xenia Canary"
+
+
+def arm_core(system):
+    import zocko_cores
+    return zocko_cores.installed(ARM_CORES[system])
 
 
 @lru_cache(maxsize=8)
 def capability(system, arch, period):
     # Avoid repeatedly waking the GPU when the library refreshes.
-    if system == "xbox360" and arch != "x86_64":
-        return False, "Xenia Canary benötigt einen x86-64-PC mit AVX und Vulkan. Für den Pi fehlt ein passendes Linux-Paket."
-    if arch not in ("x86_64", "aarch64") or not pcsetup.system_tool(zocko_deck.FLATPAK):
+    if arch == "aarch64":
+        name, version, _ = hardware._vk(hardware._probe("/usr/bin/vulkaninfo", "--summary"))
+        # The ARM64 runtime contains the Broadcom ICD only. Never count lavapipe.
+        if (not name or not re.search(r"v3d\s+7[.]1\b", name, re.I)
+                or tuple(map(int, version.split(".")[:2])) < (1, 1)):
+            return False, "Für diesen Pi-Test fehlt die Pi-5-Grafik V3D 7.1 mit Vulkan 1.1 oder neuer."
+        return True, f"{engine(system, arch)} für ARM64 · Vulkan {version}. Experimentell, Spiele können langsam laufen oder scheitern."
+    if arch != "x86_64" or not pcsetup.system_tool(zocko_deck.FLATPAK):
         return False, "Passendes ZOCKO-OS-Abbild mit Flatpak erforderlich."
     if system == "xbox360":
         flags = re.findall(r"^flags\s*:\s*(.*)$", hardware._read(Path("/proc/cpuinfo")), re.M)
@@ -92,11 +107,7 @@ def capability(system, arch, period):
         if not hardware._vk(hardware._probe("/usr/bin/vulkaninfo", "--summary"))[0]:
             return False, "Xenia Canary benötigt eine Grafikkarte mit Vulkan."
         return True, "Xenia Canary für Linux ist experimentell."
-    if arch == "aarch64":
-        if not gl4(True):
-            return False, "xemu benötigt OpenGL 4.0. Der CPU-Treiber llvmpipe ist nicht verfügbar."
-        return True, "Pi-Test mit CPU-Grafik (llvmpipe). Sehr langsame Wiedergabe möglich."
-    if not gl4(False):
+    if not gl4():
         return False, "xemu benötigt beschleunigtes Desktop-OpenGL 4.0."
     return True, "xemu für Xbox ist experimentell."
 
@@ -138,9 +149,10 @@ def standalone_disk(path, size):
         return False
 
 
-def inputs(folder):
+def inputs(folder, arm=False):
     total = 0
-    for field, name in FILES.items():
+    files = ARM_FILES if arm and folder != BIOS else FILES
+    for field, name in files.items():
         path = folder / name
         try:
             size = regular(path).st_size
@@ -150,8 +162,15 @@ def inputs(folder):
             elif field == "bootrom_path":
                 check(size == 512, "mcpx_1.0.bin muss 512 Byte groß sein.")
             else:
-                check(size in (256 * 1024, 512 * 1024, MIB), "Prüfe die Größe von bios.bin (256, 512 oder 1024 KiB).")
+                if arm:
+                    check(size in (256 * 1024, MIB), "Für den Pi braucht bios.bin 256 oder 1024 KiB.")
+                else:
+                    check(size in (256 * 1024, 512 * 1024, MIB), "Prüfe die Größe von bios.bin (256, 512 oder 1024 KiB).")
         except FileNotFoundError:
+            # The pinned ARM64 build supplies an open source dashboard disk.
+            # Never replace an existing HDD or treat a dangling link as absent.
+            if arm and field == "hdd_path" and not os.path.lexists(path):
+                continue
             raise ValueError(f"{name} fehlt in BIOS/xbox/ auf der ZOCKO-Karte." if folder == BIOS
                              else f"{name} fehlt im gespeicherten Xbox-Profil.") from None
     return total
@@ -161,9 +180,18 @@ def paths():
     return {key: str(HOME / PROFILE / name) for key, name in FILES.items()}
 
 
-def profile_ok():
-    directory = HOME / PROFILE
-    inputs(directory)
+def profile(arm):
+    return HOME / ARM_ROOT / "xemu" if arm else HOME / PROFILE
+
+
+def profile_ok(arm=False):
+    directory = profile(arm)
+    inputs(directory, arm)
+    if arm:
+        eeprom = directory / "xbox_eeprom.bin"
+        if os.path.lexists(eeprom):
+            regular(eeprom)
+        return
     config = directory / "xemu.toml"
     message = "Prüfe die Dateipfade im gespeicherten Xbox-Profil."
     check(regular(config).st_size <= MIB, message)
@@ -175,25 +203,29 @@ def profile_ok():
         raise ValueError(message) from None
 
 
-def prepare():
-    directory = HOME / PROFILE
+def prepare(arm=False):
+    directory = profile(arm)
     check(directory.resolve() == directory, "Ungültiger Xbox-Profilordner.")
     if directory.exists():
-        profile_ok()
+        profile_ok(arm)
         return
-    total = inputs(BIOS)
+    total = inputs(BIOS, arm)
     check(shutil.disk_usage(HOME).free > total + 1536 * MIB, "Zu wenig Platz für die Xbox-Festplatte und 1,5 GiB Reserve.")
     directory.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     # Publish a complete new profile in one step. Updates never overwrite saves.
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         target = Path(temp)
-        for name in FILES.values():
-            shutil.copyfile(BIOS / name, target / name)
-        inputs(target)
-        config = "[general]\nshow_welcome = false\n[sys.files]\n"
-        for key, path in paths().items():
-            config += f'{key} = "{path}"\n'
-        (target / "xemu.toml").write_text(config)
+        names = ARM_FILES if arm else FILES
+        for field, name in FILES.items():
+            if arm and field == "hdd_path" and not os.path.lexists(BIOS / name):
+                continue
+            shutil.copyfile(BIOS / name, target / names[field])
+        inputs(target, arm)
+        if not arm:
+            config = "[general]\nshow_welcome = false\n[sys.files]\n"
+            for key, path in paths().items():
+                config += f'{key} = "{path}"\n'
+            (target / "xemu.toml").write_text(config)
         target.rename(directory)
 
 
@@ -251,16 +283,20 @@ def get_xenia():
 
 def device(system, arch):
     available, message = capability(system, arch, int(time.monotonic() // 60))
-    installed = deployed(ref(system, arch)) and (system == "xbox" or verified(binary(), cached=True))
-    result = dict(available=available, installed=installed, ready=False, detail=message)
+    arm = arch == "aarch64"
+    result = dict(available=available, installed=False, ready=False, detail=message,
+                  arm=arm, engine=engine(system, arch))
     if not available:
         return result
     try:
+        installed = bool(arm_core(system)) if arm else (
+            deployed(ref(system, arch)) and (system == "xbox" or verified(binary(), cached=True)))
+        result["installed"] = installed
         if system == "xbox":
-            if (HOME / PROFILE).exists():
-                profile_ok()
+            if profile(arm).exists():
+                profile_ok(arm)
             else:
-                inputs(BIOS)
+                inputs(BIOS, arm)
                 result["detail"] += " Eigene Dateien gefunden. Bitte die Einrichtung bestätigen."
                 return result
         result["ready"] = installed
@@ -274,21 +310,28 @@ def device(system, arch):
 def worker(system, arch):
     message = "Einrichtung fehlgeschlagen. Prüfe den Speicherplatz, die Verbindung und die Paketquelle."
     try:
-        package = ref(system, arch)
-        update = deployed(package)
+        arm = arch == "aarch64"
         if system == "xbox":
-            if (HOME / PROFILE).exists():
-                profile_ok()
+            if profile(arm).exists():
+                profile_ok(arm)
             else:
-                inputs(BIOS)
-        zocko_deck.install_flatpak("update" if update else "install", package, 4,
-                                  "xemu" if system == "xbox" else "Freedesktop", lambda: deployed(package))
-        check(trusted(package), "Die installierte Laufzeit stammt nicht von Flathub.")
-        if system == "xbox":
-            prepare()
+                inputs(BIOS, arm)
+        if arm:
+            import zocko_cores
+            installer = zocko_cores.install_xemu if system == "xbox" else zocko_cores.install_xenia_edge
+            installer()
+            check(arm_core(system), "Prüfung des ARM64-Kerns fehlgeschlagen.")
         else:
-            get_xenia()
-        message = ("xemu" if system == "xbox" else "Xenia Canary") + " eingerichtet."
+            package = ref(system, arch)
+            update = deployed(package)
+            zocko_deck.install_flatpak("update" if update else "install", package, 4,
+                                      "xemu" if system == "xbox" else "Freedesktop", lambda: deployed(package))
+            check(trusted(package), "Die installierte Laufzeit stammt nicht von Flathub.")
+            if system == "xbox360":
+                get_xenia()
+        if system == "xbox":
+            prepare(arm)
+        message = engine(system, arch) + " eingerichtet."
     except ValueError as exc:
         message = str(exc)[:240]
     except (OSError, HTTPException, RuntimeError, subprocess.SubprocessError, struct.error):
@@ -329,51 +372,58 @@ def disc(system, game):
     check(game.suffix.lower() == ".iso" and str(game).isprintable() and ":" not in str(game)
           and "\\" not in str(game), bad)
     size = regular(game).st_size
-    # Xenia's DiscImageDevice::Verify also allows video-partition offsets.
-    offsets = (0,) if system == "xbox" else (0, 0xFB20, 0x20600, 0x2080000, 0xFD90000)
-    wanted = b"default.xbe" if system == "xbox" else b"default.xex"
     with game.open("rb") as file:
-        check(file.read(4) != b"QFI\xfb", bad)
-        for start in offsets:
-            file.seek(start + 32 * 2048)
-            header = file.read(2048)
-            if len(header) != 2048 or not header.startswith(b"MICROSOFT*XBOX*MEDIA"):
-                continue
-            sector, count = struct.unpack_from("<II", header, 20)
-            pos = start + sector * 2048
-            check(14 <= count <= 32 * MIB and pos + count <= size, bad)
-            # Child offsets are 16-bit integers in units of four bytes.
-            file.seek(pos)
-            tree = file.read(min(count, 65536 * 4 + 269))
-            seen, todo = set(), [0]
-            while todo:
-                offset = todo.pop()
-                check(offset not in seen and offset + 14 <= len(tree), bad)
-                seen.add(offset)
-                left, right, block, length, flags, n = struct.unpack_from("<HHIIBB", tree, offset)
-                check(offset + 14 + n <= len(tree), bad)
-                if tree[offset+14:offset+14+n].lower() == wanted and not flags & 0x10:
-                    check(length and start + block * 2048 + length <= size, bad)
-                    return
-                todo.extend(i * 4 for i in (left, right) if i)
-    raise ValueError(bad)
+        xbox_disc.validate(system, file, size)
 
 
-def command(system, game_path: Path):
+def arm_command(system, game):
+    import emulator_pads
+    import game_graphics
+    import zocko_cores
+
+    core = arm_core(system)
+    check(core, "Prüfung des ARM64-Kerns fehlgeschlagen. Bitte erneut einrichten.")
+    root = HOME / ARM_ROOT
+    work = root / ("xemu" if system == "xbox" else "Xenia-Edge")
+    check(work.resolve() == work and re.fullmatch(r"/[A-Za-z0-9._/-]+", str(root)),
+          "Ungültiger Xbox-Spielstandordner.")
+    work.mkdir(parents=True, mode=0o700, exist_ok=True)
+    opt = game_graphics.xbox_options(ARM_CORES[system])
+    check(re.fullmatch(r"/[A-Za-z0-9._/-]+", opt), "Ungültiger Laufzeitordner.")
+    cfg = game_graphics._fragment(f'system_directory = "{root}"\ncore_options_path = "{opt}"\n'
+                                  'global_core_options = "true"\nvideo_fullscreen = "true"\n'
+                                  'config_save_on_exit = "false"\n')
+    argv = [zocko_cores.WRAPPER, "-L", str(core)]
+    if game is not None:
+        argv.append(str(game))
+    argv = emulator_pads.configure(argv, system, "retroarch")
+    if argv[1] == "--appendconfig":
+        argv[2] += "|" + cfg
+        return argv
+    return [argv[0], "--appendconfig", cfg, *argv[1:]]
+
+
+def command(system, game_path: Path | None):
     check(os.getuid() == os.geteuid() == 1000 and system in SYSTEMS, "Xbox-Start nicht verfügbar.")
     arch = os.uname().machine
     state = device(system, arch)
     check(state["ready"], state["detail"] + " Öffne die Einrichtung unter PlayStation und Xbox.")
+    if game_path is not None:
+        disc(system, game_path)
+    else:
+        check(system == "xbox", "Kein Dashboard für Xbox 360.")
+    if arch == "aarch64":
+        return arm_command(system, game_path)
     check(trusted(ref(system, arch)), "Xbox-Laufzeit aus unbekannter Quelle.")
-    disc(system, game_path)
     _, app, _, branch = ref(system, arch).split("/")
     args = [zocko_deck.FLATPAK, "run", "--user", "--arch=" + arch, "--branch=" + branch,
             "--nofilesystem=host:reset", "--unshare=network", "--nodevice=all", "--device=dri", "--device=input",
-            "--share=ipc", "--socket=x11", "--socket=pulseaudio", f"--filesystem={game_path}:ro"]
+            "--share=ipc", "--socket=x11", "--socket=pulseaudio"]
+    if game_path is not None:
+        args.append(f"--filesystem={game_path}:ro")
     if system == "xbox":
-        if arch == "aarch64":
-            args.extend(f"--env={key}={value}" for key, value in SOFTWARE.items())
-        return args + [app, "-full-screen", "-config_path", str(HOME / PROFILE / "xemu.toml"), "-dvd_path", str(game_path)]
+        args += [app, "-full-screen", "-config_path", str(HOME / PROFILE / "xemu.toml")]
+        return args + (["-dvd_path", str(game_path)] if game_path is not None else [])
     image = binary()
     check(verified(image), "Xenia-Prüfsumme falsch. Bitte die Einrichtung erneuern.")
     saves = HOME / STORAGE / "saves"

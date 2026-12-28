@@ -23,6 +23,8 @@ Diese Regeln sind Startwerte. Sie messen keine Bildrate im Spiel und garantieren
 | Dolphin | Interne Auflösung abhängig von Profil und Bildschirm, maximal 1×, 2× oder 4×. MSAA und SSAA werden abgeschaltet. |
 | PPSSPPQt | Interne Auflösung bis 1×, 2× oder 4×, Vollbild und Texturfilter. In dieser Sitzung speichert PPSSPP keine Einstellungsänderungen. Für Änderungen im Emulator wähle **Spielvorgabe**. Spielstände bleiben auf demselben Memory Stick. |
 | Play! (PS2) | Je nach Bildschirm bis 1×, 2× oder 4× interne Auflösung. Auf dem Pi automatisch 1×. Qualität aktiviert den bilinearen Filter. Das Profil gilt für die Sitzung. |
+| Xbox auf dem Pi 5 | xemu über Vulkan startet automatisch mit einfacher Auflösung. Qualität erlaubt bis zu 2×. |
+| Xbox 360 auf dem Pi 5 | Xenia Edge mit Vulkan und 1×. Automatisch und Leistung fragen bei unterstützten Spielen 848 × 480 an, Ausgewogen und Qualität 1280 × 720. Das Spiel kann die Vorgabe ignorieren. |
 | RetroArch und Mednafen | Bei Leistung ganzzahlige Skalierung, bei Ausgewogen scharfes Bild mit beibehaltenem Seitenverhältnis und bei Qualität ein weicherer Filter. Eigene Core-, Modul- und Spielprofile können Vorrang haben. |
 | Steam auf PC und Pi | Bekannte Titel bekommen Startoptionen für Source, Unity, Unreal oder OpenTTD. Für weitere installierte Titel prüft ZOCKO die Steam-Bibliothek auf typische Unity- oder Unreal-Dateien. Ohne eindeutige Zuordnung erscheint eine Empfehlung für die Einstellungen im Spiel. |
 | Windows-EXE über Wine | Virtueller Desktop im eigenen Wine-Profil des Spiels und FPS-Ziel für kompatible DXVK-Versionen. WineD3D nutzt das DXVK-Limit nicht. |

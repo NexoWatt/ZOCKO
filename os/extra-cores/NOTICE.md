@@ -43,6 +43,27 @@ Die Linux-Abbilder und Systemupdates enthalten Play! 0.77-22-gfcca0c4 von Jean-P
 
 Der [Quellstand mit Bauanleitung](https://github.com/jpd002/Play-/tree/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c) verweist auf die zugehörigen Submodule. Die [Lizenz- und Urheberhinweise für Play! und eingebundene Bibliotheken](licenses/Play.txt) liegen im Quellpaket und unter `/opt/zocko-retro/licenses/Play.txt` im System. Es sind keine Sony-Systemdateien enthalten.
 
+## Optionale Xbox-Kerne für den Raspberry Pi 5
+
+Für den Pi 5 gibt es zwei experimentelle ARM64-Kerne. Beide werden einzeln im Xbox-Menü eingerichtet. Die öffentlichen Systemabbilder und Updates enthalten die Laufzeit und diese Hinweise. Die beiden Kerne sind vom automatischen SD-Import und vom Paket der zwölf zusätzlichen Retro-Kerne ausgenommen.
+
+| Konsole | Kern und Quellstand | Lizenz des Hauptprojekts | Optionales Archiv auf der SD-Karte |
+| --- | --- | --- | --- |
+| Xbox | [xemu 0.8.136-53, Libretro ba39f0c](https://github.com/WizzardSK/xemu-libretro/tree/ba39f0c272d970ffe3b82b47f65e2673fca9cd1f) | [GPL-2.0](licenses/GPL-2.txt) und [Hinweise zu QEMU](licenses/xemu.txt) | `Retro/aarch64/xemu_libretro.so.zip` |
+| Xbox 360 | [Xenia Edge 20261208.0, Libretro b17420e](https://github.com/WizzardSK/xenia-libretro/tree/b17420e73889e3ce5ee33874195666d726643e5d) | [BSD-3-Clause](licenses/Xenia-Edge.txt) | `Retro/aarch64/xenia_edge_libretro.so.zip` |
+
+Nach Bestätigung prüft ZOCKO zuerst das jeweilige Archiv auf der Karte. Fehlt ein passendes Archiv, lädt ZOCKO es beim [Libretro-Buildbot](https://buildbot.libretro.com/nightly/linux/aarch64/latest/). Die Prüfdaten für beide Downloads vom 28. Dezember 2026 stehen in `XBOX_PINS` in [zocko_cores.py](zocko_cores.py). Ein neuer ZIP-Zeitstempel ist zulässig. Architektur, Größe und SHA-256 der entpackten Bibliothek müssen exakt passen. Nur diese geprüfte Kopie aus dem privaten Datenbereich wird gestartet. Hat sich die Bibliothek geändert, benötigt die Einrichtung ein passendes älteres Archiv oder ein ZOCKO-Update. Bereits eingerichtete passende Kerne funktionieren auch offline.
+
+Zusätzliche Bibliotheken, Patches und Systemdateien haben eigene Lizenzbedingungen. Für xemu stammen Boot-ROM und BIOS aus der eigenen Konsole. Die Leistung der Vulkan-Ausgabe und die Kompatibilität müssen am Gerät für jedes Spiel geprüft werden.
+
+Der reguläre OS-Bau prüft die benötigten Laufzeitbibliotheken anhand der hinterlegten ELF-Abhängigkeiten. Für eine zusätzliche Prüfung der aktuellen Downloads gegen eine fertig gebaute ARM64-Laufzeit führe im Git-Checkout diesen Befehl aus.
+
+```sh
+python3 -B os/extra-cores/stage.py --audit-xbox /work/aarch64/opt/zocko-retro
+```
+
+Diese Prüfung lädt beide Archive in einen temporären Ordner. Sie prüft die Kerne mit `readelf`, führt sie nicht aus und entfernt die temporären Dateien wieder.
+
 ## Weitere geprüfte Downloadstände
 
 Die folgenden Referenzen beschreiben die Linux-Dateien des [Libretro-Buildbots](https://buildbot.libretro.com/nightly/linux/). Sie dokumentieren auch einzeln beziehbare Kerne. Sie sagen nichts darüber aus, ob der betreffende Kern vorinstalliert ist. Für separat aus den OS-Paketen gebaute Kerne wie Mupen64Plus-Next gelten die Quellstände der jeweiligen OS-Paketrezepte.

@@ -7,8 +7,12 @@ export LIBGL_DRIVERS_PATH="$root/lib/dri"
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 export __EGL_VENDOR_LIBRARY_FILENAMES="$root/50_mesa.json"
 frontend="$root/retroarch"
+profile=
+# zocko_cores verifies these user-installed binaries before launch.
+edge=/home/zocko/.local/share/zocko/retro/aarch64/45d110bd02c2a0a88b3ca5279f5d1a964c7f82b6b242cef2a123455b2327e1df/xenia_edge_libretro.so
+xemu=/home/zocko/.local/share/zocko/retro/aarch64/b61f80404d89affcc788ab83948ce953eedbc50fef9eb72451914dd43fe837cc/xemu_libretro.so
 # The launcher may insert --appendconfig before -L. Never select a driver
-# from a game name, a private core directory or the value of an option.
+# from a game name, directory prefix or the value of an option.
 previous=
 for arg do
     if [ "$previous" = "-L" ]; then
@@ -21,16 +25,22 @@ for arg do
                 export MESA_LOADER_DRIVER_OVERRIDE=zink
                 export VK_DRIVER_FILES="$root/broadcom_icd.json"
             fi
-            if [ "$1" = "--appendconfig" ]; then
-                settings=$2
-                shift 2
-                set -- --appendconfig "$settings|$root/play.cfg" "$@"
-            else
-                set -- --appendconfig "$root/play.cfg" "$@"
-            fi
+            profile="$root/play.cfg"
+        elif [ "@LOADER@" = "ld-linux-aarch64.so.1" ] && { [ "$arg" = "$edge" ] || [ "$arg" = "$xemu" ]; }; then
+            # Both Xbox cores request a native Vulkan context.
+            export VK_DRIVER_FILES="$root/broadcom_icd.json"
+            profile="$root/xbox-vulkan.cfg"
         fi
         break
     fi
     previous=$arg
 done
+if [ -n "$profile" ]; then
+    # Keep ZOCKO's existing controller, per-game and save paths together.
+    if [ "$1" = "--appendconfig" ]; then
+        profile="$2|$profile"
+        shift 2
+    fi
+    set -- --appendconfig "$profile" "$@"
+fi
 exec "$root/lib/@LOADER@" --inhibit-cache --library-path "$root/lib" "$frontend" "$@"

@@ -1,27 +1,72 @@
 // ZOCKO OS only. Installation and actual disc starts are always rechecked by the host.
 const osConsoles=(()=>{
  let devices={};
- const names={xbox:'Xbox · xemu',xbox360:'Xbox 360 · Xenia Canary'};
+ const names={xbox:'Xbox',xbox360:'Xbox 360'};
+ const engine=id=>devices[id]?.engine||(id==='xbox'?'xemu':'Xenia Canary');
+ const title=id=>names[id]+' · '+engine(id);
  const isXbox=id=>Object.hasOwn(names,id);
  const choice=id=>{
    if(!isXbox(id)||!devices[id]?.ready)return [];
    const key=id==='xbox'?'xemu':'xenia';
-   return [{id:key,key,name:names[id]}];
+   return [{id:key,key,name:title(id),armEngine:devices[id].arm?(id==='xbox'?'xemu':'xenia_edge'):null}];
  };
  function status(id){
    const d=devices[id];
    if(!d)return 'Prüfen';
    if(!d.available)return 'Auf diesem Gerät gesperrt';
-   if(d.ready)return id==='xbox'?'xemu · Test':'Xenia Canary · Test';
+   if(d.ready)return engine(id)+' · Test';
    return d.installed?'Einrichtung prüfen':'Einrichten';
  }
  function list(){
    const ps1=installedCores.has('pcsx_rearmed'),ps2=installedCores.has('play');
    const labels=['PS1 · '+(ps1?'PCSX-ReARMed':'Kern prüfen'),'PS2 · '+(ps2?'Play!':'Kern prüfen')];
-   return dialog('PlayStation und Xbox','Wähle die Konsole. Die Anzeige prüft die Einrichtung auf diesem Gerät. Die Geschwindigkeit hängt vom Spiel ab.',[
+   return dialog('PlayStation und Xbox','Für lokale Spiele wählst du einen Emulator. Bei Store-Käufen prüfst du zuerst, auf welchem Gerät die gekaufte Version läuft.',[
      ['retro:system:psx',labels[0]],['retro:system:ps2',labels[1]],
      ['os:consoles:xbox','Xbox · '+status('xbox')],['os:consoles:xbox360','Xbox 360 · '+status('xbox360')],
+     ['os:consoles:sony','PS4 / PS5 · Store und Bibliothek'],
+     ['os:consoles:microsoft','Xbox One / Series · Store und Cloud'],
      ['os:roms','Spiele übertragen'],['dismiss','Schließen']]);
+ }
+ // Purchases and sign-in stay in the provider's browser session. Never
+ // infer ownership or mark a catalog visit as an installed local ROM.
+ const sites=new Map([
+   ['shop_ps','https://store.playstation.com/de-de/'],
+   ['ps_library','https://library.playstation.com/recently-purchased'],
+   ['ps_download','https://www.playstation.com/de-de/support/games/find-download-games-ps-store/'],
+   ['shop_xbox','https://www.xbox.com/de-DE/games/browse'],
+   ['xbox_owned','https://play.xbox.com/de-de/gallery/buy-and-stream'],
+   ['xbox_compat','https://www.xbox.com/de-de/games/backward-compatibility']
+ ]);
+ const back=[['os:consoles','Konsolen'],['dismiss','Schließen']];
+ function store(sony){
+   if(sony)return dialog('PlayStation · PS4 und PS5',
+     'Du brauchst eine eigene passende Konsole. Kaufe die richtige Version bei Sony. Wähle unter „Gekauft“ die Konsole für den Download. Das Spiel läuft dort. Auf ZOCKO spielst du per Chiaki, einem unabhängigen Remote-Play-Client. Der Kauf liefert keine PS1- oder PS2-Datei.',[
+       ['os:consoles:web:shop_ps','1 · PlayStation Store öffnen'],
+       ['os:consoles:web:ps_library','2 · Gekauft · Auf Konsole laden'],
+       ['remote:start:chiaki','3 · Remote Play starten'],
+       ['remote:help:chiaki','Konsole koppeln'],
+       ['os:consoles:web:ps_download','Download-Hilfe von Sony'],...back]);
+   return dialog('Xbox · One und Series',
+     'Prüfe zuerst die Edition, das unterstützte Gerät und ein mögliches Abo. Ausgewählte Käufe lassen sich über die Cloud spielen. Für Remote Play brauchst du deine eigene Xbox. Der Xbox-360-Store ist geschlossen. Ein Store-Kauf liefert keine ISO für xemu oder Xenia.',[
+       ['os:consoles:web:xbox_owned','Vor dem Kauf · Streambare Spiele'],
+       ['os:consoles:web:xbox_compat','Abwärtskompatibilität prüfen'],
+       ['os:consoles:web:shop_xbox','Xbox Store öffnen'],
+       ['os:consoles:cloud','Xbox Cloud Gaming starten'],
+       ['remote:start:xboxremote','Eigene Xbox · Remote Play'],
+       ['remote:help:xboxremote','Konsole koppeln'],...back]);
+ }
+ async function startSite(step,subject){
+   const web=step==='web', dashboard=step==='dashboard';
+   if(web&&!sites.has(subject))return;
+   if(dashboard&&!devices.xbox?.ready)return show('xbox');
+   if(!dashboard&&!online)return dialog('Keine Verbindung','Verbinde ZOCKO mit dem Internet.',back);
+   try{
+     const res=web?await hostAPI('browser',{url:sites.get(subject)}):
+       await hostAPI('launch',{id:dashboard?'console:xbox':'screen:xbox'});
+     if(!res.ok)throw Error(res.error);
+     // Keep the next step visible when the player returns from a store.
+     if(dashboard)close();
+   }catch(e){dialog('Start fehlgeschlagen',e.message||'Prüfe deine Einrichtung.',back)}
  }
  function detail(id,data){
    const d=devices[id];
@@ -30,25 +75,29 @@ const osConsoles=(()=>{
    const actions=[];
    if(d.ready){
      for(const a of games.slice(0,4))actions.push(['retro:launch:'+a.id,a.name+' spielen']);
-     if(games.length>4)actions.push(['retro:tab:0','Alle Spiele']);
+     if(games.length>4)actions.push(['retro:select:'+id,'Alle Spiele']);
+     if(original)actions.push(['os:consoles:dashboard','Xbox ohne Disc starten']);
    }
    if(d.available)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Emulator einrichten']);
-   const files=original?' Eigene XISO-Datei (.iso) in ROMs/xbox/. Für die erste Einrichtung kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der ZOCKO-Karte.':' Eigene ISO-Datei in ROMs/xbox360/.';
+   const files=original?'Eigene XISO-Datei (.iso) in ROMs/xbox/. '+(d.ready?'':d.arm?
+     'Lege mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne eigene xbox_hdd.qcow2 erstellt xemu eine Festplatte mit freiem Dashboard.':
+     'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
    const message=[data.message,d.detail,d.available?files:'',d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
    if(d.available)actions.push(['os:roms','Spiele übertragen']);
-   actions.push(['os:consoles:'+id,'Neu prüfen'],['os:consoles','Konsolen'],['dismiss','Zurück']);
-   dialog(names[id],message,actions);
+   actions.push(['os:consoles:microsoft','Xbox Store und Cloud'],['os:consoles:'+id,'Neu prüfen'],...back);
+   dialog(title(id),message,actions);
  }
  function show(cmd){
    const [step,subject]=cmd.split(':');
+   if(step==='sony'||step==='microsoft')return store(step==='sony');
+   if(['web','dashboard','cloud'].includes(step))return startSite(step,subject);
    const start=step==='install', ask=step==='confirm';
    const id=(ask||start)?subject:step;
    if(id&&!isXbox(id))return;
    if(ask){
-     const pi=hub.profile().arch==='arm64';
-     const what=id==='xbox'?'ZOCKO lädt xemu von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und Xenia Canary von GitHub.';
-     return dialog(names[id]+' einrichten?',what+' Die Einrichtung braucht Internet und freien Speicher. Spiele und Firmware sind nicht enthalten.'+
-       (pi?' Auf dem Pi 5 ist xemu ein Versuch mit CPU-Grafik. Rechne mit sehr langsamer Wiedergabe.':' Die Emulation ist experimentell.'),
+     const pi=devices[id]?.arm;
+     const what=pi?'ZOCKO prüft den ARM64-Kern auf der Karte oder lädt ihn von Libretro. Er wird privat auf diesem Gerät gespeichert.':id==='xbox'?'ZOCKO lädt xemu von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und Xenia Canary von GitHub.';
+     return dialog(title(id)+' einrichten?',what+' Spiele und Firmware sind nicht enthalten. Die Emulation ist experimentell.',
        [['dismiss','Abbrechen'],['os:consoles:install:'+id,'Herunterladen und einrichten']]);
    }
    const req=start?{action:'xbox-install',system:id,confirm:'yes'}:{action:'xbox-status'};

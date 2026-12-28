@@ -16,10 +16,15 @@ while read -r patch; do
     patch --batch -sp1 <"debian/patches/$patch"
 done <debian/patches/series
 
+vulkan=--disable-vulkan
 case "${3:-desktop}" in
     desktop)
         set -- --enable-glx --enable-spirv_cross
-        graphics="OPENGL_CORE GLX" ;;
+        graphics="OPENGL_CORE GLX"
+        if [ "$host" = aarch64-linux-gnu ]; then
+            vulkan=--enable-vulkan
+            graphics="$graphics VULKAN"
+        fi ;;
     gles3)
         # A second executable only for the Pi N64 core. GLX, desktop shaders
         # and GL 1.x are unused here. Keep the GL driver with GLES3 via X/EGL.
@@ -32,7 +37,7 @@ esac
 ./configure --host="$host" --prefix=/opt/zocko-retro \
     --enable-x11 --enable-xrandr --enable-udev --enable-pulse --enable-opengl "$@" \
     --enable-rgui --disable-oss --disable-vg --disable-qt --disable-ffmpeg --disable-alsa \
-    --disable-vulkan --disable-flac --disable-builtinflac --disable-freetype \
+    "$vulkan" --disable-flac --disable-builtinflac --disable-freetype \
     --disable-builtinglslang --disable-cg --disable-wayland --disable-builtinzlib \
     --disable-builtinmbedtls --disable-builtinbearssl --disable-ssl --disable-networking \
     --disable-online_updater --disable-update_assets --disable-discord --disable-ozone \

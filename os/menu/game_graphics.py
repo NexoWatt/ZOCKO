@@ -243,7 +243,7 @@ def _profile(key, emulator, mode, client=None):
     discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
     effective = mode
     if mode == "auto":
-        if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart", "play"))):
+        if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart", "play", "xemu", "xenia_edge"))):
             effective = "performance"
         elif not arm and discrete and cores >= 6 and ram >= max(12288, required * 1.5):
             effective = "quality"
@@ -266,6 +266,13 @@ def _profile(key, emulator, mode, client=None):
     if effective == "off":
         summary = "Unveränderter Spielstart."
         note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
+    elif backend == "xenia_edge":
+        summary = "Xenia Edge · Vulkan · 1× · " + ("848 × 480" if not level else "1280 × 720")
+        note = "Die Auflösung gilt für Spiele mit wählbarem Videomodus. Das Spiel kann sie ignorieren."
+    elif backend == "xemu":
+        scale = min(2, scale) if level == 2 else 1
+        summary = f"xemu · Vulkan · {scale}× interne Auflösung"
+        note = "Auf dem Pi 5 ist 1× empfohlen. Wähle bei Bildfehlern oder Ruckeln Leistung."
     elif backend == "play":
         summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
         note = "PS2 im Originalformat. Eigene Spieleinstellungen können Vorrang haben."
@@ -317,7 +324,7 @@ def request(data):
             return {"ok": False}
     elif data.get("action") != "graphics-status":
         return {"ok": False}
-    if not key or fields != set(data) or (emulator != "" and emulator != "play" and emulator not in EMULATORS.values()):
+    if not key or fields != set(data) or (emulator not in ("", "play", "xemu", "xenia_edge") and emulator not in EMULATORS.values()):
         return {"ok": False}
     try:
         return _profile(key, emulator, _mode(key, mode))
@@ -334,6 +341,11 @@ def _identify(args, game_id):
             if (program == "zocko-retro" and args[-3:-1] ==
                     ["-L", "/opt/zocko-retro/cores/play_libretro.so"]):
                 return key, "play"
+            if program == "zocko-retro" and len(args) >= 4 and args[-3] == "-L":
+                for name in ("xemu", "xenia_edge"):
+                    if re.fullmatch(r"/home/zocko/[.]local/share/zocko/retro/aarch64/[0-9a-f]{64}/" +
+                                    name + "_libretro[.]so", args[-2]):
+                        return key, name
             return key, EMULATORS[program]
     elif program in ("flatpak", "bwrap") and len(args) >= 4 and args[-2] == "-applaunch":
         if ((program == "flatpak" and args[-3] == "com.valvesoftware.Steam") or
@@ -350,10 +362,32 @@ def _identify(args, game_id):
     return None, ""
 
 
-def _retroarch(args, level, ps2_scale=None):
+def xbox_options(engine, level=None, scale=1):
+    # Fixed local-only settings also apply when automatic graphics is off.
+    # This version of Xenia defaults to a license override. Explicitly disable it.
+    if engine == "xemu":
+        opts = {"xemu_renderer": "vulkan", "xemu_network_backend": "disabled", "xemu_language": "german"}
+        if level is not None:
+            opts.update(xemu_surface_scale=str(scale), xemu_async_pipelines="enabled")
+    elif engine == "xenia_edge":
+        opts = {"xenia_graphics_api": "vulkan", "xenia_license_mask": "0", "xenia_user_language": "German"}
+        if level is not None:
+            opts.update(xenia_draw_resolution_scale="1", xenia_render_target_path="performance",
+                        xenia_internal_display_resolution="5" if level == 0 else "8",
+                        xenia_unlock_framerate="disabled", xenia_async_shader_compilation="enabled")
+    else:
+        raise ValueError
+    return _fragment("".join(f'{key} = "{value}"\n' for key, value in opts.items()), ".opt")
+
+
+def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
     if "-L" not in args or any(value.startswith("--appendconfig=") for value in args):
         return args
     options = ""
+    if xbox_opt is not None:
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", xbox_opt):
+            return args
+        options = f'core_options_path = "{xbox_opt}"\nglobal_core_options = "true"\n'
     if ps2_scale is not None:
         # Keep PS2 core settings session-local and independent of controller cfg.
         path = _fragment(f'play_res_multi = "{ps2_scale}x"\nplay_presentation_mode = "Fit Screen"\n'
@@ -441,6 +475,8 @@ def prepare(argv, game_id=None):
                     "-C", "GFX.Settings.SSAA=False", *args[1:]]
         if target == "ppsspp":
             return _psp(args, scale, level)
+        if target in ("xemu", "xenia_edge"):
+            return _retroarch(args, level, xbox_opt=xbox_options(target, level, scale))
         if target == "play":
             return _retroarch(args, level, scale)
         if target == "retroarch":

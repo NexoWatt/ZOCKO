@@ -26,6 +26,19 @@ python3 -B os/retro-runtime/check_play.py /work/aarch64/opt/zocko-retro \
 
 Der Test prüft SHA-256 und Dateigröße des Kerns, fordert einen OpenGL-Core-Kontext über EGL an und zählt mehrfarbige Bilder und Controller-Abfragen für beide Programme. Das bestätigt die Ausgabe mit einem Testprogramm als Libretro-Frontend. Die Darstellung über RetroArch mit X11, der Broadcom-Treiber, reale Controller und die Bildrate auf dem Pi benötigen weiterhin einen Gerätetest.
 
+## Xbox und Xbox 360 auf ARM64
+
+Der Desktop-Build von RetroArch für den Pi enthält neben OpenGL den Vulkan-Treiber für X11. Für die separat installierten und geprüften ARM64-Kerne xemu und Xenia Edge wählt das Startskript den Broadcom-Treiber über `VK_DRIVER_FILES`. Das Profil `xbox-vulkan.cfg` aktiviert Vulkan mit dem X11-Kontext `vk_x`. Die vorhandenen Konfigurationsdateien für Controller, Systemverzeichnis, Spieloptionen und Speicherstände bleiben Teil des Aufrufs. Die GLES3-Laufzeit für N64 und der PC-Build bleiben unverändert.
+
+Die Laufzeit enthält unter anderem die glibc-Varianten von LZ4, Fontconfig, FreeType, libepoxy, libusb und libsamplerate. Die Pakete stammen wie der Vulkan-Loader und der Broadcom-Treiber aus dem geprüften Debian-13-Index. Die tatsächliche Kompatibilität des Spiels mit dem ARM64-Kern und der GPU ist separat zu prüfen.
+
+Nach einem ARM64-Build auf x86-64 lässt sich der Treiberumfang mit QEMU ohne ROM, Firmware oder angeschlossene Grafik prüfen. Der Eintrag für Vulkan sollte `yes` anzeigen.
+
+```sh
+rt=/work/aarch64/opt/zocko-retro
+qemu-aarch64 "$rt/lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$rt/lib" "$rt/retroarch" --features
+```
+
 ## N64-Grafiktest
 
 Nach dem Pi-Build im ZOCKO-Checkout lassen sich die drei Dateiformate mit einer selbst erzeugten Test-Cartridge prüfen. Benötigt werden Python mit Pillow, Xvfb und xauth, auf x86-64 außerdem qemu-aarch64. Der Test startet den ARM64-Emulator inklusive Grafiktreiber und prüft auf jedem Bildschirmfoto die drei Farbbalken. Er verwendet Software-Rendering und prüft weder Ton noch Bildrate auf dem Pi.

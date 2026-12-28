@@ -11,7 +11,9 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.extend([str(ROOT / "linux"), str(ROOT / "os/steam")])
+sys.path.extend([str(ROOT / "linux"), str(ROOT / "os/steam"), str(ROOT / "os/extra-cores")])
+import emulator_pads
+import zocko_cores
 import xbox as x
 
 STATUS = {"action": "xbox-status"}
@@ -114,26 +116,98 @@ class ProviderTest(unittest.TestCase):
         self.install.assert_not_called()
         self.download.assert_not_called()
 
-    def test_pi_excludes_xenia_and_checks_software_gl(self):
+    def arm(self):
         self.arch.machine = ARM
-        self.assertFalse(x.request(dict(INSTALL, system="xbox360"))["ok"])
-        self.assertFalse(x.request(STATUS)["devices"]["xbox"]["available"])
-        self.gl.return_value.stdout = SOFT
-        x.capability.cache_clear()
-        device = x.request(STATUS)["devices"]
-        self.assertFalse(device["xbox360"]["available"])
-        self.assertTrue(device["xbox"]["available"])
-        self.assertIn("CPU", device["xbox"]["detail"])
-        self.vk.assert_not_called()
-        self.assertEqual(self.gl.call_args.kwargs["env"]["GALLIUM_DRIVER"], "llvmpipe")
-        self.inputs()
-        self.activate("xbox")
-        x.prepare()
-        cmd = x.command("xbox", disc(self.rom))
-        self.assertIn("--arch=aarch64", cmd)
-        self.assertIn("--env=LIBGL_ALWAYS_SOFTWARE=true", cmd)
-        self.assertIn("--env=GALLIUM_DRIVER=llvmpipe", cmd)
+        self.vk.return_value = VK.replace("Radeon", "V3D 7.1.10.2")
+        self.patch(x.pcsetup, "system_tool", return_value=False)
+        self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.home / "run")))
+        self.pads = self.patch(emulator_pads, "configure",
+                              side_effect=lambda a, *_: [a[0], "--appendconfig", "pads.cfg", *a[1:]])
+        self.core = self.patch(zocko_cores, "installed", return_value=None)
+
+    def test_pi_vulkan_gate(self):
+        self.arm()
+        valid = self.vk.return_value
+        for wrong in ("", VK, valid.replace("1.3.15", "1.0.15"), valid.replace("7.1", "4.2"),
+                      valid.replace("INTEGRATED_GPU", "CPU")):
+            x.capability.cache_clear()
+            self.vk.return_value = wrong
+            for key in ("xbox", "xbox360"):
+                self.assertFalse(x.request(dict(INSTALL, system=key))["ok"])
+                self.assertFalse(x.request(STATUS)["devices"][key]["available"])
+        self.gl.assert_not_called()
+        self.core.assert_not_called()
+        self.install.assert_not_called()
+
+    def arm_options(self, argv):
+        self.assertEqual(argv[:2], [zocko_cores.WRAPPER, "--appendconfig"])
+        pads, cfg = argv[2].split("|")
+        self.assertEqual(pads, "pads.cfg")
+        config = Path(cfg).read_text()
+        self.assertIn(f'system_directory = "{self.home / x.ARM_ROOT}"', config)
+        self.assertIn('video_fullscreen = "true"', config)
+        return Path(config.split('core_options_path = "')[1].split('"')[0]).read_text()
+
+    def test_arm_360_install_and_launch(self):
+        self.arm()
+        state = x.request(STATUS)["devices"]["xbox360"]
+        self.assertTrue(state["available"])
+        self.assertFalse(state["ready"])
+        self.assertEqual(state["engine"], "Xenia Edge")
         self.assertRaises(ValueError, x.command, "xbox360", self.game360)
+        core = self.home / "xenia_edge_libretro.so"
+        with patch.object(zocko_cores,"install_xenia_edge",
+                          side_effect=lambda: setattr(self.core,"return_value",core)) as get:
+            x.worker("xbox360", ARM)
+            get.assert_called_once_with()
+        self.install.assert_not_called()
+        self.assertIn("Xenia Edge", x._task["message"])
+        self.assertRaises(ValueError, x.command, "xbox360", None)
+        self.assertRaises(ValueError, x.command, "xbox360", disc(self.game360))
+        argv = x.command("xbox360", disc(self.game360, b"XEX", 0x20600))
+        self.assertEqual(argv[-3:], ["-L",str(core),str(self.game360)])
+        self.assertTrue((self.home / x.ARM_ROOT / "Xenia-Edge").is_dir())
+        options = self.arm_options(argv)
+        self.assertIn('xenia_license_mask = "0"', options)
+        self.assertIn('xenia_graphics_api = "vulkan"', options)
+        self.assertNotIn('xemu_renderer', options)
+        self.assertEqual(self.pads.call_args.args[1:], ("xbox360", "retroarch"))
+        self.core.side_effect = [core, None]
+        self.assertRaises(ValueError, x.command, "xbox360", self.game360)
+
+    def test_arm_original_open_dashboard_and_saves(self):
+        self.arm()
+        core = self.home / "xemu_libretro.so"
+        with patch.object(zocko_cores,"install_xemu",
+                          side_effect=lambda: setattr(self.core,"return_value",core)) as get:
+            x.worker("xbox", ARM)
+            get.assert_not_called()
+            self.inputs()
+            (self.source / "xbox_hdd.qcow2").unlink()
+            (self.source / "bios.bin").write_bytes(bytes(512*1024))
+            x.worker("xbox", ARM)
+            get.assert_not_called()
+            self.inputs()
+            (self.source / "xbox_hdd.qcow2").unlink()
+            x.worker("xbox", ARM)
+            get.assert_called_once_with()
+        self.install.assert_not_called()
+        self.assertTrue(x.request(STATUS)["devices"]["xbox"]["ready"])
+        folder = self.home / x.ARM_ROOT / "xemu"
+        self.assertTrue((folder / "Complex_4627v1.03.bin").is_file())
+        hdd = folder / "xbox_hdd.qcow2"
+        self.assertFalse(hdd.exists())
+        argv = x.command("xbox", None)
+        self.assertEqual(argv[-2:], ["-L",str(core)])
+        self.assertIn('xemu_network_backend = "disabled"', self.arm_options(argv))
+        hdd.write_bytes(disk()+b"save")
+        self.inputs()
+        x.prepare(True)
+        self.assertTrue(hdd.read_bytes().endswith(b"save"))
+        argv = x.command("xbox", disc(self.rom))
+        self.assertEqual(argv[-3:], ["-L",str(core),str(self.rom)])
+        (folder / "xbox_eeprom.bin").symlink_to(self.source / "bios.bin")
+        self.assertFalse(x.request(STATUS)["devices"]["xbox"]["ready"])
 
     def test_pc_limits(self):
         self.gl.return_value.stdout = SOFT

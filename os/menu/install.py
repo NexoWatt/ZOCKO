@@ -128,6 +128,14 @@ def stock_core(name, paths):''')
                   'window_mode, "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard"]')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
+    text = change(text, '                if app.startswith("screen:"):', '''                if app == "console:xbox":
+                    try:
+                        argv = xbox.command("xbox", None)
+                    except ValueError as exc:
+                        return self.error(400, str(exc))
+                    except (RuntimeError, OSError):
+                        return self.error(404, "Prüfe deine Xbox-Einrichtung.")
+                elif app.startswith("screen:"):''')
     text = change(text, '"localTitles": local_titles,', '"consoles": xbox.request({"action":"xbox-status"}).get("devices", {}), "localTitles": local_titles,')
     return text
 
@@ -239,7 +247,8 @@ function emulators(s,game){""")
    else info+=' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';""")
     text = change(text, "if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);", """if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);
  for(const game of playStationTitles())if(game.system===s.id&&emulatorChoice(game))
-   options.push(['retro:launch:'+game.id,game.name+' spielen']);""")
+   options.push(['retro:launch:'+game.id,game.name+' spielen']);
+ if(['psx','ps2'].includes(s.id))options.push(['os:consoles:sony','PlayStation Store · PS4 und PS5']);""")
     text = replace_part(text, "const playStationTitles=", "const retroList=",
                         "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&['pcsx_rearmed','mednafen_psx','mednafen_psx_hw'].some(c=>installedCores.has(c))||a.system==='ps2'&&installedCores.has('play'));\n")
     text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
@@ -322,7 +331,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox", "xbox_disc"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))

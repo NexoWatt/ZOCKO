@@ -1,4 +1,4 @@
-"""Compile public cores and stage the hash-pinned Play! Linux binary."""
+"""Compile public cores, stage Play! and check optional ARM64 dependencies."""
 import hashlib
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ import opensource
 import zocko_cores as z
 
 
-def install(binary, arch, dest):
+def check_binary(binary, arch, dest):
     with binary.open("rb") as stream:
         header = stream.read(20)
     if (header[:6] != b"\x7fELF\x02\x01" or header[16:18] != b"\x03\x00"
@@ -26,9 +26,15 @@ def install(binary, arch, dest):
             re.findall(r"\b(retro_\w+)\b", symbols)):
         raise ValueError(f"{binary.name}: unvollständiges libretro-API")
     dynamic = subprocess.check_output(["readelf", "-d", binary], text=True)
-    for lib in re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic):
+    needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic)
+    for lib in needed:
         if not (dest.parent / "lib" / lib).is_file():
             raise ValueError(f"{binary.name}: fehlende Laufzeitbibliothek {lib}")
+    return tuple(needed)
+
+
+def install(binary, arch, dest):
+    check_binary(binary, arch, dest)
     path = dest / binary.name
     if binary != path:
         shutil.copyfile(binary, path)
@@ -37,31 +43,56 @@ def install(binary, arch, dest):
         return {"so_sha256": hashlib.file_digest(stream, "sha256").hexdigest(), "size": path.stat().st_size}
 
 
-def install_play(arch, dest, cache):
+def pinned_binary(name, arch, cache):
     # Libretro updates ZIP timestamps between identical builds. Pin the
     # uncompressed ELF, including architecture and size, before inspecting it.
-    spec = z.PINS["play"][arch]
-    directory = z.target("play", arch, cache).parent
-    binary = directory / z.filename("play")
+    spec = z.spec_for(name, arch)
+    binary = z.target(name, arch, cache)
     if not z.verified(binary, spec):
         cancel = threading.Event()
         for attempt in range(3):
             try:
                 with tempfile.TemporaryFile() as archive:
-                    z.download("play", arch, archive, cancel)
-                    z.extract(archive, "play", arch, directory, cancel)
+                    z.download(name, arch, archive, cancel)
+                    z.extract(archive, name, arch, binary.parent, cancel)
                 break
             except OSError:
                 if attempt == 2:
                     raise
                 time.sleep(2**attempt)
-    if not z.verified(binary, spec) or not (z.BASE / "licenses/Play.txt").is_file():
-        raise ValueError("Play! oder Lizenzhinweise fehlen")
+    if not z.verified(binary, spec):
+        raise ValueError(f"{name}: ungültige Prüfsumme")
+    return binary
+
+
+def install_play(arch, dest, cache):
+    binary = pinned_binary("play", arch, cache)
+    spec = z.PINS["play"][arch]
+    if not (z.BASE / "licenses/Play.txt").is_file():
+        raise ValueError("Play! Lizenzhinweise fehlen")
     result = install(binary, arch, dest)
     if result["so_sha256"] != spec["so_sha256"] or result["size"] != spec["size"]:
         raise ValueError("Play! wurde beim Kopieren verändert")
     print(f"Play! {arch} · {result['so_sha256']}", flush=True)
     return result
+
+
+def verify_xbox(arch, dest, *, audit_cache=None):
+    # Do not let the rolling nightly service affect release builds. The explicit
+    # audit downloads both files outside the image and never executes them.
+    for name, spec in z.XBOX_PINS.items():
+        if (dest / z.filename(name)).exists() or not (z.BASE / "licenses" / spec["license"]).is_file():
+            raise ValueError(f"{name}: unerwartete Systemkopie oder fehlende Lizenzhinweise")
+        if arch != "aarch64":
+            continue
+        for lib in spec["needed"]:
+            if not (dest.parent / "lib" / lib).is_file():
+                raise ValueError(f"{name}: fehlende Laufzeitbibliothek {lib}")
+        if audit_cache is not None:
+            binary = pinned_binary(name, arch, audit_cache / name)
+            if check_binary(binary, arch, dest) != spec["needed"]:
+                raise ValueError(f"{name}: Liste der Abhängigkeiten prüfen")
+            print(f"{spec['name']} {arch} · externe Laufzeit geprüft · {spec['so_sha256']}", flush=True)
 
 
 def stage(root, cache):
@@ -89,6 +120,7 @@ def stage(root, cache):
     if arch == "aarch64":
         name = "mupen64plus_next"
         manifest[name] = install(dest / z.filename(name), arch, dest)
+    verify_xbox(arch, dest)
     (dest / "bundled.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for file in ("NOTICE.md", "provenance.json"):
         shutil.copyfile(z.BASE / file, dest.parent / file)
@@ -97,4 +129,8 @@ def stage(root, cache):
 
 
 if __name__ == "__main__":
-    stage(*(Path(p).resolve() for p in sys.argv[1:]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--audit-xbox":
+        with tempfile.TemporaryDirectory() as tmp:
+            verify_xbox("aarch64", Path(sys.argv[2]).resolve() / "cores", audit_cache=Path(tmp))
+    else:
+        stage(*(Path(p).resolve() for p in sys.argv[1:]))

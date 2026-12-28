@@ -7,8 +7,11 @@ from unittest import TestCase, main, mock
 import json
 import os
 import subprocess
+import sys
 
 import build
+sys.path.insert(0, str(build.HERE.parent / "extra-cores"))
+import zocko_cores
 
 
 class RuntimeTests(TestCase):
@@ -108,6 +111,46 @@ class RuntimeTests(TestCase):
         source.write_text(json.dumps({"ICD": {"library_path": "/unwanted"}}))
         with self.assertRaises(ValueError):
             build.play_vulkan(self.root, self.root)
+
+    def test_xbox_native_vulkan_is_pi_only_and_preserves_session_options(self):
+        stub = self.root / "lib"
+        stub.mkdir()
+        wrapper = self.root / "wrapper"
+        directory = Path("/home/zocko/.local/share/zocko/retro")
+        xemu = str(zocko_cores.target("xemu", "aarch64", directory))
+        edge = str(zocko_cores.target("xenia_edge", "aarch64", directory))
+        cores = (xemu, edge)
+        self.assertTrue({"liblz4.so.1", "libfontconfig.so.1", "libepoxy.so.0",
+                         "libusb-1.0.so.0", "libsamplerate.so.0"} <= build.XBOX_LIBS)
+        paths = [*cores, "/other.so"]
+        for core in cores:
+            name = Path(core).name
+            paths.extend([f"/home/user/{name}", core.replace("aarch64/", "aarch64/0"),
+                          str(self.root / "cores" / name)])
+        for arch, (_, _, loader) in build.PLATFORMS.items():
+            script = (build.HERE / "zocko-retro").read_text()
+            wrapper.write_text(script.replace("/opt/zocko-retro", str(self.root)).replace("@LOADER@", loader))
+            executable = stub / loader
+            executable.write_text('#!/bin/sh\nprintf "%s\\n" "${MESA_LOADER_DRIVER_OVERRIDE:-none}" '
+                                  '"${VK_DRIVER_FILES:-none}" "$@"\n')
+            executable.chmod(0o755)
+            for path in paths:
+                for settings in ([], ["--appendconfig", "/run/pads 1.cfg|/run/xbox.cfg"]):
+                    # xemu also accepts a dashboard start without a disc.
+                    # A core-like content name must never select the driver.
+                    game = ["-L", path] if path == xemu else ["-L", path, edge]
+                    out = subprocess.check_output(["sh", wrapper, *settings, *game], env={}, text=True).splitlines()
+                    xbox = arch == "aarch64" and path in cores
+                    self.assertEqual(out[:2], ["none", str(self.root / "broadcom_icd.json") if xbox else "none"])
+                    if xbox:
+                        joined = "|".join([*settings[1:], str(self.root / "xbox-vulkan.cfg")])
+                        settings = ["--appendconfig", joined]
+                    self.assertEqual(out[5:], [str(self.root / "retroarch"), *settings, *game])
+        config = (build.HERE / "xbox-vulkan.cfg").read_text()
+        self.assertIn('video_driver = "vulkan"', config)
+        self.assertIn('video_context_driver = "vk_x"', config)
+        self.assertNotIn("system_directory", config)
+        self.assertNotIn("savefile_directory", config)
 
 
 if __name__ == "__main__":

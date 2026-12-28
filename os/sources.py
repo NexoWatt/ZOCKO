@@ -125,7 +125,10 @@ def packages(root, repo, arch):
 
 def get_recipe(cache, record):
     name, section, revision, url = record
-    path = obtain(cache/(name+"--"+revision+".tar.gz"), url)
+    try:
+        path = obtain(cache/(name+"--"+revision+".tar.gz"), url)
+    except OSError as exc:
+        raise RuntimeError(f"Missing Alpine recipe {section}/{name} at {revision}") from exc
     data = {}
     with tarfile.open(path) as archive:
         for member in archive:

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import struct
 import tempfile
 import time
 import unittest
@@ -181,6 +182,23 @@ class Transfer(unittest.TestCase):
         self.assertTrue(share._header(bytes(image), "ps2", "iso", 5 * 1024**3))
         self.assertEqual(self.upload("Test.iso", image, "ps2")[0], 201)
         self.assertEqual(self.upload("Wrong.iso", image, "psp")[0], 400)
+
+    def test_xbox_generation_before_publication(self):
+        catalog = json.loads(CATALOG.read_text())
+        catalog["systems"].extend(dict(id=key,name=key,ext=["iso"]) for key in ("xbox","xbox360"))
+        local = self.home / "catalog.json"
+        local.write_text(json.dumps(catalog))
+        with patch.object(share,"CATALOG",local):
+            self.pair()
+            for offset, key, ext in [(0,"xbox",b"xbe"),(0x20600,"xbox360",b"xex")]:
+                image = bytearray(((offset + 2047) // 2048 + 35) * 2048)
+                struct.pack_into("<20sII",image,offset+65536,b"MICROSOFT*XBOX*MEDIA",33,2048)
+                struct.pack_into("<HHIIBB11s",image,offset+33*2048,0,0,34,400,0,11,b"default."+ext)
+                other = "xbox360" if key=="xbox" else "xbox"
+                self.assertEqual(self.upload("bad.iso",image,other)[0],400)
+                self.assertFalse((self.library / other / "bad.iso").exists())
+                self.assertEqual(self.upload("good.iso",image,key)[0],201)
+                self.assertEqual((self.library / key / "good.iso").read_bytes(),image)
 
     def test_symlinks_and_storage(self):
         self.pair()

@@ -489,7 +489,48 @@ def browser(server, service, executable, launch):
             tap("os:consoles")
             popup("retro:system:ps2")
             assert "Play!" in page.locator("#popup").inner_text()
-            popup("dismiss")
+            popup("os:consoles:sony")
+            assert "keine PS1- oder PS2-Datei" in page.locator("#popup").inner_text()
+            import launcher
+            # Verify the exact store, library and streaming targets without login or purchases.
+            with patch.object(launcher,"launch") as external, patch.object(launcher,"chromium_profile",
+                  return_value=("/usr/bin/chromium",Path("/tmp/profile"))):
+                for provider, url in [
+                    ("shop_ps","https://store.playstation.com/de-de/"),
+                    ("ps_library","https://library.playstation.com/recently-purchased"),
+                    ("ps_download","https://www.playstation.com/de-de/support/games/find-download-games-ps-store/"),
+                    ("xbox_owned","https://play.xbox.com/de-de/gallery/buy-and-stream"),
+                    ("xbox_compat","https://www.xbox.com/de-de/games/backward-compatibility"),
+                    ("shop_xbox","https://www.xbox.com/de-DE/games/browse")]:
+                    if provider == "xbox_owned":
+                        popup("os:consoles")
+                        popup("os:consoles:microsoft")
+                        assert "keine ISO" in page.locator("#popup").inner_text()
+                    server.next_launch = 0
+                    with page.expect_response(server.origin+server.session+'api/browser') as response:
+                        popup("os:consoles:web:"+provider)
+                    cmd = external.call_args.args[0]
+                    assert response.value.ok and url in cmd and "--class=ZockoBrowser" in cmd, cmd
+                server.next_launch = 0
+                with page.expect_response(server.origin+server.session+'api/launch') as response:
+                    popup("os:consoles:cloud")
+                assert response.value.ok and external.call_args.args[0] == ["screen:xbox"]
+                devices["xbox360"].update(available=True,arm=True,engine="Xenia Edge",detail="Vulkan")
+                devices["xbox"].update(arm=True,installed=True,ready=True,detail="Vulkan",engine="xemu")
+                popup("os:consoles")
+                popup("os:consoles:xbox360")
+                popup("os:consoles:confirm:xbox360")
+                assert "Xenia Edge" in page.locator("#popup").inner_text() and "Libretro" in page.locator("#popup").inner_text()
+                popup("dismiss")
+                tap("os:consoles")
+                popup("os:consoles:xbox")
+                server.next_launch = 0
+                with patch.object(xbox,"command",return_value=["xemu"]) as dashboard:
+                    with page.expect_response(server.origin+server.session+'api/launch') as response:
+                        popup("os:consoles:dashboard")
+                    assert response.value.ok and external.call_args.args[0] == ["xemu"]
+                    dashboard.assert_called_once_with("xbox",None)
+            print("OK · official stores, PS library, Xbox cloud, ARM setup and disc-free Xbox boot")
             tap("page:3")
         print("OK · PlayStation and Xbox from system and retro, hardware gate, explicit setup")
         tap("os:cores-status")

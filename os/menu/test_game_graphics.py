@@ -79,6 +79,28 @@ class Profiles(unittest.TestCase):
         self.profile(ROM,"off",emulator="play")
         self.assertEqual(graphics.prepare(args,ROM),args)
 
+    def test_arm_xbox_profiles_keep_system_and_license_policy(self):
+        for name in ("xemu", "xenia_edge"):
+            core = "/home/zocko/.local/share/zocko/retro/aarch64/" + "a"*64 + "/" + name + "_libretro.so"
+            args = ["/usr/local/bin/zocko-retro","--appendconfig","pads.cfg|system.cfg","-L",core,"/roms/file.iso"]
+            for mode in ("auto","quality"):
+                state = self.profile(ROM,mode,emulator=name)
+                self.assertEqual(state["effective"], "performance" if mode == "auto" else "quality")
+                cmd = graphics.prepare(args,ROM)
+                self.assertEqual(cmd[-3:],args[-3:])
+                self.assertTrue(cmd[2].startswith("pads.cfg|system.cfg|"))
+                profile = Path(cmd[2].split("|")[-1]).read_text()
+                opts = Path(profile.split('"')[1]).read_text()
+                if name == "xemu":
+                    self.assertIn('xemu_surface_scale = "1"' if mode=="auto" else 'xemu_surface_scale = "2"',opts)
+                    self.assertIn('xemu_network_backend = "disabled"',opts)
+                else:
+                    self.assertIn('xenia_license_mask = "0"',opts)
+                    self.assertIn('xenia_internal_display_resolution = "5"' if mode=="auto"
+                                  else 'xenia_internal_display_resolution = "8"',opts)
+            self.profile(ROM,"off",emulator=name)
+            self.assertEqual(graphics.prepare(args,ROM),args)
+
     def test_device_policy_and_primary_output(self):
         self.assertEqual(graphics._screen(TV), (3840, 2160, 120))
         self.assertEqual(graphics._screen(DECK), (1280, 800, 90))

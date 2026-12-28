@@ -25,6 +25,7 @@ import time
 from urllib.parse import unquote
 
 import downloads
+import xbox_disc
 import zocko_os
 
 LIBRARY = Path.home() / "ZOCKO/ROMs"
@@ -118,8 +119,7 @@ def _header(data, system, ext, size):
         return any(data[i:i+8] == b"TMR SEGA" for i in (0x1ff0, 0x3ff0, 0x7ff0))
     if ext in ("iso", "gcm"):
         if system in ("xbox", "xbox360"):
-            # Only XDVDFS images with a volume descriptor in the first
-            # 128 KiB. Other layouts can be copied by USB for a full check.
+            # Fast path for the first Xbox. Xbox 360 is checked after streaming.
             return size >= 34 * 2048 and size % 2048 == 0 and data[65536:65556] == b"MICROSOFT*XBOX*MEDIA"
         if system == "gc":
             return size >= 32768 and data[28:32] == b"\xc2\x33\x9f\x3d"
@@ -154,14 +154,18 @@ def _store(server, stream, system, name, size):
             if downloads.space(dest)[0] < RESERVE + size:
                 raise Refused("Nicht genug freier Platz. 1,5 GiB bleiben für ZOCKO frei.")
             tmp = os.open(".", os.O_TMPFILE | os.O_RDWR, mode=0o600, dir_fd=dest)
-            with os.fdopen(tmp, "wb") as file:
+            with os.fdopen(tmp, "w+b") as file:
                 total = 0
                 while total < size:
                     length = min(size - total, MIB if total else 128 * 1024)
                     chunk = stream.read(length)
                     if len(chunk) != length:
                         raise Refused("Übertragung abgebrochen. Die Datei wurde verworfen.")
-                    if not total and not _header(chunk, system, name.rsplit(".", 1)[1].lower(), size):
+                    # Some Xbox 360 disc volumes start after a video partition.
+                    # Validate their tree before publishing the temporary inode.
+                    if not total and system == "xbox360" and (size < 34*2048 or size % 2048):
+                        raise Refused("Ungültige Xbox-360-Abbildgröße.")
+                    if not total and system != "xbox360" and not _header(chunk, system, name.rsplit(".", 1)[1].lower(), size):
                         raise Refused("Der Dateikopf passt nicht zum Spielformat.")
                     file.write(chunk)
                     total += len(chunk)
@@ -169,6 +173,11 @@ def _store(server, stream, system, name, size):
                     if downloads.space(dest)[0] < RESERVE + size - total:
                         raise Refused("Nicht mehr genug freier Platz auf dem Datenträger.")
                 file.flush()
+                if system in ("xbox", "xbox360"):
+                    try:
+                        xbox_disc.validate(system, file, size)
+                    except ValueError as exc:
+                        raise Refused(str(exc)) from None
                 os.fsync(file.fileno())
                 with server.lock:
                     server.check()

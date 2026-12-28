@@ -20,7 +20,7 @@ const osSystem=(()=>{
      row('games:lookup','info','Steam-Spiel prüfen','Anforderungen über die App-ID abrufen')+
      (pc?row('deck:status','steam','Steam und Proton',hub.native(get('app_steam'))?'Steam starten und aktualisieren':'PC-Spiele auf diesem Gerät einrichten'):row('games:arm','steam','Steam für ARM64','Voraussetzungen, FEX und Proton prüfen'))+
      row('book:steam','person','Steam-Konto',pc?'Konto verknüpfen und Spiele ansehen':'Spieleliste im Browser ansehen')+
-     row('os:consoles','pad','PlayStation und Xbox','PS1, PS2, Xbox und Xbox 360 prüfen')+
+     row('os:consoles','pad','PlayStation und Xbox','Lokal spielen, Store und Remote Play')+
      row('os:cores-status','pad','Retro-Emulatoren','Installierte Kerne prüfen und ergänzen')+
      row('refresh','refresh','Bibliothek neu laden','Apps und Spiele erneut suchen'),
      row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
