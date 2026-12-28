@@ -1,0 +1,101 @@
+"""OS overlay with synthetic hardware responses in Chromium. No device or network access."""
+from pathlib import Path
+import os
+
+from playwright.sync_api import sync_playwright
+from install import frontend
+
+SOURCE = Path(__file__).resolve().parents[2] / "web/index.html"
+PAGE = frontend(SOURCE.read_text())
+URL = 'http://127.0.0.1/' + 'a' * 30 + '/'
+
+
+def exercise(browser, arch, model):
+    page = browser.new_page(viewport=dict(width=960, height=540), has_touch=True)
+    page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
+    errors, requests = [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    metrics = dict(ok=True, model=model, arch=arch, cpuLoad=None, ramTotal=8096, ramAvailable=7500,
+                   cpuTemp=61, cores=4, renderer='V3D <img src=x>', accelerated=True,
+                   vulkan='Test GPU', vulkanVersion='1.3.0', cpuModel='CPU')
+
+    def fake(route):
+        req = route.request
+        if req.url == URL:
+            return route.fulfill(content_type='text/html', body=PAGE)
+        if not req.url.startswith(URL + 'api/'):
+            return route.abort()
+        if req.url == URL + 'api/apps':
+            return route.fulfill(json=dict(platform='linux', hardware=dict(model=model, arch=arch), apps=[], games=[]))
+        if req.url == URL + 'api/os':
+            action = req.post_data_json['action']
+            requests.append(action)
+            if action == 'hardware':
+                return route.fulfill(json=metrics)
+            if action == 'performance':
+                return route.fulfill(json=dict(metrics, cpuLoad=17, cpuTemp=62))
+        return route.fulfill(json=dict(ok=False))
+
+    page.route('**/*', fake)
+    page.set_default_timeout(6000)
+    page.goto(URL)
+    def tap(key):
+        page.locator('[data-action="'+key+'"]').first.tap()
+    def pad(key):
+        page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
+    tap('page:3')
+    page.locator('.os-title', has_text=model).wait_for()
+    assert bool(page.locator('[data-action="deck:status"]').count()) == (arch == 'x86_64')
+    assert page.locator('.os-category').count()==4
+    assert 'hardware' not in requests
+    pad('down')
+    assert page.locator('.sel[data-action="os:hardware"]').count()
+    pad('left')
+    pad('down')
+    pad('right')
+    assert page.locator('.sel[data-action="quality:open"]').count()
+    for w,h in ((320,640),(400,300),(640,360),(800,480),(1280,800),(1920,1080),(960,540)):
+        page.set_viewport_size(dict(width=w,height=h))
+        tap('os:section:3')
+        assert page.locator('.sel[data-action="os:diagnostics"]').count()
+        tap('os:section:0')
+        assert page.locator('.sel[data-action="os:ota-status"]').count()
+        assert page.evaluate("""() => [...document.querySelectorAll('#os-system,#os-system button,.os-title,.os-index,.os-options')].every(e=>e.scrollWidth<=e.clientWidth+1)"""),(model,w,h)
+        tap('os:hardware')
+        page.locator('#os-hardware').wait_for()
+        assert 'Vulkan 1.3.0' in page.inner_text('#popup') and not page.locator('#popup img').count()
+        assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (model,w,h)
+        if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
+            page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'hardware-{arch}-{w}.png'))
+        pad('b')
+        if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
+            page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'system-{arch}-{w}.png'))
+    metrics.update(accelerated=False,vulkan=None,renderer='llvmpipe')
+    tap('os:hardware')
+    page.locator('.os-cpu',has_text='17 %').wait_for()
+    assert 'Softwaremodus' in page.inner_text('#popup') and 'Keine Hardware bestätigt' in page.inner_text('#popup')
+    tap('os:benchmark')
+    page.locator('#os-bench').wait_for()
+    pad('b')
+    assert page.locator('#popup').is_hidden()
+    if arch=='arm64':
+        tap('os:hardware')
+        tap('os:benchmark')
+        page.locator('#popup', has_text='FPS').wait_for(timeout=15000)
+        page.locator('#popup [data-action="os:hardware"]').tap()
+        page.locator('#os-hardware', has_text='Letzter 720p-Test').wait_for()
+        pad('b')
+        before=requests.count('performance')
+        page.wait_for_timeout(2400)
+        assert before==requests.count('performance')
+    assert not errors,errors
+    page.close()
+    print('OK ·',model,'· OS menus, hardware, sampler, controls and responsive layout')
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get('ZOCKO_CHROMIUM'))
+        exercise(browser,'arm64','Raspberry Pi 5')
+        exercise(browser,'x86_64','Steam Deck OLED')
+        browser.close()

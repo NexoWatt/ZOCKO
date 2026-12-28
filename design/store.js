@@ -1,6 +1,6 @@
 /* A catalog release owns the artwork ID, localized name and approved purchase routes.
    User queries and imported ROM names never become shopping or launch URLs. */
-window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
+window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites,readiness})=>{
  const releases=catalog.filter(a=>a.kind==='Titel'&&a.classic&&a.steamId);
  const shops=catalog.filter(a=>a.kind==='Tipp'&&a.group==='Shops');
  const groups=['Alle','Arcade','8 & 16 Bit','3D-Klassiker','Shops'];
@@ -26,7 +26,7 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
      (favorites().includes(a.id)?'<span aria-label="Favorit" class="store-star">'+ico('star',true)+'</span>':'')+
      '<span class="store-label"><strong>'+esc(a.name)+'</strong><span class="store-tags">'+
      '<span>'+esc(a.genre)+'</span><span class="'+(a.localId?'store-ready':'')+'">'+
-     (a.localId?'Installiert':'PC · '+outlets)+'</span></span></span></button>';
+     (a.localId?'Installiert':esc(readiness(a)?.label||'PC · '+outlets))+'</span></span></span></button>';
  }
  function shop(a){
    const icon={shop_xbox:'xbox',shop_steam:'steam',shop_gog:'gog',shop_epic:'epic',shop_ps:'chiaki'}[a.id]||'shop';
@@ -62,9 +62,9 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites})=>{
    }
    if(android)options.push(['apc:open','PC-Spiele in ZOCKO']);
    options.push(['quality:title:'+a.id,'Spielprofil'],['dismiss','Zurück']);
-   const notice=android?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Spielbarkeit auf Android ist ungeprüft.':
+   const notice=readiness(a)?.note||(android?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Spielbarkeit auf Android ist ungeprüft.':
      pc?'Prüfe vor dem Kauf die Anforderungen und die Unterstützung unter Linux.':
-     'PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.';
+     'PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.');
    dialog(a.name,a.info,options,
      '<section class="store-detail">'+cover(a)+'<div><b>'+esc(a.publisher)+'</b><small>'+esc(a.classic)+' · '+esc(a.genre)+
      '</small><p>'+esc(notice)+'</p></div></section>');

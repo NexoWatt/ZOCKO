@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.15."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.11.16."""
 from pathlib import Path
 import json
 import shutil
@@ -120,24 +120,24 @@ def frontend(text):
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
                   "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
-                  (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
+                  (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
-    text = change(text, 'function settings(){\n const row=', (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
                   """if(action==='book:steam'||action==='book:account:app_steam')return osSteam('status');
  if(action.startsWith('steam-account:'))return osSteam(action.slice(14));
  if(action.startsWith('book:'))return book.action(action.slice(5));""")
-    text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();\n if(tab===4')
+    text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();osSystem.sync(keep);\n if(tab===4')
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osPlayers.refresh();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
     text = change(text, 'function close(){\n portal.clear();',
                   'function close(){\n if(osRollbackPending)return;\n osClearWifi();osInputs.end();portal.clear();')
     text = change(text, 'function back(){\n if(!modal.hidden)', 'function back(){\n if(osInputs.back())return;\n if(!modal.hidden)')
-    text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key))return;\n const box=')
+    text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key)||osSystem.move(key))return;\n const box=')
     text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
                   "if(action.startsWith('deck:'))return deckAction(action.slice(5));")
     text = change(text, "if(action.startsWith('quality:'))return quality.action(action.slice(8));",
@@ -150,23 +150,8 @@ def frontend(text):
      return
    }
    if(e.target.matches('.apc-fields input')){""")
-    text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "+row('device','tune'", """
- return '<div class="section"><h2>System</h2><span>ZOCKO OS · 0.11.15</span></div><div class="settings">'+
- row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
- row('os:downloads','download','Downloads','Fortschritt und neue Spiele')+
- row('os:ota-storage','tune','Speicherplatz','Platz für Spiele prüfen und erweitern')+
- row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
- row('os:cores-status','pad','Retro-Emulatoren','Lokale Kerne prüfen und ergänzen')+
- row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
- row('os:audio','tune','Tonausgabe','HDMI, Lautstärke und Testton')+
- row('os:diagnostics','info','Systemdiagnose','Controller, Browserleiste und Arbeitsspeicher')+
- row('book:steam','steam','Steam-Konto','Anmelden und eigene Spiele ansehen')+
- (hub.profile().arch==='x86_64'?row('deck:status','steam','Steam und Proton','PC-Spiele installieren und starten'):'')+
- row('leave','exit','Energie','Neu starten oder ausschalten')+
- row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+
- row('console','home','Zurück zu ZOCKO','Controller-Tastatur und Fensterwechsel')""")
-    text = replace_part(text, "+(host==='browser'?'':row('leave','exit'", "+'</div>';\n}",
-                        "+row('os:intro','play','Startlogo &amp; Ton','Animation und Ton beim Einschalten')")
+    text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
+                        "return osSystem.view(row,'0.11.16');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Mit Share oder Select öffnest du die Tastatur. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -183,9 +168,6 @@ def frontend(text):
     text = text.replace("'PC einrichten'", "'Steam und Proton'").replace("' PC einrichten'", "' Steam und Proton'")
     text = text.replace("if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);", "")
     text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
-    text = text.replace("mobile().allowed()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
-    text = text.replace("insideOnly()?[0,2,5,1,3]:[0,2,4,5,1,3]", "[0,2,5,1,3]")
-    text = text.replace(":[['book:offers','Installierbare Titel']]", ":[]")
     text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Alt + F4 schließt das aktive Cloud-Fenster. Super + Z holt ZOCKO zurück.")
     text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Über dem Cloud-Fenster führt „Zurück zu ZOCKO“ ins Hauptmenü.")
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
@@ -284,7 +266,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())

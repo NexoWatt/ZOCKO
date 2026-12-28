@@ -35,7 +35,7 @@ REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
 linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
-intel-gmmlib intel-media-driver libva-intel-driver""".split()) | REMOTE_SOURCES
+intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | REMOTE_SOURCES
 
 
 def grub_from_apt():
@@ -253,7 +253,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.11.15 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.11.16 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -294,7 +294,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.11.15 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.11.16 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der

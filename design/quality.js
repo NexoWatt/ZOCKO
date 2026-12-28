@@ -1,5 +1,5 @@
-/* Local device profiles and explicitly user-reported compatibility. No online telemetry. */
-window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,run,online,canPlay})=>{
+/* Device-local launch checks, personal ratings and actual in-game measurements. */
+window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,run,online,canPlay,emulatorState})=>{
  const modes={auto:'Automatisch',eco:'Akku',balanced:'Ausgewogen',performance:'Leistung'};
  const ratings={unknown:'Ungetestet',good:'Läuft flüssig',ok:'Mit Einschränkungen',bad:'Läuft nicht'};
  const routes={auto:'Automatisch',local:'Lokal',cloud:'Cloud'};
@@ -31,8 +31,41 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    }});
    playing='';sample=null;
  }
+ // The same scan drives the local filter, tile, game profile and start action.
+ // An executable or core proves a launch route, never a particular frame rate.
+ function readiness(a){
+   if(host()!=='linux'||!isGame(a))return null;
+   const state=(kind,label,note,local=false)=>({kind,label,note,local});
+   const internal=()=>state('builtin','Integriert','ZOCKO startet das Spiel direkt auf diesem Gerät.',true);
+   if(a.id==='jet'||a.kind==='Offline')return internal();
+   if(a.system){
+     if(a.available===false)return state('missing','Datei fehlt','Wähle die Spieldatei erneut aus.');
+     const {selected,missingCore}=emulatorState(a);
+     if(!selected)return missingCore
+       ?state('missing','Core fehlt','RetroArch braucht einen passenden Core. Prüfe die verfügbaren Emulatoren.')
+       :state('missing','Emulator fehlt','Für dieses Dateiformat wurde kein passender Emulator gefunden.');
+     if(selected.id==='internal')return internal();
+     if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))
+       return state('check','BIOS prüfen',selected.name+' benötigt ein eigenes PlayStation-BIOS.',true);
+     if(selected.core==='play')return state('check','Experimentell','Die PS2-Emulation mit Play! ist experimentell.',true);
+     return state('installed','Emulator erkannt','Start über '+selected.name+'. Je nach Spiel kann Firmware erforderlich sein.',true);
+   }
+   if(a.localId||a.isGame){
+     const client=a.localId?'Steam':a.kind;
+     return state('installed',client+' · installiert','ZOCKO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
+   }
+   if(a.steamId&&hub.profile().arch==='x86_64'){
+     if(!hub.native(get('app_steam')))return state('setup','Steam einrichten','Richte Steam ein und prüfe dort die Systemanforderungen.');
+     return state('setup','Über Steam installieren',a.compatibility?'Prüfe vor der Installation die Proton-Kompatibilität.':'Prüfe vor der Installation die Linux-Systemanforderungen.');
+   }
+   if(a.kind==='Stream')return state('cloud','Nur Cloud','Für dieses Gerät ist nur der Cloud-Zugang hinterlegt.');
+   return state('missing','Kein lokaler Start',a.steamId?'ZOCKO unterstützt die lokale Steam-Installation derzeit nur auf x86-64.':'Für dieses Gerät ist keine lokale Fassung hinterlegt.');
+ }
+ function caption(result,text){
+   return '<small'+(result?' data-readiness="'+result.kind+'" title="'+esc(result.note)+'"':'')+'>'+esc(text)+'</small>';
+ }
  function capabilities(a){
-   return {local:!!a&&(a.kind==='Offline'||a.id==='jet'||a.localId||a.isGame||a.system&&canPlay(a)),
+   return {local:readiness(a)?.local??(!!a&&(a.kind==='Offline'||a.id==='jet'||a.localId||a.isGame||a.system&&canPlay(a))),
            cloud:a?.kind==='Stream'};
  }
  function preferred(a){
@@ -78,8 +111,8 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    const items=all().filter(a=>isGame(a)&&(!a.playId||a.steamId||a.kind==='Stream'||hub.profile().os!=='android'))
      .sort((a,b)=>Number(b.kind==='Offline')-Number(a.kind==='Offline'));
    const index=Math.max(0,Math.min(Math.ceil(items.length/10)-1,page||0));
-   dialog('Spielprofile','Bewertungen sind deine persönlichen Einträge für dieses Gerät. Wähle ein Spiel oder drücke in der Bibliothek Select.',
-     [...items.slice(index*10,index*10+10).map(a=>['quality:title:'+a.id,a.name+' · '+label(a)]),
+   dialog('Spielprofile',host()==='linux'?'ZOCKO zeigt, wie ein Spiel auf diesem Gerät startet. Für Messwerte und eigene Tests wähle ein Spiel oder drücke in der Bibliothek Select.':'Bewertungen sind deine persönlichen Einträge für dieses Gerät. Wähle ein Spiel oder drücke in der Bibliothek Select.',
+     [...items.slice(index*10,index*10+10).map(a=>['quality:title:'+a.id,a.name+' · '+(readiness(a)?.label||label(a))]),
        ...(index?[['quality:list:'+(index-1),'‹ Vorherige']]:[]),
        ...(items.length>(index+1)*10?[['quality:list:'+(index+1),'Weitere ›']]:[]),
        ['quality:open','Zurück'],['dismiss','Schließen']]);
@@ -87,16 +120,25 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
  function title(a){
    if(!isGame(a))return show('Wähle zuerst ein Spiel aus.');
    const v=recordFor(a.id), cap=capabilities(a), route=preferred(a);
-   const internal=a.id==='jet'||a.kind==='Offline'||a.system&&['nes','gb','chip8','schip','gba','gbc','sms','gamegear','sg1000'].includes(a.system);
+   const check=readiness(a);
+   const gpu=typeof window.zockoGameGPU==='function'&&check&&(check.local||check.kind==='setup');
+   const internal=check?check.kind==='builtin':a.id==='jet'||a.kind==='Offline'||a.system&&['nes','gb','chip8','schip','gba','gbc','sms','gamegear','sg1000'].includes(a.system);
    const info=[['Startweg',({local:'Lokal',cloud:'Cloud-Seite',none:'Kein Direktstart',offline:'Offline'})[route]],['Eigener Test',label(a)]];
-   if(v.last&&Number.isFinite(v.last.fps)&&Number.isFinite(v.last.p95))info.push(['Letzter Lauf · '+(v.last.intervals||1)+' Messungen',v.last.fps+' FPS · P95 max. '+v.last.p95+' ms']);
+   if(check){
+     info.unshift([hub.profile().model||'Dieses Gerät',check.label]);
+   }
+   if(internal&&v.last&&Number.isFinite(v.last.fps)&&Number.isFinite(v.last.p95))info.push(['Letzter Lauf · '+(v.last.intervals||1)+' Messungen',v.last.fps+' FPS · P95 max. '+v.last.p95+' ms']);
    if(internal)info.push(['Profil',modes[settings(a.id).mode]]);
    const actions=[];
-   if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,'Spielen']);
+   if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
+   if(check&&a.system&&/^(rom|pack):/.test(a.id))actions.push(['retro:options:'+a.id,'Spieloptionen']);
+   if(check?.kind==='setup')actions.push(['book:details:'+a.id,'Installation prüfen']);
    if(internal)actions.push(['quality:setmode:'+a.id,'Profil · '+(modes[v.mode]||'Gerätestandard')]);
    if(cap.local&&cap.cloud)actions.push(['quality:route:'+a.id,'Bevorzugt · '+(routes[v.route]||routes.auto)]);
    actions.push(['quality:rate:'+a.id,'Test eintragen'],['quality:list','Alle Spiele'],['dismiss','Schließen']);
-   dialog(a.name,'Automatik bevorzugt lokal spielbare Titel. Ein Cloud-Link belegt weder Lizenz noch Kompatibilität. Messungen gelten nur für das integrierte Spiel.',actions,factsHTML(info));
+   dialog(a.name,check?.note||'Automatik bevorzugt lokal spielbare Titel. Ein Cloud-Link belegt weder Lizenz noch Kompatibilität. Messungen gelten nur für das integrierte Spiel.',actions,
+     factsHTML(info)+(gpu?'<div id="game-gpu" hidden></div>':''));
+   if(gpu)window.zockoGameGPU();
  }
  function networkPanel(){
    const note=testing?'Antwortzeiten werden gemessen …':network||'Sechs HTTPS-Anfragen an www.xbox.com. Gemessen wird die Antwortzeit der Website. Spiele-Server, Paketverlust und Eingabeverzögerung können davon abweichen.';
@@ -157,5 +199,5 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    return title(a);
  }
 
- return {settings,preferred,action,overview,record,begin,end,probeResult,host,isGame,label};
+ return {settings,preferred,action,overview,record,begin,end,probeResult,host,isGame,label,readiness,caption};
 };

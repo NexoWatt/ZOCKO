@@ -534,6 +534,9 @@ def request(data):
     action = data.get("action")
     if action in ("players", "assign-player"):
         return player_request(data)
+    if action in ("hardware", "performance"):
+        import hardware
+        return hardware.request(data)
     if isinstance(action, str) and action.startswith("audio-"):
         import audio_output
         return audio_output.request(data)

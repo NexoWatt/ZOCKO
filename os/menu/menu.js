@@ -135,6 +135,9 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd==='hardware')return osSystem.hardware();
+ if(cmd==='benchmark')return osSystem.benchmark();
+ if(cmd.startsWith('section:'))return osSystem.jump(cmd.slice(8));
  if(cmd==='audio'||cmd.startsWith('audio:'))return osAudio(cmd.split(':')[1]);
  if(cmd.startsWith('downloads'))return transfers.action(cmd);
  if(cmd==='update')return osUpdate('ota-status');

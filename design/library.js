@@ -1,13 +1,17 @@
 /* One record per game. A store listing, a stream and an installed game are different capabilities. */
 window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,
-  byIds,tile,items,systems,favorites,history,changePage,selectFilter})=>{
+  byIds,tile,quality,items,systems,favorites,history,changePage,selectFilter})=>{
  const filters=['Alle','Favoriten','Lokal','Zuletzt','Installieren','Cloud'];
  const titles=catalog.filter(a=>a.playId||a.steamId||a.kind==='Stream');
  const known=a=>!!a&&(a.kind==='Titel'||a.kind==='Stream'||!!a.playId);
  const listed=new Map(titles.map(a=>[a.id,a]));
+ const offers=()=>!mobile().allowed()&&(host()!=='linux'||hub.profile().arch==='x86_64');
+ const tabs=()=>offers()?[0,2,4,5,1,3]:[0,2,5,1,3];
  let query='',current=0,local=[];
  function sync(data){
-   const installed=new Map((data.steamGames||[]).filter(a=>/^steam:[1-9][0-9]{0,9}$/.test(a.id)).map(a=>[a.id,a]));
+   const pc=data.platform==='linux'&&data.hardware?.arch==='x86_64';
+   const steam=pc&&data.apps?.some(a=>a.id==='app_steam'&&a.native===true);
+   const installed=new Map((steam&&data.steamGames||[]).filter(a=>/^steam:[1-9][0-9]{0,9}$/.test(a.id)).map(a=>[a.id,a]));
    for(const a of titles){
      a.localId='';
      if(data.platform==='linux'&&a.steamId&&installed.has('steam:'+a.steamId)){
@@ -17,7 +21,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    local=Array.from(installed.values(),a=>({id:a.id,name:String(a.name||a.id).slice(0,120),kind:'Steam',available:true,
        isGame:true,native:true,icon:'steam',bg:'#10213b',hi:'#1e6688'}));
    if(data.platform==='android')local.push(...mobile().games());
-   if(data.platform==='linux'&&data.hardware?.arch==='x86_64'){
+   if(pc){
      for(const a of data.heroicGames||[]){
        if(/^heroic:[a-f0-9]{32}$/.test(a.id))local.push({id:a.id,name:String(a.name).slice(0,128),
          kind:'Heroic · '+String(a.store),available:true,isGame:true,native:true,icon:'heroic',bg:'#251d41',hi:'#67539e'});
@@ -34,14 +38,17 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    return '';
  }
  function localGame(a){
+   const check=quality().readiness(a);
+   if(check)return check.local;
    if(a.id.startsWith('pack:')&&webplay.uses(a.system))return true;
    if(a.localId||a.id==='jet'||a.native||host()==='android'&&a.internal&&hub.profile().nativeSystems?.includes(a.system))return true;
    if(mobile().allowed()&&a.system&&a.kind!=='Offline'&&(!['chip8','schip','nes','gb','gba','gbc','sms','sg1000','gamegear'].includes(a.system)||a.internal===false))return false;
    if(a.id.startsWith('pack:'))return host()==='android'&&hub.profile().nativeSystems?.includes(a.system);
    return !!a.system&&a.available!==false;
  }
- function status(a){
+ function status(a,check=quality().readiness(a)){
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
+   if(check)return check.label;
    if(a.id.startsWith('win32:'))return a.kind;
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
@@ -77,6 +84,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(current===5)list=titles.filter(a=>a.kind==='Stream');
    const q=query.trim().toLocaleLowerCase('de');
    if(mobile().allowed())list=list.filter(a=>!a.playId||a.kind==='Stream'||a.steamId);
+   if(!q)return list;
    return list.filter(a=>[a.name,a.genre,a.search,a.kind,status(a),systems(a.system)?.name,
      a.playId?'Android Google Play':'',a.steamId?'Steam PC':'',a.kind==='Stream'?'Cloud Xbox':''].join(' ').toLocaleLowerCase('de').includes(q));
  }
@@ -90,20 +98,22 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    }
    return list.map(a=>{
      if(!known(a)&&!a.isGame)return tile(a,false);
-     const mark=a.kind==='Stream'?'xbox':a.localId||a.isGame?'play':edition(a)==='steam'?'steam':'shop';
+     const check=current===5?null:quality().readiness(a);
+     const mark=check?.local?'play':a.kind==='Stream'?'xbox':a.localId||a.isGame?'play':edition(a)==='steam'?'steam':'shop';
      const color=a.kind==='Stream'?'#09724c':a.hi||'#385281';
      return '<button class="tile book-title" data-action="run" data-item="'+esc(a.id)+'" style="--hi:'+color+';--bg:#101927">'+
        window.ZArt.image(a)+'<span class="book-mark">'+ico(mark)+'</span>'+(favorites().includes(a.id)?'<span class="star">'+ico('star',true)+'</span>':'')+
-       '<strong>'+esc(a.name)+'</strong><small>'+esc(status(a))+'</small></button>';
+       '<strong>'+esc(a.name)+'</strong>'+quality().caption(check,status(a,check))+'</button>';
    }).join('');
  }
  function view(filter){
    current=filter;
-   if(current===4&&mobile().allowed())current=0;
-   const buttons=(mobile().allowed()?[0,2,5,1,3]:[0,2,4,5,1,3]).map(i=>btn('filter:'+i,filters[i],current===i?'active':'')).join('');
+   if(current===4&&!offers())current=0;
+   const buttons=tabs().map(i=>btn('filter:'+i,filters[i],current===i?'active':'')).join('');
    const p=hub.profile(),model=esc(p.model||p.os);
    const device=btn('book:device',ico('tune')+' '+(host()==='browser'?'Vorschau · ':'')+model,'book-device');
-   const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':'';
+   const label=current===4&&host()==='browser'?'Vorschau · Im Store ansehen. Zur Installation brauchst du die Geräte-App.':
+     current===4&&host()==='linux'?'Steam-Angebote für dieses Gerät. Prüfe vor dem Kauf die Anforderungen und die Proton-Kompatibilität.':'';
    const tools='<div class="book-tools"><input id="book-search" aria-label="Bibliothek durchsuchen" type="search" maxlength="70" placeholder="Spiel oder Plattform suchen …" value="'+esc(query)+'">'+
      btn('book:add',ico('cart')+' Hinzufügen','plain')+btn('quality:list','Spielprofile','plain')+btn('book:accounts',ico('person')+' Konten','plain')+
      (mobile().allowed()?btn('apc:open',ico('proton')+' PC-Spiele','plain pc-link'):'')+
@@ -130,7 +140,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      hint+='Xbox prüft den Cloud-Zugang für dein Konto und Gerät. ';
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
-     hint+=a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
+     hint+=host()==='linux'?quality().readiness(a)?.note||'Keine lokale Fassung hinterlegt.':a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
      if(a.playId&&!mobile().allowed())options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
@@ -179,8 +189,8 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      return hub.details(a);
    }
    if(cmd==='add')return dialog('Spiele hinzufügen','Wähle die Quelle. Lokale Dateien bleiben auf deinem Gerät.',[
-     ...(mobile().allowed()?[['apc:open','PC-Spiele']]:[['book:offers','Installierbare Titel']]),['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
-   if(cmd==='offers'&&!mobile().allowed()){close();selectFilter(4);return}
+     ...(mobile().allowed()?[['apc:open','PC-Spiele']]:offers()?[['book:offers','Installierbare Titel']]:[]),['book:shop','Alle Stores'],['retro:add','Eigene Spieldateien'],['retro:card','SD-Karte'],['dismiss','Zurück']]);
+   if(cmd==='offers'&&offers()){close();selectFilter(4);return}
    if(cmd==='shop'||cmd==='apps'){close();return changePage(cmd==='shop'?6:7)}
    const a=listed.get(arg);if(!a)return;
    if(cmd==='protondb'&&edition(a)==='steam'){
@@ -210,5 +220,5 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      show('Der Store ist nicht erreichbar. Prüfe die Verbindung und die App.');
    }
  }
- return {sync,view,grid,action,details,known,start,local:()=>[...local],search:q=>{query=q},reset:()=>{query=''}};
+ return {sync,view,grid,action,details,known,start,tabs,local:()=>[...local],search:q=>{query=q},reset:()=>{query=''}};
 };

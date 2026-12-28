@@ -1,5 +1,5 @@
 """Read back the image, comparing partition contents to the staged build."""
-import hashlib,sys,struct
+import hashlib,json,sys,struct
 from pathlib import Path
 from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
@@ -11,12 +11,28 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()
 assert (src/'etc/udev/rules.d/73-zocko-wiiled.rules').read_bytes() == (Path(__file__).parent/'73-zocko-wiiled.rules').read_bytes()
-import json
+# Check the actual ICDs and kernel drivers, not just the Vulkan loader.
+drivers = ("broadcom",) if src.name == "aarch64" else ("intel", "intel_hasvk", "radeon", "nouveau")
+icds = {Path(json.loads(manifest.read_text())["ICD"]["library_path"]).name
+        for manifest in (src / "usr/share/vulkan/icd.d").glob("*.json")}
+for driver in drivers:
+    lib = f"libvulkan_{driver}.so"
+    assert lib in icds and (src / "usr/lib" / lib).is_file(), lib
+for tool in ("glxinfo", "vulkaninfo"):
+    assert (src / "usr/bin" / tool).stat().st_mode & 0o111, tool
+kernel, = (src / "lib/modules").glob("*-*-*")
+modules = {Path(line.partition(":")[0]).name.split(".ko")[0] for index in ("modules.builtin", "modules.dep")
+           for line in (kernel / index).read_text().splitlines()}
+graphics = {"vc4", "v3d"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
+assert not graphics - modules, graphics - modules
+if src.name == "x86_64":
+    assert any((src / "lib/firmware/nvidia").glob("*/gsp/gsp-*.bin.zst"))
+print(src.name, "Graphics tools, DRM and Vulkan ICDs OK", *drivers)
 names, ids = json.loads((src/'usr/share/libretro/autoconfig/zocko-index.json').read_text())
 assert 'Microsoft X-Box 360 pad' in names and all(pair in ids for pair in ([1118,654],[1356,1476],[1356,2508]))
 policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
@@ -33,6 +49,7 @@ for launcher in ("usr/share/zocko/linux/launcher.py", "usr/local/bin/xdg-open"):
     assert "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard" in (src/launcher).read_text()
 menu = (src/"usr/share/zocko/web/index.html").read_text()
 assert all(mark in menu for mark in ("os:audio", "audio-test", "audio-select", "osPlayers", "Spielerplätze", "zocko.cartridge.audio.v1"))
+assert all(mark in menu for mark in ("os:hardware", "os:benchmark", "os-system", "game-gpu", "data-readiness"))
 assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu
 for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay', 'usr/bin/pactl', 'usr/bin/pulseaudio',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):

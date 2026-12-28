@@ -44,6 +44,7 @@ test: ui
 	python3 -B os/menu/test_native_pads.py
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
+	python3 -B os/menu/test_hardware.py
 	python3 -B os/steam/check.py
 	python3 -B os/steam/test_account.py
 
@@ -75,6 +76,8 @@ test-ui: ui
 	python3 -B tests/check_analog.py
 	python3 -B tests/check_gameplay.py
 	python3 -B tests/check_quality.py
+	python3 -B tests/check_readiness.py
+	python3 -B os/menu/check_system.py
 	python3 -B tests/check_emulators.py
 	python3 -B tests/check_retro.py
 	python3 -B tests/check_store.py
@@ -84,14 +87,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.11.15.apk
+	bash android/build.sh ./dist/ZOCKO-0.11.16.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.15_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.11.16_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.11.15.zip --verify
+	python3 dist/ZOCKO-0.11.16.zip --verify

@@ -128,6 +128,18 @@ with sync_playwright() as pw:
     check(page, '0.11.10', True)
     assert page.is_hidden('#switch')
     assert page.is_hidden('#usb-switch')
+    # Publishing the next beta must switch both USB pairs at the same time.
+    # An unfinished upload must leave the last complete release available.
+    previous = release('0.11.15', True)
+    upcoming = release('0.11.16', True)
+    missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
+    missing['state'] = 'starter'
+    visit([upcoming, previous])
+    check(page, '0.11.15', True)
+    missing['state'] = 'uploaded'
+    visit([previous, upcoming])
+    check(page, '0.11.16', True)
+    assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     visit([release('0.11.5',True), release('0.11.4')])
     check(page, '0.11.4', False)
     page.tap('#switch')
