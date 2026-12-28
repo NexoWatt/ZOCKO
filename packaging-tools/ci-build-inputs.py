@@ -161,6 +161,15 @@ def system(directory):
     # Prefer those original archives. Never overwrite or trust a file found
     # on disk merely because the name happens to match.
     extra_recipes(directory, io.BytesIO(games), supplied=base_recipes)
+    # ARM64 Flatpak uses community/onetbb at Alpine revision
+    # 5d916651b9d6cc8d0866cafd8cf0c3722e6af4a9. Repacked from
+    # github.com/alpinelinux/aports, preserving APKBUILD and all four local
+    # files. get_recipe validates their SHA-512 entries against the recipe.
+    encoded = (ROOT / "packaging-tools/alpine-onetbb.b64").read_bytes()
+    onetbb = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(onetbb).hexdigest() != "78a252a074ecc831f4c99388e0c5fb2560aab4ec6607b563b153969949721305":
+        raise ValueError("Unexpected Alpine oneTBB recipe")
+    extra_recipes(directory, io.BytesIO(onetbb), supplied=base_recipes)
 
 
 def refresh():

@@ -28,6 +28,21 @@ class RecipeTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         get_recipe(Path(tmp), (origin, "community", revision, ""))
 
+    def test_arm_flatpak_recipe(self):
+        get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
+        revision = "5d916651b9d6cc8d0866cafd8cf0c3722e6af4a9"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            _, items = get_recipe(folder/'sources', ('onetbb', 'community', revision, ""))
+            self.assertEqual([row[2] for row in items], ['tbb-2023.2.0.tar.gz'])
+            with self.assertRaises(ValueError):
+                get_recipe(folder/'sources', ('onetbb', 'main', revision, ""))
+
     def test_pinned_base_overlaps_game_recipes(self):
         games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())
         with ZipFile(io.BytesIO(games)) as archive:
