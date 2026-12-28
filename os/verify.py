@@ -12,7 +12,7 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "boost.py", "link_speed.py", "net_probe.py"):
+for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "boost.py", "link_speed.py", "net_probe.py", "xbox.py"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()

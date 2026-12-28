@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.1."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.2."""
 from pathlib import Path
 import json
 import shutil
@@ -41,7 +41,7 @@ def backend(text):
                   '            if app in ("ppsspp", "retroarch"):\n                return emulator_pads.configure(installed, "", app)\n            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
                   'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
-    text = change(text, 'import zocko_os', 'import zocko_os\nimport zocko_cores\nimport emulator_pads')
+    text = change(text, 'import zocko_os', 'import zocko_os\nimport xbox\nimport zocko_cores\nimport emulator_pads')
     text = change(text, '\n    if hardware_info()["arch"] != "x86_64":',
                   '\n    if hardware_info()["arch"] != "x86_64" and not zocko_deck.client():')
     text = change(text, 'if not steam_id(number) or hardware_info()["arch"] != "x86_64":',
@@ -61,7 +61,12 @@ def backend(text):
     return emulator_pads.configure(argv, system_key(entry.parts[0]), emulator)
 
 
-def _rom_command(entry, emulator, root=None, selected_core=None):''')
+def _rom_command(entry, emulator, root=None, selected_core=None):
+    console = system_key(entry.parts[0])
+    if console in ("xbox", "xbox360"):
+        if selected_core is not None or emulator != {"xbox":"xemu","xbox360":"xenia"}[console]:
+            raise ValueError("Der Emulator passt nicht zu dieser Konsole.")
+        return xbox.command(console, (root or ROM_HOME) / entry)''')
     text = change(text, 'def installed_core(name, paths):', '''def installed_core(name, paths):
     # The glibc runtime only receives SHA-256 verified cores. Never mix with musl.
     if name in zocko_cores.PINS:
@@ -98,6 +103,8 @@ def stock_core(name, paths):''')
         if route == "api/steam-account":
             return self.reply(200, zocko_deck.account_request(self.server.steam_link, data))
         if route == "api/os":
+            if isinstance(data, dict) and str(data.get("action", "")).startswith("xbox-"):
+                return self.reply(200, xbox.request(data))
             if isinstance(data, dict) and str(data.get("action", "")).startswith("cores-"):
                 return self.reply(200, zocko_cores.manager.request(data))
             return self.reply(200, zocko_os.request(data))
@@ -121,6 +128,7 @@ def stock_core(name, paths):''')
                   'window_mode, "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard"]')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
+    text = change(text, '"localTitles": local_titles,', '"consoles": xbox.request({"action":"xbox-status"}).get("devices", {}), "localTitles": local_titles,')
     return text
 
 
@@ -143,7 +151,7 @@ def frontend(text):
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
     text = change(text, " if(id.startsWith('droid:'))", " if(id.startsWith('zlocal:'))return window.zockoGames.open(id);\n if(id.startsWith('droid:'))")
-    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
@@ -171,7 +179,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.1');")
+                        "return osSystem.view(row,'0.12.2');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -218,20 +226,35 @@ function showStarter(){showSD()}
                   "options.push(['retro:card','Spielespeicher']);")
     text = text.replace("if(!found.length&&get('retroarch')?.native)info+=' Nach der Einrichtung unter Emulatoren neu prüfen.';",
                         "if(!preferred){info+=' Unter Retro-Emulatoren kannst du verfügbare Kerne ergänzen.';options.unshift(['os:cores-status','Retro-Emulatoren']);}")
-    text = text.replace("info+=' Je nach Spiel kann eigene Firmware nötig sein.';",
-                        "info+=s.id==='psx'?' Lege dein eigenes PlayStation-BIOS in BIOS/ ab.':s.id==='ps2'?' Play! ist experimentell. Nicht jedes Spiel läuft.':' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';")
+    text = change(text, "function emulators(s,game){", """const osCoreName=core=>({
+ pcsx_rearmed:'PCSX ReARMed',mednafen_psx:'Beetle PSX',mednafen_psx_hw:'Beetle PSX HW',play:'Play!'
+})[core]||core;
+function emulators(s,game){""")
+    text = change(text, "name:'RetroArch · '+core,key:", "name:'RetroArch · '+osCoreName(core),key:")
+    text = change(text, "Erkannte Cores für RetroArch sind '+found.join", "Installiert · '+found.map(osCoreName).join")
+    text = change(text, "info+=' Je nach Spiel kann eigene Firmware nötig sein.';", """if(s.id==='psx'){
+     if(found.includes('pcsx_rearmed'))info+=' PCSX ReARMed kann ohne BIOS starten. Ein eigenes BIOS kann die Kompatibilität verbessern.';
+     info+=' Beetle PSX braucht ein eigenes BIOS unter BIOS/. Für CDs CUE mit allen Tonspuren oder CHD wählen.';
+   }else if(s.id==='ps2')info+=' Play! ist experimentell. Nicht jedes Spiel läuft.';
+   else info+=' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';""")
+    text = change(text, "if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);", """if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);
+ for(const game of playStationTitles())if(game.system===s.id&&emulatorChoice(game))
+   options.push(['retro:launch:'+game.id,game.name+' spielen']);""")
     text = replace_part(text, "const playStationTitles=", "const retroList=",
-                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&installedCores.has('mednafen_psx')||a.system==='ps2'&&installedCores.has('play'));\n")
+                        "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&['pcsx_rearmed','mednafen_psx','mednafen_psx_hw'].some(c=>installedCores.has(c))||a.system==='ps2'&&installedCores.has('play'));\n")
     text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
-                  "(a.system==='psx'?' · BIOS nötig':' · Play! · Test')")
+                  "(a.system==='psx'?(emulatorChoice(a)?.core==='pcsx_rearmed'?' · PCSX ReARMed':' · BIOS nötig'):' · Play! · Test')")
     text = change(text, "&&!(game?.ext==='elf'&&a.id==='retroarch')", "")
     text = change(text, " return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||options[0];",
                   """ const variant=s.id==='snes'&&a?.ext==='fig'?'mednafen_snes':s.id==='lynx'&&a?.ext==='lyx'?'mednafen_lynx':'';
  return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||lookup('retroarch@'+variant)||options[0];""")
     text = change(text, "else for(const core of s.cores)if(installedCores.has(core))",
                   "else for(const core of s.cores)if(installedCores.has(core)&&(game?.ext!=='elf'||s.id==='ps2'&&core==='play'))")
+    text = change(text, "if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))", """if(a.system==='psx'&&selected.core==='pcsx_rearmed')
+       return state('installed','PCSX ReARMed','Bei fehlendem BIOS emuliert PCSX ReARMed die Systemfunktionen. Einzelne Spiele benötigen eigene Firmware.',true);
+     if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))""")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
-                  "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
+                  "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'&&preferred?.core?.startsWith('mednafen_psx')?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
     text = text.replace("btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:'')",
                         "btn('retro:card','Spielespeicher'+(sd.busy?' …':' · '+nativeGames.length)")
     text = text.replace("a.source==='sd'?' · SD':a.id.startsWith('rom:')?' · Extern'",
@@ -278,6 +301,17 @@ function showStarter(){showSD()}
    }""")
     text = change(text, "btn('retro:rescan',ico('refresh')+' Neu laden','plain')",
                   """btn('os:downloads','Downloads<span class="dl-count"></span>','plain')+btn('retro:rescan',ico('refresh')+' Neu laden','plain')""")
+    text = change(text, "const client=response.platform", "osConsoles.sync(response.consoles);\n    const client=response.platform")
+    text = change(text, "const state=webplay.uses(s.id)?", "const state=osConsoles.isXbox(s.id)?osConsoles.status(s.id):webplay.uses(s.id)?")
+    text = change(text, "function inspectSystem(s){", """function inspectSystem(s){
+ if(osConsoles.isXbox(s?.id))return osConsoles.show(s.id);""")
+    text = change(text, "if(!s||game?.available===false)return [];", """if(!s||game?.available===false)return [];
+ if(osConsoles.isXbox(s.id))return osConsoles.choice(s.id);""")
+    text = change(text, "for(const em of romApps(s,a)){", """if(osConsoles.isXbox(s.id))options.push(['os:consoles:'+s.id,'Einrichtung prüfen']);
+ for(const em of romApps(s,a)){""")
+    text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Einrichtung prüfen'],['dismiss','Zurück']]);
+ dialog(em.name,why,[""")
+    text = change(text, "const scan=host==='linux'?btn('retro:scan'", "const scan=host==='linux'?btn('os:consoles','PlayStation und Xbox','plain')+btn('retro:scan'")
     return text
 
 
@@ -288,7 +322,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
@@ -297,6 +331,12 @@ def install(target):
     # Match the actual filenames supplied by Alpine's Beetle builds.
     catalog = target / "linux/catalog.json"
     records = json.loads(catalog.read_text())
+    # These are optional native installations in ZOCKO OS only. Keep the
+    # personal and SD library allowlists identical to the UI catalogue.
+    consoles = [dict(id=key, name=name, group="Microsoft", ext=["iso"], cores=[], emulators=[app])
+                for key, name, app in (("xbox", "Xbox", "xemu"), ("xbox360", "Xbox 360", "xenia"))]
+    records["systems"].extend(consoles)
+    page = change(page, "const profiles=systems;", "systems.push(..." + json.dumps(consoles, ensure_ascii=False) + ");\nconst profiles=systems;")
     systems = {row["id"]: row for row in records["systems"]}
     # Restrict the OS catalog to the actual Play! and Citra file interfaces.
     for key, formats in (("ps2", ["iso","cue","chd","cso","elf","isz"]), ("3ds", ["3ds","3dsx"])):

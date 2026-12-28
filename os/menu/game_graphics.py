@@ -243,7 +243,7 @@ def _profile(key, emulator, mode, client=None):
     discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
     effective = mode
     if mode == "auto":
-        if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart"))):
+        if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart", "play"))):
             effective = "performance"
         elif not arm and discrete and cores >= 6 and ram >= max(12288, required * 1.5):
             effective = "quality"
@@ -266,6 +266,9 @@ def _profile(key, emulator, mode, client=None):
     if effective == "off":
         summary = "Unveränderter Spielstart."
         note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
+    elif backend == "play":
+        summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
+        note = "PS2 im Originalformat. Eigene Spieleinstellungen können Vorrang haben."
     elif backend in ("retroarch", "mednafen"):
         summary = f"Bildfilter {filter_name} · " + ("ganzzahlige Skalierung" if not level else "Seitenverhältnis erhalten")
         note = "Originaltempo der Konsole. Die interne 3D-Auflösung bestimmt der Emulator."
@@ -314,7 +317,7 @@ def request(data):
             return {"ok": False}
     elif data.get("action") != "graphics-status":
         return {"ok": False}
-    if not key or fields != set(data) or (emulator != "" and emulator not in EMULATORS.values()):
+    if not key or fields != set(data) or (emulator != "" and emulator != "play" and emulator not in EMULATORS.values()):
         return {"ok": False}
     try:
         return _profile(key, emulator, _mode(key, mode))
@@ -328,6 +331,9 @@ def _identify(args, game_id):
     if program in EMULATORS:
         key = _key(game_id)
         if key and key.startswith(("rom:", "pack:")) and len(args) > 1 and Path(args[-1]).is_absolute():
+            if (program == "zocko-retro" and args[-3:-1] ==
+                    ["-L", "/opt/zocko-retro/cores/play_libretro.so"]):
+                return key, "play"
             return key, EMULATORS[program]
     elif program in ("flatpak", "bwrap") and len(args) >= 4 and args[-2] == "-applaunch":
         if ((program == "flatpak" and args[-3] == "com.valvesoftware.Steam") or
@@ -344,10 +350,18 @@ def _identify(args, game_id):
     return None, ""
 
 
-def _retroarch(args, level):
+def _retroarch(args, level, ps2_scale=None):
     if "-L" not in args or any(value.startswith("--appendconfig=") for value in args):
         return args
-    fragment = _fragment('config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
+    options = ""
+    if ps2_scale is not None:
+        # Keep PS2 core settings session-local and independent of controller cfg.
+        path = _fragment(f'play_res_multi = "{ps2_scale}x"\nplay_presentation_mode = "Fit Screen"\n'
+                         f'play_bilinear_filtering = "{str(level == 2).lower()}"\n', ".opt")
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", path):
+            return args
+        options = f'core_options_path = "{path}"\nglobal_core_options = "true"\n'
+    fragment = _fragment(options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
                          f'video_scale_integer = "{str(level == 0).lower()}"\n'
                          f'video_smooth = "{str(level == 2).lower()}"\n')
     if "--appendconfig" in args:
@@ -427,6 +441,8 @@ def prepare(argv, game_id=None):
                     "-C", "GFX.Settings.SSAA=False", *args[1:]]
         if target == "ppsspp":
             return _psp(args, scale, level)
+        if target == "play":
+            return _retroarch(args, level, scale)
         if target == "retroarch":
             return _retroarch(args, level)
         if target == "mednafen":

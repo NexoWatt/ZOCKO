@@ -12,9 +12,9 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 PINS = json.loads((HERE / "provenance.json").read_text(encoding="utf-8"))
 # Full-commit codeload archives, not moving branches or GitHub-generated tag links.
-# All three repos include the Linux build files and dependencies in-tree. None
-# requires submodules or includes games or music files at these revisions.
+# The libretro build targets include their dependencies in-tree.
 ARCHIVES = {
+    "pcsx_rearmed": "cab06e724c17d0b5122dcfa735d548f92fc5debc17a3a726ab792b8572024aff",
     "a5200": "317c849bdf9b6a7423d5529c02b0896afc38e59fc88441e3c4f061e4392f63d5",
     "dosbox_pure": "2ab3a532739450563a93e5cb833cfdff72c2aedb9aa8fe543694d1fd1dfc188c",
     "gearcoleco": "023f14e7bec906460fa756e143da7d1633081de5dab271991eea65279b1a376e",
@@ -62,7 +62,7 @@ def build(output, cache, cores=CORES):
     if not cores or len(set(cores)) != len(cores) or set(cores) - set(CORES):
         raise ValueError("Unbekannte oder doppelte Kerne")
     notices = sorted((HERE / "licenses").glob("*.txt"))
-    if not {"GPL-2", "GPL-3", "LGPL-2.1", "Linux-cores", "ScummVM-COPYRIGHT"} <= {p.stem for p in notices}:
+    if not {"GPL-2", "GPL-3", "LGPL-2.1", "Linux-cores", "ScummVM-COPYRIGHT", "PCSX-ReARMed"} <= {p.stem for p in notices}:
         raise ValueError("Unvollständige Lizenzhinweise")
     cache.mkdir(parents=True, exist_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,7 @@ def build(output, cache, cores=CORES):
                 put(filename(name), obtain(name, cache))
                 checksums.append(f"{ARCHIVES[name]}  {filename(name)}\n")
             put("SHA256SUMS", "".join(checksums))
-            for doc in ("NOTICE.md", "provenance.json", "opensource.py", "build-linux.sh"):
+            for doc in ("NOTICE.md", "provenance.json", "opensource.py", "build-linux.sh", "check_pcsx.c"):
                 put(doc, (HERE / doc).read_bytes())
             for license_file in notices:
                 put(f"licenses/{license_file.name}", license_file.read_bytes())

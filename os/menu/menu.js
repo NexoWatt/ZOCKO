@@ -170,6 +170,7 @@ function osAction(cmd){
  });
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
+ if(cmd==='consoles'||cmd.startsWith('consoles:'))return osConsoles.show(cmd.slice(9));
  if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);

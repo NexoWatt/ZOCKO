@@ -20,6 +20,19 @@ mkdir -p built
 while read -r hash file; do
     test -n "$hash"
     case "$file" in
+        pcsx_rearmed-*.tar.gz)
+            name=pcsx_rearmed; path=.
+            cpu="$target"
+            if [ "$cpu" = native ]; then cpu=$(uname -m); fi
+            # Makefile.libretro normally guesses from the first word of CC.
+            # With Clang that would select the build host for both targets.
+            set -- -f Makefile.libretro ARCH_DETECTED="$cpu" ARCH="$cpu" \
+                GIT_VERSION=e18c574 HAVE_PHYSICAL_CDROM=0
+            case "$cpu" in
+                aarch64) set -- "$@" DYNAREC=ari64 ;;
+                x86_64) set -- "$@" DYNAREC=0 CFLAGS_GPU_NEON=-msse2 ;;
+                *) echo "Unsupported PCSX architecture: $cpu" >&2; exit 1 ;;
+            esac ;;
         a5200-*.tar.gz) name=a5200; path=.; set -- 'GIT_VERSION=" 5ebcb90"' ;;
         gearcoleco-*.tar.gz) name=gearcoleco; path=platforms/libretro; set -- GIT_VERSION=1.8.3-8-gd3b027e ;;
         dosbox_pure-*.tar.gz) name=dosbox_pure; path=.; set -- ;;

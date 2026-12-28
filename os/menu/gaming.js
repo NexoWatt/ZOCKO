@@ -118,8 +118,9 @@ window.zockoGames=(()=>{
  function graphics(id,mode){
    const a=get(id),key=graphicsKey(a);
    if(!key)return menu('Grafik','Lade die Spielebibliothek neu.',[home,done]);
-   const emulator=a.system?emulatorChoice(a)?.id:'';
-   const em=['retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
+   const choice=a.system?emulatorChoice(a):null;
+   const emulator=choice?.core==='play'?'play':choice?.id;
+   const em=['play','retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
    request({action:mode?'graphics-set':'graphics-status',id:key,...em,...(mode?{mode}:{})},r=>{
      const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
      menu(a.name,r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],

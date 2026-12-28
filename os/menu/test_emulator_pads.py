@@ -284,10 +284,12 @@ class Profiles(unittest.TestCase):
         pads = [device(slot=1)]
         key = 'input_player1_analog_dpad_mode'
         with patch.object(ep, '_udev_paths', return_value=[]):
-            for system in ('snes','gb','gbc','gba','megadrive','sms','pce','gamegear'):
+            for system in ('snes','gb','gbc','gba','megadrive','sms','pce','gamegear','psx'):
                 self.assertEqual(ep._settings(ep._ports(pads, {}, system))[key], '1')
                 self.assertNotIn(key, ep._ports(pads, {key:'0'}, system))
-            for system in ('n64','psx','dreamcast'):
+            for device_id in ('0','5','261','517'):
+                self.assertNotIn(key, ep._ports(pads, {'input_libretro_device_p1':device_id}, 'psx'))
+            for system in ('n64','ps2','dreamcast'):
                 self.assertNotIn(key, ep._ports(pads, {}, system))
 
     def test_n64_horizontal_wii_remote_uses_shipped_mapping_for_selected_slot(self):

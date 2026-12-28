@@ -257,7 +257,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.1 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.2 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -266,6 +266,10 @@ Die Laufzeit und Spiele aus späteren Installationen durch Benutzer gehören
 zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
 
 ## Inhalt und Grenzen
+
+* RetroArch/Libretro-Quellen.zip enthält die geprüften Quellarchive von
+  PCSX ReARMed, a5200, Gearcoleco und DOSBox Pure, die Bauanleitung und
+  den PS1-Test. NOTICE.md nennt die Lizenzhinweise und den Play!-Quellstand.
 
 * Pakete.tsv verknüpft {package_count} Paketdatensätze mit Ziel, Version,
   Lizenzangabe, vollständiger aports-Revision, URL des Paketrezepts und
@@ -298,7 +302,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.1 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.2 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der
@@ -404,7 +408,7 @@ def build(args):
         raise ValueError("Check Remote Play sources and license notices")
     entries["Geprüfte-Archive.tsv"] = tsv([header,*checked])
     for name in ["LICENSE","design/mark.svg","design/type.svg","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
-                 "nativecores/probe_n64.py","linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
+                 "nativecores/probe_n64.py","nativecores/cores.json","linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
                  "linux/console/openbox.xml","linux/secureupdate.py","main.js","game.js","updates.js"]:
         entries["ZOCKO/"+name] = (HERE.parent/name).read_bytes()
     for path in sorted(HERE.rglob("*")):

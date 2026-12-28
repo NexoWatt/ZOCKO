@@ -1,4 +1,4 @@
-ZOCKO OS 0.12.1 / Testbild 1
+ZOCKO OS 0.12.2 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Spielerplätze 1 bis 4 dort auswählen. Controller 1 steuert Menü und Browser.
@@ -31,12 +31,15 @@ System > Softwareupdate > Update vom USB-Stick prüft neuere OS-Versionen.
 Kopiere .ota.zip und .ota.zip.sig direkt auf einen separaten FAT32-/exFAT-Stick.
 Entferne den Update-Stick erst bei „Update bereit“. Lass das Startmedium stecken.
 Schalte ZOCKO aus, bevor du das Startmedium entfernst.
+PS1 und PS2 sind integriert. Wähle System > Spiele > PlayStation und Xbox.
+PS1: ROMs/psx, PS2: ROMs/ps2. Für xemu brauchst du ein eigenes BIOS/xbox.
+Xbox: ROMs/xbox, Xbox 360: ROMs/xbox360. Geräteunterstützung im Menü prüfen.
 Eigene Spiele liegen in ROMs im passenden Systemordner, zum Beispiel ROMs/nes.
 Für Cover lege Spiel.png neben Spiel.sfc und wähle Bibliothek > Neu suchen.
 Bibliothek > Cover schaltet optional die Online-Suche für fehlende Bilder ein.
 Eigene BIOS-Dateien für die RetroArch-Kerne gehören in BIOS.
-Vorbereitete Karten mit 13 Zusatzkernen richten sich offline selbst ein.
-Warte bis zur Spieleauswahl. Prüfe System > Retro-Emulatoren (13 von 13).
+Vorbereitete Karten mit 12 Zusatzkernen richten sich offline selbst ein.
+Warte bis zur Spieleauswahl. Prüfe System > Retro-Emulatoren (12 von 12).
 Bei fehlenden Kernen dort von der SD-Karte reparieren oder Retro/NOTICE.md lesen.
 Joy-Con seitlich per SYNC koppeln, Wii Remote mit roter SYNC-Taste.
 Die anderen Partitionen enthalten das System und deine Spielstände. Nicht formatieren.

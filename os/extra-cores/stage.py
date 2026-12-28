@@ -1,4 +1,4 @@
-"""Compile the public cores from the same verified sources as the release ZIP."""
+"""Compile public cores and stage the hash-pinned Play! Linux binary."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import zipfile
 
 import opensource
@@ -35,10 +37,37 @@ def install(binary, arch, dest):
         return {"so_sha256": hashlib.file_digest(stream, "sha256").hexdigest(), "size": path.stat().st_size}
 
 
+def install_play(arch, dest, cache):
+    # Libretro updates ZIP timestamps between identical builds. Pin the
+    # uncompressed ELF, including architecture and size, before inspecting it.
+    spec = z.PINS["play"][arch]
+    directory = z.target("play", arch, cache).parent
+    binary = directory / z.filename("play")
+    if not z.verified(binary, spec):
+        cancel = threading.Event()
+        for attempt in range(3):
+            try:
+                with tempfile.TemporaryFile() as archive:
+                    z.download("play", arch, archive, cancel)
+                    z.extract(archive, "play", arch, directory, cancel)
+                break
+            except OSError:
+                if attempt == 2:
+                    raise
+                time.sleep(2**attempt)
+    if not z.verified(binary, spec) or not (z.BASE / "licenses/Play.txt").is_file():
+        raise ValueError("Play! oder Lizenzhinweise fehlen")
+    result = install(binary, arch, dest)
+    if result["so_sha256"] != spec["so_sha256"] or result["size"] != spec["size"]:
+        raise ValueError("Play! wurde beim Kopieren verändert")
+    print(f"Play! {arch} · {result['so_sha256']}", flush=True)
+    return result
+
+
 def stage(root, cache):
     arch = root.name
     assert arch in ("x86_64", "aarch64")
-    assert set(opensource.CORES) == z.PUBLIC - {"mupen64plus_next"}
+    assert set(opensource.CORES) == z.PUBLIC - {"mupen64plus_next", "play"}
     native_n64 = root / "usr/lib/libretro" / z.filename("mupen64plus_next")
     assert native_n64.is_file() == (arch == "x86_64")
     assert (root / "usr/local/bin/zocko-retro").is_file()
@@ -56,6 +85,7 @@ def stage(root, cache):
                 (work / name).write_bytes(archive.read(name))
         subprocess.run(["sh", "build-linux.sh", arch, sysroot.resolve()], cwd=work, check=True)
         manifest = {n: install(work / "built" / z.filename(n), arch, dest) for n in opensource.CORES}
+    manifest["play"] = install_play(arch, dest, cache / "play")
     if arch == "aarch64":
         name = "mupen64plus_next"
         manifest[name] = install(dest / z.filename(name), arch, dest)

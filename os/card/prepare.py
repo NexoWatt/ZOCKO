@@ -17,7 +17,7 @@ import struct
 import sys
 import zlib
 
-VERSION = "0.12.1"
+VERSION = "0.12.2"
 STEM = f"ZOCKO-OS-{VERSION}-RPi5-arm64"
 SIZES = (8, 16, 40, 88, 176)
 MIB = 1024 ** 2

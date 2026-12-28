@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import file_digest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import lzma
 import re
 import shutil
@@ -92,6 +93,8 @@ def inputs(cache, work, arch):
               for pkg in line.partition("#")[0].split()}
     if arch == "amd64":
         wanted.update(("libdrm-intel1", "libpciaccess0"))
+    if arch == "arm64":
+        wanted.update(("libvulkan1", "mesa-vulkan-drivers"))
     binary = {d["Package"]: d for d, _ in entries(binary_index, wanted)}
     if wanted != set(binary):
         raise ValueError(f"Missing packages: {wanted - set(binary)}")
@@ -156,6 +159,18 @@ def check_elf(file, host):
         raise ValueError(f"Wrong ELF target: {file}")
 
 
+def play_vulkan(sysroot, dest):
+    """Keep glibc's driver and loader separate from Alpine's Vulkan stack."""
+    manifest = sysroot / "usr/share/vulkan/icd.d/broadcom_icd.json"
+    data = json.loads(manifest.read_text())
+    driver = "libvulkan_broadcom.so"
+    if data["ICD"]["library_path"] != driver:
+        raise ValueError("Unexpected Broadcom Vulkan ICD")
+    data["ICD"]["library_path"] = "/opt/zocko-retro/lib/" + driver
+    (dest / manifest.name).write_text(json.dumps(data, indent=2) + "\n")
+    return {"libvulkan.so.1", driver}
+
+
 def runtime(sysroot, src, dest, host, loader, gles_src=None):
     base = sysroot / "usr/lib" / host
     lib = dest / "lib"
@@ -165,6 +180,8 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
     check_elf(base / "dri/libdril_dri.so", host)
     # Also include dependencies of separately loaded cores and GLVND drivers.
     todo = dependencies(exe) | dependencies(base / "dri/libdril_dri.so")
+    if host.startswith("aarch64"):
+        todo.update(play_vulkan(sysroot, dest))
     if gles_src is not None:
         gles = gles_src / "retroarch"
         check_elf(gles, host)
@@ -192,9 +209,10 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
         todo.update(dependencies(file))
     (lib / loader).chmod(0o755)
     shutil.copytree(base / "dri", lib / "dri", symlinks=True)
-    for driver in ("v3d", "vc4") if host.startswith("aarch64") else ("iris", "radeonsi"):
+    for driver in ("v3d", "vc4", "zink") if host.startswith("aarch64") else ("iris", "radeonsi"):
         (lib / "dri" / (driver + "_dri.so")).resolve(strict=True).relative_to(lib)
     shutil.copyfile(sysroot / "usr/share/glvnd/egl_vendor.d/50_mesa.json", dest / "50_mesa.json")
+    shutil.copyfile(HERE / "play.cfg", dest / "play.cfg")
     shutil.copyfile(exe, dest / "retroarch")
     (dest / "retroarch").chmod(0o755)
     (dest / "cores").mkdir(exist_ok=True)
@@ -202,7 +220,7 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
 
 def notices(cache, out, sysroot, src, binary, sources):
     out.mkdir(parents=True, exist_ok=True)
-    for f in ("download-sources.py", "packages.txt", "compile.sh", "build.py", "zocko-retro", "README.md"):
+    for f in ("download-sources.py", "packages.txt", "compile.sh", "build.py", "zocko-retro", "play.cfg", "README.md"):
         shutil.copyfile(HERE / f, out / f)
     shutil.copyfile(cache / "InRelease", out / "InRelease")
     shutil.copytree("/usr/share/common-licenses", out / "common-licenses", dirs_exist_ok=True)

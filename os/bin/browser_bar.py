@@ -18,7 +18,7 @@ def external_window(xid):
         match = re.fullmatch(rb'WM_CLASS = "[^"]*", "(Zocko(?:Browser|Stream|Catalog))"', result.stdout.strip())
         if match:
             return match[1].decode("ascii")
-        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', result.stdout.strip(), re.I):
+        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', result.stdout.strip(), re.I):
             return "Game"
 
 

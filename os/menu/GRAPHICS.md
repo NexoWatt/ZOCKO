@@ -1,4 +1,4 @@
-# Grafik für einzelne Spiele in ZOCKO OS 0.12.1
+# Grafik für einzelne Spiele in ZOCKO OS 0.12.2
 
 Öffne im Spielprofil **Grafik für dieses Spiel**. ZOCKO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über ZOCKO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht ZOCKOs Startoptionen.
 
@@ -22,6 +22,7 @@ Diese Regeln sind Startwerte. Sie messen keine Bildrate im Spiel und garantieren
 | LÖVE-Spiele aus PortMaster und Luanti | VSync-Vorgabe für kompatible Mesa-OpenGL-Treiber. Leistung und Ausgewogen erlauben dem Spiel, den Standard zu ändern. Qualität fordert synchronisierte Ausgabe an. Das Spiel wählt die Auflösung. |
 | Dolphin | Interne Auflösung abhängig von Profil und Bildschirm, maximal 1×, 2× oder 4×. MSAA und SSAA werden abgeschaltet. |
 | PPSSPPQt | Interne Auflösung bis 1×, 2× oder 4×, Vollbild und Texturfilter. In dieser Sitzung speichert PPSSPP keine Einstellungsänderungen. Für Änderungen im Emulator wähle **Spielvorgabe**. Spielstände bleiben auf demselben Memory Stick. |
+| Play! (PS2) | Je nach Bildschirm bis 1×, 2× oder 4× interne Auflösung. Auf dem Pi automatisch 1×. Qualität aktiviert den bilinearen Filter. Das Profil gilt für die Sitzung. |
 | RetroArch und Mednafen | Bei Leistung ganzzahlige Skalierung, bei Ausgewogen scharfes Bild mit beibehaltenem Seitenverhältnis und bei Qualität ein weicherer Filter. Eigene Core-, Modul- und Spielprofile können Vorrang haben. |
 | Steam auf PC und Pi | Bekannte Titel bekommen Startoptionen für Source, Unity, Unreal oder OpenTTD. Für weitere installierte Titel prüft ZOCKO die Steam-Bibliothek auf typische Unity- oder Unreal-Dateien. Ohne eindeutige Zuordnung erscheint eine Empfehlung für die Einstellungen im Spiel. |
 | Windows-EXE über Wine | Virtueller Desktop im eigenen Wine-Profil des Spiels und FPS-Ziel für kompatible DXVK-Versionen. WineD3D nutzt das DXVK-Limit nicht. |

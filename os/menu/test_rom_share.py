@@ -22,6 +22,16 @@ START = dict(action="share-start", confirm="yes")
 STOP = dict(action="share-stop")
 
 
+class ConsoleDiscs(unittest.TestCase):
+    def test_xbox_disc_header(self):
+        image = bytes(65536) + b"MICROSOFT*XBOX*MEDIA" + bytes(65536-20)
+        for key in ("xbox", "xbox360"):
+            self.assertTrue(share._header(image,key,"iso",5*1024**3))
+            self.assertFalse(share._header(image,key,"iso",5*1024**3+1))
+            self.assertFalse(share._header(bytes(len(image)),key,"iso",5*1024**3))
+        self.assertFalse(share._header(image,"ps2","iso",5*1024**3))
+
+
 class Transfer(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
