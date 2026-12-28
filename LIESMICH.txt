@@ -126,4 +126,4 @@ ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .gbc, .gba, .sms, .gg,
 .sg, .ch8 und .sc8. Die vier
 zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden
 Emulator. Die weiteren Systemordner dienen auf Android nur als Katalog.
-Die vollständige Anleitung und Grenzen findest du in README.md.
+Hinweise zu SD-Karten unter Linux findest du in linux/RETRO.md.

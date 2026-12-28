@@ -1,6 +1,6 @@
 # Eine ZOCKO-Version veröffentlichen
 
-Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.4 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
+Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mobile und ZOCKO Desktop. GitHub Pages veröffentlicht den Ordner `docs/` auf `main`. Die Seite berücksichtigt nur vollständige Releases mit passenden Downloadadressen. Stabil hat Vorrang. Eine neuere Beta steht gesondert zur Wahl. Ohne JavaScript oder bei einem Ausfall der API bleiben die fest verlinkten Downloads der Beta 0.12.6 inklusive [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) verfügbar. Aktualisiere die statischen Links, Größen und Tests nur für bereits veröffentlichte Versionen.
 
 ## GitHub Actions
 
@@ -9,6 +9,8 @@ Die [Downloadseite](https://nexowatt.github.io/ZOCKO/) zeigt ZOCKO OS, ZOCKO Mob
 3. Der Lauf prüft Versionsfolge und Quellstand, baut Android und Linux sowie die PC- und Pi-Systeme getrennt und prüft die zwölf Ergebnisse ohne Freigabeschlüssel. Die kurzlebigen Testartefakte sind für die Pipeline bestimmt. Die Test-APK trägt keine Freigabesignatur.
 4. Öffne den wartenden Lauf. Prüfe den Commit einschließlich Workflow, Build- und Signierskripten, den Kanal und die Testergebnisse. Wähle nur für einen vertrauenswürdigen Stand **Review deployments → zocko-release → Approve and deploy**. Als Prüfer ist nur das Konto NexoWatt vorgesehen. Eine abgelehnte Freigabe verhindert den Signierschritt.
 5. Die Signierung und die erneute Kontrolle erfolgen auf einem separaten Runner. Nur der letzte Job darf das Release schreiben. Er prüft die 22 Dateien vor und nach der Veröffentlichung. Die Downloadseite liest das neue Release von GitHub ein. Bei einem Fehler alle Jobs neu starten, da die übergebenen Artefakte pro Versuch getrennt sind. Vorher auf einen bereits angelegten Entwurf prüfen.
+
+6. Aktualisiere nach der Veröffentlichung die [Projektseite](../README.md) und die Downloadseite gemeinsam. Ersetze den Abschnitt „Neu in …“ durch die wichtigsten Änderungen der gerade veröffentlichten Version. Verlinke deren GitHub-Release und prüfe den Updatekanal. Behalte die Anleitungen für Installation und Updates bei. Frühere Änderungen bleiben in den [GitHub Releases](https://github.com/NexoWatt/ZOCKO/releases).
 
 ### Testen ohne Veröffentlichung
 
@@ -62,7 +64,7 @@ Alle drei Startabbilder und OTA-Archive mit `os/build.sh` bauen und nach `dist/`
 | Spielespeicher für SD | `ZOCKO-SD-0.11.0.zip` | Ja |
 | PC-Startabbild | `ZOCKO-OS-0.11.0-PC-x86_64.img.zst` | Ja |
 | PC-Systemupdate | `ZOCKO-OS-0.11.0-PC-x86_64.ota.zip` | Ja |
-| Pi-5-Abbild ab 64 GB | `ZOCKO-OS-0.12.4-RPi5-arm64-ROMs-40GiB.img.xz` | Ja |
+| Pi-5-Abbild ab 64 GB | `ZOCKO-OS-0.12.6-RPi5-arm64-ROMs-40GiB.img.xz` | Ja |
 | Pi-5-Startabbild | `ZOCKO-OS-0.11.0-RPi5-arm64.img.xz` | Ja |
 | Pi-5-Systemupdate | `ZOCKO-OS-0.11.0-RPi5-arm64.ota.zip` | Ja |
 | Android-Kerne und Quellstände | `ZOCKO-Android-Kerne.zip` | Über die signierte Prüfsummenliste |
