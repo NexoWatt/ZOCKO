@@ -1,0 +1,7 @@
+{
+  "name": "org.zocko.steam",
+  "description": "Steam-Spiel in ZOCKO anzeigen",
+  "path": "/usr/lib/zocko/web_actions.py",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"]
+}

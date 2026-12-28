@@ -1,12 +1,12 @@
-# ZOCKO OS 0.12.4 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.12.5 · Testabbilder mit A/B-Updates
 
 Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, dauerhaften Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.4-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.4-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.4-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.5-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.5-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.5-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
@@ -141,7 +141,7 @@ Der interne Spieler startet Spiele mit Ton und merkt sich die letzte manuelle Wa
 
 **Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.4. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.5. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
 
 Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
@@ -205,7 +205,7 @@ Wenn der Master ausgeht, übernimmt vorübergehend ein anderer verfügbarer Cont
 ## Spiele und Bedienung
 
 - Die Oberfläche unterstützt Touch, Maus, Tastatur und Gamepad. In einem externen Spielfenster holt **Super + Z** die Oberfläche nach vorn. Ein unterstützter Controller kann dafür **L1 + R1 + Start** verwenden. **Alt + F4** schließt das Vordergrundfenster. Speichere zuerst deinen Fortschritt.
-- Öffne **Cloud → Dienste → Amazon Luna** oder einen anderen Cloud-Dienst. Das eigene Chromium-Fenster startet im Vollbild. **F11** wechselt die Browseransicht. Mit dem Controller hältst du **Share + Options** (PlayStation) oder **View + Menü** (Xbox) mindestens 1,2 Sekunden gleichzeitig und lässt los, um die Websteuerung zu erreichen. Prüfe die Adresse, bevor du dich anmeldest. **Guide / PS / Home** oder **Super + Z** holt ZOCKO nach vorn. Die Website kann für ihren eigenen Videoplayer eine zusätzliche Bestätigung verlangen.
+- Öffne **Cloud → Dienste → Amazon Luna** oder einen anderen Cloud-Dienst. Das eigene Chromium-Fenster startet im Vollbild. Mit dem Controller hältst du **Share + Options** (PlayStation) oder **View + Menü** (Xbox) mindestens 1,2 Sekunden gleichzeitig und lässt los, um die Websteuerung zu erreichen. Nutze für Anmeldungen die offiziellen Einstiege unter **Cloud → Dienste**. **Guide / PS / Home** oder **Super + Z** holt ZOCKO nach vorn. Die Website kann für ihren eigenen Videoplayer eine zusätzliche Bestätigung verlangen.
 - **Zurück ins Spiel** · Drücke kurz PS, Guide oder Home und öffne später denselben Dienst in **Cloud → Dienste**. ZOCKO aktiviert dessen vorhandenes Fenster im Vollbild. Bei Luna und Xbox Cloud holt die Erweiterung den bisherigen Tab zurück. ZOCKO lädt die Startseite dabei nicht erneut. Die Anbieter können eine Sitzung bei Inaktivität beenden. Ein anderes Spiel im selben Tab kann das bisherige Spiel beenden. Speichere vorher.
 - **Pause** · Die internen Spiele pausieren beim Fokuswechsel. Bei RetroArch und Dolphin fordert ZOCKO für lokal gestartete Spiele ebenfalls die Pause bei Fokusverlust an. Manche Spiele, Netzwerkmodi und andere Programme unterstützen das nicht. Bei Cloud-Spielen und Remote Play läuft das Spiel auf dem entfernten Gerät. Pausiere vor dem Wechsel im Spiel, soweit es das erlaubt.
 - ZOCKO OS öffnet nach dem Einschalten die Seite **Start**. Mit **Retro** erreichst du alle Emulatoren und ihre Spiele. Bei langen Titeln zeigt die Fußzeile den Namen der ausgewählten Kachel.
@@ -241,14 +241,15 @@ Unter **System → Systemdiagnose** zählt ZOCKO die aktuell erkannten Eingabege
 
 ### ZOCKO Web
 
-- Unter **Apps → ZOCKO Web** kannst du eine HTTPS-Adresse öffnen oder als Startseite speichern. **Weiter surfen** holt ein bereits geöffnetes Browserfenster zurück. Links aus demselben Profil öffnen sich als Tabs. Cloud-Anbieter behalten ihre getrennten Profile.
-- Die ZOCKO-Leiste liegt mit Abstand zum TV-Rand über der Webseite. Das Menü **ZOCKO Web ▾** (kleine Displays **Tabs & mehr** oder **Menü**) öffnet eine Auswahl mit 16 Funktionen. Hier kannst du Tabs anlegen, wechseln, nach Bestätigung schließen oder wieder öffnen. Außerdem findest du die Suche auf der aktuellen Seite, den Verlauf, die Downloads und die Zoomstufen. **Kreis / B** schließt das Menü.
-- Für ZOCKO OS ist die integrierte Übersetzung von Chromium über die Systemrichtlinie `TranslateEnabled` ausgeschaltet. Webseiten können eigene Sprachoptionen anzeigen. Die echte Chromium-Adresszeile zeigt dir bei Anmeldungen, welche Seite geöffnet ist. Prüfe vor dem Tippen die Adresse und das aktive Feld.
+- Öffne **Apps → ZOCKO Web**. Trage eine öffentliche HTTPS-Adresse ein oder speichere deine Startseite. **Weiter surfen** holt das letzte offene Webfenster in den Vordergrund. Bei einer neuen Adresse im selben Profil nutzt ZOCKO die vorhandene Seite. Eine identische Adresse bleibt ohne Neuladen geöffnet. Mit **Zurück** kommst du zur vorherigen Seite.
+- **TV-Ansicht** · Beim ersten Öffnen des Profils liest ZOCKO die X11-Auflösung. Bei HD, Full HD und 4K steht im Vollbild jeweils eine Seitenbreite von etwa 1280 CSS-Pixeln zur Verfügung. 4K verwendet dreifache Größe. Die HDMI-Auflösung bleibt erhalten. Nach einem Bildschirmwechsel bei laufendem Browser diesen mit **Alt + F4** schließen und neu öffnen. Bei aktiven Downloads kann das Profil weiterlaufen. Die Stream-Auflösung bestimmt der Dienst.
+- Normale Links und neue Adressen bleiben in derselben Seite. Für Anmeldungen mit Rückmeldung an die ursprüngliche Seite kann ein vorübergehendes Fenster nötig sein. Shop, freie Webadressen und Cloud-Anbieter behalten ihre getrennten Profile. Eine andere Adresse kann die aktuelle Seite ersetzen. Speichere zuerst deinen Fortschritt.
+- Chromium zeigt im Vollbild keine eigene Adresszeile. **Adresse** führt zum ZOCKO-Eingabefeld für die nächste Adresse. Es zeigt keine verifizierte Adresse der gerade sichtbaren Seite. Öffne Anmeldungen über bekannte Einstiege und bestätige nur selbst angeforderte Vorgänge. Die automatische Browserübersetzung bleibt ausgeschaltet.
 - **Web** ist beim normalen Surfen vorausgewählt. Cloud-Fenster starten im Spielmodus. Bewege mit dem linken Stick den Mauszeiger und klicke mit **Kreuz / A**. Der rechte Stick scrollt vertikal. Mit **Steuerkreuz rechts / links** oder **R1 / L1** wechselst du zwischen Feldern und Links. **Kreuz / A** aktiviert jetzt die Auswahl. Bewege den linken Stick, um wieder zu klicken. **Kreis / B** geht eine Seite zurück, **Quadrat** lädt neu.
-- **Steuerkreuz hoch** oder **Dreieck** markiert die Leiste. Mit links und rechts erreichst du alle sichtbaren Schaltflächen, mit **Kreuz / A** führst du die Auswahl aus. Die Leiste startet auf **Neu laden**. Der Eintrag **Adresse** öffnet die Adresszeile und die Bildschirmtastatur. **Kreis / B** oder **Steuerkreuz abwärts** schließt die Auswahl.
-- **Spielmodus** schaltet die Übersetzung von Tasten in Mausklicks und Webseitenbefehle ab. Drücke **R3** (rechten Stick drücken) oder wähle **Web** in der Leiste. Für den Webmodus **Share + Options** (PS5 **Create + Options**) oder **View + Menü** (Xbox 360 **Back + Start**) 1,2 Sekunden zusammen halten und loslassen. Mit **R3** vor dem Spielen wieder in den Spielmodus wechseln. Einzelne lange Tastendrücke, Änderungen am Browser-Vollbild und USB-Neuverbindungen lösen die Eingabesperre bei diesen Controllern nicht. Die Webseite kann das Gamepad in beiden Modi selbst erkennen. Bei manchen Spielen lösen Tasten auch im Webmodus Spielaktionen aus.
-- **PS4 und Xbox 360** · Verwende ein USB-Datenkabel für den DualShock 4 oder einen kabelgebundenen Xbox-360-Controller. Die folgenden Tasten entsprechen sich jeweils auf PS4 und Xbox 360. Kreuz und A bestätigen, Kreis und B gehen zurück, Share und Back öffnen die Tastatur, Für den Webmodus beide mittleren Tasten gemeinsam halten und loslassen. PS und Guide holen ZOCKO zurück.
-- **Ohne Analogsticks** · Markiere mit dem Steuerkreuz nach oben die Leiste und wähle **ZOCKO Web → D-Pad als Maus**. Das Steuerkreuz bewegt den Zeiger. Die dritte Aktionstaste (Quadrat oder X) zusammen mit oben oder unten scrollt. Mit der vierten (Dreieck oder Y) gelangst du wieder zur Leiste. Über **D-Pad als Tasten** stellst du die Navigation zurück. Fehlt Start, halte die vierte Taste etwa eine Sekunde und lasse sie los, um den Spielmodus zu verlassen. Die Belegung hängt vom Gerät ab.
+- **Steuerkreuz hoch**, **Y / Dreieck**, **F10** oder die Maus am oberen Rand blendet die Leiste über der Seite ein. Wähle mit Links und Rechts, bestätige mit **A / Kreuz**. **−** und **+** ändern den Zoom. Unter **Mehr** findest du **Zoom zurück**, die ZOCKO-Downloads und die Steuerkreuz-Maus. **Kreis / B** schließt die Auswahl. Die Leiste verschwindet nach acht Sekunden ohne Bedienung.
+- **Spielmodus** schaltet die Übersetzung von Tasten in Mausklicks und Webseitenbefehle ab. Drücke **R3** (rechten Stick drücken) oder wähle **Spielmodus** in der Leiste. Für den Webmodus **Share + Options** (PS5 **Create + Options**) oder **View + Menü** (Xbox 360 **Back + Start**) 1,2 Sekunden zusammen halten und loslassen. Mit **R3** vor dem Spielen wieder in den Spielmodus wechseln. Einzelne lange Tastendrücke, Änderungen am Browser-Vollbild und USB-Neuverbindungen lösen die Eingabesperre bei diesen Controllern nicht. Die Webseite kann das Gamepad in beiden Modi selbst erkennen. Bei manchen Spielen lösen Tasten auch im Webmodus Spielaktionen aus.
+- **PS4 und Xbox 360** · Verwende ein USB-Datenkabel für den DualShock 4 oder einen kabelgebundenen Xbox-360-Controller. Die folgenden Tasten entsprechen sich jeweils auf PS4 und Xbox 360. Kreuz und A bestätigen, Kreis und B gehen zurück, Share und Back öffnen die Tastatur. Für den Webmodus beide mittleren Tasten gemeinsam halten und loslassen. PS und Guide holen ZOCKO zurück.
+- **Ohne Analogsticks** · Markiere mit dem Steuerkreuz nach oben die Leiste und wähle **Mehr → D-Pad als Maus**. Das Steuerkreuz bewegt den Zeiger. Die dritte Aktionstaste (Quadrat oder X) zusammen mit oben oder unten scrollt. Mit der vierten (Dreieck oder Y) gelangst du wieder zur Leiste. Über **D-Pad als Tasten** stellst du die Navigation zurück. Fehlt Start, halte die vierte Taste etwa eine Sekunde und lasse sie los, um den Spielmodus zu verlassen. Die Belegung hängt vom Gerät ab.
 - **Wenn die Leiste hängt**, startet sie nach etwa 15 Sekunden ohne Lebenszeichen neu, sofern der Überwachungsprozess weiterläuft. Das setzt den Webmodus zurück. Aktiviere beim Spielen gegebenenfalls wieder den Spielmodus. Für die manuelle Rückkehr halte **PS / Home** zwei Sekunden allein gedrückt und lasse los. Die Steuerung startet die Leiste neu und versucht, ZOCKO nach vorn zu holen. Geöffnete Spiele und Downloads bleiben offen. Bei Controllern ohne Home wähle über das Steuerkreuz die Schaltfläche **← ZOCKO**. Bei einem blockierten Grafiksystem oder Kernel kann diese Funktion ausfallen.
 - **System → Systemdiagnose** zeigt, ob die Leiste zuletzt reagiert hat, wie viele Gamepad-Eingabegeräte sie erkennt und wie viel Arbeitsspeicher verfügbar ist. Wenn das System die Zahlen meldet, siehst du die CPU-Temperatur und wie viele Prozesse Linux seit dem Start wegen Speichermangel beendet hat. Die Anzeige ist eine Momentaufnahme. Sie speichert weder Eingaben noch Adressen und kann einen früheren Stillstand nach einem Neustart nicht rekonstruieren.
 - **USB-Gamepads ohne Home-Taste** mit vier üblichen Aktionstasten werden für die Browsersteuerung ebenfalls erkannt. Bei älteren USB-Gamepads kann die Belegung abweichen. Bei der Wii Remote führen **Steuerkreuz links/rechts** und **A** durch die anklickbaren Elemente, **Plus** lang wechselt den Modus.
@@ -305,8 +306,8 @@ Der aktuelle Abbildhelfer im Hauptzweig installiert die 12 Kerne beim Erstellen 
 **Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 12 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 12 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.4-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.4-Pi5-56.img.xz
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.4-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.4-PC-56.img.zst
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.5-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.5-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.5-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.5-PC-56.img.zst
 ```
 
 Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
@@ -358,9 +359,19 @@ Die Clients speichern ihre Kopplungen und Einstellungen im persönlichen Bereich
 
 Mit **Super + Z** oder **L1 + R1 + Start** bringst du ZOCKO wieder nach vorn. Die Clients können im Hintergrund weiterlaufen. Beende die Übertragung im jeweiligen Client. Die tatsächliche Kopplung, Ton, Controller und Bildrate sind am Zielgerät zu prüfen.
 
+## Free-to-Play
+
+1. Wähle **Store → Free-to-Play** oder **System → Spiele → Free-to-Play**. Für weitere Titel öffne **Mehr bei Steam**. Auf einer Steam-Produktseite führt **In ZOCKO öffnen** zum Spiel. Alternativ gib die Zahl nach `/app/` über **App-ID eingeben** ein.
+2. **Asphalt Legends** hat die Steam-ID **1815780**. [Xbox Cloud](https://play.xbox.com/de-de/products/9NZQPT0MWTD0/asphalt-legends) öffnet den offiziellen Stream. Controller, Konto, Region und verfügbares Angebot prüfen. Der Zugang zu Xbox Cloud ist unabhängig vom Steam-Konto. Die [Steam-Version](https://store.steampowered.com/app/1815780/) verlangt unter Windows mindestens 8 GB RAM, 10 GB freien Speicher und DirectX 12. Der lokale Start mit ARM64-Proton auf dem Pi ist unbestätigt.
+3. Für Steam auf dem Gerät öffne **Steam für ARM64** auf dem Pi oder **Steam und Proton** auf dem PC. Richte den Client ein und melde dich dort an. Im Webshop angemeldet zu sein genügt für den Client nicht. Bei **Battle for Wesnoth** und **OpenTTD** kannst du alternativ die separate Linux-Version direkt in ZOCKO einrichten. Sie verwendet eigene Spielstände und benötigt kein Steam-Konto.
+4. **Bei Steam prüfen** ruft die öffentlichen Angaben zum Spiel ab. Bestätigt Steam ein kostenloses Spiel, kannst du bei eingerichtetem Client und ausreichend freiem Speicher **In Steam installieren → An Steam senden** wählen. Prüfe Titel und Preis im Client. Bei fehlenden Angaben öffne **Im Steam-Client ansehen**. Erst der Client verwaltet Lizenzen und Downloads. Spiele können Käufe enthalten.
+5. Kehre mit **PS / Guide** zu ZOCKO zurück und wähle nach dem Download **Installation prüfen → Lokal spielen**. Vollständig installierte Titel erscheinen auch nach **Bibliothek neu laden**. Ein bereits laufender ARM-Client empfängt den Aufruf über seine lokale Steam-Verbindung. Für diesen Start bleiben die Grafikoptionen im Client maßgeblich.
+
+ZOCKO nimmt von der Steam-Webseite nur eine numerische App-ID zur Anzeige entgegen. Es übernimmt keine Passwörter, Kontositzungen oder Startargumente der Webseite. Das Öffnen des Dialogs startet keinen Download.
+
 ## Steam-Konto
 
-1. Öffne **System → Steam-Konto → Mit Steam anmelden**. Du erreichst dasselbe Menü über **Apps → Konten → Steam** und über die Steam-Angebote im Store.
+1. Öffne **System → Spiele → Steam-Konto → Mit Steam anmelden**. Du erreichst dasselbe Menü über **Apps → Konten → Steam** und über die Steam-Angebote im Store.
 2. Prüfe, dass die Anmeldeseite zu Steam gehört. Melde dich auf der offiziellen Seite per QR-Code mit der Steam-Mobile-App oder über die Tastatur an. Bestätige die von dir gestartete Verknüpfung für die lokale Adresse `127.0.0.1` dieser Konsole. Die Anfrage läuft nach fünf Minuten ab. Mit **PS** oder **← ZOCKO** kommst du zurück.
 3. Sobald die verifizierte Steam-ID erscheint, öffnet **Meine Steam-Spiele** die Spieleliste dieses Profils bei Steam. Privatsphäre-Einstellungen gelten weiterhin. Bei Problemen prüfe zuerst Internet und Uhrzeit. Über **Shop-Anmeldung** kommst du auch unabhängig von der Verknüpfung zur direkten Steam-Anmeldung.
 
@@ -383,9 +394,9 @@ Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
 Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
 Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
 
-Auf neu geschriebenen 0.12.4-Karten zeigen beide Startdateien zuerst auf A.
+Auf neu geschriebenen 0.12.5-Karten zeigen beide Startdateien zuerst auf A.
 Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
-Der installierte 0.12.4-Updater prüft die Pi-Dateien nach der Installation
+Der installierte 0.12.5-Updater prüft die Pi-Dateien nach der Installation
 und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
 das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
 ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
@@ -405,7 +416,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 **Die erste Aktualisierung** schreibt von A nach B. Während der Vorbereitung bleibt A das Startsystem. Erst nach **Neustart zum Testen** und erfolgreicher Bestätigung der Oberfläche wird B zum Standard. Die nächste Aktualisierung schreibt von B nach A. Bei normalen Neustarts bleibt das zuletzt bestätigte System aktiv.
 
-**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.4 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
+**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.5 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
 
 **Grenzen** · Auf einer frisch geschriebenen SD-Karte ist B noch leer. Es gibt nur einen Vorgänger. Bei der nächsten Installation wird der inaktive Systembereich überschrieben und die dortige Version geht verloren. Während ein Update vorbereitet ist, steht die Rückkehr nicht zur Verfügung. Beliebige ältere Pakete über USB bleiben gesperrt. Die erste Version mit manueller Rückkehr erkennt den geprüften Vorgänger 0.11.7. Eine vorhandene 0.11.4 wird dadurch nicht zum auswählbaren Vorgänger.
 
@@ -452,7 +463,7 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.4 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.5 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für die Zwischenkopie und die neuen Startdateien gelten die [Speicheranforderungen](#update-bei-wenig-speicher).
@@ -460,11 +471,11 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.4 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.5 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.12.4. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.12.5. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Der [CI-Build](../packaging-tools/ci-build-os.Dockerfile) enthält die vollständige Paketliste einschließlich Clang 19, LLD 19, pkgconf, patch, sqv, binutils und debian-archive-keyring. Für den Build auf Debian 13 x86-64 benötigst du Python 3, GNU tar, curl, GNU make, Bash, xz-utils, zstd, cpio, squashfs-tools, e2fsprogs, dosfstools, mtools, grub-common, grub-efi-amd64-bin, grub-pc-bin und device-tree-compiler. Nutze ein neues, leeres Arbeitsverzeichnis außerhalb des Projekts auf einem Dateisystem mit Unterstützung für Sparse-Dateien. Plane mindestens 20 GB freien Platz ein. Die Skripte nutzen keine Loop-Geräte und benötigen keine Root-Shell.
 
@@ -479,7 +490,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.4-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.5-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

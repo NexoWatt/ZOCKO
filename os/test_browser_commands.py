@@ -11,8 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "bin"))
 import browser_input as keys
 
 
-SHORTCUTS = ("Ctrl+t", "Ctrl+w", "Ctrl+Page_Up", "Ctrl+Page_Down",
-             "Ctrl+f", "Ctrl+h", "Ctrl+d", "Ctrl+Shift+t")
+SHORTCUTS = ("Ctrl+r", "Ctrl+minus", "Ctrl+0", "Shift+Tab")
+FORBIDDEN = ("Ctrl+t", "Ctrl+w", "Ctrl+Page_Up", "Ctrl+Page_Down", "Ctrl+f", "Ctrl+h",
+             "Ctrl+d", "Ctrl+Shift+t", "Ctrl+j", "Ctrl+l", "F11")
 
 
 class BrowserCommands(unittest.TestCase):
@@ -22,14 +23,14 @@ class BrowserCommands(unittest.TestCase):
                 self.assertTrue(keys.send(42, name))
                 dispatch.assert_called_with(keys._deliver, 42, name)
             dispatch.reset_mock()
-            for name in ("ctrl+t", "Ctrl+T", "Ctrl+Shift+w", "Ctrl+q", "Ctrl+v",
+            for name in FORBIDDEN + ("ctrl+t", "Ctrl+T", "Ctrl+Shift+w", "Ctrl+q", "Ctrl+v",
                          "Ctrl+Shift+Delete", "Ctrl+Page_Down ", "Alt+Tab", "Ctrl+t\n"):
                 self.assertFalse(keys.send(42, name))
             dispatch.assert_not_called()
 
     def test_shortcuts_release_modifiers_in_reverse_order(self):
         x, xt = Mock(), Mock()
-        names = ("Control_L", "Shift_L", "t", "w", "Page_Up", "Page_Down", "f", "h", "d")
+        names = ("Control_L", "Shift_L", "r", "minus", "0", "Tab")
         codes = {name: index for index, name in enumerate(names, 8)}
         x.XStringToKeysym.side_effect = lambda name: codes[name.decode("ascii")]
         x.XKeysymToKeycode.side_effect = lambda display, symbol: symbol.value
@@ -41,8 +42,8 @@ class BrowserCommands(unittest.TestCase):
                 self.assertEqual([v.args[1:3] for v in xt.XTestFakeKeyEvent.call_args_list],
                                  [(k, 1) for k in expected] + [(k, 0) for k in reversed(expected)])
             xt.reset_mock()
-            codes["t"] = 0
-            self.assertFalse(keys._deliver(x, xt, None, 42, "Ctrl+Shift+t"))
+            codes["r"] = 0
+            self.assertFalse(keys._deliver(x, xt, None, 42, "Ctrl+r"))
             xt.XTestFakeKeyEvent.assert_not_called()
 
     def test_focus_gate_applies_to_every_shortcut(self):
@@ -112,13 +113,11 @@ class DisplayTest(unittest.TestCase):
             self.assertTrue(keys.send(xid, command))
         self.assertTrue(keys.send(xid, "a"))
         pump(.2)
-        self.assertEqual(received[:8], [(ord("t"), ctrl), (ord("w"), ctrl),
-                         (Gdk.KEY_Page_Up, ctrl), (Gdk.KEY_Page_Down, ctrl),
-                         (ord("f"), ctrl), (ord("h"), ctrl), (ord("d"), ctrl),
-                         (ord("T"), ctrl | shift)])
-        self.assertEqual(received[8][0], ord("+"))
-        self.assertTrue(received[8][1] & ctrl)
-        self.assertEqual(received[9:], [(ord("a"), 0)])
+        self.assertEqual(received[:3], [(ord("r"), ctrl), (ord("-"), ctrl), (ord("0"), ctrl)])
+        self.assertIn(received[3], [(Gdk.KEY_ISO_Left_Tab, shift), (Gdk.KEY_Tab, shift)])
+        self.assertEqual(received[4][0], ord("+"))
+        self.assertTrue(received[4][1] & ctrl)
+        self.assertEqual(received[5:], [(ord("a"), 0)])
 
 
 if __name__ == "__main__":

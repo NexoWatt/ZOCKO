@@ -114,7 +114,7 @@ def lookup(key):
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         pass
     return dict(minimum, id=key, name="".join(c for c in game["name"] if c.isprintable())[:96],
-                linux=linux, source=source, date=datetime.date.today().isoformat(), deck=deck)
+                free=game.get("is_free") is True, linux=linux, source=source, date=datetime.date.today().isoformat(), deck=deck)
 
 
 def read(key):
@@ -128,6 +128,7 @@ def read(key):
             item = json.loads(file.read(8192))
         if (type(item) is dict and item.get("id") == key
                 and all(type(v) in (str, bool, int, type(None)) for v in item.values())):
+            item["current"]=item.get("date")==datetime.date.today().isoformat()
             return item
     except (OSError, ValueError, RecursionError, RuntimeError):
         pass
@@ -173,6 +174,7 @@ def request(data):
         _next = time.monotonic() + 2
         item = lookup(key)
         store(item)
+        item["current"]=True
         return dict(ok=True, item=item)
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError, RuntimeError, EOFError):
         return dict(ok=False, error="Steam liefert gerade keine nutzbaren Daten für dieses Spiel. Prüfe App-ID und Internetzugang.", item=cached)

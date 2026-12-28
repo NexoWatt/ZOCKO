@@ -5,19 +5,23 @@ ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf de
 ## Einrichtung
 
 1. Starte das **Pi-Abbild**, verbinde den Pi mit dem Internet und prüfe den freien Datenbereich. Die Einrichtung setzt mindestens **10 GiB frei** voraus. Für Spiele, Proton und Systemupdates brauchst du zusätzlich Platz. Unter **System → Speicherplatz → Speicher erweitern** kannst du ungenutzten Platz auf dem ZOCKO-Medium freigeben.
-2. Öffne **System → Steam für ARM64 → Steam einrichten** und bestätige mit **Herunterladen**. ZOCKO prüft den Kernel und lädt den Client sowie eine separate Debian-Laufzeit. Die Einrichtung verändert weder die Pi-Startdateien noch die Alpine-Paketverwaltung.
+2. Öffne **System → Spiele → Steam für ARM64 → Steam einrichten** und bestätige mit **Herunterladen**. ZOCKO prüft den Kernel und lädt den Client sowie eine separate Debian-Laufzeit. Die Einrichtung verändert weder die Pi-Startdateien noch die Alpine-Paketverwaltung.
 3. Wähle **Steam starten** und melde dich im Client an. Lass den Client seine eigenen Updates und Laufzeiten laden. Für die Ersteinrichtung sind eine Maus und Tastatur hilfreich.
-4. Wähle zunächst ein leichtes Spiel aus deiner Bibliothek. Ein guter Ausgangspunkt für den Test sind 720p und niedrige Grafikdetails. Installiere das Spiel in der Standardbibliothek und wähle in ZOCKO **System → Bibliothek neu laden**.
+4. Wähle zunächst ein leichtes Spiel aus deiner Bibliothek. Ein guter Ausgangspunkt für den Test sind 720p und niedrige Grafikdetails. Installiere das Spiel in der Standardbibliothek und wähle in ZOCKO **System → Spiele → Bibliothek neu laden**.
 
 | Spiel | Was du auf dem Pi brauchst |
 | --- | --- |
 | Linux für ARM64 | Einen zum Pi passenden ARM64-Build des Spiels |
 | Windows für x86 oder x64 | In Steam unter **Eigenschaften → Kompatibilität** eine für ARM64 angebotene Proton-Version wählen. Sie enthält eine eigene FEX-Übersetzung. Fehlt diese Auswahl, ist der Windows-Start darüber nicht verfügbar. |
-| Linux für x86 oder x64 | Steam beenden, **System → Steam für ARM64 → FEX-Gastsystem laden** wählen und Steam erneut starten. Steam muss das passende FEX-Werkzeug für den Titel bereitstellen. |
+| Linux für x86 oder x64 | Steam beenden, **System → Spiele → Steam für ARM64 → FEX-Gastsystem laden** wählen und Steam erneut starten. Steam muss das passende FEX-Werkzeug für den Titel bereitstellen. |
 
 Für eigene Programme steht im Steam-Fenster der Ordner `/home/zocko/ZOCKO/Downloads` zur Verfügung. Füge nur vertrauenswürdige Dateien als Steam-fremdes Spiel hinzu. Das Steam-Profil hat Schreibzugriff auf diesen Ordner. Ein Windows-Programm braucht auch hier ein passendes Proton für ARM64. ZOCKO führt heruntergeladene Programme nicht automatisch aus.
 
 Die Übersetzung kostet Rechenleistung. Der Pi kann fehlende Vulkan-Funktionen, Arbeitsspeicher, Anti-Cheat-Unterstützung oder einen nicht kompatiblen Kopierschutz nicht durch eine Einstellung ersetzen. Konsolendiscs und Konsolenlizenzen werden dadurch nicht zu PC-Spielen.
+
+## Free-to-Play
+
+Unter **Store → Free-to-Play** lässt sich der lokale Steam-Client getrennt von der Webanmeldung öffnen. Auf einer Produktseite führt **In ZOCKO öffnen** zu den verfügbaren Wegen. Für [Asphalt Legends](https://store.steampowered.com/app/1815780/) bietet ZOCKO zusätzlich [Xbox Cloud](https://play.xbox.com/de-de/products/9NZQPT0MWTD0/asphalt-legends) an. Xbox prüft den Zugang separat. [Schritt für Schritt](../README.md#free-to-play)
 
 ## Wenn die Einrichtung stoppt
 

@@ -56,7 +56,7 @@ window.zockoGames=(()=>{
      pc()?['deck:status','Steam und Proton']:['games:arm','Steam für ARM64'],
      pc()?['games:windows','Windows mit Wine']:['games:proton','Windows mit Proton'],
      ...(!pc()?[['games:android','Android auf dem Pi 5']]:[]),['os:cores-status','Retro-Emulatoren'],
-     ['quality:list','Spielprofile'],['games:lookup','Steam-Spiel prüfen'],done],
+     ['free:home','Free-to-Play'],['quality:list','Spielprofile'],['games:lookup','Steam-Spiel prüfen'],done],
      '<div class="local-note">Wähle eine Quelle. ZOCKO prüft den Startweg und den freien Platz vor der Einrichtung.</div>');
  }
  function nativeList(group,id){
@@ -89,7 +89,7 @@ window.zockoGames=(()=>{
    if(s.ready&&!s.fex&&!low)choices.push(['games:setup:fex','FEX-Gastsystem laden']);
    if(low&&(s.canInstall||s.ready&&!s.fex))choices.push(['os:ota-storage','Speicher erweitern']);
    menu('Steam für ARM64',s.message+' '+(low&&(s.canInstall||s.ready&&!s.fex)?'Für weitere Downloads werden mindestens '+r.minimum+' GiB frei benötigt.':''),
-     [...choices,['games:arm','Neu prüfen'],home,done],facts([['Speicher',r.free+' GiB frei'],['Speicherseiten',s.pagesize/1024+' KiB'],
+     [...choices,['free:home','Free-to-Play'],['games:arm','Neu prüfen'],home,done],facts([['Speicher',r.free+' GiB frei'],['Speicherseiten',s.pagesize/1024+' KiB'],
        ['FEX-Gastsystem',s.fex?'Erkannt':'Fehlt'],['ARM64-Proton',s.proton?'Erkannt':'Nicht erkannt']])+
        '<div class="local-note">Experimentell · Linux-x86-Spiele benötigen ein FEX-Gastsystem. Windows-Spiele verwenden die Übersetzung von ARM64-Proton.</div>');
  }
@@ -175,7 +175,7 @@ window.zockoGames=(()=>{
      const info=g?[['Minimum',g.source],['Stand',g.date],['Prozessor',g.processor||'Keine Angabe'],['Grafik',g.graphics||'Keine Angabe'],
        ['Linux-Version',g.linux?'Auf Steam gelistet':'Nicht gelistet'],['Steam Deck',['Ungeprüft','Nicht unterstützt','Spielbar','Verifiziert'][g.deck]||'Keine Angabe']]:[];
      menu(g?.name||a?.name||'Steam · '+id,fit?.note||'Für diese App-ID sind keine Anforderungen gespeichert.',
-       [['games:fetch:'+id,g?'Bei Steam aktualisieren':'Bei Steam abrufen'],...(a?[['quality:title:'+a.id,'Zum Spielprofil']]:[]),
+       [['free:title:'+id,'Steam-Spiel öffnen'],['games:fetch:'+id,g?'Bei Steam aktualisieren':'Bei Steam abrufen'],...(a?[['quality:title:'+a.id,'Zum Spielprofil']]:[]),
          ['games:lookup','Andere App-ID'],home,done],(info.length?facts(info):'')+
        '<div class="local-note">Beim Abruf erhält Steam die App-ID '+esc(id)+' und deine IP-Adresse. Das Ergebnis bleibt auf diesem Gerät. Die Bewertung für Steam Deck gilt für SteamOS.</div>');
    });

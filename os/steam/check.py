@@ -188,6 +188,29 @@ def browser(path, executable, launcher, deck):
         page.locator('#popup').wait_for(state='hidden')
         page.wait_for_timeout(300)
         launch.assert_called_with(steam + ["-bigpicture"])
+        # Only the local session can ask the OS for a client handoff. Test
+        # both cold start and an active ARM client without launching Steam.
+        import steam_game
+        import datetime
+        def ask(**data):
+            server.next_launch=0
+            return page.evaluate("""async payload=>(await fetch('./api/steam-game',{
+              method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+            })).json()""",data)
+        launch.reset_mock()
+        free=dict(action="install",id="1815780",confirm="yes")
+        assert not ask(**dict(free,url="steam://run/123"))["ok"]
+        assert not ask(**free)["ok"]
+        launch.assert_not_called()
+        with patch.object(steam_game.steam_requirements,"read",
+                          return_value=dict(free=True,date=datetime.date.today().isoformat())):
+            assert ask(**free)["ok"]
+            launch.assert_called_once_with(steam+["steam://install/1815780"])
+            with patch.object(steam_game,"forward",return_value=True) as forward:
+                assert ask(**dict(free,action="store"))["resumed"]
+                forward.assert_called_once_with(steam+["steam://store/1815780"])
+                assert launch.call_count==1
+        print("OK · Steam game installation consent, numeric ID, verified free status and active client")
         assert not errors, errors
         browser.close()
         server.shutdown()

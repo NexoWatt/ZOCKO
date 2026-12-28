@@ -18,19 +18,6 @@ _COMMANDS = {
     "Alt+Left": ("Alt_L", "Left"), "Alt+Right": ("Alt_L", "Right"),
     "Ctrl+r": ("Control_L", "r"), "Ctrl+plus": ("Control_L", "plus"),
     "Ctrl+minus": ("Control_L", "minus"), "Ctrl+0": ("Control_L", "0"),
-    "Ctrl+j": ("Control_L", "j"), "Ctrl+l": ("Control_L", "l"),
-}
-# Keep tab and page operations explicit. Never turn arbitrary UI text into
-# a sequence of X keysyms (especially clipboard or system shortcuts).
-_BROWSER_SHORTCUTS = {
-    "Ctrl+t": ("Control_L", "t"),
-    "Ctrl+w": ("Control_L", "w"),
-    "Ctrl+Page_Up": ("Control_L", "Page_Up"),
-    "Ctrl+Page_Down": ("Control_L", "Page_Down"),
-    "Ctrl+f": ("Control_L", "f"),
-    "Ctrl+h": ("Control_L", "h"),
-    "Ctrl+d": ("Control_L", "d"),
-    "Ctrl+Shift+t": ("Control_L", "Shift_L", "t"),
 }
 _U = c.c_ulong
 _PTR = c.c_void_p
@@ -47,7 +34,7 @@ def _atomic(x, display):
         x.XSync(display, 0)
 
 
-def _active(x, display, xid, classes=_CLASSES):
+def _active(x, display, xid):
     focus, revert = _U(), c.c_int()
     x.XGetInputFocus(display, c.byref(focus), c.byref(revert))
     if focus.value != xid:
@@ -66,7 +53,7 @@ def _active(x, display, xid, classes=_CLASSES):
         if (result or not data or actual.value != 33 or fmt.value != 32 or
                 count.value != 1 or pending.value or c.cast(data, c.POINTER(_U))[0] != xid):
             return False
-        if not (x.XGetClassHint(display, focus, hint) and hint[1] and c.string_at(hint[1]) in classes):
+        if not (x.XGetClassHint(display, focus, hint) and hint[1] and c.string_at(hint[1]) in _CLASSES):
             return False
         # XkbStateRec.mods. Refuse held shortcuts or shifted/locked input.
         # Num Lock (Mod2) does not affect the non-keypad keys used below.
@@ -119,8 +106,6 @@ def _deliver(x, xt, display, xid, key):
     with _atomic(x, display):
         if not _active(x, display, xid):
             return False
-        if key in _BROWSER_SHORTCUTS:
-            return _press(xt, display, [code_for(name) for name in _BROWSER_SHORTCUTS[key]])
         mods = []
         if key in _COMMANDS:
             modifier, name = _COMMANDS[key]
@@ -267,23 +252,10 @@ def _dispatch(fn, xid, *args):
 
 def send(xid, key):
     """Send exactly one printable character or one supported browser action."""
-    if type(key) is not str or not (key in _COMMANDS or key in _BROWSER_SHORTCUTS or
+    if type(key) is not str or not (key in _COMMANDS or
                                     len(key) == 1 and key.isprintable()):
         return False
     return _dispatch(_deliver, xid, key)
-
-
-def _stream_toggle(x, xt, display, xid):
-    with _atomic(x, display):
-        if not _active(x, display, xid, (b"ZockoStream",)):
-            return False
-        code = x.XKeysymToKeycode(display, _U(x.XStringToKeysym(b"F11")))
-        return _press(xt, display, [code])
-
-
-def toggle_stream(xid):
-    """Keep browser fullscreen separate from both ordinary keyboard input and other windows."""
-    return _dispatch(_stream_toggle, xid)
 
 
 def pointer(xid, dx=0, dy=0, wheel=0, click=False):

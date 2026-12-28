@@ -34,9 +34,12 @@ class ExternalWindows(unittest.TestCase):
             self.assertEqual(flags[-2:], ["--", url])
             self.assertIn("--user-data-dir=" + work + "/.local/share/zocko-browser", flags)
             self.assertIn("--class=ZockoCatalog", flags)
-            self.assertIn("--start-maximized", flags)
+            self.assertIn("--kiosk", flags)
+            self.assertIn("--start-fullscreen", flags)
+            self.assertIn("--force-device-scale-factor=1", flags)
+            self.assertNotIn("--start-maximized", flags)
             self.assertNotIn("--new-window", flags)  # keep one window per profile
-            self.assertFalse(any(f.startswith(("--app=", "--kiosk", "--start-fullscreen")) for f in flags))
+            self.assertFalse(any(f.startswith("--app=") for f in flags))
             for args in [(), (url, "--kiosk"), ("file:///tmp",), ("javascript:void(0)",)]:
                 self.assertNotEqual(open_link(*args).returncode, 0)
 
@@ -78,7 +81,7 @@ class ExternalWindows(unittest.TestCase):
             self.assertEqual(route('enter'),'Return')
             self.assertEqual(route('toggle'),'keyboard')
             self.assertIsNone(route('up'))
-            self.assertEqual(route('ok'),'Ctrl+r')
+            self.assertEqual(route('ok'),'home')
             for item in items:
                 route('shift')
                 for _ in range(len(items)):
@@ -116,11 +119,12 @@ class ExternalWindows(unittest.TestCase):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
         repository, pads, keys = Mock(), Mock(), Mock()
         gtk = repository.Gtk
-        bar, panel, left, right, bottom = [Mock() for _ in range(5)]
-        gtk.Window.side_effect = [bar, panel, left, right, bottom]
+        bar, panel = Mock(), Mock()
+        gtk.Window.side_effect = [bar, panel]
         bar.get_scale_factor.return_value = 1
         bar.get_preferred_height.return_value.natural_height = 80
         panel.get_visible.return_value = False
+        panel.get_preferred_height.return_value.natural_height = 200
         screen = bar.get_screen.return_value
         screen.get_width.return_value, screen.get_height.return_value = 1280, 720
         stream = screen.get_active_window.return_value
@@ -133,7 +137,9 @@ class ExternalWindows(unittest.TestCase):
         timers = repository.GLib.timeout_add
         watcher = Mock()
         watcher.changed.side_effect = [True, None, False, True, False, True]
-        watcher.fullscreen = True
+        mouse = bar.get_display.return_value.get_default_seat.return_value.get_pointer.return_value
+        mouse.get_position.return_value = (screen, 400, 300)
+        bar.get_allocated_height.return_value = 80
 
         def session():
             refresh = timers.call_args.args[1]
@@ -144,8 +150,9 @@ class ExternalWindows(unittest.TestCase):
                 refresh()
                 stream.fullscreen.assert_called_once()
                 stream.unfullscreen.assert_not_called()
-                for dock in (bar, left, right, bottom):
-                    dock.set_visible.assert_called_once_with(False)
+                self.assertEqual(gtk.Window.call_count, 2)
+                bar.set_visible.assert_called_with(False)
+                sys.modules["web_keyboard"].requested.return_value = "menu"
                 poll()
                 keys.send.assert_not_called()
                 keys.pointer.assert_not_called()
@@ -155,14 +162,14 @@ class ExternalWindows(unittest.TestCase):
                 poll()  # Only the deliberate two-button hold enters web mode.
                 reader.set_game.assert_called_with(False)
                 keys.pointer.assert_not_called()
-                keys.toggle_stream.assert_called_once_with(123)
+                sys.modules["web_keyboard"].requested.return_value = None
                 bar.set_visible.assert_called_with(True)
-                watcher.fullscreen = False
                 refresh()
                 poll()  # Share / Select can now open the keyboard.
                 panel.show.assert_called_once()
+                panel.get_visible.return_value = True
                 poll()  # R3 to resume the stream.
-                self.assertEqual(keys.toggle_stream.call_count, 2)
+                panel.get_visible.return_value = False
                 bar.set_visible.assert_called_with(False)
                 refresh()
                 refresh()  # Provider drops fullscreen. Game controls stay isolated.
@@ -172,9 +179,9 @@ class ExternalWindows(unittest.TestCase):
                 poll()
                 keys.pointer.assert_not_called()
                 keys.send.assert_not_called()
-                self.assertEqual(keys.toggle_stream.call_count, 2)
                 refresh()
                 bar.set_visible.assert_called_with(False)
+                self.assertEqual(stream.fullscreen.call_count, 3)
                 stream.unfullscreen.assert_not_called()
                 gtk.main_quit.assert_not_called()
 
@@ -185,7 +192,7 @@ class ExternalWindows(unittest.TestCase):
             helper["main"]()
         watcher.close.assert_called_once()
 
-    def test_web_tools_grid_focus_and_confirmation(self):
+    def test_web_tools_only_offer_single_page_commands(self):
         dock = runpy.run_path(str(self.bin_dir / 'browser_bar.py'))
         for width in (480, 640, 800, 1280, 1920, 3840):
             items = [key for _,key in dock['toolbar'](width)]
@@ -199,24 +206,22 @@ class ExternalWindows(unittest.TestCase):
                 press('right')
             self.assertEqual(press('ok'), 'tools')
             tools = dock['Tools']
-            self.assertEqual(len(tools.items), 16)
+            actions = set(items) | {key for _,key in tools.items}
+            self.assertEqual(actions, {'home', 'Alt+Left', 'Alt+Right', 'Ctrl+r', 'Ctrl+plus',
+                                       'Ctrl+minus', 'Ctrl+0', 'address', 'downloads', 'virtual',
+                                       'dismiss', 'tools', 'keyboard', 'switch'})
             for i, (_, key) in enumerate(tools.items):
                 nav.tools = tools()
                 for _ in range(i // 4):
                     press('down')
                 for _ in range(i % 4):
                     press('right')
-                if key == 'Ctrl+w':
-                    self.assertIsNone(press('ok'))
-                    self.assertTrue(nav.tools.confirm)
                 self.assertEqual(press('ok'), key)
                 self.assertIsNone(nav.tools)
             nav.tools = tools()
             press('left')
-            self.assertIsNone(press('ok'))
-            self.assertTrue(nav.tools.confirm)
             press('up')
-            self.assertFalse(nav.tools.confirm)
+            self.assertEqual(nav.tools.cursor, len(tools.items) - 1)
             self.assertEqual(press('close'), 'dismiss')
             self.assertIsNone(nav.tools)
 
@@ -247,48 +252,76 @@ class ExternalWindows(unittest.TestCase):
         self.assertTrue(set(chr(i) for i in range(33,127)) <=
                         set(''.join(helper['ROWS'][:4] + helper['SYMBOLS'][:4]) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
 
-    @patch.object(subprocess, "run")
-    def test_os_bar_reserves_space_only_while_browsing(self, run):
+    def test_overlay_dwell_timeout_and_resolution(self):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
-        for width, height in [(640,480), (1280,720), (1920,1080), (3840,2160)]:
-            x,y = helper['safe_area'](width, height)
-            self.assertGreaterEqual(x,width*.05)
-            self.assertGreaterEqual(y,height*.05)
+        overlay = helper["Overlay"]()
+        overlay.update(1, (100, 0), 90)
+        overlay.update(2, (100, 0), 90)
+        self.assertFalse(overlay.until)  # Stationary on focus.
+        overlay.update(3, (200, 30), 90)
+        overlay.update(4, (200, 1), 90)
+        overlay.update(4.1, (200, 1), 90)
+        self.assertFalse(overlay.until)
+        overlay.update(4.3, (200, 1), 90)
+        self.assertTrue(overlay.until)
+        overlay.update(10, (210, 1), 90)
+        overlay.update(13, (210, 1), 90)
+        self.assertTrue(overlay.until)  # Activity inside the menu.
+        overlay.update(19, (210, 1), 90)
+        overlay.update(20, (210, 1), 90)
+        self.assertFalse(overlay.until)
+        for width, height in ((1280,720), (1920,1080), (3840,2160)):
+            font, size, key_size, gap = helper["dimensions"](width, height)
+            self.assertGreaterEqual(font, height * .028)
+            self.assertGreaterEqual(size, height * .06)
+            self.assertLess((key_size + 2) * 5 + gap * 7 + font * 1.2, height * .40)
+
+    @patch.object(subprocess, "run")
+    def test_web_overlay_never_resizes_page_or_steals_focus(self, run):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
         repository = Mock()
         gtk = repository.Gtk
         bar, panel = Mock(), Mock()
-        gtk.Window.side_effect = [bar, panel, Mock(), Mock(), Mock()]
+        gtk.Window.side_effect = [bar, panel]
         bar.get_scale_factor.return_value = 1
-        bar.get_preferred_height.return_value.natural_height = 80
-        panel.get_preferred_height.return_value.natural_height = 198
+        panel.get_preferred_height.return_value.natural_height = 200
         screen = bar.get_screen.return_value
         screen.get_width.return_value = 800
         screen.get_height.return_value = 600
         web, shell, other = Mock(), Mock(), Mock()
-        web.get_root_origin.side_effect = [(44, 80), (0, 0), (44, 80)]
-        other.get_root_origin.return_value = (44, 80)
-        shell.get_root_origin.return_value = (0, 0)
         screen.get_active_window.return_value = web
         panel.get_visible.return_value = False
         repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456, other: 789}.get(value, 42)
         pads, keyinput = Mock(), Mock()
         reader = pads.BrowserPads.return_value
         reader.players = {}
-        reader.poll.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('next',), ()]
+        reader.poll.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('next',), (),
+                                   (), ('close',), ('up',), (), ('up',)]
+        mouse = bar.get_display.return_value.get_default_seat.return_value.get_pointer.return_value
+        mouse.get_position.return_value = (screen, 200, 300)
+        bar.get_allocated_height.return_value = 80
+        bridge = Mock(listen=lambda: None)
+        bridge.requested.return_value = None
+        actions = Mock()
         reader.motion.return_value = (0, 0, 0)
         timers = repository.GLib.timeout_add
         timers.side_effect = [19, 20, 21]
         heartbeat, clock, status = Mock(), Mock(), Mock()
         clock.monotonic.return_value = 10
         with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository,
-                                      "browser_pad": pads, "browser_input": keyinput}), patch.object(sys, 'path', sys.path[:]):
+                                      "browser_pad": pads, "browser_input": keyinput,
+                                      "web_keyboard": bridge, "web_actions": actions}), patch.object(sys, 'path', sys.path[:]):
             def session():
                 self.assertEqual([x.args[0] for x in timers.call_args_list], [180])
                 refresh = timers.call_args.args[1]
                 with patch.dict(refresh.__globals__, external_window=lambda xid: xid in (123, 789),
-                                pulse=status, time=clock):
-                    self.assertEqual(run.call_args.args[0][-2:], ["_NET_WM_STRUT", "44, 44, 80, 33"])
+                                StreamState=Mock(), pulse=status, time=clock):
                     refresh()
+                    run.assert_not_called()
+                    self.assertEqual(gtk.Window.call_count, 2)
+                    for window in (bar, panel):
+                        window.set_accept_focus.assert_called_once_with(False)
+                    bar.set_visible.assert_called_with(False)
                     self.assertEqual(timers.call_args.args[0], 30)
                     poll = timers.call_args.args[1]
                     poll()
@@ -325,6 +358,35 @@ class ExternalWindows(unittest.TestCase):
                     self.assertEqual(keyinput.send.call_args_list, [call(123, 'q'), call(123, 'Tab'), call(123, 'Tab')])
                     keyinput.pointer.assert_not_called()
                     gtk.main_quit.assert_not_called()
+                    bridge.requested.return_value = "menu"  # Trusted F10 from active browser.
+                    poll()
+                    bar.set_visible.assert_called_with(True)
+                    bridge.requested.return_value = None
+                    poll()
+                    bar.set_visible.assert_called_with(False)
+                    poll()
+                    bar.set_visible.assert_called_with(True)
+                    clock.monotonic.return_value += 9
+                    refresh()
+                    bar.set_visible.assert_called_with(False)
+                    poll()
+                    poll()
+                    items = [key for _, key in helper['toolbar'](800)]
+                    reader.poll.side_effect = [('right',) * items.index('address') + ('ok',),
+                                               ('up',) + ('right',) * items.index('tools') +
+                                               ('ok', 'right', 'ok')]
+                    poll()
+                    poll()
+                    self.assertEqual(actions.return_to.call_args_list, [call('address'), call('downloads')])
+                    self.assertEqual(keyinput.send.call_count, 3)
+                    reader.poll.side_effect = [('up',) + ('right',) * items.index('Ctrl+plus') + ('ok',),
+                                               ('ok',), ('close',)]
+                    poll()
+                    bar.set_visible.assert_called_with(True)
+                    poll()
+                    self.assertEqual(keyinput.send.call_args_list[-2:], [call(789, 'Ctrl+plus')] * 2)
+                    poll()
+                    bar.set_visible.assert_called_with(False)
                     reader.poll.side_effect = TypeError('unexpected helper error')
                     self.assertFalse(poll())
                     gtk.main_quit.assert_called_once()
@@ -333,9 +395,11 @@ class ExternalWindows(unittest.TestCase):
                     self.assertEqual(repository.GLib.source_remove.call_args_list, [call(20), call(21)])
             gtk.main.side_effect = session
             helper["main"](heartbeat=heartbeat)
-        self.assertEqual(bar.set_visible.call_args_list, [call(True), call(False), call(True), call(True), call(False)])
-        web.unfullscreen.assert_called_once_with()
+        bar.set_visible.assert_called_with(False)
+        self.assertEqual(web.fullscreen.call_count, 2)
+        web.unfullscreen.assert_not_called()
         shell.unfullscreen.assert_not_called()
+        shell.fullscreen.assert_not_called()
         pads.BrowserPads.return_value.close.assert_called_once()
 
 

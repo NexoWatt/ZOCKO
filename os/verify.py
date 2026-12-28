@@ -12,7 +12,7 @@ for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
+for module in ("web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()
@@ -50,12 +50,21 @@ assert policy["TranslateEnabled"] is False
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
 for asset in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
     assert (src/"usr/share/zocko/download-keeper"/asset).read_bytes() == (Path(__file__).parent/"menu/download-keeper"/asset).read_bytes()
-for asset in ("manifest.json", "focus.js", "worker.js"):
+assert (src/"usr/lib/zocko/web_actions.py").read_bytes() == (src/"usr/share/zocko/linux/web_actions.py").read_bytes()
+assert (src/"usr/share/zocko/linux/web_navigation.py").stat().st_mode & 0o111
+assert (src/"usr/lib/zocko/web_actions.py").stat().st_mode & 0o111
+assert (src/"usr/share/zocko/linux/steam_game.py").read_bytes() == (Path(__file__).parent/"steam/steam_game.py").read_bytes()
+host = "org.zocko.steam.json"
+assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
+host = "org.zocko.web.json"
+assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
+for asset in ("manifest.json", "focus.js", "page.js", "worker.js", "navigate.js", "steam.js"):
     assert (src/"usr/share/zocko/web-keyboard"/asset).read_bytes() == (Path(__file__).parent/"web-keyboard"/asset).read_bytes()
 host = "org.zocko.keyboard.json"
 assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
 assert (src/"usr/lib/zocko/web_keyboard.py").stat().st_mode & 0o111
 for launcher in ("usr/share/zocko/linux/launcher.py", "usr/local/bin/xdg-open"):
+    assert "--start-maximized" not in (src/launcher).read_text()
     assert "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard" in (src/launcher).read_text()
 menu = (src/"usr/share/zocko/web/index.html").read_text()
 assert all(mark in menu for mark in ("os:audio", "audio-test", "audio-select", "osPlayers", "Spielerplätze", "zocko.cartridge.audio.v1"))

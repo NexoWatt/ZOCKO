@@ -1,4 +1,4 @@
-ZOCKO OS 0.12.4 / Testbild 1
+ZOCKO OS 0.12.5 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Spielerplätze 1 bis 4 dort auswählen. Controller 1 steuert Menü und Browser.
@@ -6,7 +6,9 @@ Mit B, Esc oder Weiter zu ZOCKO überspringst du die Einrichtung.
 Guide/PS/Home kurz drücken, L1 + R1 + Start oder Super + Z holt ZOCKO nach vorn.
 Im Browser bewegt der linke Stick die Maus. Kreuz/A klickt. Rechts scrollen.
 Steuerkreuz hoch öffnet die Leiste. Links/Rechts wählt, Kreuz/A bestätigt.
-ZOCKO Web in der Leiste bietet Tabs, Suche, Zoom und D-Pad als Maus.
+Vollbild mit TV-Skalierung. F10 zeigt die Leiste. Mehr bietet Zoom und Downloads.
+Store > Free-to-Play > Asphalt Legends bietet Steam und Xbox Cloud.
+Steam auf dem Pi erfordert den experimentellen ARM64-Client und eigene Anmeldung.
 Apps > ZOCKO Web > Weiter surfen holt den offenen Browser zurück.
 Cloud startet im Spielmodus. Zur Maussteuerung beide Tasten 1,2 s halten und loslassen.
 PlayStation: Share/Create + Options. Xbox: View + Menü oder Back + Start.
@@ -25,7 +27,7 @@ System > Speicherplatz > Spiele löschen entfernt bestätigte interne Dateien.
 System > Spiele übertragen kopiert in den Datenbereich. Wähle Vom PC im Heimnetz,
 Von USB kopieren oder Aus ROMs auf der Karte. Die Originale bleiben auf der Quelle.
 Dateien ab 4 GiB über das private Heimnetz oder einen separaten exFAT-Stick senden.
-Cloud-Spiele starten im Vollbild. F11 wechselt die Ansicht. Guide holt ZOCKO zurück.
+Cloud-Spiele starten im Vollbild. Guide holt ZOCKO zurück.
 System > Spiele-Boost auf dem Pi zeigt LAN und WLAN. Der CPU-Boost ist optional.
 Der Powerbutton neben der Uhr öffnet das Menü für Neustart und Ausschalten.
 System A und B wechseln bei Updates. Es bleiben die aktuelle und die letzte Version.

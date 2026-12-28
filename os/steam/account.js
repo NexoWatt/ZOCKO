@@ -25,6 +25,8 @@ async function osSteam(action){
    const options=waiting?[['steam-account:cancel','Anmeldung abbrechen']]:
      linked?[['steam-account:games','Meine Steam-Spiele']]:
      [['steam-account:begin','Mit Steam anmelden'],['retro:launch:steam_games','Spieleliste im Web']];
+   if(!waiting)options.unshift(['free:home','Free-to-Play']);
+   if(!waiting&&!pc&&hub.profile().steamArm)options.unshift(['games:steam','Steam-Client öffnen']);
    if(!waiting&&!pc)options.push(['games:arm','Steam für ARM64 prüfen']);
    if(!waiting&&pc)options.push(hub.native(get('app_steam'))?['deck:open','Steam-Client öffnen']:['deck:status','Steam einrichten']);
    if(!waiting&&!pc)options.push(['remote:help:moonlight','Vom PC streamen']);

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""One-shot unprivileged bridge from Chromium to the existing GTK keyboard."""
+"""One-shot unprivileged bridge from Chromium to the GTK keyboard and toolbar."""
 import os
 import stat
 import struct
@@ -8,10 +8,10 @@ import time
 
 PIPE = "/run/user/1000/zocko-keyboard"
 ORIGIN = "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
-# Chromium's native messaging API serializes a JSON object with a native-endian
-# size prefix. The only allowed message has no variable fields or user data.
+# Two fixed, equal-length messages. No variable fields or user content.
 SHOW = b'{"show":true}'
-STAMP = struct.Struct("=d")
+MENU = b'{"menu":true}'
+STAMP = struct.Struct("=cd")
 
 
 def _open(path, flags):
@@ -36,26 +36,32 @@ def listen(path=PIPE):
 
 def requested(fd, since, now=None):
     if fd is None:
-        return False
+        return None
     try:
-        data = os.read(fd, 4096)
+        data = os.read(fd, 256 * STAMP.size)
     except OSError:
-        return False
+        return None
     if now is None:
         now = time.monotonic()
     # Ignore stale signals after changing windows or a delayed GTK tick.
-    return len(data) % STAMP.size == 0 and any(
-        since <= stamp <= now and now - stamp < 1 for stamp, in STAMP.iter_unpack(data))
+    request = None
+    if len(data) % STAMP.size == 0:
+        for kind, stamp in STAMP.iter_unpack(data):
+            if since <= stamp <= now and now - stamp < 1:
+                request = {b"k": "keyboard", b"m": "menu"}.get(kind)
+    return request
 
 
 def notify(origin, stream, path=PIPE):
-    if (origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW))
-            or stream.read(len(SHOW)) != SHOW):
+    if origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW)):
+        return False
+    kind = {SHOW: b"k", MENU: b"m"}.get(stream.read(len(SHOW)))
+    if not kind:
         return False
     try:
         fd = _open(path, os.O_WRONLY)
         try:
-            return os.write(fd, STAMP.pack(time.monotonic())) == STAMP.size
+            return os.write(fd, STAMP.pack(kind, time.monotonic())) == STAMP.size
         finally:
             os.close(fd)
     except OSError:

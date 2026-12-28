@@ -12,3 +12,11 @@
 .local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35em;margin:.5em 0 1em}
 .local-games .game-numbers button {min-width:0;padding:.3em;justify-content:center}
 .local-games .game-numbers button:last-child {grid-column:span 2}
+/* Keep both Store actions reachable on small screens. */
+.store-heading{flex-wrap:wrap}
+.store-heading .store-context{flex:1 1 11em}
+@media (max-width:900px){.store-heading .store-context{display:none}}
+.free-panel .local-note{font-size:.92em;line-height:1.35}
+.free-panel .steam-meta{display:flex;flex-wrap:wrap;gap:.45em 1em;margin:.8em 0;align-items:center;font-size:.94em}
+.free-panel .steam-meta strong{color:#8ce4db}
+.free-panel .steam-meta .steam-warn{color:#ffdc88}
