@@ -23,7 +23,7 @@ def release(version, beta=False):
     files += [file + '.sig' for file in files]
     files += ['ZOCKO-Android-Kerne.zip', 'ZOCKO-Android-Quellen.zip',
               'ZOCKO-OS-Quellen.zip', f'ZOCKO-{version}.apk']
-    assets = [dict(name=name, state='uploaded', size=260014286,
+    assets = [dict(name=name, state='uploaded', size=384 if name.endswith('.sig') else 260014286,
                    browser_download_url=f'{REPO}/download/v{version}/{name}') for name in files]
     return dict(tag_name='v'+version, prerelease=beta, draft=False, assets=assets)
 
@@ -45,12 +45,17 @@ def check(page, version, beta):
         assert usb.count() == 0 and page.is_hidden('#usb-files')
         return
     assert usb.count() == 4
+    assert page.locator('#usb-files a:visible').count() == 4
+    assert not page.locator('#usb-files').evaluate('(box) => box.inert')
     assert version in page.text_content('#usb-state')
     assert ('Beta' if beta else 'Stabil') in page.text_content('#usb-state')
     for model, platform in [('pc','PC-x86_64'), ('pi','RPi5-arm64')]:
         files = page.locator(f'#usb [data-usb="{model}Update"]')
         package = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-{platform}.ota.zip'
         assert files.evaluate_all('(links)=>links.map(a=>a.href)') == [package, package+'.sig']
+        assert files.nth(1).locator('small').inner_text() == '384 B'
+        for item in files.all():
+            assert item.get_attribute('href').rsplit('/', 1)[1] in item.get_attribute('aria-label')
 
 
 with sync_playwright() as pw:
@@ -58,7 +63,11 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.11.0', True)
+    check(nojs, '0.11.15', True)
+    nojs.click('nav [href="#usb"]')
+    assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
+    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '657 MB'
+    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '920 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
@@ -91,12 +100,11 @@ with sync_playwright() as pw:
     beta = release('0.11.10', True)
     visit([beta, stable, release('0.11.1')])
     check(page, '0.11.9', False)
-    page.tap('#os [href="#usb"]')
-    page.wait_for_selector('details#usb[open]')
-    assert page.locator('#usb-files a:visible').count() == 4
-    page.tap('#usb summary')
-    page.tap('#os [href="#usb"]')
-    page.wait_for_selector('details#usb[open]')
+    for selector in ('nav', '#os'):
+        page.tap(selector+' [href="#usb"]')
+        page.wait_for_function("location.hash === '#usb' && Math.abs(document.getElementById('usb').getBoundingClientRect().top) < 30")
+    page.tap('#usb [href="#usb-help"]')
+    page.wait_for_selector('details#usb-help[open]')
     assert page.inner_text('#status') == ''
     for width in (320, 390, 580, 600, 760, 761, 768, 901, 921, 1024, 1280, 1536):
         page.set_viewport_size(dict(width=width, height=800))
@@ -109,8 +117,9 @@ with sync_playwright() as pw:
             });
         }"""), width
         assert page.evaluate('Array.from(document.images).every(i => i.complete && i.naturalWidth)')
-    page.tap('#switch')
+    page.tap('#usb-switch')
     check(page, '0.11.10', True)
+    assert page.inner_text('#usb-switch') == page.inner_text('#switch') == 'Zur stabilen Version'
     page.tap('#switch')
     check(page, '0.11.9', False)
     page.tap('a[href="#android"]')
@@ -118,6 +127,7 @@ with sync_playwright() as pw:
     visit([beta])
     check(page, '0.11.10', True)
     assert page.is_hidden('#switch')
+    assert page.is_hidden('#usb-switch')
     visit([release('0.11.5',True), release('0.11.4')])
     check(page, '0.11.4', False)
     page.tap('#switch')
@@ -125,7 +135,8 @@ with sync_playwright() as pw:
     assert 'nächste Version' in page.text_content('#usb-state')
     page.tap('#switch')
     check(page, '0.11.4', False)
-    for bad in ('duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero', 'usb-url', 'usb-signature'):
+    for bad in ('duplicate', 'missing', 'wrong-url', 'draft', 'wrong-tag', 'zero', 'usb-url',
+                'usb-signature', 'oversize-package', 'oversize-signature'):
         invalid = release('1.0.0')
         assets = invalid['assets']
         if bad == 'duplicate':
@@ -139,6 +150,10 @@ with sync_playwright() as pw:
             asset['browser_download_url'] = 'https://example.org/' + asset['name']
         elif bad == 'usb-signature':
             assets.remove(next(a for a in assets if a['name'].endswith('.ota.zip.sig')))
+        elif bad == 'oversize-package':
+            next(a for a in assets if a['name'].endswith('.ota.zip'))['size'] = 1153 * 1024**2 + 1
+        elif bad == 'oversize-signature':
+            next(a for a in assets if a['name'].endswith('.ota.zip.sig'))['size'] = 4097
         elif bad == 'draft':
             invalid['draft'] = True
         elif bad == 'wrong-tag':
@@ -151,8 +166,9 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.11.0', True)
+    check(page, '0.11.15', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
+    assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
     browser.close()
     print('OK · Downloadseite, 5 Pakete, 2 USB-Paare, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')

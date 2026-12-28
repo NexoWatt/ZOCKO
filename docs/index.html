@@ -6,23 +6,27 @@
   <meta name="theme-color" content="#090b11">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
-  <title>ZOCKO spielen und herunterladen · OS, Mobile und Desktop</title>
-  <meta name="description" content="ZOCKO für Steam Deck, PC, Raspberry Pi 5, Android und Linux. Spiele direkt im Browser oder lade das passende Paket für dein Gerät.">
+  <title>ZOCKO · Downloads, USB-Updates und Spiele</title>
+  <meta name="description" content="ZOCKO für Steam Deck, PC, Raspberry Pi 5, Android und Linux. Lade ZOCKO OS oder die USB-Updates mit Signatur herunter und spiele direkt im Browser.">
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="releases.js"></script>
+  <link rel="stylesheet" href="style.css?usb=2">
+  <script defer src="releases.js?usb=2"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
     <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="stick" viewBox="0 0 24 24"><g transform="rotate(42 12 12)"><path d="M8 8V2h8v6m-5-3v.6m2-0.6v.6M6 8h12v10a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4zM11 18h2"/></g></symbol>
+    <symbol id="board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v3h10V3M7 10h6v6H7zM17 11h4m-4 4h4M8 21v-2m4 2v-2"/></symbol>
+    <symbol id="pc-screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-5-3-10-1v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
     <symbol id="code" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M14 4l-4 16"/></symbol>
   </svg>
   <header>
     <nav class="wrap" aria-label="Hauptnavigation">
       <a class="brand" href="./" aria-label="ZOCKO"><img alt="" width="43" src="mark.svg"><img src="type.svg" width="115" alt="ZOCKO"></a>
+      <a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>USB-Updates</a>
       <a href="#installation"><svg aria-hidden="true"><use href="#book"/></svg>Anleitung</a>
       <a href="https://github.com/NexoWatt/ZOCKO"><svg aria-hidden="true"><use href="#code"/></svg>GitHub</a>
       <a class="play" href="./spielen/"><svg aria-hidden="true"><use href="#play"/></svg>Jetzt im Browser spielen</a>
@@ -35,25 +39,26 @@
         <p>Wähle die passende ZOCKO-Version für dein Gerät.</p>
       </div>
       <div class="version">
-        <a id="notes" href="https://github.com/NexoWatt/ZOCKO/releases/tag/v0.11.0" aria-label="Versionshinweise zu ZOCKO 0.11.0 Beta">
-          <span id="channel">Beta</span><strong id="version">0.11.0</strong><svg aria-hidden="true"><use href="#arrow"/></svg>
+        <a id="notes" href="https://github.com/NexoWatt/ZOCKO/releases/tag/v0.11.15" aria-label="Versionshinweise zu ZOCKO 0.11.15 Beta">
+          <span id="channel">Beta</span><strong id="version">0.11.15</strong><svg aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <button id="switch" hidden type="button"></button>
       </div>
     </div>
+    <noscript><p>Ohne JavaScript siehst du die Beta 0.11.15. <a href="https://github.com/NexoWatt/ZOCKO/releases">Alle Versionen auf GitHub</a></p></noscript>
     <p id="status" role="status" aria-live="polite"></p>
     <section class="products" aria-label="Downloads nach Gerät">
       <article id="os">
         <div class="scene"><img src="deck.svg" alt="" width="360" height="184"></div>
         <div class="body">
           <h2>ZOCKO OS</h2>
-          <p>Starte von einer USB-SSD oder microSD-Karte.<br><a href="#usb">Update per USB-Stick</a></p>
+          <p>Neuinstallation auf USB-SSD oder microSD-Karte.<br><a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>Zum USB-Update</a></p>
           <div class="downloads">
-            <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/ZOCKO-OS-0.11.0-PC-x86_64.img.zst">
-              <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>691 MB</small>
+            <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-PC-x86_64.img.zst">
+              <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>920 MB</small>
             </a>
-            <a data-asset="pi" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/ZOCKO-OS-0.11.0-RPi5-arm64.img.xz">
-              <svg aria-hidden="true"><use href="#down"/></svg>Raspberry Pi 5<small>455 MB</small>
+            <a data-asset="pi" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-RPi5-arm64.img.xz">
+              <svg aria-hidden="true"><use href="#down"/></svg>Raspberry Pi 5<small>640 MB</small>
             </a>
           </div>
           <p class="hint">Achtung, beim Schreiben wird das gesamte Zielmedium gelöscht.</p>
@@ -65,7 +70,7 @@
           <h2>ZOCKO Mobile</h2>
           <p>Installiere ZOCKO als App auf deinem Android-Handheld oder Smartphone.</p>
           <div class="downloads">
-            <a data-asset="apk" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/ZOCKO-0.11.0.apk">
+            <a data-asset="apk" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-0.11.15.apk">
               <svg aria-hidden="true"><use href="#down"/></svg>Android · APK<small>262 MB</small>
             </a>
             <a href="#android"><svg aria-hidden="true"><use href="#book"/></svg>APK installieren</a>
@@ -79,16 +84,56 @@
           <h2>ZOCKO Desktop</h2>
           <p>Nutze ZOCKO auf deinem vorhandenen Linux-Desktop, auch im Vollbild.</p>
           <div class="downloads">
-            <a data-asset="deb" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/zocko_0.11.0_all.deb">
-              <svg aria-hidden="true"><use href="#down"/></svg>Debian · DEB<small>749 kB</small>
+            <a data-asset="deb" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/zocko_0.11.15_all.deb">
+              <svg aria-hidden="true"><use href="#down"/></svg>Debian · DEB<small>785 kB</small>
             </a>
-            <a data-asset="zip" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.0/ZOCKO-0.11.0.zip">
-              <svg aria-hidden="true"><use href="#down"/></svg>Linux · ZIP<small>1 MB</small>
+            <a data-asset="zip" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-0.11.15.zip">
+              <svg aria-hidden="true"><use href="#down"/></svg>Linux · ZIP<small>1,1 MB</small>
             </a>
           </div>
           <p class="hint">Mit der ZIP installierst du ZOCKO nur für dein eigenes Benutzerkonto.</p>
         </div>
       </article>
+    </section>
+    <section id="usb" aria-labelledby="usb-title">
+      <div class="usb-head">
+        <h2 id="usb-title">USB-Updates</h2>
+        <div class="usb-version">
+          <span id="usb-state" role="status">ZOCKO OS 0.11.15 · Beta</span>
+          <button id="usb-switch" type="button" hidden></button>
+        </div>
+      </div>
+      <p>Ab ZOCKO OS 0.11.5 kannst du direkt auf eine neuere Version wechseln. Lade <b>beide Dateien</b> für dein Gerät herunter.</p>
+      <div id="usb-files">
+        <div class="usb-device" role="group" aria-labelledby="usb-pi">
+          <h3 id="usb-pi"><svg aria-hidden="true"><use href="#board"/></svg>Raspberry Pi 5</h3>
+          <div class="downloads">
+            <a data-usb="piUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-RPi5-arm64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.11.15-RPi5-arm64.ota.zip herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>657 MB</small>
+            </a>
+            <a data-usb="piUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-RPi5-arm64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.11.15-RPi5-arm64.ota.zip.sig herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small>384 B</small>
+            </a>
+          </div>
+        </div>
+        <div class="usb-device" role="group" aria-labelledby="usb-pc">
+          <h3 id="usb-pc"><svg aria-hidden="true"><use href="#pc-screen"/></svg>PC &amp; Steam Deck</h3>
+          <div class="downloads">
+            <a data-usb="pcUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-PC-x86_64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.11.15-PC-x86_64.ota.zip herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>920 MB</small>
+            </a>
+            <a data-usb="pcUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.11.15/ZOCKO-OS-0.11.15-PC-x86_64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.11.15-PC-x86_64.ota.zip.sig herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small>384 B</small>
+            </a>
+          </div>
+        </div>
+      </div>
+      <ol class="usb-steps">
+        <li><b>Stick vorbereiten</b>Kopiere Paket und Signatur unverändert ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks. Lass die ZIP-Datei gepackt.</li>
+        <li><b>Update installieren</b>Stecke den Stick am laufenden Gerät ein. Wähle System → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen und bestätige die Installation.</li>
+        <li><b>Neu starten</b>Lass das Gerät am Strom. Ziehe den Stick erst bei „Update bereit“ ab und wähle „Neustart zum Testen“.</li>
+      </ol>
+      <p class="usb-tip">Sichere vorher deine Spielstände. Halte auf dem Gerät etwa 1 GiB frei. <a href="#usb-help">Hilfe zum USB-Update</a></p>
     </section>
     <section id="game-center" aria-labelledby="games">
       <h2 id="games">Game Center</h2>
@@ -125,28 +170,10 @@
     </section>
     <section id="installation" aria-labelledby="guide">
       <h2 id="guide">Installation &amp; Updates</h2>
-      <details id="usb">
+      <details id="usb-help">
         <summary>Wie aktualisiere ich ZOCKO OS per USB-Stick?</summary>
-        <p>Auf dem Gerät muss bereits <b>ZOCKO OS 0.11.5 oder neuer</b> laufen. Der Stick kann nur eine <b>neuere Version</b> installieren. Diese Dateien sind ausschließlich für ZOCKO OS auf dem Pi 5 und PC gedacht.</p>
-        <p><b>Noch auf 0.11.3 oder 0.11.4?</b> Aktualisiere einmal online über WLAN, LAN oder USB-Tethering mit einem Android-Handy. Wähle unter <b>System → Softwareupdate</b> für Vorabversionen den Kanal <b>Beta</b> und dann <b>Jetzt prüfen</b>. Alternativ kannst du ein <a href="#os">neues Image</a> auf ein separates, leeres Startmedium schreiben.</p>
-        <p id="usb-state" role="status">Für die USB-Downloads muss die Versionssuche auf GitHub erreichbar und JavaScript aktiviert sein.</p>
-        <div id="usb-files" hidden>
-          <div class="downloads">
-            <h3>Raspberry Pi 5</h3>
-            <a data-usb="piUpdate"><svg aria-hidden="true"><use href="#down"/></svg>Paket · .ota.zip<small></small></a>
-            <a data-usb="piUpdate" data-signature><svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small></small></a>
-          </div>
-          <div class="downloads">
-            <h3>PC &amp; Steam Deck</h3>
-            <a data-usb="pcUpdate"><svg aria-hidden="true"><use href="#down"/></svg>Paket · .ota.zip<small></small></a>
-            <a data-usb="pcUpdate" data-signature><svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small></small></a>
-          </div>
-        </div>
-        <ol>
-          <li>Sichere deine Spielstände. Lade für dein Gerät <b>Paket und Signatur</b> derselben Version herunter. Kopiere beide Dateien unverändert und ungeöffnet ins Hauptverzeichnis eines separaten USB-Sticks mit FAT32 oder exFAT.</li>
-          <li>Stecke den Stick bei laufendem ZOCKO OS ein. Wähle <b>System → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen</b>.</li>
-          <li>Prüfe die angezeigte Version und bestätige mit <b>Installieren</b>. Lass das Gerät eingeschaltet. Entferne den Stick erst, wenn das Update bereit ist. Wähle dann <b>Neustart zum Testen</b>.</li>
-        </ol>
+        <p>Ab ZOCKO OS 0.11.5 kannst du ein <a href="#usb">USB-Update herunterladen</a>. Auf dem Zielgerät brauchst du dafür kein Internet. Bei älteren 0.11-Versionen wähle zuerst <b>System → Softwareupdate → Jetzt prüfen</b>. Für Vorabversionen stelle den Kanal auf <b>Beta</b>.</p>
+        <p>Falls ZOCKO den Stick nicht erkennt, prüfe das Format und beide Dateinamen. Entferne Zusätze wie <code>(1)</code> aus den Namen. Verwende nur ein passendes Dateipaar. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/os/README.md#update-vom-usb-stick">Ausführliche USB-Anleitung</a></p>
       </details>
       <details id="start">
         <summary>Wie starte ich ZOCKO OS auf meinem Gerät?</summary>
@@ -170,7 +197,7 @@
       </details>
       <details id="linux">
         <summary>Welche Datei eignet sich für meinen Linux-Desktop?</summary>
-        <p>Unter Debian öffnest du die DEB-Datei mit deiner Paketverwaltung. Für die Installation im eigenen Benutzerkonto brauchst du Python ab 3.9 und Chromium. Öffne im Download-Ordner ein Terminal und führe <code id="command">python3 ZOCKO-0.11.0.zip</code> ohne sudo aus. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/linux/README.md">Linux-Anleitung</a></p>
+        <p>Unter Debian öffnest du die DEB-Datei mit deiner Paketverwaltung. Für die Installation im eigenen Benutzerkonto brauchst du Python ab 3.9 und Chromium. Öffne im Download-Ordner ein Terminal und führe <code id="command">python3 ZOCKO-0.11.15.zip</code> ohne sudo aus. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/linux/README.md">Linux-Anleitung</a></p>
       </details>
       <details id="pi-check">
         <summary>Der Pi 5 startet nach einem Update wieder die alte Version. Was kann ich prüfen?</summary>

@@ -27,6 +27,7 @@ Die Webfassung folgt dem Entwicklungsstand auf main. Geräteprofile sind Vorscha
 | Ausgabe | Für dein Gerät |
 |---|---|
 | [ZOCKO OS](https://nexowatt.github.io/ZOCKO/#os) | Steam Deck, PC oder Raspberry Pi 5 mit eigenem Startmedium |
+| [USB-Updates für ZOCKO OS](https://nexowatt.github.io/ZOCKO/#usb) | Updatepaket und Signatur für Raspberry Pi 5 oder PC und Steam Deck ab ZOCKO OS 0.11.5 |
 | [ZOCKO Mobile](https://nexowatt.github.io/ZOCKO/#mobile) | Android-Handheld oder Smartphone mit ARM64 |
 | [ZOCKO Desktop](https://nexowatt.github.io/ZOCKO/#desktop) | Bestehender Linux-Desktop, als DEB oder ZIP |
 
