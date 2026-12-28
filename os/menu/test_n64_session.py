@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +38,7 @@ class N64Session(unittest.TestCase):
         for mode, cpu, size, copy in (("auto", "dynamic_recompiler", "320x240", "Async"),
                                       ("smooth", "dynamic_recompiler", "320x240", "Async"),
                                       ("quality", "dynamic_recompiler", "640x480", "Async"),
+                                      ("detail", "dynamic_recompiler", "960x720", "Async"),
                                       ("video", "dynamic_recompiler", "320x240", "Sync"),
                                       ("cpu", "cached_interpreter", "320x240", "Sync")):
             with self.subTest(mode=mode):
@@ -88,19 +89,27 @@ class N64Session(unittest.TestCase):
     def test_auto_respects_shared_preferences_and_per_game_choice_is_local(self):
         key = "rom:" + "1" * 32
         other = "rom:" + "2" * 32
+        self.enterContext(patch.object(game_graphics.hardware, "request", return_value={"ok": False}))
         for profile in ("quality", "balanced", "off", "performance", "auto"):
             with self.subTest(profile=profile), ExitStack() as session:
                 game_graphics._mode(key, profile)
                 previous = game_graphics.PROFILES.read_bytes()
-                effective = "auto" if profile in ("auto", "performance") else "quality"
-                self.files(n64.command(self.args, "auto", session, game_id=key), effective)
+                effective = {"quality": "detail", "balanced": "quality"}.get(profile, "auto")
+                result = n64.command(self.args, "auto", session, game_id=key)
+                if profile == "off":
+                    cfg = Path(result[2].split("|")[-1])
+                    self.assertIn('video_context_driver = "egl_x"', cfg.read_text())
+                    self.assertNotIn("core_options_path", cfg.read_text())
+                    cfg.unlink()
+                else:
+                    self.files(result, effective)
                 self.files(n64.command(self.args, "auto", session, game_id=other), "auto")
                 for mode in ("smooth", "quality", "video", "cpu"):
                     self.files(n64.command(self.args, mode, session, game_id=key), mode)
                 self.assertEqual(game_graphics.PROFILES.read_bytes(), previous)
         game_graphics.PROFILES.write_text("invalid")
         with ExitStack() as session:
-            self.files(n64.command(self.args, "auto", session, game_id=key), "quality")
+            self.files(n64.command(self.args, "auto", session, game_id=key), "auto")
         self.assertEqual(list(self.run.iterdir()), [])
 
     def test_pc_auto_keeps_existing_settings_and_fallback_avoids_pi_driver(self):
@@ -150,7 +159,7 @@ class N64Session(unittest.TestCase):
 
             start.side_effect = spawn
             zocko_os.launch_native(self.args, game_id, n64="video")
-            prepare.assert_called_once_with(self.args, game_id)
+            prepare.assert_called_once_with(self.args, game_id, session=ANY)
             focus.assert_called_once_with(prepared)
             monitor.return_value.start.assert_called_once_with()
             args = start.call_args.args[0]

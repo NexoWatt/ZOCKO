@@ -73,5 +73,6 @@ const osN64=(()=>{
      'Bei schwarzem Bild helfen die Bildhilfe und der langsamere CPU-Test. ZOCKO merkt sich die Wahl für dieses Spiel.</div>');
    modal.firstChild.classList.add('local-games');
  }
- return {supports,settings,action};
+ function reset(id){write(preference(id),'auto')}
+ return {supports,settings,action,reset,mode};
 })();

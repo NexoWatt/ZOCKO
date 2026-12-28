@@ -4,7 +4,7 @@ from struct import unpack
 
 from .homebrew import GLYPHS
 from .psxgame import (
-    Mips, controller, BASE, ZERO, IO, MODE, HELD, PAGE, GP0, GP1, A0, A1,
+    Mips, controller, draw_page, BASE, ZERO, IO, MODE, HELD, PAGE, GP0, GP1, A0, A1,
     T0, T1, T2, T3, T6, SW, SH, LW, LBU, LHU, OR, SLL, SRL,
     ADDU, ADDIU, ANDI, XORI,
 )
@@ -146,10 +146,7 @@ def game_logic(m):
 
 def render(m):
     m.label('paint')
-    m.r(SLL, T0, ZERO, PAGE, 19)
-    m.li(T1, 0xE5000000)
-    m.r(OR, T0, T0, T1)
-    m.i(SW, T0, IO, GP0)
+    draw_page(m)
     m.li(A1, 0)
     m.i(LW, A0, TABLE, 8)
     m.call('draw')
@@ -329,8 +326,7 @@ def game():
     for cmd in (0, 0x08000001, 0x06000000 | 0x260 | 0xC60 << 12,
                 0x07000000 | 16 | 256 << 10, 0x05000000, 0x03000000):
         m.out(SW, GP1, cmd)
-    for cmd in (0xE1000400, 0xE3000000, 0xE4000000 | 319 | 495 << 10):
-        m.out(SW, GP0, cmd)
+    m.out(SW, GP0, 0xE1000400)
     m.li(PAGE, 1)
     m.li(HELD, 0)
     m.branch('title')

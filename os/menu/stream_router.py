@@ -17,6 +17,14 @@ STARTED = {}
 EXTENSION = "/usr/share/zocko/stream-tab"
 
 
+def closed(game):
+    """A confirmed window close permits an immediate restart on the same provider."""
+    name = game.removeprefix("screen:")
+    if name in stream_session.PROVIDERS:
+        profile = stream_session.PROFILES / ("zocko-" + name)
+        STARTED.pop("--user-data-dir=" + str(profile), None)
+
+
 def prepare(token, build):
     """Return None after activating an existing tab, or argv for the first window."""
     deep = ""
@@ -63,4 +71,6 @@ def prepare(token, build):
         if deep:
             argv[-1] = deep
     STARTED[profile] = now
-    return stream_performance.tune(argv)
+    # Do not keep an empty provider profile resident for background apps.
+    # An explicit download helper window may still outlive the stream.
+    return stream_performance.tune([*argv[:2], "--disable-background-mode", *argv[2:]])

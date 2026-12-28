@@ -166,8 +166,8 @@ def _graphics():
 
 
 def request(data):
-    if (data not in ({"action": "hardware"}, {"action": "performance"})
-            or os.getuid() != 1000 or os.geteuid() != 1000):
+    if data not in ({"action": "hardware"}, {"action": "hardware", "display": "current"},
+                    {"action": "performance"}) or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
     result = {"ok": True}
     if data["action"] == "hardware":
@@ -175,6 +175,12 @@ def request(data):
         model = _model(arch)
         result.update(_graphics(), arch=arch, model=model, cores=os.cpu_count(),
                       cpuModel=_cpu_model(model))
+        if "display" in data:
+            # Only on opening the panel. Game launches probe their own mode
+            # and the periodic CPU/RAM samples must not spawn X11 clients.
+            from game_graphics import _screen
+            mode = _screen(_probe("/usr/bin/xrandr", "--current"), default_refresh=None)
+            result["display"] = dict(width=mode[0], height=mode[1], hz=mode[2]) if mode else None
     total, available = _memory()
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
     return result

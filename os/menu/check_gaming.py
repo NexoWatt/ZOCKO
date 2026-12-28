@@ -144,7 +144,10 @@ def test(browser, pc):
                 return route.fulfill(json=dict(ok=True,sessions=sessions))
             if action in ('session-end','session-resume'):
                 operations.append(body)
-                if action=='session-end':sessions.clear()
+                if action=='session-end':
+                    late = any(s.get('game')=='screen:luna' for s in sessions)
+                    sessions.clear()
+                    if late:return route.fulfill(json=dict(ok=False,closing=True,error='Das Spiel wird beendet …'))
                 return route.fulfill(json=dict(ok=True))
             if action=='web-action':
                 return route.fulfill(json=dict(ok=True,menu=steam_page.pop('menu','')))
@@ -523,6 +526,34 @@ def test(browser, pc):
     expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
     tap('session:end:'+game_id)
     expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
+    expect(page.locator('#toast')).to_have_text('Verbindung geschlossen.')
+    # A provider that never mapped a game window must not trap Home in a
+    # refresh-only loop. Exercise both the manual and automatic recovery.
+    sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',starting=True,remaining=15))
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(hub.locator('.plain')).to_have_text('Start freigeben')
+    hub.locator('.main').click()
+    expect(page.locator('#popup')).to_contain_text('15 Sekunden')
+    sessions[0]['remaining']=12
+    tap('session:show')
+    expect(page.locator('#popup')).to_contain_text('12 Sekunden')
+    sessions[0]['remaining']=9
+    expect(page.locator('#popup')).to_contain_text('9 Sekunden')
+    tap('session:ask:'+game_id)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:end:'+game_id)
+    expect(hub.locator('.main')).to_have_text('Bibliothek')
+    expect(page.locator('#popup')).to_be_hidden()
+    assert operations[-1]==dict(action='session-end',id=game_id,confirm='yes')
+    sessions.append(dict(id=game_id,kind='stream',game='screen:luna',starting=True))
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(hub.locator('.plain')).to_have_text('Start freigeben')
+    hub.locator('.main').click()
+    expect(page.locator('#popup')).to_contain_text('15 Sekunden')
+    sessions.clear()
+    tap('session:show')
+    expect(page.locator('#popup')).to_be_hidden()
+    expect(hub.locator('.main')).to_have_text('Bibliothek')
     assert not errors,errors
     page.close()
 

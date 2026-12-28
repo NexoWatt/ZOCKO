@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.6."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.7."""
 from pathlib import Path
 import json
 import shutil
@@ -299,7 +299,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.6');")
+                        "return osSystem.view(row,'0.12.7');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -555,7 +555,7 @@ setInterval(clock,20000);""")
     text = change(text, "Wähle die Konsole in Chiaki oder gib ihre lokale IP-Adresse ein.",
                   "Öffne „Konsole koppeln“ in ZOCKO. Wähle die Konsole in Chiaki oder gib die lokale IP-Adresse ein.")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
-                  """if(preferred?.armEngine||(['psx','ps2','psp','gc','wii'].includes(s.id)&&preferred&&['retroarch','ppsspp','dolphin'].includes(preferred.id)))
+                  """if(preferred?.armEngine||['retroarch','ppsspp','dolphin','mednafen'].includes(preferred?.id))
    options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
  if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
     # The OS parks an internal game in memory rather than constructing a second engine.
@@ -604,7 +604,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))

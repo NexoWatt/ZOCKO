@@ -77,11 +77,15 @@ class DisplayTest(unittest.TestCase):
         gi.require_version("GdkX11", "3.0")
         from gi.repository import Gtk, Gdk, GdkX11
 
-        def pump(seconds):
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
+        def wait_for(ready, description):
+            end = time.monotonic() + 3
+            while True:
                 while Gtk.events_pending():
                     Gtk.main_iteration()
+                if ready():
+                    return
+                if time.monotonic() >= end:
+                    self.fail("Timed out waiting for " + description)
                 time.sleep(.002)
 
         received = []
@@ -98,21 +102,30 @@ class DisplayTest(unittest.TestCase):
         window.connect("key-press-event", keypress)
         window.show_all()
         window.present()
-        pump(.3)
+        window.get_display().sync()
+        wait_for(window.get_window().is_viewable, "Openbox to map the GTK window")
         xid = GdkX11.X11Window.get_xid(window.get_window())
         x = c.CDLL("libX11.so.6")
         x.XOpenDisplay.restype = c.c_void_p
         display = c.c_void_p(x.XOpenDisplay(None))
         self.assertTrue(display)
         self.addCleanup(x.XCloseDisplay, display)
-        x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
-        x.XSync(display, 0)
-        pump(.05)
+
+        def browser_focus():
+            # GTK can still focus its hidden child after the window is mapped.
+            # Set up Chromium's top-level focus before sending any input.
+            if keys._active(x, display, xid):
+                return True
+            x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
+            x.XSync(display, 0)
+            return False
+
+        wait_for(browser_focus, "the browser's X11 input focus")
         for command in SHORTCUTS + ("Ctrl+plus",):
             self.assertFalse(keys.send(xid + 1, command))
             self.assertTrue(keys.send(xid, command))
         self.assertTrue(keys.send(xid, "a"))
-        pump(.2)
+        wait_for(lambda: len(received) >= len(SHORTCUTS) + 2, "the shortcut events")
         self.assertEqual(received[:3], [(ord("r"), ctrl), (ord("-"), ctrl), (ord("0"), ctrl)])
         self.assertIn(received[3], [(Gdk.KEY_ISO_Left_Tab, shift), (Gdk.KEY_Tab, shift)])
         self.assertEqual(received[4][0], ord("+"))

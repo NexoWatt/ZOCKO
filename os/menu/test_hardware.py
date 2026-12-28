@@ -33,6 +33,11 @@ GPU1:
   driverName = V3DV Mesa
   deviceUUID = private
 """
+TV = b"""HDMI-1 connected 1920x1080+0+0
+   1920x1080    60.00*+
+HDMI-2 connected primary 3840x2160+1920+0
+   3840x2160    60.00+   29.97*
+"""
 
 
 class HardwareTests(unittest.TestCase):
@@ -56,7 +61,8 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 2)
         self.assertNotIn("shell", kwargs)
         self.assertEqual(kwargs["env"]["LC_ALL"], "C")
-        out = {("/usr/bin/glxinfo", "-B"): GL, ("/usr/bin/vulkaninfo", "--summary"): VK}
+        out = {("/usr/bin/glxinfo", "-B"): GL, ("/usr/bin/vulkaninfo", "--summary"): VK,
+               ("/usr/bin/xrandr", "--current"): TV}
         return SimpleNamespace(stdout=out[argv])
 
     def write(self, name, value):
@@ -130,6 +136,24 @@ class HardwareTests(unittest.TestCase):
         self.sample("hardware")
         self.assertEqual(self.run.call_count, 4)
 
+    def test_primary_output_sampled_only_when_opening_panel(self):
+        panel = {"action": "hardware", "display": "current"}
+        self.assertNotIn("display", self.sample("hardware"))
+        self.run.reset_mock()
+        self.assertEqual(zocko_os.request(panel)["display"], dict(width=3840, height=2160, hz=30))
+        self.assertNotIn("display", self.sample())
+        self.assertNotIn("display", self.sample("hardware"))
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_args.args[0], ("/usr/bin/xrandr", "--current"))
+        # A previously cached GPU must not hide a monitor switch or fake 60 Hz.
+        self.run.side_effect = [SimpleNamespace(stdout=b"eDP connected primary 1280x800+0+0\n"),
+                                subprocess.TimeoutExpired("private", 2)]
+        self.assertEqual(zocko_os.request(panel)["display"], dict(width=1280, height=800, hz=None))
+        missing = zocko_os.request(panel)
+        self.assertTrue(missing["ok"])
+        self.assertIsNone(missing["display"])
+        self.assertIs(missing["accelerated"], True)
+
     def test_failures_are_local_and_retryable(self):
         self.run.side_effect = [OSError("private"), subprocess.TimeoutExpired("private", 2)]
         self.write("proc/stat", "cpu invalid")
@@ -145,6 +169,8 @@ class HardwareTests(unittest.TestCase):
         self.assertIs(self.sample("hardware")["accelerated"], True)
 
     def test_only_exact_unprivileged_user_requests(self):
+        for action, display in [("performance", "current"), ("hardware", "--output"), ("hardware", True)]:
+            self.assertFalse(zocko_os.request({"action": action, "display": display})["ok"])
         for action in ("hardware", "performance"):
             self.assertFalse(zocko_os.request({"action": action, "path": "/test"})["ok"])
             self.assertFalse(zocko_os.dispatch({"action": action})["ok"])

@@ -5,6 +5,7 @@ session or a verified dedicated app window establishes identity. An XID is
 never accepted from the menu, and the Home hint can only change sort order.
 """
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 import re
@@ -28,6 +29,11 @@ _started = {}
 _tokens = {}
 _closing = set()
 _pending = {}
+# A dedicated Chromium process can outlive every game window (downloads,
+# extensions). Only reserve the gap between Popen and its first window.
+_STREAM_GRACE = 15
+_stream_deadlines = {}
+_closing_windows = {}
 OTHER = 'Beende zuerst das laufende Spiel über Home.'
 CONFIRM = 'Das Spiel wird beendet. Falls eine Rückfrage erscheint, bestätige sie im Spiel.'
 
@@ -87,6 +93,8 @@ def register(proc, kind, game):
         if not owner or owner[0] != proc.pid:
             return
         _started[game] = Identity(kind, game, proc.pid, owner[1])
+        if kind == 'stream' and game.startswith('screen:'):
+            _stream_deadlines[game] = time.monotonic() + _STREAM_GRACE
 
 
 def pending(game):
@@ -223,7 +231,8 @@ def _windows():
 def _snapshot():
     current = {}
     seen = set()
-    for identity, win in _windows():
+    windows = _windows()
+    for identity, win in windows:
         if identity not in seen:
             seen.add(identity)
             current[identity] = win
@@ -231,6 +240,16 @@ def _snapshot():
     # window. Never attach an old entry to a recycled process ID.
     games = {key.game for key in current}
     for game, record in list(_started.items()):
+        if game in _stream_deadlines:
+            # From the first mapped window onwards, trust X11 + the verified
+            # provider profile, even if a wrapper handed off to another PID.
+            if (game in games or time.monotonic() >= _stream_deadlines[game]
+                    or _process(record.pid) != (record.pid, record.start)):
+                del _started[game]
+                del _stream_deadlines[game]
+            else:
+                current[record] = None
+            continue
         if record not in seen and _process(record.pid) != (record.pid, record.start):
             del _started[game]
         elif game not in games:
@@ -244,6 +263,13 @@ def _snapshot():
     _tokens.clear()
     _tokens.update(tokens)
     _closing.intersection_update(current)
+    for identity, xid in list(_closing_windows.items()):
+        if identity not in _closing or not any(key == identity and win.xid == xid for key, win in windows):
+            _closing_windows.pop(identity)
+            _closing.discard(identity)
+            if identity.game not in games:
+                import stream_router
+                stream_router.closed(identity.game)
     return {tokens[key]:(key, win) for key, win in current.items()}
 
 
@@ -305,6 +331,16 @@ def guard(game):
 
 
 def _end(identity, win):
+    if not win and identity.kind == 'stream' and identity.game in _stream_deadlines:
+        # The request just took a locked snapshot. There is no verified
+        # window to close. Release only this reservation, never signal a PID.
+        if _started.get(identity.game) != identity:
+            return {'ok': False, 'error': GONE}
+        del _started[identity.game]
+        del _stream_deadlines[identity.game]
+        import stream_router
+        stream_router.closed(identity.game)
+        return {'ok': True, 'released': True}
     if not win:
         return {'ok':False, 'error':RETRY if identity not in _closing else CONFIRM,
                 'closing':identity in _closing}
@@ -322,22 +358,38 @@ def _end(identity, win):
         if not re.search(rb'\bWM_DELETE_WINDOW\b', protocols):
             _focus(identity, win)
             return {'ok': False, 'error':'Bitte beende das Spiel in seinem eigenen Menü.'}
-        _focus(identity, win)
+        # Openbox can close a minimized cloud window directly. Activating
+        # it first steals focus and can fail during Chromium fullscreen changes.
+        if identity.kind != 'stream':
+            _focus(identity, win)
         current = _window(win.xid)
-        if not current or current.pid != win.pid or _identity(current) != identity:
+        if (not current or current.pid != win.pid or current.start != win.start or
+                current.app != win.app or _identity(current) != identity):
             raise OSError(GONE)
         _closing.add(identity)
         try:
             stream_session._window_request(str(win.xid), close=True)
+            if identity.kind == 'stream':
+                _closing_windows[identity] = win.xid
         except OSError:
             _closing.discard(identity)
             raise
     deadline = time.monotonic() + 1
     while True:
         time.sleep(.09)
-        if not any(key.game == identity.game for key, _ in _snapshot().values()):
+        # _snapshot keeps a registered game while its original session leader
+        # lives. Avoid spawning xprop for every window on every save tick.
+        # Recheck the whole desktop on exit (a child can survive) or timeout.
+        waiting = (identity.kind == 'local' and _started.get(identity.game) == identity
+                   and _process(identity.pid) == (identity.pid, identity.start))
+        if waiting and time.monotonic() < deadline:
+            continue
+        remaining = [w for key, w in _snapshot().values() if key.game == identity.game]
+        if not remaining:
             return {'ok': True}
-        if time.monotonic() >= deadline:
+        if identity.kind == 'stream' and not any(w and w.xid == win.xid for w in remaining):
+            return {'ok': False, 'error': 'Es ist noch ein Cloud-Fenster offen. Bitte einzeln bestätigen.'}
+        if waiting or time.monotonic() >= deadline:
             return {'ok': False, 'closing':True, 'error':CONFIRM}
 
 
@@ -361,6 +413,9 @@ def request(data):
                         row['closing'] = True
                     elif not win:
                         row['starting'] = True
+                        deadline = _stream_deadlines.get(key.game)
+                        if deadline is not None:
+                            row['remaining'] = max(0, math.ceil(deadline - time.monotonic()))
                     rows.append(row)
                 return {'ok':True, 'sessions':rows}
             if data['id'] in current:

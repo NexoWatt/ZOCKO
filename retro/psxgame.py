@@ -317,16 +317,28 @@ def logic(m):
     m.li(HEIGHT, 25)
 
 
+def draw_page(m):
+    # PCSX-ReARMed selects its enhanced framebuffer by the drawing area's
+    # top-left corner. Match both clipping and offset to the 320x240 back
+    # page, or every other frame can keep displaying the old title screen.
+    m.r(SLL, T0, ZERO, PAGE, 18)
+    for command in (0xE3000000, 0xE4000000 | 319 | 239 << 10):
+        m.li(T1, command)
+        m.r(OR, T1, T0, T1)
+        m.i(SW, T1, IO, GP0)
+    m.r(SLL, T0, ZERO, PAGE, 19)  # GP0 drawing offset y = 0 or 256
+    m.li(T1, 0xE5000000)
+    m.r(OR, T0, T0, T1)
+    m.i(SW, T0, IO, GP0)
+
+
 def render(m):
     def draw(name):
         m.addr(A0, name)
         m.call('draw')
 
     m.label('paint')
-    m.r(SLL, T0, ZERO, PAGE, 19)  # GP0 drawing offset y = 0 or 256
-    m.li(T1, 0xE5000000)
-    m.r(OR, T0, T0, T1)
-    m.i(SW, T0, IO, GP0)
+    draw_page(m)
     m.li(A1, 0)
     draw('sky')
     for name, count, start, step in (('point', SCORE, 0, 14), ('heart', LIVES, 266, 16)):
@@ -395,8 +407,7 @@ def game():
     for cmd in (0, 0x08000001, 0x06000000 | 0x260 | 0xC60 << 12,
                 0x07000000 | 16 | 256 << 10, 0x05000000, 0x03000000):
         m.out(SW, GP1, cmd)
-    for cmd in (0xE1000400, 0xE3000000, 0xE4000000 | 319 | 495 << 10):
-        m.out(SW, GP0, cmd)
+    m.out(SW, GP0, 0xE1000400)
     m.li(PAGE, 1)
     m.li(FIRST, 0)
     m.li(HELD, 0)

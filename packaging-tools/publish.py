@@ -329,6 +329,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.7 · Cloud-Spiele wechseln und Emulatorgrafik anpassen**\n\n"
+           "- **Home / PS / Guide → Aktive Sitzung → Verbindung beenden** schließt das lokale Spielfenster. Speichere vorher im Spiel. Beim Anbieter kann die Partie weiterlaufen. "
+           "Fehlt das Cloud-Fenster, wähle **Start freigeben** oder warte bis zu 15 Sekunden. Ein Hintergrundprozess allein blockiert das nächste Spiel danach nicht mehr. "
+           "[Hilfe zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.7/os/README.md#weiterspielen)\n"
+           "- **Grafik für dieses Spiel** passt unter anderem Nintendo 64, PSP, PlayStation, Nintendo DS und Dolphin an. Bei geeigneter Hardware startet N64 auf Pi 5 und J3455 mit 640 × 480. "
+           "Bei Rucklern zuerst **Leistung** wählen. Die optionale RetroArch-FPS-Anzeige hilft beim Vergleich. "
+           "[Grafikprofile](https://github.com/NexoWatt/ZOCKO/blob/v0.12.7/os/menu/GRAPHICS.md)\n"
+           "- **Sternwache und Schaltwerk** zeigen bei erhöhter PS1-Auflösung nach dem Start kein abwechselndes Titelbild mehr. "
+           "**Grafik & Leistung** zeigt verfügbaren Arbeitsspeicher und die erkannte Bildwiederholrate.\n"
+           "- Bestehende A/B-Systeme über **System → Softwareupdate → Beta → Jetzt prüfen** oder per [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. "
+           "Ein neues Systemabbild überschreibt das Ziel.\n"
+           "- Fensterwechsel mit lokalem Testdienst und Emulatoren in Testumgebungen geprüft. Echte Cloud-Anmeldungen, Temperatur und Bildrate am Pi 5 und Mini-PC sind noch offen.\n\n"
+           if tag == "v0.12.7" else "")
         + ("\n\n**ZOCKO OS 0.12.6 · Weiterspielen, Nintendo 64 und Steam**\n\n"
            "- **Home / PS / Guide** holt ZOCKO nach vorn. Unter **Start → Aktive Sitzung** direkt **Weiterspielen** oder **Spiel beenden** wählen. Jetstrom findest du in der Bibliothek. "
            "Vor dem nächsten Spiel die aktive Partie speichern und das Beenden bestätigen. Bei Streams kann die Partie auf dem anderen Gerät weiterlaufen. "

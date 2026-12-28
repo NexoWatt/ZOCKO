@@ -118,17 +118,24 @@ window.zockoGames=(()=>{
    return list;
  }
  const profiles={auto:'Automatisch',performance:'Leistung',balanced:'Ausgewogen',quality:'Qualität',off:'Spielvorgabe'};
- function graphics(id,mode){
+ function graphics(id,mode,meter){
    const a=get(id),key=graphicsKey(a);
    if(!key)return menu('Grafik','Lade die Spielebibliothek neu.',[home,done]);
    const choice=a.system?emulatorChoice(a):null;
-   const emulator=choice?.core==='play'?'play':choice?.armEngine||choice?.id;
-   const em=['play','xemu','xenia_edge','retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
-   request({action:mode?'graphics-set':'graphics-status',id:key,...em,...(mode?{mode}:{})},r=>{
+   const special=['play','mupen64plus_next','pcsx_rearmed','flycast','melonds','desmume','bsnes'];
+   const emulator=choice?.id==='retroarch'&&special.includes(choice.core)?choice.core:choice?.armEngine||choice?.id;
+   const em=[...special,'xemu','xenia_edge','retroarch','dolphin','ppsspp','mednafen'].includes(emulator)?{emulator}:{};
+   const action=meter!==undefined?'graphics-meter':mode?'graphics-set':'graphics-status';
+   request({action,id:key,...em,...(mode?{mode}:{}),...(meter!==undefined?{enabled:meter}:{})},r=>{
+     const n64=emulator==='mupen64plus_next'&&osN64.supports(a);
+     if(mode&&n64)osN64.reset(id);
+     const custom=n64&&osN64.mode(id)!=='auto';
      const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
-     menu(a.name,r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
-       facts([['Auswahl',profiles[r.mode]],['Beim Start',r.label]])+
-       '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(r.note)+'</div>');
+     if(typeof r.meter==='boolean')buttons.push(['games:meter:'+(r.meter?'off':'on')+':'+id,'RetroArch-FPS '+(r.meter?'ausblenden':'anzeigen')]);
+     menu(a.name,custom?'N64 · Spezialprofil aktiv':r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
+       facts([['Auswahl',profiles[r.mode]],['Beim Start',custom?'N64 · Bild und Ton':r.label]])+
+       '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(custom?'Eine neue Grafikauswahl ersetzt das N64-Spezialprofil.':r.note)+'</div>'+
+       (r.meter?'<div class="local-note">Ab dem nächsten Start für dieses Spiel bis zum Neustart. Die Anzeige zählt die Ausgabe von RetroArch, auch bei wiederholten Spielbildern.</div>':''));
    });
  }
  let androidToken='';
@@ -186,6 +193,7 @@ window.zockoGames=(()=>{
    const [cmd,id]=value.split(':');
    if(cmd==='ports')return window.zockoPorts.action(value);
    if(cmd==='graphics')return graphics(value.slice(9));
+   if(cmd==='meter'&&['on','off'].includes(id))return graphics(value.slice(7+id.length),undefined,id==='on');
    if(cmd==='profile'&&Object.hasOwn(profiles,id))return graphics(value.slice(9+id.length),id);
    if(cmd==='android')return androidBoot(id);
    if(cmd==='lookup')return lookup();

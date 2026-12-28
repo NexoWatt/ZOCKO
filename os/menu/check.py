@@ -236,7 +236,7 @@ def verify_launch_profile(osmenu, launcher, path):
          patch.object(graphics.hardware, "request", return_value=hardware), patch.object(graphics.hardware, "_probe", return_value=""), \
          patch.dict(os.environ, XDG_RUNTIME_DIR=str(path)):
         for mode in ("auto", "quality", "off"):
-            result = osmenu.request(dict(action="graphics-set", id=rom, emulator="retroarch", mode=mode))
+            result = osmenu.request(dict(action="graphics-set", id=rom, emulator="bsnes", mode=mode))
             assert result["ok"] and result["mode"] == mode
             launcher.launch(args, rom)
             command = start.call_args.args[0]
@@ -250,9 +250,14 @@ def verify_launch_profile(osmenu, launcher, path):
                 assert not graphics_files and "video_smooth" not in Path(pause_file).read_text()
             else:
                 assert len(graphics_files) == 1
-                smooth = "true" if mode == "quality" else "false"
-                assert f'video_smooth = "{smooth}"' in Path(graphics_files[0]).read_text()
+                cfg = Path(graphics_files[0]).read_text()
+                assert 'video_smooth = "false"' in cfg
+                if mode == "quality":
+                    opt = Path(cfg.split('"')[1])
+                    assert 'bsnes_mode7_scale = "2x"' in opt.read_text()
             thread.call_args.kwargs["target"]()
+            if mode == "quality":
+                assert not opt.exists()
         assert start.call_count == 3
     print("OK · Per-title profile from the OS request through emulator launch and reset")
 
@@ -738,7 +743,20 @@ def browser(server, service, executable, launch):
                 page.locator("#popup").wait_for(state="hidden")
                 assert n64_launch.call_args.args[1:] == (n64_id,"cpu")
                 server.next_launch = 0
-            print("OK · N64 ZIP format check and isolated video / CPU launch choices through USB")
+            tap("retro:options:"+n64_id)
+            popup("games:graphics:"+n64_id)
+            page.locator('#popup [data-action^="games:meter:on:"]').wait_for()
+            assert "Spezialprofil" in page.locator("#popup").inner_text()
+            popup("games:profile:quality:"+n64_id)
+            page.locator("#popup",has_text="960 × 720").wait_for()
+            popup("games:meter:on:"+n64_id)
+            page.locator('#popup [data-action^="games:meter:off:"]').wait_for()
+            popup("games:meter:off:"+n64_id)
+            page.locator('#popup [data-action^="games:meter:on:"]').wait_for()
+            popup("games:profile:auto:"+n64_id)
+            page.locator("#popup",has_text="640 × 480").wait_for()
+            popup("dismiss")
+            print("OK · N64 USB file, recovery, graphics, FPS and automatic profile reset")
             tap("retro:add")
             popup("os:rom-drive")
             popup("os:rom-eject")
@@ -907,7 +925,7 @@ def browser(server, service, executable, launch):
         popup("os:off")
         page.keyboard.press("Escape")
         assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","web-action","sessions","requirements-status","players",
-                                              "remote-status","remote-save","remote-stream","remote-ps","hardware") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
+                                              "remote-status","remote-save","remote-stream","remote-ps","hardware","graphics-status","graphics-set","graphics-meter") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
         tap("os:audio")
         page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
         assert not page.locator('#popup img').count()
@@ -1359,6 +1377,15 @@ def main():
         def mock(req):
             nonlocal beta,usb
             if req["action"]=="sessions":return dict(ok=True,sessions=[])
+            if req["action"].startswith("graphics-"):
+                import game_graphics
+                board = dict(ok=True, model="Raspberry Pi 5", arch="aarch64", cores=4, ramTotal=8050,
+                             accelerated=True, vulkan="V3D 7.1", cpuTemp=49, ramAvailable=4200)
+                with patch.object(game_graphics, "PROFILES", path/"ui-graphics.json"), \
+                     patch.object(game_graphics.hardware,"request",return_value=board), \
+                     patch.object(game_graphics.hardware,"_probe",return_value=""), \
+                     patch.object(os,"getuid",return_value=1000), patch.object(os,"geteuid",return_value=1000):
+                    return game_graphics.request(req)
             if req["action"]=="web-action":
                 menu=getattr(server, "web_menu", "")
                 server.web_menu=""

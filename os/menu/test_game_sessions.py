@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import game_sessions as games
 import stream_session
+import stream_router
 import web_navigation
 import zocko_os
 
@@ -23,7 +24,9 @@ class Games(unittest.TestCase):
         self.runtime = root/'run'
         self.runtime.mkdir(mode=0o700)
         self.enterContext(patch.multiple(games, USER=os.getuid(), PROC=self.proc, RUNTIME=self.runtime,
-                                         _started={}, _tokens={}, _closing=set(), _pending={}))
+                                         _started={}, _tokens={}, _closing=set(), _pending={},
+                                         _stream_deadlines={}, _closing_windows={}))
+        self.enterContext(patch.object(stream_router, "STARTED", {}))
         self.enterContext(patch.dict(os.environ, DISPLAY=':20'))
         self.enterContext(patch.multiple(stream_session, PROC=self.proc, PROFILES=root))
         self.enterContext(patch.object(stream_session, '_run', self.x11))
@@ -182,6 +185,114 @@ class Games(unittest.TestCase):
             games.guard(B)
         self.assertTrue(self.resume(token)['ok'])
         self.assertNotIn('closing',self.rows()[0])
+
+    def test_saving_emulator_avoids_repeated_window_scans(self):
+        self.start()
+        self.window(10,40)
+        for xid in range(11,14):
+            self.window(xid,509,app='ZockoConsole')
+        token = self.rows()[0]['id']
+        # A save prompt keeps the session alive for all twelve 90 ms ticks.
+        with patch.object(games, '_windows', wraps=games._windows) as scans, \
+                patch.object(games.time, 'monotonic', side_effect=[1+i*.09 for i in range(13)]):
+            self.assertTrue(self.end(token)['closing'])
+        self.assertEqual(scans.call_count, 2)  # initial check and final confirmation
+        self.message.assert_called_once_with('10', close=True)
+        self.assertTrue(self.rows()[0]['closing'])
+
+    def test_close_rechecks_child_window_after_session_leader_exits(self):
+        self.start()
+        self.process(45, sid=40)
+        self.window(10,45)
+        token = self.rows()[0]['id']
+        self.message.side_effect = lambda *a, **kw: (self.proc/'40/stat').unlink()
+        with patch.object(games.time, 'monotonic', side_effect=[1,1.1,3]):
+            self.assertTrue(self.end(token)['closing'])
+        self.assertTrue(self.rows()[0]['closing'])
+        self.assertTrue(self.resume(token)['ok'])
+        self.message.assert_called_once_with('10', close=True)
+
+    def cloud(self, scope='luna', pid=72):
+        root = stream_session.PROFILES / ('zocko-' + scope)
+        argv = ['chromium', '--user-data-dir='+str(root), '--class=ZockoStream', '--', 'https://test.invalid']
+        with patch.object(zocko_os, '_launch_native', return_value=self.process(pid)):
+            zocko_os.launch_native(argv)
+        (self.proc/str(pid)/'cmdline').write_bytes(('\0'.join(argv)+'\0').encode())
+        stream_router.STARTED[argv[1]] = 10
+        return argv
+
+    def test_closing_cloud_releases_game_despite_alive_chromium_and_download(self):
+        argv = self.cloud()
+        token = self.rows()[0]['id']
+        self.window(111,72,'ZockoStream',b'_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
+        self.window(112,72,'ZockoStream',b'WM_WINDOW_ROLE = "pop-up"')
+        self.assertNotIn('starting',self.rows()[0])
+        self.assertTrue(self.resume(token)['ok'])
+        self.message.side_effect = lambda *a, **kw: self.windows.pop(111)
+        self.assertTrue(self.end(token)['ok'])
+        self.message.assert_called_once_with('111',close=True)
+        self.assertIn(112,self.windows)
+        self.assertNotIn(argv[1], stream_router.STARTED)
+        self.assertEqual(self.rows(),[])
+        self.assertFalse(self.resume(token)['ok'])
+        self.assertFalse(games.guard('screen:xbox'))
+        self.assertFalse(games.guard(A))
+        self.cloud('xbox',73)
+        self.window(113,73,'ZockoStream')
+        self.assertEqual(self.rows()[0]['game'],'screen:xbox')
+
+    def test_delayed_cloud_close_unlocks_provider_when_last_window_disappears(self):
+        argv = self.cloud()
+        self.window(111,72,'ZockoStream')
+        token = self.rows()[0]['id']
+        with patch.object(games.time,'monotonic',side_effect=[1,3]):
+            self.assertTrue(self.end(token)['closing'])
+        self.assertIn(argv[1], stream_router.STARTED)
+        self.windows.pop(111)
+        self.assertEqual(self.rows(),[])
+        self.assertNotIn(argv[1], stream_router.STARTED)
+
+    def test_failed_stream_start_can_expire_without_window_or_signal(self):
+        with patch.object(games.time, 'monotonic',return_value=1) as now:
+            self.cloud()
+            row = self.rows()[0]
+            self.assertTrue(row['starting'])
+            self.assertEqual(row['remaining'],15)
+            now.return_value = 15
+            self.assertEqual(self.rows()[0]['remaining'],1)
+            with self.assertRaisesRegex(ValueError,'Beende zuerst'):
+                games.guard(B)
+            now.return_value = 16
+            self.assertEqual(self.rows(),[])
+            self.assertFalse(games.guard(B))
+            self.window(113,72,'ZockoStream')
+            self.assertNotEqual(row['id'],self.rows()[0]['id'])
+            self.assertFalse(self.end(row['id'])['ok'])
+            self.message.assert_not_called()
+
+    def test_confirm_can_release_only_unmapped_cloud_start(self):
+        argv = self.cloud()
+        token = self.rows()[0]['id']
+        self.assertFalse(games.request({'action':'session-end','id':token})['ok'])
+        self.assertTrue(self.end(token)['released'])
+        self.assertNotIn(argv[1], stream_router.STARTED)
+        self.assertFalse(games.guard(A))
+        self.start()
+        self.assertFalse(self.end(self.rows()[0]['id'])['ok'])
+        self.assertTrue(self.rows()[0]['starting'])
+        self.message.assert_not_called()
+
+    def test_multiple_provider_windows_require_individual_confirmations(self):
+        self.cloud()
+        for xid in (111,112):
+            self.window(xid,72,'ZockoStream')
+        token = self.rows()[0]['id']
+        self.message.side_effect = lambda xid, **kw: self.windows.pop(int(xid))
+        self.assertIn('einzeln',self.end(token)['error'])
+        self.assertEqual(self.message.call_count,1)
+        self.assertNotIn('closing',self.rows()[0])
+        self.assertTrue(self.end(token)['ok'])
+        self.assertEqual(self.message.call_count,2)
 
     def test_browser_profiles_and_cloud_are_separate(self):
         root = stream_session.PROFILES

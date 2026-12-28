@@ -7,7 +7,7 @@ const osSystem=(()=>{
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
-     row('os:hardware','proton','Grafik & Leistung','Vulkan, Auslastung und 720p-Test')+
+     row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 720p-Test')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
@@ -90,6 +90,7 @@ const osSystem=(()=>{
    root.querySelector('.os-cpu').textContent=number(s.cpuLoad,' %');
    root.querySelector('.os-temp').textContent=number(s.cpuTemp,' °C');
    root.querySelector('.os-used').textContent=used==null?'–':memory(used)+' / '+memory(s.ramTotal);
+   root.querySelector('.os-available').textContent=used==null?'':memory(s.ramAvailable)+' verfügbar';
    cpu.hidden=!Number.isFinite(s.cpuLoad);cpu.value=s.cpuLoad||0;
    ram.hidden=used==null;ram.value=used==null?0:used/s.ramTotal*100;
  }
@@ -127,22 +128,30 @@ const osSystem=(()=>{
    line.textContent=gl+' · '+vk;
  };
  function hardware(){
-   osRequest({action:'hardware'},'Grafik & Leistung','Grafiktreiber werden geprüft …',data=>{
+   osRequest({action:'hardware',display:'current'},'Grafik & Leistung','Bildausgabe und Grafiktreiber werden geprüft …',data=>{
      const accel=data.accelerated===true?'Hardware aktiv':data.accelerated===false?'Softwaremodus':'Unbestätigt';
      const item=(name,value)=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(value||'Unbekannt')+'</dd></div>';
      const cpu=[data.cpuModel,data.cores?data.cores+' Threads':'',data.arch].filter(Boolean).join(' · ');
+     const display=data.display;
+     const output=display?display.width+' × '+display.height+(display.hz?' · '+number(display.hz,' Hz'):''):'Nicht ermittelt';
+     const lowRefresh=display?.hz>0&&display.hz<=30;
+     const pi5=data.model?.startsWith('Raspberry Pi 5');
      const vk=data.vulkan?['Vulkan',data.vulkanVersion].filter(Boolean).join(' '):'Vulkan';
      const driver=[data.vulkan,data.vulkanDriver].filter(Boolean).join(' · ');
      const screen='<div id="os-hardware"><div class="os-board"><b>'+esc(data.model||hub.profile().model||'ZOCKO')+'</b>'+
        '<span class="os-live">Live</span></div><div class="os-meters">'+
        '<div>CPU<strong class="os-cpu"></strong><progress class="os-load" max="100"></progress></div>'+
-       '<div>RAM belegt<strong class="os-used"></strong><progress class="os-ram" max="100"></progress></div>'+
+       '<div>RAM belegt<strong class="os-used"></strong><progress class="os-ram" max="100"></progress><span class="os-available"></span></div>'+
        '<div>CPU-Temperatur<strong class="os-temp"></strong></div></div>'+
-       '<dl>'+item('Prozessor',cpu)+item('OpenGL · '+accel,data.renderer)+item(vk,driver||'Keine Hardware bestätigt')+'</dl>'+
+       '<dl>'+item('Bildausgabe',output)+item('Prozessor',cpu)+item('OpenGL · '+accel,data.renderer)+item(vk,driver||'Keine Hardware bestätigt')+
+       (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+'</dl>'+
+       (lowRefresh?'<p>Für flüssigere Bewegungen 60 Hz wählen, falls verfügbar.</p>':'')+
        (data.accelerated===false?'<p>OpenGL nutzt den Prozessor. 3D-Spiele können deutlich langsamer laufen.</p>':'')+
        (lastTest?'<p>Letzter 720p-Test · '+esc(lastTest)+'</p>':'')+'</div>';
      dialog('Grafik & Leistung','',[['os:benchmark','720p-Test'],['quality:open','Gameplay'],['dismiss','Zurück']],screen);
      const root=$('#os-hardware');
+     // Keep the three controls on one line even on a narrow portrait display.
+     for(const button of root.parentElement.querySelectorAll('.actions button'))button.style.paddingInline='min(2vw,1.05em)';
      stats(root,data);watch(root);
    });
  }

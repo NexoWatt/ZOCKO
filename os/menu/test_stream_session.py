@@ -46,7 +46,7 @@ class Resume(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0 if out else 1, out)
         if args[:3] == ["xprop", "-notype", "-id"]:
             self.assertEqual(args[4:], ["WM_CLASS", "_NET_WM_PID", "_NET_WM_WINDOW_TYPE",
-                                         "WM_TRANSIENT_FOR", "_NET_WM_STATE"])
+                                         "WM_TRANSIENT_FOR", "_NET_WM_STATE", "WM_WINDOW_ROLE"])
             out = self.clients[args[3]]
         elif args[:3] == ["xdotool", "windowactivate", "--sync"]:
             self.focus = args[3]
@@ -116,6 +116,20 @@ class Resume(unittest.TestCase):
         self.clients["110"] = b'WM_NAME = "ZockoStream"\n_NET_WM_PID = 125\n'
         self.assertFalse(session.resume(self.argv("luna")))
         self.assertIsNone(self.focus)
+
+    def test_background_browser_can_open_again_without_focusing_download(self):
+        self.window(21, 333, "luna")
+        profile = session.PROFILES / "zocko-luna"
+        profile.mkdir(parents=True)
+        (profile / "SingletonLock").symlink_to("zocko-pi-333")
+        self.clients["21"] += b'WM_WINDOW_ROLE = "pop-up"\n'
+        self.assertFalse(session.resume(self.argv("luna")))
+        self.assertIsNone(self.focus)
+        self.clients.clear()
+        self.assertFalse(session.resume(self.argv("luna")))
+        (session.PROC / "333/cmdline").unlink()
+        with self.assertRaises(OSError):
+            session.resume(self.argv("luna"))
 
     def test_live_lock_vetoes_duplicate_but_never_selects_window(self):
         self.window(21, 333, "luna")
