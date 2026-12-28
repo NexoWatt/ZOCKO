@@ -76,20 +76,41 @@ async function keyboard() {
   let receiver;
   const messages = [];
   const tab = {id:1, active:true, windowId:3};
-  const sender = {id:'self', tab:{...tab}};
+  const sender = {id:'self', tab:{...tab},frameId:2,documentId:'login'};
+  let confirm=true, activated;
+  const checks=[];
   const chrome = {
     runtime: {
       id:'self', onMessage:{addListener(cb){receiver=cb;}},
       sendNativeMessage: async (name, data) => {messages.push([name,JSON.stringify(data)]);return true;}
     },
-    tabs:{get:async()=>tab},
+    tabs:{get:async()=>tab,onActivated:{addListener(cb){activated=cb;}},
+      sendMessage:async(id,message,options)=>{
+        checks.push([id,message,options.documentId,options.frameId]);
+        if(confirm==='stale')throw Error('navigated');
+        if(confirm==='switched'){tab.active=false;return true;}
+        return confirm;
+      }},
     windows:{get:async()=>({focused:true})}
   };
   vm.runInNewContext(read('worker.js'), {chrome, importScripts:file=>assert.equal(file,'navigate.js')});
   const send = (msg, source = sender) => new Promise(resolve => {
     if (!receiver(msg, source, resolve)) resolve(false);
   });
+  assert.equal(await send('show',{...sender,documentId:undefined}),false);
+  assert.equal(await send('show',{...sender,frameId:-1}),false);
   assert(await send('show'));
+  assert.deepEqual(checks,[[1,'confirmField','login',2]]);
+  assert.equal(await send('hide',{...sender,frameId:0}),false);
+  assert.equal(await send('hide',{...sender,documentId:'old'}),false);
+  assert(await send('hide'));
+  for(confirm of [false,'stale','switched'])assert.equal(await send('show'),false);
+  assert.equal(tab.active,false);
+  tab.active=true;
+  confirm=true;
+  assert(await send('show'));
+  await activated({tabId:1,windowId:3});
+  await activated({tabId:2,windowId:3});
   assert(await send('menu'));
   assert.equal(await send('menu',{...sender,id:'other'}), false);
   assert.equal(await send({menu:true}), false);
@@ -99,7 +120,9 @@ async function keyboard() {
   tab.active = true; tab.windowId++;
   assert.equal(await send('menu'), false);
   assert.deepEqual(messages, [
-    ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"menu":true}']
+    ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"hide":true}'],
+    ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"hide":true}'],
+    ['org.zocko.keyboard','{"menu":true}']
   ]);
 }
 keyboard().then(()=>console.log('Single-page navigation and keyboard bridge OK'), error=>{

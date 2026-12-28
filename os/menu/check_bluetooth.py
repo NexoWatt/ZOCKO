@@ -14,6 +14,60 @@ PAD = "01:23:45:67:89:AB"
 KEYS = "40:01:02:03:04:05"
 
 
+def check_panel(panel, overview=False):
+    """Measure rendered boxes. A fixed-size panel can fit a TV yet be tiny on it."""
+    m = panel.evaluate("""p=>{
+      const body=p.querySelector('#bt-body'), title=p.querySelector('.bt-title'),
+            foot=p.querySelector('.bt-foot'), done=foot.querySelector('button');
+      const box=el=>el.getBoundingClientRect();
+      const font=el=>el && parseFloat(getComputedStyle(el).fontSize)*box(el).height/el.offsetHeight;
+      const scan=p.querySelector('.bt-scan');
+      return {width:innerWidth,height:innerHeight,panel:box(p).width,
+        fits:[p,body,title,foot,done].every(el=>{
+          const b=box(el);
+          return b.left>=-1&&b.right<=innerWidth+1&&b.top>=-1&&b.bottom<=innerHeight+1&&
+            b.height>0&&el.scrollWidth<=el.clientWidth+1;
+        }),
+        separated:box(title).bottom<=box(body).top+1&&box(body).bottom<=box(foot).top+1,
+        button:box(done).height,heading:font(title.querySelector('h2')),label:font(done),
+        scan:scan&&box(scan).height,detail:font(p.querySelector('.bt-device small'))};
+    }""")
+    w, h = m["width"], m["height"]
+    assert m["fits"] and m["separated"], m
+    assert m["button"] >= 34 and m["label"] >= 12, m
+    if w >= 1280 and h >= 720:
+        assert m["panel"] >= w * .70 and m["heading"] >= h / 32, m
+        assert m["label"] >= h / 54 and m["button"] >= h / 22.5, m
+        if overview:
+            assert m["scan"] and m["scan"] >= h / 22.5, m
+            assert m["detail"] and m["detail"] >= h / 72, m
+
+
+def check_device_navigation(panel):
+    """Use the gamepad path, not Playwright's automatic scrolling before clicks."""
+    result = panel.evaluate("""p=>{
+      const body=p.querySelector('#bt-body'), footer=p.querySelector('.bt-foot button');
+      const buttons=[...p.querySelectorAll('button:not(:disabled)')].filter(b=>b.getClientRects().length);
+      const reached=new Set();
+      let scrolled=false;
+      for(let i=0;i<buttons.length;i++){
+        padKey('down','test');padKeyUp('down','test');
+        const selected=p.querySelectorAll('button.sel');
+        if(selected.length!==1)return {selected:selected.length};
+        const b=selected[0], r=b.getBoundingClientRect();
+        const bounds=(b===footer?p:body).getBoundingClientRect();
+        const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        if(!b.contains(hit)||r.top<bounds.top-1||r.bottom>bounds.bottom+1||
+           r.left<bounds.left-1||r.right>bounds.right+1)
+          return {hidden:b.dataset.action,top:r.top,bottom:r.bottom,view:[bounds.top,bounds.bottom]};
+        reached.add(b.dataset.action);
+        scrolled ||= body.scrollTop>0;
+      }
+      return {all:buttons.every(b=>reached.has(b.dataset.action)),scrolled};
+    }""")
+    assert result == {"all": True, "scrolled": True}, result
+
+
 def check_real_wii(root):
     sys.path.insert(0, str(root / "linux"))
     import launcher
@@ -91,6 +145,8 @@ def check(browser, source):
             return route.fulfill(json={"ok":True,"ready":marker["ready"]})
         if action == "stream-library":
             return route.fulfill(json={"ok":True,"played":[],"fresh":[],"games":[],"video":{}})
+        if action == "sessions":
+            return route.fulfill(json={"ok": True, "sessions": []})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
         if action in ("players","assign-player"):
@@ -161,18 +217,16 @@ def check(browser, source):
     assert button("done").evaluate("b=>b.classList.contains('sel')")
     assert calls and all(p["action"] == "bt-status" for p in calls)
     for width, height in ((320, 568), (390, 844), (640, 320), (854, 390),
-                          (1280, 720), (1920, 1080), (960, 540)):
+                          (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (960, 540)):
         page.set_viewport_size(dict(width=width, height=height))
-        assert panel.evaluate("""p=>[p,p.querySelector('#bt-body')].every(
-           el=>el.scrollWidth<=el.clientWidth+1)&&p.getBoundingClientRect().bottom<=innerHeight+1"""), width
-        assert button("done").evaluate("b=>b.getBoundingClientRect().bottom<=innerHeight"), width
+        check_panel(panel, overview=True)
     button("players").tap()
     assert panel.locator(".bt-slot").count()==4
     assert "Controller 1 · Master" in panel.inner_text() and "Wii Remote" in panel.inner_text()
     assert not panel.locator("img").count()
-    for width,height in ((320,568),(640,360),(1280,720)):
+    for width,height in ((320,568),(640,360),(1920,1080),(3840,2160),(1280,720)):
         page.set_viewport_size(dict(width=width,height=height))
-        assert panel.locator("#bt-body").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+        check_panel(panel)
     button("player:"+"b"*32).tap()
     button("place:1").tap()
     page.locator('.bt-slot.current:has-text("Master"):has-text("Wii Remote")').wait_for()
@@ -189,10 +243,11 @@ def check(browser, source):
     assert button("players").is_visible()
     print("OK · Four player slots, Wii Remote as master, gamepad filtering, preserved escaping and back navigation")
     for guide in ("joy", "wii"):
-        for width, height in ((320, 568), (640, 360)):
+        for width, height in ((320, 568), (640, 360), (1920, 1080), (3840, 2160)):
             page.set_viewport_size(dict(width=width, height=height))
             button(guide).tap()
             panel.locator(".bt-guide").wait_for()
+            check_panel(panel)
             assert panel.locator("#bt-body").evaluate("""el=>el.scrollTop===0&&el.scrollWidth<=el.clientWidth+1&&
               (innerWidth<640||el.scrollHeight<=el.clientHeight+1)"""), (guide, width)
             expected = (("SYNC", "SL", "SR", "Joy-Con 2") if guide == "joy" else
@@ -227,7 +282,7 @@ def check(browser, source):
     page.reload()
     button("done").click()
     panel.wait_for(state="detached")
-    print("OK · erster Start, sieben Bildschirmgrößen, Überspringen per B und Maus, lokales Profil")
+    print("OK · erster Start, neun Bildschirmgrößen bis 4K, Überspringen per B und Maus, lokales Profil")
 
     system()
     button("usb").tap()
@@ -256,6 +311,16 @@ def check(browser, source):
     button("pair").tap()
     page.get_by_text("012345", exact=True).wait_for()
     assert not panel.locator("img").count()
+    page.set_viewport_size(dict(width=3840, height=2160))
+    check_panel(panel)
+    assert panel.evaluate("""p=>{
+      const body=p.querySelector('#bt-body'), code=p.querySelector('.bt-code');
+      const r=code.getBoundingClientRect();
+      return code.textContent==='012345' && body.scrollHeight<=body.clientHeight+1 &&
+        r.height>=100 && parseFloat(getComputedStyle(code).fontSize)>=80 &&
+        code.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }"""), "UHD pairing code must be legible without scrolling"
+    page.set_viewport_size(dict(width=960, height=540))
     button("accept").click()
     device.wait_for()
     assert "Verbunden" in device.inner_text()
@@ -337,6 +402,41 @@ def check(browser, source):
     state.update(devices=[])
     nintendo.clear()
     print("OK · Nintendo-Anleitungen, Namensauflösung, Joy-Con einzeln, Wii Remote und Wii Remote Plus")
+    state["devices"] = [dict(pad, id=f"02:34:56:78:90:{i:02X}",
+                             name=("W"*52 if i == 7 else f"Controller {i+1}")) for i in range(16)]
+    for width, height in ((3840, 2160), (1920, 1080), (640, 320), (320, 568)):
+        page.set_viewport_size(dict(width=width, height=height))
+        system()
+        devices = panel.locator('[data-action^="os:bt:device:"]')
+        devices.nth(15).wait_for()
+        check_panel(panel, overview=True)
+        check_device_navigation(panel)
+        # Up from the footer selects the last device. A/B must return to the
+        # same item even when the OS changes the discovery order on each poll.
+        gamepad("up")
+        last = devices.last.get_attribute("data-action")
+        assert devices.last.evaluate("b=>b.classList.contains('sel')"), width
+        if width == 3840:
+            for w, h in ((1280, 720), (3840, 2160)):
+                page.set_viewport_size(dict(width=w, height=h))
+                # Wait for the application's own resize handler. A locator
+                # click or focus() here could hide a broken scroll position.
+                page.wait_for_function("""([width,key])=>{
+                  const b=document.querySelector('#bt-body button.sel');
+                  if(innerWidth!==width||b?.dataset.action!==key)return false;
+                  const r=b.getBoundingClientRect(), body=b.closest('#bt-body').getBoundingClientRect();
+                  return r.top>=body.top-1 && r.bottom<=body.bottom+1 &&
+                    b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+                }""", arg=[w, last])
+                check_panel(panel, overview=True)
+        gamepad("a")
+        button("cancel").wait_for()
+        gamepad("b")
+        assert panel.locator("button.sel").get_attribute("data-action") == last, width
+        gamepad("b")
+        panel.wait_for(state="detached")
+    state["devices"] = []
+    print("OK · Systemcontroller bis 4K, alle Geräte per Gamepad erreichbar, Fokus nach Zurück")
     state.update(powered=False)
     system()
     button("enable").click()

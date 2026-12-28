@@ -72,7 +72,7 @@ def exercise(browser, arch, model):
     assert page.locator('#os-system .sel[data-action="session:show"]').count()
     pad('down')
     assert page.locator('.sel[data-action="quality:open"]').count()
-    for w,h in ((320,640),(400,300),(640,360),(800,480),(1280,800),(1920,1080),(960,540)):
+    for w,h in ((320,640),(400,300),(640,360),(800,480),(1280,800),(1920,1080),(2560,1440),(3840,2160),(960,540)):
         page.set_viewport_size(dict(width=w,height=h))
         tap('os:section:3')
         assert page.locator('.sel[data-action="os:diagnostics"]').count()

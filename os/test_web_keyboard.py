@@ -78,6 +78,33 @@ class KeyboardBridge(unittest.TestCase):
                 self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(), candidate))
             self.assertEqual(path.read_bytes(), b"untouched")
 
+    @staticmethod
+    def _mock_keyboard(page):
+        page.add_init_script("""
+            window.calls = [];
+            window.hides = 0;
+            window.accept = true;
+            window.confirmations = [];
+            window.ask = (msg, id='test') => {
+                let result;
+                receiver(msg, {id}, value => result=value);
+                return result;
+            };
+            window.chrome = window.chrome || {};
+            window.chrome.runtime = {
+                id:'test', onMessage:{addListener: f => window.receiver=f},
+                sendMessage: async msg => {
+                    if(msg==='hide'){ ++window.hides; return true; }
+                    calls.push(msg);
+                    if(msg!=='show')return true;
+                    window.beforeConfirm?.();
+                    const confirmed=ask('confirmField');
+                    confirmations.push([ask('confirmField','other'),confirmed]);
+                    return confirmed && window.accept;
+                }
+            };
+        """ + (EXT / "focus.js").read_text())
+
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
     def test_dom(self):
         from playwright.sync_api import sync_playwright
@@ -87,14 +114,7 @@ class KeyboardBridge(unittest.TestCase):
             page.set_default_timeout(3000)
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.add_init_script("""
-                window.calls = [];
-                window.chrome = window.chrome || {};
-                window.chrome.runtime = {
-                    id:'test', onMessage:{addListener: f => window.receiver=f},
-                    sendMessage: async msg => calls.push(msg)
-                };
-            """ + (EXT / "focus.js").read_text())
+            self._mock_keyboard(page)
             def fixture(req):
                 if req.request.url.startswith('https://frame.invalid/'):
                     return req.fulfill(content_type='text/html', body='<input type=password>')
@@ -117,7 +137,8 @@ class KeyboardBridge(unittest.TestCase):
             self.assertTrue(page.evaluate("compare('test', location.href)"))
             self.assertFalse(page.evaluate("compare('test', location.href + 'other')"))
             self.assertIsNone(page.evaluate("compare('other', location.href)"))
-            self.assertFalse(page.frames[1].evaluate("window.receiver"))
+            self.assertIsNone(page.frames[1].evaluate("ask({sameUrl:location.href})"))
+            self.assertFalse(page.frames[1].evaluate("ask('confirmField')"))
             page.evaluate("email.focus();email.click()")
             for selector in ('[type=checkbox]','[readonly]','[inputmode=none]','button'):
                 page.locator(selector).click()
@@ -131,23 +152,34 @@ class KeyboardBridge(unittest.TestCase):
                 page.wait_for_function('n => calls.length >= n', arg=i)
                 self.assertEqual(page.evaluate("calls"), ['show'] * i)
             frame = page.frames[1]
+            self.assertEqual(page.evaluate("confirmations"), [[None, True]] * 6)
+            self.assertFalse(page.evaluate("ask('confirmField')"))
             frame.locator("input").click()
             frame.wait_for_function("calls.length")
             self.assertEqual(frame.evaluate("calls"), ["show"])
+            self.assertEqual(frame.evaluate("confirmations"), [[None, True]])
             page.locator("#low").click()
             page.wait_for_function("calls.length === 7")
             page.wait_for_function("low.getBoundingClientRect().bottom <= innerHeight*.36")
             self.assertTrue(page.evaluate("document.activeElement===low"))
+            count = page.evaluate("document.body.childElementCount")
+            page.locator("#low").click()
+            page.wait_for_function("calls.length === 8")
+            self.assertEqual(page.evaluate("document.body.childElementCount"), count)
+            page.evaluate("window.hides=0")
             page.evaluate("low.blur()")
+            page.wait_for_function("hides===1")
             page.wait_for_function("document.documentElement.scrollHeight <= innerHeight")
             page.evaluate("dispatchEvent(new KeyboardEvent('keydown',{key:'F10'}))")
             page.keyboard.press("Control+F10")
-            self.assertEqual(page.evaluate("calls"), ["show"] * 7)
+            self.assertEqual(page.evaluate("calls"), ["show"] * 8)
             page.keyboard.press("F10")
-            self.assertEqual(page.evaluate("calls"), ["show"] * 7 + ["menu"])
+            self.assertEqual(page.evaluate("calls"), ["show"] * 8 + ["menu"])
             page.evaluate("""() => {
                 window.importScripts = () => {};
                 window.output = [];
+                window.checks = [];
+                window.confirmed = true;
                 window.tab = {active:true, windowId:1, id:2};
                 window.win = {focused:true};
                 window.chrome = Object.assign(window.chrome, {
@@ -158,21 +190,136 @@ class KeyboardBridge(unittest.TestCase):
                       output.push([name,JSON.stringify(data)]);
                       return true;
                     }},
-                    tabs: {get: async () => tab}, windows: {get: async () => win}
+                    tabs: {get: async () => tab, sendMessage: async (id,msg,opts)=>{
+                        checks.push([id,msg,opts]);
+                        return window.confirmed;
+                    }}, windows: {get: async () => win}
                 });
-                window.call = (message="show") => new Promise(resolve => {
-                    if(!listener(message,{id:"test",tab},resolve))resolve(false);
+                window.call = (message="show",documentId="doc",frameId=2) => new Promise(resolve => {
+                    if(!listener(message,{id:"test",tab,documentId,frameId},resolve))resolve(false);
                 });
             }""")
             page.add_script_tag(content=(EXT / "worker.js").read_text())
             self.assertFalse(page.evaluate("win.focused=false;call()"))
             self.assertFalse(page.evaluate("win.focused=true;tab.active=false;call()"))
-            self.assertTrue(page.evaluate("tab.active=true;call()"))
+            self.assertFalse(page.evaluate("tab.active=true;call('show','')"))
+            self.assertFalse(page.evaluate("call('show','doc',-1)"))
+            self.assertFalse(page.evaluate("window.confirmed=false;call()"))
+            self.assertTrue(page.evaluate("window.confirmed=true;call()"))
+            self.assertFalse(page.evaluate("call('hide','other')"))
+            self.assertFalse(page.evaluate("call('hide','doc',0)"))
+            self.assertTrue(page.evaluate("call('hide')"))
             self.assertTrue(page.evaluate("call('menu')"))
             self.assertFalse(page.evaluate("call({menu:true})"))
+            self.assertEqual(page.evaluate("checks"), [
+                [2,"confirmField",{"frameId":2,"documentId":"doc"}]] * 2)
             self.assertEqual(page.evaluate("output"), [
                 ["org.zocko.keyboard",keyboard.SHOW.decode("ascii")],
+                ["org.zocko.keyboard",'{"hide":true}'],
                 ["org.zocko.keyboard",keyboard.MENU.decode("ascii")]])
+            self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_keyboard_gestures(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page(has_touch=True)
+            page.set_default_timeout(3000)
+            self._mock_keyboard(page)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.route("**/*", lambda req: req.fulfill(content_type="text/html", body="""
+                <meta name="viewport" content="width=device-width">
+                <input id=first autofocus><input id=second>
+                <label for=first><span>First</span></label>
+                <div onclick="setTimeout(()=>later.focus(), 170)">
+                  <span id=wrapper>Later</span><input id=later></div>
+                <div><input id=old onmousedown="event.preventDefault()"
+                    onclick="setTimeout(()=>{let next=document.createElement('input');
+                       this.replaceWith(next);next.focus()}, 65)"></div>
+                <input id=touch><input id=pointer>
+                <input id=inactive aria-disabled=true><input id=ghost style="opacity:0">
+                <input id=small style="width:2px;height:2px;padding:0">
+                <div><canvas height=45 onclick="chat.focus()"></canvas><input id=chat></div>
+                <button id=done>Done</button>
+                <script>
+                    touch.addEventListener('touchstart', e=>{
+                        e.preventDefault();touch.focus()
+                    },{passive:false});
+                    pointer.onpointerdown=e=>{e.preventDefault();pointer.focus()};
+                    window.clicks=0;
+                    touch.onclick=()=>++window.clicks;
+                    window.reads=0;
+                    Object.defineProperty(HTMLInputElement.prototype,'value',{
+                        get(){++window.reads;return '';}
+                    });
+                </script>"""))
+            page.goto("https://test.invalid/")
+            page.wait_for_function("document.activeElement===first")
+            page.evaluate("""() => {
+                second.focus();second.click();
+                dispatchEvent(new KeyboardEvent('keydown',{key:'Tab'}));
+                first.dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true}));
+                first.focus();
+                first.dispatchEvent(new PointerEvent('pointerup',{isPrimary:true}));
+            }""")
+            page.wait_for_timeout(150)
+            for selector in ("#inactive", "#ghost", "#small", "canvas"):
+                page.locator(selector).click(force=True)
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("[calls,hides]"), [[],0])
+            page.evaluate("first.focus()")
+            for i, key in enumerate(("Tab","Shift+Tab"), 1):
+                page.keyboard.press(key)
+                page.wait_for_function("n => calls.length===n", arg=i)
+            for i, selector in enumerate(("label span","#wrapper","#old","#pointer","#touch"), 3):
+                el = page.locator(selector)
+                if selector == "#touch":
+                    el.tap()
+                else:
+                    el.click()
+                page.wait_for_function("n => calls.length===n", arg=i)
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("[calls,confirmations,clicks,hides,reads]"),
+                             [["show"] * 7, [[None,True]] * 7, 0, 0, 0])
+            page.locator("#done").click()
+            page.wait_for_function("hides===1")
+            # The worker must re-confirm the original, still usable field.
+            page.evaluate("() => {window.beforeConfirm=()=>second.focus()}")
+            page.locator("#first").click()
+            page.wait_for_function("confirmations.length===8")
+            page.evaluate("() => {window.beforeConfirm=()=>{first.readOnly=true}}")
+            page.locator("#first").click()
+            page.wait_for_function("confirmations.length===9")
+            self.assertEqual(page.evaluate("confirmations.slice(-2)"), [[None,False]] * 2)
+            page.evaluate("first.readOnly=false;window.beforeConfirm=null;window.accept=1")
+            page.locator("#first").click()
+            page.wait_for_function("confirmations.length===10")
+            page.locator("#done").click()
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("hides"), 1)
+            page.evaluate("window.accept=true")
+            page.locator("#first").click()
+            page.wait_for_function("confirmations.length===11")
+            page.evaluate("dispatchEvent(new Event('pagehide'));first.blur()")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("[hides,reads]"), [2,0])
+            # Only keyup arrives in the receiving frame when tabbing into
+            # a sign-in form or back to its parent document.
+            page.route("https://login.invalid/", lambda req: req.fulfill(
+                content_type="text/html", body="<input type=password>"))
+            page.route("https://main.invalid/", lambda req: req.fulfill(
+                content_type="text/html", body='<input autofocus><iframe src="https://login.invalid/"></iframe>'))
+            page.goto("https://main.invalid/")
+            page.wait_for_function("document.activeElement===document.querySelector('input')")
+            page.keyboard.press("Tab")
+            page.frames[1].wait_for_function("calls.length===1")
+            page.keyboard.press("Shift+Tab")
+            page.wait_for_function("calls.length===1")
+            for frame in page.frames:
+                self.assertEqual(frame.evaluate("[calls,confirmations]"), [["show"],[[None,True]]])
             self.assertEqual(errors, [])
             browser.close()
 

@@ -8,10 +8,44 @@ import time
 
 PIPE = "/run/user/1000/zocko-keyboard"
 ORIGIN = "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
-# Two fixed, equal-length messages. No variable fields or user content.
+# Fixed, equal-length messages. No variable fields or user content.
 SHOW = b'{"show":true}'
 MENU = b'{"menu":true}'
-STAMP = struct.Struct("=cd")
+HIDE = b'{"hide":true}'
+STAMP = struct.Struct("=cdI")  # action, monotonic timestamp, X11 window
+
+
+def _active_window():
+    """Snapshot only Openbox's foreground XID, never a title or URL."""
+    import ctypes as c
+    try:
+        x = c.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = c.c_void_p
+        x.XDefaultRootWindow.restype = x.XInternAtom.restype = c.c_ulong
+        display = c.c_void_p(x.XOpenDisplay(None))
+    except (AttributeError, OSError):
+        return None
+    if not display:
+        return None
+    data = c.c_void_p()
+    try:
+        atom = c.c_ulong(x.XInternAtom(display, b"_NET_ACTIVE_WINDOW", 1))
+        if not atom:
+            return None
+        root = c.c_ulong(x.XDefaultRootWindow(display))
+        actual, fmt, count, pending = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong()
+        # XA_WINDOW is 33. Xlib returns each format-32 item in a native long.
+        result = x.XGetWindowProperty(display, root, atom, 0, 1, 0, 33,
+                                      c.byref(actual), c.byref(fmt), c.byref(count),
+                                      c.byref(pending), c.byref(data))
+        if result or actual.value != 33 or fmt.value != 32 or count.value != 1 or pending.value or not data:
+            return None
+        xid = c.cast(data, c.POINTER(c.c_ulong))[0]
+        return xid if 0 < xid <= 0xffffffff else None
+    finally:
+        if data:
+            x.XFree(data)
+        x.XCloseDisplay(display)
 
 
 def _open(path, flags):
@@ -34,7 +68,7 @@ def listen(path=PIPE):
         return None  # Manual keyboard must still work.
 
 
-def requested(fd, since, now=None):
+def requested(fd, since, now=None, *, target=None):
     if fd is None:
         return None
     try:
@@ -43,31 +77,47 @@ def requested(fd, since, now=None):
         return None
     if now is None:
         now = time.monotonic()
-    # Ignore stale signals after changing windows or a delayed GTK tick.
+    # The dock discovers a newly focused window on a 180 ms timer. Only an
+    # exact, nonzero XID match may bridge that one tick of scheduling delay.
+    if target is not None:
+        if type(target) is not int or not 0 < target <= 0xffffffff:
+            return None
+        since -= 0.180
     request = None
     if len(data) % STAMP.size == 0:
-        for kind, stamp in STAMP.iter_unpack(data):
+        for kind, stamp, xid in STAMP.iter_unpack(data):
+            if target is not None and xid != target:
+                continue
             if since <= stamp <= now and now - stamp < 1:
-                request = {b"k": "keyboard", b"m": "menu"}.get(kind)
+                request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
     return request
 
 
-def notify(origin, stream, path=PIPE):
+def notify(origin, stream, path=PIPE, *, target=0):
+    stamp = time.monotonic()
     if origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW)):
         return False
-    kind = {SHOW: b"k", MENU: b"m"}.get(stream.read(len(SHOW)))
+    kind = {SHOW: b"k", MENU: b"m", HIDE: b"h"}.get(stream.read(len(SHOW)))
     if not kind:
         return False
     try:
         fd = _open(path, os.O_WRONLY)
         try:
-            return os.write(fd, STAMP.pack(kind, time.monotonic())) == STAMP.size
+            return os.write(fd, STAMP.pack(kind, stamp, target)) == STAMP.size
         finally:
             os.close(fd)
     except OSError:
         return False
 
 
+def _native(origin, stream, path=PIPE):
+    # Capture the window before waiting for a possible delayed message.
+    if origin != ORIGIN:
+        return False
+    xid = _active_window()
+    return bool(xid and notify(origin, stream, path, target=xid))
+
+
 if __name__ == "__main__":
-    result = b"true" if notify(sys.argv[1] if len(sys.argv)>1 else "", sys.stdin.buffer) else b"false"
+    result = b"true" if _native(sys.argv[1] if len(sys.argv)>1 else "", sys.stdin.buffer) else b"false"
     sys.stdout.buffer.write(struct.pack("=I", len(result)) + result)

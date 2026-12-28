@@ -329,6 +329,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.9 · Bildschirmtastatur und 4K-Menü**\n\n"
+           "- **E-Mail, Passwort und Suche** · Klicke oder tippe ins sichtbare Textfeld, auch wenn dort schon der Cursor steht. "
+           "Das funktioniert in normalen Cloud-Fenstern jetzt auch im Spielmodus. Die Tastatur prüft den Fokus im gewählten Dokument und liest keine Feldinhalte.\n"
+           "- **Controller** · Für den Mauszeiger halte **View + Menü** oder **Share + Options** 1,2 Sekunden und lasse los. "
+           "Klicke mit **A / Kreuz** oder wechsle mit **L1 / R1** zum Feld. **B / Kreis** schließt die Tastatur. **R3** schaltet vom Webmodus zurück ins Spiel. "
+           "Für Sonderfelder und den Luna-Kompatibilitätsmodus kannst du im Webmodus **Share / Select** kurz drücken.\n"
+           "- **System → Controller & Bluetooth** · Bei WQHD und 4K wachsen Texte, Tasten, Spielerplätze und Kopplungscodes mit dem Menü. Die HDMI-Auflösung bleibt erhalten.\n"
+           "- **Im Paket enthalten** · Unter **Cloud → Dienste → Stream einstellen** kannst du bei später Steuerung **Direkt** testen. "
+           "Spiel speichern, laufende Downloads abwarten und das Cloud-Fenster neu öffnen. Enthält auch die Grafikprofile und den HDMI-Test für geeignete Pi-5-Anzeigen.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** oder [USB-Update](https://nexowatt.github.io/ZOCKO/#usb). "
+           "[Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.9/os/README.md#zocko-web). "
+           "Mit lokalen Testformularen in Chromium und virtueller X11-Sitzung geprüft. Keine echte Anmeldung bei Microsoft oder Google.\n\n"
+           if tag == "v0.12.9" else "")
         + ("\n\n**ZOCKO OS 0.12.8 · Luna und Cloud-Steuerung**\n\n"
            "- **Cloud → Dienste → Stream einstellen** bietet **Direkt** für möglichst wenig Videopuffer bei stabiler Verbindung und **Ruhiges Bild** bei Schwankungen. "
            "Browserstandard bleibt voreingestellt. Speichere nach der Auswahl dein Spiel und starte das Cloud-Fenster neu. "

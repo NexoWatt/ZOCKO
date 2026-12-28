@@ -1,14 +1,15 @@
 // Isolated content script. Never read field contents or labels.
 (() => {
-  if (window === window.top) {
-    // Compare locally, without exposing either address to the other page
-    // world or the native host. Avoid reloading an existing session.
-    chrome.runtime.onMessage.addListener((message, sender, reply) => {
-      if (sender.id === chrome.runtime.id && typeof message?.sameUrl === 'string') {
-        reply(location.href === message.sameUrl);
-      }
-    });
-  }
+  let gesture, checking, pressed, expiry, hideTimer, shown = false;
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (sender.id !== chrome.runtime.id) return;
+    if (message === 'confirmField') {
+      reply(!!checking && gesture === checking && activeField() === checking.field);
+    } else if (window === window.top && typeof message?.sameUrl === 'string') {
+      // Compare only in this document. Never forward either URL.
+      reply(location.href === message.sameUrl);
+    }
+  });
   window.addEventListener('keydown', event => {
     if (event.key !== 'F10' || !event.isTrusted || event.repeat || event.ctrlKey ||
         event.altKey || event.shiftKey || event.metaKey || !document.hasFocus() ||
@@ -21,9 +22,12 @@
   const types = new Set(['text','email','password','number','tel','url','search']);
   // The keyboard overlays the lower part of the screen and never resizes
   // the game. Allow scrolling past the final field until it loses focus.
+  const revealed = new WeakSet();
   function reveal(field) {
     const height = window.innerHeight;
-    if (field.getBoundingClientRect().bottom <= height * .54) return;
+    if (revealed.has(field) || field.getBoundingClientRect().bottom <= height * .54) return;
+    revealed.add(field);
+    field.addEventListener('blur', () => revealed.delete(field), {once:true});
     const align = () => {
       field.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
       const delta = field.getBoundingClientRect().top - height * .3;
@@ -43,22 +47,145 @@
     if (field.getBoundingClientRect().bottom >= before) gap.remove();
     else field.addEventListener('blur', () => gap.remove(), {once:true});
   }
-  // Trusted clicks include touch and the X11 pointer driven by a controller.
-  window.addEventListener('click', event => {
-    if (!event.isTrusted || event.button !== 0 || !document.hasFocus() ||
-        document.visibilityState !== 'visible') return;
-    const field = event.composedPath().find(node => node instanceof HTMLElement && (
-      node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement ||
-      (node.isContentEditable && node.hasAttribute('contenteditable'))));
-    if (!field || field.inputMode === 'none' || field.readOnly || field.matches(':disabled') ||
-        (field instanceof HTMLInputElement && !types.has(field.type))) return;
-    requestAnimationFrame(() => {
-      const active = () => field.isConnected && field.matches(':focus') &&
-        document.hasFocus() && document.visibilityState === 'visible';
-      if (!active()) return;
-      chrome.runtime.sendMessage('show').then(accepted => {
-        if (accepted && active()) reveal(field);
-      }).catch(() => {});
+  function focused() {
+    let node = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    return node;
+  }
+  function editor(node) {
+    return node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement ||
+      (node instanceof HTMLElement && node.isContentEditable && node.hasAttribute('contenteditable'));
+  }
+  function activeField() {
+    if (!document.hasFocus() || document.visibilityState !== 'visible') return;
+    const field = focused();
+    if (!editor(field) || !field.isConnected || !field.matches(':focus') ||
+        field.inputMode === 'none' || field.readOnly || field.matches(':disabled') ||
+        field.closest('[inert],[aria-disabled="true"],[aria-readonly="true"],[aria-hidden="true"]') ||
+        (field instanceof HTMLInputElement && !types.has(field.type)) ||
+        !field.checkVisibility({opacityProperty:true,visibilityProperty:true})) return;
+    const rect = field.getBoundingClientRect();
+    if (Math.min(innerWidth,rect.right)-Math.max(0,rect.left) >= 8 &&
+        Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top) >= 8) return field;
+  }
+
+  // Never dismiss a manually opened keyboard. A blur and the next focus can
+  // be part of the same gesture, including a framework replacing the input.
+  function hide() {
+    clearTimeout(hideTimer);
+    if (!shown) return;
+    shown = false;
+    chrome.runtime.sendMessage('hide').catch(() => {});
+  }
+  function leave() {
+    if (!shown) return;
+    clearTimeout(hideTimer);
+    // Let a tap finish transferring focus, even for an async click handler.
+    const switching = pressed || (gesture && !gesture.sent && !gesture.tab);
+    hideTimer = setTimeout(() => {
+      if (!activeField()) hide();
+    }, switching ? 650 : 100);
+  }
+  function cancel() {
+    gesture = pressed = undefined;
+    clearTimeout(expiry);
+  }
+  function suspend() {
+    cancel();
+    hide();
+  }
+  window.addEventListener('focusout', leave, true);
+  window.addEventListener('blur', () => { cancel(); leave(); });
+  window.addEventListener('pagehide', suspend);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
+
+  function check(request) {
+    if (!request || request !== gesture || request.sent || request.queued || checking) return;
+    request.queued = true;
+    requestAnimationFrame(async () => {
+      request.queued = false;
+      if (request !== gesture || request.sent || checking) return;
+      const field = activeField();
+      if (!field || !request.related(field)) return;
+      request.sent = true;
+      request.field = field;
+      checking = request;
+      try {
+        if (await chrome.runtime.sendMessage('show') === true) {
+          shown = true;
+          if (field === activeField()) reveal(field);
+          else leave();
+        }
+      } catch {} finally {
+        checking = undefined;
+        check(gesture);
+      }
     });
+  }
+  function arm(request) {
+    if (!request) return;
+    gesture = request;
+    clearTimeout(expiry);
+    // Focus can arrive after a delayed click handler. No polling, mutation
+    // observer or general reaction to scripted autofocus outside a gesture.
+    expiry = setTimeout(() => { gesture = undefined; }, 650);
+    check(request);
+  }
+  window.addEventListener('focusin', event => { if (event.isTrusted) check(gesture); }, true);
+
+  function pointer(event) {
+    const path = event.composedPath();
+    const direct = path.find(editor) || path.find(el => el instanceof HTMLLabelElement)?.control;
+    const parent = direct?.parentNode;
+    const target = path[0];
+    if (!direct && (target instanceof HTMLCanvasElement || target instanceof HTMLVideoElement)) return;
+    // Allow a wrapper or its icon to focus a child. Do not treat the whole
+    // page, a sibling form or an unrelated game canvas as an editing gesture.
+    const containers = direct ? [] : path.slice(0, 3).filter(el => el instanceof HTMLElement &&
+      el !== document.body && el !== document.documentElement &&
+      el.childElementCount > 0 && el.childElementCount <= 6);
+    if (!direct && !containers.length) return;
+    const before = focused();
+    return {id:event.pointerId, x:event.clientX, y:event.clientY, related(field) {
+      if (direct) return direct === field || (!direct.isConnected && parent === field.parentNode);
+      return containers.some(el => (el === target || field !== before) &&
+        el.contains(field) && el.getBoundingClientRect().height <= 160);
+    }};
+  }
+  window.addEventListener('pointerdown', event => {
+    if (!event.isTrusted) return;
+    cancel();
+    if (event.button === 0 && event.isPrimary) pressed = pointer(event);
+  }, true);
+  window.addEventListener('pointercancel', event => {
+    if (event.isTrusted && event.pointerId === pressed?.id) cancel();
+  }, true);
+  window.addEventListener('pointerup', event => {
+    if (!event.isTrusted || !pressed || event.pointerId !== pressed.id) return;
+    const down = pressed;
+    pressed = undefined;
+    if (event.button === 0 && Math.hypot(event.clientX-down.x,event.clientY-down.y) <= 12) arm(down);
+  }, true);
+  window.addEventListener('click', event => {
+    if (!event.isTrusted || event.button !== 0) return;
+    // Pointer events and the click forwarded by a label share one request.
+    if (!gesture || gesture.tab) arm(pointer(event));
+    else check(gesture);
+  }, true);
+  function isTab(event) {
+    return event.isTrusted && event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey;
+  }
+  window.addEventListener('keydown', event => {
+    if (!isTab(event)) return;
+    cancel();
+    const before = focused();
+    arm({tab:true, related:field => field !== before});
+  }, true);
+  // When Tab traverses an iframe boundary only the old document receives
+  // keydown. The new one receives keyup on the actual destination field.
+  window.addEventListener('keyup', event => {
+    if (!isTab(event) || gesture?.tab) return;
+    const target = event.composedPath()[0];
+    if (editor(target)) arm({tab:true, related:field => field === target});
   }, true);
 })();

@@ -31,6 +31,11 @@ const osInputs=(()=>{
    for(const event of ['pointermove','pointerdown']){
      document.addEventListener(event,e=>activity(e.pointerType==='touch'?'touch':'mouse'),options);
    }
+   // The old scroll offset can put a selected device outside the list
+   // when HDMI changes to a higher resolution while the dialog is open.
+   window.addEventListener('resize',()=>{
+     if(s.body.contains(selection))selection.scrollIntoView({block:'nearest',inline:'nearest'});
+   },options);
    renderPanel(s,'os:bt:done');
    live(s);
    s.monitor=setInterval(()=>live(s),150);

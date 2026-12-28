@@ -143,7 +143,7 @@ class ExternalWindows(unittest.TestCase):
                                    ('hold-pair','ok','delete'), ('toggle',), ('mode','ok'), ('toggle','hold-start','ok')]
         timers = repository.GLib.timeout_add
         watcher = Mock()
-        watcher.changed.side_effect = [True, None, False, True, False, True]
+        watcher.changed.side_effect = [True, None, False, True, False, True, None]
         mouse = bar.get_display.return_value.get_default_seat.return_value.get_pointer.return_value
         mouse.get_position.return_value = (screen, 400, 300)
         bar.get_allocated_height.return_value = 80
@@ -189,6 +189,42 @@ class ExternalWindows(unittest.TestCase):
                 refresh()
                 bar.set_visible.assert_called_with(False)
                 self.assertEqual(stream.fullscreen.call_count, 3)
+                # Login field click with queued game actions. Only subsequent
+                # controller events may type. Leaving the field restores the lock.
+                panel.show.side_effect = lambda: setattr(panel.get_visible, 'return_value', True)
+                panel.hide.side_effect = lambda: setattr(panel.get_visible, 'return_value', False)
+                reader.poll.side_effect = [('ok','enter'), (), ('ok',), ('ok',), ('toggle','ok'), ()]
+                bridge = sys.modules['web_keyboard']
+                bridge.requested.return_value = 'keyboard'
+                poll()
+                bridge.requested.assert_called_with(None, unittest.mock.ANY, target=123)
+                panel.show.assert_called_with()
+                self.assertTrue(panel.get_visible())
+                reader.set_game.assert_called_with(False)
+                keys.send.assert_not_called()
+                poll()
+                self.assertEqual(panel.show.call_count, 2)
+                bridge.requested.return_value = None
+                poll()
+                keys.send.assert_called_once_with(123, 'q')
+                bridge.requested.return_value = 'hide'
+                poll()
+                self.assertFalse(panel.get_visible())
+                reader.set_game.assert_called_with(True)
+                bridge.requested.return_value = None
+                poll()
+                keys.pointer.assert_not_called()
+                keys.send.assert_called_once_with(123, 'q')
+                bridge.requested.return_value = 'keyboard'
+                poll()
+                self.assertTrue(panel.get_visible())
+                # No remaining client, but _NET_ACTIVE_WINDOW is still set.
+                screen.get_window_stack.return_value = []
+                refresh()
+                self.assertFalse(panel.get_visible())
+                screen.get_window_stack.return_value = [stream]
+                refresh()
+                reader.set_game.assert_called_with(True)
                 stream.unfullscreen.assert_not_called()
                 gtk.main_quit.assert_not_called()
 
@@ -197,7 +233,7 @@ class ExternalWindows(unittest.TestCase):
                                       "browser_pad": pads, "browser_input": keys}), patch.object(sys, 'path', sys.path[:]):
             sys.modules["web_keyboard"].requested.return_value = False
             helper["main"]()
-        watcher.close.assert_called_once()
+        self.assertEqual(watcher.close.call_count, 2)  # Lost window and final shutdown.
 
     def test_web_tools_only_offer_single_page_commands(self):
         dock = runpy.run_path(str(self.bin_dir / 'browser_bar.py'))
