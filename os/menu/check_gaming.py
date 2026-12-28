@@ -230,6 +230,8 @@ def test(browser, pc):
     state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
     sessions, operations=[], []
     live, polls={}, []
+    hdmi_calls=[]
+    downloads=dict(ok=True,running=0)
     steam_calls=[]
     steam_page={}
     boost_calls=[]
@@ -239,12 +241,19 @@ def test(browser, pc):
         if req.url==URL:return route.fulfill(content_type='text/html',body=PAGE)
         if not req.url.startswith(URL+'api/'):return route.abort()
         if req.url.endswith('/apps'):return route.fulfill(json=data)
+        if req.url.endswith('/download-status'):return route.fulfill(json=downloads)
         if req.url.endswith(('/steam-game','/launch','/browser')):
             steam_calls.append(req.post_data_json)
             return route.fulfill(json=dict(ok=True))
         if req.url.endswith('/os'):
             body=req.post_data_json
             action=body['action']
+            if action.startswith('hdmi-'):
+                assert not pc
+                hdmi_calls.append(body)
+                if action=='hdmi-test':
+                    return route.fulfill(json=dict(ok=True,state='testing',seconds=12,id='abc',previous='3840 × 2160 · 30 Hz'))
+                return route.fulfill(json=dict(ok=True,state='available',previous='3840 × 2160 · 30 Hz'))
             if action=='stream-library':return route.fulfill(json=dict(ok=True,**live))
             if action=='sessions':
                 polls.append(True)
@@ -470,7 +479,7 @@ def test(browser, pc):
     assert not steam_calls
     tap('free:cloud:1815780')
     expect(page.locator('#popup')).to_be_hidden()
-    assert steam_calls==[dict(id='screen:pick-asphalt')]
+    assert steam_calls==[dict(id='screen:direct:pick-asphalt')]
     steam_calls.clear()
     steam_page['menu']='steam:1815780'
     device['freeMB']=40000
@@ -656,15 +665,48 @@ def test(browser, pc):
     expect(hub.locator('.main')).to_have_text('Bibliothek')
     tap('page:2','body')
     tap('cloud:0','main')
+    tap('cloud:luna-check','main')
+    with page.expect_response('**/api/launch'):
+        tap('cloud:luna')
+    assert steam_calls[-1]==dict(id='screen:direct:luna'),steam_calls[-1]
+    tap('cloud:buffer','main')
+    expect(page.locator('#popup')).to_contain_text('✓ Direkt')
+    if not pc:
+        check_tv_dialog(page,'Stream einstellen')
+        assert hdmi_calls==[dict(action='hdmi-status')]
+        tap('os:hdmi-test')
+        expect(page.locator('#popup')).to_contain_text('Ist das Bild gut zu sehen?')
+        assert hdmi_calls[-1]==dict(action='hdmi-test',confirm='yes')
+        tap('os:hdmi-restore')
+        expect(page.locator('#popup')).to_contain_text('HDMI · Bildausgabe')
+        assert hdmi_calls[-1]==dict(action='hdmi-restore',id='abc')
+        page.keyboard.press('Escape')
+    else:
+        tap('dismiss')
+    sessions.append(dict(id=game_id,kind='stream',game='screen:luna',streamMode='buffer'))
+    live['displayDelay']=dict(luna=36)
+    tap('cloud:buffer','main')
+    expect(page.locator('#popup')).to_contain_text('Fenster gestartet mit Ruhiges Bild')
+    expect(page.locator('#popup')).to_contain_text('Browser ca. 36 ms')
+    expect(page.locator('#popup [data-action="os:hdmi-test"]')).to_have_count(0)
+    tap('session:show')
+    expect(page.locator('#popup')).to_contain_text('Verbindung beenden')
+    tap('dismiss')
+    sessions.clear()
     live['networkHealth']=dict(luna=[4,5,7,1920,1080,60,13,1,37],xbox=[6,0,9,1280,720,60,-1,2])
     for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
         tap('cloud:buffer','main')
+        expect(page.locator('#popup')).to_contain_text('RTT 37 ms · Browser ca. 36 ms')
+        check_tv_dialog(page,'Stream einstellen')
+        tap('cloud:buffer-details')
         expect(page.locator('#popup')).to_contain_text('H.264 · RTT 37 ms · Puffer 13 ms')
         expect(page.locator('#popup')).to_contain_text('HEVC · Dekodierung 9 ms/Bild')
         expect(page.locator('#popup')).not_to_contain_text('Puffer -1')
+        expect(page.locator('#popup [data-action="os:boost"]')).to_have_text('Netzwerk prüfen' if pc else 'Spiele-Boost & Netzwerk')
         expect(page.locator('#popup')).to_contain_text('Verlust 0,5 %')
         expect(page.locator('#popup')).to_contain_text('Xbox · 1280')
-        check_tv_dialog(page,'Stream einstellen')
+        check_tv_dialog(page,'Messwerte & Tests')
+        tap('cloud:buffer')
         tap('cloud:buffer-'+key)
         for profile in ('luna','luna-compat'):
             tap('cloud:luna-check','main')
@@ -672,6 +714,30 @@ def test(browser, pc):
                 tap('cloud:'+profile)
             assert steam_calls[-1]==dict(id='screen:'+('' if profile.endswith('compat') else prefix)+profile),steam_calls[-1]
     tap('cloud:buffer','main')
+    tap('cloud:buffer-details')
+    if not pc:
+        count=len(steam_calls)
+        tap('cloud:buffer-trial')
+        check_tv_dialog(page,'Luna mit kurzem Puffer testen?')
+        expect(page.locator('#popup button.sel')).to_have_text('Zurück')
+        tap('cloud:buffer-details')
+        assert len(steam_calls)==count
+        tap('cloud:buffer-trial')
+        downloads['running']=1
+        tap('cloud:buffer-try')
+        expect(page.locator('#popup')).to_contain_text('alle Downloads abgeschlossen')
+        assert len(steam_calls)==count
+        downloads['running']=0
+        tap('cloud:buffer-details')
+        tap('cloud:buffer-trial')
+        with page.expect_response('**/api/launch'):
+            tap('cloud:buffer-try')
+        assert steam_calls[-1]==dict(id='screen:trial:luna')
+        tap('cloud:buffer','main')
+        expect(page.locator('#popup')).to_contain_text('✓ Browserstandard')
+        tap('cloud:buffer-details')
+    else:
+        expect(page.locator('#popup [data-action="cloud:buffer-trial"]')).to_have_count(0)
     tap('test')
     expect(page.locator('#popup')).to_contain_text('Bewege beide Sticks')
     tap('dismiss')

@@ -40,8 +40,7 @@ def devices():
     return [name for name in names if counts[name.casefold()] == 1]
 
 
-def command(name, host):
-    """Build argv only. The kiosk owns process lifetime and update locking."""
+def _arguments(name, host):
     if not _nickname(name):
         raise ValueError(UNKNOWN)
     if type(host) is not str or not 7 <= len(host) <= 15:
@@ -53,8 +52,18 @@ def command(name, host):
     if (str(address) != host or not any(address in network for network in PRIVATE)
             or address.packed[-1] in (0, 255)):
         raise ValueError(INVALID_IP)
-    # Re-check at launch, including after pairing or removing a console in Chiaki.
-    if name not in devices():
-        raise ValueError(UNKNOWN)
     # Chiaki treats everything after "stream" as positional arguments.
     return [CHIAKI, "--fullscreen", "stream", name, host]
+
+
+def matches(argv, name, host):
+    """Compare with the already launched process without starting another Qt client."""
+    return argv == _arguments(name, host)
+
+
+def command(name, host):
+    """Re-check registration at every launch, even after saving a profile."""
+    argv = _arguments(name, host)
+    if name not in devices():
+        raise ValueError(UNKNOWN)
+    return argv

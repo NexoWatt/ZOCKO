@@ -5,7 +5,7 @@ const code=fs.readFileSync(path.join(__dirname,'..','stream-buffer','buffer.js')
 const directCode=fs.readFileSync(path.join(__dirname,'..','stream-buffer','direct.js'),'utf8');
 
 function fixture(initial=null,direct=false){
-  const timers=new Set(), reports=[], writes=[];
+  const timers=new Set(), reports=[], writes=[], delays=[];
   const document={dispatchEvent(event){reports.push([event.type,JSON.parse(event.detail)])}};
   class Peer extends EventTarget{
     setRemoteDescription(...args){this.received=args;return this.answer}
@@ -18,7 +18,7 @@ function fixture(initial=null,direct=false){
   const original=Peer.prototype.setRemoteDescription;
   const context=vm.createContext({
     RTCPeerConnection:Peer,RTCRtpReceiver:Receiver,
-    setTimeout(fn,delay){assert.equal(delay,2000);timers.add(fn);return fn},
+    setTimeout(fn,delay){assert.ok(delay===2000||(direct&&delay===750));delays.push(delay);timers.add(fn);return fn},
     clearTimeout(fn){timers.delete(fn)},
     CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail}},
     document
@@ -75,7 +75,7 @@ function fixture(initial=null,direct=false){
     track.readyState='ended';
     track.dispatchEvent(new Event('ended'));
   }
-  return {rx,track,writes,timers,reports,sample,series,end,tick,attach,document};
+  return {rx,pc,track,writes,timers,delays,reports,sample,series,end,tick,attach,document};
 }
 
 function unsupported(){
@@ -99,6 +99,49 @@ function unsupported(){
 
 async function check(){
   unsupported();
+  {
+    const {series,writes,timers,delays,track,pc}=fixture(null,true);
+    await series(2,2,2);
+    assert.deepEqual(delays,[750,750,750,750]);
+    track.muted=true;
+    await series(...Array(11).fill(1));
+    assert.deepEqual(writes,[0,null]);
+    assert.equal(delays.at(-1),2000);
+    assert.equal(timers.size,1);
+    track.muted=false;
+    await series(2,2);
+    assert.deepEqual(writes,[0,null]);
+    await series(2);
+    assert.deepEqual(writes,[0,null,0]);
+    pc.connectionState='closed';
+    pc.dispatchEvent(new Event('connectionstatechange'));
+    assert.equal(timers.size,0);
+    assert.deepEqual(writes,[0,null,0,null]);
+  }
+  {
+    const {sample,writes,end}=fixture(null,true);
+    for(const timestamp of [750,1500,7500,8250])await sample(2,{timestamp});
+    assert.deepEqual(writes,[]);
+    await sample(2,{timestamp:9000});
+    assert.deepEqual(writes,[0]);
+    await sample(2,{timestamp:9100});
+    assert.deepEqual(writes,[0,null]);
+    end();
+  }
+  for(const direct of [true,false]){
+    for(const hint of [0,.08]){
+      const {series,rx,writes,end}=fixture(null,direct);
+      rx.playoutDelayHint=hint;
+      await series(23,24,24,1,1,1);
+      end();
+      assert.deepEqual(writes,[]);
+      const active=fixture(null,direct);
+      await active.series(...(direct?[1,1,1]:[31,31]));
+      active.rx.playoutDelayHint=hint;
+      active.end();
+      assert.deepEqual(active.writes,[direct?0:48]);
+    }
+  }
   {
     const {sample,reports}=fixture();
     const link={transportId:'private-transport',codecId:'private-codec'};

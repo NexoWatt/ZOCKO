@@ -157,21 +157,64 @@ const osStreams=(()=>{
    const network=rtt>=0?' · RTT '+rtt+' ms':'';
    return short?picture+wait:picture+network+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
  }
- async function stability(){
-   const mode=read('streamMode','default');
-   dialog('Stream einstellen','Lokale Messwerte werden geprüft …');
+ const isPi5=()=>hub.profile().arch==='arm64'&&hub.profile().model==='Raspberry Pi 5';
+ function mode(){
+   // An explicit choice (including browser defaults) always wins after an update.
+   const selected=read('streamMode',null);
+   if(selected===null&&(isPi5()||hub.profile().arch==='x86_64'))return 'direct';
+   return ['direct','buffer'].includes(selected)?selected:'default';
+ }
+ async function stability(details=false){
+   const selected=mode(),pi=isPi5(),title=details?'Messwerte & Tests':'Stream einstellen';
+   dialog(title,'Lokale Messwerte werden geprüft …');
    const root=modal.firstChild;
-   const [network,downloads]=await Promise.all([hostAPI('os',{action:'stream-library'}).catch(()=>null),hostAPI('download-status').catch(()=>null)]);
+   const request=action=>hostAPI('os',{action}).catch(()=>null);
+   const [network,downloads,current,screen]=await Promise.all([
+     request('stream-library'),hostAPI('download-status').catch(()=>null),
+     request('sessions'),pi&&!details?request('hdmi-status'):null]);
    if(root!==modal.firstChild||modal.hidden)return;
+   const sessions=current?.ok&&Array.isArray(current.sessions)?current.sessions:null;
+   const active=sessions?.find(s=>s.kind==='stream');
+   const names={direct:'Direkt',default:'Browserstandard',buffer:'Ruhiges Bild',compat:'Kompatibilitätsmodus',trial:'Luna-Test'};
+   const loaded=active?.streamMode;
    const samples=['luna','xbox'].map(p=>{
-     const text=healthLine(network?.networkHealth?.[p]);
-     return text?(p==='luna'?'Luna':'Xbox')+' · '+text:'';
+     const row=network?.networkHealth?.[p],delay=network?.displayDelay?.[p];
+     const parts=[];
+     if(details&&healthLine(row))parts.push(healthLine(row));
+     if(!details&&Number.isSafeInteger(row?.[8]))parts.push('RTT '+row[8]+' ms');
+     if(Number.isSafeInteger(delay)&&delay>=0&&delay<=4000)parts.push('Browser ca. '+delay+' ms');
+     return parts.length?(p==='luna'?'Luna':'Xbox')+' · '+parts.join(' · '):'';
    }).filter(Boolean);
    const detail=samples.length?samples.join(' / ')+'. ':'';
-   const option=(key,name)=>['cloud:buffer-'+key,(key===mode?'✓ ':'')+name];
-   dialog('Stream einstellen',detail+(downloads?.running?'Downloads aktiv. ':'')+
-     'Direkt minimiert das Pufferziel bei stabilem WebRTC-Video. Ruhiges Bild kann die Steuerung verzögern. Nach dem Wechsel Downloads abwarten und das Cloud-Fenster neu starten. Ohne Wirkung im Luna-Kompatibilitätsmodus.',
-     [option('direct','Direkt'),option('buffer','Ruhiges Bild'),option('default','Browserstandard'),['test','Controller testen'],['os:boost','Netzwerk prüfen'],['dismiss','Zurück']]);
+   if(details){
+     dialog(title,(detail||'Keine aktuelle Messung. Öffne während eines Spiels über Home dieses Menü. ')+
+       'Browser misst vom Empfang bis zur geplanten Anzeige. RTT ist die Netzlaufzeit hin und zurück. Beide Werte sind Teilzeiten. Der Fernseher kann weitere Zeit brauchen.',
+       [...(pi&&sessions&&!sessions.some(s=>s.kind!=='web')&&downloads?.ok&&downloads.running===0?
+          [['cloud:buffer-trial','Luna-Test']]:[]),
+        ['test','Controller testen'],['os:boost',pi?'Spiele-Boost & Netzwerk':'Netzwerk prüfen'],['cloud:buffer','Zurück']]);
+   }else{
+     const options=[],note=[];
+     if(active){
+       if(Object.hasOwn(names,loaded))note.push('Fenster gestartet mit '+names[loaded]+'.');
+       if(loaded==='trial')note.push('Zum Beenden des Tests das Cloud-Fenster schließen.');
+       else if(loaded==='compat')note.push('Profile gelten nur beim normalen Start.');
+       else if(loaded!==selected)note.push('Zum Wechseln speichern und das Cloud-Fenster schließen.');
+       if(loaded!==selected)options.push(['session:show','Aktive Sitzung']);
+     }else if(screen?.ok&&sessions&&!sessions.some(s=>s.kind!=='web')){
+       if(screen.state==='available'){
+         note.push('HDMI läuft mit '+screen.previous+'. Teste 1080p bei rund 60 Hz. Ohne Bestätigung kehrt das Bild zurück.');
+         options.push(['os:hdmi-test','1080p testen']);
+       }else if(screen.state==='kept'||screen.state==='testing'){
+         note.push(screen.state==='kept'?'HDMI mit 1080p bis zum Neustart.':'HDMI-Test läuft.');
+         options.push(['os:hdmi-status','HDMI']);
+       }
+     }
+     if(downloads?.running)note.push('Downloads abwarten.');
+     const option=key=>['cloud:buffer-'+key,(key===selected?'✓ ':'')+names[key]];
+     dialog(title,detail+note.join(' ')+(note.length?' ':'')+
+       'Direkt für schnelle Reaktionen. Ruhiges Bild bei Aussetzern. Die Auswahl gilt beim nächsten Neustart des Cloud-Fensters.',
+       [option('direct'),option('buffer'),option('default'),...options,['cloud:buffer-details','Messwerte & Tests'],['dismiss','Zurück']]);
+   }
    modal.firstChild.classList.add('local-games');
  }
  function lunaCheck(){
@@ -195,7 +238,29 @@ const osStreams=(()=>{
    modal.firstChild.classList.add('local-games');
  }
  async function open(id){
-   if(id==='buffer')return stability();
+   if(id==='buffer-trial'&&isPi5()){
+     dialog('Luna mit kurzem Puffer testen?',
+       'Für stabile Verbindungen. Der Test begrenzt den Videopuffer auch bei Schwankungen. Bildaussetzer und Tonversatz sind möglich. Die Einstellung gilt nur für diesen Browserprozess. Beende Luna nach dem Test und warte laufende Downloads ab.',
+       [['cloud:buffer-details','Zurück'],['cloud:buffer-try','Luna starten']]);
+     modal.firstChild.classList.add('local-games');
+     return;
+   }
+   if(id==='buffer-try'&&isPi5()){
+     if(!modal.querySelector('[data-action="cloud:buffer-try"]')||modal.hidden)return;
+     const prompt=modal.firstChild;
+     const status=await hostAPI('download-status').catch(()=>null);
+     if(modal.hidden||modal.firstChild!==prompt)return;
+     if(!status?.ok||status.running!==0)return dialog('Luna-Test',
+       'Bitte warte, bis alle Downloads abgeschlossen sind und überprüft werden können.',[['cloud:buffer-details','Zurück']]);
+     close();
+     try{
+       if(!await osSessions.guard('screen:luna'))return;
+       const res=await hostAPI('launch',{id:'screen:trial:luna'});
+       if(!res.ok)throw Error(res.error);
+     }catch(e){show(e.message||'Luna-Test konnte nicht gestartet werden.')}
+     return;
+   }
+   if(id==='buffer'||id==='buffer-details')return stability(id==='buffer-details');
    if(['buffer-direct','buffer-buffer','buffer-default'].includes(id)){
      const mode=id.slice(7);
      write('streamMode',mode);
@@ -230,5 +295,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
+ return {mode,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
 })();

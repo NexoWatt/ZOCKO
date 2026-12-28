@@ -313,6 +313,36 @@ class Native(unittest.TestCase):
             self.assertIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
             self.assertNotIn("networkHealth",snapshot(clear=True))
 
+    def test_estimated_display_delay_is_separate_from_rtt_and_expires(self):
+        self.start("luna", {"game":LUNA})
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        def snapshot(**data):
+            if data:
+                os.write(self.write, frame(data))
+            return bridge.request({"action":"stream-library"})
+
+        with patch.object(bridge,"time",clock):
+            live = dict(playing=LUNA, video=[60,1])
+            for bad in (None, {}, [1], True, -1, 4001, 1.5, "12"):
+                self.assertNotIn("displayDelay",snapshot(**live,displayDelay=bad))
+            self.assertNotIn("displayDelay",snapshot(video=[60,0],displayDelay=17))
+            self.assertNotIn("displayDelay",snapshot(playing=XBOX,video=[60,0],displayDelay=17))
+            self.assertEqual(snapshot(**live,displayDelay=0)["displayDelay"],{"luna":0})
+            self.assertEqual(snapshot(**live,displayDelay=4000)["displayDelay"],{"luna":4000})
+            clock.monotonic.return_value = 150
+            self.assertEqual(snapshot(**live,networkHealth=HEALTH)["displayDelay"],{"luna":4000})
+            clock.monotonic.return_value = 160
+            self.assertNotIn("displayDelay",snapshot())
+            self.assertIn("networkHealth",snapshot())
+            snapshot(**live,displayDelay=12)
+            clock.monotonic.return_value = 210
+            self.assertNotIn("networkHealth",snapshot())
+            self.assertEqual(snapshot()["displayDelay"],{"luna":12})
+            self.assertNotIn("displayDelay",snapshot(game=LUNA.replace("forest","another")))
+            snapshot(game=LUNA)
+            self.assertIn("displayDelay",snapshot(**live,displayDelay=9))
+            self.assertNotIn("displayDelay",snapshot(clear=True))
+
     def test_xbox_health_cleared_with_history(self):
         self.start("xbox", {"game":XBOX})
         for value in (HEALTH, [*HEALTH, 0], [*HEALTH, 37], [*HEALTH, 4000],

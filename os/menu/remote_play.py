@@ -145,12 +145,17 @@ class Session:
                     stream_session._fullscreen(xid)
             return {"ok": True}
         if active:
-            if op == self.mode and op in ("remote-stream", "remote-ps"):
-                client, argv = _target(data)
-                if self.client == client and self.proc.args == argv:
-                    import game_sessions
-                    if game_sessions.guard(client):
-                        return {"ok":True, "resumed":True}
+            # A repeated start can only refocus the exact running client.
+            # Avoid launching "chiaki list" while that client is streaming.
+            same = False
+            if op == self.mode == "remote-ps" and set(data) == {"action", "name", "host"}:
+                same = self.client == "chiaki" and remote_ps.matches(self.proc.args, data["name"], data["host"])
+            elif op == self.mode == "remote-stream":
+                same = self.client == "moonlight" and self.proc.args == remote_pc.command(data)
+            if same:
+                import game_sessions
+                if game_sessions.guard(self.client):
+                    return {"ok": True, "resumed": True}
             raise ValueError("Beende zuerst die laufende Verbindung über Home.")
         if time.monotonic() - self.started < 1:
             raise ValueError("Bitte warte einen Moment vor dem nächsten Start.")

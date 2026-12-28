@@ -39,6 +39,7 @@ class Controls:
         self.pointer = pointer
         self.virtual = virtual
         self.game = game
+        self.axes_masked = game and pad.ignore_axes(fd)
         self.buttons = BUTTONS.copy()
         self.top = NORTH
         if caps & (1 << WEST) and caps & (1 << NORTH):
@@ -292,8 +293,14 @@ class BrowserPads(pad.Monitor):
         if self.game != enabled:
             self.game = enabled
             self.actions.clear()
+            if not enabled and any(c.axes_masked for _, c in self.pads.values()):
+                # Reopen unfiltered and sample the current stick/button state
+                # so a held control cannot move or click in the browser.
+                self.refocus()
+                return
             for _, controls in self.pads.values():
                 controls.game = enabled
+                controls.axes_masked = enabled and pad.ignore_axes(controls.fd)
                 controls.reset()
 
     def set_pointer(self, enabled):

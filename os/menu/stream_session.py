@@ -33,7 +33,7 @@ def _profile(argv, *, require_class=False):
     return None
 
 
-def _owner(pid):
+def _arguments(pid):
     process = PROC / str(pid)
     try:
         if process.stat().st_uid != os.getuid():
@@ -42,9 +42,13 @@ def _owner(pid):
             raw = stream.read(65537)
         if len(raw) > 65536 or not raw.endswith(b"\0"):
             return None
-        return _profile([os.fsdecode(arg) for arg in raw[:-1].split(b"\0")])
+        return [os.fsdecode(arg) for arg in raw[:-1].split(b"\0")]
     except OSError:
         return None
+
+
+def _owner(pid):
+    return _profile(_arguments(pid))
 
 
 def _running(profile, *, allow_background=False):

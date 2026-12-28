@@ -110,6 +110,8 @@ chrome.runtime.onMessage.addListener((message,sender)=>{
       if([4000,1000,2000,8192,8192,240,4000,5,10000].slice(0,health.length).every((max,i)=>
          Number.isInteger(health[i])&&health[i]>=min[i]&&health[i]<=max))report.networkHealth=health;
     }
+    const delay=message.displayDelay;
+    if(playing&&Number.isInteger(delay)&&delay>=0&&delay<=4000)report.displayDelay=delay;
     port.postMessage(report);
   }
 });

@@ -122,6 +122,23 @@ class BoostTest(unittest.TestCase):
                 run.return_value=Mock(returncode=0,stdout=f'WM_CLASS = "app", "{name}"'.encode())
                 self.assertEqual(browser_bar.external_window(45),expected)
 
+    def test_focus_does_not_wait_for_diagnostic_pulse(self):
+        lease = browser_bar.GameLease()
+        with patch.object(browser_bar, 'game_pulse') as pulse:
+            lease.update(False, 100)
+            pulse.assert_not_called()
+            lease.update(True, 100.03)
+            lease.update(True, 100.06)
+            lease.update(True, 103.02)
+            pulse.assert_called_once()
+            lease.update(True, 103.04)
+            self.assertEqual(pulse.call_count, 2)
+            lease.update(False, 103.24)
+            lease.update(True, 103.44)
+            self.assertEqual(pulse.call_count, 3)
+            lease.update(False, 120)
+            self.assertEqual(pulse.call_count, 3)
+
     def test_pulse(self):
         with patch.object(browser_bar.os.path,'isfile',return_value=True), patch.object(browser_bar.socket,'socket') as sock:
             channel=sock.return_value.__enter__.return_value

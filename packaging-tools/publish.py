@@ -329,6 +329,17 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.10 · Cloud-Steuerung**\n\n"
+           "- **Pi 5 und x86-64-PC** · Ohne gespeicherte Auswahl gilt **Direkt**. Eine gespeicherte Wahl bleibt erhalten. Der Videopuffer reagiert schneller auf Schwankungen und wird nach längeren Pausen erneut geprüft.\n"
+           "- **Cloud → Dienste → Stream einstellen** · Wähle am Pi 5 mit passendem Bildschirm **1080p testen** für rund 60 Hz. Beende vorher das Spiel. Bestätige das Bild oder warte zwölf Sekunden auf die Rückkehr zur vorherigen Ausgabe.\n"
+           "- **Messwerte & Tests** · Bei erkannten Luna- und Xbox-Spielen siehst du je nach Browser die geschätzte Zeit vom Videoempfang bis zur geplanten Anzeige. Sie umfasst nur einen Teil der Reaktionszeit. Die Daten bleiben lokal.\n"
+           "- **Luna-Test** · Optionaler Start mit kurzem Videopuffer für stabile Verbindungen am Pi 5. Aussetzer und Tonversatz sind möglich. Schließe das Luna-Fenster nach dem Test und warte Downloads ab.\n"
+           "- **USB-Controller** · Die Hilfsdienste verarbeiten im Spielmodus weniger Eingaben. Das Menü pausiert seine Abfrage im Hintergrund. ZOCKO OS gibt Spielen beim Entpacken von Downloads CPU-Vorrang. Auf Android ab Version 11 fordert ZOCKO im aktiven Spielvollbild direkte Stick-Ereignisse an.\n"
+           "- **System → Spiele-Boost** · Am Pi 5 reagiert der eingeschaltete CPU-Boost beim Wechsel ins externe Spielfenster direkt auf die Fokuserkennung. Die Temperatur- und Spannungsprüfung bleibt aktiv.\n"
+           "- Enthält die Korrekturen von 0.12.9 für Steam auf dem Pi, die Bildschirmtastatur und das 4K-Menü. "
+           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.10/os/README.md#spiele-und-bedienung) · **System → Softwareupdate → Beta → Jetzt prüfen**. "
+           "Mit lokalen Videostreams und virtuellen Controllern geprüft. Die Reaktionszeit auf echten Konsolen bleibt zu messen.\n\n"
+           if tag == "v0.12.10" else "")
         + ("\n\n**ZOCKO OS 0.12.9 · Steam auf dem Pi, Bildschirmtastatur und 4K-Menü**\n\n"
            "- **E-Mail, Passwort und Suche** · Klicke oder tippe ins sichtbare Textfeld, auch wenn dort schon der Cursor steht. "
            "Das funktioniert in normalen Cloud-Fenstern jetzt auch im Spielmodus. Die Tastatur prüft den Fokus im gewählten Dokument und liest keine Feldinhalte.\n"

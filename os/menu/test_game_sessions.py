@@ -221,6 +221,23 @@ class Games(unittest.TestCase):
         stream_router.STARTED[argv[1]] = 10
         return argv
 
+    def test_only_the_launch_profile_of_the_verified_window_is_exposed(self):
+        argv = self.cloud()
+        self.window(111,72,'ZockoStream')
+        opts='--load-extension=/usr/share/zocko/web-keyboard'
+        marker='--load-extension='+stream_router.MODES['direct']
+        cmd=self.proc/'72'/'cmdline'
+        for flags,mode in (([],None),([opts],'default'),([opts+',/usr/share/zocko/stream-direct-x'],'default'),
+                           ([opts,marker],None),([opts+','+','.join(stream_router.MODES.values())],None),
+                           ([opts,'--disable-extensions'],None),
+                           *[([opts+','+path],key) for key,path in stream_router.MODES.items()]):
+            params = [*argv[:-2],*flags,*argv[-2:],marker]
+            cmd.write_bytes(('\0'.join(params)+'\0').encode())
+            self.assertEqual(self.rows()[0].get('streamMode'),mode)
+            self.assertNotIn('invalid',str(self.rows()))
+            self.assertIsNone(stream_router.launch_mode(72,'screen:xbox'))
+        self.assertIsNone(stream_router.launch_mode(72,'screen:unknown'))
+
     def test_closing_cloud_releases_game_despite_alive_chromium_and_download(self):
         argv = self.cloud()
         token = self.rows()[0]['id']

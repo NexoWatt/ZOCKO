@@ -17,10 +17,66 @@ Object.defineProperty(navigator,'getGamepads',{value:()=>[null,null,...pads]});
 """
 
 
+def check_polling(browser):
+    # Use a private page so the frame count only includes the controller.
+    p = browser.new_page()
+    p.add_script_tag(content=(Path(__file__).resolve().parents[1] / "retro/controller.js").read_text())
+    p.evaluate("""() => {
+        let hidden=false, active=true, serial=0, reads=0;
+        const pending=new Map(), keys=[];
+        const pad={index:0,id:'pad',mapping:'standard',buttons:[1],axes:[.5,0,0,0]};
+        navigator.getGamepads=()=>{reads++;return [pad]};
+        window.requestAnimationFrame=cb=>{pending.set(serial,cb);return serial++};
+        window.cancelAnimationFrame=id=>pending.delete(id);
+        Object.defineProperty(document,'hidden',{get:()=>hidden});
+        document.hasFocus=()=>active;
+        const focus=()=>{active=true;dispatchEvent(new Event('focus'))};
+        const blur=()=>{active=false;dispatchEvent(new Event('blur'))};
+        const visibility=value=>{
+            hidden=value;
+            document.dispatchEvent(new Event('visibilitychange'));
+        };
+        const frame=()=>{
+            const batch=[...pending.values()];
+            pending.clear();
+            for(const callback of batch)callback();
+        };
+        function check(count,samples,events,axis=false){
+            if(pending.size!==count||reads!==samples||keys.join(',')!==events||
+               (window.ZPad.read?.().lx>0)!==axis)
+                throw Error(JSON.stringify({pending:pending.size,reads,keys,hidden,active}));
+        }
+        const start=android=>ZPad.create({android,isGame:()=>true,
+            down:k=>keys.push(k),up:k=>keys.push('-'+k)});
+        const controller=start(false);
+        check(1,0,'');
+        blur();frame();check(0,0,'');  // A frame handle of zero is valid.
+        focus();focus();visibility(false);
+        frame();frame();check(1,2,'a',true);
+        blur();blur();
+        padAxes('native',[1,0,0,0,0,0]);
+        controller.input('b',true,'native');
+        frame();check(0,2,'a,-a');
+        visibility(true);visibility(false);frame();check(0,2,'a,-a');
+        focus();frame();check(1,3,'a,-a,a',true);
+        visibility(true);focus();frame();check(0,3,'a,-a,a,-a');
+        visibility(false);focus();frame();check(1,4,'a,-a,a,-a,a',true);
+        controller.destroy();focus();visibility(false);frame();check(0,4,'a,-a,a,-a,a,-a');
+        visibility(true);
+        const android=start(true);
+        visibility(false);focus();android.input('b',true,'native');
+        frame();check(0,4,'a,-a,a,-a,a,-a,b');
+        android.destroy();
+    }""")
+    p.close()
+    print('OK · Gamepad polling stops on blur, resumes once and releases held inputs')
+
+
 def run():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(**({'executable_path':os.environ['ZOCKO_CHROMIUM']}
                                        if 'ZOCKO_CHROMIUM' in os.environ else {}))
+        check_polling(browser)
         errors = []
         def until(p,condition):
             for _ in range(120):

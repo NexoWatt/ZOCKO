@@ -30,7 +30,37 @@ function liveTrack(v){
      Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top)<innerHeight/2)return;
   return source.getVideoTracks().find(t=>t.enabled&&!t.muted&&t.readyState==='live');
 }
+// Five snapshots per four seconds, only on the current live foreground player.
+// receiveTime is the last incoming packet, expectedDisplayTime is the browser's
+// prediction. The result excludes the TV and is not controller-to-screen time.
+function measureDisplay(sample){
+  const {v,track}=sample;
+  if(!track||typeof v.requestVideoFrameCallback!=='function')return;
+  const samples=[];
+  function next(){
+    if(prior!==sample||document.hidden||document.hasFocus?.()===false)return;
+    try{
+      sample.callback=v.requestVideoFrameCallback((now,meta)=>{
+        sample.callback=null;
+        if(prior!==sample||document.hidden||liveTrack(v)!==track)return;
+        const {receiveTime,expectedDisplayTime}=meta;
+        const ms=expectedDisplayTime-receiveTime;
+        if(!Number.isFinite(receiveTime)||!Number.isFinite(expectedDisplayTime)||
+           receiveTime<sample.now-1000||ms<0||ms>4000)return;
+        samples.push(ms);
+        if(samples.length<5)sample.next=setTimeout(next,250);
+        else sample.delay=Math.round(samples.sort((a,b)=>a-b)[2]);
+      });
+    }catch{} // Frame timing is optional, even on a working stream.
+  }
+  next();
+}
+function cancelDisplay(sample){
+  if(sample?.next!=null)clearTimeout(sample.next);
+  if(sample?.callback!=null)try{sample.v.cancelVideoFrameCallback(sample.callback)}catch{}
+}
 setInterval(()=>{
+  cancelDisplay(prior);
   const raw=pendingHealth;
   pendingHealth=undefined;
   if(document.hidden){prior=null;return}
@@ -39,6 +69,7 @@ setInterval(()=>{
   if(!v){prior=null;return}
   const q=v.getVideoPlaybackQuality(), now=performance.now();
   const old=prior;prior={v,now,track:liveTrack(v),total:q.totalVideoFrames,dropped:q.droppedVideoFrames};
+  measureDisplay(prior);
   if(old?.v!==v)return;
   const dt=now-old.now, n=prior.total-old.total, d=prior.dropped-old.dropped;
   if(dt<2000||dt>9000||n<=0||d<0||d>n)return;
@@ -47,6 +78,7 @@ setInterval(()=>{
   const message=live?{video,live:true}:{video};
   const health=live&&healthSample(raw,v);
   if(health)message.networkHealth=health;
+  if(live&&old.delay!=null)message.displayDelay=old.delay;
   if(video[0]<=240)chrome.runtime.sendMessage(message).catch(()=>{});
 },4000);
 // Look only for a visible sign-out affordance. A hint for arranging tiles,

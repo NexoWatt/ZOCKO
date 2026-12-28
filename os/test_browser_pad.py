@@ -34,6 +34,8 @@ class PollTests(unittest.TestCase):
         self.now = 12
         self.devices = {}
         self.readers = {}
+        self.masks = []
+        self.mask_supported = True
         self.buttons = {304, 305, 307, 308, 310, 311, 314, 315, 316, 317, 318}
         self.down = set()
         self.axes = {bp.X: (127, 0, 255), bp.Y: (128, 0, 255),
@@ -63,6 +65,12 @@ class PollTests(unittest.TestCase):
         return os.dup(self.readers[path])
 
     def ioctl(self, fd, request, buf):
+        if request == pad.EVIOCSMASK:
+            self.assertEqual(buf, struct.pack("IIQ", bp.EV_ABS, 0, 0))
+            self.masks.append(fd)
+            if not self.mask_supported:
+                raise OSError("unsupported")
+            return buf
         if request == bp.EVIOCGID:
             return struct.pack('4H',3,getattr(self,'vendor',0x054c),0,1)
         if request == pad.EVIOCGBIT_KEY:
@@ -90,6 +98,29 @@ class PollTests(unittest.TestCase):
         os.write(writer, b''.join(events))
         return self.pads.poll()
 
+    def test_only_mask_game_reader_and_resync_on_return_to_web(self):
+        self.pads.set_pointer(True)
+        self.plug()
+        self.assertEqual(self.masks, [])
+        self.pads.set_game(True)
+        self.pads.set_game(True)
+        self.assertEqual(self.masks, [self.pads.pads[self.preferred][1].fd])
+        w = self.plug()  # Hotplug while playing.
+        original = self.pads.pads[self.preferred][1]
+        self.assertEqual(len(self.masks), 2)
+        self.assertEqual(self.masks[-1], original.fd)
+        self.assertEqual(self.send(w, event(314), tap(315, 1_200_000), event(314, 0)), ('hold-pair',))
+        # A held stick changed position without reaching this masked reader.
+        self.axes[bp.X] = (255, 0, 255)
+        self.down.add(304)
+        self.pads.set_game(False)
+        self.assertIsNot(self.pads.pads[self.preferred][1], original)
+        self.assertEqual(len(self.masks), 2)
+        self.assertEqual(self.send(w, event(304, 0), axis(bp.X, 248)), ())
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.X, 0), tap(304)), ('ok',))
+        self.assertLess(self.pads.motion()[0], 0)
+
     def test_ps_and_xbox_mode_chord_times_overlap_and_fires_only_on_first_release(self):
         self.pads.set_pointer(True)
         self.pads.set_virtual_pointer(True)
@@ -108,6 +139,8 @@ class PollTests(unittest.TestCase):
                             self.assertEqual(self.send(w, event(last, 0, 4_000_000)), ())
 
     def test_game_lock_blocks_pointer_scroll_and_every_individual_button(self):
+        # Without EVIOCSMASK, keep tracking live axes while ignoring actions.
+        self.mask_supported = False
         self.buttons.update(bp.DPAD)
         w = self.plug()
         self.pads.set_pointer(True)

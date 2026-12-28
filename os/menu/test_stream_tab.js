@@ -64,7 +64,9 @@ async function test(){
  }};
  class CustomEvent{constructor(detail,target=document){this.detail=detail;this.target=target}}
  const values=[9,2,7,1280,720,60],raw=JSON.stringify(values);
- vm.runInNewContext(read('quality.js'),{document,CustomEvent,innerWidth:1280,innerHeight:720,location:{hostname:'play.xbox.com'},
+ let callback,timeout;
+ vm.runInNewContext(read('quality.js'),{document,CustomEvent,
+   setTimeout:(cb,ms)=>{assert.equal(ms,250);timeout=cb;return 1},clearTimeout:()=>{timeout=null},innerWidth:1280,innerHeight:720,location:{hostname:'play.xbox.com'},
    performance:{now:()=>now},setInterval:(cb,ms)=>{assert.equal(ms,4000);tick=cb},
    chrome:{runtime:{sendMessage:async msg=>events.push(JSON.parse(JSON.stringify(msg)))}}});
  tick();now=4000;tick();
@@ -118,6 +120,35 @@ async function test(){
  track.muted=false;video.getBoundingClientRect=()=>({left:0,top:0,right:480,bottom:280});
  sample();sample();assert.equal(events.at(-1).live,undefined);
 
+ // The browser timing API is optional. Only the median for the same
+ // foreground track may be forwarded. Omit partial, invalid or stale data.
+ video.getBoundingClientRect=()=>({left:0,top:0,right:1190,bottom:690});
+ video.requestVideoFrameCallback=fn=>{callback=fn;return 1};
+ video.cancelVideoFrameCallback=()=>{callback=null};
+ function measure(rows){
+   for(const ms of rows){
+     callback(now,{receiveTime:now,expectedDisplayTime:now+ms,rtpTimestamp:12345});
+     const again=timeout;timeout=null;again?.();
+   }
+   sample();
+ }
+ sample();
+ video.srcObject.getVideoTracks=()=>[{...track,enabled:false},track];
+ measure([2000,29,30,31,16]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:30});
+ for(const rows of [[30],[12,21,31,-1],[0,2,3,4001],[NaN],[Infinity]]){
+   measure(rows);assert.deepEqual(events.at(-1),confirmed);
+ }
+ const stale=callback;
+ sample();
+ stale(now,{receiveTime:now,expectedDisplayTime:now+100});
+ assert.equal(timeout,null);
+ measure([0,0,0,0,0]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:0});
+ video.srcObject.getVideoTracks=()=>[{...track}];
+ sample();
+ assert.equal(events.at(-1).live,undefined);
+
  const visit=url=>{tab.url=url;chrome.tabs.onUpdated.send(tab.id,{url},tab)};
  const report=(msg=confirmed,source=tab)=>chrome.runtime.onMessage.send(msg,{id:'local',frameId:0,tab:source});
  visit(original+'?token=private');
@@ -139,6 +170,16 @@ async function test(){
  for(const networkHealth of validHealth){
    report({...confirmed,networkHealth});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth});
  }
+ for(const displayDelay of [0,20,4000]){
+   report({...confirmed,displayDelay});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original,displayDelay});
+ }
+ for(const displayDelay of [undefined,true,'12',-1,4001,4.2,Infinity]){
+   report({...confirmed,displayDelay});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+ }
+ report({video:[57,5],displayDelay:12});
+ assert.deepEqual(events.at(-1),{video:[57,5]});
  visit('https://luna.amazon.de/launch/B0ABC00000');
  report(measured);assert.deepEqual(events.at(-1),{video:[57,5]});
  visit(original);visit('https://luna.amazon.de/library');visit('https://luna.amazon.de/player/session');
