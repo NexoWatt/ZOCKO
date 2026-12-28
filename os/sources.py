@@ -143,7 +143,11 @@ def get_recipe(cache, record):
         raise ValueError("Missing APKBUILD checksums: "+name)
     upstream = []
     for expected, filename in files:
-        if not re.fullmatch(r"[a-zA-Z0-9_.+~-]+", filename) or filename in (".",".."):
+        # Alpine embeds its public signing keys in the pinned recipe. Allow
+        # only this exact local name format, never an @ in a download path.
+        embedded_key = (section == "main" and name == "alpine-keys" and filename in data
+                        and re.fullmatch(r"alpine-devel@lists[.]alpinelinux[.]org-[0-9a-f]{8}[.]rsa[.]pub", filename))
+        if not embedded_key and (not re.fullmatch(r"[a-zA-Z0-9_.+~-]+", filename) or filename in (".","..")):
             raise ValueError(filename)
         if filename in data:
             if hashlib.sha512(data[filename]).hexdigest() != expected:
