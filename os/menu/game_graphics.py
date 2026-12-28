@@ -380,8 +380,47 @@ def xbox_options(engine, level=None, scale=1):
     return _fragment("".join(f'{key} = "{value}"\n' for key, value in opts.items()), ".opt")
 
 
+def _append_retroarch(args, fragment):
+    # RetroArch accepts a single list of files. Later entries win, so leave
+    # controller bindings, save paths and core options in their original order.
+    if "|" in fragment:
+        return args
+    if "--appendconfig" in args:
+        index = args.index("--appendconfig") + 1
+        if index >= len(args) or args[index].startswith("-"):
+            return args
+        return [*args[:index], args[index] + "|" + fragment, *args[index + 1:]]
+    for index, value in enumerate(args):
+        if value.startswith("--appendconfig="):
+            previous = value.partition("=")[2]
+            if not previous:
+                return args
+            return [*args[:index], "--appendconfig", previous + "|" + fragment, *args[index + 1:]]
+    return [args[0], "--appendconfig", fragment, *args[1:]]
+
+
+def focus_pause(argv):
+    """Request native focus handling even when a game's graphics profile is off."""
+    if not argv or os.getuid() != 1000 or os.geteuid() != 1000:
+        return argv
+    try:
+        app = Path(argv[0]).name
+        if app == "dolphin-emu" and "-e" in argv:
+            return [argv[0], "-C", "Dolphin.Interface.PauseOnFocusLost=True", *argv[1:]]
+        if app in ("retroarch", "zocko-retro") and "-L" in argv:
+            args = [os.fsdecode(arg) for arg in argv]
+            # RetroArch's X11 backend treats exclusive fullscreen as always
+            # focused. Keep borderless fullscreen for old OTA profiles too.
+            return _append_retroarch(args, _fragment(
+                'pause_nonactive = "true"\nvideo_windowed_fullscreen = "true"\n'
+                'config_save_on_exit = "false"\n'))
+    except (OSError, ValueError):
+        pass  # A read-only runtime must not block launch.
+    return argv
+
+
 def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
-    if "-L" not in args or any(value.startswith("--appendconfig=") for value in args):
+    if "-L" not in args:
         return args
     options = ""
     if xbox_opt is not None:
@@ -398,11 +437,7 @@ def _retroarch(args, level, ps2_scale=None, xbox_opt=None):
     fragment = _fragment(options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
                          f'video_scale_integer = "{str(level == 0).lower()}"\n'
                          f'video_smooth = "{str(level == 2).lower()}"\n')
-    if "--appendconfig" in args:
-        index = args.index("--appendconfig") + 1
-        args[index] += "|" + fragment  # Preserve controller bindings and their priority.
-        return args
-    return [args[0], "--appendconfig", fragment, *args[1:]]
+    return _append_retroarch(args, fragment)
 
 
 def _mednafen(args, level):

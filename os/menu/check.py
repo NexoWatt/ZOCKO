@@ -248,12 +248,16 @@ def verify_launch_profile(osmenu, launcher, path):
             assert result["ok"] and result["mode"] == mode
             launcher.launch(args, rom)
             command = start.call_args.args[0]
+            assert command[1] == "--appendconfig" and command[3:] == args[1:]
+            *graphics_files, pause_file = command[2].split("|")
+            assert 'pause_nonactive = "true"' in Path(pause_file).read_text()
+            assert 'video_windowed_fullscreen = "true"' in Path(pause_file).read_text()
             if mode == "off":
-                assert command == args
+                assert not graphics_files and "video_smooth" not in Path(pause_file).read_text()
             else:
-                assert command[1] == "--appendconfig" and command[3:] == args[1:]
+                assert len(graphics_files) == 1
                 smooth = "true" if mode == "quality" else "false"
-                assert f'video_smooth = "{smooth}"' in Path(command[2]).read_text()
+                assert f'video_smooth = "{smooth}"' in Path(graphics_files[0]).read_text()
             thread.call_args.kwargs["target"]()
         assert start.call_count == 3
     print("OK · Per-title profile from the OS request through emulator launch and reset")
@@ -436,6 +440,54 @@ def browser(server, service, executable, launch):
             page.locator('main [data-item="luna"]').first.tap()
         assert response.value.ok and launch.call_args.args[0]==["screen:luna"]
         print("OK · Luna runs in the dedicated stream profile with controller handoff help")
+        import stream_bridge
+        sample=stream_bridge.title("luna","https://luna.amazon.de/game/testspiel/B0ABC01234")
+        import stream_library
+        import time
+        news=stream_bridge.title("xbox","https://play.xbox.com/de-de/products/BT5P2X999VH2/neuheit")
+        def samples(stats=None):
+            if stats is not None:
+                stats["lunaHint"]=True
+                stats["fresh"]=[news]
+            return [sample]
+        with patch.object(stream_bridge,"inventory",side_effect=samples), patch.object(stream_library,"STORE",server.transfers.inbox.parent/"test-history.json"):
+
+            tap("cloud:3")
+            game=page.locator('[data-action="cloud:recent-'+sample["id"]+'"]')
+            game.wait_for()
+            assert "Testspiel" in game.inner_text()
+            server.next_launch = 0
+            import launcher
+            with patch.object(launcher,"launch") as selected:
+                with page.expect_response(server.origin+server.session+'api/launch') as response:
+                    game.tap()
+                assert response.value.ok and selected.call_args.args[0]==["screen:luna"]
+                sample['played']=time.time_ns()//1000000
+                tap('page:0')
+                page.locator('.console-tiles [data-item="luna-marine"]').wait_for()
+                assert page.locator('.console-tiles .luna-cover').count()==3
+                assert 'Neuheit' in page.locator('.console-tiles').inner_text()
+                assert 'Zuletzt gespielt' in page.locator('.console-side').inner_text()
+                assert 'Testspiel' in page.locator('.console-quick').first.inner_text()
+                server.next_launch=0
+                with page.expect_response(server.origin+server.session+'api/launch') as response:
+                    tap('cloud:luna-marine')
+                assert response.value.ok and selected.call_args.args[0]==['screen:luna']
+                tap('page:2')
+                assert page.locator('#cloud-grid .luna-cover').count()==8
+                tap('cloud:3')
+                tap('cloud:tiles')
+                popup('cloud:set-hide')
+                assert not page.locator('.console-tiles .luna-cover').count()
+                tap('page:2')
+                tap('cloud:3')
+                tap('cloud:tiles')
+                popup('cloud:set-show')
+                page.locator('.console-tiles [data-item="luna-marine"]').wait_for()
+                tap('page:2')
+            tap("cloud:0")
+        print("OK · Session-local cloud shelf, game id and Luna launch through menu")
+
         tap("page:4")
         tap("os:downloads")
         inbox = server.transfers.inbox

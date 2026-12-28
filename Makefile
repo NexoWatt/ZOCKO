@@ -46,6 +46,13 @@ test: ui
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
 	python3 -B os/menu/test_boost.py
+	python3 -B os/menu/test_stream_performance.py
+	python3 -B os/menu/test_stream_session.py
+	python3 -B os/menu/test_stream_bridge.py
+	python3 -B os/menu/test_stream_router.py
+	python3 -B os/menu/test_stream_library.py
+	node os/menu/test_stream_tab.js
+	node os/menu/test_stream_home.js
 	python3 -B os/menu/test_link_speed.py
 	python3 -B os/menu/test_net_probe.py
 	python3 -B os/menu/test_hardware.py

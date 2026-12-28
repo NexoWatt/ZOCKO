@@ -195,6 +195,54 @@ class Profiles(unittest.TestCase):
         self.assertIn("md.videoip 0", fragment)
         self.assertEqual(pad.read_text(), "sound.driver sdl\n")
 
+    def test_focus_pause_overrides_old_profile_only_for_running_game(self):
+        base = self.home / "retroarch.cfg"
+        original = 'pause_nonactive = "false"\nvideo_windowed_fullscreen = "false"\ninput_driver = "x"\n'
+        base.write_text(original)
+        pads = self.runtime / "pads.cfg"
+        pads.write_text('input_player1_joypad_index = "2"\n')
+        for exe in ("/usr/bin/retroarch", "/usr/local/bin/zocko-retro"):
+            for mode in ("auto", "off"):
+                self.profile(ROM, mode, emulator="retroarch")
+                args = [exe, "--appendconfig", str(pads), "-c", str(base),
+                        "-L", "/core.so", "/game/Title One.sfc"]
+                result = graphics.focus_pause(graphics.prepare(args, ROM))
+                self.assertEqual(result.count("--appendconfig"), 1)
+                self.assertEqual(result[3:], args[3:])
+                first, *video, pause = result[2].split("|")
+                self.assertEqual(first, str(pads))
+                self.assertEqual(len(video), int(mode != "off"))
+                self.assertEqual(Path(pause).parent, self.runtime)
+                self.assertEqual(Path(pause).read_text(),
+                                 'pause_nonactive = "true"\nvideo_windowed_fullscreen = "true"\n'
+                                 'config_save_on_exit = "false"\n')
+                combined = [exe, "--appendconfig=" + str(pads), *args[3:]]
+                self.assertEqual(graphics.focus_pause(graphics.prepare(combined, ROM)), result)
+                self.assertEqual(base.read_text(), original)
+                self.assertEqual(pads.read_text(), 'input_player1_joypad_index = "2"\n')
+                self.assertEqual(args[2], str(pads))
+
+    def test_dolphin_focus_pause_keeps_controller_and_graphics_flags(self):
+        args = ["dolphin-emu", "-C", "Dolphin.Core.SIDevice0=6", "-b", "-e", "/game/A.iso"]
+        for mode in ("auto", "off"):
+            self.profile(ROM, mode, emulator="dolphin")
+            prepared = graphics.prepare(args, ROM)
+            result = graphics.focus_pause(prepared)
+            self.assertEqual(result[1:3], ["-C", "Dolphin.Interface.PauseOnFocusLost=True"])
+            self.assertEqual(result[3:], prepared[1:])
+            self.assertEqual(result[-5:], args[1:])
+
+    def test_focus_pause_does_not_interfere_with_other_launchers(self):
+        for args in (["retroarch"], ["dolphin-emu"], ["mednafen", "/game.md"],
+                     ["PPSSPPQt", "/game.iso"], ["chromium", "https://example.org"],
+                     ["flatpak", "run", "org.libretro.RetroArch", "-L", "/core.so"]):
+            self.assertEqual(graphics.focus_pause(args), args)
+        cmd = ["retroarch", "-L", "/core.so", "/game.sfc"]
+        with patch.object(graphics, "_write", side_effect=OSError):
+            self.assertEqual(graphics.focus_pause(cmd), cmd)
+        with patch.object(os, "geteuid", return_value=0):
+            self.assertEqual(graphics.focus_pause(cmd), cmd)
+
     def test_steam_client_arguments_and_unknown_titles(self):
         arm = ["/usr/bin/bwrap", "--clearenv", "--", "/home/zocko/.local/share/Steam/steamrtarm64/steam"]
         pc = ["/usr/bin/flatpak", "run", "--user", "com.valvesoftware.Steam"]

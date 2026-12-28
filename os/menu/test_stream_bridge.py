@@ -1,0 +1,318 @@
+"""Native Chromium framing over pipes and private local Unix socket exchanges."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import stat
+import struct
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import stream_bridge as bridge
+
+
+LUNA = "https://luna.amazon.de/game/forest-race/B0ABCDEFGH"
+XBOX = "https://play.xbox.com/de-de/games/star-race/9ABCDEF12345"
+
+
+def frame(data):
+    payload = json.dumps(data).encode()
+    return struct.pack("=I", len(payload)) + payload
+
+
+def native_stdin(stream):
+    # The native host reads file descriptor 0 directly. Redirect this module
+    # only so the test process and the other worker threads keep their stdin.
+    proxy = Mock(wraps=os)
+    proxy.read.side_effect = lambda fd, size: os.read(stream.fileno() if fd == 0 else fd, size)
+    return patch.object(bridge, "os", proxy)
+
+
+class LocalPairs:
+    """Sandbox fallback when socket(AF_UNIX) is forbidden but socketpair() works.
+
+    Adapt naming and accept only. select, both client/server transports, framing,
+    shutdown and EOF still use real file descriptors.
+    """
+    AF_UNIX, SHUT_WR = socket.AF_UNIX, socket.SHUT_WR
+
+    def __init__(self):
+        self.sender, self.receiver = socket.socketpair()
+        self.pending = []
+        self.path = None
+
+    def socket(self, family):
+        if self.path is None:
+            return closing(self)
+        local, peer = socket.socketpair()
+        client = Mock(wraps=local)
+        def connect(path):
+            if path != self.path:
+                peer.close()
+                raise FileNotFoundError
+            self.pending.append(peer)
+            self.sender.sendall(b"+")
+        client.connect.side_effect = connect
+        return closing(client)
+
+    def bind(self, path):
+        self.path = path
+        Path(path).touch()
+
+    def listen(self, backlog):
+        pass
+
+    def fileno(self):
+        return self.receiver.fileno()
+
+    def accept(self):
+        self.receiver.recv(1)
+        return self.pending.pop(0), None
+
+    def close(self):
+        self.sender.close()
+        self.receiver.close()
+        for conn in self.pending:
+            conn.close()
+
+
+class Native(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(bridge, "RUNTIME", self.root))
+        # CI may run as a different uid. Exercise the real guards separately.
+        if os.getuid() != 1000 or os.geteuid() != 1000:
+            self.enterContext(patch.object(bridge, "endpoint", side_effect=lambda p: str(self.root / (p + ".sock"))))
+        try:
+            socket.socket(socket.AF_UNIX).close()
+        except PermissionError:
+            self.enterContext(patch.object(bridge, "socket", LocalPairs()))
+        read, self.write = os.pipe()
+        reply, output = os.pipe()
+        self.input = self.enterContext(os.fdopen(read, "rb", buffering=0))
+        self.enterContext(native_stdin(self.input))
+        self.output = self.enterContext(os.fdopen(output, "wb", buffering=0))
+        self.reply = self.enterContext(os.fdopen(reply, "rb"))
+        native = SimpleNamespace(stdin=self.input, stdout=SimpleNamespace(buffer=self.output))
+        self.enterContext(patch.object(bridge, "sys", native))
+        self.errors = []
+        self.thread = threading.Thread(target=self.worker, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.finish)
+
+    def worker(self):
+        try:
+            bridge.serve()
+        except EOFError:
+            pass
+        except Exception as exc:
+            self.errors.append(exc)
+
+    def finish(self):
+        if self.write is not None:
+            os.close(self.write)
+            self.write = None
+        self.thread.join(2)
+        self.assertFalse(self.thread.is_alive())
+        self.assertFalse(self.errors)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def start(self, provider, *messages):
+        self.provider = provider
+        raw = frame({"provider":provider}) + b"".join(frame(msg) for msg in messages)
+        os.write(self.write, raw[:2])
+        os.write(self.write, raw[2:])
+        path = Path(bridge.endpoint(provider))
+        deadline = time.monotonic() + 2
+        while self.thread.is_alive() and time.monotonic() < deadline:
+            if path.exists() and self.listing().get("ok"):
+                break
+            time.sleep(.005)
+        else:
+            self.fail(f"Native host did not become ready: {self.errors!r}")
+        self.assertTrue(path.exists())
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def listing(self):
+        return bridge.contact(self.provider, {"action":"list"})
+
+    def message(self):
+        self.assertTrue(select.select([self.reply], [], [], 1)[0])
+        size, = struct.unpack("=I", self.reply.read(4))
+        self.assertTrue(0 < size <= bridge.MAX)
+        return json.loads(self.reply.read(size))
+
+    def test_roundtrip_confirmation_and_isolation(self):
+        self.start("luna", {"game":LUNA}, {"game":XBOX})
+        self.assertEqual(self.listing()["games"], [bridge.title("luna", LUNA)])
+        self.assertFalse(bridge.contact("xbox", {"action":"list"}))
+        with ThreadPoolExecutor(1) as pool:
+            result = pool.submit(bridge.contact, "luna", {"open":LUNA})
+            self.assertEqual(self.message(), {"seq":1, "url":LUNA})
+            self.assertFalse(bridge.contact("luna", {"open":""}))
+            os.write(self.write, frame({"seq":42, "ok":False}) + frame({"seq":True,"ok":False})
+                     + frame({"seq":1, "ok":True}))
+            self.assertEqual(result.result(timeout=2), {"ok":True})
+            result = pool.submit(bridge.contact, "luna", {"open":""})
+            self.assertEqual(self.message(), {"seq":2, "url":""})
+            os.write(self.write, frame({"seq":2, "ok":False}))
+            self.assertEqual(result.result(timeout=2), {"ok":False})
+
+    def test_private_recents_bounded_deduplicated_and_cleared(self):
+        self.start("xbox", {"game":XBOX + "?access_token=secret"}, {"game":LUNA})
+        addresses = [XBOX.replace("star-race", f"game-{n}") for n in range(26)]
+        for address in addresses + [addresses[4]]:
+            os.write(self.write, frame({"game":address}))
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            games = self.listing()["games"]
+            if len(games)==24 and games[0]["url"] == addresses[4]:
+                break
+        self.assertEqual(len(games), 24)
+        self.assertEqual(len({game["id"] for game in games}), 24)
+        self.assertEqual([game["url"] for game in games[:2]], [addresses[4], addresses[-1]])
+        public = bridge.request({"action":"stream-library"})
+        self.assertEqual(len(public["games"]), 24)
+        self.assertTrue(all(set(item) == {"id","name","provider"} for item in public["games"]))
+        self.assertNotIn("https:", json.dumps(public))
+        self.assertNotIn("secret", json.dumps(public))
+        self.assertFalse(bridge.request({"action":"stream-clear", "provider":"xbox"})["ok"])
+        self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
+        self.assertFalse(self.listing()["games"])
+        os.write(self.write, frame({"game":XBOX}))
+        self.assertEqual(self.listing()["games"], [bridge.title("xbox", XBOX)])
+        os.write(self.write, frame({"clear":True}))
+        self.assertFalse(self.listing()["games"])
+
+    def test_video_only_accepts_bounded_integers_and_clears(self):
+        self.start("luna", {"video":[60,2]})
+        self.assertEqual(self.listing()["video"], [60,2])
+        for value in (None, {}, [], [0], [60,0,1], [True,False], [59.9,1], [-1,0],
+                      [241,1], [60,-1], [60,101], ["fps","percent"]):
+            os.write(self.write, frame({"video":value}))
+            self.assertEqual(self.listing()["video"], [60,2])
+        for pair in ([240,100], [0,0]):
+            os.write(self.write, frame({"video":pair}))
+            self.assertEqual(bridge.request({"action":"stream-library"})["video"], {"luna":pair})
+        self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
+        self.assertNotIn("video", self.listing())
+
+    def test_confirmed_start_is_host_timed_and_survives_pause_and_previews(self):
+        self.start("luna", {"game":LUNA, "played":123})
+        for msg in ({"video":[60,0]}, {"playing":LUNA}, {"playing":XBOX,"video":[60,0]},
+                    {"playing":LUNA,"video":[0,0]}, {"playing":LUNA+"?token=private","video":[60,0]}):
+            os.write(self.write, frame(msg))
+            self.assertNotIn("played", bridge.inventory()[0])
+        first = time.time_ns()//1_000_000
+        os.write(self.write, frame({"playing":LUNA,"video":[60,0],"played":1}))
+        stamp = bridge.inventory()[0]["played"]
+        self.assertLessEqual(first, stamp)
+        self.assertLessEqual(stamp, time.time_ns()//1_000_000)
+        for msg in ({"video":[0,0]}, {"playing":LUNA,"video":[58,2]}):
+            os.write(self.write, frame(msg))
+            self.assertEqual(bridge.inventory()[0]["played"], stamp)
+        web = "https://luna.amazon.de/game/second"
+        os.write(self.write, frame({"game":web}))
+        rows = bridge.inventory()
+        self.assertEqual([r["url"] for r in rows], [LUNA,web])
+        self.assertNotIn("played", rows[1])
+        os.write(self.write, frame({"playing":web,"video":[30,1]}))
+        self.assertEqual(bridge.inventory()[0]["url"], web)
+        self.assertNotIn("url",bridge.request({"action":"stream-library"})["games"][0])
+        items = self.listing()["games"]
+        for n in range(30):
+            items = bridge.visit(items,bridge.title("luna",web+str(n)))
+        self.assertEqual(len(items),24)
+        self.assertIn(web,[g["url"] for g in items])
+
+    def test_invalid_messages_never_reach_provider(self):
+        self.start("luna")
+        for value in (None, 0, False, [], {"x":"y"}, XBOX, LUNA+"?", LUNA+"#account", LUNA+"/..",
+                      "https://example.invalid/game/demo", "https://luna.amazon.de/remoteplay",
+                      "https://luna.amazon.de@other.invalid/game/demo", "http://luna.amazon.de/game/demo"):
+            self.assertFalse(bridge.contact("luna", {"open":value}))
+        self.assertFalse(bridge.contact("luna", {"open":LUNA,"admin":True}))
+        self.assertFalse(select.select([self.reply], [], [], 0)[0])
+        self.assertEqual(self.listing()["games"], [])
+
+    def test_native_disconnect_cancels_pending_and_removes_endpoint(self):
+        self.start("xbox")
+        with ThreadPoolExecutor(1) as pool:
+            result = pool.submit(bridge.contact, "xbox", {"open":XBOX})
+            self.assertEqual(self.message(), {"seq":1, "url":XBOX})
+            self.finish()
+            self.assertEqual(result.result(timeout=2), {})
+
+
+class Validation(unittest.TestCase):
+    def test_endpoint_requires_private_owned_directory(self):
+        runtime = Mock()
+        runtime.__truediv__ = lambda _, name: Path("/private") / name
+        with (patch.object(bridge, "RUNTIME", runtime),
+              patch.multiple(os, getuid=lambda:1000, geteuid=lambda:1000)):
+            for mode, uid in ((0o40755,1000), (0o40700,0), (0o120700,1000)):
+                runtime.lstat.return_value = SimpleNamespace(st_mode=mode, st_uid=uid)
+                self.assertRaises(ValueError, bridge.endpoint, "xbox")
+            runtime.lstat.return_value = SimpleNamespace(st_mode=0o40700, st_uid=1000)
+            self.assertNotEqual(bridge.endpoint("luna"), bridge.endpoint("xbox"))
+            self.assertRaises(ValueError, bridge.endpoint, "../escape")
+            with patch.object(os, "geteuid", return_value=0):
+                self.assertRaises(ValueError, bridge.endpoint, "luna")
+
+    def test_reject_oversized_invalid_and_truncated_frames(self):
+        for raw, error in ((struct.pack("=I",0),ValueError), (struct.pack("=I",bridge.MAX+1),ValueError),
+                           (frame([]),ValueError), (frame({"provider":"luna"})[:-1],EOFError)):
+            read, write = os.pipe()
+            with os.fdopen(read,"rb") as stream, native_stdin(stream):
+                os.write(write,raw)
+                os.close(write)
+                self.assertRaises(error, bridge.receive)
+
+    def test_title_scope_without_private_url_data(self):
+        for provider, address in (("xbox",XBOX), ("luna",LUNA)):
+            item = bridge.title(provider,address)
+            self.assertRegex(item["id"], "^[a-f0-9]{24}$")
+            self.assertEqual(item["provider"], provider)
+            for value in (None, {}, [], 0, False, address+"?token=abc", address+"#token",
+                          address+"\n", address.replace("https:", "http:")):
+                self.assertIsNone(bridge.title(provider,value))
+        self.assertIsNone(bridge.title("xbox",LUNA))
+        self.assertIsNone(bridge.title("luna",XBOX))
+        for url in (XBOX.replace("/de-de/", "/"), "https://www.xbox.com/products/9ABCDEF12345/star-race"):
+            self.assertEqual(bridge.title("xbox",url)["name"], "Star Race")
+
+    def test_revalidate_backend_data_and_report_failed_clear(self):
+        def contact(provider, request):
+            if provider != "luna" or request == {"action":"clear"}:
+                return {}
+            return {"ok":True, "games":[{"url":LUNA, "name":"private", "id":"override"},
+                                       {"url":XBOX}, {"url":LUNA + "?key=private"}], "video":[50,-1]}
+        with patch.object(bridge, "contact", side_effect=contact):
+            self.assertEqual(bridge.inventory(), [bridge.title("luna",LUNA)])
+            self.assertEqual(bridge.request({"action":"stream-library"})["video"], {})
+            self.assertFalse(bridge.request({"action":"stream-clear"})["ok"])
+
+    def test_bad_future_or_non_integer_start_does_not_influence_order(self):
+        stamp = time.time_ns()//1_000_000
+        def contact(provider, request):
+            if provider!="luna":
+                return {"games":[{"url":XBOX,"played":stamp}]}
+            values = [True, -1, 123, stamp+100000, "now", stamp-1, stamp-1, stamp]
+            return {"games":[{"url":LUNA.replace("forest-race",str(n)),"played":value}
+                             for n,value in enumerate(values)]}
+        with patch.object(bridge,"contact",side_effect=contact):
+            rows = bridge.inventory()
+        self.assertEqual([r["name"] for r in rows[:3]], ["7","5","6"])
+        self.assertFalse(any("played" in r for r in rows[3:-1]))
+        self.assertEqual(rows[-1]["provider"],"xbox")
+
+
+if __name__ == "__main__":
+    unittest.main()
