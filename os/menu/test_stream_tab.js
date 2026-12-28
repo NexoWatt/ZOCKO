@@ -83,8 +83,15 @@ async function test(){
  sample();assert.equal(events.at(-1).live,undefined);
  sample();assert.deepEqual(events.at(-1),{video:[57,5],live:true});
  const confirmed=events.at(-1);
- const invalid=[null,{},[],[1,2],values.concat(1,2),[true,...values.slice(1)],['0',...values.slice(1)],
+ const validHealth=[[0],[37],[4000],[-1,0,0],[37,0,48],[-1,1,120],[4000,5,10000],
+   ...[1,2,3,4,5].flatMap(codec=>[[-1,codec],[0,codec],[4000,codec]])]
+   .map(extra=>values.concat(extra));
+ const invalid=[null,{},[],[1,2],values.concat(1,2,3,4),[true,...values.slice(1)],['0',...values.slice(1)],
    ...[-1,4001,0.5,true,'32',null].map(delay=>values.concat(delay)),
+   ...[-2,4001,0.5,true,'32',null].map(delay=>values.concat(delay,1)),
+   ...[-1,0,6,1.5,true,'1',null].flatMap(codec=>[values.concat(-1,codec),values.concat(37,codec)]),
+   ...[-1,10001,1.5,true,'1',null].map(rtt=>values.concat(-1,0,rtt)),
+   ...[[-2,0,10],[-1,-1,50],[-1,6,50],[4001,5,0]].map(extra=>values.concat(extra)),
    [1.5,...values.slice(1)],...[4001,1001,2001,8193,8193,241].flatMap((n,i)=>
      [values.map((v,j)=>j===i?n:v),values.map((v,j)=>j===i?(i===3||i===4?0:-1):v)])];
  for(const event of [{detail:raw,target:document},new CustomEvent(raw,video),new CustomEvent(values),
@@ -98,8 +105,7 @@ async function test(){
  sample();assert.equal(events.length,start+1);
  const measured={...confirmed,networkHealth:values};
  assert.deepEqual(events.at(-1),measured);
- for(const delay of [0,37,4000]){
-   const networkHealth=values.concat(delay);
+ for(const networkHealth of validHealth){
    dispatch(new CustomEvent(JSON.stringify(networkHealth)));sample();
    assert.deepEqual(events.at(-1),{...confirmed,networkHealth});
  }
@@ -124,14 +130,13 @@ async function test(){
       {id:'local',tab:{...tab,active:false},frameId:0},{id:'local',tab:{...tab,url:'https://evil.example/'},frameId:0}]){
     const n=events.length;chrome.runtime.onMessage.send(measured,source);assert.equal(events.length,n);
  }
- for(const bad of [...invalid,new Array(6),new Array(7)]){
+ for(const bad of [...invalid,new Array(6),new Array(7),new Array(8),new Array(9)]){
     report({...confirmed,networkHealth:bad});assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
  }
  report({video:[57,5],networkHealth:values});assert.deepEqual(events.at(-1),{video:[57,5]});
  report({...measured,video:[0,0]});assert.deepEqual(events.at(-1),{video:[0,0]});
  report({...measured,secret:'private'});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth:values});
- for(const delay of [0,37,4000]){
-   const networkHealth=values.concat(delay);
+ for(const networkHealth of validHealth){
    report({...confirmed,networkHealth});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth});
  }
  visit('https://luna.amazon.de/launch/B0ABC00000');

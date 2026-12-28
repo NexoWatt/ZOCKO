@@ -315,7 +315,9 @@ class Native(unittest.TestCase):
 
     def test_xbox_health_cleared_with_history(self):
         self.start("xbox", {"game":XBOX})
-        for value in (HEALTH, [*HEALTH, 0], [*HEALTH, 37], [*HEALTH, 4000], HEALTH):
+        for value in (HEALTH, [*HEALTH, 0], [*HEALTH, 37], [*HEALTH, 4000],
+                      [*HEALTH, -1, 1], [*HEALTH, 37, 5], [*HEALTH, -1, 0, 79],
+                      [*HEALTH, 12, 4, 110], HEALTH):
             os.write(self.write,frame(dict(playing=XBOX, video=[60,0], networkHealth=value)))
             self.assertEqual(bridge.request({"action":"stream-library"})["networkHealth"], {"xbox":value})
         self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
@@ -342,15 +344,22 @@ class Native(unittest.TestCase):
 
 class Validation(unittest.TestCase):
     def test_health_ranges_reject_floats_booleans_and_invalid_dimensions(self):
-        lower = [0,0,0,1,1,0,0]
-        upper = [4000,1000,2000,8192,8192,240,4000]
+        lower = [0,0,0,1,1,0,-1,0,0]
+        upper = [4000,1000,2000,8192,8192,240,4000,5,10000]
         self.assertTrue(bridge.valid_health(lower))
         self.assertTrue(bridge.valid_health(upper))
         self.assertTrue(bridge.valid_health(upper[:-1]))
+        self.assertTrue(bridge.valid_health(upper[:-2]))
+        self.assertTrue(bridge.valid_health(upper[:-3]))
+        self.assertFalse(bridge.valid_health(lower[:-1]))
+        self.assertFalse(bridge.valid_health(lower[:-2]))
         self.assertFalse(bridge.valid_health(upper+[0]))
-        for i in range(7):
+        for codec in range(1,6):
+            self.assertTrue(bridge.valid_health([*HEALTH,-1,codec]))
+            self.assertTrue(bridge.valid_health([*HEALTH,0,codec]))
+        for i in range(9):
             for bad in (lower[i]-1, upper[i]+1, True, 1.0, "0", None):
-                value = [*HEALTH, 37]
+                value = [*HEALTH, 37, 2, 99]
                 value[i] = bad
                 self.assertFalse(bridge.valid_health(value))
 
@@ -370,7 +379,8 @@ class Validation(unittest.TestCase):
                     self.assertNotIn("networkHealth",bridge.request({"action":"stream-library"}))
             for change in ({"game":"other"}, {"at":40}, {"at":101}, {"at":True},
                            {"at":10**450}, {"at":float("nan")}, {"values":["private"]},
-                           {"values":[*HEALTH,4001]}):
+                           {"values":[*HEALTH,4001]}, {"values":[*HEALTH,-1,6]},
+                           {"values":[*HEALTH,-1,0,10001]}):
                 with patch.dict(health,change):
                     self.assertNotIn("networkHealth",bridge.request({"action":"stream-library"}))
 

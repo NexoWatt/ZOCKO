@@ -53,7 +53,7 @@ function fixture(initial=null,direct=false){
     return fn();
   }
   let n=0;
-  function sample(ms,extra={}){
+  function sample(ms,extra={},codec,network=[]){
     n++;
     const video={type:'inbound-rtp',kind:'video',id:'private-id',ssrc:9876543,trackIdentifier:'private-track',
       jitter:ms/1000,packetsReceived:98*n,packetsLost:direct?0:2*n,framesDecoded:60*n,
@@ -61,9 +61,13 @@ function fixture(initial=null,direct=false){
     rx.stats=new Map([
       ['audio',{...video,kind:'audio',packetsReceived:1e6,jitter:.1}],
       ['out',{...video,type:'outbound-rtp',packetsReceived:1e6,jitter:.1}],
-      ['small',{...video,packetsReceived:0,jitter:0}],
+      ['small',{...video,packetsReceived:0,jitter:0,codecId:'other-codec'}],
+      ['other-codec',{type:'codec',mimeType:'video/VP9'}],
+      ['other-pair',{type:'candidate-pair',currentRoundTripTime:.999}],
+      ...network,
       ['in',video]
     ]);
+    if(codec)rx.stats.set('private-codec',codec);
     return tick();
   }
   async function series(...values){for(const ms of values)await sample(ms)}
@@ -95,6 +99,58 @@ function unsupported(){
 
 async function check(){
   unsupported();
+  {
+    const {sample,reports}=fixture();
+    const link={transportId:'private-transport',codecId:'private-codec'};
+    const transport={type:'transport',selectedCandidatePairId:'private-pair'};
+    const h264={type:'codec',mimeType:'video/H264'};
+    const pair={type:'candidate-pair',localCandidateId:'private-local',remoteCandidateId:'private-remote'};
+    async function read(rtt,codec,t=transport,p=pair,extra={}){
+      await sample(5,{...link,...extra},codec,[
+        ['private-transport',t],['private-pair',{...p,currentRoundTripTime:rtt}]
+      ]);
+      return reports.at(-1)?.[1];
+    }
+    await read(.02);
+    assert.deepEqual(await read(.0426),[5,20,3,1280,720,30,-1,0,43]);
+    assert.deepEqual(await read(0,h264),[5,20,3,1280,720,30,-1,1,0]);
+    assert.deepEqual(await read(10,h264),[5,20,3,1280,720,30,-1,1,10000]);
+    for(const invalid of [-.001,10.001,NaN,Infinity,'0.02',null,undefined]){
+      assert.deepEqual(await read(invalid,h264),[5,20,3,1280,720,30,-1,1]);
+    }
+    for(const t of [{...transport,type:'codec'},{type:'transport'},{...transport,selectedCandidatePairId:'missing'}]){
+      assert.deepEqual(await read(.07,undefined,t),[5,20,3,1280,720,30]);
+    }
+    assert.deepEqual(await read(.07,undefined,transport,{type:'transport'}),[5,20,3,1280,720,30]);
+    const buffered=n=>read(.1,h264,transport,pair,{jitterBufferDelay:n*.25,jitterBufferEmittedCount:n*10});
+    await buffered(1);
+    assert.deepEqual(await buffered(2),[5,20,3,1280,720,30,25,1,100]);
+    assert.ok(!JSON.stringify(reports).includes('private'));
+  }
+  {
+    const {sample,reports}=fixture();
+    const input={codecId:'private-codec'};
+    await sample(4,input);
+    for(const [mimeType,id] of [['video/H264',1],['video/H265',2],['video/HEVC',2],
+                               ['video/vp8',3],['VIDEO/VP9',4],['video/AV1',5]]){
+      await sample(4,input,{type:'codec',mimeType,id:'private-codec',sdpFmtpLine:'private-details'});
+      assert.deepEqual(reports.at(-1),['zocko-stream-health',[4,20,3,1280,720,30,-1,id]]);
+    }
+    for(const codec of [undefined,{type:'transport',mimeType:'video/H264'},
+        {type:'codec',mimeType:'audio/opus'},{type:'codec',mimeType:'video/H264;private'},
+        {type:'codec',mimeType:'video/rtx'},{type:'codec',mimeType:42}]){
+      await sample(4,input,codec);
+      assert.deepEqual(reports.at(-1)[1],[4,20,3,1280,720,30]);
+    }
+    const read=(n,mimeType)=>sample(4,{...input,jitterBufferDelay:n*.18,jitterBufferEmittedCount:n*10},
+      {type:'codec',mimeType});
+    await read(1,'video/H264');
+    await read(2,'video/H264');
+    assert.deepEqual(reports.at(-1)[1],[4,20,3,1280,720,30,18,1]);
+    await read(3,'video/unknown');
+    assert.deepEqual(reports.at(-1)[1],[4,20,3,1280,720,30,18]);
+    assert.ok(!JSON.stringify(reports).includes('private'));
+  }
   {
     // The seventh value is the actual delay per emitted frame over the interval.
     // Invalid deltas must leave a usable six-field report.
@@ -258,6 +314,6 @@ async function check(){
     assert.equal(timers.size,0);
     assert.deepEqual(writes,[32,null]);
   }
-  console.log('OK · WebRTC jitter, direct mode, measured delay, idle padding, SSRC, privacy, lifecycle and provider settings');
+  console.log('OK · WebRTC jitter, direct mode, measured delay, negotiated codecs, idle padding, SSRC, privacy, lifecycle and provider settings');
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

@@ -73,7 +73,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_health_only_in_memory_even_when_storage_unavailable(self):
         self.live = [dict(title("luna",1),played=NOW-50), dict(title("xbox",2),played=NOW)]
-        health = {"luna":[15,10,3,1920,1080,60,37], "xbox":[2,0,4,1280,720,30]}
+        health = {"luna":[15,10,3,1920,1080,60,-1,0,132], "xbox":[2,0,4,1280,720,30,37,5]}
         self.stats = {"luna":[59,1], "xbox":[30,0], "networkHealth":health}
         result = self.snapshot()
         self.assertEqual(result["networkHealth"],health)

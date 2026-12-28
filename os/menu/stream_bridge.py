@@ -26,7 +26,7 @@ LIVE_SECONDS = 10
 # Keep the last measurement briefly for the player returning to Home. This
 # lifetime is independent of the current-play hint and cannot extend it.
 HEALTH_SECONDS = 60
-HEALTH_MAX = (4000, 1000, 2000, 8192, 8192, 240, 4000)
+HEALTH_MAX = (4000, 1000, 2000, 8192, 8192, 240, 4000, 5, 10000)
 
 
 def title(provider, address):
@@ -58,10 +58,13 @@ def valid_video(value):
 
 
 def valid_health(value):
-    """Jitter (ms), loss (per mille), decode (ms), width, height, FPS and optional buffer time (ms)."""
-    return (type(value) is list and len(value) in (6, 7) and
-            all(type(n) is int and (1 if i in (3, 4) else 0) <= n <= HEALTH_MAX[i]
-                for i, n in enumerate(value)))
+    """Jitter, loss, decode, width, height, FPS and optional buffer time, codec and RTT."""
+    if type(value) is not list or len(value) not in (6, 7, 8, 9):
+        return False
+    # Codec IDs 1..5 are H.264, HEVC, VP8, VP9, AV1. Missing buffer time
+    # (-1) or codec (0) is only useful as a placeholder before another field.
+    minimum = (0, 0, 0, 1, 1, 0, -1 if len(value) >= 8 else 0, 0 if len(value) == 9 else 1, 0)
+    return all(type(n) is int and lo <= n <= hi for n, lo, hi in zip(value, minimum, HEALTH_MAX))
 
 
 def visit(games, item):

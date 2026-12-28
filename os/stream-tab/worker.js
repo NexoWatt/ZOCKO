@@ -105,10 +105,10 @@ chrome.runtime.onMessage.addListener((message,sender)=>{
     const playing=message.live===true&&video[0]>0&&playingPage(sender.tab.url);
     const report=playing?{video,playing}:{video};
     const health=message.networkHealth;
-    if(playing&&Array.isArray(health)&&(health.length===6||health.length===7)&&
-       [4000,1000,2000,8192,8192,240,4000].slice(0,health.length).every((max,i)=>
-         Number.isInteger(health[i])&&health[i]>=(i===3||i===4?1:0)&&health[i]<=max)){
-      report.networkHealth=health;
+    if(playing&&Array.isArray(health)&&health.length>=6&&health.length<=9){
+      const min=[0,0,0,1,1,0,health.length>=8?-1:0,health.length===9?0:1,0];
+      if([4000,1000,2000,8192,8192,240,4000,5,10000].slice(0,health.length).every((max,i)=>
+         Number.isInteger(health[i])&&health[i]>=min[i]&&health[i]<=max))report.networkHealth=health;
     }
     port.postMessage(report);
   }

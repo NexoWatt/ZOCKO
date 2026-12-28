@@ -332,7 +332,7 @@ def publish(tag, files, beta):
         + ("\n\n**ZOCKO OS 0.12.8 · Luna und Cloud-Steuerung**\n\n"
            "- **Cloud → Dienste → Stream einstellen** bietet **Direkt** für möglichst wenig Videopuffer bei stabiler Verbindung und **Ruhiges Bild** bei Schwankungen. "
            "Browserstandard bleibt voreingestellt. Speichere nach der Auswahl dein Spiel und starte das Cloud-Fenster neu. "
-           "Die Zusatzprofile zeigen bei erkannten WebRTC-Spielen von Luna und Xbox aktuelle Messwerte, soweit der Browser sie liefert.\n"
+           "Die Zusatzprofile zeigen bei erkannten WebRTC-Spielen von Luna und Xbox unter anderem Videoformat, Netzlaufzeit (RTT), Pufferzeit und Dekodierzeit, soweit der Browser sie liefert.\n"
            "- **Luna-Browser prüfen** zeigt die lokale Codec-Unterstützung. Bei Browserwarnungen gibt es einen getrennten Kompatibilitätsmodus ohne Erweiterungen. "
            "Eine neue Anmeldung kann erforderlich sein. Die Spielkacheln verwenden die deutsche Luna-Seite.\n"
            "- **System → Grafik & Leistung → HDMI** bietet am Pi 5 mit geeignetem Bildschirm einen befristeten Test mit 1080p bei rund 60 Hz. "

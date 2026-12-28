@@ -12,10 +12,11 @@ function healthSample(raw,v){
   if(!raw)return;
   try{
     const data=JSON.parse(raw);
-    // The last field is optional. Only some receivers report actual buffer time.
-    if(Array.isArray(data)&&(data.length===6||data.length===7)&&data[3]===v.videoWidth&&data[4]===v.videoHeight&&
-       [4000,1000,2000,8192,8192,240,4000].slice(0,data.length).every((max,i)=>
-          Number.isInteger(data[i])&&data[i]>=(i===3||i===4?1:0)&&data[i]<=max))return data;
+    // Missing buffer time (-1) or codec (0) may only precede another field.
+    if(!Array.isArray(data)||data.length<6||data.length>9||data[3]!==v.videoWidth||data[4]!==v.videoHeight)return;
+    const min=[0,0,0,1,1,0,data.length>=8?-1:0,data.length===9?0:1,0];
+    if([4000,1000,2000,8192,8192,240,4000,5,10000].slice(0,data.length).every((max,i)=>
+          Number.isInteger(data[i])&&data[i]>=min[i]&&data[i]<=max))return data;
   }catch{} // Invalid page events must not affect ordinary video statistics.
 }
 function liveTrack(v){

@@ -149,11 +149,13 @@ const osStreams=(()=>{
    finally{busy=false;if(again){const clear=again==='clear';again=false;refresh(clear)}}
  }
  function healthLine(data,short=false){
-   if(!Array.isArray(data)||![6,7].includes(data.length)||!data.every(Number.isSafeInteger))return '';
-   const [jitter,loss,decode,w,h,fps,buffer]=data;
-   const picture=w+' × '+h+' · '+fps+' FPS';
-   const wait=buffer===undefined?'':' · Puffer '+buffer+' ms';
-   return short?picture+wait:picture+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
+   if(!Array.isArray(data)||data.length<6||data.length>9||!data.every(Number.isSafeInteger))return '';
+   const [jitter,loss,decode,w,h,fps,buffer,format,rtt]=data;
+   const codec=['','H.264','HEVC','VP8','VP9','AV1'][format];
+   const picture=w+' × '+h+' · '+fps+' FPS'+(codec?' · '+codec:'');
+   const wait=buffer>=0?' · Puffer '+buffer+' ms':'';
+   const network=rtt>=0?' · RTT '+rtt+' ms':'';
+   return short?picture+wait:picture+network+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
  }
  async function stability(){
    const mode=read('streamMode','default');

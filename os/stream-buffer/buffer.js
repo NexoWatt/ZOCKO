@@ -12,7 +12,14 @@
   const rx=globalThis.RTCRtpReceiver?.prototype;
   if(!pc || !rx || !('jitterBufferTarget' in rx) || typeof rx.getStats!=='function')return;
   const watched=new WeakSet(), active=new WeakSet();
-  function report(s,prior){
+  const formats=new Map([['video/h264',1],['video/h265',2],['video/hevc',2],
+                         ['video/vp8',3],['video/vp9',4],['video/av1',5]]);
+  function linked(stats,id,type){
+    if(typeof id!=='string'||!id)return;
+    const row=stats.get?.(id);
+    if(row?.type===type)return row;
+  }
+  function report(s,prior,stats){
     if(!prior||prior.ssrc!==s.ssrc)return;
     const received=s.packetsReceived-prior.packetsReceived, lost=Math.max(0,s.packetsLost-prior.packetsLost);
     const frames=s.framesDecoded-prior.framesDecoded, seconds=s.totalDecodeTime-prior.totalDecodeTime;
@@ -27,6 +34,17 @@
       const count=s.jitterBufferEmittedCount-prior.jitterBufferEmittedCount;
       const delay=(s.jitterBufferDelay-prior.jitterBufferDelay)*1000/count;
       if(delay>=0&&delay<=4000)data.push(Math.round(delay));
+    }
+    // Follow the incoming video's references. Other candidate pairs may be idle.
+    const codec=linked(stats,s.codecId,'codec');
+    const format=typeof codec?.mimeType==='string'&&formats.get(codec.mimeType.toLowerCase());
+    const transport=linked(stats,s.transportId,'transport');
+    const rtt=linked(stats,transport?.selectedCandidatePairId,'candidate-pair')?.currentRoundTripTime;
+    const measured=Number.isFinite(rtt)&&rtt>=0&&rtt<=10;
+    if(format||measured){
+      if(data.length===6)data.push(-1);
+      data.push(format||0);
+      if(measured)data.push(Math.round(1000*rtt));
     }
     if(data.every(Number.isSafeInteger)){
       // Only rounded measurements. Never send a WebRTC report or any endpoint identifiers.
@@ -107,7 +125,7 @@
           if(direct)setTarget(null);
           if(++missed>=5)return stop();
         }else{
-          try{report(video,previous)}catch{}
+          try{report(video,previous,stats)}catch{}
           if(!valid())return stop();
           setTarget(target(video));
           missed=0;
