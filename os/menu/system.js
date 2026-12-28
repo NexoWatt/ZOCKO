@@ -8,7 +8,9 @@ const osSystem=(()=>{
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Vulkan, Auslastung und 720p-Test')+
+     row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
+     row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
      row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
      row('os:downloads','download','Downloads','Fortschritt und neue Spiele'),
      row('quality:open','tune','Gameplay','FPS-Anzeige und Leistungsprofile')+

@@ -2,6 +2,7 @@
 import contextlib
 import ctypes
 import errno
+import fcntl
 import hashlib
 import http.client
 import json
@@ -291,13 +292,23 @@ def verify(path,sig,key=KEY):
                   stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=240)
     check(result.returncode==0,"Update-Signatur ungültig. Installation abgebrochen.")
 
-def layout(mbr,sectors,tag,arch):
+def _checked_parts(mbr,sectors,tag,arch):
     check(mbr[510:]==b"\x55\xaa" and tag==slots.marker(arch).encode())
-    for i,(start,size,typ) in enumerate(slots.PARTS):
+    fat_sectors, = struct.unpack_from("<I", mbr, 458)
+    check(fat_sectors % 2048 == 0)
+    try:
+        table = slots.card_parts(fat_sectors // 2048, arch)
+    except ValueError as exc:
+        raise Failure("Unbekannte Aufteilung der Startkarte.") from exc
+    for i,(start,size,typ) in enumerate(table):
         kind,offset,length=struct.unpack_from("<B3xII",mbr,450+16*i)
         check(kind==typ and offset==start*2048 and length+offset<=sectors)
         check(length>=size*2048 if i==3 else length==size*2048)
-    return length, min(sectors,2**32-2048)//2048*2048-offset
+    return table, length, min(sectors,2**32-2048)//2048*2048-offset
+
+
+def layout(mbr,sectors,tag,arch):
+    return _checked_parts(mbr,sectors,tag,arch)[1:]
 
 def devices():
     disk=Path("/run/disk").read_text().strip()
@@ -310,15 +321,15 @@ def devices():
     with raw.open("rb") as f:
         mbr=f.read(512)
         f.seek(2047*512)
-        current,maximum=layout(mbr,int((sector/"size").read_text()),f.read(32),ARCH)
+        table,current,maximum=_checked_parts(mbr,int((sector/"size").read_text()),f.read(32),ARCH)
     active=Path("/run/slot").read_text().strip()
     check(active in slots.SLOTS)
     parts={i:Path(prefix+str(i)) for i in range(1,5)}
     for i,p in parts.items():
         check(stat.S_ISBLK(p.lstat().st_mode))
         sysdev=sector/p.name
-        check(int((sysdev/"start").read_text())==slots.PARTS[i-1][0]*2048)
-        check(int((sysdev/"size").read_text())==(current if i==4 else slots.PARTS[i-1][1]*2048))
+        check(int((sysdev/"start").read_text())==table[i-1][0]*2048)
+        check(int((sysdev/"size").read_text())==(current if i==4 else table[i-1][1]*2048))
     for mount,i in [(BOOT,1),(Path("/"),slots.SLOTS[active]),(Path("/data"),4)]:
         check(mount.stat().st_dev==parts[i].stat().st_rdev)
     return raw,parts,active,current,maximum
@@ -752,7 +763,8 @@ def confirm():
     return msg
 
 class Updater:
-    def __init__(self):
+    def __init__(self, session_marker=None):
+        self.session_marker = session_marker
         STATE.mkdir(mode=0o700,exist_ok=True)
         self.settings={"auto":True,"beta":False}
         try:
@@ -769,6 +781,19 @@ class Updater:
         self.last=-100000
         clean_staging()
 
+    @contextlib.contextmanager
+    def transfer_guard(self):
+        # Shared with running games. An ongoing ROM transfer takes an exclusive lock.
+        if self.session_marker is None:
+            yield
+            return
+        with self.session_marker.open("rb") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise Failure("Beende zuerst die Spieleübertragung.") from exc
+            yield
+
     def start(self,job):
         self.install_job=job==self.install
         self.storage_help=False
@@ -780,7 +805,8 @@ class Updater:
                 if self.install_job and threading.current_thread()!=threading.main_thread():
                     with contextlib.suppress(OSError):
                         os.nice(4)
-                job()
+                with self.transfer_guard():
+                    job()
             except SpaceFailure as err:
                 self.storage_help=True
                 self.message=str(err)
@@ -891,8 +917,9 @@ class Updater:
     def storage(self):
         _,_,active,current,maximum=devices()
         usage=shutil.disk_usage(STATE)
-        return dict(ok=True,free=round(usage.free/1024**3,1),total=round(usage.total/1024**3,1),
-                    slot=active,freeMiB=usage.free//MIB,bootFreeMiB=shutil.disk_usage(BOOT).free//MIB,
+        boot=shutil.disk_usage(BOOT)
+        return dict(ok=True,bootTotalMiB=boot.total//MIB,free=round(usage.free/1024**3,1),total=round(usage.total/1024**3,1),
+                    slot=active,freeMiB=usage.free//MIB,bootFreeMiB=boot.free//MIB,
                     max=round(maximum/2097152,1),expand=maximum>current or usage.total<0.92*maximum*512)
 
     def handle(self,req):

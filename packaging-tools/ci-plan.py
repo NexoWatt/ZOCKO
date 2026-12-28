@@ -18,7 +18,7 @@ NS = "{http://schemas.android.com/apk/res/android}"
 # Only current package identifiers. Do not edit historical tests, bootstrap
 # archives, docs/ fallback URLs or signing fingerprints.
 SOURCES = """Makefile android/AndroidManifest.xml android/src/org/zocko/launcher/MainActivity.java
-linux/launcher.py main.js os/KARTE.txt os/build.sh os/menu/install.py os/slots.py os/sources.py
+linux/launcher.py main.js os/KARTE.txt os/build.sh os/card/prepare.py os/menu/install.py os/slots.py os/sources.py
 packaging-tools/build_deb.py packaging-tools/linux_zip.py packaging-tools/release.py
 packaging-tools/sd_pack.py packaging-tools/zip_start.py updates.js SPIELE.md""".split()
 

@@ -15,6 +15,7 @@ import time
 import uuid
 
 updates = None
+booster = None
 bluetooth = None
 last_usb = 0
 USER = 1000
@@ -192,7 +193,8 @@ def status():
         band = re.match(r"(\d+)", frequency)
         if band:
             mhz = int(band[1])
-            bands.setdefault(key, set()).add(2 if 2400 <= mhz <= 2500 else 5)
+            if 2400 <= mhz <= 2500 or 4900 <= mhz < 5925:
+                bands.setdefault(key, set()).add(2 if mhz <= 2500 else 5)
         entry = dict(ssid=ssid, strength=min(int(strength), 100), kind=kind)
         if key not in found or found[key]["strength"] < entry["strength"]:
             found[key] = entry
@@ -230,7 +232,7 @@ def active_address(key):
 
 
 def connect(ssid, password, kind, band=""):
-    if (kind not in ("wpa-psk", "sae", "wpa2-only") or band not in ("", "bg")
+    if (kind not in ("wpa-psk", "sae", "wpa2-only") or band not in ("", "bg", "a")
             or not valid_ssid(ssid) or (kind == "wpa2-only" and band)):
         return {"ok": False, "error": "WLAN 01 · Ungültige Netzwerkauswahl. Bitte erneut suchen."}
     raw_key = kind != "sae" and re.fullmatch(r"[a-fA-F0-9]{64}", password)
@@ -243,7 +245,7 @@ def connect(ssid, password, kind, band=""):
     # The compatibility retry must be explicitly selected for this profile.
     method = "sae" if kind == "sae" else "wpa-psk"
     extra = "pmf=1\n" if kind == "wpa2-only" else ""
-    radio = "band=bg\n" if band == "bg" else ""
+    radio = f"band={band}\n" if band else ""
     octets = "".join(str(byte) + ";" for byte in ssid.encode())
     psk = password.replace("\\", "\\\\").replace(" ", "\\s")
     profile = (f"[connection]\nid=ZOCKO-{key[:8]}\nuuid={key}\ntype=wifi\nautoconnect=false\n"
@@ -301,6 +303,11 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play"):
+        return booster.handle(request)
+    if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
+        import rom_import
+        return rom_import.handle(request, updates)
     if updates is not None and action in ("android-check", "android-boot"):
         import android_boot
         return android_boot.handle(request, updates)
@@ -308,6 +315,9 @@ def dispatch(request):
         return announce_usb()
     if updates is not None and action and action.startswith("ota-"):
         try:
+            if action in ("ota-grow", "ota-apply"):
+                with updates.transfer_guard():
+                    return updates.handle(request)
             if action == "ota-rollback":
                 if request != {"action": action, "confirm": "yes"}:
                     return {"ok": False}
@@ -353,13 +363,16 @@ def handle(client):
 def serve():
     if os.getuid() != 0:
         raise SystemExit("OS-Dienst benötigt Systemrechte.")
-    global updates, ota
+    global updates, ota, booster
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     import ota
     os.environ["PATH"]="/sbin:/bin:/usr/sbin:/usr/bin"
     os.umask(0o077)
-    updates = ota.Updater()
+    updates = ota.Updater(OS_ID)
+    import boost
+    booster = boost.Controller()
+    booster.start()
     SOCKET.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(str(SOCKET))
@@ -537,9 +550,12 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
-    if isinstance(action, str) and action.startswith(("native-", "games-", "ports-", "graphics-", "requirements-")):
+    if isinstance(action, str) and action.startswith(("native-", "games-", "ports-", "graphics-", "requirements-", "share-")):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok": False, "error": "Nur in der ZOCKO-Sitzung verfügbar."}
+        if action.startswith("share-"):
+            import rom_share
+            return rom_share.request(data)
         if action.startswith("ports-"):
             import ports
             return ports.request(data)
@@ -554,6 +570,14 @@ def request(data):
             return native_games.request(data)
         import gaming
         return gaming.request(data)
+    if action in ("link-speed", "net-test", "net-result"):
+        if os.getuid() != USER or os.geteuid() != USER:
+            return {"ok": False}
+        if action == "link-speed":
+            import link_speed
+            return link_speed.status() if set(data) == {"action"} else {"ok":False}
+        import net_probe
+        return net_probe.request(data)
     if action in ("players", "assign-player"):
         return player_request(data)
     if action in ("hardware", "performance"):

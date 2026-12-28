@@ -13,6 +13,24 @@ MIB = 1024**2
 SLOTS = {"A": 2, "B": 3}
 FLAGS = "quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 panic=10"
 
+# Only these explicitly generated FAT sizes are supported. AB1 retains its
+# marker, sector size and MBR partition numbers on all existing installations.
+PI_ROM_GIB = (8, 16, 40, 88, 176)
+
+
+def card_parts(fat_mib, arch):
+    if fat_mib == PARTS[0][1]:
+        return PARTS
+    if arch != "aarch64" or fat_mib not in [n * 1024 for n in PI_ROM_GIB]:
+        raise ValueError("Unbekannte Kartengröße")
+    shift = fat_mib - PARTS[0][1]
+    return ((1, fat_mib, 12),) + tuple((start + shift, size, kind) for start, size, kind in PARTS[1:])
+
+
+def large_image(version=VERSION):
+    return f"ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz"
+
+
 def marker(arch):
     return hashlib.sha256(("ZOCKO OS / AB1 / "+arch).encode()).hexdigest()[:32]
 

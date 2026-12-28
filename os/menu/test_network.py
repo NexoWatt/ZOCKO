@@ -88,6 +88,15 @@ class NetworkTests(unittest.TestCase):
         self.assertIn('key-mgmt=sae\n', profile.read_text())
         self.assertNotIn('pmf=', profile.read_text())
 
+    def test_five_ghz_keeps_security(self):
+        self.assertTrue(api.dispatch(dict(self.connect, band="a", kind="sae", password="short"))["ok"])
+        profile, = self.root.iterdir()
+        self.assertIn("band=a\n", profile.read_text())
+        self.assertIn("powersave=2\n", profile.read_text())
+        self.assertIn("key-mgmt=sae\n", profile.read_text())
+        self.assertNotIn("pmf=", profile.read_text())
+        self.assertFalse(api.dispatch(dict(self.connect, band="a", kind="wpa2-only"))["ok"])
+
     def test_invalid_and_hex(self):
         for changes in (dict(kind='wep'), dict(kind='wpa2-only',band='bg'),dict(band='bg\nssid=test'),
                         dict(password='Ä'*32),dict(password='g'*64),dict(password='test123\n'),

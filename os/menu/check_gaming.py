@@ -10,6 +10,75 @@ PAGE=install.frontend((ROOT/'web/index.html').read_text())
 URL='http://127.0.0.1:38760/'+'a'*32+'/'
 
 
+def check_boost(page, tap, pc, calls, state):
+    tap('page:3','body')
+    tap('os:boost','body')
+    popup=page.locator('#popup')
+    expect(popup).to_contain_text('1000 Mbit/s')
+    expect(popup).to_contain_text('LAN · Standardroute')
+    expect(popup).to_contain_text('WLAN · Verbunden')
+    expect(popup).to_contain_text('5 GHz · <img src=x>')
+    expect(popup).to_contain_text('2 Mbit/s')
+    assert not popup.locator('img,svg').count()
+    assert not any(c['action'].startswith('net-') for c in calls)
+    if pc:
+        assert not popup.locator('[data-boost-toggle]').count()
+        assert calls==[dict(action='link-speed')]
+    else:
+        expect(popup).to_contain_text('2400 MHz')
+        expect(popup).to_contain_text('54 °C')
+        state['traffic']='9 Mbit/s'
+        page.evaluate('window.savedBoostChoice=document.querySelector("#popup button.sel")')
+        expect(popup).to_contain_text('9 Mbit/s',timeout=6500)
+        assert page.evaluate('savedBoostChoice && savedBoostChoice===document.querySelector("#popup button.sel")')
+        assert not any(c['action'] in ('boost-on','net-test') for c in calls)
+    for w,h in ((320,640),(568,320),(800,480)):
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate("""() => [...document.querySelectorAll('#popup button,#popup .dialog')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
+    if not pc:
+        tap('os:boost-on')
+        expect(popup).to_contain_text('nicht übertaktet')
+        expect(popup).to_contain_text('Stromversorgung')
+        tap('os:boost')
+        assert not any(c['action']=='boost-on' for c in calls)
+        tap('os:boost-on')
+        tap('os:boost-confirm-on')
+        expect(popup).to_contain_text('Aktiv')
+        assert calls.count(dict(action='boost-on',confirm='yes'))==1
+        # A previously enabled mode must remain switchable even if unavailable now.
+        assert not state['available']
+        tap('os:boost-off')
+        assert not any(c['action']=='boost-off' for c in calls)
+        tap('os:boost-confirm-off')
+        expect(popup).to_contain_text('Nicht verfügbar')
+        assert calls.count(dict(action='boost-off',confirm='yes'))==1
+        assert not popup.locator('[data-boost-toggle]').is_visible()
+    tap('os:boost-test')
+    for notice in ('10 MB','HTTPS','speed.cloudflare.com','IP-Adresse','keinen Upload'):
+        expect(popup).to_contain_text(notice)
+    assert not any(c['action'].startswith('net-') for c in calls)
+    tap('os:boost-download')
+    expect(popup).to_contain_text('Messung läuft')
+    expect(popup).to_contain_text('121 Mbit/s')
+    assert calls.count(dict(action='net-test',confirm='yes'))==1
+    assert calls.count(dict(action='net-result'))==1
+    tap('os:boost-test')
+    expect(popup).to_contain_text('speed.cloudflare.com')
+    assert calls.count(dict(action='net-test',confirm='yes'))==1
+    state['fail']=True
+    tap('os:boost-download')
+    expect(popup).to_contain_text('Offline <img>')
+    assert not popup.locator('img').count()
+    assert calls.count(dict(action='net-test',confirm='yes'))==2
+    assert calls.count(dict(action='net-result'))==1
+    tap('os:wifi')
+    expect(popup).to_contain_text('LAN verbunden')
+    tap('os:boost')
+    expect(popup).to_contain_text('1000 Mbit/s')
+    tap('dismiss')
+    expect(popup).to_be_hidden()
+
+
 def test(browser, pc):
     page=browser.new_page(viewport=dict(width=800,height=480),has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -21,6 +90,9 @@ def test(browser, pc):
     data=dict(platform='linux',hardware=device,apps=[steam],games=[],localTitles=[])
     arm=dict(pagesize=16384,ready=False,canInstall=False,fex=False,proton=False,message='16 KiB · <img src=x>')
     exe=dict(id='a'*32,name='Windows <svg>',source='Wine',detail='Test.exe')
+    state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
+    boost_calls=[]
+    boost=dict(enabled=False,available=True,traffic='2 Mbit/s',fail=False)
     def network(route):
         req=route.request
         if req.url==URL:return route.fulfill(content_type='text/html',body=PAGE)
@@ -29,7 +101,43 @@ def test(browser, pc):
         if req.url.endswith('/os'):
             body=req.post_data_json
             action=body['action']
+            if action=='status':
+                return route.fulfill(json=dict(ok=True,ethernet=True,wifi=False,radio=True,networks=[]))
+            if action.startswith(('boost-','net-')) or action=='link-speed':
+                boost_calls.append(body)
+                if action=='link-speed':
+                    return route.fulfill(json=dict(ok=True,note='Lokale Verbindung',links=[
+                        dict(label='LAN',speed='1000 Mbit/s',detail='Ethernet',traffic=boost['traffic'],active=True),
+                        dict(label='WLAN',speed='433 Mbit/s',detail='5 GHz · <img src=x>',traffic='',active=False)]))
+                if action=='net-test':
+                    if boost['fail']:return route.fulfill(json=dict(ok=False,error='Offline <img>'))
+                    return route.fulfill(json=dict(ok=True,busy=True,message='Messung läuft'))
+                if action=='net-result':
+                    return route.fulfill(json=dict(ok=True,busy=False,message='121 Mbit/s'))
+                if action=='boost-on':boost.update(enabled=True,available=False)
+                if action=='boost-off':boost.update(enabled=False)
+                return route.fulfill(json=dict(ok=True,enabled=boost['enabled'],active=boost['enabled'],
+                                   available=boost['available'],mhz=2400,temp=54,message='Temperatur prüfen'))
             if action.startswith(('games-','native-')):requests.append(body)
+            if action.startswith(('rom-', 'share-')):
+                requests.append(body)
+            if action.startswith('rom-'):
+                if action in ('rom-scan','rom-card-scan'):
+                    state.update(stage='ready',source='card' if 'card' in action else 'usb',
+                                 token='short',count=2,bytes=5*1024**3,skipped=0,message="Bereit")
+                if action=='rom-import':
+                    state.update(stage='copy',busy=True,done=1024**3,message="Kopiere")
+                if action=='rom-status' and state['stage']=='copy':
+                    state.update(stage='done',busy=False,verified=2,allVerified=True,message='Kopien geprüft')
+                if action=='rom-cancel':
+                    state.update(stage='cancelled',token='',message='Import abgebrochen')
+                return route.fulfill(json=state)
+            if action=='share-start':
+                return route.fulfill(json=dict(ok=True,active=True,code="01001001",url="http://192.168.3.8:2222/",count=0,seconds=300))
+            if action.startswith('share-'):
+                return route.fulfill(json=dict(ok=True,active=False,count=0,message=''))
+            if action=='ota-storage':
+                return route.fulfill(json=dict(ok=True,freeMiB=51500,total=54,slot='A',bootFreeMiB=2450,bootTotalMiB=3072,expand=False))
             if action=='ports-list':
                 item=dict(name="Mr. Rescue",status="LÖVE",reason="Spieldaten mit LÖVE",arch=["aarch64","x86_64"],genres=["arcade"],
                           requirements=[],runtime=["LÖVE"],archiveMB=12,complete=True,game="mrrescue",installed=False)
@@ -62,6 +170,32 @@ def test(browser, pc):
     page.goto(URL)
     def tap(key,root='#popup'):
         page.locator(root+' [data-action="'+key+'"]').first.tap()
+    check_boost(page,tap,pc,boost_calls,boost)
+    closed_calls=list(boost_calls)
+    if not pc:
+        tap('os:ota-storage','body')
+        expect(page.locator('#popup')).to_contain_text('Startpartition für Windows und ROMs')
+        tap('os:roms')
+        tap('os:rom-usb')
+        tap('os:rom-scan')
+        expect(page.locator('#popup')).to_contain_text('5 GiB')
+        tap('os:rom-cancel')
+        tap('os:roms')
+        tap('os:rom-card')
+        tap('os:rom-card-scan')
+        assert not any(r['action']=='rom-import' for r in requests)
+        tap('os:rom-import')
+        expect(page.locator('#popup')).to_contain_text('Kopien geprüft')
+        assert requests.count(dict(action='rom-import',token='short',confirm='yes'))==1
+        tap('os:roms')
+        tap('os:share')
+        assert not any(r['action']=='share-start' for r in requests)
+        tap('os:share-start')
+        expect(page.locator('#popup')).to_contain_text('01001001')
+        assert requests.count(dict(action='share-start',confirm='yes'))==1
+        tap('os:share-stop')
+        tap('dismiss')
+        requests.clear()
     tap('page:1','body')
     tap('games:home','main')
     for w,h in ((320,640),(568,320),(800,480),(1280,800)):
@@ -150,6 +284,7 @@ def test(browser, pc):
     expect(page.locator('#book-grid [data-item="game_stardew"]')).to_contain_text('Platz prüfen')
     ids=[a['steamId'] for a in json.loads((ROOT/'linux/catalog.json').read_text())['apps'] if a.get('steamId')]
     assert page.evaluate("ids=>ids.every(steamId=>window.zockoCompatibility({steamId},{}).note.includes('Steam-Minimum'))",ids)
+    assert boost_calls==closed_calls  # Live polling ended on dismissal.
     assert not errors,errors
     page.close()
 
@@ -158,4 +293,4 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('ZOCKO_CHROMIUM'))
     for pc in (True,False):test(browser,pc)
     browser.close()
-    print('OK · local games, setup and consent, ARM gates, Steam, requirements, Windows, installed ports')
+    print('OK · boost, LAN/WLAN, speed test consent, local games, ARM gates, Steam, requirements, Windows, installed ports')

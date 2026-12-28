@@ -24,12 +24,26 @@ for name in ('BrowserActivity', 'StreamActivity', 'WinActivity'):
     assert 'extends WebScreen' in code and 'toolbar(layout)' in code
     assert code.index('toolbar(layout)') < code.index('layout.addView(')
     assert 'setDownloadListener(' in code
-    for forbidden in ('addJavascriptInterface(', 'View.GONE', 'View.INVISIBLE', 'setSystemUiVisibility(',
-                      'FLAG_FULLSCREEN', 'IMMERSIVE_STICKY', 'setAllowFileAccess(true)', 'ACTION_VIEW'):
+    for forbidden in ('addJavascriptInterface(', 'View.INVISIBLE', 'setAllowFileAccess(true)', 'ACTION_VIEW'):
         assert forbidden not in code + screen, (name, forbidden)
+    for forbidden in ('View.GONE', 'setSystemUiVisibility(', 'FLAG_FULLSCREEN', 'IMMERSIVE_STICKY',
+                      'WindowInsetsController'):
+        assert forbidden not in screen and (name == 'StreamActivity' or forbidden not in code), (name, forbidden)
+pad = (src / 'Pad.java').read_text()
+assert 'StreamActivity.open(host, app.optString("url"), false, app.optString("kind"))' in pad
+assert 'StreamActivity.open(host, origin, true, "")' in pad
 stream = (src / 'StreamActivity.java').read_text()
 assert 'new InlineVideo()' in stream and 'StreamPolicy.sameOrigin(entry, to)' in stream
 assert 'setMediaPlaybackRequiresUserGesture(false)' in stream
+for expected in ('kind = pc ? "" : getIntent().getStringExtra("kind")', 'onPageCommitVisible(',
+                 'doUpdateVisitedHistory(', 'StreamPolicy.fullscreen(kind, entry, current)',
+                 'committed && !failed', 'current.equals(target)', 'boolean hide = trusted && automatic',
+                 'tools.setVisibility(hide ? View.GONE : View.VISIBLE)',
+                 'exit.setVisibility(hide ? View.VISIBLE : View.GONE)', 'onReceivedHttpError(',
+                 'exit = button("‹ ZOCKO", v -> onBackPressed())', 'exit.setOnLongClickListener(',
+                 'KEYCODE_F11', 'KEYCODE_BUTTON_MODE', 'KEYCODE_GUIDE', 'BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE'):
+    assert expected in stream, expected
+assert stream.index('player.addView(web') < stream.index('player.addView(exit')
 browser = (src / 'BrowserActivity.java').read_text()
 assert 'setWebChromeClient(' not in browser and 'downloads::offer' in browser
 assert 'KEYCODE_BUTTON_B' in browser and 'KEYCODE_BUTTON_B' not in stream + screen

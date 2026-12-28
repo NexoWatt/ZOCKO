@@ -47,7 +47,7 @@ def _atomic(x, display):
         x.XSync(display, 0)
 
 
-def _active(x, display, xid):
+def _active(x, display, xid, classes=_CLASSES):
     focus, revert = _U(), c.c_int()
     x.XGetInputFocus(display, c.byref(focus), c.byref(revert))
     if focus.value != xid:
@@ -66,7 +66,7 @@ def _active(x, display, xid):
         if (result or not data or actual.value != 33 or fmt.value != 32 or
                 count.value != 1 or pending.value or c.cast(data, c.POINTER(_U))[0] != xid):
             return False
-        if not (x.XGetClassHint(display, focus, hint) and hint[1] and c.string_at(hint[1]) in _CLASSES):
+        if not (x.XGetClassHint(display, focus, hint) and hint[1] and c.string_at(hint[1]) in classes):
             return False
         # XkbStateRec.mods. Refuse held shortcuts or shifted/locked input.
         # Num Lock (Mod2) does not affect the non-keypad keys used below.
@@ -271,6 +271,19 @@ def send(xid, key):
                                     len(key) == 1 and key.isprintable()):
         return False
     return _dispatch(_deliver, xid, key)
+
+
+def _stream_toggle(x, xt, display, xid):
+    with _atomic(x, display):
+        if not _active(x, display, xid, (b"ZockoStream",)):
+            return False
+        code = x.XKeysymToKeycode(display, _U(x.XStringToKeysym(b"F11")))
+        return _press(xt, display, [code])
+
+
+def toggle_stream(xid):
+    """Keep browser fullscreen separate from both ordinary keyboard input and other windows."""
+    return _dispatch(_stream_toggle, xid)
 
 
 def pointer(xid, dx=0, dy=0, wheel=0, click=False):

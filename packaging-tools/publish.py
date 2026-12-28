@@ -97,6 +97,7 @@ def names(ver):
     signed = [f"ZOCKO-{ver}.zip", f"zocko_{ver}_all.deb", f"ZOCKO-SD-{ver}.zip"]
     for arch in COMPRESSION:
         signed.extend(os_pair(arch, ver))
+    signed.append(slots.large_image(ver))
     return signed + [f"ZOCKO-{ver}.apk", CORES, ANDROID_SRC, OS_SRC], signed
 
 
@@ -179,8 +180,12 @@ def consume(stream, count, other=None):
         count -= len(block)
 
 
-def check_system(folder, arch, ver):
+def check_system(folder, arch, ver, large=False):
     image, ota = (folder / n for n in os_pair(arch, ver))
+    parts = slots.PARTS
+    if large:
+        image = folder / slots.large_image(ver)
+        parts = slots.card_parts(40 * 1024, arch)
     require(ota.stat().st_size <= 1153 * slots.MIB, "OTA zu groß")
     with ZipFile(ota) as z:
         boot_files = slots.validate(z, arch, ver)
@@ -194,15 +199,15 @@ def check_system(folder, arch, ver):
             require(len(header) == slots.MIB and header[510:512] == b"\x55\xaa"
                     and header[2047*512:2047*512+32] == slots.marker(arch).encode(),
                     f"Falsches Startmedium: {image.name}")
-            for i, (start, size, kind) in enumerate(slots.PARTS):
+            for i, (start, size, kind) in enumerate(parts):
                 require(struct.unpack_from("<B3xII", header, 450+i*16) == (kind, start*2048, size*2048),
                         f"Falsche Partitionsdaten: {image.name}")
-            start = slots.PARTS[0][1] * slots.MIB
+            start = parts[0][1] * slots.MIB
             consume(stream, start)
             size = z.getinfo("rootfs").file_size
             with z.open("rootfs") as system:
                 consume(stream, size, system)
-            consume(stream, sum(p[1] for p in slots.PARTS[1:]) * slots.MIB - size)
+            consume(stream, sum(p[1] for p in parts[1:]) * slots.MIB - size)
             require(not stream.read(1) and proc.wait() == 0, f"Fehler beim Entpacken: {image.name}")
 
 
@@ -218,6 +223,8 @@ def check_packages(folder, ver, code, releasing):
     for arch in COMPRESSION:
         print("Prüfe Image und OTA", arch, flush=True)
         check_system(folder, arch, ver)
+    print("Prüfe zusätzliches Pi-Abbild mit 40 GiB für Windows und ROMs", flush=True)
+    check_system(folder, "aarch64", ver, large=True)
 
 
 def verify(path, signature):
@@ -323,6 +330,15 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO 0.12.1 · Grafikprofile, Spiele und Android auf dem Pi 5**\n\n"
+           "- **64-GB-Karten für den Pi 5** haben ein eigenes [Abbild mit 40 GiB für Windows und ROMs](https://github.com/NexoWatt/ZOCKO/releases/download/"
+           + tag + "/" + slots.large_image(tag[1:]) + "). Nur für eine neue Karte verwenden. Das Schreiben löscht das Ziel. "
+           "Das Softwareupdate erhält die Aufteilung deiner vorhandenen Karte. "
+           "**System → Speicherplatz** ermöglicht die Übernahme von Spielen in den großen Datenbereich per USB, von ROMs oder aus dem Heimnetz. "
+           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/card/README.md)\n"
+           "- **Cloud-Spiele** wie Amazon Luna öffnen in ZOCKO OS im Vollbild. F11 wechselt die Ansicht. "
+           "Für die Maus Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. R3 wechselt zurück ins Spiel. Guide oder Super + Z führt ins Menü.\n"
+           "- **System → Spiele-Boost** auf dem Pi 5 bietet ein optionales CPU-Leistungsprofil mit Temperatur- und Versorgungsprüfung. "
+           "LAN- und WLAN-Daten sowie ein optionaler Internettest stehen auch auf dem PC bereit.\n"
            "- **System → Spiele → Spielprofile** wählt die Grafik für unterstützte Spiele beim Start. "
            "Select öffnet die Einstellungen des Titels. Bei unbekannten Steam-Spielen zeigt ZOCKO eine Empfehlung. "
            "[Unterstützte Startoptionen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/menu/GRAPHICS.md)\n"

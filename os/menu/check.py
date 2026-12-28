@@ -402,6 +402,14 @@ def browser(server, service, executable, launch):
             assert response.value.ok and launch.call_args.args[0]==[command],key
         assert launch.call_count==3
         print("OK · Chiaki, Moonlight and Xbox Remote Play commands through the OS menu")
+        tap("page:2")
+        tap("cloud:0")
+        assert "Share + Options" in page.locator("main").text_content()
+        server.next_launch = 0
+        with page.expect_response(server.origin+server.session+'api/launch') as response:
+            page.locator('main [data-item="luna"]').first.tap()
+        assert response.value.ok and launch.call_args.args[0]==["screen:luna"]
+        print("OK · Luna runs in the dedicated stream profile with controller handoff help")
         tap("page:4")
         tap("os:downloads")
         inbox = server.transfers.inbox
@@ -689,7 +697,7 @@ def browser(server, service, executable, launch):
         active("sound")
         popup("dismiss")
         assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
-        assert launch.call_count == 3
+        assert launch.call_count == 4
         tap("os:wifi")
         assert 'WPA2/3' in page.locator('#popup [data-action="os:select:0"]').inner_text()
         assert 'WPA3' in page.locator('#popup [data-action="os:select:1"]').inner_text()
@@ -768,6 +776,15 @@ def browser(server, service, executable, launch):
         assert last_connect()['kind']=='wpa-psk' and last_connect()['band']=='bg'
         assert 'Hinweis' in page.locator("#popup").inner_text() and not page.locator("#popup img").count()
         page.set_viewport_size(dict(width=1280,height=720))
+        popup('os:wifi')
+        popup('os:dual')
+        assert not page.locator("#popup img").count()
+        popup('os:select:0:a')
+        assert masked() and "5 GHz" in note.inner_text()
+        secret.fill('Test5GHz')
+        popup('os:connect')
+        page.get_by_text('WLAN verbunden',exact=True).wait_for()
+        assert last_connect()['kind']=='wpa-psk' and last_connect()['band']=='a'
         popup('os:wifi')
         popup("os:select:0")
         assert masked() and not secret.input_value() and not page.locator("#popup img").count()

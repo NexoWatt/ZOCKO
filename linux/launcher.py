@@ -160,10 +160,11 @@ def console_session():
 
 
 def chromium_window(browser, profile, wm_class, url):
-    """Keep normal navigation and close controls available on all external sites."""
+    """Use reversible browser fullscreen only for the isolated streaming profile."""
+    window_mode = "--start-fullscreen" if wm_class == "ZockoStream" else "--start-maximized"
     args = [browser, "--user-data-dir=" + str(profile), "--profile-directory=Default",
             "--no-first-run", "--no-default-browser-check", "--class=" + wm_class,
-            "--start-maximized", "--new-window"]
+            window_mode, "--new-window"]
     if console_session():
         args.extend(["--ozone-platform=x11", "--force-dark-mode", "--disable-features=Translate"])
     return args + ["--", url]

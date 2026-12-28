@@ -87,6 +87,9 @@ const osAudio=(()=>{
  }
  return open;
 })();
+function osDualBand(){
+ dialog('5 GHz auswählen','Nur für guten Empfang in der Nähe des Routers. Der gespeicherte Zugang verwendet dann nur 5 GHz. Für die automatische Bandwahl wähle das Netz regulär.',[['os:wifi','Zurück']],'<div class="os-list">'+wifiChoices.map((a,i)=>a.dualBand?btn('os:select:'+i+':a',esc(a.ssid)+' · '+(a.kind==='sae'?'WPA3':a.mixed?'WPA2/3':'WPA2'),'plain'):'').join('')+'</div>');
+}
 function osNetworks(data){
  wifiChoices=data.networks;
  const state=[data.ethernet?'LAN verbunden':'',data.wifi?'WLAN verbunden'+(data.current?' · '+data.current:''):'',data.ip].filter(Boolean).join('   /   ')||'Kein Netzwerk verbunden';
@@ -94,7 +97,7 @@ function osNetworks(data){
    data.scanDelayed?'WLAN-Suche verzögert. Die Liste zeigt den letzten Stand. Bitte erneut suchen.':
    !wifiChoices.length?'Kein passendes WLAN gefunden. Bitte erneut suchen.':'Wähle ein privates WLAN mit WPA2 oder WPA3.';
  const list=wifiChoices.map((a,i)=>btn('os:select:'+i,ico('wifi')+'<b>'+esc(a.ssid)+'</b><small>'+(a.mixed?'WPA2/3':a.kind==='sae'?'WPA3':'WPA2')+' · '+a.strength+' %</small>','plain')).join('');
- dialog('Netzwerk',state,[['os:wifi','Neu suchen'],['dismiss','Zurück']],'<p>'+esc(note)+'</p><div class="os-list">'+list+'</div>');
+ dialog('Netzwerk',state,[['os:wifi','Neu suchen'],...(wifiChoices.some(n=>n.dualBand)?[['os:dual','Nur 5 GHz']]:[]),['os:boost','Verbindung prüfen'],['dismiss','Zurück']],'<p>'+esc(note)+'</p><div class="os-list">'+list+'</div>');
 }
 function osKeyboard(){
  const chars=keyboardPage===0?'1234567890qwertzuiopasdfghjklyxcvbnm.-_':
@@ -120,13 +123,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)osWifiVisib
 window.addEventListener('pagehide',osClearWifi);
 function osPassword(index,mode=''){
  const network=wifiChoices[index];
- if(!network||(mode==='wpa2'&&!network.mixed)||(mode==='bg'&&!network.dualBand))return;
+ if(!network||(mode==='wpa2'&&!network.mixed)||(['a','bg'].includes(mode)&&!network.dualBand))return;
  keyboardPage=0;
  const notice=mode==='wpa2'?'ZOCKO nutzt für dieses WLAN nur WPA2 ohne geschützte Management-Frames. Dein Router bleibt unverändert.':
-              mode==='bg'?'ZOCKO nutzt für dieses WLAN nur 2,4 GHz. Die WLAN-Sicherheit bleibt unverändert.':'';
+              mode==='a'?'ZOCKO verwendet nur 5 GHz. WPA bleibt unverändert.':mode==='bg'?'ZOCKO nutzt für dieses WLAN nur 2,4 GHz. Die WLAN-Sicherheit bleibt unverändert.':'';
  // On short displays the regular dialog paragraph is hidden to fit the keyboard.
  dialog(network.ssid,notice?'':'Nach dem Verbinden speichert ZOCKO das Passwort auf diesem Gerät.',[
-  ['os:connect',mode==='wpa2'?'Mit WPA2 verbinden':mode==='bg'?'Mit 2,4 GHz verbinden':'Verbinden'],['os:wifi','Zurück']],
+  ['os:connect',mode==='wpa2'?'Mit WPA2 verbinden':mode==='a'?'Mit 5 GHz verbinden':mode==='bg'?'Mit 2,4 GHz verbinden':'Verbinden'],['os:wifi','Zurück']],
   (notice?'<div role="note">'+esc(notice)+'</div>':'')+
   '<div class="os-entry"><input id="os-secret" data-index="'+index+'" data-mode="'+mode+'" type="password" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="WLAN-Passwort" autocomplete="off" placeholder="WLAN-Passwort">'+
   '<button class="plain" id="os-visibility" aria-controls="os-secret" aria-pressed="false" data-action="os:visible">Anzeigen</button>'+
@@ -135,6 +138,9 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd==='boost'||cmd.startsWith('boost-'))return playBoost.action(cmd);
+ if(cmd==='roms'||cmd.startsWith('rom-'))return romImport.action(cmd);
+ if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
  if(cmd==='benchmark')return osSystem.benchmark();
  if(cmd.startsWith('section:'))return osSystem.jump(cmd.slice(8));
@@ -167,7 +173,8 @@ function osAction(cmd){
  if(cmd.startsWith('cores-'))return osCores(cmd);
  const field=$('#os-secret');
  if(cmd==='wifi')return osRequest({action:'status'},'Netzwerk','WLANs werden gesucht …',osNetworks);
- const choice=/^select:(\d+)(?::(wpa2|bg))?$/.exec(cmd);
+ if(cmd==='dual')return osDualBand();
+ const choice=/^select:(\d+)(?::(wpa2|bg|a))?$/.exec(cmd);
  if(choice)return osPassword(Number(choice[1]),choice[2]);
  if(cmd==='off'||cmd==='reboot'){
    const label=cmd==='off'?'Ausschalten':'Neu starten';
@@ -209,7 +216,7 @@ function osAction(cmd){
    const body={action:'connect',ssid,kind,password:field.value};
    // Each retry is a new, explicit choice. Never combine radio and security overrides.
    if(mode==='wpa2'&&network.mixed)body.kind='wpa2-only';
-   if(mode==='bg'&&network.dualBand)body.band='bg';
+   if(['a','bg'].includes(mode)&&network.dualBand)body.band=mode;
    return osRequest(body,'Verbindung wird hergestellt',ssid,data=>{
      clock();dialog('WLAN verbunden',[ssid,data.ip,data.warning].filter(Boolean).join(' · '),[['dismiss','Fertig'],['os:wifi','Netzwerk']]);
    },retries);
@@ -232,8 +239,8 @@ function osStorageSummary(data){
  const space=Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB';
  const slot=osSlotInfo(data.slot);
  return [slot?slot+'.':'','Datenpartition für Spiele und Updates · '+space+' von '+data.total+' GiB frei.',
-   Number.isInteger(data.bootFreeMiB)?'Startpartition · '+data.bootFreeMiB+' MiB frei.':'',
-   data.expand?'Nur die Datenpartition lässt sich auf bis zu '+data.max+' GiB erweitern.':''].filter(Boolean).join(' ');
+   Number.isInteger(data.bootFreeMiB)?'Startpartition für Windows und ROMs · '+data.bootFreeMiB+' MiB frei'+(data.bootTotalMiB?' von '+Math.round(data.bootTotalMiB/1024)+' GiB':'')+'.':'',
+   data.expand?'Erweitere die Datenpartition auf bis zu '+data.max+' GiB. Der Windows-Ordner bleibt gleich groß.':'Nutze „Spiele übertragen“ für den großen Datenbereich.'].filter(Boolean).join(' ');
 }
 // This only checks device identities. Reading the stick needs an explicit action.
 async function osUsbWatch(){
@@ -361,7 +368,7 @@ function osUpdate(cmd){
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
     if(storage)return dialog('Speicherplatz',(cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'')+osStorageSummary(data),
-      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['os:ota-status','Softwareupdate'],['dismiss','Schließen']]);
+      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['os:roms','Spiele übertragen'],['os:ota-status','Softwareupdate'],['dismiss','Schließen']]);
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     if((cmd==='ota-status'&&(data.ready||data.installing))||data.storageHelp)osTask.track(data);
     osUpdateVersion=data.version;
@@ -462,3 +469,10 @@ function osCores(action){
    dialog(title,info,[...options,['retro:systems','Systeme und Formate'],['dismiss','Schließen']]);
  });
 }
+
+// A focused built-in game can renew the same short CPU lease as an external window.
+setInterval(()=>{
+ if(!document.hidden&&document.hasFocus()&&(window.Retro?.active||window.jetInput||portal.game())&&hub.profile()?.arch==='arm64'){
+   hostAPI('os',{action:'boost-play'}).catch(()=>{});
+ }
+},3000);

@@ -25,6 +25,7 @@ test: ui
 	python3 -B os/test_usb_update.py
 	python3 -B os/test_pad.py
 	python3 -B os/test_browser_pad.py
+	python3 -B os/test_controller_xorg.py
 	python3 -B os/test_browser_input.py
 	python3 -B os/test_browser_commands.py
 	python3 -B os/test_web_keyboard.py
@@ -44,6 +45,9 @@ test: ui
 	python3 -B os/menu/test_native_pads.py
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
+	python3 -B os/menu/test_boost.py
+	python3 -B os/menu/test_link_speed.py
+	python3 -B os/menu/test_net_probe.py
 	python3 -B os/menu/test_hardware.py
 	python3 -B os/menu/test_native_games.py
 	python3 -B os/menu/test_gaming.py
@@ -51,6 +55,9 @@ test: ui
 	python3 -B os/menu/test_game_graphics.py
 	python3 -B os/menu/test_ports.py
 	python3 -B os/android/test_android_boot.py
+	python3 -B os/card/test_prepare.py
+	python3 -B os/menu/test_rom_import.py
+	python3 -B os/menu/test_rom_share.py
 	python3 -B os/steam/check.py
 	python3 -B os/steam/test_account.py
 	python3 -B os/steam/test_arm_steam.py

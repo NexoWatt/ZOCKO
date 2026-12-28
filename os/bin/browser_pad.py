@@ -20,6 +20,7 @@ XPAD_DPAD = {704: "left", 705: "right", 706: "up", 707: "down"}
 STICKS = (X, Y, RX, RY)
 AXES = STICKS + (HX, HY)
 MODE_US = 800_000
+PAIR_US = 1_200_000
 DEAD_ZONE = 7000
 IDLE = (0, 0, 0)
 
@@ -32,11 +33,12 @@ def speed(value):
 
 
 class Controls:
-    def __init__(self, fd, caps, actions, pointer=False, virtual=False):
+    def __init__(self, fd, caps, actions, pointer=False, virtual=False, game=False):
         self.fd = fd
         self.actions = actions
         self.pointer = pointer
         self.virtual = virtual
+        self.game = game
         self.buttons = BUTTONS.copy()
         self.top = NORTH
         if caps & (1 << WEST) and caps & (1 << NORTH):
@@ -59,7 +61,12 @@ class Controls:
         elif caps & (1 << 306) and not caps & (1 << WEST):
             # Some USB controllers report four consecutive BTN_A/B/C/X codes.
             self.buttons[306] = "delete"
-        self.no_start = not any(caps & (1 << k) for k, v in self.buttons.items() if v == "enter")
+        # BTN_SELECT / BTN_START are Share / Options on PS and Back / Start
+        # on Xbox. Use the actual capabilities, including Wii and USB aliases.
+        self.pair_keys = {k: v for k, v in self.buttons.items()
+                          if v in ("toggle", "enter") and caps & (1 << k)}
+        self.no_start = "enter" not in self.pair_keys.values()
+        self.has_pair = not self.no_start and "toggle" in self.pair_keys.values()
         self.modifiers = pad.GUIDE | {k for k, v in self.buttons.items() if v in ("prev", "next", "enter")}
         self.scroll_keys = {k for k, v in self.buttons.items() if v == "delete"}
         self.has_dpad = any(caps & (1 << k) for k in self.dpad)
@@ -87,6 +94,7 @@ class Controls:
         # A held stick/button must never act on the next page, keyboard
         # or game. Wait until it is centred/released before using it again.
         self.tap = None
+        self.pair_since = None
         self.directions = {}
         self.blocked = {axis for axis, pos in self.values.items() if abs(pos) > DEAD_ZONE}
         for pair in ((X, Y), (RX, RY)):
@@ -121,7 +129,7 @@ class Controls:
         return horizontal * step, vertical * step, wheel * 26000
 
     def motion(self):
-        if not self.pointer or self.dropped or not self.held.isdisjoint(self.modifiers):
+        if self.game or not self.pointer or self.dropped or not self.held.isdisjoint(self.modifiers):
             return IDLE
 
         def position(axis):
@@ -164,6 +172,8 @@ class Controls:
     def axis(self, code, value):
         pos = normalized(value, *self.limits[code])
         self.values[code] = pos
+        if self.game:
+            return  # Keep the live position only, to block held axes on exit.
         if code in STICKS:
             if code in self.blocked:
                 pair = (X, Y) if code in (X, Y) else (RX, RY)
@@ -188,6 +198,8 @@ class Controls:
             return
         if kind == pad.EV_SYN and key == pad.SYN_DROPPED:
             self.dropped = True
+            self.reset()
+            self.actions.clear()
             return
         if kind == EV_ABS and key in self.limits:
             self.axis(key, value)
@@ -200,7 +212,8 @@ class Controls:
                 return
             previous = self.tap
             self.tap = None
-            if self.pointer and self.virtual:
+            self.pair_since = None  # Any third key cancels the chord.
+            if not self.game and self.pointer and self.virtual:
                 if key in self.modifiers:
                     self.reset()
                 elif key in self.scroll_keys:
@@ -208,7 +221,16 @@ class Controls:
                     if self.directions:
                         self.held.add(key)
                         return
-            if key in self.dpad:
+            # Both presses must be fresh on this controller. Never infer a
+            # press from EVIOCGKEY after a mode change, hotplug or dropped SYN.
+            if (previous and previous[0] in self.pair_keys and key in self.pair_keys
+                    and self.pair_keys[previous[0]] != self.pair_keys[key]
+                    and self.held == {previous[0]} and stamp >= previous[1]):
+                self.pair_since = stamp
+            elif self.game:
+                if not self.held and key in self.buttons:
+                    self.tap = key, stamp
+            elif key in self.dpad:
                 self.direction(key, self.dpad[key])
             elif previous and {previous[0], key} == {L, self.top}:
                 self.actions.append("toggle")
@@ -216,6 +238,10 @@ class Controls:
                 self.tap = key, stamp
             self.held.add(key)
         else:
+            if self.pair_since is not None and key in self.held:
+                if stamp - self.pair_since >= PAIR_US:
+                    self.actions.append("hold-pair")
+                self.pair_since = None
             self.held.discard(key)
             if key in self.dpad:
                 self.directions.pop(key, None)
@@ -226,10 +252,13 @@ class Controls:
                 duration = stamp - self.tap[1]
                 if duration >= MODE_US and (action == "enter" or (action == "shift" and self.no_start)):
                     action = "hold-start"
-                if duration >= 0 and (action != "toggle" or duration <= pad.SHORT_US):
+                if self.game:
+                    if not self.has_pair and action == "hold-start":
+                        self.actions.append("hold-pair")
+                elif duration >= 0 and (action != "toggle" or duration <= pad.SHORT_US):
                     self.actions.append(action)
                 self.tap = None
-            if self.pointer and self.virtual and (key in self.modifiers or key in self.scroll_keys):
+            if not self.game and self.pointer and self.virtual and (key in self.modifiers or key in self.scroll_keys):
                 # Discard held directions on modifier release. Only an
                 # unconsumed wheel tap can survive to the end of this frame.
                 wheel = self.wheel_tap if key in self.scroll_keys else 0
@@ -246,6 +275,7 @@ class BrowserPads(pad.Monitor):
         self.last_poll = 0
         self.pointer = False
         self.virtual = False
+        self.game = False
 
     def scan(self):
         # Only produce keyboard and pointer input for the current master.
@@ -255,7 +285,16 @@ class BrowserPads(pad.Monitor):
     def attach(self, fd, kind):
         caps = pad.bitmap(fd, pad.EVIOCGBIT_KEY)
         if pad.controller_fd(fd, caps):
-            return Controls(fd, caps, self.actions, self.pointer, self.virtual)
+            return Controls(fd, caps, self.actions, self.pointer, self.virtual, self.game)
+
+    def set_game(self, enabled):
+        """Lock this browser reader to the deliberate mode chord. Leave evdev ungrabbed."""
+        if self.game != enabled:
+            self.game = enabled
+            self.actions.clear()
+            for _, controls in self.pads.values():
+                controls.game = enabled
+                controls.reset()
 
     def set_pointer(self, enabled):
         self._set_modes(enabled, self.virtual)
@@ -273,7 +312,7 @@ class BrowserPads(pad.Monitor):
 
     def motion(self):
         """One 30 ms tick in 1080p pixels and wheel notches (+ down)."""
-        if self.pointer and self.master in self.pads:
+        if not self.game and self.pointer and self.master in self.pads:
             return self.pads[self.master][1].motion()
         return IDLE
 

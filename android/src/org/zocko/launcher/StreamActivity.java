@@ -2,18 +2,25 @@ package org.zocko.launcher;
 
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,14 +30,17 @@ import java.net.URI;
 public final class StreamActivity extends WebScreen {
     private WebView web;
     private TextView site;
+    private LinearLayout tools;
+    private Button exit, expand;
+    private boolean eligible, fullscreen, automatic = true;
     private static final int FILL = ViewGroup.LayoutParams.MATCH_PARENT;
 
-    static boolean open(MainActivity host, String url, boolean pc) {
+    static boolean open(MainActivity host, String url, boolean pc, String kind) {
         URI u = StreamPolicy.parse(url);
         if (u == null || (pc && !StreamPolicy.pcOrigin(u))) return false;
         host.runOnUiThread(() -> {
             if (host.canUpdate()) { host.startActivity(new Intent(host, StreamActivity.class)
-                    .putExtra("site", url).putExtra("pc", pc)); host.overridePendingTransition(0,0); }
+                    .putExtra("site", url).putExtra("pc", pc).putExtra("kind", kind)); host.overridePendingTransition(0,0); }
         });
         return true;
     }
@@ -54,14 +64,70 @@ public final class StreamActivity extends WebScreen {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    @SuppressWarnings("deprecation")
+    private void systemBars(boolean hide) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController control = getWindow().getInsetsController();
+            if (control == null) return;
+            if (hide) {
+                control.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                control.hide(WindowInsets.Type.systemBars());
+            } else {
+                control.show(WindowInsets.Type.systemBars());
+                control.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(hide
+                    ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    private void gamingPage(boolean trusted) {
+        eligible = trusted;
+        expand.setVisibility(trusted ? View.VISIBLE : View.GONE);
+        boolean hide = trusted && automatic;
+        if (hide == fullscreen) return;
+        fullscreen = hide;
+        tools.setVisibility(hide ? View.GONE : View.VISIBLE);
+        exit.setVisibility(hide ? View.VISIBLE : View.GONE);
+        systemBars(hide);
+        if (web != null) web.requestFocus();
+    }
+
+    private void toggle() {
+        if (!eligible) return;
+        automatic = !automatic;
+        gamingPage(true);
+    }
+
+    @Override boolean pageKey(KeyEvent event) {
+        int key = event.getKeyCode();
+        if (eligible && (key == KeyEvent.KEYCODE_F11 || key == KeyEvent.KEYCODE_BUTTON_MODE
+                || key == KeyEvent.KEYCODE_GUIDE)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (key == KeyEvent.KEYCODE_F11) toggle();
+                else onBackPressed();
+            }
+            return true;
+        }
+        return super.pageKey(event);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && fullscreen) systemBars(true);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         final URI entry = StreamPolicy.parse(getIntent().getStringExtra("site"));
         final boolean pc = getIntent().getBooleanExtra("pc", false);
+        final String kind = pc ? "" : getIntent().getStringExtra("kind");
         if (entry == null || (pc && !StreamPolicy.pcOrigin(entry))) { finish(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout layout = body();
-        LinearLayout tools = toolbar(layout);
+        tools = toolbar(layout);
         site = new TextView(this);
         site.setTextColor(Color.WHITE);
         site.setTextSize(13);
@@ -80,8 +146,23 @@ public final class StreamActivity extends WebScreen {
         Button reload = button("↻", v -> { if (web != null) web.reload(); });
         reload.setContentDescription("Seite neu laden");
         tools.addView(reload, dp(48), -1);
+        expand = button("⛶", v -> toggle());
+        expand.setContentDescription("Vollbild · F11");
+        expand.setVisibility(View.GONE);
+        tools.addView(expand, dp(44), -1);
+        FrameLayout player = new FrameLayout(this);
+        layout.addView(player, new LinearLayout.LayoutParams(FILL, 0, 1));
         web = new WebView(this);
-        layout.addView(web, new LinearLayout.LayoutParams(FILL, 0, 1));
+        player.addView(web, FILL, FILL);
+        // This touch target belongs to ZOCKO, outside the WebView and its DOM.
+        exit = button("‹ ZOCKO", v -> onBackPressed());
+        exit.setTextSize(13);
+        exit.setFocusable(false);
+        exit.setBackgroundColor(0xa0111926);
+        exit.setContentDescription("Zurück zu ZOCKO · Halten für die Navigationsleiste");
+        exit.setOnLongClickListener(v -> { toggle(); return true; });
+        exit.setVisibility(View.GONE);
+        player.addView(exit, new FrameLayout.LayoutParams(dp(76), dp(48), Gravity.START | Gravity.TOP));
         WebSettings s = web.getSettings();
         s.setAllowContentAccess(false);
         s.setAllowFileAccess(false);
@@ -97,22 +178,50 @@ public final class StreamActivity extends WebScreen {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setDownloadListener((url, agent, disposition, mime, size) -> note("Downloads und App-Installationen sind hier gesperrt."));
         web.setWebViewClient(new WebViewClient() {
+            private boolean committed, failed;
+
+            private void visible(WebView w, String url) {
+                URI current = StreamPolicy.parse(w.getUrl());
+                URI target = StreamPolicy.parse(url);
+                if (current != null) site.setText(current.getRawAuthority());
+                gamingPage(committed && !failed && current != null && current.equals(target)
+                        && StreamPolicy.fullscreen(kind, entry, current));
+            }
+
             private boolean allowed(String url) {
                 URI to = StreamPolicy.parse(url);
                 return to != null && (!pc || StreamPolicy.sameOrigin(entry, to));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
                 if (!r.isForMainFrame()) return !"https".equals(r.getUrl().getScheme());
-                if (allowed(r.getUrl().toString())) return false;
+                if (allowed(r.getUrl().toString())) {
+                    if (!StreamPolicy.fullscreen(kind, entry, StreamPolicy.parse(r.getUrl().toString())))
+                        gamingPage(false);
+                    return false;
+                }
                 note("Dieser Link ist in ZOCKO nicht verfügbar.");
                 return true;
             }
             @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap image) {
+                committed = failed = false;
+                gamingPage(false);
                 if (!allowed(url)) { w.stopLoading(); finish(); return; }
                 site.setText(URI.create(url).getRawAuthority());
             }
+            @Override public void onPageCommitVisible(WebView w, String url) {
+                committed = true;
+                visible(w, url);
+            }
+            @Override public void doUpdateVisitedHistory(WebView w, String url, boolean reload) {
+                visible(w, url);
+            }
+            @Override public void onReceivedHttpError(WebView w, WebResourceRequest req, WebResourceResponse error) {
+                if (req.isForMainFrame()) { failed = true; gamingPage(false); }
+            }
             @Override public void onReceivedError(WebView w, WebResourceRequest req, WebResourceError error) {
                 if (req.isForMainFrame()) {
+                    failed = true;
+                    gamingPage(false);
                     note("Seite nicht erreichbar. Prüfe Verbindung, Adresse und Zertifikat.");
                 }
             }

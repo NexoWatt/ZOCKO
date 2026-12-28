@@ -154,7 +154,7 @@ public final class Pad {
         if (id.startsWith("install:") || id.startsWith("setup:") || id.startsWith("pkg:")) return false;
         JSONObject app = library.app(id.startsWith("web:") ? id.substring(4) : id);
         if (app == null || "Emulator".equals(app.optString("kind"))) return false;
-        return StreamActivity.open(host, app.optString("url"), false);
+        return StreamActivity.open(host, app.optString("url"), false, app.optString("kind"));
     }
 
     @JavascriptInterface public boolean browser(String url) {
@@ -166,7 +166,7 @@ public final class Pad {
     }
 
     @JavascriptInterface public boolean remotePC(String origin) {
-        return active() && StreamActivity.open(host, origin, true);
+        return active() && StreamActivity.open(host, origin, true, "");
     }
 
     @JavascriptInterface public boolean saveCheckpoint(String json) {

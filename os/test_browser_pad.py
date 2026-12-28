@@ -90,6 +90,86 @@ class PollTests(unittest.TestCase):
         os.write(writer, b''.join(events))
         return self.pads.poll()
 
+    def test_ps_and_xbox_mode_chord_times_overlap_and_fires_only_on_first_release(self):
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        for self.vendor in (0x054c, 0x045e):
+            for game in (True, False):
+                self.pads.set_game(game)
+                w = self.plug()
+                for a, b in ((314, 315), (315, 314)):
+                    for first, last in ((a, b), (b, a)):
+                        for held in (1_199_999, 1_200_000, 2_500_000):
+                            self.assertEqual(self.send(w, event(a), event(b, stamp=900_000)), ())
+                            self.pads.set_game(game)  # Repainting must not reset the chord.
+                            self.assertEqual(self.send(w, event(b, 2, 1_500_000)), ())
+                            expected = ("hold-pair",) if held >= 1_200_000 else ()
+                            self.assertEqual(self.send(w, event(first, 0, 900_000 + held)), expected)
+                            self.assertEqual(self.send(w, event(last, 0, 4_000_000)), ())
+
+    def test_game_lock_blocks_pointer_scroll_and_every_individual_button(self):
+        self.buttons.update(bp.DPAD)
+        w = self.plug()
+        self.pads.set_pointer(True)
+        self.assertEqual(self.send(w, axis(bp.X, 255), event(304)), ())
+        self.assertGreater(self.pads.motion()[0], 0)
+        self.pads.set_game(True)
+        self.assertEqual(self.send(w, event(304, 0)), ())
+        for pointer, virtual in itertools.product((False, True), repeat=2):
+            self.pads.set_pointer(pointer)
+            self.pads.set_virtual_pointer(virtual)
+            for key in self.buttons:
+                self.assertEqual(self.send(w, tap(key), tap(key, 3_000_000)), ())
+            self.assertEqual(self.send(w, event(310), tap(307), event(310, 0),
+                                       axis(bp.RY, 32767), axis(bp.HX, 1)), ())
+            self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.assertEqual(self.send(w, event(314), event(315), tap(316), event(315, 0, 2_000_000),
+                                   event(314, 0, 3_000_000)), ())
+        self.assertEqual(self.send(w, event(304), event(bp.RIGHT)), ())
+        self.pads.set_game(False)
+        self.assertEqual(self.send(w, event(304, 0), event(bp.RIGHT, 0), axis(bp.X, 251),
+                                   axis(bp.HX, 1), axis(bp.RY, 30000)), ())
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.HX, 0), axis(bp.RY, 0),
+                                   axis(bp.X, 0), tap(304)), ('ok',))
+        self.assertLess(self.pads.motion()[0], 0)
+        self.pads.set_game(True)
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+
+    def test_game_chord_needs_fresh_presses_on_the_same_master(self):
+        self.pads.set_game(True)
+        a = self.plug()
+        b = self.plug('/dev/input/event8')
+        self.assertEqual(self.send(a, event(314)), ())
+        self.assertEqual(self.send(b, tap(315, 2_000_000)), ())
+        self.assertEqual(self.send(a, event(314, 0, 2_000_000)), ())
+        self.assertEqual(self.send(a, event(315), event(314)), ())
+        self.down.update((314, 315))
+        release = event(314, 0, 2_000_000) + event(315, 0, 2_000_000)
+        self.assertEqual(self.send(a, event(pad.SYN_DROPPED, kind=pad.EV_SYN),
+                                   event(pad.SYN_REPORT, kind=pad.EV_SYN), release), ())
+        self.assertEqual(self.send(a, event(314), event(315)), ())
+        a = self.plug()  # Replacement device with both buttons already held.
+        self.assertEqual(self.send(a, release), ())
+        self.assertEqual(self.send(a, event(314)), ())
+        self.pads.set_game(False)
+        self.assertEqual(self.send(a, event(315), release), ())
+        self.pads.set_game(True)
+        self.assertEqual(self.send(a, event(314), event(315), release), ('hold-pair',))
+
+    def test_game_fallback_only_for_pads_without_the_pair(self):
+        self.pads.set_game(True)
+        for keys, key in (({304, 305, 307, 308, 315}, 315), ({304, 305, 307, 308}, 307)):
+            self.buttons = keys
+            w = self.plug()
+            self.assertEqual(self.send(w, tap(key, 799_999), tap(key, 800_000)), ("hold-pair",))
+        for keys, select, start in ((bp.REQUIRED["Wii"] | {407, 412}, 412, 407),
+                                    (set(range(288, 298)), 296, 297)):
+            self.buttons = keys
+            w = self.plug()
+            self.assertEqual(self.send(w, tap(start, 2_000_000)), ())
+            self.assertEqual(self.send(w, event(select), tap(start, 1_200_000), event(select, 0)), ("hold-pair",))
+
     def test_select_tap_and_other_keys(self):
         w = self.plug()
         self.assertEqual(self.send(w, event(314), event(314, 2)), ())
