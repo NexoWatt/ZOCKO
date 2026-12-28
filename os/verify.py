@@ -111,6 +111,10 @@ with image.open('rb') as f:
         print(name,'OK',start,count)
     assert cursor*512==image.stat().st_size
 
+network=(src/"etc/NetworkManager/NetworkManager.conf").read_text()
+for kind,metric in (("ethernet",100),("wifi",600)):
+    assert f"match-device=type:{kind}\nipv4.route-metric={metric}\nipv6.route-metric={metric}" in network
+assert "[connectivity]\nenabled=false\nuri=https://nexowatt.github.io/ZOCKO/net.txt" in network
 for item in ("worker.js","manifest.json","quality.js","discovery.js"):
     assert (src/"usr/share/zocko/stream-tab"/item).read_bytes() == (Path(__file__).parent/"stream-tab"/item).read_bytes()
 assert (src/"usr/share/zocko/linux/stream_bridge.py").stat().st_mode & 0o111

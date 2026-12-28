@@ -112,3 +112,6 @@ header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
 .xbox-cover .cloud-label{background:#103b26ea}
 .xbox-cover .luna-orbit{background:repeating-linear-gradient(45deg,transparent 0 15%,#ffffff18 15.5% 16%,transparent 16.5% 27%)}
 .pad-cover .cloud-label{background:#16425b}
+
+.stream-cover strong{-webkit-line-clamp:3}
+footer .mini{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

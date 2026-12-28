@@ -378,6 +378,8 @@ def browser(server, service, executable, launch):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.route("https://**", lambda r: r.abort())
         page.goto(server.origin + server.session)
+        page.locator('#tabs .active[data-action="page:0"]').wait_for()
+        assert page.locator('.console-tiles .console-cover').count()==6
         def last_connect():
             # The background USB and health checks may complete between
             # rendering the WLAN result and the assertion.
@@ -469,6 +471,7 @@ def browser(server, service, executable, launch):
                 assert 'Neuheit' in page.locator('.console-tiles').inner_text()
                 assert 'Zuletzt gespielt' in page.locator('.console-side').inner_text()
                 assert 'Testspiel' in page.locator('.console-quick').first.inner_text()
+                assert page.locator('.console-quick').first.get_attribute('data-action')=='cloud:recent-'+sample['id']
                 server.next_launch=0
                 with page.expect_response(server.origin+server.session+'api/launch') as response:
                     tap('cloud:luna-marine')
@@ -740,6 +743,7 @@ def browser(server, service, executable, launch):
         tap('page:0')
         # The launcher can disappear while the OS service keeps working.
         page.reload()
+        page.locator('#tabs .active[data-action="page:0"]').wait_for()
         page.locator('#os-update[data-phase="busy"]').wait_for()
         assert 'Download 57 %' in badge.get_attribute('aria-label')
         assert page.locator('#popup').is_hidden()
@@ -846,6 +850,21 @@ def browser(server, service, executable, launch):
         assert [c.args[0]["mode"] for c in service.call_args_list if c.args[0]["action"]=="intro-set"] == ["silent","static","sound"]
         assert launch.call_count == 4
         tap("os:wifi")
+        page.locator('#popup [data-action="os:lan-status"]').wait_for()
+        assert "Aktiv über LAN" in page.locator('#popup').inner_text()
+        assert "WLAN in Reserve" in page.locator('#popup').inner_text()
+        popup('os:lan-status')
+        popup('os:lan-ask')
+        assert 'nexowatt.github.io' in page.locator('#popup').inner_text()
+        popup('os:lan-status')
+        assert not any(c.args[0]['action']=='lan-check-on' for c in service.call_args_list)
+        popup('os:lan-ask')
+        popup('os:lan-check-on')
+        page.get_by_text('Internetprüfung aus',exact=True).wait_for()
+        assert any(c.args[0]=={'action':'lan-check-on','confirm':'yes'} for c in service.call_args_list)
+        popup('os:lan-check-off')
+        page.get_by_text('Internetprüfung ein',exact=True).wait_for()
+        popup('os:wifi')
         assert 'WPA2/3' in page.locator('#popup [data-action="os:select:0"]').inner_text()
         assert 'WPA3' in page.locator('#popup [data-action="os:select:1"]').inner_text()
         popup("os:select:0")
@@ -1089,7 +1108,9 @@ def main():
                 if req["password"]=="Fehler123":
                     return {"ok":False,"error":"WLAN 04 · Test <img src=x>"}
                 return {"ok":True,"ip":"192.0.2.7","warning":"Hinweis <img src=x>" if req.get('band') else ""}
-            return {"ok":True,"ethernet":True,"wifi":False,"radio":True,
+            if req["action"] in ("lan-status","lan-check-on","lan-check-off"):
+                return dict(ok=True,enabled=req["action"]=="lan-check-on")
+            return {"ok":True,"ethernet":True,"wifi":True,"radio":True,"routes":{"IPv4":"LAN","IPv6":"LAN"},
                     "networks":[{"ssid":"<img src=x>","kind":"wpa-psk","strength":99,"mixed":True,"dualBand":True},
                                 {"ssid":"<img src=x>","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:

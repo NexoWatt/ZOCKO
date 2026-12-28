@@ -11,7 +11,7 @@ const osSystem=(()=>{
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
-     row('os:wifi','wifi','Netzwerk','LAN prüfen und WLAN verbinden')+
+     row('os:wifi','wifi','Netzwerk','LAN-Vorrang und WLAN-Reserve')+
      row('os:downloads','download','Downloads','Fortschritt und neue Spiele'),
      row('quality:open','tune','Gameplay','FPS-Anzeige und Leistungsprofile')+
      row('games:home','pad','Lokal spielen','Spiele installieren, PortMaster und Windows')+

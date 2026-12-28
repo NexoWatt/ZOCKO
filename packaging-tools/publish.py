@@ -330,6 +330,9 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.2 · PlayStation und Xbox**\n\n"
+           "- **System → Netzwerk → LAN-Vorrang** bevorzugt Ethernet vor WLAN, auch am Steam-Deck-Dock. "
+           "Optional prüft NetworkManager über GitHub Pages, ob bei verbundenem Kabel das Internet ausfällt. "
+           "An externen Bildschirmen nutzt das Deck für unterstützte lokale Spiele im Automatikprofil bis zu 1280 Pixel Breite.\n"
            "- **Zuletzt gespielt** und **Neu & empfohlen** auf der Startseite verbinden lokale Spiele mit erkannten Luna- und Xbox-Titeln. "
            "Unter **Cloud → Meine Cloud** lässt sich Luna einblenden und der lokale Cloud-Verlauf vor einem Kontowechsel leeren. "
            "Den Zugang prüft der Anbieter.\n"

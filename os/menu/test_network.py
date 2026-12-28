@@ -1,6 +1,10 @@
 """NetworkManager regression tests without radio hardware or real credentials."""
 from pathlib import Path
 import subprocess
+import configparser
+from unittest.mock import Mock
+import sys
+import link_speed
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,6 +22,66 @@ class NetworkTests(unittest.TestCase):
         self.enterContext(patch.object(api, "NETWORKS", self.root))
         self.nm = self.enterContext(patch.object(api, "nm", return_value=LIVE))
         self.connect = dict(action='connect', ssid='Zocko:Test', kind='wpa-psk', password='Wärme & \\Test')
+
+    def test_route_priority_dock_failover_recovery_and_split_defaults(self):
+        # Apply the connectivity penalty to real /proc row formats. Exercise
+        # the same route parser the kiosk uses, without touching host routes.
+        names = "ethernet:connected:enx00aabbccdd22\nwifi:connected:wlan0\n"
+        dock = "enx00aabbccdd22"
+        config = configparser.ConfigParser()
+        stage = (Path(__file__).parents[1]/"stage.py").read_text()
+        config.read_string(stage.split("NetworkManager.conf','''",1)[1].split("'''",1)[0])
+        lan, wifi = config["connection-zocko-lan"], config["connection-zocko-wifi"]
+        self.assertEqual((lan["match-device"],wifi["match-device"]),("type:ethernet","type:wifi"))
+        self.assertFalse(config.getboolean("connectivity","enabled"))
+        self.assertEqual(config["connectivity"]["response"],(Path(__file__).parents[2]/"docs/net.txt").read_text().strip())
+        self.enterContext(patch.object(link_speed, "PROC", self.root))
+        for down4,down6,cable,expected in [(False,False,True,("LAN","LAN")),
+              (True,True,True,("WLAN","WLAN")), (True,False,True,("WLAN","LAN")),
+              (False,False,False,("WLAN","WLAN")), (False,False,True,("LAN","LAN"))]:
+            v4,v6=[],[]
+            for name,m in [("wlan0",wifi),(dock,lan)]:
+                if not cable and name==dock:
+                    continue
+                m4=int(m["ipv4.route-metric"])+(20000 if name==dock and down4 else 0)
+                m6=int(m["ipv6.route-metric"])+(20000 if name==dock and down6 else 0)
+                v4.append(f"{name} 00000000 0101A8C0 0003 0 0 {m4} 00000000\n")
+                v6.append(f"{'0'*32} 00 {'0'*32} 00 {'f'*32} {m6:08x} 0 0 00000003 {name}\n")
+            (self.root/"route").write_text("".join(v4))
+            (self.root/"ipv6_route").write_text("".join(v6))
+            self.nm.reset_mock()
+            self.nm.side_effect=[names if cable else "wifi:connected:wlan0",LIVE,""]
+            state=api.status()
+            self.assertEqual(state["routes"],dict(zip(("IPv4","IPv6"),expected)))
+            self.assertEqual(self.nm.call_args_list[1].args[-1],dock if expected[0]=="LAN" else "wlan0")
+
+    def test_opt_in_and_verified_bus_state(self):
+        dbus=Mock()
+        dbus.exceptions.DBusException=RuntimeError
+        self.enterContext(patch.dict(sys.modules,{"dbus":dbus}))
+        props=dbus.Interface.return_value
+        for bad in ({"action":"lan-check-on"},{"action":"lan-check-off","confirm":"no"},
+                    {"action":"lan-check-on","confirm":"yes","uri":"other"}):
+            self.assertFalse(api.dispatch(bad)["ok"])
+        dbus.SystemBus.assert_not_called()
+        props.Get.side_effect=[True,False]
+        self.assertEqual(api.dispatch({"action":"lan-status"}),{"ok":True,"enabled":False})
+        props.Set.assert_not_called()
+        props.Get.side_effect=[True,"https://invalid.invalid/"]
+        self.assertFalse(api.dispatch({"action":"lan-check-on","confirm":"yes"})["ok"])
+        props.Set.assert_not_called()
+        props.Get.side_effect=[True,"https://nexowatt.github.io/ZOCKO/net.txt",True,True,False]
+        for option,flag in (("on",True),("off",False)):
+            answer=api.dispatch({"action":"lan-check-"+option,"confirm":"yes"})
+            self.assertEqual(answer,{"ok":True,"enabled":flag})
+            dbus.Boolean.assert_called_with(flag,variant_level=1)
+            self.assertEqual(props.Set.call_args.args[1],"ConnectivityCheckEnabled")
+        self.assertEqual(props.Set.call_count,2)
+        props.Get.side_effect=OSError("private")
+        reply=api.dispatch({"action":"lan-status"})
+        self.assertFalse(reply["ok"])
+        self.assertNotIn("private",repr(reply))
+        dbus.SystemBus.return_value.close.assert_called()
 
     def test_scan(self):
         self.nm.side_effect = [
