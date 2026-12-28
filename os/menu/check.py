@@ -145,6 +145,7 @@ def verify_remote(server, launcher):
 
 def verify_service(osmenu, path):
     with patch.object(osmenu.subprocess, "run") as call:
+        assert not osmenu.request({"action":"web-action","menu":"address"})["ok"]
         assert not osmenu.request({"action":"web-resume", "xid":123})["ok"]
         call.assert_not_called()
         call.return_value.stdout = b""
@@ -456,7 +457,20 @@ def browser(server, service, executable, launch):
         if page.locator("#browser-url").count():
             popup("dismiss")
         assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="web-resume"] == [{"action":"web-resume"}]
-        print("OK · ZOCKO Web start and resume response")
+        # Browser dock hands off a fixed menu action on the next focus event.
+        for menu, selector in (("address","#browser-url"),("downloads","#popup .dl-pages")):
+            server.web_menu=menu
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            page.wait_for_selector(selector,state="attached")
+            popup("dismiss")
+        server.web_menu="steam:1815780"
+        old_launches=launch.call_count
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.locator('#popup [data-action="free:cloud:1815780"]').wait_for()
+        assert "Asphalt Legends" in page.locator("#modal-title").inner_text()
+        assert launch.call_count==old_launches
+        popup("dismiss")
+        print("OK · ZOCKO Web start, resume, toolbar address, downloads and Steam handoff")
         tap("page:5")
         page.get_by_text("Installiert", exact=True).first.wait_for()
         assert "Webzugang" in page.locator("main").inner_text()
@@ -827,6 +841,16 @@ def browser(server, service, executable, launch):
                         popup("os:consoles:web:"+provider)
                     cmd = external.call_args.args[0]
                     assert response.value.ok and url in cmd and "--class=ZockoBrowser" in cmd, cmd
+                    assert "--kiosk" in cmd and "--start-fullscreen" in cmd and "--new-window" not in cmd
+                    assert sum(arg.startswith("--force-device-scale-factor=") for arg in cmd)==1
+                import web_navigation
+                with patch.object(web_navigation,"navigate",return_value=True) as forward:
+                    server.next_launch = 0
+                    count = external.call_count
+                    with page.expect_response(server.origin+server.session+'api/browser') as response:
+                        popup("os:consoles:web:"+provider)
+                    assert response.value.json()["resumed"] and external.call_count == count
+                    forward.assert_called_once_with("web",url)
                 server.next_launch = 0
                 with page.expect_response(server.origin+server.session+'api/launch') as response:
                     popup("os:consoles:cloud")
@@ -890,7 +914,7 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","players",
+        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","web-action","requirements-status","players",
                                               "remote-status","remote-save","remote-stream","remote-ps","hardware") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
         tap("os:audio")
         page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
@@ -967,7 +991,7 @@ def browser(server, service, executable, launch):
             page.set_viewport_size(dict(width=width,height=height))
             assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
         popup("os:ota-usb-ask")
-        assert "0.12.4" in page.locator("#modal-title").inner_text()
+        assert "0.12.5" in page.locator("#modal-title").inner_text()
         assert "offline" in page.locator("#popup").inner_text()
         assert "das inaktive System A" in page.locator("#popup").inner_text()
         page.keyboard.press("Enter")
@@ -995,7 +1019,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
         assert not rollback.count()
-        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.4")
+        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.5")
                    for c in service.call_args_list)
         popup("os:ota-test")
         page.keyboard.press("Escape")
@@ -1342,6 +1366,10 @@ def main():
             usb=False
         def mock(req):
             nonlocal beta,usb
+            if req["action"]=="web-action":
+                menu=getattr(server, "web_menu", "")
+                server.web_menu=""
+                return dict(ok=True,menu=menu)
             if req["action"]=="remote-status":
                 return dict(ok=True,devices=['Test PS5'],active='',profile={})
             if req["action"] in ("remote-save","remote-ps","remote-stream"):
@@ -1380,7 +1408,7 @@ def main():
                             previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.6",slot="B",version="0.12.4",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="B",version="0.12.5",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",

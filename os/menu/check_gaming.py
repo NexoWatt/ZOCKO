@@ -121,6 +121,8 @@ def test(browser, pc):
     arm=dict(pagesize=16384,ready=False,canInstall=False,fex=False,proton=False,message='16 KiB · <img src=x>')
     exe=dict(id='a'*32,name='Windows <svg>',source='Wine',detail='Test.exe')
     state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
+    steam_calls=[]
+    steam_page={}
     boost_calls=[]
     boost=dict(enabled=False,available=True,traffic='2 Mbit/s',fail=False)
     def network(route):
@@ -128,9 +130,14 @@ def test(browser, pc):
         if req.url==URL:return route.fulfill(content_type='text/html',body=PAGE)
         if not req.url.startswith(URL+'api/'):return route.abort()
         if req.url.endswith('/apps'):return route.fulfill(json=data)
+        if req.url.endswith(('/steam-game','/launch','/browser')):
+            steam_calls.append(req.post_data_json)
+            return route.fulfill(json=dict(ok=True))
         if req.url.endswith('/os'):
             body=req.post_data_json
             action=body['action']
+            if action=='web-action':
+                return route.fulfill(json=dict(ok=True,menu=steam_page.pop('menu','')))
             if action=='status':
                 return route.fulfill(json=dict(ok=True,ethernet=True,wifi=False,radio=True,networks=[]))
             if action.startswith(('boost-','net-')) or action=='link-speed':
@@ -180,6 +187,10 @@ def test(browser, pc):
             if action.startswith('graphics-'):
                 return route.fulfill(json=dict(ok=True,mode=body.get("mode","auto"),label="Ausgewogen",device="GPU <img>",
                                   summary="Startauflösung 1280 × 720",note="Nur dieses Spiel"))
+            if action.startswith('requirements-') and body['id']=='1815780':
+                if action=='requirements-refresh':
+                    steam_page['item']=dict(id='1815780',name='Asphalt Legends',free=True,current=True,date='2026-12-28',linux=False,ramMiB=8192,storageMB=10000)
+                return route.fulfill(json=dict(ok=True,item=steam_page.get('item')))
             if action.startswith('requirements-'):
                 item=None
                 if action=='requirements-refresh':
@@ -332,6 +343,52 @@ def test(browser, pc):
     expect(page.locator('#book-grid [data-item="game_stardew"]')).to_contain_text('Platz prüfen')
     ids=[a['steamId'] for a in json.loads((ROOT/'linux/catalog.json').read_text())['apps'] if a.get('steamId')]
     assert page.evaluate("ids=>ids.every(steamId=>window.zockoCompatibility({steamId},{}).note.includes('Steam-Minimum'))",ids)
+    # A Steam page may request review only, never automatic installation.
+    page.set_viewport_size(dict(width=1280,height=720))
+    tap('page:6','body')
+    tap('free:home','main')
+    check_tv_dialog(page,'Free-to-Play')
+    tap('free:title:1815780')
+    expect(page.locator('#popup [data-action="free:cloud:1815780"]')).to_be_visible()
+    if pc:
+        assert not page.locator('#popup [data-action="free:store:1815780"]').count()
+        expect(page.locator('#popup [data-action="deck:status"]')).to_be_visible()
+        steam['native']=True
+    assert not steam_calls
+    tap('free:cloud:1815780')
+    expect(page.locator('#popup')).to_be_hidden()
+    assert steam_calls==[dict(id='screen:pick-asphalt')]
+    steam_calls.clear()
+    steam_page['menu']='steam:1815780'
+    device['freeMB']=40000
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.locator('#popup [data-action="free:check:1815780"]')).to_be_visible()
+    assert not steam_calls
+    assert not page.locator('#popup [data-action="free:confirm:1815780"]').count()
+    tap('free:check:1815780')
+    expect(page.locator('#popup [data-action="free:confirm:1815780"]')).to_be_visible()
+    check_tv_dialog(page,'Asphalt Legends')
+    if not pc:
+        expect(page.locator('#popup')).to_contain_text('ARM64-Proton')
+        if os.getenv('ZOCKO_CAPTURE'):
+            page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],'asphalt.png'))
+    tap('free:confirm:1815780')
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('free:title:1815780')
+    assert not steam_calls
+    tap('free:confirm:1815780')
+    tap('free:install:1815780')
+    expect(page.locator('#popup')).to_contain_text('Anfrage an Steam gesendet')
+    assert steam_calls==[dict(action='install',id='1815780',confirm='yes')]
+    data['steamGames']=[dict(id='steam:1815780',name='Asphalt Legends',native=True,available=True)]
+    tap('free:refresh:1815780')
+    tap('free:play:1815780')
+    expect(page.locator('#popup')).to_be_hidden()
+    assert steam_calls[-1]==dict(id='steam:1815780')
+    tap('free:home','main')
+    tap('free:title:599390')
+    expect(page.locator('#popup [data-action="games:native:wesnoth"]')).to_be_visible()
+    tap('dismiss')
     assert boost_calls==closed_calls  # Live polling ended on dismissal.
     assert not errors,errors
     page.close()

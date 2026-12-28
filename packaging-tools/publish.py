@@ -329,6 +329,19 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.5 · Web im Vollbild und Free-to-Play**\n\n"
+           "- **Store → Free-to-Play → Asphalt Legends** bietet Steam und Xbox Cloud. Zugriff und Verfügbarkeit prüft der jeweilige Anbieter. "
+           "Das kostenlose Steam-Grundspiel gewährt keinen Xbox-Zugang. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.5/os/README.md#free-to-play)\n"
+           "- **In ZOCKO öffnen** auf Steam-Produktseiten führt zur Spielauswahl. Für lokale Spiele den Steam-Client separat einrichten und im Client anmelden. "
+           "Der Pi-Client ist experimentell. Ein lokaler Start von Asphalt Legends auf dem Pi ist unbestätigt.\n"
+           "- **ZOCKO Web** nutzt Chromium im Vollbild mit TV-Skalierung bis 4K. Neue Adressen verwenden die bestehende Seite im jeweiligen Profil. "
+           "Anmeldungen können ein eigenes Fenster erfordern. **↑** oder **F10** öffnet die Leiste mit Zoom. "
+           "**R3** schaltet in den Spielmodus. Für die Websteuerung **Share + Options** oder **View + Menü** 1,2 Sekunden halten.\n"
+           "- Enthält [0.12.4](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.4). Bestehende A/B-Karten über **System → Softwareupdate → Beta → Jetzt prüfen** "
+           "oder per [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. Nutze dafür einen separaten Stick. "
+           "Das Schreiben eines neuen Systemabbilds überschreibt das Ziel.\n"
+           "- Vollbild und Seitenwechsel in einer virtuellen Umgebung geprüft. Anmeldungen, Spielstart und Streaming am echten Pi und Steam Deck stehen aus.\n\n"
+           if tag == "v0.12.5" else "")
         + ("\n\n**ZOCKO OS 0.12.4 · TV-Ansicht bis 4K und Remote Play**\n\n"
            "- Auf Fernsehern skalieren Dialoge, Beschriftungen und Tasten gemeinsam. Die Update-Meldung auf der Startseite lässt die Spiele frei.\n"
            "- **Bibliothek → Select** öffnet bei löschbaren Spielen die Abfrage mit **Abbrechen** als Vorauswahl. **R3** oder **F1** öffnet das Spielprofil. USB-Spiele bleiben schreibgeschützt.\n"

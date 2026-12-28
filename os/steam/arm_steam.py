@@ -1,6 +1,7 @@
 """Experimental, opt-in Steam ARM64. Never install packages into the host OS."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+import errno
 import hashlib
 from http.client import HTTPException
 import json
@@ -21,6 +22,7 @@ UID = 1000
 BWRAP = "/usr/bin/bwrap"
 PINS = Path("/usr/share/zocko/arm-runtime.json")
 STEAM = ".local/share/Steam"
+PRIVATE = ".local/share/zocko/steam-home"
 BINARY = "steamrtarm64/steam"
 RUNTIME = ".local/share/zocko/steam-arm64"
 GUEST = ".local/share/fex-emu/RootFS/ArchLinux"
@@ -99,7 +101,7 @@ def status():
             raise ValueError("Der Kernel erlaubt keine isolierte Steam-Umgebung.")
         steam, runtime, guest = local(STEAM), local(RUNTIME), local(GUEST)
         for name in (STEAM + "/steamrtarm64", RUNTIME + "/" + LIB, RUNTIME + "/etc",
-                     ".local/share/zocko/steam-home", "ZOCKO/Downloads", GUEST + "/usr/lib"):
+                     PRIVATE, "ZOCKO/Downloads", GUEST + "/usr/lib"):
             local(name)
         info["installed"] = arm_executable(steam / BINARY)
         info["proton"] = has_proton(steam)
@@ -129,6 +131,27 @@ def sandbox(runtime):
             "--tmpfs", "/tmp", "--dir", "/var/cache", "--dir", "/run", "--symlink", "/run", "/var/run"]
 
 
+# The ARM client is launched directly, without Valve's desktop steam.sh.
+# Status 42 requests a post-update restart (SteamARM STEAM_FRAME_COMPAT_TOOLS
+# §6). Only retry a bare UI launch once. Never replay a URI or -applaunch.
+# Fixed script, all arguments are positional and are never parsed as shell text.
+START_CLIENT = r"""
+export LD_LIBRARY_PATH="$1"
+shift
+"$@"
+code=$?
+if [ "$code" -eq 42 ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = "-bigpicture" ]; }; }; then
+    exec "$@"
+fi
+exit "$code"
+"""
+
+
+def client_libs(root):
+    folder = root + "/steamrtarm64"
+    return folder + ":" + folder + "/panorama"
+
+
 def client():
     info = status()
     if not info["ready"]:
@@ -142,7 +165,7 @@ def client():
                            LANGUAGE="de_DE:de").items():
         args += ["--setenv", key, value]
     # Private Steam home, never bind the kiosk browser profile or updater data.
-    args += ["--bind", str(local(".local/share/zocko/steam-home", True)), home,
+    args += ["--bind", str(local(PRIVATE, True)), home,
              "--bind", str(local(STEAM)), home + "/" + STEAM,
              "--bind-try", str(local("ZOCKO/Downloads")), home + "/ZOCKO/Downloads",
              "--dev-bind", "/dev/dri", "/dev/dri", "--dev-bind-try", "/dev/input", "/dev/input",
@@ -154,8 +177,89 @@ def client():
     if info["fex"]:
         args += ["--ro-bind", str(local(GUEST)), PROVIDER,
                  "--setenv", "STEAM_COMPAT_GRAPHICS_PROVIDER", PROVIDER + "/graphics_provider.json"]
-    return args + ["--chdir", home + "/" + STEAM, "--", "/usr/bin/dbus-run-session", "--",
-                   home + "/" + STEAM + "/" + BINARY]
+    root = home + "/" + STEAM
+    return args + ["--chdir", root, "--", "/usr/bin/dbus-run-session", "--",
+                   "/bin/sh", "-c", START_CLIENT, "zocko-steam", client_libs(root), root + "/" + BINARY]
+
+
+def _open_command_pipe():
+    """Follow Steam's aliases inside its two bind mounts, never host symlinks."""
+    home = PurePosixPath("/home/zocko")
+    path = home / ".steam/steam.pipe"
+    flags = os.O_PATH | os.O_NOFOLLOW
+    for _ in range(8):
+        for mount, source in ((home / ".steam", PRIVATE + "/.steam"), (home / STEAM, STEAM)):
+            if path.is_relative_to(mount):
+                break
+        else:
+            raise ValueError("Die Steam-Verbindung zeigt außerhalb des Steam-Profils.")
+        # Pin every component. Re-open only a verified FIFO for writing so a
+        # racing rename cannot turn a command into a write to an ordinary file.
+        fd = os.open(Path.home(), flags | os.O_DIRECTORY)
+        try:
+            parts = path.relative_to(mount).parts
+            prefix = PurePosixPath(source).parts
+            if not parts:
+                raise ValueError("Ungültiges Steam-Verbindungsziel.")
+            for i, part in enumerate(prefix + parts):
+                current = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = current
+                info = os.fstat(fd)
+                if info.st_uid != UID:
+                    raise ValueError("Die Steam-Verbindung gehört nicht dem ZOCKO-Benutzer.")
+                if stat.S_ISLNK(info.st_mode):
+                    if i < len(prefix):
+                        raise ValueError("Verknüpfung im Steam-Installationspfad.")
+                    offset = i - len(prefix)
+                    # Absolute links are relative to the guest's root. In
+                    # particular, .steam/root usually aliases the Steam mount.
+                    target = mount.joinpath(*parts[:offset], os.readlink("", dir_fd=fd), *parts[offset + 1:])
+                    path = PurePosixPath(os.path.normpath(target))
+                    break
+            else:
+                if not stat.S_ISFIFO(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o022:
+                    raise ValueError("Ungültige Steam-Verbindung. Beende Steam und prüfe das Profil.")
+                return os.open(f"/proc/self/fd/{fd}", os.O_WRONLY | os.O_NONBLOCK)
+        finally:
+            os.close(fd)
+    raise ValueError("Zu viele Verknüpfungen im Steam-Profil.")
+
+
+def forward_uri(uri, *, installed_id=None):
+    """Reuse the running ARM client. False means no listener, so a cold start is appropriate.
+
+    https://github.com/ValveSoftware/steam-for-linux/issues/10107 describes
+    the Linux FIFO line 'steam <URI>' followed by LF. A new bubblewrap PID namespace cannot check the old
+    client's PID. Both instances do share the same private Steam home.
+    """
+    match = re.fullmatch(r"steam://(install|store|run)/([1-9][0-9]{0,9})", uri) if type(uri) is str else None
+    if not match or int(match[2]) >= 0xffffffff:
+        raise ValueError("Ungültiger Steam-Aufruf.")
+    # Only the launcher validates an installation against its registered
+    # library and appmanifest. Never accept this confirmation from a web page.
+    if match[1] == "run" and (type(installed_id) is not str or installed_id != match[2]):
+        raise ValueError("Steam-Spiel ist nicht installiert.")
+    if os.uname().machine != "aarch64" or os.getuid() != UID or os.geteuid() != UID:
+        raise ValueError("Steam ARM64 benötigt das Pi-System und den ZOCKO-Benutzer.")
+    try:
+        try:
+            fd = _open_command_pipe()
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT, errno.ENXIO):
+                return False
+            raise
+        try:
+            # One atomic, bounded write. Backpressure must not start a second
+            # Steam instance or stall the controller loop.
+            line = f"steam {uri}\n".encode("ascii")
+            if os.write(fd, line) != len(line):
+                raise ValueError("Steam konnte den Befehl nicht vollständig empfangen.")
+            return True
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise ValueError("Steam antwortet nicht. Bitte versuche es erneut oder starte Steam neu.") from exc
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -354,7 +458,7 @@ def install_fex(work, progress):
 
 
 def prepare_home():
-    base = local(".local/share/zocko/steam-home/.steam", True)
+    base = local(PRIVATE + "/.steam", True)
     for name, target in (("root", "../.local/share/Steam"), ("steam", "../.local/share/Steam"),
                          ("sdkarm64", "../.local/share/Steam/linuxarm64")):
         path = base / name
@@ -394,7 +498,7 @@ def provision(action, progress_callback=None):
             steam = local(STEAM) if state["installed"] else work / "Steam"
             probe = sandbox(runtime) + ["--unshare-net", "--ro-bind", str(steam), "/steam",
                                         "--chdir", "/steam", "--", "/lib/ld-linux-aarch64.so.1",
-                                        "--list", "/steam/" + BINARY]
+                                        "--library-path", client_libs("/steam"), "--list", "/steam/" + BINARY]
             result = subprocess.run(probe, timeout=30, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.PIPE)
             if result.returncode:

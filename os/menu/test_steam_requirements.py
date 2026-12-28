@@ -46,6 +46,12 @@ class SteamTests(unittest.TestCase):
         self.fetch.side_effect=TimeoutError()
         self.assertEqual(req.request(self.query)["item"],item)
 
+    def test_free_requires_explicit_boolean(self):
+        for value in (None,False,1,"true",True):
+            self.raw.update(is_free=value)
+            self.fetch.side_effect=[self.payload,self.report]
+            self.assertIs(req.lookup("123")["free"],value is True)
+
     def test_windows_partial_and_missing_report(self):
         self.raw.update(platforms={"linux":False})
         self.fetch.side_effect=[self.payload, KeyError()]

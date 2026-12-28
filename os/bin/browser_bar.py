@@ -35,7 +35,7 @@ def game_pulse():
 
 
 class StreamState:
-    """Observe F11 and provider fullscreen changes without polling X11 in a subprocess per frame."""
+    """Observe the active browser’s fullscreen state without polling X11 in a subprocess per frame."""
     def __init__(self, xid):
         self.process = None
         self.fullscreen = False
@@ -95,7 +95,7 @@ ROWS = ("1234567890@.", "qwertzuiopü+", "asdfghjklöä#", "yxcvbnmß-_,/",
         ("shift", "symbols", "BackSpace", " ", "Tab", "Shift+Tab", "Return", "close"))
 SYMBOLS = ("!@#$%^&*()[]", "{}<>|~^°€£¥§", "?=+*/-_:;,.@", "'\"\\`²³´µ©®«»", ROWS[-1])
 LABELS = {'shift': 'ABC', 'symbols': '#+=', 'BackSpace': 'Löschen', ' ': 'Leer',
-          'Tab': 'Tab →', 'Shift+Tab': '← Tab', 'Return': 'Enter', 'close': 'Fertig'}
+          'Tab': 'Feld →', 'Shift+Tab': '← Feld', 'Return': 'Enter', 'close': 'Fertig'}
 
 
 class Keyboard:
@@ -144,9 +144,36 @@ class Keyboard:
                 return key
 
 
-def safe_area(width, height):
-    # Round up so even a display cropping the outer 5% keeps the full buttons.
-    return (width * 55 + 999) // 1000, (height * 55 + 999) // 1000
+class Overlay:
+    """Open once per visit to the top edge. A parked pointer cannot pin the menu."""
+    def __init__(self):
+        self.last = None
+        self.edge_since = None
+        self.until = 0
+
+    def show(self, now):
+        self.until = now + 8
+
+    def hide(self):
+        self.until = 0
+        self.edge_since = None
+
+    def update(self, now, position, bottom):
+        old = self.last
+        self.last = position
+        if position is not None:
+            y = position[1]
+            if self.until and old != position and y < bottom:
+                self.show(now)
+            if y > 2:
+                self.edge_since = None
+            elif old is not None and old[1] > 2 and not self.until:
+                self.edge_since = now
+            if self.edge_since is not None and now - self.edge_since >= .25:
+                self.edge_since = None
+                self.show(now)
+        if now >= self.until:
+            self.until = 0
 
 
 class Navigation:
@@ -169,7 +196,7 @@ class Navigation:
             if not selection:
                 self.tools = None
             return command
-        if action == 'hold-start' or (action == 'mode' and not self.game):
+        if action in ('hold-start', 'mode'):
             return 'switch'
         if action == 'toggle':
             return 'keyboard'
@@ -185,7 +212,7 @@ class Navigation:
                 self.index = None
             return
         if action in ('up', 'shift'):
-            self.index = items.index('Ctrl+r') if 'Ctrl+r' in items else 0
+            self.index = 0
         elif action in ('prev', 'left', 'next', 'right'):
             self.link = True
             return 'Shift+Tab' if action in ('prev', 'left') else 'Tab'
@@ -199,60 +226,57 @@ class Navigation:
 
 
 class Tools:
-    """One native action grid for all screen sizes. Never read or duplicate an URL."""
+    """Page and ZOCKO actions only. No browser tabs or internal pages."""
     items = (
-        ('Neuer Tab', 'Ctrl+t'), ('Tab zurück', 'Ctrl+Page_Up'), ('Tab weiter', 'Ctrl+Page_Down'), ('Tab schließen', 'Ctrl+w'),
-        ('Wieder öffnen', 'Ctrl+Shift+t'), ('Adresse', 'address'), ('Auf Seite suchen', 'find'), ('Verlauf', 'Ctrl+h'),
-        ('Verkleinern', 'Ctrl+minus'), ('Originalgröße', 'Ctrl+0'), ('Vergrößern', 'Ctrl+plus'), ('Downloads', 'Ctrl+j'),
-        ('Zurück', 'Alt+Left'), ('Vorwärts', 'Alt+Right'), ('D-Pad als Maus', 'virtual'), ('Zur Webseite', 'dismiss'),
+        ('Adresse', 'address'), ('Downloads', 'downloads'), ('D-Pad als Maus', 'virtual'), ('Schließen', 'dismiss'),
+        ('Zoom −', 'Ctrl+minus'), ('Zoom zurück', 'Ctrl+0'), ('Zoom +', 'Ctrl+plus'), ('Vorwärts', 'Alt+Right'),
     )
 
     def __init__(self):
         self.cursor = 0
-        self.confirm = False
 
     def route(self, action):
         if action in ('ok', 'enter'):
-            cmd = self.items[self.cursor][1]
-            if cmd == 'Ctrl+w' and not self.confirm:
-                self.confirm = True
-                return True, None
-            return False, cmd
-        self.confirm = False
+            return False, self.items[self.cursor][1]
         if action in ('close', 'shift', 'toggle', 'mode', 'hold-start'):
             return False, 'dismiss'
         row, col = divmod(self.cursor, 4)
         row += (action == 'down') - (action == 'up')
         col += (action in ('right', 'next')) - (action in ('left', 'prev'))
-        self.cursor = (row % 4) * 4 + col % 4
+        self.cursor = (row % (len(self.items) // 4)) * 4 + col % 4
         return True, None
 
 
 def toolbar(width):
-    items = [('←  ZOCKO', 'home')]
-    for label, key, threshold in [('←', 'Alt+Left', 620), ('→', 'Alt+Right', 880),
-                                  ('Neu laden' if width >= 980 else '↻', 'Ctrl+r', 0),
-                                  ('Adresse', 'address', 630), ('−', 'Ctrl+minus', 1040),
-                                  ('+', 'Ctrl+plus', 1040), ('Downloads', 'Ctrl+j', 1240)]:
-        if width >= threshold:
-            items.append((label, key))
-    items.extend([('Tabs & mehr' if width >= 630 else 'Menü', 'tools'),
-                  ('Tastatur', 'keyboard'), ('Web', 'switch')])
+    items = [('‹  ZOCKO', 'home'), ('←', 'Alt+Left')]
+    if width >= 800:
+        items.append(('→', 'Alt+Right'))
+    items.append(('Neu laden' if width >= 1024 else '↻', 'Ctrl+r'))
+    if width >= 640:
+        items.append(('Adresse', 'address'))
+    if width >= 800:
+        items.extend([('−', 'Ctrl+minus'), ('+', 'Ctrl+plus')])
+    items.extend([('Mehr  ▾', 'tools'), ('Tastatur', 'keyboard'), ('Spielmodus', 'switch')])
     return items
 
 
-def help_text(width, game, keyboard, menu):
+def help_text(width, keyboard=False, switch=False):
     if keyboard:
-        return 'L1 / R1  ·  Feld wechseln      Start  ·  Enter      Kreis / B  ·  Fertig' if width >= 700 else 'Start  ·  Enter     B  ·  Fertig'
-    if menu:
-        return '←  →  Auswählen       × / A  Bestätigen       ↓  Zur Webseite' if width >= 620 else '← →  Wählen    A  OK    ↓  Zurück'
-    if game:
-        return 'Spielmodus · Share + Options oder View + Menü 1,2 s halten für Web' if width >= 750 else 'Select + Start · 1,2 s für Web'
+        return 'L1 / R1  Feld wechseln      Start  Eingabe      B / ○  Fertig' if width >= 700 else 'Start  Eingabe     B / ○  Fertig'
+    if switch:
+        return ('Zurück zum Webmodus  ·  Select + Start 1,2 s halten' if width >= 700
+                else 'Zurück  ·  Select + Start 1,2 s halten')
     if width < 700:
-        return 'Stick  Maus    ↑  Menü    Share  Tastatur'
-    if width < 1024:
-        return 'Stick  Maus   ·   × / A  Klick   ·   ↑  Leiste   ·   Share  Tastatur   ·   R3  Spiel'
-    return 'Linker Stick  Maus     × / A  Klick     Rechter Stick  Scrollen     ↑  Leiste     Share  Tastatur     R3  Spiel     PS  ZOCKO'
+        return 'Web  ·  ← →  Wählen    A  Öffnen    B  Schließen'
+    return 'Webmodus     ← →  Wählen      A / ×  Öffnen      B / ○  Schließen      R3  Spielmodus'
+
+
+def dimensions(width, height):
+    # GTK coordinates already account for GDK_SCALE. Keep the same angular
+    # text size and keyboard coverage on a 720p, Full HD or UHD television.
+    unit = min(width / 1280, height / 720)
+    return (max(11, round(21 * unit)), max(24, round(48 * unit)),
+            max(18, round(40 * unit)), max(2, round(6 * unit)))
 
 
 def pulse(count, now):
@@ -273,16 +297,17 @@ def main(heartbeat=None):
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     gi.require_version("GdkX11", "3.0")
-    from gi.repository import Gdk, GdkX11, GLib, Gtk
+    from gi.repository import GdkX11, GLib, Gtk
     # In isolated mode only add the immutable directory of the OS helpers.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import web_keyboard
     from browser_pad import BrowserPads
-    from browser_input import pointer, send, toggle_stream
+    from browser_input import pointer, send
 
     def dock(title):
-        window = Gtk.Window(title=title)
-        window.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        # A non-focusable popup overlays the fullscreen window without
+        # resizing the page, changing the display work area or stealing input.
+        window = Gtk.Window(type=Gtk.WindowType.POPUP, title=title)
         window.set_decorated(False)
         window.set_accept_focus(False)
         window.set_focus_on_map(False)
@@ -294,9 +319,6 @@ def main(heartbeat=None):
 
     bar = dock("Zurück zu ZOCKO")
     panel = dock("ZOCKO · Bildschirmtastatur")
-    # Hide unrelated launcher contents behind the TV margins. The edges
-    # never cover the workarea reserved for the browser.
-    edges = [dock('ZOCKO') for _ in range(3)]
     screen = bar.get_screen()
     style = Gtk.CssProvider()
     Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -306,13 +328,15 @@ def main(heartbeat=None):
     focused_since = time.monotonic()
     active = None
     target = None
-    stream = None
+    watcher = None
+    stream = False
     game = False
     buttons = []
     controls = {}
     tool_buttons = []
     grid = None
     nav = Navigation()
+    overlay = Overlay()
     hint = None
 
     def paint():
@@ -329,8 +353,6 @@ def main(heartbeat=None):
                 label, cmd = Tools.items[i]
                 if cmd == 'virtual' and nav.virtual:
                     label = 'D-Pad als Tasten'
-                elif cmd == 'Ctrl+w' and tools.confirm:
-                    label = 'Jetzt schließen?'
                 button.set_label(label)
                 style = button.get_style_context()
                 if i == tools.cursor:
@@ -339,23 +361,12 @@ def main(heartbeat=None):
                     style.remove_class('selected')
         for i, (command, widget) in enumerate(controls.items()):
             context = widget.get_style_context()
-            if i == nav.index or (nav.index is None and command == ('keyboard' if panel_up else 'switch')):
+            if i == nav.index or (tools and command == 'tools'):
                 context.add_class('selected')
             else:
                 context.remove_class('selected')
-        controls['keyboard'].set_label('Fertig' if panel_up else 'Tastatur')
-        controls['switch'].set_label('Spiel' if nav.game else 'Web')
-        width = screen.get_width()
-        if tools:
-            message = 'Tab wirklich schließen?   × / A  Ja    Kreis / B  Abbrechen' if tools.confirm else 'Steuerkreuz  Auswählen     × / A  Öffnen     Kreis / B  Zur Webseite'
-        elif nav.virtual and not nav.game and not panel_up and nav.index is None:
-            message = 'Steuerkreuz  Maus    □ / X + ↑ ↓  Scrollen    △ / Y  Menü' if width >= 570 else 'Kreuz  Maus    Y  Menü'
-        else:
-            message = help_text(width, nav.game, panel_up, nav.index is not None)
-        if width < 560 and len(message)>50:
-            message = 'A  Bestätigen    B  Abbrechen'
-        hint.set_text(message)
-
+        hint.set_text(help_text(screen.get_width(), switch=nav.index == list(controls).index('switch')))
+        bar.set_visible(bool(target and not nav.game and not panel_up and overlay.until))
 
     def xid_for(window):
         return GdkX11.X11Window.get_xid(window) if window else None
@@ -377,76 +388,38 @@ def main(heartbeat=None):
             else:
                 context.remove_class("selected")
 
-    def reserve():
-        # A single dock owns all four margins. Unmapping it restores the
-        # original desktop, including fullscreen games and the launcher.
-        w, h = screen.get_width(), screen.get_height()
-        x, y = safe_area(w, h)
-        bottom = panel.get_preferred_height().natural_height if panel.get_visible() else y
-        top = bar.get_preferred_height().natural_height
-        if nav.tools is not None:
-            # The tools temporarily overlay the page without resizing it.
-            top -= grid.get_preferred_height().natural_height + grid.get_row_spacing()
-        scale = bar.get_scale_factor()
-        strut = ', '.join(str(v * scale) for v in (x, x, top, bottom))
-        panel.move(0, h - bottom)
-        for edge, (px, py, width, height) in zip(edges, (
-                (0, top, x, h-top-bottom), (w-x, top, x, h-top-bottom),
-                (0, h-y, w, y))):
-            edge.set_size_request(max(1,width), max(1,height))
-            edge.move(px, py)
-        bar.get_display().sync()
-        try:
-            subprocess.run(['xprop', '-id', str(xid_for(bar.get_window())), '-f',
-                            '_NET_WM_STRUT', '32c', '-set', '_NET_WM_STRUT', strut],
-                           check=True, timeout=2)
-        except (OSError, subprocess.SubprocessError):
-            pass  # The padded return button must stay available even without a strut.
+    def position_keyboard():
+        height = panel.get_preferred_height().natural_height
+        panel.move(0, max(0, screen.get_height() - height))
 
     def hide():
         nonlocal keyboard
         panel.hide()
         keyboard = Keyboard()
+        nav.index = nav.tools = None
+        overlay.hide()
         paint()
-        reserve()
 
-    def show_dock():
-        # Hiding the strut owner releases all four desktop margins. Keep the
-        # pad listener alive so a controller can bring up login and the keyboard.
-        visible = bool(target) and not (stream and nav.game)
-        for edge in edges:
-            edge.set_visible(visible)
-        bar.set_visible(visible)
-
-    def set_mode(game, *, request=False):
-        # Cut input at the evdev reader and again at the dispatch boundary.
-        # Neither the provider nor a transient loss of fullscreen unlocks it.
+    def set_mode(game, *, announce=False):
+        # The input lock is independent of page fullscreen, focus changes or
+        # browser keyboard requests. Never send a fullscreen toggle to a game.
         pads.set_game(game)
         nav.game = game
-        nav.index = nav.tools = None
         nav.link = False
-        if panel.get_visible():
-            hide()
-        show_dock()
-        if stream and request:
-            focused = screen.get_active_window()
-            if target == xid_for(focused):
-                if game:
-                    focused.fullscreen()
-                else:
-                    focused.unfullscreen()
-        paint()
+        hide()
+        if announce and not game:
+            overlay.show(time.monotonic())
+            paint()
 
     def toggle():
-        nav.index = None
         if panel.get_visible():
             hide()
-        elif target and target == xid_for(screen.get_active_window()):
-            nav.game = False
+        elif target and target == xid_for(screen.get_active_window()) and not nav.game:
+            overlay.hide()
             redraw()
             panel.show()
+            position_keyboard()
             paint()
-            reserve()
 
     def deliver(key):
         if not target or target != xid_for(screen.get_active_window()) or not send(target, key):
@@ -457,8 +430,8 @@ def main(heartbeat=None):
     def perform(command):
         if not target or target != xid_for(screen.get_active_window()):
             return
-        nav.index = None
-        nav.tools = None
+        nav.index = nav.tools = None
+        overlay.hide()
         if command not in ('Tab', 'Shift+Tab', 'Return'):
             nav.link = False
         if command == 'home':
@@ -466,37 +439,47 @@ def main(heartbeat=None):
         elif command == 'keyboard':
             toggle()
         elif command == 'tools':
-            nav.game = False
-            if panel.get_visible():
-                hide()
+            overlay.show(time.monotonic())
             nav.tools = Tools()
         elif command == 'virtual':
             nav.virtual = not nav.virtual
         elif command == 'dismiss':
             pass
-        elif command in ('address', 'find', 'Ctrl+t'):
-            key = {'address': 'Ctrl+l', 'find': 'Ctrl+f', 'Ctrl+t': 'Ctrl+t'}[command]
-            if deliver(key) and not panel.get_visible():
-                toggle()
+        elif command in ('address', 'downloads'):
+            import web_actions
+            if not web_actions.return_to(command):
+                overlay.show(time.monotonic())
+                paint()
+                hint.set_text("ZOCKO nicht erreichbar. Bitte erneut versuchen.")
+                return
         elif command == 'switch':
-            # Use Chromium's own fullscreen shortcut only for a deliberate
-            # mode change in a confirmed stream, never as a startup toggle.
-            sent = stream and stream.fullscreen == nav.game and toggle_stream(target)
-            return set_mode(not nav.game, request=not sent)
+            return set_mode(not nav.game, announce=True)
         elif command == 'click':
             pointer(target, click=True)
         elif command:
-            deliver(command)
+            sent = deliver(command)
+            if sent and command in ('Ctrl+minus', 'Ctrl+plus'):
+                # Keep the selected zoom step available for another press.
+                overlay.show(time.monotonic())
+                if command in controls:
+                    nav.index = list(controls).index(command)
+                else:
+                    nav.tools = Tools()
+                    nav.tools.cursor = next(i for i, (_, key) in enumerate(Tools.items) if key == command)
         paint()
 
     def act(what):
         if not panel.get_visible():
-            previous = nav.index
+            if overlay.until and nav.index is None and not nav.tools and what == 'close':
+                return hide()
             command = nav.route(what, list(controls))
             if command:
                 perform(command)
-            elif nav.tools or nav.index != previous:
+            elif nav.tools or nav.index is not None:
+                overlay.show(time.monotonic())
                 paint()
+            elif overlay.until:
+                hide()
         elif what == 'toggle':
             hide()
         else:
@@ -515,8 +498,6 @@ def main(heartbeat=None):
 
     def select_tool(_, index):
         if nav.tools:
-            if nav.tools.cursor != index:
-                nav.tools.confirm = False
             nav.tools.cursor = index
             act('ok')
 
@@ -531,29 +512,26 @@ def main(heartbeat=None):
             if window.get_child():
                 window.get_child().destroy()
         w, h = screen.get_width(), screen.get_height()
-        x, y = safe_area(w, h)
-        unit = min(w / 1280, h / 720)
-        font = max(11, min(32, round(16 * unit)))
-        size = max(25, min(82, round(40 * unit)))
-        gap = max(3, round(size * .14))
+        font, size, key_size, gap = dimensions(w, h)
+        margin = max(gap, w // 50)
         style.load_from_data(f"""
-            window {{ background: #0a0e18; color: #ccd4e5; font: bold {font}px sans-serif; }}
-            button {{ background: #20283a; color: #f7f9ff; border: 1px solid #354059;
-              border-radius: {gap+3}px; padding: 0 {gap}px; min-height: {size}px;
-              min-width: 0; font: bold {font}px sans-serif; box-shadow: none; text-shadow: none; }}
-            button:hover {{background: #384967;}}
-            button.tool {{padding: 0; font-size: {min(font,max(9,w//95))}px;}}
-            button.brand {{color: #82e1ed; border-color: #3a6470; background: #10313e;}}
-            button.key {{padding: 0; min-height: {max(20, size-5)}px;}}
-            button.selected {{background: #e4ff52; border-color: #e4ff52; color: #090f17;}}
+            window {{ background: #0c1020; color: #f7f9ff; }}
+            button {{ background: #20283a; color: #f7f9ff; border: 1px solid #53607a;
+              border-radius: {gap*2}px; padding: 0 {gap*2}px; min-height: {size}px;
+              min-width: {size//2}px; font: bold {font}px sans-serif; box-shadow: none; text-shadow: none; }}
+            button:hover {{background: #384967; border-color: #e4ff37;}}
+            button.tool {{padding: 0; font-size: {min(font,max(10,w//83))}px;}}
+            button.brand {{color: #e4ff37; border-color: #849149; background: #17212b;}}
+            button.key {{padding: 0; min-height: {key_size}px;}}
+            button.selected {{background: #e4ff37; border-color: #e4ff37; color: #090f17;}}
             button.selected:hover, button:active {{background: #f5ffa6; color: #070b13;}}
-            .hint {{font-size: {max(10,round(font*.85))}px; color: #b7c1d9;}}
+            .hint {{font: bold {max(10,round(font*.90))}px sans-serif; color: #d7dded;}}
         """.encode())
         bar.move(0, 0)
         box = Gtk.Box(spacing=gap)
-        box.set_margin_start(x)
-        box.set_margin_end(x)
-        box.set_margin_top(y)
+        box.set_margin_start(margin)
+        box.set_margin_end(margin)
+        box.set_margin_top(gap*2)
         box.set_margin_bottom(gap)
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap)
         row = Gtk.Box(spacing=gap)
@@ -562,8 +540,6 @@ def main(heartbeat=None):
             controls[command] = widget
             if command == 'home':
                 widget.get_style_context().add_class('brand')
-            if command == 'tools':
-                widget.set_label('ZOCKO Web  ▾' if w >= 800 else label)
             if command == 'keyboard':
                 row.pack_start(Gtk.Box(), True, True, 0)
             row.pack_start(widget, False, False, 0)
@@ -584,10 +560,10 @@ def main(heartbeat=None):
         bar.add(box)
         paint()
         keys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gap)
-        margin = max(x, (w - round(size * 30)) // 2)
+        margin = max(margin, (w - key_size * 30) // 2)
         keys.set_margin_start(margin)
         keys.set_margin_end(margin)
-        keys.set_margin_bottom(y)
+        keys.set_margin_bottom(gap)
         keys.set_margin_top(gap)
         for row, items in enumerate(ROWS):
             line = Gtk.Box(spacing=gap, homogeneous=True)
@@ -597,13 +573,16 @@ def main(heartbeat=None):
                 line.pack_start(widget, True, True, 0)
                 buttons.append((row, col, widget))
             keys.pack_start(line, False, False, 0)
+        guide = Gtk.Label(label=help_text(w, keyboard=True))
+        guide.get_style_context().add_class('hint')
+        keys.pack_start(guide, False, False, 0)
         panel.add(keys)
         for window in (bar, panel):
             window.set_size_request(w, -1)
             window.get_child().show_all()
             window.realize()
         redraw()
-        reserve()
+        position_keyboard()
 
     next_pulse = 0
     input_timer = None
@@ -619,25 +598,27 @@ def main(heartbeat=None):
             if heartbeat is not None:
                 heartbeat()
             pulse(len(pads.players), now)
-            if game or (stream and nav.game):
+            if game or (target and nav.game):
                 game_pulse()
             next_pulse = now + 3
 
     def refresh():
-        nonlocal active, target, nav, input_timer, focused_since, stream, game
+        nonlocal active, target, nav, input_timer, focused_since, stream, game, watcher, overlay
         focused = screen.get_active_window()
         xid = xid_for(focused)
         if active != xid:
             pads.set_pointer(False)
             nav = Navigation()
+            overlay = Overlay()
             active = xid
             focused_since = time.monotonic()
             kind = external_window(xid) if xid else None
             game = kind == "Game"
             target = xid if kind and not game else None
-            if stream:
-                stream.close()
-            stream = StreamState(xid) if kind == "ZockoStream" else None
+            if watcher:
+                watcher.close()
+            stream = kind == "ZockoStream"
+            watcher = StreamState(xid) if target else None
             if target:
                 pads.refocus()
                 if input_timer is None:
@@ -647,15 +628,21 @@ def main(heartbeat=None):
                 input_timer = None
             # A second launch may reuse an existing provider profile and
             # Chromium can ignore startup flags then. Request fullscreen once.
-            set_mode(bool(stream), request=True)
+            set_mode(stream)
+            if target:
+                focused.fullscreen()
         if not target:
             report()
-        elif stream:
-            changed = stream.changed()
-            if changed and not nav.game:
-                set_mode(True)
-        elif focused.get_root_origin()[1] == 0:
-            focused.unfullscreen()
+        elif watcher and watcher.changed() is False:
+            focused.fullscreen()
+        if target and not nav.game and not panel.get_visible():
+            mouse = bar.get_display().get_default_seat().get_pointer()
+            position = mouse.get_position()[1:] if mouse else None
+            visible = bool(overlay.until)
+            overlay.update(time.monotonic(), position, bar.get_allocated_height())
+            if visible != bool(overlay.until):
+                nav.index = nav.tools = None
+                paint()
         return True
 
     def poll():
@@ -671,8 +658,15 @@ def main(heartbeat=None):
                 if "hold-pair" in actions:
                     perform("switch")
                 return True
-            if (web_keyboard.requested(requests, focused_since)
-                    and nav.index is None and not nav.tools and not panel.get_visible()):
+            request = web_keyboard.requested(requests, focused_since)
+            if request == "menu":
+                if panel.get_visible():
+                    hide()
+                if overlay.until:
+                    hide()
+                else:
+                    act("up")
+            elif request == "keyboard" and nav.index is None and not nav.tools and not panel.get_visible():
                 perform("keyboard")
             for action in actions:
                 if action == "hold-pair" or (stream and action == "mode"):
@@ -709,8 +703,8 @@ def main(heartbeat=None):
     try:
         Gtk.main()
     finally:
-        if stream:
-            stream.close()
+        if watcher:
+            watcher.close()
         if requests is not None:
             os.close(requests)
         pads.close()

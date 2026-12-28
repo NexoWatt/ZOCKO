@@ -1,9 +1,22 @@
 #!/bin/sh
 [ "$#" = 1 ] || exit 1
 case "$1" in
-  https://*) exec chromium --user-data-dir="$HOME/.local/share/zocko-browser" \
-      --profile-directory=Default --class=ZockoCatalog --ozone-platform=x11 \
-      --load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard \
-      --force-dark-mode --disable-features=Translate --no-first-run --no-default-browser-check --start-maximized -- "$1";;
+  https://*) ;;
   *) exit 1;;
 esac
+base=/usr/share/zocko/linux
+scale=--force-device-scale-factor=1
+if [ -f "$base/web_display.py" ]; then
+    /usr/bin/python3 -I -B "$base/web_navigation.py" --catalog "$1"
+    case $? in
+      0) exit 0;;
+      3) ;;
+      *) exit 1;;
+    esac
+    scale=$(/usr/bin/python3 -I -B "$base/web_display.py") || exit 1
+fi
+exec chromium --user-data-dir="$HOME/.local/share/zocko-browser" \
+    --profile-directory=Default --class=ZockoCatalog --ozone-platform=x11 \
+    --load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard \
+    --force-dark-mode --disable-features=Translate --no-first-run --no-default-browser-check \
+    --kiosk --start-fullscreen "$scale" -- "$1"

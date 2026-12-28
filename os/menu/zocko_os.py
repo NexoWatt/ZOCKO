@@ -657,6 +657,11 @@ def request(data):
     if isinstance(action, str) and action.startswith("audio-"):
         import audio_output
         return audio_output.request(data)
+    if action == "web-action":
+        if set(data) != {"action"}:
+            return {"ok": False}
+        import web_actions
+        return {"ok": True, "menu": web_actions.take()}
     if action == "web-resume":
         return resume_web() if set(data) == {"action"} else {"ok":False}
     if action == "diagnostics":

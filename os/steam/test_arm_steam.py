@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import tarfile
 import tempfile
 from types import SimpleNamespace
@@ -123,6 +124,82 @@ class Install(unittest.TestCase):
         for action in ('fex', 'install'):
             with self.assertRaises(ValueError):
                 arm.provision(action)
+
+    def test_running_client_accepts_only_fixed_steam_commands(self):
+        pipe = arm.local(arm.PRIVATE + "/.steam", True) / "steam.pipe"
+        self.assertFalse(arm.forward_uri("steam://store/42"))
+        os.mkfifo(pipe, 0o600)
+        self.assertFalse(arm.forward_uri("steam://install/42"))  # Stale FIFO, no reader.
+        fd = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, fd)
+        for action in ("install", "store", "run"):
+            uri = "steam://" + action + "/42"
+            options = {"installed_id": "42"} if action == "run" else {}
+            self.assertTrue(arm.forward_uri(uri, **options))
+            self.assertEqual(os.read(fd, 100), f"steam {uri}\n".encode("ascii"))
+        for bad in (None, {}, "steam://run/42", "steam://install/٠١", "steam://store/0",
+                    "steam://store/4294967295", "steam://install/42\nsteam -exitsteam",
+                    "steam://run/42//-x", "steam://openurl/https://example.org", "steam://install/01"):
+            with self.assertRaises(ValueError):
+                arm.forward_uri(bad)
+        with self.assertRaises(ValueError):
+            arm.forward_uri("steam://run/42", installed_id="24")
+        with patch.object(arm.os, "geteuid", return_value=arm.UID+1), self.assertRaises(ValueError):
+            arm.forward_uri("steam://store/42")
+        with patch.object(arm.os, "write", side_effect=BlockingIOError), self.assertRaises(ValueError):
+            arm.forward_uri("steam://install/42")
+        self.assertEqual(os.read(fd, 100), b"")
+        self.launch.assert_not_called()
+
+    def test_pipe_links_use_guest_paths_and_reject_untrusted_targets(self):
+        arm.prepare_home()
+        pipe = self.home / arm.PRIVATE / ".steam/steam.pipe"
+        target = arm.local(arm.STEAM + "/ipc", True) / "steam.pipe"
+        os.mkfifo(target, 0o600)
+        reader = os.open(target, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        for name in ("root/ipc/steam.pipe", "../.local/share/Steam/ipc/steam.pipe",
+                     "/home/zocko/.local/share/Steam/ipc/steam.pipe"):
+            pipe.symlink_to(name)
+            self.assertTrue(arm.forward_uri("steam://store/42"))
+            self.assertEqual(os.read(reader, 100), b"steam steam://store/42\n")
+            pipe.unlink()
+        for unsafe in ("steam.pipe", "/tmp/steam.pipe", "/home/zocko/.ssh/config",
+                       "../.config/private", str(target)):
+            pipe.symlink_to(unsafe)
+            with self.assertRaises(ValueError):
+                arm.forward_uri("steam://store/42")
+            pipe.unlink()
+        pipe.write_bytes(b"untouched")
+        with self.assertRaises(ValueError):
+            arm.forward_uri("steam://store/42")
+        self.assertEqual(pipe.read_bytes(), b"untouched")
+        self.assertEqual(os.read(reader, 100), b"")
+
+    def test_client_library_path_and_bounded_update_restart(self):
+        # Only the fixed, local test stub is executed, outside the mocked
+        # installer. The real client and host setup are never invoked.
+        arm.provision("install")
+        probe = self.launch.call_args.args[0]
+        self.assertEqual(probe[probe.index("--library-path") + 1],
+                         "/steam/steamrtarm64:/steam/steamrtarm64/panorama")
+        command = arm.client()
+        argv = command[command.index("/bin/sh"):-1]
+        stub = self.home / "fake client"
+        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH" "$@" >> calls\nexit "$CODE"\n')
+        stub.chmod(0o700)
+        calls = self.home / "calls"
+        path = "/home/zocko/.local/share/Steam/steamrtarm64"
+        for code, args, attempts in [
+                (0, [], 1), (42, [], 2), (42, ["-bigpicture"], 2), (1, ["-bigpicture"], 1),
+                (42, ["steam://install/42"], 1), (42, ["steam://store/42"], 1),
+                (42, ["steam://run/42"], 1), (42, ["-applaunch", "42"], 1),
+                (42, ["'$(touch sentinel)'"], 1)]:
+            calls.write_text("")
+            child = subprocess.Popen([*argv, str(stub), *args], cwd=self.home, env={"CODE": str(code)})
+            self.assertEqual(child.wait(timeout=3), code)
+            self.assertEqual(calls.read_text().splitlines(), [path + ":" + path + "/panorama", *args] * attempts)
+            self.assertFalse((self.home / "sentinel").exists())
 
     def test_fail_closed(self):
         for target, name, value in [(arm.os, "sysconf", 16384), (arm.os, "geteuid", 999),

@@ -17,9 +17,10 @@ const osSystem=(()=>{
      row('games:home','pad','Lokal spielen','Spiele installieren, PortMaster und Windows')+
      row('quality:list','play','Spielprofile','Grafik pro Spiel und eigene Tests')+
      (pc?'':row('games:android','pad','Android auf dem Pi 5','Einmal von einem Android-Laufwerk starten'))+
+     row('free:home','steam','Free-to-Play','Steam-Spiele und verfügbare Cloud-Angebote')+
      row('games:lookup','info','Steam-Spiel prüfen','Anforderungen über die App-ID abrufen')+
      (pc?row('deck:status','steam','Steam und Proton',hub.native(get('app_steam'))?'Steam starten und aktualisieren':'PC-Spiele auf diesem Gerät einrichten'):row('games:arm','steam','Steam für ARM64','Voraussetzungen, FEX und Proton prüfen'))+
-     row('book:steam','person','Steam-Konto',pc?'Konto verknüpfen und Spiele ansehen':'Spieleliste im Browser ansehen')+
+     row('book:steam','person','Steam-Konto','Steam-Client, Webkonto und Spieleliste')+
      row('os:consoles','pad','PlayStation und Xbox','Lokal spielen, Store und Remote Play')+
      row('os:cores-status','pad','Retro-Emulatoren','Installierte Kerne prüfen und ergänzen')+
      row('refresh','refresh','Bibliothek neu laden','Apps und Spiele erneut suchen'),

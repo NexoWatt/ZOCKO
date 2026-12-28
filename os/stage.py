@@ -174,7 +174,12 @@ for item in ['manifest.json','worker.js','quality.js','discovery.js']:
     write('usr/share/zocko/stream-tab/'+item,(src/'stream-tab'/item).read_text())
 write('etc/chromium/native-messaging-hosts/org.zocko.stream.json',
       (src/'stream-tab/org.zocko.stream.json').read_text())
-for item in ['manifest.json','focus.js','worker.js']:
+write('usr/lib/zocko/web_actions.py',(src/'menu/web_actions.py').read_text(),0o755)
+write('etc/chromium/native-messaging-hosts/org.zocko.steam.json',
+      (src/'web-keyboard/org.zocko.steam.json').read_text())
+write('etc/chromium/native-messaging-hosts/org.zocko.web.json',
+      (src/'web-keyboard/org.zocko.web.json').read_text())
+for item in ['manifest.json','focus.js','page.js','worker.js','navigate.js','steam.js']:
     write('usr/share/zocko/web-keyboard/'+item,(src/'web-keyboard'/item).read_text())
 write('etc/chromium/native-messaging-hosts/org.zocko.keyboard.json',
       (src/'web-keyboard/org.zocko.keyboard.json').read_text())

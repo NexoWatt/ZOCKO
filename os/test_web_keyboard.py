@@ -32,6 +32,12 @@ class KeyboardBridge(unittest.TestCase):
         self.assertEqual(host['path'], '/usr/lib/zocko/web_keyboard.py')
         self.assertEqual(manifest['permissions'], ['nativeMessaging'])
         self.assertTrue(manifest['content_scripts'][0]['all_frames'])
+        page = manifest['content_scripts'][1]
+        self.assertEqual(page['world'], 'MAIN')
+        self.assertEqual(page['run_at'], 'document_start')
+        self.assertFalse(page.get('all_frames'))
+        self.assertEqual(page['js'], ['page.js'])
+        self.assertNotIn('chrome.runtime', (EXT / 'page.js').read_text())
 
     def test_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -46,7 +52,10 @@ class KeyboardBridge(unittest.TestCase):
                     self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(payload), path))
                 self.assertFalse(keyboard.requested(fd, before, time.monotonic()))
                 self.assertTrue(keyboard.notify(keyboard.ORIGIN, message(), path))
-                self.assertTrue(keyboard.requested(fd, before, time.monotonic()))
+                self.assertEqual(keyboard.requested(fd, before, time.monotonic()), "keyboard")
+                self.assertFalse(keyboard.notify("https://example.org", message(keyboard.MENU), path))
+                self.assertTrue(keyboard.notify(keyboard.ORIGIN, message(keyboard.MENU), path))
+                self.assertEqual(keyboard.requested(fd, before, time.monotonic()), "menu")
                 self.assertFalse(keyboard.requested(fd, before, time.monotonic()))
                 self.assertTrue(keyboard.notify(keyboard.ORIGIN, message(), path))
                 self.assertFalse(keyboard.requested(fd, before, time.monotonic()+2))
@@ -79,7 +88,10 @@ class KeyboardBridge(unittest.TestCase):
             page.add_init_script("""
                 window.calls = [];
                 window.chrome = window.chrome || {};
-                window.chrome.runtime = {sendMessage: async msg => calls.push(msg)};
+                window.chrome.runtime = {
+                    id:'test', onMessage:{addListener: f => window.receiver=f},
+                    sendMessage: async msg => calls.push(msg)
+                };
             """ + (EXT / "focus.js").read_text())
             def fixture(req):
                 if req.request.url.startswith('https://frame.invalid/'):
@@ -93,6 +105,17 @@ class KeyboardBridge(unittest.TestCase):
                     <script>widget.attachShadow({mode:'open'}).innerHTML='<input type=search>';</script>""")
             page.route('**/*', fixture)
             page.goto('https://test.invalid/')
+            page.evaluate("""() => {
+                window.compare = (id, sameUrl) => {
+                    let result;
+                    receiver({sameUrl}, {id}, value => result=value);
+                    return result;
+                };
+            }""")
+            self.assertTrue(page.evaluate("compare('test', location.href)"))
+            self.assertFalse(page.evaluate("compare('test', location.href + 'other')"))
+            self.assertIsNone(page.evaluate("compare('other', location.href)"))
+            self.assertFalse(page.frames[1].evaluate("window.receiver"))
             page.evaluate("email.focus();email.click()")
             for selector in ('[type=checkbox]','[readonly]','[inputmode=none]','button'):
                 page.locator(selector).click()
@@ -111,10 +134,17 @@ class KeyboardBridge(unittest.TestCase):
             self.assertEqual(frame.evaluate("calls"), ["show"])
             page.locator("#low").click()
             page.wait_for_function("calls.length === 7")
-            page.set_viewport_size({"width":1280, "height":320})
-            page.wait_for_function("low.getBoundingClientRect().bottom <= innerHeight")
+            page.wait_for_function("low.getBoundingClientRect().bottom <= innerHeight*.36")
             self.assertTrue(page.evaluate("document.activeElement===low"))
+            page.evaluate("low.blur()")
+            page.wait_for_function("document.documentElement.scrollHeight <= innerHeight")
+            page.evaluate("dispatchEvent(new KeyboardEvent('keydown',{key:'F10'}))")
+            page.keyboard.press("Control+F10")
+            self.assertEqual(page.evaluate("calls"), ["show"] * 7)
+            page.keyboard.press("F10")
+            self.assertEqual(page.evaluate("calls"), ["show"] * 7 + ["menu"])
             page.evaluate("""() => {
+                window.importScripts = () => {};
                 window.output = [];
                 window.tab = {active:true, windowId:1, id:2};
                 window.win = {focused:true};
@@ -128,15 +158,129 @@ class KeyboardBridge(unittest.TestCase):
                     }},
                     tabs: {get: async () => tab}, windows: {get: async () => win}
                 });
-                window.call = () => new Promise(resolve => {
-                    if(!listener("show",{id:"test",tab},resolve))resolve(false);
+                window.call = (message="show") => new Promise(resolve => {
+                    if(!listener(message,{id:"test",tab},resolve))resolve(false);
                 });
             }""")
             page.add_script_tag(content=(EXT / "worker.js").read_text())
             self.assertFalse(page.evaluate("win.focused=false;call()"))
             self.assertFalse(page.evaluate("win.focused=true;tab.active=false;call()"))
             self.assertTrue(page.evaluate("tab.active=true;call()"))
-            self.assertEqual(page.evaluate("output"), [["org.zocko.keyboard",keyboard.SHOW.decode("ascii")]])
+            self.assertTrue(page.evaluate("call('menu')"))
+            self.assertFalse(page.evaluate("call({menu:true})"))
+            self.assertEqual(page.evaluate("output"), [
+                ["org.zocko.keyboard",keyboard.SHOW.decode("ascii")],
+                ["org.zocko.keyboard",keyboard.MENU.decode("ascii")]])
+            self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_same_page(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(3000)
+            page.add_init_script((EXT / 'page.js').read_text())
+            origin = 'https://test.invalid/'
+            errors, requests = [], []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+            def fixture(req):
+                requests.append((req.request.url, req.request.method, req.request.post_data))
+                req.fulfill(content_type='text/html', body="""
+                    <base target="_blank">
+                    <a href="/news" target="_blank" rel="noopener" id=link>Link</a>
+                    <a href="/base" id=base>Base</a>
+                    <button id=popup onclick="window.open('/store','_blank','noopener')">Store</button>
+                    <button id=named onclick="window.open('/game','game')">Game</button>
+                    <button id=login onclick="window.open('/oauth/authorize','auth','popup,width=700')">Login</button>
+                    <a href="/stop" id=stop target="_blank" onclick="event.preventDefault()">Cancel</a>
+                    <a href="/save" download="test.html" id=save>Save</a>
+                    <form method=post action="/script" target="_blank" id=direct>
+                      <input name=q value="sample"><button type=button id=client onclick="this.form.submit()">Go</button>
+                    </form>
+                    <form method=post action="/search" target="_blank">
+                      <input name=q value="sample"><button id=post>Search</button>
+                      <button id=other formtarget="other" formaction="/other">Other</button>
+                    </form>""")
+
+            page.context.route('**/*', fixture)
+            page.goto(origin)
+            for selector, path in [('link','news'),('base','base'),('popup','store'),('named','game'),
+                                   ('client','script'),('post','search'),('other','other')]:
+                page.locator('#'+selector).click()
+                page.wait_for_url(origin+path)
+                self.assertEqual(len(page.context.pages), 1)
+                self.assertEqual(len([r for r in requests if r[0] == origin+path]), 1)
+            for path in ('script','search','other'):
+                self.assertIn((origin+path, 'POST', 'q=sample'), requests)
+            page.locator('#stop').click()
+            page.wait_for_function("document.querySelector('#stop').target === '_blank'")
+            with page.expect_download() as download:
+                page.locator('#save').click()
+            self.assertEqual(download.value.suggested_filename, 'test.html')
+            self.assertEqual(page.url, origin+'other')
+            with page.expect_popup() as popup:
+                page.locator('#login').click()
+            login = popup.value
+            login.wait_for_url(origin+'oauth/authorize')
+            self.assertTrue(login.evaluate('window.opener !== null'))
+            login.evaluate('window.close()')
+            page.wait_for_function("document.hasFocus()")
+            self.assertEqual(page.url, origin+'other')
+            self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_steam_button(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page(has_touch=True)
+            page.set_default_timeout(3000)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
+                <!doctype html><meta charset="utf-8">
+                <div id="game_area_purchase">
+                  <div class="game_purchase_action">
+                    <a href="steam://run/730" id="run">Run</a>
+                    <a href="steam://install/730" id="install">Install</a>
+                    <a href="javascript:ShowGotSteamModal( 'steam://run/730', 'Example', 'Play' )" id="play">Play</a>
+                    <button id="buy" onclick="window.cart=true">Cart</button>
+                  </div>
+                  <input id="login">
+                </div>"""))
+            page.goto("https://store.steampowered.com/app/730/Example/")
+            page.evaluate("""() => {
+                window.calls = [];
+                window.chrome = window.chrome || {};
+                window.chrome.runtime = {sendMessage: async msg => { calls.push(msg); return true; }};
+            }""")
+            page.add_script_tag(content=(EXT / "steam.js").read_text())
+            host = page.locator("body > div").first
+            rect = host.bounding_box()
+            self.assertGreaterEqual(rect["height"], 44)
+            self.assertLessEqual(rect["y"] + rect["height"], page.locator("#run").bounding_box()["y"])
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
+            page.mouse.click(rect["x"]+60, rect["y"]+26)
+            page.touchscreen.tap(rect["x"]+60, rect["y"]+26)
+            self.assertEqual(page.evaluate("calls"), [{"steam":"730"}] * 3)
+            for control in ("run","install","play","buy","login"):
+                page.locator("#"+control).click()
+            self.assertTrue(page.evaluate("window.cart"))
+            self.assertTrue(page.evaluate("document.activeElement.id === 'login'"))
+            self.assertEqual(page.evaluate("calls"), [{"steam":"730"}] * 6)
+            page.evaluate("history.pushState(null, '', '/login/')")
+            self.assertFalse(host.is_visible())
+            page.evaluate("history.pushState(null, '', '/app/730/Example/')")
+            self.assertTrue(host.is_visible())
+            for _ in range(5):
+                page.keyboard.press("Shift+Tab")
+            page.keyboard.press("Enter")
+            self.assertEqual(page.locator("body > div").count(), 1)
             self.assertEqual(errors, [])
             browser.close()
 

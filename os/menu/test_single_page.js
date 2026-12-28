@@ -1,0 +1,107 @@
+'use strict';
+// Offline contracts for the page-world navigation script and its isolated
+// keyboard bridge. The actual Chromium clicks and POSTs run in test_web_keyboard.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const read = file => fs.readFileSync(path.join(__dirname, '../web-keyboard', file), 'utf8');
+const manifest = JSON.parse(read('manifest.json'));
+const script = manifest.content_scripts.find(s => s.js.includes('page.js'));
+assert.equal(script.world, 'MAIN');
+assert.equal(script.run_at, 'document_start');
+assert(!script.all_frames);
+assert.deepEqual(script.matches, ['https://*/*','http://*/*']);
+assert.deepEqual(manifest.permissions, ['nativeMessaging']);
+
+const listeners = {}, calls = [], timers = [];
+const window = {
+  addEventListener(name, callback, capture) { assert(capture); listeners[name] = callback; },
+  open(...args) { calls.push(args); return 'native'; }
+};
+const navigator = {userActivation:{isActive:true}};
+const document = {
+  baseURI: 'https://test.invalid/',
+  querySelector() { return null; },
+  querySelectorAll() { return [{name:'payment-frame'}]; }
+};
+class Anchor {
+  constructor(target = '_blank') { this.target = target; this.href = '/store'; }
+  hasAttribute(key) { return key in this; }
+  getAttribute(key) { return this[key] ?? null; }
+  setAttribute(key, value) { this[key] = value; }
+  removeAttribute(key) { delete this[key]; }
+}
+vm.runInNewContext(read('page.js'), {
+  window, navigator, document, URL, setTimeout: cb => timers.push(cb),
+  HTMLAnchorElement: Anchor, HTMLAreaElement: class {}, HTMLFormElement: class {}
+});
+function checkOpen(url, target, features, redirect) {
+  const result = window.open(url, target, features);
+  assert.equal(result, redirect ? null : 'native');
+  assert.deepEqual(calls.splice(0), [[url, redirect ? '_self' : target, features]]);
+}
+checkOpen('/store', '_blank', undefined, true);
+checkOpen('https://store.steampowered.com/login/', 'shop', '', true);
+checkOpen('/game', '', 'width=1024,height=600', true);
+checkOpen('/oauth2/authorize', 'signin', 'popup', false);
+checkOpen('/login', '_blank', 'width=640', false);
+checkOpen('https://login.live.com/authorize', '_blank', 'noopener', true);
+for (const target of ['_self','_parent','_top','payment-frame']) checkOpen('/store', target, '', false);
+for (const url of ['', 'about:blank', 'data:,text', 'file:///local', 'https://name@test.invalid/'])
+  checkOpen(url, '_blank', '', false);
+navigator.userActivation.isActive = false;
+checkOpen('/unrequested', '_blank', '', false);
+
+const click = (node, defaultPrevented = false) => listeners.click({type:'click', defaultPrevented, composedPath:()=>[node]});
+const link = new Anchor();
+click(link);
+assert.equal(link.target, '_self');
+timers.shift()();
+assert.equal(link.target, '_blank');
+link.href = 'https://login.live.com/authorize';
+click(link);
+assert.equal(link.target, '_self');
+link.target = 'changed-by-app';
+timers.shift()();
+assert.equal(link.target, 'changed-by-app');
+link.relList = {contains: relation => relation === 'opener'};
+click(link);
+click(Object.assign(new Anchor(), {download:''}));
+click(new Anchor(), true);
+click(new Anchor('payment-frame'));
+assert.equal(timers.length, 0);
+
+async function keyboard() {
+  let receiver;
+  const messages = [];
+  const tab = {id:1, active:true, windowId:3};
+  const sender = {id:'self', tab:{...tab}};
+  const chrome = {
+    runtime: {
+      id:'self', onMessage:{addListener(cb){receiver=cb;}},
+      sendNativeMessage: async (name, data) => {messages.push([name,JSON.stringify(data)]);return true;}
+    },
+    tabs:{get:async()=>tab},
+    windows:{get:async()=>({focused:true})}
+  };
+  vm.runInNewContext(read('worker.js'), {chrome, importScripts:file=>assert.equal(file,'navigate.js')});
+  const send = (msg, source = sender) => new Promise(resolve => {
+    if (!receiver(msg, source, resolve)) resolve(false);
+  });
+  assert(await send('show'));
+  assert(await send('menu'));
+  assert.equal(await send('menu',{...sender,id:'other'}), false);
+  assert.equal(await send({menu:true}), false);
+  assert.equal(await send('page'), false);
+  tab.active = false;
+  assert.equal(await send('show'), false);
+  tab.active = true; tab.windowId++;
+  assert.equal(await send('menu'), false);
+  assert.deepEqual(messages, [
+    ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"menu":true}']
+  ]);
+}
+keyboard().then(()=>console.log('Single-page navigation and keyboard bridge OK'), error=>{
+  console.error(error); process.exitCode = 1;
+});
