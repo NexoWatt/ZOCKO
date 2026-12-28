@@ -73,14 +73,15 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.1', True)
+    check(nojs, '0.12.2', True)
     assert nojs.locator('#mobile [href="android-pi.html"]').count()==1
     assert nojs.locator('#pi-android [href="android-pi.html"]').count()==1
     assert nojs.locator('#graphics').count()==1
+    assert 'Xenia Canary' in nojs.locator('#konsolen').text_content()
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
-    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '660 MB'
-    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.033 MB'
+    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '667 MB'
+    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.036 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
@@ -143,15 +144,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.12.0', True)
-    upcoming = release('0.12.1', True)
+    previous = release('0.12.1', True)
+    upcoming = release('0.12.2', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.12.0', True)
+    check(page, '0.12.1', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.1', True)
+    check(page, '0.12.2', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     assert page.inner_text('[data-card] small') == '260 MB'
     for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
@@ -165,7 +166,7 @@ with sync_playwright() as pw:
     visit([upcoming,release('0.12.0')])
     check(page,'0.12.0',False)
     page.tap('#switch')
-    check(page,'0.12.1',True)
+    check(page,'0.12.2',True)
     page.tap('#switch')
     check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
@@ -209,7 +210,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.1', True)
+    check(page, '0.12.2', True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors

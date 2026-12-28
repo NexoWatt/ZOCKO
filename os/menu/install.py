@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.2."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.3."""
 from pathlib import Path
 import json
 import shutil
@@ -26,7 +26,7 @@ def backend(text):
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required"')
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
-                         "def launch(argv, game_id=None):\n    zocko_os.launch_native(argv, game_id)\n\n\n")
+                         "def launch(argv, game_id=None, n64='auto'):\n    zocko_os.launch_native(argv, game_id, n64)\n\n\n")
     text = change(text, "                launch(argv)\n", '                if route == "api/rom":\n                    launch(argv, data["id"])\n                else:\n                    launch(argv)\n')
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
                   '''self.pc = PCSetup(sys.modules[__name__])
@@ -109,9 +109,39 @@ def stock_core(name, paths):''')
                 return self.reply(200, zocko_cores.manager.request(data))
             return self.reply(200, zocko_os.request(data))
 ''')
-    text = change(text, 'import zocko_deck', 'import zocko_deck\nfrom transfers import Transfers')
+    text = change(text, 'import zocko_deck', 'import zocko_deck\nfrom transfers import Transfers\nimport usb_games\nfrom contextlib import nullcontext')
+    text = change(text, '                        return self.reply(200, {"ok": True, "data": read_cart(root, entry)})',
+                  '''                        with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():
+                            cart = read_cart(root, entry)
+                        return self.reply(200, {"ok": True, "data": cart})''')
+    text = change(text, '                    launch(argv, data["id"])',
+                  '''                    with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():
+                        launch(argv, data["id"], data.get("n64", "auto"))''')
+    text = change(text, 'set(data) in ({"id", "emulator"}, {"id", "emulator", "core"})',
+                  'set(data) in ({"id", "emulator"}, {"id", "emulator", "core"}, {"id", "emulator", "core", "n64"})')
+    text = change(text, '                    argv = rom_command(entry, data["emulator"], root, data.get("core"))',
+                  '''                    if "n64" in data:
+                        import n64_session
+                        if (system_key(entry.parts[0]) != "n64" or data["emulator"] != "retroarch"
+                                or data["core"] != n64_session.CORE):
+                            return self.error(400, "Nur für Nintendo-64-Module.")
+                        if data["n64"] == "check":
+                            import n64_file
+                            with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():
+                                report = n64_file.inspect(game)
+                            return self.reply(200, {"ok": True, **report})
+                        if data["n64"] not in (*n64_session.MODES, "probe"):
+                            return self.error(400, "Unbekannter N64-Startmodus.")
+                    argv = rom_command(entry, data["emulator"], root, data.get("core"))''')
+    text = change(text, '            except OSError:\n                return self.error(503, "Start fehlgeschlagen")',
+                  '            except ValueError as exc:\n                return self.error(400, str(exc))\n'
+                  '            except OSError:\n                return self.error(503, "Start fehlgeschlagen")')
     text = change(text, 'self.sd = SDLibrary(config)',
-                  'self.sd = SDLibrary(config)\n        self.transfers = Transfers(ROM_HOME, SYSTEMS, PROFILE, APPS)')
+                  'self.sd = SDLibrary(config)\n        self.transfers = Transfers(ROM_HOME, SYSTEMS, PROFILE, APPS)\n'
+                  '        import rom_delete, rom_inbox\n'
+                  '        self.inbox_files = rom_inbox.Inbox(ROM_HOME, self.transfers.files)\n'
+                  '        self.removals = rom_delete.Removals(ROM_HOME, scan_games)\n'
+                  '        self.usb_games = usb_games.Library(scan_games, SYSTEMS)')
     text = change(text, '            self.sd.close()', '''            self.sd.close()
         import rom_share
         rom_share.close()
@@ -146,9 +176,37 @@ def stock_core(name, paths):''')
                             self.server.next_launch = time.monotonic() + 0.4
                             return self.reply(200, {"ok": True, "resumed": True})''')
     text = change(text, '        if route == "api/os":', '''        if route == "api/os":
+            if isinstance(data, dict) and data.get("action") in ("rom-delete-preview", "rom-delete", "rom-inbox", "n64-import"):
+                files = self.server.transfers.files
+                with self.server.lock, files.guard:
+                    inbox = data["action"] in ("rom-inbox", "n64-import") or str(data.get("id")).startswith("inbox:")
+                    handler = self.server.inbox_files if inbox else self.server.removals
+                    result = handler.request(data)
+                    if result.get("ok") and data["action"] in ("rom-delete", "n64-import"):
+                        files.revision += 1
+                return self.reply(200, result)
+            if isinstance(data, dict) and data.get("action") in ("rom-usb-status", "rom-usb-open", "rom-usb-eject",
+                                                                 "rom-usb-remember", "rom-usb-forget"):
+                with self.server.lock:
+                    result = zocko_os.request(data)
+                    if result.get("ok") and result.get("active"):
+                        result["storage"] = self.server.usb_games.storage()
+                return self.reply(200, result)
             if isinstance(data, dict) and data.get("action") in ("stream-library","stream-clear"):
                 import stream_library
                 return self.reply(200, stream_library.request(data))''')
+    text = change(text, '            sd, card, partial = self.server.sd.snapshot()',
+                  '            sd, card, partial = self.server.sd.snapshot()\n'
+                  '            usb, usb_partial = self.server.usb_games.snapshot()')
+    text = change(text, 'for kind, library in (("local", found), ("sd", card))',
+                  'for kind, library in (("local", found), ("sd", card), ("usb", usb))')
+    text = change(text, '"gamesTruncated": truncated or partial', '"gamesTruncated": truncated or partial or usb_partial')
+    text = change(text, '                            root, entry = ROM_HOME, scan_games()[0].get(data["id"])',
+                  '''                            root, entry = self.server.usb_games.lookup(data["id"])
+                        if not entry:
+                            root, entry = ROM_HOME, scan_games()[0].get(data["id"])''')
+    text = change(text, '                return image\n        return ""\n\n    def server_close(self):',
+                  '                return image\n        return self.usb_games.cover(key)\n\n    def server_close(self):')
     return text
 
 
@@ -171,7 +229,7 @@ def frontend(text):
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false)return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
     text = change(text, " if(id.startsWith('droid:'))", " if(id.startsWith('zlocal:'))return window.zockoGames.open(id);\n if(id.startsWith('droid:'))")
-    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'n64.js').read_text() + '\n' + (HERE / 'rom_erase.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
@@ -199,7 +257,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.2');")
+                        "return osSystem.view(row,'0.12.3');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -231,7 +289,7 @@ def frontend(text):
  const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
  const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
  const note='Windows zeigt ROMs auf der Startpartition. „Spiele übertragen“ und ZOCKO/Downloads nutzen den Datenbereich.';
- dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['os:roms','Spiele übertragen'],['os:downloads','Downloads'],['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
+ dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:downloads','Downloads'],['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
 }
 function showStarter(){showSD()}
 """)
@@ -247,7 +305,7 @@ function showStarter(){showSD()}
     text = text.replace("if(!found.length&&get('retroarch')?.native)info+=' Nach der Einrichtung unter Emulatoren neu prüfen.';",
                         "if(!preferred){info+=' Unter Retro-Emulatoren kannst du verfügbare Kerne ergänzen.';options.unshift(['os:cores-status','Retro-Emulatoren']);}")
     text = change(text, "function emulators(s,game){", """const osCoreName=core=>({
- pcsx_rearmed:'PCSX ReARMed',mednafen_psx:'Beetle PSX',mednafen_psx_hw:'Beetle PSX HW',play:'Play!'
+ mupen64plus_next:'Mupen64Plus-Next',pcsx_rearmed:'PCSX ReARMed',mednafen_psx:'Beetle PSX',mednafen_psx_hw:'Beetle PSX HW',play:'Play!'
 })[core]||core;
 function emulators(s,game){""")
     text = change(text, "name:'RetroArch · '+core,key:", "name:'RetroArch · '+osCoreName(core),key:")
@@ -279,9 +337,9 @@ function emulators(s,game){""")
     text = text.replace("btn('retro:card','SD-Karte'+(sd.busy?' …':sd.connected?' · '+sd.count:'')",
                         "btn('retro:card','Spielespeicher'+(sd.busy?' …':' · '+nativeGames.length)")
     text = text.replace("a.source==='sd'?' · SD':a.id.startsWith('rom:')?' · Extern'",
-                        "a.source==='sd'?' · FAT32':a.id.startsWith('rom:')?' · Persönlich'")
+                        "a.source==='usb'?' · USB':a.source==='sd'?' · FAT32':a.id.startsWith('rom:')?' · Persönlich'")
     text = text.replace("a.source==='sd'?'SD-Karte':'Lokale Datei'",
-                        "a.source==='sd'?'Startpartition (FAT32)':'Persönlicher Ordner'")
+                        "a.source==='usb'?'USB-Speicher · nur lesen':a.source==='sd'?'Startpartition (FAT32)':'Persönlicher Ordner'")
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
@@ -377,6 +435,14 @@ function emulators(s,game){""")
                   "Ein Kauf allein garantiert keinen Cloud-Zugang.',\n  'Zuletzt geöffnete Spielseiten dieser Sitzung. Erkannte Spielstarts bleiben auf dem Gerät. Vor dem Kontowechsel Liste leeren. Online-Spiele können weiterlaufen.'")
     text = change(text, "(cloudPage+(key==='rt'?1:2))%3", "[1,0,3,2][([1,0,3,2].indexOf(cloudPage)+(key==='rt'?1:3))%4]")
     text = change(text, "cloudPage=[0,1,2].includes", "cloudPage=[0,1,2,3].includes")
+    text = text.replace("a.source==='sd'?' · SD':", "a.source==='usb'?' · USB':a.source==='sd'?' · SD':")
+    text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
+                  """if(osN64.supports(a))options.push(['os:n64:check:'+a.id,'N64-Bildhilfe']);
+ if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
+    text = change(text, "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{})});",
+                  "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em)});")
+    profile = "if(host==='linux')options.push(['quality:title:'+a.id,'Spielprofil']);"
+    text = change(text, profile, profile + "\n if(romErase.local(a))options.push(['os:rom-erase:'+a.id,'Vom Gerät löschen']);")
     return text
 
 
@@ -387,8 +453,9 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("hardware", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
+    shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "xbox_picks.json", server.with_name("xbox_picks.json"))
     shutil.copyfile(HERE / "luna.json", server.with_name("luna.json"))
     server.with_name("stream_bridge.py").chmod(0o755)
@@ -407,7 +474,7 @@ def install(target):
     page = change(page, "const profiles=systems;", "systems.push(..." + json.dumps(consoles, ensure_ascii=False) + ");\nconst profiles=systems;")
     systems = {row["id"]: row for row in records["systems"]}
     # Restrict the OS catalog to the actual Play! and Citra file interfaces.
-    for key, formats in (("ps2", ["iso","cue","chd","cso","elf","isz"]), ("3ds", ["3ds","3dsx"])):
+    for key, formats in (("n64", ["n64","v64","z64","zip","7z"]), ("ps2", ["iso","cue","chd","cso","elf","isz"]), ("3ds", ["3ds","3dsx"])):
         old = json.dumps(systems[key]["ext"], separators=(",", ":"))
         systems[key]["ext"] = formats
         page = change(page, '"ext":' + old, '"ext":' + json.dumps(formats, separators=(",", ":")))

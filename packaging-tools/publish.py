@@ -329,6 +329,20 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.3 · USB-Spielespeicher und Spiele löschen**\n\n"
+           "- **System → Speicherplatz → USB-Spielespeicher** öffnet Spiele direkt vom Stick oder einer externen Festplatte. "
+           "Eine exFAT- oder FAT32-Partition mit **ROMs/** verwenden. Auf Wunsch beim Start wieder verbinden. "
+           "Vor dem Trennen über das Menü auswerfen. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.3/os/README.md#usb-spielespeicher)\n"
+           "- **Retro → Spieloptionen → N64-Bildhilfe** prüft .z64, .v64, .n64 und einzelne N64-Module in ZIP oder 7z. "
+           "Das Testbild zeigt drei Farbbalken. Für den gewählten Titel stehen Bildhilfe und CPU-Test bereit. "
+           "Unter **Retro → Downloads → N64-Archive** lassen sich noch nicht zugeordnete Archive hinzufügen.\n"
+           "- **System → Speicherplatz → Spiele löschen** zeigt die ausgewählte interne Einzeldatei und passende Downloads vor dem endgültigen Löschen. "
+           "Spielstände und externe Originale bleiben erhalten.\n"
+           "- Enthält [0.12.2](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.2) mit LAN-Vorrang, Cloud-Fortsetzung und Konsolenprofilen. "
+           "Bestehende Karten über **Softwareupdate → Beta → Jetzt prüfen** oder [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. "
+           "Für Updates einen anderen Stick als den Spielespeicher verwenden. Ein neues Systemabbild überschreibt das Ziel.\n"
+           "- FAT32 und exFAT wurden in einer virtuellen Maschine geprüft, die N64-Farbbalken mit dem ARM64-Emulator. Tests am physischen Pi und Steam Deck stehen noch aus.\n\n"
+           if tag == "v0.12.3" else "")
         + ("\n\n**ZOCKO OS 0.12.2 · PlayStation und Xbox**\n\n"
            "- **System → Netzwerk → LAN-Vorrang** bevorzugt Ethernet vor WLAN, auch am Steam-Deck-Dock. "
            "Optional prüft NetworkManager über GitHub Pages, ob bei verbundenem Kabel das Internet ausfällt. "

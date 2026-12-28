@@ -508,6 +508,137 @@ def browser(server, service, executable, launch):
         tap("page:4")
         assert page.locator('#rom-grid').get_by_text('Testflug', exact=True).count() == 1
         print("OK · OS live transfer, no partial imports and automatic refresh in Library and Retro")
+        import base64
+        import usb_games
+        import zocko_os as service_module
+        local = inbox.parent/"ROMs"/"nes"/"Testflug.nes"
+        backup = local.with_suffix(".sav")
+        backup.write_bytes(b"fixture")
+        key = page.locator('#rom-grid [aria-label="Optionen für Testflug"]').get_attribute("data-action").split(":",2)[2]
+        tap("retro:options:"+key)
+        popup("os:rom-erase:"+key)
+        page.locator('#popup [data-action="os:rom-remove"]').wait_for()
+        assert "Testflug.nes" in page.locator('#popup').inner_text()
+        assert page.locator('#popup .actions button').first.inner_text()=="Abbrechen"
+        popup("dismiss")
+        assert local.exists() and (inbox/"Testflug.nes").exists()
+        unmapped = inbox/"Nicht zugeordnet.iso"
+        unmapped.write_bytes(b"fixture")
+        server.transfers.files.scan()
+        server.transfers.files.scan()
+        tap("os:downloads")
+        popup("os:rom-manage")
+        popup("os:rom-erase:"+key)
+        popup("os:rom-remove")
+        page.locator('#popup [data-erase-page]').wait_for()
+        server.transfers.files.scan()
+        server.transfers.files.scan()
+        assert not local.exists() and not (inbox/"Testflug.nes").exists()
+        assert backup.read_bytes()==b"fixture" and unmapped.is_file()
+        page.locator('#popup [data-action^="os:rom-erase:inbox:"]').tap()
+        page.locator('#popup [data-action="os:rom-remove"]').wait_for()
+        assert "Downloads/Nicht zugeordnet.iso" in page.locator('#popup').inner_text()
+        popup("os:rom-remove")
+        page.locator('#popup [data-erase-page]').wait_for()
+        assert not unmapped.exists() and backup.read_bytes()==b"fixture"
+        assert not page.locator('#rom-grid [aria-label="Optionen für Testflug"]').count()
+        page.keyboard.press("Escape")
+        print("OK · real download and matching link removed only after confirmation, save intact")
+        drive = inbox.parent/"external"/"ROMs"
+        demo = drive/"nes"/"USB-Test.nes"
+        demo.parent.mkdir(parents=True)
+        demo.write_bytes(b"NES\x1a" + bytes([1]) + bytes(11 + 16384))
+        import zipfile
+        n64 = drive/"n64"/"Z-Test.zip"
+        n64.parent.mkdir()
+        with zipfile.ZipFile(n64, "w") as archive:
+            archive.writestr("Demo.v64", bytes.fromhex("37804012")+bytes(8188))
+        active = remembered = False
+        def usb_request(req):
+            nonlocal active, remembered
+            action = req["action"]
+            if not action.startswith("rom-usb-"):
+                return service(req)
+            if action=="rom-usb-open":active = True
+            if action=="rom-usb-remember":remembered = True
+            if action=="rom-usb-eject":active = remembered = False
+            return dict(ok=True, active=active, remembered=remembered)
+        def mounted(fd):
+            if not active:raise OSError()
+            return ("133", "8:1", "1", os.fstat(fd).st_ino, b"example")
+        with patch.object(usb_games, "ROOT", drive), patch.object(usb_games, "_site", side_effect=mounted), patch.object(service_module, "request", side_effect=usb_request):
+            tap("retro:add")
+            popup("os:rom-drive")
+            popup("os:rom-use")
+            popup("os:rom-remember")
+            page.locator('#popup [data-action="os:rom-forget"]').wait_for()
+            assert "frei von" in page.locator("#popup").inner_text()
+            popup("os:rom-list-0")
+            def cartridge(key):
+                return page.evaluate("""id=>fetch('./api/cart',{method:'POST',headers:{'Content-Type':'application/json'},
+                                      body:JSON.stringify({id})}).then(r=>r.json())""", key)
+            game=page.evaluate("async()=> (await (await fetch('./api/apps')).json()).games.find(g=>g.source==='usb')")
+            assert game["name"]=="USB-Test"
+            assert "USB-Test" in page.locator("#popup").inner_text()
+            page.keyboard.press("Escape")
+            tap("retro:options:"+game["id"])
+            assert "USB-Speicher" in page.locator("#popup").inner_text()
+            assert not page.locator('#popup [data-action^="os:rom-erase:"]').count()
+            page.keyboard.press("Escape")
+            cart=cartridge(game["id"])
+            assert cart["ok"] and base64.b64decode(cart["data"])==demo.read_bytes()
+            assert not page.evaluate("""id=>fetch('./api/os',{method:'POST',headers:{'Content-Type':'application/json'},
+                                     body:JSON.stringify({action:'rom-delete-preview',id})}).then(r=>r.json())""",game["id"])["ok"]
+            assert not (local.parent/demo.name).exists()
+            # Run the actual file check on USB, only the last process spawn is mocked.
+            n64_game=page.evaluate("async()=> (await (await fetch('./api/apps')).json()).games.find(g=>g.system==='n64'&&g.source==='usb')")
+            n64_id=n64_game["id"]
+            tap("retro:options:"+n64_id)
+            popup("os:n64:check:"+n64_id)
+            page.locator('#popup [data-action^="os:n64:video:"]').wait_for()
+            assert "ZIP · V64" in page.locator("#popup").inner_text()
+            with patch.object(launcher,"launch") as n64_launch:
+                popup("os:n64:probe:"+n64_id)
+                page.locator('#popup [data-action^="os:n64:check:"]').wait_for()
+                assert n64_launch.call_args.args[1:] == (n64_id,"probe")
+                server.next_launch = 0
+                popup("os:n64:check:"+n64_id)
+                popup("os:n64:video:"+n64_id)
+                page.locator("#popup").wait_for(state="hidden")
+                assert n64_launch.call_args.args[1:] == (n64_id,"video")
+                assert n64_launch.call_args.args[0][-1] == str(n64)
+                server.next_launch = 0
+                tap("retro:options:"+n64_id)
+                popup("os:n64:check:"+n64_id)
+                page.locator('#popup [data-action^="os:n64:cpu:"]').wait_for()
+                assert "„Bildhilfe“" in page.locator("#popup").inner_text()
+                popup("os:n64:cpu:"+n64_id)
+                page.locator("#popup").wait_for(state="hidden")
+                assert n64_launch.call_args.args[1:] == (n64_id,"cpu")
+                server.next_launch = 0
+            print("OK · N64 ZIP format check and isolated video / CPU launch choices through USB")
+            tap("retro:add")
+            popup("os:rom-drive")
+            popup("os:rom-eject")
+            page.locator('#popup [data-action="os:rom-use"]').wait_for()
+            assert not page.locator('#rom-grid [aria-label="Optionen für USB-Test"]').count()
+            assert not cartridge(game["id"])["ok"]
+            assert demo.is_file()
+            page.keyboard.press("Escape")
+        print("OK · USB game scanned, opened directly and ejected on a simulated read-only mount")
+        archived = inbox/"Archiv.zip"
+        with zipfile.ZipFile(archived, "w") as archive:
+            archive.writestr("Notes.txt", b"fixture")
+            archive.writestr("Module/Demo.n64", bytes.fromhex("40123780")+bytes(8188))
+        server.transfers.files.scan()
+        server.transfers.files.scan()
+        tap("os:downloads")
+        popup("os:n64:archives")
+        page.locator('#popup [data-action^="os:n64:add:inbox:"]').tap()
+        page.locator('#popup [data-action="os:rom-library"]').wait_for()
+        assert os.path.samefile(archived, local.parents[1]/"n64"/archived.name)
+        page.keyboard.press("Escape")
+        print("OK · N64 ZIP from Downloads linked without duplicating storage")
         tap("retro:add")
         assert "ZOCKO/Downloads" in page.locator("#popup").inner_text()
         assert page.locator('#popup [data-action="retro:rescan"]').is_visible()
@@ -692,7 +823,7 @@ def browser(server, service, executable, launch):
             page.set_viewport_size(dict(width=width,height=height))
             assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
         popup("os:ota-usb-ask")
-        assert "0.12.2" in page.locator("#modal-title").inner_text()
+        assert "0.12.3" in page.locator("#modal-title").inner_text()
         assert "offline" in page.locator("#popup").inner_text()
         assert "das inaktive System A" in page.locator("#popup").inner_text()
         page.keyboard.press("Enter")
@@ -720,7 +851,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
         assert not rollback.count()
-        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.2")
+        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.3")
                    for c in service.call_args_list)
         popup("os:ota-test")
         page.keyboard.press("Escape")
@@ -997,6 +1128,8 @@ def main():
         sys.path.insert(0,str(path / 'linux'))
         import launcher
         import zocko_os
+        import n64_file
+        n64_file.RUNTIME = path
         launcher.ROM_HOME = path/'my-card'/'ZOCKO'/'ROMs'
         launcher.PROFILE = path/'my-card'/'.local'/'share'/'zocko-profile'
         assert launcher.SYSTEMS["snes"]["cores"][0] == "bsnes"
@@ -1099,7 +1232,7 @@ def main():
                             previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.6",slot="B",version="0.12.2",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="B",version="0.12.3",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",
@@ -1133,7 +1266,7 @@ def main():
                 def fake_executable(*names):
                     return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open','retroarch')),None)
                 def fake_core(name):
-                    return path / (name + '_libretro.so') if name in ('pcsx_rearmed','mednafen_psx','play') else None
+                    return path / (name + '_libretro.so') if name in ('pcsx_rearmed','mednafen_psx','play','mupen64plus_next') else None
                 with patch.object(launcher,'executable',side_effect=fake_executable), \
                      patch.object(launcher,'installed_core',side_effect=lambda name, paths: fake_core(name)), \
                      patch.object(launcher,'launch') as launch, \

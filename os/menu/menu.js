@@ -156,6 +156,8 @@ function osPassword(index,mode=''){
 }
 function osAction(cmd){
  if(cmd==='boost'||cmd.startsWith('boost-'))return playBoost.action(cmd);
+ if(cmd.startsWith('n64:'))return osN64.action(cmd);
+ if(cmd==='rom-manage'||cmd.startsWith('rom-manage:')||cmd.startsWith('rom-erase:')||cmd==='rom-remove')return romErase.action(cmd);
  if(cmd==='roms'||cmd.startsWith('rom-'))return romImport.action(cmd);
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
@@ -175,6 +177,7 @@ function osAction(cmd){
      const {name,code}=data.emulator;
      const status=code==null?'läuft':code===0?'normal beendet':code<0?'beendet durch Signal '+(-code):'Fehlercode '+code;
      info.unshift('Letzter Emulator · '+name+' · '+status);
+     if(name==='mupen64plus_next')info.push('Bei schwarzem Bild Spiel beenden und in Retro unter den Spieloptionen die N64-Bildhilfe öffnen');
      if(name==='mednafen_snes'&&code!==null&&code!==0)info.unshift('Für Super Nintendo unter Retro → Systeme den Kern bsnes wählen');
    }
    if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');
@@ -387,7 +390,7 @@ function osUpdate(cmd){
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
     if(storage)return dialog('Speicherplatz',(cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'')+osStorageSummary(data),
-      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['os:roms','Spiele übertragen'],['os:ota-status','Softwareupdate'],['dismiss','Schließen']]);
+      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:rom-manage','Spiele löschen'],['os:ota-status','Softwareupdate'],['dismiss','Schließen']]);
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     if((cmd==='ota-status'&&(data.ready||data.installing))||data.storageHelp)osTask.track(data);
     osUpdateVersion=data.version;
@@ -428,6 +431,7 @@ async function osBoot(){
   if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
+  if(healthy.usbRestored){await refresh();render(true)}
   osTask.recover();
   osUsbWatch();
   const poll=async()=>{
