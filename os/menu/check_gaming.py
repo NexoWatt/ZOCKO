@@ -122,6 +122,7 @@ def test(browser, pc):
     exe=dict(id='a'*32,name='Windows <svg>',source='Wine',detail='Test.exe')
     state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
     sessions, operations=[], []
+    live, polls={}, []
     steam_calls=[]
     steam_page={}
     boost_calls=[]
@@ -137,7 +138,10 @@ def test(browser, pc):
         if req.url.endswith('/os'):
             body=req.post_data_json
             action=body['action']
-            if action=='sessions':return route.fulfill(json=dict(ok=True,sessions=sessions))
+            if action=='stream-library':return route.fulfill(json=dict(ok=True,**live))
+            if action=='sessions':
+                polls.append(True)
+                return route.fulfill(json=dict(ok=True,sessions=sessions))
             if action in ('session-end','session-resume'):
                 operations.append(body)
                 if action=='session-end':sessions.clear()
@@ -398,6 +402,10 @@ def test(browser, pc):
     assert boost_calls==closed_calls  # Live polling ended on dismissal.
     # Hold the same canvas and keep input away from a parked game.
     tap('page:0','body')
+    hub=page.locator('.play-hub')
+    expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
+    expect(page.locator('main [data-item="jet"]')).to_have_count(0)
+    page.keyboard.press('Enter')
     page.locator('main [data-action="run"][data-item="jet"]').first.click()
     flight=page.locator('#jetstrom-flight')
     expect(flight).to_be_visible()
@@ -405,13 +413,17 @@ def test(browser, pc):
     page.keyboard.press('Enter')
     page.keyboard.press('F9')
     expect(flight).to_be_hidden()
-    expect(page.locator('#os-playing.sel')).to_be_visible()
+    expect(hub.locator('.main.sel')).to_have_text('Weiterspielen')
+    expect(hub.locator('h1')).to_have_text('Jetstrom')
+    expect(hub).to_contain_text('Pausiert')
+    expect(page.locator('#os-playing')).to_be_hidden()
+    page.keyboard.press('ArrowRight')
     page.keyboard.press('Enter')
-    check_tv_dialog(page,'Jetstrom')
-    tap('session:ask:internal')
+    check_tv_dialog(page,'Spiel beenden?')
     expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
     page.keyboard.press('Enter')
-    tap('session:play:internal')
+    expect(page.locator('#popup')).to_be_hidden()
+    tap('session:play:internal','main')
     expect(flight).to_be_visible()
     assert flight.evaluate('el=>el===window.firstCanvas')
     page.keyboard.press('F9')
@@ -430,6 +442,8 @@ def test(browser, pc):
     page.evaluate('window.firstCanvas=document.querySelector("#console canvas")')
     page.keyboard.press('F9')
     expect(console).to_be_hidden()
+    expect(hub.locator('h1')).to_have_text('Kurvenwind')
+    expect(page.locator('main [data-item="jet"]')).to_have_count(0)
     page.keyboard.press('F9')
     tap('session:play:internal')
     assert console.evaluate('e=>e.querySelector("canvas")===window.firstCanvas')
@@ -443,11 +457,27 @@ def test(browser, pc):
     game_id='a'*32
     sessions.extend([dict(id='b'*32,kind='web',game='browser'),dict(id=game_id,kind='local',game='steam:1815780')])
     page.evaluate("window.dispatchEvent(new Event('focus'))")
-    expect(page.locator('#os-playing')).to_contain_text('Asphalt Legends')
+    expect(hub.locator('h1')).to_have_text('Asphalt Legends')
+    expect(hub.locator('.main.sel')).to_have_text('Weiterspielen')
+    expect(hub.locator('p')).to_have_text('Steam')
+    # Focus and immediate menu activation share the same in-flight session check.
+    before=len(polls)
+    page.evaluate('''() => {
+        for(let i=0;i<2;i++)document.dispatchEvent(new KeyboardEvent('keydown',{key:'F9'}));
+    }''')
+    expect(page.locator('#popup .main')).to_have_text('Weiterspielen')
+    assert len(polls)==before+1
+    tap('dismiss')
+    if os.getenv('ZOCKO_CAPTURE') and pc:
+        page.set_viewport_size(dict(width=1920,height=1080))
+        page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],'active.png'))
+        page.set_viewport_size(dict(width=800,height=480))
     page.keyboard.press('F9')
     tap('session:play:'+game_id)
     expect(page.locator('#popup')).to_be_hidden()
     assert operations==[dict(action='session-resume',id=game_id)]
+    tap('page:1','body')
+    expect(page.locator('#os-playing')).to_contain_text('Asphalt Legends')
     page.locator('main [data-action="run"][data-item="jet"]').first.click()
     expect(page.locator('#popup')).to_contain_text('Beende dieses Spiel')
     expect(flight).to_have_count(0)
@@ -458,6 +488,41 @@ def test(browser, pc):
     expect(page.locator('#popup')).to_be_hidden()
     assert operations[-1]==dict(action='session-end',id=game_id,confirm='yes')
     expect(page.locator('#os-playing')).to_be_hidden()
+    # No last-played fallback masquerades as a live cloud game.
+    tap('page:0','body')
+    expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
+    if os.getenv('ZOCKO_CAPTURE') and pc:
+        page.set_viewport_size(dict(width=1920,height=1080))
+        page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],'idle.png'))
+    token='c'*24
+    live.update(games=[dict(id=token,provider='luna',name='A long <img> adventure around the world without a break')],playing=dict(luna=token))
+    sessions.append(dict(id=game_id,kind='stream',game='screen:luna'))
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(hub.locator('h1')).to_have_text(live['games'][0]['name'])
+    expect(hub.locator('h1 img')).to_have_count(0)
+    expect(hub.locator('.plain')).to_have_text('Verbindung beenden')
+    for w,h in ((320,640),(568,320),(800,480),(1280,720),(1920,1080),(2560,1440),(3840,2160)):
+        page.set_viewport_size(dict(width=w,height=h))
+        boxes=page.evaluate('''async ()=>{
+            await document.fonts.ready;
+            await new Promise(requestAnimationFrame);
+            const h=document.querySelector('.play-hub');
+            const b=h.getBoundingClientRect(), act=h.querySelector('.actions').getBoundingClientRect();
+            const r=h.querySelector('.pill').getBoundingClientRect();
+            return [act.bottom, b.bottom, act.right, b.right, r.top, b.top, innerWidth];
+        }''')
+        bottom,y2,right,x2,top,y1,width=boxes
+        if os.getenv('ZOCKO_CAPTURE') and w in (320,1280):
+            page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'hub-{w}.png'))
+        assert bottom<y2 and right<x2<=width and top>y1,(w,h,boxes)
+    live['playing']={}
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(hub.locator('h1')).not_to_contain_text('adventure')
+    page.keyboard.press('ArrowRight')
+    page.keyboard.press('Enter')
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:end:'+game_id)
+    expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
     assert not errors,errors
     page.close()
 

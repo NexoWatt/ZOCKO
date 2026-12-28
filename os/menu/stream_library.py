@@ -95,14 +95,19 @@ def request(data):
         stats = {}
         live = bridge.inventory(stats)
         hint = stats.pop("lunaHint", False)
+        # A current stream belongs only to this snapshot, never to the saved
+        # history, recommendations or statistics for the next library request.
+        playing = stats.pop("playing", {})
         now = int(time.time()*1000)
         try:
             with _exclusive():
-                return merged(hint, live, stats, now)
+                result = merged(hint, live, stats, now)
         except OSError:
-            return dict(ok=True, games=list(map(public,live)), video={k:v for k,v in stats.items() if k in bridge.SITES},
-                        lunaHint=hint, played=[public(row) for row in live if "played" in row],
-                        fresh=[], storageError=True)
+            result = dict(ok=True, games=list(map(public,live)), video={k:v for k,v in stats.items() if k in bridge.SITES},
+                          lunaHint=hint, played=[public(row) for row in live if "played" in row],
+                          fresh=[], storageError=True)
+        result["playing"] = playing
+        return result
 
 
 def merged(hint,live,stats,now):

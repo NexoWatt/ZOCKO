@@ -232,6 +232,53 @@ class Native(unittest.TestCase):
         self.assertEqual(len(items),24)
         self.assertIn(web,[g["url"] for g in items])
 
+    def test_playing_requires_fresh_video_for_the_current_page(self):
+        self.start("luna", {"game":LUNA})
+        ident = bridge.title("luna", LUNA)["id"]
+        other = "https://luna.amazon.de/game/second"
+        def snapshot(msg=None):
+            if msg is not None:
+                os.write(self.write, frame(msg))
+            result = bridge.request({"action":"stream-library"})
+            self.assertNotIn("https:", json.dumps(result))
+            return result["playing"]
+
+        live = {"video":[59,1],"playing":LUNA}
+        self.assertEqual(snapshot(), {})
+        for stop in ({"video":[60,0]}, {"playing":LUNA,"video":[0,0]}, {"playing":LUNA},
+                     {"playing":XBOX,"video":[60,1]}, {"playing":other,"video":[60,1]},
+                     {"playing":LUNA+"?token=private","video":[60,1]}, {"video":[True,0]}):
+            self.assertEqual(snapshot(live), {"luna":ident})
+            self.assertEqual(snapshot(stop), {})
+        self.assertEqual(snapshot(live), {"luna":ident})
+        self.assertEqual(snapshot({"lunaHint":True}), {"luna":ident})
+        self.assertEqual(snapshot({"game":other}), {})
+        self.assertEqual(snapshot(live), {})
+        self.assertEqual(snapshot({"playing":other,"video":[60,0]}),
+                         {"luna":bridge.title("luna",other)["id"]})
+        self.assertEqual(snapshot({"clear":True}), {})
+
+    def test_playing_expires_when_telemetry_stops_and_never_uses_history(self):
+        self.start("xbox", {"game":XBOX})
+        live = frame({"video":[60,0],"playing":XBOX})
+        now = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        with patch.object(bridge,"time",now):
+            os.write(self.write,live)
+            first = self.listing()
+            self.assertEqual(first["playing"],bridge.title("xbox",XBOX)["id"])
+            now.monotonic.return_value += bridge.LIVE_SECONDS-1
+            os.write(self.write,live)
+            self.assertEqual(self.listing()["playing"],first["playing"])
+            now.monotonic.return_value += 2
+            self.assertEqual(self.listing()["playing"],first["playing"])
+            now.monotonic.return_value += bridge.LIVE_SECONDS
+            self.assertNotIn("playing",self.listing())
+            self.assertEqual(self.listing()["games"], first["games"])
+            os.write(self.write,live)
+            self.assertEqual(self.listing()["playing"],first["playing"])
+            self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
+            self.assertNotIn("playing",self.listing())
+
     def test_invalid_messages_never_reach_provider(self):
         self.start("luna")
         for value in (None, 0, False, [], {"x":"y"}, XBOX, LUNA+"?", LUNA+"#account", LUNA+"/..",
@@ -298,6 +345,22 @@ class Validation(unittest.TestCase):
             self.assertEqual(bridge.inventory(), [bridge.title("luna",LUNA)])
             self.assertEqual(bridge.request({"action":"stream-library"})["video"], {})
             self.assertFalse(bridge.request({"action":"stream-clear"})["ok"])
+
+    def test_playing_never_exposes_untrusted_bridge_values_or_other_games(self):
+        other = LUNA.replace("forest-race","other")
+        live = {"ok":True,"video":[60,0],"games":[{"url":LUNA},{"url":other}]}
+        ident = bridge.title("luna", LUNA)["id"]
+        with patch.object(bridge,"contact",side_effect=lambda p,q: live if p=="luna" else {}):
+            for value in (LUNA, XBOX, None, {}, ident+"x", bridge.title("luna",other)["id"]):
+                live["playing"]=value
+                result=bridge.request({"action":"stream-library"})
+                self.assertEqual(result["playing"],{})
+                self.assertNotIn("https:",json.dumps(result))
+            live["playing"]=ident
+            for invalid in ({"video":[60,-1]}, {"video":None}, {"video":[0,0]},
+                            {"games":[{"url":XBOX,"id":ident}]}, {"ok":False}):
+                with patch.dict(live,invalid):
+                    self.assertEqual(bridge.request({"action":"stream-library"})["playing"],{})
 
     def test_bad_future_or_non_integer_start_does_not_influence_order(self):
         stamp = time.time_ns()//1_000_000

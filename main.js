@@ -158,8 +158,8 @@ function tile(a,tiny){
 }
 function readScore(){try{return Math.max(0,Number(localStorage.getItem('jetBest'))||0)}catch{return 0}}
 const btn=(a,t,c='')=>'<button class="'+c+'" data-action="'+a+'">'+t+'</button>';
-const homeScreen=window.ZConsole({get,btn,ico,esc,catalog,art,localImage,readScore,favorites:()=>fav,history:()=>recent,
-  library:()=>[...book.local(),...apps.filter(a=>a.isGame)],host:()=>host});
+const homeScreen=window.ZConsole({get,btn,ico,esc,catalog,localImage,favorites:()=>fav,history:()=>recent,
+  library:()=>[...book.local(),...apps.filter(a=>a.isGame)]});
 let consoleSession=false;
 function home(){return homeScreen.home()}
 const cards=list=>'<div class="grid">'+list.map(a=>tile(a,false)).join('')+'</div>';
@@ -404,7 +404,7 @@ function choose(el,scroll=true){
  selection?.classList.remove('sel');selection=el;el.classList.add('sel');
  if(scroll)el.scrollIntoView({block:'nearest',inline:'nearest'});
 }
-function preferred(){return stage.querySelector('.pc-head button,.center-card,[data-action="run"],.row,.system-card')||stage.querySelector('button.active,button')||$('nav .active')}
+function preferred(){return stage.querySelector('.play-hub .main,.pc-head button,.center-card,[data-action="run"],.row,.system-card')||stage.querySelector('button.active,button')||$('nav .active')}
 function render(keep=false){
  const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
  $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
@@ -414,7 +414,8 @@ function render(keep=false){
  romArt.scan(stage);
  $('footer').innerHTML='<div class="mini">'+(tab===3||pcOpen?'ZOCKO · 0.12.6':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3||pcOpen?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
  const scrollView=$('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
- const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id);
+ const inHub=!!prev?.closest('.play-hub');
+ const next=keep&&buttons().find(x=>x.dataset.action===old&&idOf(x)===id&&!!x.closest('.play-hub')===inHub);
  choose(next||preferred(),false);
 }
 function dialog(title,content,options=[['dismiss','Schließen']],special=''){
@@ -424,7 +425,7 @@ function dialog(title,content,options=[['dismiss','Schließen']],special=''){
 }
 function close(){
  portal.clear();heldGameKeys.clear();
- sdPopup=false;controller.cancel();modal.hidden=true;modal.innerHTML='';testing=false;$('#frame').inert=false;choose(returnTarget?.isConnected?returnTarget:preferred(),false)
+ sdPopup=false;controller.cancel();modal.hidden=true;modal.innerHTML='';testing=false;$('#frame').inert=false;choose(returnTarget?.isConnected&&returnTarget.getClientRects().length&&!returnTarget.disabled?returnTarget:preferred(),false)
 }
 function changePage(i){pcOpen=false;book.reset();tab=i;cloudPage=1;cloudQuery='';filter=0;retroPage=i===6?3:0;group='Alle';query='';render();$('#frame').scrollTop=0}
 function pin(id){

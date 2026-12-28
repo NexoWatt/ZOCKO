@@ -2,15 +2,37 @@
 const osSessions=(()=>{
  let active=null, parked=null, busy=false, loading=false, generation=0, starting=false, recheck;
  const selected=()=>parked||active;
- const label=s=>s.name||get(s.game)?.name||get(s.game.replace(/^screen:/,''))?.name||
+ let pending=null;
+ const item=s=>get(s.game)||get(s.game.replace(/^screen:/,''))||
+    (s.game.startsWith('steam:')&&all().find(a=>a.localId===s.game));
+ const label=s=>s.name||osStreams.liveTitle(s.game)||item(s)?.name||
     ({chiaki:'PlayStation',moonlight:'Gaming-PC','screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna'}[s.game])||
     ({stream:'Cloud-Spiel',remote:'Remote Play'}[s.kind])||'Lokales Spiel';
+ function describe(s){
+   const a=item(s), stream=s.kind==='stream', remote=s.kind==='remote';
+   const platform=stream?({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna'}[s.game]||'Cloud-Gaming'):
+     remote?'Remote Play':s.game.startsWith('steam:')?'Steam':system(a?.system)?.name||'Lokal';
+   return {item:a,title:label(s),platform:s===parked?platform+' · Pausiert':platform,
+     status:s.starting?'Spiel startet':s.closing?'Beenden prüfen':'Aktive Sitzung',
+     play:s.starting?'session:show':'session:play:'+s.id, primary:s.starting?'Aktualisieren':'Weiterspielen',
+     stop:!s.starting&&'session:ask:'+s.id,secondary:stream||remote?'Verbindung beenden':'Spiel beenden'};
+ }
  function paint(){
-   const mark=document.querySelector('#os-playing'),s=selected();
+   const mark=document.querySelector('#os-playing'),hub=stage.querySelector('.play-hub'),s=selected();
    if(!mark)return;
-   mark.hidden=!s;
+   mark.hidden=!s||!!hub;
    if(s)mark.textContent='▶ '+(s.starting?'Spiel startet':s.closing?'Spiel prüfen':'Weiterspielen')+' · '+label(s);
-   if(!s&&selection===mark&&modal.hidden)choose(preferred(),false);
+   if(hub){
+     const state=s&&describe(s);
+     const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform]);
+     if((hub.dataset.session||null)!==key){
+       const target=hub.contains(selection)&&selection.dataset.action;
+       if(key)hub.dataset.session=key;else delete hub.dataset.session;
+       hub.innerHTML=homeScreen.banner(state);
+       if(target&&modal.hidden)choose([...hub.querySelectorAll('button')].find(b=>b.dataset.action===target)||preferred(),false);
+     }
+   }
+   if(mark.hidden&&selection===mark&&modal.hidden)choose(preferred(),false);
  }
  function panel(s,info=''){
    const streaming=s.kind==='stream'||s.kind==='remote';
@@ -22,13 +44,34 @@ const osSessions=(()=>{
    dialog(label(s),[info,hint].filter(Boolean).join(' '),[...opts,['dismiss','Zurück zu ZOCKO']]);
    modal.firstChild.classList.add('local-games');
  }
- async function refresh(focus=false){
+ // Home, the first controller press and launch checks can arrive together.
+ // Share one snapshot. A completed close invalidates any older read.
+ function refresh(focus=false,force=false){
+   if(!pending||force){
+     const read=snapshot();
+     pending=read;
+     const done=()=>{if(pending===read)pending=null};
+     read.then(done,done);
+   }
+   return pending.then(ok=>{
+     if(ok&&focus&&selected()&&modal.hidden&&!$('#frame').inert&&document.hasFocus()&&
+        !osRollbackPending&&!testing&&!portal.game()&&!document.activeElement?.matches('input,textarea,select')){
+       if(tab!==0||pcOpen)changePage(0);
+       choose(preferred(),false);
+     }
+     return ok;
+   });
+ }
+ async function snapshot(){
    clearTimeout(recheck);
    const gen=++generation;
    let r;
    try{r=await hostAPI('os',{action:'sessions'})}catch{}
    if(gen!==generation)return false;
-   if(!r?.ok||!Array.isArray(r.sessions))return false;
+   if(!r?.ok||!Array.isArray(r.sessions)){
+     if(active)recheck=setTimeout(()=>{if(!busy&&document.hasFocus())refresh()},5000);
+     return false;
+   }
    active=r.sessions.find(s=>s&&['local','remote','stream'].includes(s.kind)&&
      typeof s.game==='string'&&/^[a-f0-9]{32}$/.test(s.id))||null;
    paint();
@@ -43,9 +86,14 @@ const osSessions=(()=>{
          else if(!active.starting&&!active.closing)panel(active);
        }
      },1400);
+   }else if(active&&!parked){
+     // A game can close itself while the launcher is visible.
+     recheck=setTimeout(()=>{
+       if(!document.hasFocus()||parked||generation!==gen||busy)return;
+       refresh();
+       if(active?.kind==='stream'&&tab===0)osStreams.refresh();
+     },5000);
    }
-   if(focus&&selected()&&modal.hidden&&!$('#frame').inert&&document.hasFocus()&&
-      !document.activeElement?.matches('input,textarea,select'))choose($('#os-playing'),false);
    return true;
  }
  function present(s){
@@ -70,10 +118,11 @@ const osSessions=(()=>{
    if(!s||s.id!==id)return show('Dieses Spiel ist nicht mehr geöffnet.');
    const stream=s.kind==='remote'||s.kind==='stream';
    if(cmd==='ask'){
+     const cancel=modal.hidden?'dismiss':'session:show';
      dialog(stream?'Verbindung beenden?':'Spiel beenden?',label(s)+' · '+
        (stream?'ZOCKO schließt die Verbindung. Das Spiel auf der Konsole oder beim Anbieter kann weiterlaufen.':
        'Ungespeicherter Fortschritt kann verloren gehen.'),
-       [['session:show','Abbrechen'],['session:end:'+id,stream?'Verbindung beenden':'Spiel beenden']]);
+       [[cancel,'Abbrechen'],['session:end:'+id,stream?'Verbindung beenden':'Spiel beenden']]);
      modal.firstChild.classList.add('local-games');
      return;
    }
@@ -87,7 +136,7 @@ const osSessions=(()=>{
    const origin=modal.firstChild;
    try{
      const r=await hostAPI('os',{action:cmd==='end'?'session-end':'session-resume',id,...(cmd==='end'?{confirm:'yes'}:{})});
-     if(cmd==='end'||!r?.ok)await refresh();
+     if(cmd==='end'||!r?.ok)await refresh(false,true);
      if(origin!==modal.firstChild)return;
      if(!r?.ok&&selected())return panel(selected(),r?.error||'Prüfe das Spielfenster.');
      if(!modal.hidden)close();
@@ -103,7 +152,7 @@ const osSessions=(()=>{
    if(engine){
      if(!engine.park())return show('Bitte warte, bis der Vorgang im Spiel beendet ist.');
      parked=engine;heldGameKeys.clear();$('#frame').inert=false;
-     changePage(0);paint();choose($('#os-playing'),false);
+     changePage(0);
      return;
    }
    if(!modal.hidden)return close();

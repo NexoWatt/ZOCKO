@@ -108,7 +108,7 @@ KONSOLENMODUS UND WINDOWS-SPIELE
 
 ERSTE RUNDE
 
-Starte Jetstrom oder wähle Retro → Spiele → Kurvenwind. Der linke Stick
+Starte Jetstrom in der Bibliothek oder wähle Retro → Spiele → Kurvenwind. Der linke Stick
 lenkt, RT gibt Gas und LT bremst. Auf dem Touchscreen nutzt du die Pfeile
 sowie A und B. Kalibriere Sticks und Trigger unter System → Controller testen.
 Unter System → Gameplay findest du Leistungsprofile und FPS-Anzeige.

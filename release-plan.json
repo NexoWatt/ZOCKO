@@ -1,5 +1,5 @@
 {
-  "channel": "Beta",
   "version": "0.12.6",
-  "androidCode": 36
+  "androidCode": 36,
+  "channel": "Beta"
 }
