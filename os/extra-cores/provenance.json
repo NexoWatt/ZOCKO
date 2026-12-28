@@ -1,4 +1,12 @@
 {
+  "pcsx_rearmed": {
+    "name": "PCSX ReARMed",
+    "license": "GPL-2.0",
+    "source": "https://github.com/libretro/pcsx_rearmed",
+    "commit": "e18c57469424764a191275868fa292da5899cb42",
+    "evidence": "source",
+    "license_url": "https://github.com/libretro/pcsx_rearmed/blob/e18c57469424764a191275868fa292da5899cb42/COPYING"
+  },
   "a5200": {
     "name": "a5200",
     "license": "GPL-2.0-or-later",

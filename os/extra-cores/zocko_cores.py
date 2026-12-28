@@ -23,6 +23,7 @@ HOME = Path.home() / ".local/share/zocko/retro"
 SD = Path("/media/zocko/Retro")
 WRAPPER = "/usr/local/bin/zocko-retro"
 SYSTEMS = {
+    "psx": "pcsx_rearmed",
     "n64": "mupen64plus_next", "ps2": "play", "3ds": "citra",
     "32x": "picodrive", "segacd": "picodrive", "dreamcast": "flycast",
     "a5200": "a5200", "arcade": "fbneo", "neogeo": "fbneo",
@@ -31,9 +32,8 @@ SYSTEMS = {
     "amiga": "puae", "amstrad": "cap32", "msx": "bluemsx",
     "zxspectrum": "fuse", "dos": "dosbox_pure", "scummvm": "scummvm",
 }
-# Native N64 builds on both images. Three further cores have source kits in
-# the same OS release. The other binaries are for direct private acquisition.
-PUBLIC = {"mupen64plus_next", "a5200", "dosbox_pure", "gearcoleco"}
+# These cores ship inside both OS images and the signed A/B updates.
+PUBLIC = {"mupen64plus_next", "a5200", "dosbox_pure", "gearcoleco", "pcsx_rearmed", "play"}
 assert set(PINS) == set(SYSTEMS.values())
 
 

@@ -54,6 +54,19 @@ def verify_emulator_routes(launcher, path):
         mock(ep, '_player_order', return_value=pads)
         mock(ep, '_stock', return_value=True)
         mock(ep, '_udev_paths', return_value=[p['path'] for p in pads])
+        for key,app in (("xbox", "xemu"), ("xbox360", "xenia")):
+            rom = game(launcher.SYSTEMS[key])
+            with patch.object(launcher.xbox,"command",return_value=[app,str(path/rom)]) as command:
+                assert launcher.rom_command(rom,app,path) == [app,str(path/rom)]
+                command.assert_called_once_with(key,path/rom)
+                for other, core in (("retroarch",None),(app,"play"),("xemu" if key=="xbox360" else "xenia",None)):
+                    try:
+                        launcher.rom_command(rom,other,path,core)
+                        raise AssertionError("incorrect console or core accepted")
+                    except ValueError:
+                        pass
+                assert command.call_count == 1
+            covered.add(key)
         for key,row in launcher.SYSTEMS.items():
             for core in row["cores"]:
                 if core not in stock | extra or 'retroarch' not in row["emulators"]:
@@ -70,6 +83,19 @@ def verify_emulator_routes(launcher, path):
         for name,expected in (("snes/a.SFC","bsnes"),("snes/a.fig","mednafen_snes"),("lynx/a.lyx","mednafen_lynx")):
             assert launcher.rom_command(Path(name),"retroarch",path)[-2]==str(path/(expected+"_libretro.so"))
         assert launcher.rom_command(Path("snes/a.sfc"),"retroarch",path,"mednafen_snes")[-2]==str(path/"mednafen_snes_libretro.so")
+        # A fresh OS should use PCSX with automatic HLE on either architecture.
+        # Explicit system and title preferences for Beetle must remain usable.
+        for folder in ("ps1", "psx", "PlayStation"):
+            disc = Path(folder) / "Own Disc.chd"
+            auto = launcher.rom_command(disc, "retroarch", path)
+            assert auto[0] == z.WRAPPER and auto[-2] == str(supplemental("pcsx_rearmed"))
+            cfg = ep._settings(Path(auto[auto.index("--appendconfig")+1]).read_text())
+            assert cfg['input_player1_analog_dpad_mode'] == '1'
+            explicit = launcher.rom_command(disc, "retroarch", path, "mednafen_psx")
+            assert explicit[0] == "retroarch" and explicit[-2].endswith("/mednafen_psx_libretro.so")
+        with patch.object(z, "installed", return_value=None):
+            fallback = launcher.rom_command(Path("psx/Own Disc.chd"), "retroarch", path)
+            assert fallback[0] == "retroarch" and fallback[-2].endswith("/mednafen_psx_libretro.so")
         # PC uses Alpine's desktop GL pair, Pi uses the checked GLES3 bundle.
         n64 = "mupen64plus_next"
         native_core = path / z.filename(n64)
@@ -91,9 +117,9 @@ def verify_emulator_routes(launcher, path):
             assert argv[0]==app and argv[-1]==str(path/game(row))
             handoff.assert_called_with(argv,key,app)
             covered.add(key)
-    assert covered==set(launcher.SYSTEMS) and len(covered)==56, set(launcher.SYSTEMS)-covered
+    assert covered==set(launcher.SYSTEMS) and len(covered)==58, set(launcher.SYSTEMS)-covered
     assert tested==stock|extra, (stock|extra)-tested
-    print("OK · 56 system profiles, %d RetroArch cores with four seats and %d native launch routes" %
+    print("OK · 58 system profiles, %d RetroArch cores with four seats and %d native launch routes" %
           (len(tested),len(native)))
 
 
@@ -433,32 +459,60 @@ def browser(server, service, executable, launch):
         popup("retro:systems")
         tap("retro:system:psx")
         assert "BIOS/" in page.locator("#popup").inner_text()
+        assert "PCSX ReARMed kann ohne BIOS starten" in page.locator("#popup").inner_text()
+        for key in ("sternwache", "schaltwerk"):
+            assert page.locator(f'#popup [data-action="retro:launch:pack:{key}"]').count() == 1
         assert "Spieleordner öffnen" not in page.locator("#popup").inner_text()
         popup("dismiss")
         tap("page:3")
         assert "Netzwerk" in page.locator("main").inner_text() and "Linux" not in page.locator("main").inner_text()
         assert "Abmelden" not in page.locator("main").inner_text()
+        import xbox
+        devices = dict(xbox=dict(available=True,installed=False,ready=False,detail="CPU-Grafik · Test"),
+                       xbox360=dict(available=False,installed=False,ready=False,detail="AVX erforderlich"))
+        with patch.object(xbox, "request", return_value=dict(ok=True,devices=devices,busy=False,message="")) as actions:
+            tap("os:consoles")
+            popup("os:consoles:xbox360")
+            page.locator("#popup").get_by_text("AVX erforderlich",exact=False).wait_for()
+            assert not page.locator('#popup [data-action^="os:consoles:confirm"]').count()
+            popup("os:consoles")
+            popup("os:consoles:xbox")
+            popup("os:consoles:confirm:xbox")
+            assert "Flathub" in page.locator("#popup").inner_text()
+            assert all(c.args[0]=={"action":"xbox-status"} for c in actions.call_args_list)
+            popup("os:consoles:install:xbox")
+            page.locator("#popup").get_by_text("BIOS/xbox/",exact=False).wait_for()
+            assert actions.call_args.args[0]==dict(action="xbox-install",system="xbox",confirm="yes")
+            popup("dismiss")
+            tap("page:4")
+            tap("retro:tab:2")
+            tap("os:consoles")
+            popup("retro:system:ps2")
+            assert "Play!" in page.locator("#popup").inner_text()
+            popup("dismiss")
+            tap("page:3")
+        print("OK · PlayStation and Xbox from system and retro, hardware gate, explicit setup")
         tap("os:cores-status")
         page.locator('#popup [data-action="os:cores-confirm"]').wait_for()
-        assert "Play!" in page.locator("#popup").inner_text()
+        assert "Citra" in page.locator("#popup").inner_text() and "Play!" not in page.locator("#popup").inner_text()
         popup("os:cores-confirm")
         assert "Libretro" in page.locator("#popup").inner_text()
         popup("dismiss")
         import zocko_cores
-        local = dict(ok=True, busy=False, failed=[], missing=["Play!"], total=13, onCard=1)
+        local = dict(ok=True, busy=False, failed=[], missing=["Citra"], total=12, onCard=1)
         done = dict(local, missing=[], onCard=0)
         with patch.object(zocko_cores.manager, "request", side_effect=[local, done]) as cores:
             tap("os:cores-status")
             popup("os:cores-repair-confirm")
             assert "Internetverbindung" in page.locator("#popup").inner_text()
             popup("os:cores-repair")
-            page.locator("#popup").get_by_text("13 von 13 Zusatzkernen", exact=False).wait_for()
+            page.locator("#popup").get_by_text("12 von 12 Zusatzkernen", exact=False).wait_for()
             assert "offline verfügbar" in page.locator("#popup").inner_text()
             assert not page.locator('#popup [data-action^="os:cores-"]').count()
             assert [c.args[0] for c in cores.call_args_list] == [
                 {"action": "cores-status"}, {"action": "cores-repair", "confirm": "yes"}]
             popup("dismiss")
-        print("OK · SD repair requests only offline installation and shows all 13 verified cores")
+        print("OK · SD repair requests only offline installation and shows all 12 verified cores")
         tap("console")
         instructions = page.locator("#popup").inner_text()
         assert all(text in instructions for text in ("Zurück zu ZOCKO", "Super + Z", "Guide, PS oder Home", "L1 + R1 + Start"))
@@ -542,7 +596,7 @@ def browser(server, service, executable, launch):
             page.set_viewport_size(dict(width=width,height=height))
             assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
         popup("os:ota-usb-ask")
-        assert "0.12.1" in page.locator("#modal-title").inner_text()
+        assert "0.12.2" in page.locator("#modal-title").inner_text()
         assert "offline" in page.locator("#popup").inner_text()
         assert "das inaktive System A" in page.locator("#popup").inner_text()
         page.keyboard.press("Enter")
@@ -570,7 +624,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
         assert not rollback.count()
-        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.1")
+        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.2")
                    for c in service.call_args_list)
         popup("os:ota-test")
         page.keyboard.press("Escape")
@@ -933,7 +987,7 @@ def main():
                             previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.6",slot="B",version="0.12.1",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="B",version="0.12.2",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",
@@ -963,8 +1017,11 @@ def main():
             verify_remote(server, launcher)
             if args.chromium:
                 def fake_executable(*names):
-                    return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open')),None)
+                    return next(('/usr/bin/'+x for x in names if x in ('chiaki','moonlight','xdg-open','retroarch')),None)
+                def fake_core(name):
+                    return path / (name + '_libretro.so') if name in ('pcsx_rearmed','mednafen_psx','play') else None
                 with patch.object(launcher,'executable',side_effect=fake_executable), \
+                     patch.object(launcher,'installed_core',side_effect=lambda name, paths: fake_core(name)), \
                      patch.object(launcher,'launch') as launch, \
                      patch.object(launcher,'stream_window',side_effect=lambda key:['screen:'+key]):
                     browser(server,service,str(args.chromium.resolve()),launch)

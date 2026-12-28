@@ -41,6 +41,7 @@ NETWORKS = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.
 FORMATS = {
     "nes": "nes unif unf", "gb": "gb", "gbc": "gbc", "gba": "gba", "snes": "sfc smc fig swc",
     "n64": "n64 v64 z64", "nds": "nds", "fds": "fds", "gc": "gcm iso rvz", "wii": "iso rvz wbfs",
+    "xbox": "iso", "xbox360": "iso",
     "psx": "iso chd", "ps2": "iso cso chd", "psp": "iso cso chd",
     "megadrive": "md gen", "sms": "sms", "gamegear": "gg", "segacd": "chd",
     "saturn": "chd", "dreamcast": "chd", "pcecd": "chd", "pcfx": "chd",
@@ -116,6 +117,10 @@ def _header(data, system, ext, size):
     if ext in ("sms", "gg"):
         return any(data[i:i+8] == b"TMR SEGA" for i in (0x1ff0, 0x3ff0, 0x7ff0))
     if ext in ("iso", "gcm"):
+        if system in ("xbox", "xbox360"):
+            # Only XDVDFS images with a volume descriptor in the first
+            # 128 KiB. Other layouts can be copied by USB for a full check.
+            return size >= 34 * 2048 and size % 2048 == 0 and data[65536:65556] == b"MICROSOFT*XBOX*MEDIA"
         if system == "gc":
             return size >= 32768 and data[28:32] == b"\xc2\x33\x9f\x3d"
         if system == "wii":

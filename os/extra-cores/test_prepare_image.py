@@ -146,7 +146,7 @@ class PrivateImageTest(unittest.TestCase):
                 manager = cores.Manager()
                 manager.start(False, wait=True)
                 self.assertEqual(manager.state()["missing"], [])
-                self.assertEqual(manager.state()["total"], 13)
+                self.assertEqual(manager.state()["total"], 12)
                 fetch.assert_not_called()
             with self.assertRaisesRegex(ValueError, "bereits"):
                 prep.preinstall(datafile, arch, folder, self.root)

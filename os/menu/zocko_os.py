@@ -39,6 +39,11 @@ def emulator_name(argv):
     if not argv:
         return
     app = Path(argv[0]).name
+    if app == "flatpak":
+        if "app.xemu.xemu" in argv:
+            return "xemu"
+        if any(str(arg).startswith("--command=") and str(arg).endswith("xenia_canary_linux.AppImage") for arg in argv):
+            return "Xenia Canary"
     if app in ("retroarch", "zocko-retro") and "-L" in argv:
         index = argv.index("-L") + 1
         if index < len(argv):

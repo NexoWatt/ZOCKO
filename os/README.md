@@ -1,12 +1,12 @@
-# ZOCKO OS 0.12.1 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.12.2 · Testabbilder mit A/B-Updates
 
 Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, dauerhaften Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.1-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.1-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.1-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.2-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.2-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.2-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
@@ -103,7 +103,7 @@ Der interne Spieler startet Spiele mit Ton und merkt sich die letzte manuelle Wa
 
 **Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.1. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.2. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
 
 Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
@@ -212,26 +212,43 @@ Unter **System → Systemdiagnose** zählt ZOCKO die aktuell erkannten Eingabege
 - Beide Images enthalten unter anderem 31 RetroArch-Kerne für NES, Famicom Disk System, SNES, Game Boy/Color/Advance, Nintendo DS, Virtual Boy, Pokémon Mini, PS1, Atari 2600/7800/ST, Lynx, Jaguar, Neo Geo Pocket/Color, WonderSwan/Color, Vectrex, Odyssey² und Channel F. Unter **Retro → Systeme** kannst du bei mehreren Kernen den Standard ändern. Beide Abbilder enthalten außerdem Mupen64Plus-Next für N64, a5200, Gearcoleco und DOSBox Pure. Auf dem Pi 5 starten der mitgelieferte N64-Kern und eine passende RetroArch-Version gemeinsam mit OpenGL ES 3. Probiere bei einem Startproblem zuerst eine einzelne, entpackte Datei mit der Endung `.z64`, `.v64` oder `.n64`. Die Geschwindigkeit hängt vom Spiel ab.
 - **Dolphin** öffnet GameCube- und Wii-Abbilder. **PPSSPP** öffnet PSP-Spiele. **Mednafen** startet Mega Drive, Master System, Game Gear, Saturn, PC Engine, PC Engine CD und PC-FX. Zur Konfiguration öffnet ZOCKO dafür Mednaffe. Für CD-Spiele in Mednafen verwende CUE-Dateien mit den zugehörigen Tracks im selben Ordner. CHD wird dort nicht unterstützt.
 - Kopiere bei Bedarf deine eigenen BIOS-Dateien in `BIOS/`, etwa für PlayStation 1, Saturn oder PC Engine CD. Die Spieledateien, Controllerbelegung, Grafiktreiber und Geräteleistung bestimmen, ob ein Spiel läuft. Besonders auf dem Pi 5 müssen Dolphin und die anspruchsvolleren Kerne noch im Spielbetrieb geprüft werden.
-- Auf dem PC gibt es zusätzlich die [Einrichtung für Steam und Proton](steam/README.md). Steam wird nach deiner Zustimmung von Flathub bezogen. Proton lädt über Steam. Play! für PS2 ist ein optionaler Kern. Die Android-Windows-Laufzeit und proprietäre Konsolenclients sind separat.
+- Auf dem PC gibt es zusätzlich die [Einrichtung für Steam und Proton](steam/README.md). Steam wird nach deiner Zustimmung von Flathub bezogen. Proton lädt über Steam. Die Android-Windows-Laufzeit und proprietäre Konsolenclients sind separat.
 - Cloud-Angebote brauchen Internet, ein passendes Konto und einen vom Dienst unterstützten Browser. Die Verfügbarkeit von Streams, Anmeldungen, DRM und den Spielcovern hängt vom jeweiligen Anbieter ab.
 - Die Systempartition ist schreibgeschützt. Das Gerät bindet die FAT32-Partition mit den ROMs im Betrieb lesend ein und öffnet sie zum Schreiben der Startdateien eines Updates kurzzeitig für den Systemdienst. Das Profil, Spielstände und WLAN-Daten bleiben auf der separaten ext4-Partition des Startmediums. Behandle den Datenträger wie ein Gerät mit angemeldeten Konten. Es gibt keine Verschlüsselung oder Benutzertrennung für mehrere Spieler.
 - Das Standardabbild belegt 7 GiB. Das große Pi-Abbild belegt 44 GiB und erweitert die erste Partition von 3 auf 40 GiB. Im Standardabbild sind für Bootdateien und Spiele 3 GiB vorgesehen, für beide Systempartitionen je 1 GiB und für den persönlichen Bereich zunächst 2.047 MiB. **System → Speicherplatz → Speicher erweitern** vergrößert nach Bestätigung nur die letzte Partition auf dem ZOCKO-Startmedium. Nutze dafür einen ausschließlich für ZOCKO vorgesehenen Datenträger mit 512 Byte logischer Sektorgröße und ohne weitere Daten am Ende. Maximal werden knapp 2 TiB adressiert. Für Steam empfehlen wir eine externe SSD ab 128 GB.
 
+## PlayStation und Xbox
+
+**System → Spiele → PlayStation und Xbox** zeigt die Konsolen und die auf diesem Gerät erkannten Startmöglichkeiten. Du findest die Einrichtung auch unter **Retro → Emulatoren**. Wähle **Retro → Systeme** für ein bestimmtes System. Über **System → Spiele übertragen** gelangen große Dateien in den persönlichen Speicher. Liegen ältere Versionen auf deiner Karte, kannst du fehlende Ordner in der sichtbaren Partition selbst anlegen. Spiele und Firmware müssen dir gehören und zur Verwendung freigegeben sein.
+
+| Konsole | Einrichtung | Eigene Spiele |
+| --- | --- | --- |
+| PlayStation | PCSX ReARMed ist enthalten und kann viele Spiele mit emulierten BIOS-Funktionen starten. Beetle PSX bleibt als Alternative mit eigenem passendem BIOS unter `BIOS/` verfügbar. | `ROMs/psx/`, z. B. CHD oder CUE mit allen Tracks. |
+| PlayStation 2 | Play! ist enthalten und experimentell. Auf dem Pi startet es automatisch mit einfacher Auflösung und Zink über Vulkan. Die Ausgabe und Geschwindigkeit hängen von Spiel und Treiber ab. | `ROMs/ps2/`, z. B. ISO oder CHD. |
+| Xbox | xemu wird erst nach Bestätigung von Flathub bezogen. Am PC braucht es OpenGL 4 mit Beschleunigung. Auf dem Pi gibt es nur einen Versuch mit CPU-Grafik, wenn der Treiber diese unterstützt. Rechne dort mit sehr niedriger Bildrate. | `ROMs/xbox/`, XISO mit Endung .iso. |
+| Xbox 360 | Xenia Canary für Linux mit Vulkan, nur auf x86-64 mit AVX und passender Grafik. Die Einrichtung lädt nach Bestätigung die Laufzeit von Flathub und den geprüften Build von GitHub. Kein ARM64-Start. | `ROMs/xbox360/`, unterstützte ISO-Disc. |
+
+Für **xemu** gehören deine eigenen passenden Dateien **mcpx_1.0.bin**, **bios.bin** und **xbox_hdd.qcow2** in den Ordner **BIOS/xbox/** der ZOCKO-Karte. Verwende ein eigenständiges Festplattenabbild ohne externe Verweise. Bei der Einrichtung legt ZOCKO eine persönliche Kopie im Datenbereich an. Weitere Einrichtungen ersetzen die beschriebene Festplatte nicht. [Anforderungen von xemu](https://xemu.app/docs/required-files/)
+
+Das Heimnetz nimmt bei Xbox nur Abbilder mit direkt erkennbarer XDVDFS-Kennung an. Für andere unterstützte Abbilder nutze **Vom USB-Stick** mit exFAT und dem passenden ROMs-Ordner. Einzelne Dateien ab 4 GiB passen nicht auf die FAT32-Startpartition. Bei PS1-CDs mit CUE und BIN kopiere alle Tracks zusammen unter Windows oder verwende für den Import eine einzelne CHD-Datei.
+
+**Praxistest** · Für PS1 kannst du mit Sternwache und für PS2 mit Funkfeuer beginnen. ZOCKO prüft den Startweg. Eine sichtbare Konsole bestätigt weder die Kompatibilität aller Spiele noch die Bildrate. Die neuen Startwege sind auf realer Pi-5- und Steam-Deck-Hardware noch ungeprüft.
+
 ## Die 56 Systemprofile
 
-Die öffentliche Beta enthält lokale Startwege für **39 Systeme**. Für die restlichen **17 Systeme** gibt es **13 Zusatzkerne**, die du direkt vom Libretro-Buildbot beziehen kannst. Mehrere Systeme nutzen denselben Emulator. Die Liste beschreibt den Startweg. Je nach Spiel fehlen ohne eigene Systemdateien, passende Versionen des Spiels oder ausreichend schnelle Hardware Funktionen.
+Die öffentliche Beta enthält lokale Startwege für **40 Systeme**. Für die restlichen **16 Systeme** gibt es **12 Zusatzkerne**, die du direkt vom Libretro-Buildbot beziehen kannst. Mehrere Systeme nutzen denselben Emulator. Die Liste beschreibt den Startweg. Je nach Spiel fehlen ohne eigene Systemdateien, passende Versionen des Spiels oder ausreichend schnelle Hardware Funktionen.
 
 **Ein einziges Abbild für eine persönliche Offline-Karte**
 
-Der aktuelle Abbildhelfer im Hauptzweig installiert die 13 Kerne beim Erstellen des privaten Abbilds. Damit sind die Emulatoren für alle 56 Profile vor dem ersten Start eingerichtet. Die Kerne liegen auf der gemeinsamen Datenpartition und bleiben bei einem Wechsel zwischen A und B verfügbar, solange das Update dieselben Kernversionen erwartet. Die FAT-Partition enthält zusätzlich die geprüften Archive zur Offline-Reparatur.
+Der aktuelle Abbildhelfer im Hauptzweig installiert die 12 Kerne beim Erstellen des privaten Abbilds. Damit sind die Emulatoren für alle 56 Profile vor dem ersten Start eingerichtet. Die Kerne liegen auf der gemeinsamen Datenpartition und bleiben bei einem Wechsel zwischen A und B verfügbar, solange das Update dieselben Kernversionen erwartet. Die FAT-Partition enthält zusätzlich die geprüften Archive zur Offline-Reparatur.
 
-**Installation** · Sichere vorhandene Daten. Schreibe das fertige Abbild auf eine leere Karte oder ein eigenes Laufwerk. Das Schreiben ersetzt alle Partitionen auf dem Ziel. Unter **System → Retro-Emulatoren** kannst du **13 von 13** kontrollieren. Für die Kerne ist kein Download nötig. Spiele und gegebenenfalls benötigte BIOS- oder Systemdateien kommen separat hinzu.
+**Installation** · Sichere vorhandene Daten. Schreibe das fertige Abbild auf eine leere Karte oder ein eigenes Laufwerk. Das Schreiben ersetzt alle Partitionen auf dem Ziel. Unter **System → Retro-Emulatoren** kannst du **12 von 12** kontrollieren. Für die Kerne ist kein Download nötig. Spiele und gegebenenfalls benötigte BIOS- oder Systemdateien kommen separat hinzu.
 
-**Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 13 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 13 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
+**Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 12 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 12 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.1-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.1-Pi5-56.img.xz
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.1-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.1-PC-56.img.zst
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.2-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.2-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.2-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.2-PC-56.img.zst
 ```
 
 Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
@@ -242,13 +259,12 @@ Mit `--archives-only` oder dem älteren Helfer aus dem Tag v0.11.13 landen nur d
 
 1. Schreibe das offizielle Image auf die Karte oder den USB-Stick. Stecke das Medium noch einmal am Computer ein. Öffne nur die sichtbare Partition **ZOCKO**. Weitere Partitionen nicht formatieren.
 2. Öffne **Retro** und lies `NOTICE.md`. Unter Windows mit installiertem Python 3.11 oder neuer starte `Start.cmd`. Unter Linux oder macOS öffne in diesem Ordner ein Terminal und starte `python3 zocko_cores.py`. Bestätige den privaten Bezug mit `ja`. Der Helfer nutzt die Zielarchitektur der Karte. Der Computer braucht Internet.
-3. Warte auf **Vollständig**, wirf die Karte sicher aus und starte ZOCKO. Beim Start prüft ZOCKO die Archive erneut und kopiert die Kerne in deinen persönlichen Bereich. Unter **System → Retro-Emulatoren** sollten **13 von 13** erscheinen. Wähle **Retro → Spiele** für den Start.
+3. Warte auf **Vollständig**, wirf die Karte sicher aus und starte ZOCKO. Beim Start prüft ZOCKO die Archive erneut und kopiert die Kerne in deinen persönlichen Bereich. Unter **System → Retro-Emulatoren** sollten **12 von 12** erscheinen. Wähle **Retro → Spiele** für den Start.
 
 **Direkt in ZOCKO** kannst du alternativ **System → Retro-Emulatoren → Online ergänzen** wählen. Die Kerne bleiben über Neustarts und Systemupdates im persönlichen Speicher. Veränderte Versionen werden nur akzeptiert, wenn die Prüfsumme der Version im System entspricht. Hat ein Anbieter seine laufenden Builds ersetzt, kann die Installation einzelner Kerne scheitern. In diesem Fall nach einem ZOCKO-Update suchen. Vorhandene geprüfte Archive aufheben. Das System lädt keine Spiele oder Hersteller-Firmware herunter und führt auf der Startpartition abgelegte Programme nicht direkt aus.
 
 | Zusätzliche Systeme | Kern | Was du beachten solltest |
 |---|---|---|
-| PlayStation 2 | Play! | Experimentell. Die mitgelieferten ZOCKO-Titel Funkfeuer und Blitzlicht erscheinen nach der Einrichtung. |
 | Nintendo 3DS | Citra | Eigene unverschlüsselte 3DS- oder 3DSX-Dateien. Die Grafiktreiber des Pi können Einschränkungen verursachen. |
 | Sega 32X und Mega-CD | PicoDrive | Für CD-Spiele kann regional passende Firmware erforderlich sein. |
 | Dreamcast, Naomi und Atomiswave | Flycast | Je nach Spiel sind das passende Archiv und eigene Systemdateien nötig. |
@@ -301,9 +317,9 @@ Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
 Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
 Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
 
-Auf neu geschriebenen 0.12.1-Karten zeigen beide Startdateien zuerst auf A.
+Auf neu geschriebenen 0.12.2-Karten zeigen beide Startdateien zuerst auf A.
 Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
-Der installierte 0.12.1-Updater prüft die Pi-Dateien nach der Installation
+Der installierte 0.12.2-Updater prüft die Pi-Dateien nach der Installation
 und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
 das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
 ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
@@ -323,7 +339,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 **Die erste Aktualisierung** schreibt von A nach B. Während der Vorbereitung bleibt A das Startsystem. Erst nach **Neustart zum Testen** und erfolgreicher Bestätigung der Oberfläche wird B zum Standard. Die nächste Aktualisierung schreibt von B nach A. Bei normalen Neustarts bleibt das zuletzt bestätigte System aktiv.
 
-**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.1 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
+**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.2 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
 
 **Grenzen** · Auf einer frisch geschriebenen SD-Karte ist B noch leer. Es gibt nur einen Vorgänger. Bei der nächsten Installation wird der inaktive Systembereich überschrieben und die dortige Version geht verloren. Während ein Update vorbereitet ist, steht die Rückkehr nicht zur Verfügung. Beliebige ältere Pakete über USB bleiben gesperrt. Die erste Version mit manueller Rückkehr erkennt den geprüften Vorgänger 0.11.7. Eine vorhandene 0.11.4 wird dadurch nicht zum auswählbaren Vorgänger.
 
@@ -370,7 +386,7 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.1 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.2 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für die Zwischenkopie und die neuen Startdateien gelten die [Speicheranforderungen](#update-bei-wenig-speicher).
@@ -378,11 +394,11 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.1 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.2 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.12.1. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.12.2. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Der [CI-Build](../packaging-tools/ci-build-os.Dockerfile) enthält die vollständige Paketliste einschließlich Clang 19, LLD 19, pkgconf, patch, sqv, binutils und debian-archive-keyring. Für den Build auf Debian 13 x86-64 benötigst du Python 3, GNU tar, curl, GNU make, Bash, xz-utils, zstd, cpio, squashfs-tools, e2fsprogs, dosfstools, mtools, grub-common, grub-efi-amd64-bin, grub-pc-bin und device-tree-compiler. Nutze ein neues, leeres Arbeitsverzeichnis außerhalb des Projekts auf einem Dateisystem mit Unterstützung für Sparse-Dateien. Plane mindestens 20 GB freien Platz ein. Die Skripte nutzen keine Loop-Geräte und benötigen keine Root-Shell.
 
@@ -397,7 +413,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.1-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.2-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

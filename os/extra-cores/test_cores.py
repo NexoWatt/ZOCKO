@@ -12,6 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import zocko_cores as z
+import stage
 
 
 class Installer(unittest.TestCase):
@@ -19,7 +20,7 @@ class Installer(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.name = "play"
+        self.name = "citra"
         self.arch = "aarch64"
         self.cancel = threading.Event()
         data = b"\x7fELF\x02\x01" + bytes(10) + b"\x03\x00\xb7\x00" + bytes(40)
@@ -59,6 +60,50 @@ class Installer(unittest.TestCase):
             dest.write_bytes(self.payload[:-1] + b"X")
             self.assertIsNone(z.installed(self.name))
 
+    def test_play_preinstalled_even_with_an_old_sd_or_private_copy(self):
+        arch = self.arch
+        bundle = self.root / "built"
+        bundle.mkdir()
+        spec = dict(so_sha256=hashlib.sha256(self.payload).hexdigest(), size=len(self.payload))
+        (bundle / "bundled.json").write_text(json.dumps({"play": spec}))
+        path = bundle / z.filename("play")
+        path.write_bytes(self.payload)
+        with patch.multiple(z, WRAPPER="/bin/sh", ARCH=arch, BUNDLED=bundle, HOME=self.root / "home",
+                            SD=self.root / "sd"):
+            old = z.target("play", arch, z.HOME)
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b"old")
+            (z.SD / arch).mkdir(parents=True)
+            (z.SD / arch / "play_libretro.so.zip").write_bytes(b"old")
+            self.assertNotIn("play", z.required(arch))
+            self.assertEqual(z.installed("play"), path)
+            with patch.object(z, "obtain", side_effect=AssertionError):
+                z.Manager().start(False, wait=True)
+            self.assertEqual(old.read_bytes(), b"old")
+            path.write_bytes(self.payload[:-1] + b"X")
+            self.assertIsNone(z.installed("play"))
+
+    def test_play_build_pins_inner_binary_and_rechecks_cache_before_install(self):
+        spec = dict(so_sha256=hashlib.sha256(self.payload).hexdigest(), size=len(self.payload))
+        content = self.payload
+        def download(name, arch, stream, cancel):
+            stream.write(self.archive(content, z.filename(name)).read())
+            stream.seek(0)
+        with (patch.dict(z.PINS["play"][self.arch], spec),
+              patch.object(z, "download", side_effect=download) as get,
+              patch.object(stage, "install", return_value=spec) as install):
+            cache = self.root / "cache"
+            for attempt in range(2):
+                self.assertEqual(stage.install_play(self.arch, self.root, cache), spec)
+            self.assertEqual(get.call_count, 1)
+            self.assertEqual(install.call_count, 2)
+            z.target("play", self.arch, cache).write_bytes(b"invalid")
+            content = self.payload[:-1] + b"X"
+            with self.assertRaisesRegex(ValueError, "Prüfsumme"):
+                stage.install_play(self.arch, self.root, cache)
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(install.call_count, 2)
+
     def test_allowlist_and_confirmation(self):
         with patch.object(z.manager, "start", side_effect=AssertionError):
             for req in ({"action":"cores-install"}, {"action":"cores-install","confirm":"yes","url":"any"},
@@ -86,14 +131,14 @@ class Installer(unittest.TestCase):
                 stack.enter_context(patch.dict(z.PINS[name][self.arch], size=len(self.payload),
                     so_sha256=hashlib.sha256(self.payload).hexdigest()))
                 (source / (z.filename(name) + ".zip")).write_bytes(self.archive(self.payload, z.filename(name)).read())
-            self.assertEqual(z.manager.state()["onCard"], 13)
+            self.assertEqual(z.manager.state()["onCard"], 12)
             # A missing display library may suppress the progress indicator, but
             # it must not return to the launcher before the files are available.
             with patch("sys.argv", ["zocko_cores.py", "--import-sd", "--show-progress"]), \
                     patch.dict(z.os.environ, DISPLAY=":0"), patch.object(z, "show_import", side_effect=ImportError):
                 z.main()
             self.assertFalse(z.manager.busy)
-            self.assertEqual(z.manager.progress, (13, 13))
+            self.assertEqual(z.manager.progress, (12, 12))
             self.assertEqual(z.manager.state()["missing"], [])
             with patch.object(z, "obtain", wraps=z.obtain) as obtain:
                 z.main()
@@ -125,17 +170,41 @@ class Installer(unittest.TestCase):
             self.assertEqual(z.installed(self.name), dest)
             network.assert_not_called()
 
+    def test_pcsx_source_only_and_bundled_integrity(self):
+        import opensource
+        key = "pcsx_rearmed"
+        pin = z.PINS[key]
+        original = json.loads((z.BASE.parents[1] / "nativecores/cores.json").read_text())[key]
+        self.assertEqual((pin["commit"], pin["source"], opensource.ARCHIVES[key]),
+                         (original["commit"], original["repository"], original["source_sha256"]))
+        self.assertIn("PCSX", (z.BASE / "licenses/PCSX-ReARMed.txt").read_text())
+        self.assertEqual(z.SYSTEMS["psx"], key)
+        core = self.root / z.filename(key)
+        manifest = {key: {"size": len(self.payload), "so_sha256": hashlib.sha256(self.payload).hexdigest()}}
+        (self.root / "bundled.json").write_text(json.dumps(manifest))
+        with patch.object(z, "BUNDLED", self.root), patch.object(z.os, "access", return_value=True):
+            for arch in ("aarch64", "x86_64"):
+                with patch.object(z, "ARCH", arch):
+                    self.assertNotIn(key, z.required(arch))
+                    core.write_bytes(self.payload)
+                    self.assertEqual(z.installed(key), core)
+                    core.write_bytes(self.payload[:-1] + b"X")
+                    self.assertIsNone(z.installed(key))
+
     def test_profiles(self):
         systems = json.loads((z.BASE.parents[1] / "linux/catalog.json").read_text())["systems"]
         self.assertEqual(len(systems), 56)
-        self.assertEqual(len(z.SYSTEMS), 21)
+        self.assertEqual(len(z.SYSTEMS), 22)
         for row in systems:
             if row["id"] in z.SYSTEMS:
                 self.assertIn(z.SYSTEMS[row["id"]], row["cores"])
                 self.assertIn("retroarch", row["emulators"])
         for arch in ("aarch64", "x86_64"):
-            self.assertEqual(len(z.required(arch)), 13)
+            self.assertEqual(len(z.required(arch)), 12)
             for name in z.PINS:
+                if z.PINS[name].get("evidence") == "source":
+                    self.assertIn(name, z.PUBLIC)
+                    continue
                 info = z.PINS[name][arch]
                 self.assertEqual(info["url"], "https://buildbot.libretro.com/nightly/linux/" + arch +
                                  "/latest/" + z.filename(name) + ".zip")

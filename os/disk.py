@@ -30,7 +30,7 @@ else:
 shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__pycache__','*.pyc','test*.py','opensource.py','stage.py','verify_profiles.py','prepare_image.py'))
 (boot/'Retro'/'arch.txt').write_text(arch+'\n')
 (boot/'Retro'/'Start.cmd').write_text('@echo off\ncd /d "%~dp0"\npy -3 zocko_cores.py\npause\n',newline='\r\n')
-(boot/'BIOS').mkdir()
+(boot/'BIOS'/'xbox').mkdir(parents=True)
 (boot/'ROMs').mkdir()
 catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
 for s in catalog['systems']:

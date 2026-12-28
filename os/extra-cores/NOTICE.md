@@ -9,16 +9,39 @@ Die jeweiligen Projekte behalten ihre Urheberrechte und Lizenzbedingungen. Für 
 | a5200 | Petr Stehlik, zx81, Alekmaul, wavemotion-dave | [5ebcb90](https://github.com/libretro/a5200/tree/5ebcb901d46b49cee77bae03f047c72b9441c39b) | [GPL-2.0-or-later](https://github.com/libretro/a5200/blob/5ebcb901d46b49cee77bae03f047c72b9441c39b/License.txt) |
 | DOSBox Pure | DOSBox Team, Psyraven | [e39497e](https://github.com/libretro/dosbox-pure/tree/e39497e7c2a32c67c26e6598dd14f6d58c384bfd) | [GPL-2.0-or-later](https://github.com/libretro/dosbox-pure/blob/e39497e7c2a32c67c26e6598dd14f6d58c384bfd/LICENSE) |
 | Gearcoleco | Ignacio (Nacho) Sánchez | [d3b027e](https://github.com/drhelius/Gearcoleco/tree/d3b027ec4f739e9355f0624382100811750472c0) | [GPL-3.0-or-later](https://github.com/drhelius/Gearcoleco/blob/d3b027ec4f739e9355f0624382100811750472c0/LICENSE) |
+| PCSX ReARMed | [PCSX-Team, notaz und weitere Mitwirkende](licenses/PCSX-ReARMed.txt) | [e18c574](https://github.com/libretro/pcsx_rearmed/tree/e18c57469424764a191275868fa292da5899cb42) | [GPL Version 2](https://github.com/libretro/pcsx_rearmed/blob/e18c57469424764a191275868fa292da5899cb42/COPYING) |
 
 Das Quellpaket enthält die unveränderten Quellarchive der mitgelieferten Kerne aus dieser Tabelle. Die Auswahl steht in `SHA256SUMS`. Die Lizenztexte liegen unter [GPL Version 2](licenses/GPL-2.txt), [GPL Version 3](licenses/GPL-3.txt) und [LGPL Version 2.1](licenses/LGPL-2.1.txt). Die [zusätzlichen Hinweise](licenses/Linux-cores.txt) betreffen unter anderem die freie Atari-OS-Alternative von Avery Lee, die libretro-API, die Audio-Bibliotheken und miniz. Bei DOSBox Pure gilt für den mitgebauten [OPL-MIDI-Treiber aus ScummVM](https://github.com/libretro/dosbox-pure/blob/e39497e7c2a32c67c26e6598dd14f6d58c384bfd/src/gui/midi_opl.h) die GPL ab Version 3. ZOCKO verteilt die kombinierte Bibliothek unter der GPL Version 3. Gearcoleco benötigt gesonderte Firmware seines Zielsystems. Die Quellarchive enthalten weitere Angaben der Autoren in den einzelnen Dateien.
 
 ### Unter Linux nachbauen
+
+Für PCSX ReARMed verwendet das Skript `Makefile.libretro` im Hauptverzeichnis, auf ARM64 mit dem dynamischen Übersetzer ari64 und auf x86-64 mit Interpreter und SSE2. Das mitgelieferte HLE ersetzt fehlende BIOS-Funktionen. Ein eigenes BIOS kann bei manchen Spielen die Kompatibilität verbessern. ZOCKO liefert keine PlayStation-Firmware mit.
 
 Entpacke das Quellpaket in ein neues Verzeichnis. Verwende auf der Zielarchitektur GNU Make, GCC, G++, Git, die Entwicklungsdateien der C-Bibliothek, Binutils, tar, gzip und sha256sum. Führe im entpackten Verzeichnis `sh build-linux.sh` aus. Das Skript kontrolliert die Prüfsummen, entpackt die Quellen und erzeugt die Kerne in `built/`. Es installiert nichts. Compiler, Bibliotheken, Build-Pfade und Zeitstempel können die erzeugten Dateien beeinflussen.
 
 Für die öffentlichen Abbilder verwendet ZOCKO Clang und LLD 19 mit den Debian-13-Entwicklungspaketen aus `os/retro-runtime/build.py`. Nach dessen Lauf lautet der entsprechende Aufruf `sh build-linux.sh aarch64 /absoluter/pfad/retro-runtime/sysroot-aarch64` für den Raspberry Pi. Ersetze beide Vorkommen von `aarch64` durch `x86_64` für den PC. Die Makefiles liegen für a5200 und DOSBox Pure im Wurzelverzeichnis und für Gearcoleco unter `platforms/libretro/`. Die eigenen Builds liegen unter `/opt/zocko-retro/cores/`. Die Datei `bundled.json` dort enthält ihre Größen und SHA-256-Werte.
 
 Wer das öffentliche Abbild anbietet, stellt das zugehörige Quellpaket beim gleichen Release bereit. `python3 os/extra-cores/opensource.py Quellen.zip` erzeugt es aus den festgelegten Quellständen. Das Skript prüft die Archive vor dem Verpacken und führt keine Programme aus den heruntergeladenen Quellen aus.
+
+### PS1 ohne BIOS prüfen
+
+Nach einem nativen Bau in einem neuen Verzeichnis prüft `check_pcsx.c` die beiden ZOCKO-Spiele aus `web/starter.zip`. Übergebe die entpackten PS-X-Programme direkt an den Test. Der Test zählt 125 Bildaufrufe, sendet einen Tastendruck auf Kreuz und prüft auf einen Bildwechsel und Audiodaten. Die Leistung der Grafikausgabe und echte USB-Geräte prüft er nicht.
+
+```sh
+set -e
+cc -O2 -I built/pcsx_rearmed.*/deps/libretro-common/include check_pcsx.c \
+  "$PWD/built/pcsx_rearmed_libretro.so" -o check_pcsx
+mkdir leeres-verzeichnis
+cd leeres-verzeichnis
+../check_pcsx /pfad/zu/ZOCKO/ROMs/psx/sternwache.exe
+../check_pcsx /pfad/zu/ZOCKO/ROMs/psx/schaltwerk.exe
+```
+
+## Mitgelieferter PS2-Kern Play!
+
+Die Linux-Abbilder und Systemupdates enthalten Play! 0.77-22-gfcca0c4 von Jean-Philip Desjardins und Mitwirkenden. Der Build übernimmt die Linux-Bibliothek des Libretro-Buildbots unverändert. Er prüft ihre Größe und SHA-256-Prüfsumme, die Zielarchitektur, Libretro-Funktionen und Bibliotheken. Die genannten Prüfsummen in [provenance.json](provenance.json) beziehen sich auf die Einträge unter `play`. Auch bei geändertem ZIP-Zeitstempel muss die entpackte Bibliothek bytegenau passen.
+
+Der [Quellstand mit Bauanleitung](https://github.com/jpd002/Play-/tree/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c) verweist auf die zugehörigen Submodule. Die [Lizenz- und Urheberhinweise für Play! und eingebundene Bibliotheken](licenses/Play.txt) liegen im Quellpaket und unter `/opt/zocko-retro/licenses/Play.txt` im System. Es sind keine Sony-Systemdateien enthalten.
 
 ## Weitere geprüfte Downloadstände
 

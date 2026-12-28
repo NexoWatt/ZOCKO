@@ -63,6 +63,22 @@ class Profiles(unittest.TestCase):
         self.device.update(model="ZOCKO PC", arch="x86_64", cores=12, ramTotal=16000,
                            vulkan="AMD Radeon RX 7700 XT")
 
+    def test_play_core_private_options(self):
+        args = ["/usr/local/bin/zocko-retro","--appendconfig","/tmp/controller.cfg",
+                "-L","/opt/zocko-retro/cores/play_libretro.so","/roms/ps2/one.iso"]
+        for mode,scale in (("auto",1),("quality",4)):
+            self.assertEqual(self.profile(ROM, mode, emulator="play")["scale"], scale)
+            out = graphics.prepare(args, ROM)
+            self.assertEqual(args[-3:],out[-3:])
+            self.assertTrue(out[2].startswith("/tmp/controller.cfg|"))
+            content = Path(out[2].split("|")[1]).read_text()
+            opts = Path(content.split('"')[1])
+            self.assertEqual(opts.parent,self.runtime)
+            self.assertIn(f'play_res_multi = "{scale}x"',opts.read_text())
+            self.assertIn('play_presentation_mode = "Fit Screen"',opts.read_text())
+        self.profile(ROM,"off",emulator="play")
+        self.assertEqual(graphics.prepare(args,ROM),args)
+
     def test_device_policy_and_primary_output(self):
         self.assertEqual(graphics._screen(TV), (3840, 2160, 120))
         self.assertEqual(graphics._screen(DECK), (1280, 800, 90))

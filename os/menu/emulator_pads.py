@@ -353,7 +353,10 @@ def _ports(pads, options, system=''):
         # A Wii Remote itself has no stick. Adapters sometimes advertise
         # unused X/Y axes on the remote in addition to the extension node.
         stick = pad.get('kind') != 'wii' and {0, 1} <= pad['axis_ranges'].keys()
-        if system in DPAD_SYSTEMS and key not in options and stick:
+        # PCSX ReARMed starts with the digital PS1 pad. Allow the left stick
+        # to drive its D-pad, unless a different device is explicitly selected.
+        digital_psx = system == 'psx' and options.get(f'input_libretro_device_p{pad["slot"]}', '1') in ('1', '257')
+        if (system in DPAD_SYSTEMS or digital_psx) and key not in options and stick:
             lines.append(f'{key} = "1"\n')
         elif system == 'n64' and not stick:
             lines.extend(_digital_stick(pad, prefix, options))

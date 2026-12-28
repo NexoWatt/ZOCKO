@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase, main, mock
+import json
 import os
 import subprocess
 
@@ -73,6 +74,40 @@ class RuntimeTests(TestCase):
         build.check_elf(path, "aarch64-linux-gnu")
         with self.assertRaises(ValueError):
             build.check_elf(path, "x86_64-linux-gnu")
+
+    def test_play_selects_glcore_and_pi_zink_only_for_exact_core(self):
+        stub = self.root / "lib"
+        stub.mkdir()
+        wrapper = self.root / "wrapper"
+        play = str(self.root / "cores/play_libretro.so")
+        for arch, (_, _, loader) in build.PLATFORMS.items():
+            script = (build.HERE / "zocko-retro").read_text()
+            wrapper.write_text(script.replace("/opt/zocko-retro", str(self.root)).replace("@LOADER@", loader))
+            executable = stub / loader
+            executable.write_text('#!/bin/sh\nprintf "%s\\n" "${MESA_LOADER_DRIVER_OVERRIDE:-none}" '
+                                  '"${VK_DRIVER_FILES:-none}" "$@"\n')
+            executable.chmod(0o755)
+            for core in (play, "/home/user/play_libretro.so", "/other.so"):
+                for configs in ([], ["--appendconfig", "/run/a b.cfg|/run/settings.cfg"]):
+                    game = ["-L", core, play]
+                    out = subprocess.check_output(["sh", wrapper, *configs, *game], env={}, text=True).splitlines()
+                    pi = arch == "aarch64" and core == play
+                    self.assertEqual(out[:2], ["zink", str(self.root / "broadcom_icd.json")] if pi else ["none", "none"])
+                    if core == play:
+                        joined = "|".join([*configs[1:], str(self.root / "play.cfg")])
+                        configs = ["--appendconfig", joined]
+                    self.assertEqual(out[5:], [str(self.root / "retroarch"), *configs, *game])
+
+    def test_play_vulkan_uses_only_broadcom_driver_in_glibc_runtime(self):
+        source = self.root / "usr/share/vulkan/icd.d/broadcom_icd.json"
+        source.parent.mkdir(parents=True)
+        source.write_text(json.dumps({"ICD": {"api_version": "1.3.305", "library_path": "libvulkan_broadcom.so"}}))
+        self.assertEqual(build.play_vulkan(self.root, self.root), {"libvulkan_broadcom.so", "libvulkan.so.1"})
+        entry = json.loads((self.root / source.name).read_text())["ICD"]
+        self.assertEqual(entry, {"library_path": "/opt/zocko-retro/lib/libvulkan_broadcom.so", "api_version": "1.3.305"})
+        source.write_text(json.dumps({"ICD": {"library_path": "/unwanted"}}))
+        with self.assertRaises(ValueError):
+            build.play_vulkan(self.root, self.root)
 
 
 if __name__ == "__main__":

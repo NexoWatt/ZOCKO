@@ -6,6 +6,26 @@ Der Raspberry Pi 5 verwendet für Mupen64Plus-Next den zusätzlichen Build `retr
 
 Für den Pi übersetzt `os/n64.py` [Mupen64Plus-Next, Stand 222acbd](https://github.com/libretro/mupen64plus-libretro-nx/tree/222acbd3f98391458a047874d0372fe78e14fe94) mit den beiden Alpine-Patches und derselben Debian-Bauumgebung wie das GLES3-Programm. Nach dem Bau der Laufzeit ist der passende Aufruf `python3 -B os/n64.py /work/aarch64 /work/n64`. Im vollständigen OS-Bau übernimmt `os/build.sh` diesen Schritt und erstellt danach die Prüfsummenliste `bundled.json`.
 
+## Play! für PS2
+
+Play! liegt auf beiden Geräten als geprüfter Linux-Kern unter `/opt/zocko-retro/cores/play_libretro.so`. Die vorhandenen Downloads auf der Datenpartition bleiben für die Vorversion erhalten. Eine zusätzliche Installation und ein PS2-BIOS sind für diesen Kern entbehrlich. Der Spielstart bleibt experimentell. Kompatibilität, Grafik und Geschwindigkeit hängen vom jeweiligen Spiel und Gerät ab.
+
+Beide Linux-Bibliotheken fordern [OpenGL Core 3.2](https://github.com/jpd002/Play-/blob/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c/Source/ui_libretro/main_libretro.cpp) an und enthalten GLSL-150-Shader. Das Startskript fügt für Play! `play.cfg` hinter den vorhandenen Controller- und Grafikeinstellungen ein. Auf dem Pi verwendet nur dieser Kern [Mesa Zink](https://docs.mesa3d.org/drivers/zink.html) für Desktop-OpenGL über den Broadcom-Vulkan-Treiber V3DV. Die Treiber aus den Debian-13-Paketen `libvulkan1` und `mesa-vulkan-drivers` gehören zur glibc-Laufzeit. ZOCKO wählt den Treiber über eine eigene ICD-Datei für diesen Prozess. Alle übrigen Anwendungen behalten ihre Treiberauswahl. Auf dem PC startet Play! direkt mit Desktop-OpenGL.
+
+### Optionaler PS2-Grafiktest
+
+Führe diesen Test aus dem vollständigen Git-Checkout aus. Er verwendet `android/native/libretro.h`, die beiden eigenen PS2-Programme Funkfeuer und Blitzlicht aus `retro/` und den geprüften Play!-Kern des jeweiligen OS-Baus. Es werden weder ein Bildschirm noch Sony-Firmware oder andere Spiele benötigt. Übergib das Verzeichnis der vertrauenswürdigen, fertig gebauten Laufzeit. Der Test lädt native Bibliotheken daraus.
+
+Für den PC genügen auf einem x86-64-Linux-System Python 3, ein C-Compiler und die Entwicklungsdateien für EGL und OpenGL. Der zweite Aufruf prüft die ARM64-Ausgabe auf Zink mit dem Vulkan-Softwaretreiber Lavapipe. Er benötigt zusätzlich Clang und LLD 19, `qemu-aarch64` und das noch vorhandene Bausystem für ARM64. Verwende dafür einen lokalen Build ohne `ZOCKO_CI_TRIM=1`.
+
+```sh
+python3 -B os/retro-runtime/check_play.py /work/x86_64/opt/zocko-retro
+python3 -B os/retro-runtime/check_play.py /work/aarch64/opt/zocko-retro \
+  --arch aarch64 --sysroot /work/retro-runtime/sysroot-aarch64 --zink
+```
+
+Der Test prüft SHA-256 und Dateigröße des Kerns, fordert einen OpenGL-Core-Kontext über EGL an und zählt mehrfarbige Bilder und Controller-Abfragen für beide Programme. Das bestätigt die Ausgabe mit einem Testprogramm als Libretro-Frontend. Die Darstellung über RetroArch mit X11, der Broadcom-Treiber, reale Controller und die Bildrate auf dem Pi benötigen weiterhin einen Gerätetest.
+
 ## N64-Grafiktest
 
 Nach dem Pi-Build im ZOCKO-Checkout lassen sich die drei Dateiformate mit einer selbst erzeugten Test-Cartridge prüfen. Benötigt werden Python mit Pillow, Xvfb und xauth, auf x86-64 außerdem qemu-aarch64. Der Test startet den ARM64-Emulator inklusive Grafiktreiber und prüft auf jedem Bildschirmfoto die drei Farbbalken. Er verwendet Software-Rendering und prüft weder Ton noch Bildrate auf dem Pi.

@@ -20,7 +20,7 @@ from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.12.1.zip'
+ARCHIVE = 'ZOCKO-SD-0.12.2.zip'
 
 
 
@@ -54,7 +54,7 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.12.1  •  Deine Spiele auf der SD-Karte
+    intro = """ZOCKO 0.12.2  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
 Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt

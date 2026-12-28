@@ -329,6 +329,20 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.2 · PlayStation und Xbox**\n\n"
+           "- **System → Spiele → PlayStation und Xbox** zeigt die Einrichtung für die erkannte Hardware. "
+           "PS1 mit PCSX ReARMed und PS2 mit Play! sind in beiden OS-Abbildern und den Updates enthalten. "
+           "PS2 ist experimentell und startet auf dem Pi automatisch mit einfacher Auflösung.\n"
+           "- **Erste Xbox** über xemu nach Einrichtung mit eigenen Systemdateien. Auf dem Pi nur ein Versuch mit sehr langsamer CPU-Grafik. "
+           "**Xbox 360** über Xenia Canary nur auf geeigneten x86-64-Geräten mit AVX und Vulkan. "
+           "[Voraussetzungen und Ordner](https://github.com/NexoWatt/ZOCKO/blob/v0.12.2/os/README.md#playstation-und-xbox)\n"
+           "- Die neuen Startwege wurden noch nicht auf echten Pi- und Deck-Geräten bestätigt. "
+           "Die Spielekompatibilität hängt vom Titel ab.\n"
+           "- Enthält die Änderungen aus [0.12.1](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.1) mit Luna-Vollbild, "
+           "Controller-Spielmodus, Spiele-Boost und Heimnetz-Übertragung. "
+           "Bestehende Karten über **Softwareupdate → Beta → Jetzt prüfen** oder [USB](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. "
+           "Das große Pi-Abbild mit 40 GiB FAT32 ist nur für die Neuinstallation ab 64 GB und löscht das Ziel.\n\n"
+           if tag == "v0.12.2" else "")
         + ("\n\n**ZOCKO 0.12.1 · Grafikprofile, Spiele und Android auf dem Pi 5**\n\n"
            "- **64-GB-Karten für den Pi 5** haben ein eigenes [Abbild mit 40 GiB für Windows und ROMs](https://github.com/NexoWatt/ZOCKO/releases/download/"
            + tag + "/" + slots.large_image(tag[1:]) + "). Nur für eine neue Karte verwenden. Das Schreiben löscht das Ziel. "

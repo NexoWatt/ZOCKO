@@ -2,7 +2,7 @@
 """Build a private, unsigned first-install image offline. Never distribute it.
 
 Use the matching ZOCKO source release, the original compressed image with
-its adjacent .sig and a directory of 13 local ZIPs for that architecture.
+its adjacent .sig and a directory of 12 local ZIPs for that architecture.
 Requires Python 3, OpenSSL, mtools, e2fsprogs and xz (Pi) or zstd (PC). No mounts,
 network requests, root privileges or private signing key are needed.
 """
@@ -42,8 +42,8 @@ def digest(path):
 
 def archives(folder, arch, work):
     names = cores.required(arch)
-    if len(set(names)) != 13:
-        raise ValueError("Diese Version erwartet 13 Zusatzkerne")
+    if len(set(names)) != 12:
+        raise ValueError("Diese Version erwartet 12 Zusatzkerne")
     files = {}
     for name in names:
         spec = cores.PINS[name][arch]
@@ -235,7 +235,7 @@ def build(image, folder, output, *, archives_only=False):
     with tempfile.TemporaryDirectory(prefix="zocko-") as tmp:
         work = Path(tmp)
         files = archives(folder, arch, work)
-        print(f"13 Kerne geprüft. Prüfe und entpacke {image.name} …", flush=True)
+        print(f"{len(files)} Kerne geprüft. Prüfe und entpacke {image.name} …", flush=True)
         parts = unpack(image, arch, work)
         with tempfile.TemporaryDirectory(dir=work) as fatcheck:
             populate(parts[1], arch, files, Path(fatcheck))
@@ -262,7 +262,7 @@ def build(image, folder, output, *, archives_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="Originalabbild mit benachbarter .sig")
-    parser.add_argument("folder", type=Path, help="Verzeichnis mit den 13 ZIP-Dateien")
+    parser.add_argument("folder", type=Path, help="Verzeichnis mit den 12 ZIP-Dateien")
     parser.add_argument("output", type=Path, help="Neues privates .img.xz oder .img.zst")
     parser.add_argument("--archives-only", action="store_true",
                         help="Nur Reparaturarchive einfügen, erst beim Start entpacken (ohne e2fsprogs)")
