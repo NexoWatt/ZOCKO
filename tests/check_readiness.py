@@ -31,6 +31,8 @@ def check(page):
         endpoint = route.request.url.split('/')[-1]
         if endpoint == 'apps':
             return route.fulfill(json=data)
+        if endpoint=='os' and route.request.post_data_json=={'action':'sessions'}:
+            return route.fulfill(json=dict(ok=True,sessions=[]))
         if endpoint=='os' and route.request.post_data_json=={'action':'hardware'}:
             pc=data['hardware']['arch']=='x86_64'
             return route.fulfill(json=dict(ok=True, model=data['hardware']['model'], accelerated=not pc,
