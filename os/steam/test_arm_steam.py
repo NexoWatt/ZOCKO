@@ -245,6 +245,27 @@ class Install(unittest.TestCase):
         self.assertFalse(arm.status()['canInstall'])
         self.opener.assert_not_called()
 
+    def test_probe_client_before_publishing(self):
+        binary = archive([(arm.BINARY, ELF), ("steamrtarm64/steamclient.so", ELF)])
+        self.sources[arm.BETA] = self.sources[arm.BETA].replace(
+            digest(self.sources[arm.VALVE + NAME]).encode(), digest(binary).encode())
+        self.sources[arm.VALVE + NAME] = binary
+        def probe(args, **kwargs):
+            result = self.run_cmd(args, **kwargs)
+            if args[-1].endswith('/steamclient.so'):
+                return SimpleNamespace(returncode=127, stderr=b'libpipewire-0.3.so.0: cannot open shared object file')
+            return result
+        self.launch.side_effect = probe
+        with self.assertRaisesRegex(ValueError, 'libpipewire-0.3.so.0'):
+            arm.provision("install")
+        self.assertEqual([call.args[0][-1] for call in self.launch.call_args_list],
+                         ['/steam/steamrtarm64/steam', '/steam/steamrtarm64/steamclient.so'])
+        self.assertFalse((self.home / arm.STEAM).exists())
+        self.assertFalse((self.home / arm.RUNTIME).exists())
+        self.launch.side_effect = self.run_cmd
+        arm.provision("install")
+        self.assertTrue(arm.status()['ready'])
+
     def test_native_client_libraries_in_runtime(self):
         self.assertTrue({"libpipewire-0.3-0t64", "libnm0", "libssh2-1t64"}.issubset(arm_index.SEEDS))
 

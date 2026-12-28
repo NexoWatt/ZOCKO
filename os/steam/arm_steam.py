@@ -613,14 +613,22 @@ def provision(action, progress_callback=None):
             steam = local(STEAM) if state["installed"] else work / "Steam"
             probe = sandbox(runtime) + ["--unshare-net", "--ro-bind", str(steam), "/steam",
                                         "--chdir", "/steam", "--", "/lib/ld-linux-aarch64.so.1",
-                                        "--library-path", client_libs("/steam"), "--list", "/steam/" + BINARY]
-            result = subprocess.run(probe, timeout=30, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.PIPE)
-            if result.returncode:
-                lib = re.search(rb'([A-Za-z0-9._+-]{1,60}\.so[.0-9]*): cannot open', result.stderr)
-                if lib:
-                    raise ValueError(f"Steam ARM64 benötigt zusätzlich {lib[1].decode()}.")
-                raise ValueError("Steam ARM64 konnte die Debian-Laufzeit nicht laden.")
+                                        "--library-path", client_libs("/steam"), "--list"]
+            # The launcher alone does not require the networking or
+            # PipeWire libraries used by the actual client. Check both without
+            # starting Steam or invoking the desktop session.
+            targets = [BINARY]
+            shared = "steamrtarm64/steamclient.so"
+            if (steam / shared).is_file() and not (steam / shared).is_symlink():
+                targets.append(shared)
+            for relative in targets:
+                result = subprocess.run(probe + ["/steam/" + relative], timeout=30, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                if result.returncode:
+                    lib = re.search(rb'([A-Za-z0-9._+-]{1,60}\.so[.0-9]*): cannot open', result.stderr)
+                    if lib:
+                        raise ValueError(f"Steam ARM64 benötigt zusätzlich {lib[1].decode()}.")
+                    raise ValueError("Steam ARM64 konnte die Debian-Laufzeit nicht laden.")
             prepare_home()
             # Publish completed trees on the same filesystem. Never merge with
             # or replace an existing game library.
