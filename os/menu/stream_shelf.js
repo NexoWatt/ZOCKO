@@ -168,7 +168,7 @@ const osStreams=(()=>{
    const detail=samples.length?samples.join(' / ')+'. ':'';
    const option=(key,name)=>['cloud:buffer-'+key,(key===mode?'✓ ':'')+name];
    dialog('Stream einstellen',detail+(downloads?.running?'Downloads aktiv. ':'')+
-     'Direkt fordert bei stabiler Verbindung möglichst wenig Videopuffer an. Ruhiges Bild kann bei Schwankungen die Steuerung verzögern. Für WebRTC ab dem nächsten Browserstart. Ohne Wirkung im Luna-Kompatibilitätsmodus.',
+     'Direkt minimiert das Pufferziel bei stabilem WebRTC-Video. Ruhiges Bild kann die Steuerung verzögern. Nach dem Wechsel Downloads abwarten und das Cloud-Fenster neu starten. Ohne Wirkung im Luna-Kompatibilitätsmodus.',
      [option('direct','Direkt'),option('buffer','Ruhiges Bild'),option('default','Browserstandard'),['test','Controller testen'],['os:boost','Netzwerk prüfen'],['dismiss','Zurück']]);
    modal.firstChild.classList.add('local-games');
  }
@@ -198,7 +198,7 @@ const osStreams=(()=>{
      const mode=id.slice(7);
      write('streamMode',mode);
      close();
-     return show(read('streamMode',null)===mode?'Gespeichert. Spiel speichern und Cloud-Fenster neu starten.':'Einstellung nicht gespeichert.');
+     return show(read('streamMode',null)===mode?'Vorgemerkt. Downloads abwarten, Spiel speichern und Cloud-Fenster neu starten.':'Einstellung nicht gespeichert.');
    }
    if(id==='luna-check')return lunaCheck();
    const luna=id==='luna'||id==='luna-compat';
