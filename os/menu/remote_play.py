@@ -145,7 +145,13 @@ class Session:
                     stream_session._fullscreen(xid)
             return {"ok": True}
         if active:
-            raise ValueError("Eine Sitzung ist bereits geöffnet. Setze sie fort oder schließe sie zuerst.")
+            if op == self.mode and op in ("remote-stream", "remote-ps"):
+                client, argv = _target(data)
+                if self.client == client and self.proc.args == argv:
+                    import game_sessions
+                    if game_sessions.guard(client):
+                        return {"ok":True, "resumed":True}
+            raise ValueError("Beende zuerst die laufende Verbindung über Home.")
         if time.monotonic() - self.started < 1:
             raise ValueError("Bitte warte einen Moment vor dem nächsten Start.")
         if op == "remote-save" and set(data) == {"action", "target"}:
@@ -159,7 +165,15 @@ class Session:
         client, argv = _target(data)
         if not argv or argv[0] != CLIENTS[client]:
             return {"ok": False}
-        self.proc = launch(argv, quiet=True)
+        if op in ("remote-stream", "remote-ps"):
+            import game_sessions
+            with game_sessions.LOCK:
+                if game_sessions.guard(client):
+                    return {"ok":True, "resumed":True}
+                self.proc = launch(argv, quiet=True)
+                game_sessions.register(self.proc, "remote", client)
+        else:
+            self.proc = launch(argv, quiet=True)
         self.client, self.mode, self.last = client, op, ""
         self.started = time.monotonic()
         threading.Thread(target=_fit, args=(self.proc,), daemon=True).start()

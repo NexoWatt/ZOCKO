@@ -5,6 +5,7 @@ import os
 import time
 import tempfile
 import socket
+import sys
 
 
 def external_window(xid):
@@ -80,6 +81,25 @@ class StreamState:
 
 def go_home(*_):
     """Activate the shell through Openbox. Do not close active games or downloads."""
+    # When an internal game owns the console, focusing it again has no effect.
+    # Target the console only. Never send a function key to an external game.
+    try:
+        active = subprocess.check_output(["xdotool", "getactivewindow"], timeout=.4).strip()
+        if re.fullmatch(rb"[1-9][0-9]{0,9}", active):
+            props = subprocess.check_output(["xprop", "-notype", "-id", active.decode(), "WM_CLASS"], timeout=.4)
+            if re.fullmatch(rb'WM_CLASS = "[^"]*", "ZockoConsole"', props.strip()):
+                subprocess.run(["xdotool", "key", "--window", active.decode(), "F9"], timeout=.6)
+                return
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        folder = "/usr/share/zocko/linux"
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+        import game_sessions
+        game_sessions.remember()
+    except (ImportError, OSError, subprocess.SubprocessError):
+        pass
     try:
         activated = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$",
                                     "windowactivate"], timeout=3)

@@ -13,6 +13,7 @@ const osSystem=(()=>{
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
      row('os:wifi','wifi','Netzwerk','LAN-Vorrang und WLAN-Reserve')+
      row('os:downloads','download','Downloads','Fortschritt und neue Spiele'),
+     row('session:show','play','Laufendes Spiel','Weiterspielen oder beenden')+
      row('quality:open','tune','Gameplay','FPS-Anzeige und Leistungsprofile')+
      row('games:home','pad','Lokal spielen','Spiele installieren, PortMaster und Windows')+
      row('quality:list','play','Spielprofile','Grafik pro Spiel und eigene Tests')+

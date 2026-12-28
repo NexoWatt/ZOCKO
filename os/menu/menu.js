@@ -177,7 +177,7 @@ function osAction(cmd){
      const {name,code}=data.emulator;
      const status=code==null?'läuft':code===0?'normal beendet':code<0?'beendet durch Signal '+(-code):'Fehlercode '+code;
      info.unshift('Letzter Emulator · '+name+' · '+status);
-     if(name==='mupen64plus_next')info.push('Bei schwarzem Bild Spiel beenden und in Retro unter den Spieloptionen die N64-Bildhilfe öffnen');
+     if(name==='mupen64plus_next')info.push('Bei schwarzem Bild Spiel beenden und in Retro unter den Spieloptionen „N64 · Bild und Ton“ öffnen');
      if(name==='mednafen_snes'&&code!==null&&code!==0)info.unshift('Für Super Nintendo unter Retro → Systeme den Kern bsnes wählen');
    }
    if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');

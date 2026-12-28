@@ -143,3 +143,17 @@ header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
 
 .stream-cover strong{-webkit-line-clamp:3}
 footer .mini{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Only a verified, still active game replaces the footer hint. */
+footer:has(#os-playing:not([hidden])) .mini{display:none}
+footer #os-playing:not([hidden]){
+ display:block;flex:0 1 auto;min-width:0;max-width:49%;overflow:hidden;
+ white-space:nowrap;text-overflow:ellipsis;font-size:1.04em;
+ padding:.47em .85em;border:1px solid currentColor;color:var(--acid);
+ background:#19222f;border-radius:.72em
+}
+footer #os-playing.sel{color:#0a1018;background:var(--acid)}
+@media(max-width:720px){
+ footer:has(#os-playing:not([hidden])) .legend button:not([data-action="ok"]){display:none}
+ footer #os-playing:not([hidden]){max-width:68%}
+}

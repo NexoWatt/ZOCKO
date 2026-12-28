@@ -87,6 +87,7 @@ const osFree=(()=>{
    const origin=modal.firstChild;
    try{
      const installed=local(id);
+     if(['cloud','play'].includes(cmd)&&!await osSessions.guard(cmd==='cloud'?'screen:'+games[id].xbox:'steam:'+id))return;
      const result=cmd==='catalog'?await hostAPI('browser',{url:'https://store.steampowered.com/genre/Free%20to%20Play'}):
         cmd==='cloud'?await hostAPI('launch',{id:'screen:'+games[id].xbox}):
         cmd==='play'&&installed?await hostAPI('launch',{id:'steam:'+id}):

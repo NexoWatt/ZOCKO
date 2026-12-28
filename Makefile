@@ -81,6 +81,7 @@ test: ui
 	python3 -B os/menu/test_rom_inbox.py
 	python3 -B os/menu/test_n64_file.py
 	python3 -B os/menu/test_n64_session.py
+	python3 -B os/menu/test_game_sessions.py
 	python3 -B os/menu/test_n64_archive.py
 	python3 -B os/menu/test_n64_zip.py
 	python3 -B os/menu/test_rom_share.py
@@ -131,14 +132,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.5.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.6.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.5_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.6_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.5.zip --verify
+	python3 dist/ZOCKO-0.12.6.zip --verify

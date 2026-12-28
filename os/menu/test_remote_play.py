@@ -54,6 +54,15 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.send(action="remote-status", client="chiaki")["failed"])
         self.assertFalse(self.send(action="remote-resume", client="chiaki")["ok"])
 
+    def test_same_remote_target_refocuses_and_different_target_is_blocked(self):
+        with patch("game_sessions.guard",side_effect=[False,True]) as guard:
+            self.assertTrue(self.send(**PC)["ok"])
+            self.process.args = self.start.call_args.args[0]
+            self.assertTrue(self.send(**PC)["resumed"])
+            self.assertFalse(self.send(**dict(PC,host="192.168.1.11"))["ok"])
+            self.start.assert_called_once()
+            self.assertEqual(guard.call_count,2)
+
     def test_pc_pair_then_profile(self):
         self.assertTrue(self.send(action="remote-pair", host=PC["host"])["ok"])
         self.start.assert_called_once_with(["/usr/bin/moonlight", "pair", PC["host"]], quiet=True)

@@ -53,10 +53,26 @@ def emulator_name(argv):
     return {"mednafen": "Mednafen", "PPSSPPQt": "PPSSPP", "dolphin-emu": "Dolphin"}.get(app)
 
 
-def launch_native(argv, game_id=None, n64="auto", *, quiet=False):
+def launch_native(argv, game_id=None, n64="auto", *, quiet=False, session_id=None):
+    """Serialize identical game starts across the ROM, port and PC launch paths."""
+    import game_sessions
+    stream = game_sessions.stream_key(argv)
+    key = game_id or session_id or stream
+    if not key:
+        return _launch_native(argv, game_id, n64, quiet=quiet)
+    with game_sessions.LOCK:
+        if game_sessions.guard(key):
+            return None
+        proc = _launch_native(argv, game_id, n64, quiet=quiet)
+        kind = "stream" if stream or key == "geforcenow" else "remote" if key == "steam" else "local"
+        game_sessions.register(proc, kind, key)
+        return proc
+
+
+def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
-    # or consults a PID or path supplied by the UI. Multiple games can coexist.
+    # or consults a PID or path supplied by the UI. Browsers can coexist with a game.
     import game_graphics
     label = emulator_name(argv)
     argv = game_graphics.prepare(argv, game_id)
@@ -67,7 +83,7 @@ def launch_native(argv, game_id=None, n64="auto", *, quiet=False):
         fcntl.flock(session, fcntl.LOCK_SH | fcntl.LOCK_NB)
         if label == "mupen64plus_next":
             import n64_session
-            argv = n64_session.command(argv, n64, resources)
+            argv = n64_session.command(argv, n64, resources, game_id=game_id)
         elif n64 != "auto":
             raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
@@ -572,24 +588,9 @@ def diagnostics(runtime=Path('/run/user/1000'), proc=Path('/proc'), thermal=Path
 
 
 def resume_web():
-    """Only raise our own web windows. No page titles, form text or history."""
-    try:
-        # Openbox re-parents windows. Search visible clients in stacking
-        # order first, then allow restoring a minimized window.
-        options = dict(stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
-        for flags in (["--onlyvisible"], []):
-            result = subprocess.run(["xdotool", "search", *flags, "--class",
-                                     "^Zocko(Browser|Stream|Catalog)$"],
-                                    stdout=subprocess.PIPE, **options)
-            windows = result.stdout.splitlines()
-            if result.returncode or not windows or not re.fullmatch(rb"[1-9][0-9]{0,9}", windows[-1]):
-                continue
-            if not subprocess.run(["xdotool", "windowactivate", windows[-1].decode("ascii")],
-                                  stdout=subprocess.DEVNULL, **options).returncode:
-                return {"ok": True}
-            break
-    except (OSError, subprocess.SubprocessError):
-        pass
+    import game_sessions
+    if game_sessions.resume_web():
+        return {"ok": True}
     return {"ok": False, "error": "Kein offenes Browserfenster. Gib eine Webadresse ein."}
 
 
@@ -618,6 +619,9 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("sessions", "session-resume", "session-end"):
+        import game_sessions
+        return game_sessions.request(data)
     if isinstance(action, str) and action.startswith("remote-"):
         import remote_play
         return remote_play.current.request(data, launch_native)

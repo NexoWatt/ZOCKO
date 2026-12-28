@@ -122,6 +122,7 @@ const osRoom=(()=>{
    busy=true;
    const view=modal.firstChild,id=client;
    try{
+     if(['remote-stream','remote-ps'].includes(body.action)&&!await osSessions.guard(id))return;
      const result=await hostAPI('os',body);
      if(view!==modal.firstChild)return;
      if(!result.ok)return panel(result.error||'Start fehlgeschlagen. Prüfe die Eingaben und die Verbindung.');

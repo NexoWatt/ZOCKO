@@ -40,6 +40,9 @@ def prepare(token, build):
     argv = build(token)
     if "--class=ZockoStream" not in argv:
         return argv
+    import game_sessions
+    if game_sessions.guard(game_sessions.stream_key(argv)):
+        return None
     profile = next((v for v in argv if v.startswith("--user-data-dir=")), "")
     provider = next((key for key in stream_bridge.SITES if profile.endswith("/zocko-"+key)), None)
     if provider:

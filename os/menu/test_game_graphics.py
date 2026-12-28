@@ -63,6 +63,70 @@ class Profiles(unittest.TestCase):
         self.device.update(model="ZOCKO PC", arch="x86_64", cores=12, ramTotal=16000,
                            vulkan="AMD Radeon RX 7700 XT")
 
+    def mini_pc(self):
+        self.pc()
+        self.device.update(cpuModel="Intel(R) Celeron(R) CPU J3455 @ 1.50GHz", cores=4, ramTotal=7860,
+                           renderer="Mesa Intel(R) HD Graphics 500 (APL 2)",
+                           vulkan="Intel(R) HD Graphics 500 (APL 2)")
+
+    def test_j3455_auto_targets_only_supported_game_parameters(self):
+        self.mini_pc()
+        steam = ["/usr/bin/flatpak", "run", "--user", "com.valvesoftware.Steam", "-applaunch"]
+        for gl, vk in ((self.device["renderer"], self.device["vulkan"]),
+                       (None, "Intel(R) HD Graphics 500 (Broxton 2x6)"),
+                       ("Mesa DRI Intel(R) HD Graphics (Broxton 2x6)", None)):
+            with self.subTest(gl=gl, vk=vk), patch.dict(self.device, renderer=gl, vulkan=vk):
+                p = self.profile("native:pingus")
+                self.assertEqual((p["mode"], p["effective"], p["width"], p["height"], p["fps"]),
+                                 ("auto", "performance", 1280, 720, 30))
+                self.assertIn("J3455 mit HD Graphics 500", p["note"])
+                self.assertEqual(graphics.prepare(self.native("pingus"))[-4:],
+                                 ["--geometry", "1280x720", "--fps", "30"])
+                self.assertEqual(graphics.prepare(steam + ["220"]),
+                                 steam + ["220", "-w", "1280", "-h", "720", "+fps_max", "30"])
+                self.assertEqual(graphics.prepare(steam + ["874390"]),
+                                 steam + ["874390", "-screen-width", "1280", "-screen-height", "720"])
+                self.assertEqual(graphics.prepare(steam + ["123456"]), steam + ["123456"])
+        self.assertFalse(graphics.PROFILES.exists())
+        self.screen.return_value = "HDMI-1 connected primary 1024x768+0+0\n   1024x768   25.00*+"
+        self.assertEqual(graphics.prepare(self.native("pingus"))[-4:], ["--geometry", "1024x768", "--fps", "25"])
+
+    def test_j3455_keeps_emulator_timing_and_manual_choices(self):
+        self.mini_pc()
+        dolphin = ["dolphin-emu", "-b", "-e", "/game/Title.wbfs"]
+        self.assertEqual(graphics.prepare(dolphin, ROM),
+                         ["dolphin-emu", "-C", "GFX.Settings.InternalResolution=1",
+                          "-C", "GFX.Settings.MSAA=1", "-C", "GFX.Settings.SSAA=False", *dolphin[1:]])
+        self.assertIn("Originaltempo", self.profile(ROM, emulator="dolphin")["note"])
+        retro = ["retroarch", "-L", "/core.so", "/game/Title.sfc"]
+        config = Path(graphics.prepare(retro, ROM)[2]).read_text()
+        self.assertIn('video_scale_integer = "true"', config)
+        self.assertNotRegex(config, "fps|refresh_rate|frame_delay|audio_")
+        pingus = self.native("pingus")
+        for mode, size, fps in (("performance", "1280x720", "120"), ("balanced", "1600x900", "60"),
+                                ("quality", "2560x1440", "120")):
+            p = self.profile("native:pingus", mode)
+            self.assertEqual(p["effective"], mode)
+            self.assertNotIn("J3455", p["note"])
+            self.assertEqual(graphics.prepare(pingus), pingus + ["--geometry", size, "--fps", fps])
+        self.profile("native:pingus", "off")
+        self.assertEqual(graphics.prepare(pingus), pingus)
+
+    def test_j3455_requires_matching_cpu_and_gpu(self):
+        self.mini_pc()
+        for fields in ({"cpuModel": "Intel(R) Celeron(R) CPU N3450 @ 1.10GHz"},
+                       {"cpuModel": "Intel Celeron J34550"}, {"cpuModel": None}, {"arch": "aarch64"},
+                       {"vulkan": "Intel(R) HD Graphics 5000", "renderer": None},
+                       {"vulkan": "Intel(R) HD Graphics 505 (Broxton 3x6)", "renderer": None},
+                       {"vulkan": "AMD Radeon RX 6700 XT"}, {"renderer": "NVIDIA GeForce GTX 1080"}):
+            with self.subTest(fields=fields), patch.dict(self.device, fields):
+                p = self.profile("native:pingus")
+                self.assertEqual(p["effective"], "balanced")
+                self.assertNotIn("J3455", p["note"])
+        for renderer in (None, "llvmpipe (LLVM 17.0.6, 256 bits)"):
+            with patch.dict(self.device, renderer=renderer, vulkan=None, accelerated=False):
+                self.assertNotIn("J3455", self.profile("native:pingus")["note"])
+
     def test_play_core_private_options(self):
         args = ["/usr/local/bin/zocko-retro", "--appendconfig", "/tmp/controller.cfg",
                 "-L", "/opt/zocko-retro/cores/play_libretro.so", "/roms/ps2/one.iso"]

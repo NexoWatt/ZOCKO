@@ -23,6 +23,7 @@ class N64Session(unittest.TestCase):
         self.run.mkdir(mode=0o700)
         self.enterContext(patch.object(n64_file, "RUNTIME", self.run))
         self.enterContext(patch.object(game_graphics, "_runtime", return_value=self.run))
+        self.enterContext(patch.object(game_graphics, "PROFILES", self.home / "profiles.json"))
         marker = self.home / "os-id"
         marker.touch()
         self.enterContext(patch.multiple(zocko_os, OS_ID=marker, _last_emulator=None))
@@ -34,13 +35,16 @@ class N64Session(unittest.TestCase):
                      "-L", "/opt/zocko-retro/cores/mupen64plus_next_libretro.so", str(self.game)]
 
     def test_exact_core_options_and_profile_isolation(self):
-        for mode, cpu, size, copy in (("auto", "dynamic_recompiler", "640x480", "Async"),
+        for mode, cpu, size, copy in (("auto", "dynamic_recompiler", "320x240", "Async"),
+                                      ("smooth", "dynamic_recompiler", "320x240", "Async"),
+                                      ("quality", "dynamic_recompiler", "640x480", "Async"),
                                       ("video", "dynamic_recompiler", "320x240", "Sync"),
                                       ("cpu", "cached_interpreter", "320x240", "Sync")):
             with self.subTest(mode=mode):
                 settings = n64.options(mode).splitlines()
                 for key, value in {"cpucore": cpu, "43screensize": size, "EnableCopyColorToRDRAM": copy,
-                                   "rdp-plugin": "gliden64", "rsp-plugin": "hle", "ThreadedRenderer": "False",
+                                   "rdp-plugin": "gliden64", "rsp-plugin": "hle", "Framerate": "Original",
+                                   "ThreadedRenderer": str(mode == "smooth"),
                                    "EnableFBEmulation": "True", "EnableCopyDepthToRDRAM": "Software",
                                    "aspect": "4:3", "MultiSampling": "0", "FXAA": "0"}.items():
                     self.assertIn(f'mupen64plus-{key} = "{value}"', settings)
@@ -51,7 +55,10 @@ class N64Session(unittest.TestCase):
                 for key in ("video_threaded", "video_scale_integer", "video_shader_enable", "config_save_on_exit"):
                     self.assertIn(f'{key} = "false"', config)
                 for key in ("game_specific_options", "auto_overrides_enable", "savestate_auto_load"):
-                    self.assertEqual(f'{key} = "false"' in config, mode != "auto")
+                    self.assertEqual(f'{key} = "false"' in config, mode in ("video", "cpu"))
+                for key, value in {"audio_sync": "true", "audio_rate_control": "true",
+                                   "audio_latency": "80", "audio_resampler_quality": "2"}.items():
+                    self.assertEqual(f'{key} = "{value}"' in config, mode == "smooth")
 
     def files(self, args, mode, pi=True):
         self.assertEqual(args.count("--appendconfig"), 1)
@@ -78,6 +85,24 @@ class N64Session(unittest.TestCase):
         self.assertEqual(self.args, original)
         self.assertEqual(list(self.run.iterdir()), [])
 
+    def test_auto_respects_shared_preferences_and_per_game_choice_is_local(self):
+        key = "rom:" + "1" * 32
+        other = "rom:" + "2" * 32
+        for profile in ("quality", "balanced", "off", "performance", "auto"):
+            with self.subTest(profile=profile), ExitStack() as session:
+                game_graphics._mode(key, profile)
+                previous = game_graphics.PROFILES.read_bytes()
+                effective = "auto" if profile in ("auto", "performance") else "quality"
+                self.files(n64.command(self.args, "auto", session, game_id=key), effective)
+                self.files(n64.command(self.args, "auto", session, game_id=other), "auto")
+                for mode in ("smooth", "quality", "video", "cpu"):
+                    self.files(n64.command(self.args, mode, session, game_id=key), mode)
+                self.assertEqual(game_graphics.PROFILES.read_bytes(), previous)
+        game_graphics.PROFILES.write_text("invalid")
+        with ExitStack() as session:
+            self.files(n64.command(self.args, "auto", session, game_id=key), "quality")
+        self.assertEqual(list(self.run.iterdir()), [])
+
     def test_pc_auto_keeps_existing_settings_and_fallback_avoids_pi_driver(self):
         args = ["/usr/bin/retroarch", "-L", "/usr/lib/libretro/mupen64plus_next_libretro.so", str(self.game)]
         with ExitStack() as session:
@@ -86,6 +111,9 @@ class N64Session(unittest.TestCase):
             self.assertEqual(Path(regular[-1]).read_bytes(), self.bars)
             _, cfg, _ = self.files(n64.command(args, "video", session), "video", pi=False)
             self.assertNotIn("egl_x", cfg.read_text())
+            for mode in ("smooth", "quality"):
+                with self.assertRaises(ValueError):
+                    n64.command(args, mode, session)
         self.assertEqual(list(self.run.iterdir()), [])
 
     def test_probe_uses_only_the_builtin_test_pattern(self):
