@@ -23,7 +23,7 @@ button, summary, a { cursor: pointer; touch-action: manipulation }
 :where(a, button):hover { color: var(--acid) }
 .wrap { width: min(1160px, 92%); margin-inline: auto }
 .icons { position: absolute }
-a svg {
+a svg, .usb-device svg {
   height: 1.24em;
   width: 1.24em;
   fill: none;
@@ -34,7 +34,7 @@ a svg {
   flex: none;
 }
 header { border-bottom: 1px solid var(--line); background: #090b1177 }
-nav, nav a, footer, .intro, .version, .version a, .downloads a {
+nav, nav a, footer, .intro, .version, .version a, .downloads a, .usb-head, .usb-version, .usb-device h3 {
   display: flex;
   align-items: center;
 }
@@ -44,7 +44,7 @@ nav a { min-height: 44px }
 .brand { margin-right: auto; gap: 12px }
 nav .play { padding: .6rem 1rem; border-radius: 12px }
 nav .play svg { display: block }
-@media (max-width: 760px) {
+@media (max-width: 920px) {
   nav { flex-wrap: wrap; padding-block: .5rem 1rem; gap: .55rem 1.2rem }
   nav .play { width: 100%; justify-content: center }
 }
@@ -73,8 +73,9 @@ h1::after {
 .version span { font-size: .86rem; font-weight: 700; color: #ffcd8b }
 .version .stable { color: var(--acid) }
 .version svg { width: 1rem; color: var(--muted) }
-.version button { min-height: 44px; font-size: .9rem; text-decoration: underline; text-underline-offset: .25em }
-#status:not(:empty) { color: #ffdbad; font-size: .91rem; margin: -6px 0 20px }
+.version button, #usb-switch { min-height: 44px; font-size: .9rem; text-decoration: underline; text-underline-offset: .25em }
+noscript a, .usb-tip a { color: var(--acid); text-decoration: underline; text-underline-offset: .2em }
+noscript p, #status:not(:empty) { color: #ffdbad; font-size: .91rem; margin: -6px 0 20px }
 .products {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -138,16 +139,48 @@ h2 { font-size: clamp(1.58rem, 2.45vw, 2rem) }
 .body .hint { margin-top: 1rem; font-size: .848rem; color: #a7b0c5; min-height: 3em }
 #os .hint { color: #e8c19c }
 #os a[href="#usb"] {
-  display: inline-flex; align-items: center; min-height: 44px;
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 44px;
   color: var(--acid); font-weight: 650; text-decoration: underline; text-underline-offset: .2em;
 }
-#usb-state { color: var(--acid); font-weight: 650; margin-bottom: .75rem }
-#usb-files { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 20rem),1fr)); gap: 1.1rem; max-width: 52rem }
-#usb-files h3 { margin: 0; font-size: 1.1rem }
-#usb-files a { text-decoration: none; color: var(--text) }
-#usb-files a:hover { color: var(--acid) }
-#usb ol { padding-left: 1.3rem; max-width: 52rem; margin-block: 1.5rem; color: var(--muted) }
-#usb li::marker { color: var(--acid); font-weight: 700 }
+#usb { margin-top: clamp(2.6rem, 5vw, 4.1rem); scroll-margin-top: 20px }
+.usb-head, .usb-version { justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap }
+#usb-state { color: var(--acid); font-size: .95rem; font-weight: 650 }
+#usb > p { margin-top: .65rem; color: var(--muted) }
+#usb b { color: var(--text) }
+#usb-files, .usb-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem; margin-block: 1.5rem }
+#usb-files[inert] { opacity: .6 }
+.usb-device {
+  padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--line); border-radius: 20px;
+  background: linear-gradient(120deg, #162a2c, #111620 80%);
+}
+.usb-device + .usb-device { background: linear-gradient(120deg, #1d2340, #111620 80%) }
+.usb-device h3 { gap: .65rem; font-size: 1.25rem; letter-spacing: -.03em; margin: 0 0 1rem }
+.usb-device h3 svg { color: #67e9bf }
+.usb-device + .usb-device h3 svg { color: #a7b3ff }
+.usb-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0;
+  color: var(--muted); font-size: .93rem; counter-reset: step;
+}
+.usb-steps li { position: relative; padding-left: 2.45rem; counter-increment: step }
+.usb-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0; width: 1.8rem; height: 1.8rem;
+  display: grid; place-items: center; background: #dfff5414; color: var(--acid); border-radius: 50%; font-weight: 700;
+}
+.usb-steps b { display: block; font-size: 1.02rem; margin-bottom: .35rem }
+.usb-tip { font-size: .9rem }
+@media (max-width: 850px) {
+  .usb-steps { grid-template-columns: 1fr; gap: 1rem }
+}
+@media (max-width: 730px) {
+  #usb-files { grid-template-columns: 1fr; gap: 1rem }
+  .usb-head { align-items: start; flex-direction: column }
+  .usb-version { gap: 0 .8rem }
+}
+@media (max-width: 580px) {
+  nav .brand { width: 100% }
+  nav a[href="#usb"] { margin-right: auto }
+  .usb-device .downloads a { gap: .4rem; padding-inline: .65rem; font-size: .88rem }
+}
 #installation { margin-block: 4.1rem; scroll-margin-top: 20px }
 #guide { margin-bottom: 1.25rem }
 details { border-top: 1px solid var(--line); scroll-margin-top: 16px }

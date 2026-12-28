@@ -5,7 +5,7 @@ const api = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases';
 const byId = id => document.getElementById(id);
 const links = [...document.querySelectorAll('a[data-asset]')];
 const usbLinks = [...document.querySelectorAll('a[data-usb]')];
-const change = byId('switch');
+const switches = [byId('switch'), byId('usb-switch')];
 
 function filenames(v) {
   return {
@@ -44,6 +44,8 @@ function validate(r) {
     if (!expected.includes(asset?.name)) continue;
     if (sizes.has(asset.name) || asset.state !== 'uploaded'
         || !Number.isSafeInteger(asset.size) || asset.size <= 0
+        || (asset.name.endsWith('.ota.zip.sig') && asset.size > 4096)
+        || (asset.name.endsWith('.ota.zip') && asset.size > 1153 * 1024 ** 2)
         || asset.browser_download_url !== `${repo}/download/v${v}/${asset.name}`) return null;
     sizes.set(asset.name, asset.size);
   }
@@ -67,7 +69,7 @@ function usbDownloads(release) {
     const name = release.names[link.dataset.usb] + (signature ? '.sig' : '');
     link.href = `${repo}/download/v${release.v}/${name}`;
     link.querySelector('small').textContent = filesize(release.sizes.get(name));
-    link.setAttribute('aria-label', (signature ? 'Signatur ' : 'Paket ') + name + ' herunterladen');
+    link.setAttribute('aria-label', (signature ? 'Signatur ' : 'Updatepaket ') + name + ' herunterladen');
   }
   byId('usb-state').textContent = ready ?
     `ZOCKO OS ${release.v} · ${release.beta ? 'Beta' : 'Stabil'}` +
@@ -89,7 +91,7 @@ function show(release, alternative) {
   byId('notes').href = `${repo}/tag/v${v}`;
   byId('notes').setAttribute('aria-label', 'Versionshinweise zu ZOCKO ' + v + (beta ? ' Beta' : ' Stabil'));
   byId('command').textContent = 'python3 ' + names.zip;
-  if (alternative) {
+  if (alternative) for (const change of switches) {
     change.hidden = false;
     change.textContent = beta ? 'Zur stabilen Version' : 'Beta testen';
     change.onclick = () => show(alternative, release);
@@ -97,8 +99,12 @@ function show(release, alternative) {
 }
 
 async function refresh() {
-  usbDownloads(null);
-  document.querySelector(".products").setAttribute("aria-busy", "true");
+  // Avoid changing versions between the two clicks while the API is loading.
+  const products = document.querySelector('.products');
+  products.setAttribute('aria-busy', 'true');
+  byId('usb-files').inert = true;
+  const fallback = byId('usb-state').textContent;
+  byId('usb-state').textContent = 'Versionen werden geprüft …';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6500);
   const read = async url => {
@@ -125,16 +131,19 @@ async function refresh() {
     } else if (beta) {
       show(beta);
     } else {
+      usbDownloads(null);
       byId('status').textContent = 'Derzeit ist keine vollständige Version verfügbar. Sieh bitte auf GitHub unter „Alle Versionen“ nach.';
       for (const link of links) link.hidden = true;
       byId('notes').hidden = true;
     }
   } catch {
     // Preserve the explicitly versioned static links under an API rate limit.
-    byId('status').textContent = 'Die Versionssuche ist gerade nicht erreichbar. Hier findest du die Beta 0.11.0. Für den Download brauchst du Internet.';
+    byId('usb-state').textContent = fallback + ' · Versionssuche nicht erreichbar';
+    byId('status').textContent = 'Die Versionssuche ist gerade nicht erreichbar. Du kannst die verlinkte Beta ' + byId('version').textContent + ' herunterladen.';
   } finally {
     clearTimeout(timer);
-    document.querySelector('.products').setAttribute('aria-busy', 'false');
+    byId('usb-files').inert = false;
+    products.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -143,6 +152,5 @@ function openGuide() {
   if (box instanceof HTMLDetailsElement) box.open = true;
 }
 addEventListener('hashchange', openGuide);
-document.querySelector('#os a[href="#usb"]').addEventListener('click', () => { byId('usb').open = true; });
 openGuide();
 refresh();
