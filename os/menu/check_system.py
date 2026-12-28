@@ -64,6 +64,14 @@ def exercise(browser, arch, model):
     assert bool(page.locator('[data-action="deck:status"]').count()) == (arch == 'x86_64')
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
+    group=page.locator('.os-options [data-section="1"]')
+    assert group.locator('button').count()<=8
+    group.locator('[data-action="games:more"]').tap()
+    page.locator('#popup [data-action="book:steam"]').wait_for()
+    assert page.locator('#popup [data-action="games:android"]').count()==(arch=='arm64')
+    assert page.locator('#popup [data-action="games:lookup"]').count()==1
+    pad('b')
+    tap('os:section:0')
     pad('down')
     assert page.locator('.sel[data-action="os:hardware"]').count()
     pad('left')

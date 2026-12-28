@@ -1,5 +1,5 @@
 """Experimental, opt-in Steam ARM64. Never install packages into the host OS."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import lru_cache
 import errno
 import hashlib
@@ -13,7 +13,9 @@ import stat
 import subprocess
 import tarfile
 import tempfile
+from threading import Event
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -35,6 +37,8 @@ FEX = "https://rootfs.fex-emu.gg/ArchLinux/2026-08-11/ArchLinux.sqsh"
 FEX_SHA256 = "5d0c1a38590c68e5c2597c2c8a26d2f80170b1b738c857d63e1cdadada5f5f2a"
 MIB = 1024**2
 MIN_FREE_GIB = 10
+DEB_WORKERS = 4
+DEB_HEARTBEAT = 3
 
 
 def local(name, create=False):
@@ -267,16 +271,29 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("Die Downloadquelle hat sich geändert. Bitte prüfe die ZOCKO-Version.")
 
 
-def download(url, dest, limit, sha=None, exact=False, progress=None):
+def download(url, dest, limit, sha=None, exact=False, progress=None, *, cancel=None):
     if not url.startswith((DEBIAN, VALVE)) and url not in (BETA, FEX):
         raise ValueError("Unbekannte Downloadquelle.")
+    deb = url.startswith(DEBIAN)
+    # Socket timeouts alone cannot stop a server trickling bytes. Budget
+    # the whole package across retries, allowing longer for larger archives.
+    deadline = time.monotonic() + min(600, max(120, limit / 65536)) if deb else None
+
+    def check():
+        if cancel is not None and cancel.is_set():
+            raise ValueError("Download abgebrochen.")
+        if deadline is not None and time.monotonic() >= deadline:
+            raise ValueError("Zeitlimit beim Download erreicht. Bitte erneut versuchen.")
+
     digest, count = hashlib.sha256(), 0
     for attempt in range(3):
+        check()
         try:
             request = url
             if count:
                 request = urllib.request.Request(url, headers={"Range": f"bytes={count}-"})
-            with urllib.request.build_opener(NoRedirect).open(request, timeout=45) as src:
+            with urllib.request.build_opener(NoRedirect).open(request, timeout=15 if deb else 45) as src:
+                check()
                 if src.status == 200:
                     # A mirror ignoring Range always starts a new file.
                     digest, count = hashlib.sha256(), 0
@@ -288,8 +305,15 @@ def download(url, dest, limit, sha=None, exact=False, progress=None):
                     raise OSError("Download unvollständig")
                 length = src.headers.get("Content-Length")
                 total = count + int(length) if length and length.isdecimal() else None
+                # HTTPResponse.read1 returns after a single socket read. Check
+                # cancellation even when the response never fills a MiB.
+                read = getattr(src, "read1", src.read) if deb else src.read
                 with dest.open("ab" if count else "wb") as out:
-                    while chunk := src.read(MIB):
+                    while True:
+                        check()
+                        chunk = read(MIB)
+                        if not chunk:
+                            break
                         count += len(chunk)
                         if count > limit:
                             raise ValueError("Herstellerdatei ist größer als vorgesehen.")
@@ -299,13 +323,27 @@ def download(url, dest, limit, sha=None, exact=False, progress=None):
                             progress(f"{count // MIB} MiB geladen · {url.split('/')[2]}")
                 if total is not None and count != total:
                     raise OSError("Download unterbrochen")
+            check()
             if not count or (exact and count != limit) or (sha and digest.hexdigest() != sha):
                 raise ValueError("Download unvollständig oder Prüfsumme falsch. Installation abgebrochen.")
             return dest
         except (OSError, HTTPException) as exc:
-            if attempt == 2:
-                raise ValueError(f"Download fehlgeschlagen bei {url.split('/')[2]}. Bitte erneut versuchen.") from exc
-            time.sleep(2**attempt)
+            code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+            if code:
+                exc.close()
+            if getattr(exc, "errno", None) == errno.ENOSPC:
+                raise ValueError("Nicht genug freier Speicher für den Download.") from exc
+            permanent = code and 400 <= code < 500 and code not in (408, 429)
+            if attempt == 2 or permanent:
+                detail = f" (HTTP {code})" if code else ""
+                if isinstance(getattr(exc, "reason", exc), TimeoutError):
+                    detail = " (Zeitüberschreitung)"
+                hint = "Bitte ZOCKO aktualisieren." if deb and code in (404, 410) else "Bitte erneut versuchen."
+                raise ValueError(f"Download fehlgeschlagen bei {url.split('/')[2]}{detail}. {hint}") from exc
+            if cancel is None:
+                time.sleep(2**attempt)
+            else:
+                cancel.wait(2**attempt)
 
 
 def valve_entry(manifest):
@@ -319,25 +357,67 @@ def valve_entry(manifest):
     raise ValueError("Valve stellt zurzeit kein passendes ARM64-Paket mit Prüfsumme bereit.")
 
 
+# Valve's ARM package has DOS separators, non-executable Unix modes even on
+# programs, and library aliases listed before their targets. Keep the staging
+# tree free of symlinks, including when a later entry supplies a child path.
+CLIENT_TOOLS = frozenset({
+    "steam", "steamwebhelper", "steamwebhelper.sh", "steam_monitor", "steamerrorreporter",
+    "gldriverquery", "vulkandriverquery", "steamsysinfo", "fossilize_replay", "gameoverlayui",
+    "reaper", "streaming_client", "vgui_panel_zoo",
+})
+CLIENT_LIBRARIES = PurePosixPath("steamrtarm64/libs")
+
+
 def unpack_client(archive, target):
+    aliases, regular, seen = {}, set(), set()
     with zipfile.ZipFile(archive) as source:
         if len(source.filelist) > 20000 or sum(item.file_size for item in source.filelist) > 2 * 1024 * MIB:
             raise ValueError("Steam-Archiv überschreitet das Größenlimit.")
+        # Extract exclusively into a fresh private staging directory.
+        if target.is_symlink() or target.exists():
+            raise ValueError("Steam-Zielordner ist bereits belegt.")
+        target.mkdir(mode=0o700)
         for item in source.filelist:
-            name = PurePosixPath(item.filename.replace('\\', '/'))
+            raw = item.filename.replace('\\', '/')
+            name = PurePosixPath(raw)
             mode = item.external_attr >> 16
-            if (name.is_absolute() or '..' in name.parts or not name.parts
-                    or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)):
-                raise ValueError("Ungültiger Eintrag im Steam-Archiv.")
+            kind = stat.S_IFMT(mode)
+            if (item.orig_filename != item.filename or name.is_absolute() or '..' in name.parts
+                    or not name.parts or ':' in raw or name in seen):
+                raise ValueError("Ungültiger oder doppelter Pfad im Steam-Archiv.")
+            seen.add(name)
+            if kind == stat.S_IFLNK:
+                # A Valve .so alias can name only a more specific version of
+                # the same library in this directory. No paths or link chains.
+                if (item.create_system != 3 or name.parent != CLIENT_LIBRARIES or raw.endswith('/')
+                        or name.name not in ('libcurl.so', 'libnghttp2.so', 'libnghttp2.so.14')
+                        or not 1 <= item.file_size <= 96):
+                    raise ValueError("Unzulässige Verknüpfung im Steam-Archiv.")
+                value = source.read(item)
+                if not re.fullmatch(re.escape(name.name.encode()) + rb'(?:\.[0-9]+)+', value):
+                    raise ValueError("Ungültiges Bibliotheksziel im Steam-Archiv.")
+                aliases[name] = name.with_name(value.decode('ascii'))
+                continue
+            if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise ValueError("Unzulässiger Dateityp im Steam-Archiv.")
             dest = target / name
-            if item.is_dir():
+            if raw.endswith('/') or kind == stat.S_IFDIR:
+                if item.file_size:
+                    raise ValueError("Ungültiger Ordner im Steam-Archiv.")
                 dest.mkdir(parents=True, exist_ok=True)
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             with source.open(item) as src, dest.open('xb') as out:
                 shutil.copyfileobj(src, out)
-            if mode & 0o111 or name.as_posix() == BINARY:
+            if mode & 0o111 or (name.parent == PurePosixPath('steamrtarm64') and name.name in CLIENT_TOOLS):
                 dest.chmod(0o755)
+            regular.add(name)
+    for name, origin in aliases.items():
+        # Both endpoints belong to this verified archive. Link only an
+        # extracted regular file, after every archive write has finished.
+        if origin not in regular or (target / name).exists():
+            raise ValueError("Bibliotheksziel im Steam-Archiv fehlt oder ist belegt.")
+        os.link(target / origin, target / name, follow_symlinks=False)
     if not arm_executable(target / BINARY):
         raise ValueError("Valve-Paket enthält keinen ARM64-Client.")
     (target / 'package').mkdir(exist_ok=True)
@@ -421,15 +501,50 @@ def install_runtime(work, progress):
     root, links, budget = work / 'root', {}, [3 * 1024 * MIB, 300000]
     root.mkdir()
 
-    def fetch(item):
-        name, (path, sha, size) = item
-        return download(DEBIAN + path, work / (name + '.deb'), size, sha, exact=True)
+    stop = Event()
+    remaining = iter(pins)
+    pending = {}
+    checked = 0
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for i, archive in enumerate(pool.map(fetch, pins.items()), 1):
-            progress(f"Debian-Laufzeit · {i} von {len(pins)} Paketen geprüft")
-            unpack_deb(archive, root, links, budget)
-            archive.unlink()
+    def fetch(name):
+        path, sha, size = pins[name]
+        try:
+            return download(DEBIAN + path, work / (name + '.deb'), size, sha, exact=True, cancel=stop)
+        except ValueError as exc:
+            raise ValueError(f"Debian-Paket {name} · {exc}") from exc
+
+    def report(detail):
+        progress(f"Debian-Laufzeit · {checked} von {len(pins)} Paketen geprüft · {detail}")
+
+    # Keep only one request per worker outstanding. A failed transfer must
+    # stop its peers before the temporary directory is removed.
+    with ThreadPoolExecutor(max_workers=DEB_WORKERS) as pool:
+        try:
+            report("Download beginnt")
+            while checked < len(pins):
+                while len(pending) < DEB_WORKERS:
+                    if any(f.done() and f.exception() for f in pending):
+                        break
+                    name = next(remaining, None)
+                    if name is None:
+                        break
+                    pending[pool.submit(fetch, name)] = name, time.monotonic()
+                done, _ = wait(pending, timeout=DEB_HEARTBEAT, return_when=FIRST_COMPLETED)
+                if not done:
+                    name, started = next(iter(pending.values()))
+                    report(f"{name} wird geladen ({int(time.monotonic() - started)} s)")
+                    continue
+                # Surface any completed error before unpacking other files.
+                archives = [(future.result(), pending.pop(future)[0]) for future in done]
+                for archive, name in archives:
+                    checked += 1
+                    report(f"{name} wird entpackt")
+                    unpack_deb(archive, root, links, budget)
+                    archive.unlink()
+        finally:
+            stop.set()
+            for future in pending:
+                future.cancel()
     runtime_links(root, links)
     if not arm_executable(root / LIB / 'ld-linux-aarch64.so.1'):
         raise ValueError("Der ARM64-Lader fehlt.")

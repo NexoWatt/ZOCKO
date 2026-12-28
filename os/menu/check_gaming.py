@@ -109,6 +109,112 @@ def check_boost(page, tap, pc, calls, state):
     expect(popup).to_be_hidden()
 
 
+def check_arm_setup(page, tap, arm, job, requests, data, steam_calls):
+    """Run both user-confirmed attempts and an independent FEX opt-in."""
+    popup=page.locator('#popup')
+    device,steam=data['hardware'],data['apps'][0]
+    def button(action):
+        return popup.locator(f'[data-action="{action}"]')
+    def downloads():
+        return [r for r in requests if r['action'] in ('games-arm','games-fex')]
+    def status(primary, label):
+        expect(button(primary)).to_have_text(label)
+        expect(button('games:arm-details')).to_have_text('Details')
+        expect(button('dismiss')).to_be_visible()
+        expect(popup.locator('.actions button')).to_have_count(3)
+        expect(popup.locator('button.sel')).to_have_count(1)
+        assert not popup.locator('img').count()
+        check_tv_dialog(page,'Steam für ARM64')
+
+    tap('games:home','main')
+    tap('games:arm')
+    status('games:arm','Neu prüfen')
+    expect(popup).to_contain_text('16 KiB')
+    assert not downloads()
+
+    arm.update(pagesize=4096,canInstall=True,message='Laufzeit fehlt.')
+    job.update(free=9)
+    tap('games:arm')
+    status('os:ota-storage','Speicherplatz prüfen')
+    expect(popup).to_contain_text('9 GiB')
+    tap('games:arm-details')
+    expect(button('games:arm')).to_have_text('Zurück')
+    expect(button('games:setup:fex')).to_have_count(0)
+    assert not downloads()
+    job.update(free=14)
+    tap('games:arm')
+    status('games:confirm:arm','Steam herunterladen')
+    expect(popup).to_contain_text('Valve')
+    expect(popup).to_contain_text('10 GiB')
+    assert not downloads()
+    install=dict(action='games-arm', confirm='yes')
+    tap('games:confirm:arm')
+    expect(popup).to_contain_text('Valve-Paket')
+    assert downloads()==[install]
+    job.update(message='32 MiB geladen')
+    expect(popup).to_contain_text('32 MiB geladen')
+    tap('dismiss')
+    expect(popup).to_be_hidden()
+
+    # The worker may finish after the progress dialog was closed. Its error
+    # must survive the next hardware probe and must not trigger another job.
+    job.update(busy=False,failed=True,message='Prüfsumme falsch. <img src=x>')
+    tap('games:home','main')
+    tap('games:arm')
+    status('games:confirm:arm','Erneut herunterladen')
+    expect(popup.get_by_role('alert')).to_contain_text('Prüfsumme falsch.')
+    assert downloads()==[install]
+    tap('games:confirm:arm')
+    expect(popup).to_contain_text('Valve-Paket')
+    assert downloads()==[install,install]
+    arm.update(ready=True,installed=True,canInstall=False,message='Steam ARM64 erkannt.')
+    device.update(steamArm=True,armFex=False,armProton=False)
+    steam['native']=True
+    job.update(busy=False,failed=False,message='Steam für ARM64 wurde eingerichtet.')
+    status('games:steam','Steam starten')
+    expect(popup).not_to_contain_text('Prüfsumme falsch.')
+    assert not steam_calls
+    with page.expect_response('**/api/apps'), page.expect_response('**/api/launch'):
+        tap('games:steam')
+    expect(popup).to_be_hidden()
+    assert steam_calls==[dict(id='app_steam')]
+    steam_calls.clear()
+
+    # Repeat with stale inventory, closing the search while the scan is in flight.
+    steam['native']=device['steamArm']=False
+    with page.expect_response('**/api/apps'):
+        tap('book:refresh','main')
+    tap('games:home','main')
+    tap('games:arm')
+    steam['native']=device['steamArm']=True
+    pending=[]
+    page.route('**/api/apps',lambda route: pending.append(route),times=1)
+    with page.expect_request('**/api/apps'):
+        tap('games:steam')
+    expect(popup).to_contain_text('Steam wird gesucht')
+    tap('dismiss')
+    expect(popup).to_be_hidden()
+    with page.expect_event('requestfinished',predicate=lambda req: req.url==URL+'api/apps'):
+        pending.pop().fulfill(json=data)
+    tap('games:home','main')
+    tap('games:arm')
+    expect(button('games:steam')).to_be_visible()
+    assert not steam_calls
+    tap('games:arm-details')
+    tap('games:setup:fex')
+    expect(button('games:confirm:fex')).to_be_visible()
+    assert downloads()==[install,install]
+    tap('games:confirm:fex')
+    expect(popup).to_contain_text('Arch-Linux-Abbild')
+    assert downloads()==[install,install,dict(action='games-fex',confirm='yes')]
+    tap('dismiss')
+    expect(popup).to_be_hidden()
+    arm.update(fex=True)
+    device.update(armFex=True)
+    job.update(busy=False,failed=False,message='FEX-Gastsystem ist eingerichtet.')
+    print('OK · ARM64 Steam consent, background failure, retry, first launch, cancelled search and separate FEX setup')
+
+
 def test(browser, pc):
     page=browser.new_page(viewport=dict(width=800,height=480),has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -119,6 +225,7 @@ def test(browser, pc):
     device=dict(arch='x86_64' if pc else 'arm64',model='Steam Deck' if pc else 'Raspberry Pi 5',ramMiB=3900,freeMB=20)
     data=dict(platform='linux',hardware=device,apps=[steam],games=[],localTitles=[])
     arm=dict(pagesize=16384,ready=False,canInstall=False,fex=False,proton=False,message='16 KiB · <img src=x>')
+    job=dict(busy=False,failed=False,message='',job='',free=14,minimum=10)
     exe=dict(id='a'*32,name='Windows <svg>',source='Wine',detail='Test.exe')
     state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
     sessions, operations=[], []
@@ -212,7 +319,12 @@ def test(browser, pc):
                     device["requirements"]={"123":item}
                 return route.fulfill(json=dict(ok=True,item=item))
             if action=='games-status':
-                return route.fulfill(json=dict(ok=True,arm=arm,free=14,minimum=4 if pc else 10,wine=True,games=[exe]))
+                if pc:return route.fulfill(json=dict(ok=True,free=14,minimum=4,wine=True,games=[exe]))
+                return route.fulfill(json=dict(ok=True,arm=arm,**job))
+            if action in ('games-arm','games-fex') and not pc:
+                job.update(busy=True,failed=False,job=action[6:],
+                           message='Valve-Paket wird geladen.' if action=='games-arm' else 'Arch-Linux-Abbild wird geladen.')
+                return route.fulfill(json=dict(ok=True,**job))
             if action=='native-install':
                 game['installed']=True
                 data['localTitles']=[dict(game,id='native:mrrescue')]
@@ -306,6 +418,8 @@ def test(browser, pc):
     expect(page.locator('#popup')).to_be_hidden()
     assert dict(action='native-play',id='mrrescue') in requests
     tap('games:home','main')
+    tap('games:more')
+    if pc:expect(page.locator('#popup [data-action="games:android"]')).to_have_count(0)
     tap('games:lookup')
     for n in '123':tap('games:digit:'+n)
     tap('games:find')
@@ -318,7 +432,6 @@ def test(browser, pc):
     assert not page.locator('#popup img').count()
     tap('games:home')
     if pc:
-        assert not page.locator('#popup [data-action="games:android"]').count()
         tap('games:windows')
         tap('games:exe:'+exe['id'])
         expect(page.locator('#popup')).to_contain_text('Windows <svg>')
@@ -326,6 +439,7 @@ def test(browser, pc):
         expect(page.locator('#popup')).to_be_hidden()
         assert dict(action='games-exe',id=exe['id'],confirm='yes') in requests
     else:
+        tap('games:more')
         tap('games:android')
         tap('games:android:guide')
         tap('games:android')
@@ -336,21 +450,7 @@ def test(browser, pc):
         expect(page.locator('#popup')).to_contain_text('Der Pi startet neu')
         assert dict(action='android-boot',confirm='yes',token='test') in requests
         tap('dismiss')
-        tap('games:home','main')
-        tap('games:arm')
-        expect(page.locator('#popup')).to_contain_text('16 KiB')
-        assert not page.locator('#popup img,[data-action="games:setup:arm"]').count()
-        arm.update(pagesize=4096,canInstall=True)
-        tap('games:arm')
-        tap('games:setup:arm')
-        assert not any(r['action']=='games-arm' for r in requests)
-        tap('games:home')
-        arm.update(ready=True,canInstall=False)
-        device.update(steamArm=True,armFex=False,armProton=False)
-        steam['native']=True
-        tap('games:arm')
-        expect(page.locator('[data-action="games:setup:fex"]')).to_be_visible()
-        tap('dismiss')
+        check_arm_setup(page,tap,arm,job,requests,data,steam_calls)
         tap('book:refresh','main')
     tap('filter:4','main')
     expect(page.locator('#book-grid [data-item="game_stardew"]')).to_contain_text('Platz prüfen')

@@ -8,9 +8,11 @@ import stat
 import subprocess
 import tarfile
 import tempfile
+from threading import Barrier, Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 import zipfile
 
 import arm_index
@@ -243,14 +245,75 @@ class Install(unittest.TestCase):
         self.assertFalse(arm.status()['canInstall'])
         self.opener.assert_not_called()
 
+    def test_native_client_libraries_in_runtime(self):
+        self.assertTrue({"libpipewire-0.3-0t64", "libnm0", "libssh2-1t64"}.issubset(arm_index.SEEDS))
+
+    def test_valve_library_aliases_and_helpers(self):
+        # The ARM64 ZIP uses a mix of separators. Aliases precede their files
+        # and even the web helper and graphics probes lack execute bits.
+        def entry(name, mode):
+            item = zipfile.ZipInfo('steamrtarm64\\' + name)
+            item.create_system = 3
+            item.external_attr = mode << 16
+            return item
+
+        libs = {'libcurl.so': 'libcurl.so.4.8.0', 'libnghttp2.so': 'libnghttp2.so.14.20.1',
+                'libnghttp2.so.14': 'libnghttp2.so.14.20.1'}
+        items = [(entry('libs/', stat.S_IFDIR), b'')]
+        items.extend((entry('libs\\'+k, stat.S_IFLNK | 0o755), v.encode()) for k,v in libs.items())
+        items.extend((entry('libs/'+name, stat.S_IFREG | 0o666), ELF) for name in sorted(set(libs.values())))
+        for name in ('steam', 'steamwebhelper', 'steamwebhelper.sh', 'steam_monitor', 'vulkandriverquery'):
+            items.append((entry(name, stat.S_IFREG | 0o666), ELF))
+        binary = archive(items)
+        self.sources[arm.BETA] = self.sources[arm.BETA].replace(
+            digest(self.sources[arm.VALVE + NAME]).encode(), digest(binary).encode())
+        self.sources[arm.VALVE + NAME] = binary
+        arm.provision("install")
+        root = self.home / arm.STEAM / 'steamrtarm64'
+        self.assertTrue(arm.status()['ready'])
+        for name, actual in libs.items():
+            f = root / 'libs' / name
+            self.assertFalse(f.is_symlink())
+            self.assertTrue(f.samefile(root / 'libs' / actual))
+            self.assertFalse(f.stat().st_mode & 0o111)
+        for name in ('steam', 'steamwebhelper', 'steamwebhelper.sh', 'steam_monitor', 'vulkandriverquery'):
+            self.assertTrue(os.access(root / name, os.X_OK))
+
+    def test_unsafe_library_aliases_rejected(self):
+        base = 'steamrtarm64/libs/'
+        def alias(name, dest):
+            link = zipfile.ZipInfo(base + name)
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o755) << 16
+            return link, dest
+        ok = alias('libcurl.so', b'libcurl.so.4')
+        for i, entries in enumerate((
+                [ok],
+                [alias('libcurl.so', b'/etc/passwd')],
+                [alias('libcurl.so', b'../steam')],
+                [alias('libcurl.so', b'..\\steam')],
+                [alias('libcurl.so', b'libcurl.so.4\0')],
+                [alias('libcurl.so', b'libother.so.4'), (base+'libother.so.4', ELF)],
+                [alias('libcurl.so', b'libcurl.so.4'), (base+'libcurl.so.4/', b'')],
+                [ok, alias('libcurl.so.4', b'libcurl.so.4.8'), (base+'libcurl.so.4.8', ELF)],
+                [ok, (base+'libcurl.so.4', ELF), (base+'libcurl.so/injected', ELF)],
+                [ok, (base+'libcurl.so.4', ELF), ('steamrtarm64\\libs\\libcurl.so', ELF)],
+                [alias('evil.so', b'evil.so.4'), (base+'evil.so.4', ELF)])):
+            path = self.home / 'bad.zip'
+            path.write_bytes(archive([(arm.BINARY, ELF), *entries]))
+            target = self.home / f'target-{i}'
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                arm.unpack_client(path, target)
+            self.assertFalse(any(f.is_symlink() for f in target.rglob('*')))
+
     def test_malicious_archives(self):
         item = zipfile.ZipInfo('steamrtarm64/steam')
         item.external_attr = (stat.S_IFLNK | 0o755) << 16
-        for path in (item, '../test', 'bad\\..\\name', '/bad'):
+        for n, path in enumerate((item, '../test', 'bad\\..\\name', '/bad', 'C:\\bad')):
             archive_path = self.home / 'bad.zip'
             archive_path.write_bytes(archive([(path, b'test')]))
             with self.assertRaises(ValueError):
-                arm.unpack_client(archive_path, self.home / 'target')
+                arm.unpack_client(archive_path, self.home / f'bad-{n}')
         path = self.home / 'bad.deb'
         path.write_bytes(deb([("usr/bin/../../../bad", ELF)]))
         with self.assertRaises(ValueError):
@@ -274,6 +337,94 @@ class Install(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), b"abcdef")
                 request = self.opener.return_value.open.call_args.args[0]
                 self.assertEqual(request.headers["Range"], "bytes=3-")
+
+    def test_debian_stops_peers_on_missing_pin(self):
+        # A later transfer fails while the first one is still waiting. Never
+        # queue the whole runtime or lose the failure behind the first file.
+        pins = {f"lib{i}": [f"pool/main/lib{i}.deb", digest(b"x"), 1] for i in range(20)}
+        arm.PINS.write_text(json.dumps(pins))
+        barrier = Barrier(4, timeout=3)
+        heartbeat, stopped = Event(), Event()
+        messages, opened, cancelled = [], [], []
+
+        def progress(message):
+            messages.append(message)
+            if "wird geladen (" in message:
+                heartbeat.set()
+
+        def network(url, timeout):
+            name = Path(url).stem
+            opened.append(name)
+            barrier.wait()
+            if name == "lib2":
+                self.assertTrue(heartbeat.wait(3))
+                raise HTTPError(url, 404, "Not Found", {}, BytesIO())
+            if stopped.wait(3):
+                cancelled.append(name)
+            return self.open(arm.DEBIAN + "pool/main/test.deb", timeout)
+
+        self.opener.return_value.open.side_effect = network
+        with patch.object(arm, "DEB_HEARTBEAT", .02), patch.object(arm, "Event", return_value=stopped):
+            with self.assertRaisesRegex(ValueError, "lib2 .*HTTP 404"):
+                arm.install_runtime(self.home, progress)
+        self.assertIn("0 von 20", messages[0])
+        self.assertCountEqual(opened, ["lib0", "lib1", "lib2", "lib3"])
+        self.assertCountEqual(cancelled, ["lib0", "lib1", "lib3"])
+        self.assertFalse(any(self.home.glob("*.deb")))
+
+    def test_debian_progress_is_independent_of_submission_order(self):
+        pins = json.loads(arm.PINS.read_text())
+        for i in range(8):
+            name = f"lib{i}"
+            data = deb([(f"./usr/lib/{name}", ELF)])
+            path = f"pool/main/{name}.deb"
+            pins[name] = [path, digest(data), len(data)]
+            self.sources[arm.DEBIAN + path] = data
+        arm.PINS.write_text(json.dumps(pins))
+        first_done = Event()
+        messages = []
+
+        def progress(message):
+            messages.append(message)
+            if "von 9 Paketen geprüft · lib" in message:
+                first_done.set()
+
+        def network(url, timeout):
+            if url.endswith("/test.deb"):
+                self.assertTrue(first_done.wait(3))
+            return self.open(url, timeout)
+
+        self.opener.return_value.open.side_effect = network
+        runtime = arm.install_runtime(self.home, progress)
+        self.assertIn("9 von 9", messages[-1])
+        self.assertEqual(len(list((runtime / "usr/lib").glob("lib[0-7]"))), 8)
+        self.assertFalse(any(self.home.glob("*.deb")))
+
+    def test_debian_timeout_and_retries(self):
+        url = arm.DEBIAN + "pool/main/test.deb"
+        opening = self.opener.return_value.open
+        dest = self.home / "test.deb"
+        # A slow response makes steady progress, never raising a socket timeout.
+        clock = SimpleNamespace(now=0)
+        stream = self.open(url, 15)
+
+        def slow(size):
+            clock.now += 61
+            return b"x"
+
+        stream.read1 = slow
+        opening.side_effect = [stream]
+        with patch.object(arm, "time", SimpleNamespace(monotonic=lambda: clock.now)):
+            with self.assertRaisesRegex(ValueError, "Zeitlimit"):
+                arm.download(url, dest, arm.MIB)
+        self.assertLessEqual(opening.call_args.kwargs["timeout"], 15)
+        self.assertEqual(clock.now, 122)
+        opening.reset_mock()
+        opening.side_effect = [HTTPError(url, 503, "Unavailable", {}, BytesIO()) for _ in range(3)]
+        with patch.object(arm.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "HTTP 503"):
+                arm.download(url, dest, 1)
+        self.assertEqual(opening.call_count, 3)
 
     def test_dependency_pins(self):
         index = ''.join(f'Package: {name}\nArchitecture: arm64\nSHA256: {"0"*64}\n'

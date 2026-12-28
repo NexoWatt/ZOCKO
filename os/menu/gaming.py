@@ -19,7 +19,7 @@ REF = f"app/{WINE}/x86_64/stable"
 MINIMUM = 4
 ROOTS = ("Windows", "Downloads/Windows")
 _lock = threading.Lock()
-_task = dict(busy=False, message="", job="")
+_task = dict(busy=False, message="", job="", failed=False)
 
 
 def pc():
@@ -145,6 +145,7 @@ def progress(message):
 
 
 def worker(job):
+    failed = True
     message = "Einrichtung fehlgeschlagen. Prüfe Verbindung und freien Speicher."
     try:
         if job == "wine":
@@ -154,13 +155,14 @@ def worker(job):
             import arm_steam
             arm_steam.provision("fex" if job == "fex" else "install", progress)
             message = "FEX-Gastsystem ist eingerichtet." if job == "fex" else "Steam für ARM64 wurde eingerichtet."
+        failed = False
     except ValueError as exc:
         message = str(exc)[:240]
     except (OSError, RuntimeError, subprocess.SubprocessError):
         pass
     finally:
         with _lock:
-            _task.update(busy=False, message=message)
+            _task.update(busy=False, failed=failed, message=message)
 
 
 def request(data):
@@ -177,7 +179,7 @@ def request(data):
                 response.update(wine=wine(), games=exe_list(), minimum=MINIMUM)
             else:
                 import arm_steam
-                response.update(arm=arm_steam.status(), minimum=10)
+                response.update(arm=arm_steam.status(), minimum=arm_steam.MIN_FREE_GIB)
             return dict(response, ok=True, free=shutil.disk_usage(HOME).free // 1024**3)
         if data == {"action": "games-exe", "id": data.get("id"), "confirm": "yes"} and pc():
             play(data.get("id"))
@@ -191,6 +193,8 @@ def request(data):
             state = arm_steam.status()
             if action == "games-fex" and (not state["ready"] or state["fex"]):
                 return invalid
+            if shutil.disk_usage(HOME).free < arm_steam.MIN_FREE_GIB * 1024**3:
+                return {"ok": False, "error": f"Für die Einrichtung müssen {arm_steam.MIN_FREE_GIB} GiB frei sein."}
             if action == "games-arm" and (not state["canInstall"] or state["ready"]):
                 return invalid
         with _lock:
@@ -198,7 +202,7 @@ def request(data):
                 return {"ok": False, "error": "Ein Download läuft bereits."}
             thread = threading.Thread(target=worker, args=(action[6:],), daemon=True)
             thread.start()
-            _task.update(busy=True, job=action[6:], message="Einrichtung läuft. Lass das Gerät eingeschaltet.")
+            _task.update(busy=True, failed=False, job=action[6:], message="Einrichtung läuft. Lass das Gerät eingeschaltet.")
             return dict(ok=True, **_task)
     except ValueError as exc:
         return {"ok": False, "error": str(exc)[:240]}

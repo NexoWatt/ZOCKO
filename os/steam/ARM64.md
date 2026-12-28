@@ -5,7 +5,7 @@ ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf de
 ## Einrichtung
 
 1. Starte das **Pi-Abbild**, verbinde den Pi mit dem Internet und prüfe den freien Datenbereich. Die Einrichtung setzt mindestens **10 GiB frei** voraus. Für Spiele, Proton und Systemupdates brauchst du zusätzlich Platz. Unter **System → Speicherplatz → Speicher erweitern** kannst du ungenutzten Platz auf dem ZOCKO-Medium freigeben.
-2. Öffne **System → Spiele → Steam für ARM64 → Steam einrichten** und bestätige mit **Herunterladen**. ZOCKO prüft den Kernel und lädt den Client sowie eine separate Debian-Laufzeit. Die Einrichtung verändert weder die Pi-Startdateien noch die Alpine-Paketverwaltung.
+2. Öffne **System → Spiele → Steam für ARM64** und wähle **Steam herunterladen**. ZOCKO prüft den Kernel und lädt den Client sowie eine separate Debian-Laufzeit. Die Einrichtung verändert weder die Pi-Startdateien noch die Alpine-Paketverwaltung.
 3. Wähle **Steam starten** und melde dich im Client an. Lass den Client seine eigenen Updates und Laufzeiten laden. Für die Ersteinrichtung sind eine Maus und Tastatur hilfreich.
 4. Wähle zunächst ein leichtes Spiel aus deiner Bibliothek. Ein guter Ausgangspunkt für den Test sind 720p und niedrige Grafikdetails. Installiere das Spiel in der Standardbibliothek und wähle in ZOCKO **System → Spiele → Bibliothek neu laden**.
 
@@ -13,7 +13,7 @@ ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf de
 | --- | --- |
 | Linux für ARM64 | Einen zum Pi passenden ARM64-Build des Spiels |
 | Windows für x86 oder x64 | In Steam unter **Eigenschaften → Kompatibilität** eine für ARM64 angebotene Proton-Version wählen. Sie enthält eine eigene FEX-Übersetzung. Fehlt diese Auswahl, ist der Windows-Start darüber nicht verfügbar. |
-| Linux für x86 oder x64 | Steam beenden, **System → Spiele → Steam für ARM64 → FEX-Gastsystem laden** wählen und Steam erneut starten. Steam muss das passende FEX-Werkzeug für den Titel bereitstellen. |
+| Linux für x86 oder x64 | Steam beenden, **System → Spiele → Steam für ARM64 → Details → FEX-Gastsystem laden** wählen und Steam erneut starten. Steam muss das passende FEX-Werkzeug für den Titel bereitstellen. |
 
 Für eigene Programme steht im Steam-Fenster der Ordner `/home/zocko/ZOCKO/Downloads` zur Verfügung. Füge nur vertrauenswürdige Dateien als Steam-fremdes Spiel hinzu. Das Steam-Profil hat Schreibzugriff auf diesen Ordner. Ein Windows-Programm braucht auch hier ein passendes Proton für ARM64. ZOCKO führt heruntergeladene Programme nicht automatisch aus.
 
@@ -25,6 +25,10 @@ Unter **Store → Free-to-Play** lässt sich der lokale Steam-Client getrennt vo
 
 ## Wenn die Einrichtung stoppt
 
+- **„Ungültiger Eintrag im Steam-Archiv“** – Aktualisiere ZOCKO OS auf 0.12.9 oder neuer und wähle erneut **Steam herunterladen**. Die korrigierte Version erkennt die internen Bibliotheksverweise des ARM64-Pakets. Du musst dafür keine Ordner löschen.
+- **Im Hintergrund laden** – Öffne **System → Spiele → Steam für ARM64** erneut. Bis zum Beenden der ZOCKO-Sitzung bleibt dort der letzte Fehler sichtbar. Ist ein weiterer Versuch möglich, wähle **Erneut herunterladen**. Nach erfolgreicher Einrichtung erscheint **Steam starten**.
+- **FEX oder Proton fehlen** – Beides ist für die Anmeldung im Client optional. Die Zusatzfunktionen findest du unter **Details**.
+
 - **Seitengröße** – Der Steam-Client benötigt derzeit einen Kernel mit 4 KiB großen Speicherseiten. Bei 16 oder 64 KiB bleibt die Installation gesperrt. ZOCKO schreibt keinen anderen Kernel auf das Medium.
 - **Unvollständige Installation** – Ein belegter Steam-Ordner wird nicht überschrieben. Sichere vorhandene Bibliotheken und Spielstände vor manuellen Änderungen.
 - **Prüfsumme oder Download** – Starte die Einrichtung erneut. Bei dauerhaft fehlenden Herstellerdateien oder einer geänderten Version ist ein aktualisierter Paketstand in ZOCKO erforderlich. ZOCKO akzeptiert keine ungeprüfte Ersatzdatei.
@@ -34,8 +38,12 @@ Unter **Store → Free-to-Play** lässt sich der lokale Steam-Client getrennt vo
 
 Der Systembau erzeugt mit `arm_index.py` aus dem bereits durch `os/retro-runtime/build.py` authentifizierten Debian-Trixie-Index eine Liste von Paketpfaden, Größen und SHA-256-Prüfsummen. Der Installer entpackt die Dateien als Konsolenbenutzer ohne Debian-Installationsskripte. Die Laufzeit liegt unter `~/.local/share/zocko/steam-arm64`. Wie beim [Armbian-Verfahren](https://docs.armbian.com/software/steam/) wird innerhalb dieser Laufzeit der ältere Bibliotheksname `libvpx.so.6` auf `libvpx.so.9` abgebildet. Das garantiert keine vollständige ABI-Kompatibilität.
 
+Der Installer prüft bis zu vier Debian-Pakete gleichzeitig. Bleibt ein Download hängen, zeigt er den Paketnamen und die Wartezeit. Schlägt die Prüfung fehl, stoppt der laufende Auftrag. Die Einrichtung ersetzt keine vorhandene Spielebibliothek.
+
 Der [Valve-Betakanal](https://client-update.fastly.steamstatic.com/steam_client_publicbeta_linuxarm64) liefert Dateiname und SHA-256 des ARM64-Clients. Die Vertrauensbasis für dieses Manifest ist HTTPS. Der Client liegt in `~/.local/share/Steam`. ZOCKO prüft vor der Freigabe den ELF-Typ und lässt den Debian-Lader die direkten Abhängigkeiten auflösen. Bubblewrap bindet für den Start die Laufzeit schreibgeschützt ein und stellt ein separates Benutzerprofil bereit. Der Client nutzt X11, Grafik, Eingabegeräte, Audio und Netzwerk. Diese Integration ist keine Sicherheitsgrenze für fremde Spiele.
 
 Das optionale [Arch-Gastsystem von FEX](https://rootfs.fex-emu.gg/ArchLinux/2026-08-11/ArchLinux.sqsh) wird nach Abgleich der fest hinterlegten SHA-256 mit `unsquashfs` ohne Netzwerkzugriff entpackt. Die Prüfsumme ist auch bei [Armada](https://github.com/armada-os/armada/blob/eb9ebc32c7b2f2153536c11618650495e490cb9c/packages/fex-rootfs-archlinux/fex-emu-rootfs-archlinux.spec) und [Retroforge](https://github.com/retroforge-linux/os-build/blob/0e0665cf30be4bbd0fbf71d7e07317ae8375ef07/packages/mesa-x86/guest.pin) dokumentiert. Das Gastsystem liegt in `~/.local/share/fex-emu/RootFS/ArchLinux` und wird nur für Steam unter `/usr/share/guestos/fex-mesa` eingebunden. Die Debian-Laufzeit und das FEX-Gastsystem bleiben im Benutzerprofil erhalten. Sie werden bei einem ZOCKO-Update nicht automatisch ersetzt.
 
-Die [Rückmeldung von Valve zum ARM64-Client](https://github.com/ValveSoftware/steam-for-linux/issues/13745) beschreibt die Einschränkungen bei der Seitengröße. Die Offline-Tests laufen mit `python3 -B os/steam/test_arm_steam.py` und verwenden lokale Testpakete. Ein vollständiger Download, eine Anmeldung, die Grafikbeschleunigung und ein echter Spielstart mit FEX oder Proton auf einem physischen Pi 5 stehen noch aus.
+Die [Rückmeldung von Valve zum ARM64-Client](https://github.com/ValveSoftware/steam-for-linux/issues/13745) beschreibt die Einschränkungen bei der Seitengröße. Die Entpackprüfung vom 28.12.2026 mit dem per SHA-256 geprüften Valve-Paket `bins_linuxarm64_linuxarm64.zip.3516b3a6f07100d33e43bb20bc8af85231184210` umfasste 50 reguläre Dateien, zwei Ordner und drei Bibliotheksverweise. Nur die bekannten Namen von libcurl und libnghttp2 dürfen auf passende Versionsdateien desselben Archivordners zeigen. Die Verweise entstehen als zusätzliche Dateinamen erst nach dem Entpacken. ZOCKO verteilt das Valve-Archiv nicht mit.
+
+Die Offline-Tests laufen mit `python3 -B os/steam/test_arm_steam.py` und verwenden lokale Testpakete. Ein vollständiger Download, eine Anmeldung, die Grafikbeschleunigung und ein echter Spielstart mit FEX oder Proton auf einem physischen Pi 5 stehen noch aus.

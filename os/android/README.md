@@ -38,7 +38,7 @@ dtoverlay=android-usb
 
 1. Starte ZOCKO von der microSD. Schließe das vorbereitete Android-Laufwerk als einzigen USB-Massenspeicher an. Entferne auch andere USB-Sticks und Kartenleser.
 2. Speichere laufende Spiele und schließe externe Apps. Beende gegebenenfalls das Softwareupdate samt Neustart.
-3. Öffne **Bibliothek → Lokal spielen → Android auf dem Pi 5 → Android-Laufwerk prüfen**. Bestätige den Neustart innerhalb von 90 Sekunden. Lass das USB-Laufwerk während des Wechsels angeschlossen und verändere die USB-Verkabelung nicht.
+3. Öffne **Bibliothek → Lokal spielen → Weitere Optionen → Android auf dem Pi 5 → Android-Laufwerk prüfen**. Bestätige den Neustart innerhalb von 90 Sekunden. Lass das USB-Laufwerk während des Wechsels angeschlossen und verändere die USB-Verkabelung nicht.
 4. Zur Rückkehr schaltest du Android vollständig aus. Ziehe das USB-Laufwerk ab und starte den Pi wieder mit der ZOCKO-Karte. Falls Android nicht startet, schalte den Pi aus und kehre auf diesem Weg zu ZOCKO zurück.
 
 **Verwende nur ein persönlich geprüftes, vertrauenswürdiges Laufwerk.** Android kann bei eingelegter microSD auf die ZOCKO-Karte zugreifen. Bestätige in Android keine Formatierung dieser Karte. Für den vollständig getrennten Betrieb kannst du den Pi ausschalten und die SD-Karte für den gesamten Android-Betrieb herausnehmen. Der Anbieter beschreibt den USB-Start mit entfernter SD-Karte. Der gemeinsame Betrieb beider Laufwerke ist die experimentelle Erweiterung von ZOCKO.

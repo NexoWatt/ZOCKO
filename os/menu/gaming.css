@@ -2,6 +2,7 @@
 .local-games .actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55em;align-items:stretch}
 .local-games .actions button {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start;line-height:1.28}
 .local-games .actions button:last-child:nth-child(odd) {grid-column:1/-1}
+.local-games .steam-failure {border-left:.21em solid #ffc492;padding:.5em .8em;color:#ffdfc2;background:#ffbe6112}
 .local-games progress {width:100%;accent-color:#58dec6}
 .game-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75em 1em;text-align:left;padding:.8em 0;border-block:1px solid #ffffff24}
 .game-facts small,.game-facts strong {display:block}
