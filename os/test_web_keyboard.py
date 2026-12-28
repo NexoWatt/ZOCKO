@@ -37,6 +37,8 @@ class KeyboardBridge(unittest.TestCase):
         self.assertEqual(page['run_at'], 'document_start')
         self.assertFalse(page.get('all_frames'))
         self.assertEqual(page['js'], ['page.js'])
+        self.assertEqual(set(page['exclude_matches']), {'https://luna.amazon.de/*','https://luna.amazon.com/*'})
+        self.assertNotIn('exclude_matches', manifest['content_scripts'][0])
         self.assertNotIn('chrome.runtime', (EXT / 'page.js').read_text())
 
     def test_requests(self):

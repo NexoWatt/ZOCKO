@@ -43,6 +43,33 @@ class RouterTests(unittest.TestCase):
             self.bridge.assert_called_with("luna",{"open":""})
         self.resume.assert_not_called()
 
+    def test_german_picks_use_the_luna_sign_in_origin(self):
+        self.assertTrue(router.LUNA)
+        for url in router.LUNA.values():
+            self.assertTrue(url.startswith(APPS["luna"]["url"] + "game/"))
+
+    def test_compat_is_a_separate_native_profile_not_an_alias_for_last_session(self):
+        import game_sessions
+        with patch.object(router.stream_session,"PROFILES",Path("/home/zocko/.local/share")), \
+             patch.object(router.stream_performance,"tune") as tune:
+            argv=router.prepare("luna-compat",build)
+            self.assertEqual(game_sessions.stream_key(argv),"screen:luna-compat")
+            self.assertEqual(argv[-2:],["--","https://luna.amazon.de/"])
+            self.assertIn("--disable-extensions",argv)
+            self.assertIn("--class=ZockoStream",argv)
+            self.assertNotIn("--kiosk",argv)
+            self.assertNotIn("--force-dark-mode",argv)
+            self.assertFalse(any(s.startswith(("--load-extension","--user-agent","--no-sandbox","--disable-gpu")) for s in argv))
+            self.bridge.assert_not_called()
+            tune.assert_not_called()
+            self.assertRaises(ValueError,router.prepare,"luna-compat",build)
+            router.closed("screen:luna-compat")
+            self.assertEqual(router.prepare("luna-compat",build),argv)
+            self.resume.return_value=True
+            self.assertIsNone(router.prepare("luna-compat",build))
+            self.assertRaises(ValueError,router.prepare,"luna-compat",lambda _:build("xbox"))
+            self.assertRaises(ValueError,router.prepare,"luna-compat",lambda _:build("luna")[:-1]+["https://example.org/"])
+
     def test_explicit_title_goes_to_its_own_tab(self):
         url="https://luna.amazon.de/game/test"
         game=router.stream_bridge.title("luna",url)

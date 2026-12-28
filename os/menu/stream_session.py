@@ -7,7 +7,7 @@ import subprocess
 
 
 PROFILES = Path.home() / ".local/share"
-PROVIDERS = {"luna", "geforcenow", "xbox", "boosteroid", "shadow", "antstream"}
+PROVIDERS = {"luna", "luna-compat", "geforcenow", "xbox", "boosteroid", "shadow", "antstream"}
 PROC = Path("/proc")
 ERROR = "Das offene Streaming-Fenster konnte nicht sicher aktiviert werden. Bitte erneut versuchen."
 
