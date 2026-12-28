@@ -31,10 +31,28 @@ PY
 )
 if [[ -z "${JSON_JAR:-}" ]]; then
     JSON_JAR=$temp/json.jar
-    curl -fsS --proto '=https' --retry 2 -o "$JSON_JAR" \
-      https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar
+    artifact=org/json/json/20250517/json-20250517.jar
+    # A rate-limited mirror may leave a partial response. Only promote a
+    # successful transfer, then enforce the same pin as for offline builds.
+    for mirror in https://repo.maven.apache.org/maven2 \
+                  https://maven-central.storage-download.googleapis.com/maven2 \
+                  https://repo1.maven.org/maven2; do
+        if curl -fsS --proto '=https' --connect-timeout 10 --max-time 45 \
+                -o "$JSON_JAR.part" "$mirror/$artifact"; then
+            mv "$JSON_JAR.part" "$JSON_JAR"
+            break
+        fi
+    done
+    if [[ ! -f "$JSON_JAR" ]]; then
+        echo 'org.json konnte von keinem Maven-Server geladen werden.' >&2
+        exit 1
+    fi
 fi
-echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $JSON_JAR" | sha256sum -c -
+json_digest=$(sha256sum < "$JSON_JAR")
+if [[ ${json_digest%% *} != 3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796 ]]; then
+    echo 'Die SHA-256-Prüfsumme von org.json stimmt nicht.' >&2
+    exit 1
+fi
 make ui test-java
 python3 -B android/tests/check_webscreen.py
 javac -encoding UTF-8 -cp "$JSON_JAR" -d "$temp" \

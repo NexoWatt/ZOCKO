@@ -1,6 +1,6 @@
 // Only the OS launcher resolves cloud identifiers into validated destinations.
 const osStreams=(()=>{
- let recentPages=[], stats={}, busy=false, again=false, played=[], fresh=[], detected=false;
+ let live={}, recentPages=[], stats={}, busy=false, again=false, played=[], fresh=[], detected=false;
  let times=read('playedAt',{}), offset=0;
  if(!times||typeof times!=='object'||Array.isArray(times))times={};
  const visible=()=>read('lunaTiles','auto')==='show'||(read('lunaTiles','auto')==='auto'&&detected);
@@ -39,7 +39,7 @@ const osStreams=(()=>{
    return news.map(g=>items.get(g.id));
  }
  function last(){
-   const data=[...new Set([...Object.keys(times),...recent])].map(get).filter(a=>a&&
+   const data=[...new Set([...Object.keys(times),...recent])].map(get).filter(a=>a&&a.id!=='jet'&&
       (local(a)||a.kind==='Remote'||a.kind==='Stream'||a.kind==='Cloud'||a.id==='app_steam'))
       .map(a=>({...a,played:Number(times[a.id])||0}));
    const seen=new Set(), providers=new Set(played.map(g=>g.provider));
@@ -104,6 +104,16 @@ const osStreams=(()=>{
    return provider('luna','Amazon Luna')+provider('xbox','Xbox Cloud')+
      (found.length?found.map(row).join(''):'<p class="empty">'+(q?'Kein passender Eintrag.':'Öffne eine Spielseite beim Anbieter. Erkannte Titel erscheinen hier, solange das Fenster geöffnet ist.')+'</p>');
  }
+ function liveTitle(id){return live[id]}
+ function updateLive(res){
+   const next={};
+   for(const g of res?.games||[]){
+     if(known(g)&&res.playing?.[g.provider]===g.id)next['screen:'+g.provider]=entry(g).name;
+   }
+   if(JSON.stringify(next)===JSON.stringify(live))return;
+   live=next;
+   osSessions.paint();
+ }
  async function refresh(clear=false){
    if(host!=='linux'||tab!==0&&(tab!==2||cloudPage!==3))return;
    if(busy){again=clear?'clear':again||true;return}
@@ -111,6 +121,7 @@ const osStreams=(()=>{
    try{
      if(clear&&!(await hostAPI('os',{action:'stream-clear'})).ok)show('Liste konnte nicht vollständig geleert werden.');
      const res=await hostAPI('os',{action:'stream-library'});
+     updateLive(res?.ok?res:null);
      if(!res?.ok)return;
      if(res.storageError&&tab===2)show('Spielverlauf konnte nicht gespeichert werden. Prüfe den Speicherplatz.');
      const signature=()=>JSON.stringify([visible(),played,fresh]);
@@ -131,7 +142,7 @@ const osStreams=(()=>{
          if(active)choose([...grid.querySelectorAll('button')].find(b=>b.dataset.action===action&&b.dataset.item===item)||grid.querySelector('button'),false);
        }
      }
-   }catch{recentPages=[]}
+   }catch{recentPages=[];updateLive(null)}
    finally{busy=false;if(again){const clear=again==='clear';again=false;refresh(clear)}}
  }
  async function open(id){
@@ -160,5 +171,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {cards,open,refresh,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
+ return {cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
 })();

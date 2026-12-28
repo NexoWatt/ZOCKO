@@ -52,6 +52,25 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(result["fresh"], [])
         self.assertFalse(self.store.exists())
 
+    def test_playing_is_live_per_provider_even_if_history_is_unavailable(self):
+        x, l = title("xbox", 1), title("luna", 2)
+        self.live = [dict(x, played=NOW - 20), dict(l, played=NOW - 10)]
+        active = {"xbox":x["id"], "luna":l["id"]}
+        self.stats = {"playing":active, "xbox":[59,2], "luna":[60,1]}
+        result = self.snapshot()
+        self.assertEqual(result["playing"],active)
+        self.assertEqual(result["video"],{"xbox":[59,2], "luna":[60,1]})
+        self.assertNotIn("playing",self.store.read_text())
+        self.stats = {"playing":{"luna":l["id"]}, "luna":[60,1]}
+        with patch.object(library,"_exclusive",side_effect=OSError("no lock")):
+            result = self.snapshot()
+            self.assertTrue(result["storageError"])
+            self.assertEqual(result["playing"],{"luna":l["id"]})
+        self.live, self.stats = [], {}
+        result = self.snapshot()
+        self.assertEqual(result["playing"],{})
+        self.assertEqual(len(result["played"]),2)
+
     def test_confirmed_plays_keep_newest_time_and_survive_window_close(self):
         first, second = title("xbox", 1), title("luna", 2)
         self.live = [dict(first, played=NOW - 20), dict(second, played=NOW - 10)]

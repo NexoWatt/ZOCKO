@@ -43,7 +43,7 @@ Die installierten Versionen starten unter **Retro → Spiele**. Wähle ein Spiel
 
 **Spiele auf der Systemkarte** · Wenn Windows unter `ROMs` nur wenige GiB zeigt, nutze in ZOCKO OS **System → Spiele übertragen**. Damit gelangen Spiele vom PC, vom USB-Stick oder aus dem ROMs-Ordner auf die große Datenpartition. Für neue Pi-5-Karten ab 64 GB gibt es zusätzlich [40 GiB zum Kopieren im Windows-Explorer](os/card/README.md). Das Schreiben des Abbilds löscht das Ziel. Das Softwareupdate erhält die Aufteilung.
 
-**Neu in 0.12.6** · [Weiterspielen oder beenden](os/README.md#weiterspielen) nach Home und ein sparsameres N64-Profil für den Raspberry Pi 5.
+**Neu in 0.12.6** · Auf der Startseite von ZOCKO OS siehst du nach Home das laufende Spiel und kannst direkt [weiterspielen oder beenden](os/README.md#weiterspielen). Für den Raspberry Pi 5 gibt es ein sparsameres N64-Profil.
 
 **Seit 0.12.5** · [ZOCKO Web](os/README.md#zocko-web) zeigt die Seite im Vollbild mit TV-Skalierung und ausblendbarer Leiste. **Store → Free-to-Play → Asphalt Legends** bietet die Steam- und Xbox-Cloud-Wege gemeinsam an. Steam für ARM64 ist auf dem Raspberry Pi 5 experimentell. [Client einrichten und Spiele öffnen](os/README.md#free-to-play)
 
@@ -128,7 +128,7 @@ Die Bibliothek enthält **19 direkt startbare Offline-Spiele, zwei installierbar
 
 | Bereich | Was du dort findest |
 |---|---|
-| Start | Jetstrom, drei Schnellstarts und sechs direkte Cloud-Kacheln |
+| Start | Bibliothek und Remote Play, in ZOCKO OS die aktive Sitzung, dazu Schnellstarts und Empfehlungen |
 | Bibliothek | Eigene Spiele, Favoriten, Verlauf, Apps und Dienste |
 | Retro | 12 in Android integrierte Systeme, SD-Karte, 56 Systemprofile |
 | Store | Zwölf ausgewählte Retro-Neuauflagen für PC, Original-Cover und sechs offizielle Shops |
@@ -145,7 +145,7 @@ Die [Startabbilder für Raspberry Pi 5 und x86-64-PCs](os/README.md) starten vom
 
 Auf einem Linux-PC mit x86-64 kannst du die [optionale ZOCKO-Sitzung](linux/console/README.md) ausprobieren. Installiere das Debian-Paket mit den empfohlenen Paketen auf einem vorhandenen X11-Desktop und wähle beim nächsten Anmelden **ZOCKO**. Das startet die Spieleoberfläche mit einem eigenen Fenstermanager. **Super + Z** holt das Menü nach vorne. Speichere offene Spiele, bevor du dich abmeldest. Dein anderer Desktop bleibt auswählbar. Auf Android wählst du unter **System → Start-App auswählen** die ZOCKO-App. Es handelt sich um eine App und eine experimentelle Linux-Sitzung. Ein bootfähiges Systemabbild ist nicht enthalten.
 
-Auf der Startseite stehen neben Jetstrom die zuletzt gestarteten Titel, Favoriten und erkannte Spiele zur Auswahl. Die Cloud-Kacheln öffnen direkt die Seite des ausgewählten Spiels. Das Cloud-Menü beginnt mit der Spieleliste. Unter **Dienste** erreichst du die weiteren Anbieter. Ein Titel auf dem Startbildschirm bestätigt keine Lizenz und keine laufende Sitzung.
+Die Startseite bietet direkten Zugriff auf die Bibliothek und Remote Play. Jetstrom findest du unter **Bibliothek → Lokal**. Eine laufende Partie rückt in ZOCKO OS auf die große Fläche der Startseite. Die Cloud-Kacheln öffnen direkt die Seite des ausgewählten Spiels. Das Cloud-Menü beginnt mit der Spieleliste. Unter **Dienste** erreichst du die weiteren Anbieter. Empfehlungen und zuletzt gespielte Titel sind von der aktiven Sitzung getrennt. Ob du ein Spiel nutzen kannst, prüft der Anbieter.
 
 ## Android mit einer einzigen APK
 

@@ -35,7 +35,29 @@ def test():
         def key(k):p.evaluate('(k)=>{window.padKey(k);window.padKeyUp(k)}',k)
         url=(ROOT/'web/index.html').as_uri()
         p.goto(url);p.wait_for_timeout(300)
-        p.get_by_text('Spielen',exact=True).tap()
+        library = p.locator('.hero .main[data-action="page:1"]')
+        remote = p.locator('.hero [data-action="page:5"]')
+        jet = p.locator('#book-grid [data-item="jet"]')
+        assert library.is_visible() and 'Bibliothek' in library.inner_text()
+        assert remote.is_visible() and 'Remote Play' in remote.inner_text()
+        assert not p.locator('.console-top [data-item="jet"], .hero .fav').count()
+        assert 'jetstrom' not in p.locator('.hero').inner_text().casefold()
+        assert library.evaluate("b=>b.classList.contains('sel')")
+        key('right')
+        assert remote.evaluate("b=>b.classList.contains('sel')")
+        # The top navigation and the home banner have identical page actions.
+        # Refreshing the device must preserve the selected button in the banner.
+        previous = remote.element_handle()
+        p.evaluate('padResume()')
+        previous.wait_for_element_state('hidden')
+        assert remote.evaluate("b=>b.classList.contains('sel')")
+        key('a')
+        assert p.locator('#tabs .active[data-action="page:5"]').is_visible()
+        key('b')
+        library.tap()
+        assert p.locator('#tabs .active[data-action="page:1"]').is_visible()
+        assert jet.count()==1
+        jet.tap()
         assert p.locator('#jetstrom-flight').get_attribute('data-mode')=='ready'
         p.touchscreen.tap(482,298)
         p.wait_for_timeout(90)
@@ -44,13 +66,19 @@ def test():
         key('b')
         assert p.locator('#jetstrom-flight').get_attribute('data-mode')=='pause'
         key('b');assert not p.locator('canvas').count()
-        key('r');assert 'Bibliothek' in p.inner_text('.section h2')
+        assert 'Bibliothek' in p.inner_text('.section h2')
+        assert jet.evaluate("b=>b.classList.contains('sel')")
+        key('x')
+        assert jet.locator('.star').is_visible()
         p.get_by_text('Lokal',exact=True).first.tap()
         assert p.locator('.grid .tile').count()==19
         assert p.locator('.grid [data-item^="demo:"]').count()==18
-        key('b');tap('favorite')
-        assert p.locator('.fav').get_attribute('aria-pressed')=='true'
-        p.reload();p.wait_for_timeout(300);assert p.locator('.fav').get_attribute('aria-pressed')=='true'
+        key('b')
+        p.reload();p.wait_for_timeout(300)
+        assert not p.locator('.console-top [data-item="jet"], .hero .fav').count()
+        assert 'jetstrom' not in p.locator('.hero').inner_text().casefold()
+        key('y')
+        assert jet.locator('.star').is_visible()
         p.add_init_script("if (location.protocol==='file:'){ "+mock+" }");p.reload();p.evaluate('padResume()');p.wait_for_timeout(240)
         assert '82%' in p.inner_text('#battery')
         tap('page:2');tap('cloud:0')
@@ -74,6 +102,7 @@ def test():
             if w>h:
                 assert p.evaluate("document.querySelector('.tiles').getBoundingClientRect().bottom<=innerHeight")
             assert p.locator('h1').is_visible()
+            assert library.is_visible() and remote.is_visible()
         print('OK · touch/game, pause, controls, favorites, persistence, screen sizes and simulated Android bridge')
         with launcher.Server(port=0) as s,patch.object(launcher,'command',return_value=['test']),patch.object(launcher,'launch') as launch:
             th=Thread(target=s.serve_forever,daemon=True);th.start()

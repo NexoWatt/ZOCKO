@@ -15,6 +15,7 @@ const base=[
 let library={ok:true,played:[],games:[],fresh:[]};
 let now=100;
 const args={
+ osSessions:{paint(){}},
  get:id=>base.find(a=>a.id===id),all:()=>base,read:(k,d)=>state.get(k)??d,
  write:(k,v)=>state.set(k,v),host:'linux',recent:[],tab:0,Date:{now:()=>++now},
  modal:{hidden:true},pcOpen:false,$:()=>({inert:false}),render:()=>{},
@@ -31,7 +32,7 @@ async function check(){
  for(const a of base.slice(0,7))shelf.stamp(a.id);
  assert.equal(recent(),'Moonlight|Port|Steam game|');
  await shelf.open('more');
- assert.equal(recent(),'GBA|PS2|Jet|');
+ assert.equal(recent(),'GBA|PS2|');
  shelf.stamp('rom:abc');
  assert.equal(recent(),'GBA|Moonlight|Port|');
  shelf=boot();
@@ -40,14 +41,22 @@ async function check(){
  library.played=[game];library.games=[game];
  await shelf.refresh();
  assert.equal(recent(),'Example|GBA|Moonlight|');
+ assert.equal(shelf.liveTitle('screen:luna'),undefined);
+ library.playing={luna:game.id};
+ await shelf.refresh();
+ assert.equal(shelf.liveTitle('screen:luna'),'Example');
+ assert.equal(shelf.liveTitle('screen:xbox'),undefined);
+ delete library.playing;
+ await shelf.refresh();
+ assert.equal(shelf.liveTitle('screen:luna'),undefined);
  shelf.stamp('jet');
- assert.equal(recent(),'Jet|Example|GBA|');
+ assert.equal(recent(),'Example|GBA|Moonlight|');
  base.push({id:'rom:b',system:'ps1',name:'Fresh'});
  assert.match(shelf.homeTitles([],()=>''),/Neu bei dir.*Fresh/);
  base.splice(2,1);
- assert.equal(recent(),'Jet|Example|Moonlight|');
+ assert.equal(recent(),'Example|Moonlight|Port|');
  await shelf.open('clear');
- assert.equal(recent(),'Jet|Moonlight|Port|');
+ assert.equal(recent(),'Moonlight|Port|Steam game|');
  console.log('OK · mixed launch history, pagination, device reload, removal, local additions, cloud clear');
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

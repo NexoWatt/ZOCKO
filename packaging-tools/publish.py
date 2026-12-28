@@ -330,7 +330,7 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.6 · Weiterspielen, Nintendo 64 und Steam**\n\n"
-           "- **Home / PS / Guide** holt ZOCKO nach vorn. Unten **Weiterspielen** oder **System → Spiele → Laufendes Spiel** wählen. "
+           "- **Home / PS / Guide** holt ZOCKO nach vorn. Unter **Start → Aktive Sitzung** direkt **Weiterspielen** oder **Spiel beenden** wählen. Jetstrom findest du in der Bibliothek. "
            "Vor dem nächsten Spiel die aktive Partie speichern und das Beenden bestätigen. Bei Streams kann die Partie auf dem anderen Gerät weiterlaufen. "
            "[Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.6/os/README.md#weiterspielen)\n"
            "- **Retro → Optionen → N64 · Bild und Ton** für den Pi 5 mit sparsamerer Standardauflösung und optionalem Profil **Ton stabilisieren**. "

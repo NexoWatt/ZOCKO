@@ -464,7 +464,7 @@ setInterval(clock,20000);""")
  if(tab===0&&modal.hidden&&!pcOpen){
    const mini=$('footer .mini');
    if(mini)mini.textContent=el.matches('.console-quick,.console-cover')?
-     (el.querySelector('strong')?.textContent||'Spielen'):'Gedrückt halten für Favoriten';
+     (el.querySelector('strong')?.textContent||'Spielen'):'L1 / R1 · Bereich wechseln';
  }""")
     picks = json.dumps(json.loads((HERE / "luna.json").read_text()),ensure_ascii=False)
     xbox = json.dumps(json.loads((HERE / "xbox_picks.json").read_text()),ensure_ascii=False)

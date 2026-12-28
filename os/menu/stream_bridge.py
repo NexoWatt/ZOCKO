@@ -20,6 +20,9 @@ LUNA = re.compile(r"/game/([A-Za-z0-9_-]{1,100})(?:/[A-Z0-9]{10})?")
 XBOX = re.compile(r"/(?:[a-z]{2}-[a-z]{2}/)?(?:play/)?(?:products|games)/(?:([A-Za-z0-9_-]{1,100})/)?([A-Z0-9]{12})",re.I)
 PRODUCT = re.compile(r"/(?:[a-z]{2}-[a-z]{2}/)?products/([A-Z0-9]{12})/([A-Za-z0-9_-]{1,100})",re.I)
 MAX = 1024
+# quality.js samples every four seconds. Hidden or paused pages may stop
+# reporting altogether. Allow one missed sample, then forget the live hint.
+LIVE_SECONDS = 10
 
 
 def title(provider, address):
@@ -117,6 +120,7 @@ def serve():
         stats={}
         games=[]
         started=False
+        playing_until=0
         pending=None
         try:
             while True:
@@ -126,6 +130,8 @@ def serve():
                     pending=None
                 if sys.stdin in ready:
                     msg=receive()
+                    if "game" in msg or "video" in msg or "playing" in msg or "clear" in msg:
+                        playing_until=0
                     item=title(provider,msg.get("game"))
                     if item:
                         games=visit(games,item)
@@ -141,15 +147,17 @@ def serve():
                         stats["video"]=msg["video"]
                         # The worker sends this canonical page only for a live
                         # track in the same foreground tab. Ignore client dates.
-                        if not started and games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
-                            games[0]["played"]=time.time_ns()//1_000_000
-                            started=True
-                            if __name__=="__main__":
-                                # The kiosk may only regain focus after this window closes.
-                                try:
-                                    stream_library.record(games[0])
-                                except OSError:
-                                    pass
+                        if games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
+                            playing_until=time.monotonic()+LIVE_SECONDS
+                            if not started:
+                                games[0]["played"]=time.time_ns()//1_000_000
+                                started=True
+                                if __name__=="__main__":
+                                    # The kiosk may only regain focus after this window closes.
+                                    try:
+                                        stream_library.record(games[0])
+                                    except OSError:
+                                        pass
                     elif pending and type(msg.get("seq")) is int and msg.get("seq")==seq:
                         try:
                             pending.sendall(json.dumps({"ok":msg.get("ok") is True}).encode())
@@ -164,10 +172,14 @@ def serve():
                     client.settimeout(.35)
                     req=json.loads(client.recv(MAX))
                     if req=={"action":"list"}:
-                        client.sendall(json.dumps({"ok":True,"games":games,**stats}).encode())
+                        reply={"ok":True,"games":games,**stats}
+                        if games and time.monotonic()<playing_until:
+                            reply["playing"]=games[0]["id"]
+                        client.sendall(json.dumps(reply).encode())
                     elif req=={"action":"clear"}:
                         games=[]
                         stats={}
+                        playing_until=0
                         client.sendall(b'{"ok":true}')
                     elif type(req) is dict and set(req)=={"open"} and not pending:
                         dest=req["open"]
@@ -220,13 +232,19 @@ def inventory(stats=None):
             for url in state["fresh"][:4]:
                 if item:=title(provider,url):
                     stats.setdefault("fresh",[]).append(item)
-        if stats is not None and valid_video(state.get("video")):
-            stats[provider]=state["video"]
+        video=state.get("video")
+        if stats is not None and valid_video(video):
+            stats[provider]=video
         if type(items) is list:
             rows=[]
             now=time.time_ns()//1_000_000
-            for raw in items[:24]:
+            for index,raw in enumerate(items[:24]):
                 if type(raw) is dict and (item:=title(provider,raw.get("url"))):
+                    # Check the first (current) page before history sorting.
+                    # Only publish the locally derived ID, never a socket value.
+                    if (stats is not None and index==0 and state.get("ok") is True
+                            and state.get("playing")==item["id"] and valid_video(video) and video[0]>0):
+                        stats.setdefault("playing",{})[provider]=item["id"]
                     stamp=raw.get("played")
                     if type(stamp) is int and 1_577_836_800_000<=stamp<=now:
                         item["played"]=stamp
@@ -246,7 +264,8 @@ def request(data):
         stats={}
         rows=inventory(stats)
         stats.pop("fresh",None)
-        return dict(ok=True,lunaHint=stats.pop("lunaHint",False),games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats)
+        return dict(ok=True,lunaHint=stats.pop("lunaHint",False),playing=stats.pop("playing",{}),
+                    games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats)
     return {"ok":False}
 
 

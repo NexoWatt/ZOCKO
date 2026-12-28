@@ -78,3 +78,44 @@
  .remote-card .plain{padding:0 .6em}
  .remote-card>div{column-gap:.7em}
 }
+
+/* The first action is always the primary gamepad target, including after Home. */
+.console-top .play-hub{
+ min-width:0;background:radial-gradient(ellipse at 82% 10%,#297efa,transparent 58%),
+ linear-gradient(113deg,#101934 8%,#183573 56%,#4926ae)
+}
+.hub-art{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hub-art:has(svg):before{
+ content:"";position:absolute;inset:-70% -42% -70% 42%;border-radius:50%;
+ border:1px solid #ffffff44;box-shadow:0 0 0 3vw #ffffff0b,0 0 0 6vw #ffffff09;
+ background:repeating-linear-gradient(-30deg,transparent 0 1.8vw,#ffffff0c 1.8vw 1.9vw)
+}
+.hub-pad{position:absolute;right:2%;top:5%;height:90%;width:41%;filter:drop-shadow(0 1.6vw 1.15vw #1009466b)}
+.play-hub .hub-art img{position:absolute;inset:0 0 0 auto;width:64%;height:100%;object-fit:cover;mask-image:linear-gradient(90deg,transparent,#000 73%)}
+.play-hub .hub-art:has(img):after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#101932 28%,transparent 84%)}
+.console-top .play-hub .copy{width:88%;min-width:0;gap:1.55vh}
+.console-top .play-hub h1{
+ max-width:63%;font:700 calc(4.5 * var(--unit))/1.16 Space,system-ui,sans-serif;letter-spacing:-.047em;
+ transform:none;text-shadow:0 .06em .25em #040f343b;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+}
+.console-top .play-hub[data-session] h1{font-size:calc(3.35 * var(--unit))}
+.play-hub .pill i{width:.68em;height:.68em;border-radius:50%;background:currentColor;box-shadow:0 0 1em #dfff546e}
+.play-hub .copy p{width:auto;max-width:65%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.console-top .play-hub .actions{margin-top:1.25vh;gap:1.25vw}
+.play-hub .actions .plain{background:#10182bd9;backdrop-filter:none}
+.console-top .play-hub .actions button{height:7vh;padding:0 1.18em;font-size:max(12px,calc(1.48 * var(--unit)))}
+@media(min-aspect-ratio:2/1),(max-height:500px){
+ .console-top .play-hub .copy{gap:.9vh}
+ .console-top .play-hub .actions button{font-size:max(10px,calc(1.5 * var(--unit)));height:8vh}
+ .console-top .play-hub[data-session] h1{font-size:calc(2.94 * var(--unit))}
+}
+@media(max-aspect-ratio:1/1){
+ .console-top .play-hub{min-height:max(53vw,210px)}
+ .console-top .play-hub .copy{gap:1.5vw}
+ .console-top .play-hub h1{font-size:7vw}
+ .console-top .play-hub[data-session] h1{font-size:5.7vw}
+ .console-top .play-hub .actions{gap:2.5vw;margin-top:1.6vw}
+ .console-top .play-hub .actions button{font-size:clamp(11px,3.3vw,20px);height:3em;padding:0 .8em;border-radius:.72em}
+ .hub-pad{top:0;height:81%}
+}
+body:has(.play-hub .sel) footer [data-action="pin"]{display:none}
