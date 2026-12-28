@@ -91,12 +91,13 @@ def runtime(directory, destination, arch):
     print(f"{arch} restored from verified {APK}")
 
 
-def extra_recipes(directory, recipes):
+def extra_recipes(directory, recipes, supplied=()):
     with ZipFile(recipes) as archive:
         for name in archive.namelist():
             if not re.fullmatch(r"[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
                 raise ValueError("Invalid Alpine recipe path")
-            copy(archive, name, directory / "sources" / name)
+            if name not in supplied:
+                copy(archive, name, directory / "sources" / name)
 
 
 def system(directory):
@@ -122,15 +123,6 @@ def system(directory):
     if hashlib.sha256(graphics).hexdigest() != "9c34f5ee3cec0fcbd74b04a7ab253e20ac505a6a68bbc484fc72ee7f794438c7":
         raise ValueError("Unexpected Alpine graphics recipes")
     extra_recipes(directory, io.BytesIO(graphics))
-    # Repacked text files from github.com/alpinelinux/aports, unchanged at
-    # main/apk-tools 1ab06b81452f9ddca1beed16552c2244afe2fac1 and
-    # main/alpine-keys b9f23becced4d7b3ccc0fa0f28530243ccd314a0.
-    # Only the matching revisions from the signed APK index use this cache.
-    encoded = (ROOT / "packaging-tools/alpine-games.b64").read_bytes()
-    games = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
-    if hashlib.sha256(games).hexdigest() != "7dcc22c85a2042828fcc9d10b092b5cca2077decc89068287bd66806ecdcc2a4":
-        raise ValueError("Unexpected Alpine games recipes")
-    extra_recipes(directory, io.BytesIO(games))
     # BlueZ activates NetworkManager's Bluetooth plugin (libmm-glib).
     # Preserve the original Alpine recipes for modemmanager and py3-dbus.
     encoded = (ROOT / "packaging-tools/alpine-bluetooth.b64").read_bytes()
@@ -150,10 +142,25 @@ def system(directory):
         file.write(recipe)
     # Use exact revision-specific recipe archives where available. os/sources.py
     # retrieves new revisions from Alpine and recomputes the kit from actual APKs.
+    base_recipes = set()
     with ZipFile(snapshot(directory, publish.OS_SRC)) as archive:
         for name in archive.namelist():
             if re.fullmatch(r"aports/[a-zA-Z0-9._+~-]+--[0-9a-f]{40}\.tar\.gz", name):
-                copy(archive, name, directory / "sources" / PurePosixPath(name).name)
+                recipe = PurePosixPath(name).name
+                copy(archive, name, directory / "sources" / recipe)
+                base_recipes.add(recipe)
+    # Repacked text files from github.com/alpinelinux/aports, unchanged at
+    # main/apk-tools 1ab06b81452f9ddca1beed16552c2244afe2fac1 and
+    # main/alpine-keys b9f23becced4d7b3ccc0fa0f28530243ccd314a0.
+    # Only the matching revisions from the signed APK index use this cache.
+    encoded = (ROOT / "packaging-tools/alpine-games.b64").read_bytes()
+    games = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(games).hexdigest() != "7dcc22c85a2042828fcc9d10b092b5cca2077decc89068287bd66806ecdcc2a4":
+        raise ValueError("Unexpected Alpine games recipes")
+    # The pinned base already carries some of these exact source revisions.
+    # Prefer those original archives. Never overwrite or trust a file found
+    # on disk merely because the name happens to match.
+    extra_recipes(directory, io.BytesIO(games), supplied=base_recipes)
 
 
 def refresh():
