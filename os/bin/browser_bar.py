@@ -205,6 +205,21 @@ class Navigation:
         self.tools = None
         self.index = None
         self.link = False
+        self.automatic = False
+
+    def field(self, request, visible):
+        # Manual keyboards are controlled exclusively by the user. Repeated
+        # clicks must not toggle them off or steal ownership from the user.
+        if request == 'keyboard' and not visible:
+            self.automatic = True
+            return 'open'
+        if request == 'hide' and visible and self.automatic:
+            return 'close'
+
+    def locked(self, visible):
+        # A confirmed text field can temporarily borrow the controller for
+        # typing. Browser actions and mouse movement stay locked while gaming.
+        return self.game and not (visible and self.automatic)
 
     def route(self, action, items):
         if action == 'hold-pair':
@@ -364,7 +379,7 @@ def main(heartbeat=None):
             return
         panel_up = panel.get_visible()
         tools = nav.tools
-        pads.set_game(nav.game)
+        pads.set_game(nav.locked(panel_up))
         pads.set_virtual_pointer(nav.virtual)
         pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
         grid.set_visible(tools is not None)
@@ -415,6 +430,7 @@ def main(heartbeat=None):
     def hide():
         nonlocal keyboard
         panel.hide()
+        nav.automatic = False
         keyboard = Keyboard()
         nav.index = nav.tools = None
         overlay.hide()
@@ -434,7 +450,7 @@ def main(heartbeat=None):
     def toggle():
         if panel.get_visible():
             hide()
-        elif target and target == xid_for(screen.get_active_window()) and not nav.game:
+        elif target and target == xid_for(screen.get_active_window()) and (not nav.game or nav.automatic):
             overlay.hide()
             redraw()
             panel.show()
@@ -626,6 +642,13 @@ def main(heartbeat=None):
         nonlocal active, target, nav, input_timer, focused_since, stream, game, watcher, overlay
         focused = screen.get_active_window()
         xid = xid_for(focused)
+        # When its last client closes, Openbox may briefly retain the old
+        # active-window ID. An XID can be reused by an unrelated new browser.
+        # Only check the stack at handover or while a keyboard covers the page.
+        if xid and (xid != active or panel.get_visible()):
+            stack = screen.get_window_stack()
+            if isinstance(stack, (list, tuple)) and not any(xid_for(win) == xid for win in stack):
+                xid = None
         if active != xid:
             pads.set_pointer(False)
             nav = Navigation()
@@ -671,29 +694,40 @@ def main(heartbeat=None):
             report()
             if not target or target != xid_for(screen.get_active_window()):
                 return True
-            if nav.game:
-                # Read and discard stale text-field requests without sending
-                # any clicks, scrolls, shortcuts or typing to the game.
-                web_keyboard.requested(requests, focused_since)
-                if "hold-pair" in actions:
-                    perform("switch")
+            request = web_keyboard.requested(requests, focused_since, target=target)
+            if "hold-pair" in actions:
+                perform("switch")
                 return True
-            request = web_keyboard.requested(requests, focused_since)
-            if request == "menu":
+            event = nav.field(request, panel.get_visible())
+            if event:
+                # The click that selected the field and old stick events are
+                # never characters. Discard the batch across a panel transition.
+                if event == 'open':
+                    perform("keyboard")
+                else:
+                    hide()
+                pads.refocus()
+                return True
+            if nav.locked(panel.get_visible()):
+                return True
+            if request == "menu" and not nav.game:
                 if panel.get_visible():
                     hide()
                 if overlay.until:
                     hide()
                 else:
                     act("up")
-            elif request == "keyboard" and nav.index is None and not nav.tools and not panel.get_visible():
-                perform("keyboard")
+                return True
             for action in actions:
-                if action == "hold-pair" or (stream and action == "mode"):
-                    perform("switch")
+                was_open = panel.get_visible()
+                if stream and action == "mode":
+                    if nav.game and was_open:
+                        hide()
+                    else:
+                        perform("switch")
                     return True
                 act(action)
-                if nav.game:
+                if panel.get_visible() != was_open or nav.locked(panel.get_visible()):
                     return True
             dx, dy, wheel = pads.motion()
             if (dx or dy or wheel) and not nav.game and nav.index is None and not nav.tools and not panel.get_visible():

@@ -1,5 +1,6 @@
+/* Keep the compact layout on small displays and follow the menu font on large TVs. */
 /* The header and exit button stay in sight even during a long scan. */
-#bt-panel{width:min(94vw,64em);max-height:94vh;max-height:94dvh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:1.55em;background:radial-gradient(ellipse at 86% -40%,#293651 0,transparent 58%),#121723;box-shadow:0 1.8em 6em #0009;font-size:clamp(14px,1.53vw,26px);padding:1.5em;gap:.9em}
+#bt-panel{width:min(94vw,64em);max-height:94vh;max-height:94dvh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:1.55em;background:radial-gradient(ellipse at 86% -40%,#293651 0,transparent 58%),#121723;box-shadow:0 1.8em 6em #0009;font-size:clamp(14px,1.53vw,max(26px,1em));padding:1.5em;gap:.9em}
 .bt-title,.bt-foot,.bt-foot>div,.bt-hint,.bt-input,.bt-input>span,#bt-panel h3,.bt-wired li,.bt-device{display:flex;align-items:center}
 .bt-title,.bt-foot{flex:none;justify-content:space-between;gap:.8em}
 .bt-title small{display:block;color:var(--acid);font-weight:700;font-size:.73em;letter-spacing:.13em;text-transform:uppercase}

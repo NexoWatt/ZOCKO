@@ -82,6 +82,34 @@ class GamingTests(unittest.TestCase):
             install.assert_called_once_with('update','app/org.winehq.Wine/x86_64/stable',4,'Wine',gaming.wine)
         self.assertFalse(gaming.request({'action':'games-wine'})['ok'])
 
+    def test_steam_failure_visible_and_retry_resets_state(self):
+        self.arch.return_value.machine='aarch64'
+        state={'canInstall':True, 'ready':False}
+        cmd={'action':'games-arm', 'confirm':'yes'}
+        task={'busy':False,'job':'arm','message':'','failed':False}
+        with patch.object(gaming,'_task',task), patch.object(arm_steam,'status',return_value=state), \
+             patch.object(arm_steam, 'provision',side_effect=ValueError("Archiv unvollständig")), \
+             patch.object(gaming.shutil,'disk_usage',return_value=SimpleNamespace(free=51*1024**3)) as disk, \
+             patch.object(gaming.threading,'Thread') as thread:
+            gaming.worker('arm')
+            for _ in range(2):
+                info = gaming.request({'action':'games-status'})
+                self.assertTrue(info['failed'])
+                self.assertEqual(info['message'], 'Archiv unvollständig')
+            self.assertFalse(gaming.request({'action':'games-arm'})['ok'])
+            disk.return_value.free = 1024**3
+            self.assertFalse(gaming.request(cmd)['ok'])
+            thread.assert_not_called()
+            disk.return_value.free = 51*1024**3
+            retry = gaming.request(cmd)
+            self.assertTrue(retry['ok'] and retry['busy'])
+            self.assertFalse(retry['failed'])
+            self.assertFalse(gaming.request(cmd)['ok'])
+            thread.return_value.start.assert_called_once()
+            with patch.object(arm_steam, 'provision'):
+                gaming.worker('arm')
+            self.assertFalse(task['busy'] or task['failed'])
+
     def test_arm_worker(self):
         with patch.object(arm_steam,'provision') as install:
             gaming.worker('arm')

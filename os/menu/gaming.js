@@ -22,7 +22,10 @@ window.zockoGames=(()=>{
    try{r=await hostAPI('os',data)}catch{}
    if(r?.ok&&['native-play','games-exe'].includes(data.action))logged('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id);
    if(panel!==modal.firstChild||modal.hidden)return;
-   if(!r?.ok)return menu(title,r?.error||'Prüfung fehlgeschlagen. Versuche es erneut.',[home,done]);
+   if(!r?.ok){
+     const retry=['games-arm','games-fex','games-status'].includes(data.action)&&!pc();
+     return menu(title,r?.error||'Prüfung fehlgeschlagen. Versuche es erneut.',[retry?['games:arm','Neu prüfen']:home,done]);
+   }
    handler(r);
  }
  async function observe(native,back){
@@ -32,13 +35,15 @@ window.zockoGames=(()=>{
      let item;
      try{item=await hostAPI('os',{action:native?'native-status':'games-status'})}catch{}
      if(current!==modal.firstChild||modal.hidden)return;
-     if(!item?.ok)return menu(title,'Status nicht erreichbar.',[home,done]);
+     if(!item?.ok)return menu(title,'Status nicht erreichbar.',[['games:'+back,'Neu prüfen'],done]);
      if(item.busy){
        current.querySelector('p').textContent=item.message;
        const bar=current.querySelector('progress');
        if(bar&&item.progress)bar.value=item.progress;
        setTimeout(check,1200);return;
      }
+     // Report setup results even if a separate games inventory is slow.
+     if(!native&&back==='arm')return arm(item);
      await refresh();
      if(current!==modal.firstChild||modal.hidden)return;
      render(true);
@@ -52,14 +57,17 @@ window.zockoGames=(()=>{
    observe(native,back);
  }
  function selection(){
-   const arch=pc()?'x86-64':'ARM64',model=hub.profile().model||'ZOCKO';
-   menu(title,model+' · '+arch,[
-     ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],
+   menu(title,'Was möchtest du einrichten?',[
      pc()?['deck:status','Steam und Proton']:['games:arm','Steam für ARM64'],
-     pc()?['games:windows','Windows mit Wine']:['games:proton','Windows mit Proton'],
-     ...(!pc()?[['games:android','Android auf dem Pi 5']]:[]),['os:cores-status','Retro-Emulatoren'],
-     ['free:home','Free-to-Play'],['quality:list','Spielprofile'],['games:lookup','Steam-Spiel prüfen'],done],
-     '<div class="local-note">Wähle eine Quelle. ZOCKO prüft den Startweg und den freien Platz vor der Einrichtung.</div>');
+     ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],['os:cores-status','Retro-Emulatoren'],
+     ...(pc()?[['games:windows','Windows mit Wine']]:[]),['games:more','Weitere Optionen'],done]);
+ }
+ function more(){
+   menu('Weitere Optionen','Spiele und Kompatibilität',[
+     ['quality:list','Spielprofile'],['free:home','Free-to-Play'],['book:steam','Steam-Konto'],
+     ['games:lookup','Steam-Spiel prüfen'],
+     ...(!pc()?[['games:proton','Windows mit Proton'],['games:android','Android auf dem Pi 5']]:[]),
+     home,done]);
  }
  function nativeList(group,id){
    request({action:'native-status'},r=>{
@@ -80,20 +88,54 @@ window.zockoGames=(()=>{
        facts([['Quelle',game.source],['Gerät',r.arch],['Platzbedarf',game.mb+' MiB'],['Status',game.installed?'Installiert':game.available?'Installierbar':'Gesperrt']]));
    });
  }
- function arm(r){
+ function arm(r,details=false){
    const s=r.arm;
    if(!s)return selection();
    if(r.busy)return running(r,false,'arm');
    const low=r.free<r.minimum;
-   const choices=[];
-   if(s.ready)choices.push(['games:steam','Steam starten'],['games:proton','Windows-Spiele']);
-   if(s.canInstall&&!low)choices.push(['games:setup:arm','Steam einrichten']);
-   if(s.ready&&!s.fex&&!low)choices.push(['games:setup:fex','FEX-Gastsystem laden']);
-   if(low&&(s.canInstall||s.ready&&!s.fex))choices.push(['os:ota-storage','Speicher erweitern']);
-   menu('Steam für ARM64',s.message+' '+(low&&(s.canInstall||s.ready&&!s.fex)?'Für weitere Downloads werden mindestens '+r.minimum+' GiB frei benötigt.':''),
-     [...choices,['free:home','Free-to-Play'],['games:arm','Neu prüfen'],home,done],facts([['Speicher',r.free+' GiB frei'],['Speicherseiten',s.pagesize/1024+' KiB'],
-       ['FEX-Gastsystem',s.fex?'Erkannt':'Fehlt'],['ARM64-Proton',s.proton?'Erkannt':'Nicht erkannt']])+
-       '<div class="local-note">Experimentell · Linux-x86-Spiele benötigen ein FEX-Gastsystem. Windows-Spiele verwenden die Übersetzung von ARM64-Proton.</div>');
+   const failed=r.failed&&r.message&&((r.job==='arm'&&!s.ready)||(r.job==='fex'&&s.ready&&!s.fex));
+   const space=r.free+' GiB frei · Mindestens '+r.minimum+' GiB für die Einrichtung';
+   if(details){
+     const choices=[['games:arm','Zurück']];
+     if(s.ready&&!s.fex)choices.push(low?['os:ota-storage','Speicherplatz prüfen']:['games:setup:fex','FEX-Gastsystem laden']);
+     if(s.ready)choices.push(['games:proton','Windows-Spiele']);
+     return menu('Steam · Details','Für die Anmeldung brauchst du weder FEX noch Proton.',choices,
+       facts([['Speicher',r.free+' GiB frei'],['Speicherseiten',s.pagesize/1024+' KiB'],
+         ['FEX für Linux-x86',s.fex?'Erkannt':'Optional'],['Proton für Windows',s.proton?'Erkannt':'Über Steam']])+
+       '<div class="local-note">FEX ist für Linux-Spiele mit x86-Prozessor gedacht. Für Windows-Spiele wählst du in Steam eine passende Proton-Version.</div>');
+   }
+   let primary,info;
+   if(s.ready){
+     primary=['games:steam','Steam starten'];
+     info='Steam ist eingerichtet. Melde dich im Steam-Fenster an.';
+   }else if(!s.canInstall){
+     primary=['games:arm','Neu prüfen'];
+     info=s.message;
+   }else if(low){
+     primary=['os:ota-storage','Speicherplatz prüfen'];
+     info=space+'.';
+   }else{
+     // This explicit action is the confirmation. Never start a download on entry.
+     primary=['games:confirm:arm',failed?'Erneut herunterladen':'Steam herunterladen'];
+     info='ZOCKO lädt Steam von Valve und die Debian-Laufzeit auf deinen Pi. Die Pi-Version ist experimentell.';
+   }
+   const note=failed?'<p role="alert" class="steam-failure">'+esc(r.message)+'</p>':'';
+   menu('Steam für ARM64',info,[primary,['games:arm-details','Details'],done],
+     note+(s.canInstall&&!low?'<div class="local-note">'+esc(space)+'</div>':''));
+ }
+ async function startSteam(){
+   if(!hub.native(get('app_steam'))){
+     // A completed installation need not wait for a full library scan.
+     // Only refresh when launching a client we haven't seen before.
+     menu('Steam für ARM64','Steam wird gesucht …',[done]);
+     const panel=modal.firstChild;
+     await refresh();
+     if(modal.hidden||modal.firstChild!==panel)return;
+     if(!hub.native(get('app_steam')))return menu('Steam für ARM64','Steam wurde noch nicht erkannt.',
+       [['games:arm','Neu prüfen'],done]);
+   }
+   close();
+   return run('app_steam');
  }
  function windows(r,id,page){
    if(r.busy)return running(r,false,'windows');
@@ -191,6 +233,7 @@ window.zockoGames=(()=>{
  }
  function action(value){
    const [cmd,id]=value.split(':');
+   if(cmd==='more')return more();
    if(cmd==='ports')return window.zockoPorts.action(value);
    if(cmd==='graphics')return graphics(value.slice(9));
    if(cmd==='meter'&&['on','off'].includes(id))return graphics(value.slice(7+id.length),undefined,id==='on');
@@ -207,14 +250,16 @@ window.zockoGames=(()=>{
    }
    if(cmd==='requirements'||cmd==='fetch')return requirements(id,cmd==='fetch');
    if(['linux','native'].includes(cmd))return nativeList(cmd,id);
-   if(cmd==='arm')return request({action:'games-status'},arm);
+   if(cmd==='arm'||cmd==='arm-details')return request({action:'games-status'},r=>arm(r,cmd==='arm-details'));
    if(cmd==='windows'||cmd==='exe')return request({action:'games-status'},r=>windows(r,cmd==='exe'?id:'',cmd==='windows'&&/^\d+$/.test(id)?+id:0));
    if(cmd==='proton')return menu('Windows mit Proton','Starte Steam und wähle in den Eigenschaften des Spiels unter Kompatibilität eine ARM64-Proton-Version. Für eine eigene EXE wähle zuerst „Steam-fremdes Spiel hinzufügen“. Steam lädt Proton. Grafikleistung, Kopierschutz oder Anti-Cheat können den Start verhindern.',[['games:arm','Steam und Proton prüfen'],home]);
-   if(cmd==='steam'){close();return refresh().then(()=>{render(true);return run('app_steam')})}
-   if(cmd==='setup'){
-     const note={wine:'Wine und seine Laufzeiten kommen als Community-Paket von Flathub.',arm:'ZOCKO lädt die experimentelle Steam-Version von Valve und eine Debian-Laufzeit.',fex:'ZOCKO lädt das Arch-Linux-Gastsystem von FEX für x86-Spiele.'}[id];
-     if(note)return menu('Download bestätigen',note+' Dazu werden mehrere Gigabyte auf dem Startmedium benötigt.',[home,['games:confirm:'+id,'Herunterladen']]);
-   }
+   if(cmd==='steam')return startSteam();
+   if(cmd==='setup'&&id==='fex')return menu('FEX herunterladen?',
+     'ZOCKO lädt mehrere Gigabyte für Linux-x86-Spiele. Beende Steam vorher.',
+     [['games:arm-details','Zurück'],['games:confirm:fex','Herunterladen']]);
+   if(cmd==='setup'&&id==='wine')return menu('Download bestätigen',
+     'Wine und seine Laufzeiten kommen als Community-Paket von Flathub. Dazu werden mehrere Gigabyte auf dem Startmedium benötigt.',
+     [home,['games:confirm:wine','Herunterladen']]);
    if(cmd==='confirm'&&['arm','wine','fex'].includes(id))return request({action:'games-'+id,confirm:'yes'},r=>running(r,false,id==='wine'?'windows':'arm'));
    if(cmd==='cancel')return request({action:'native-cancel'},()=>menu(title,'Abbruch angefordert.',[home,done]));
    if(valid(id)){

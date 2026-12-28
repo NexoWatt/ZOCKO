@@ -64,6 +64,14 @@ def exercise(browser, arch, model):
     assert bool(page.locator('[data-action="deck:status"]').count()) == (arch == 'x86_64')
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
+    group=page.locator('.os-options [data-section="1"]')
+    assert group.locator('button').count()<=8
+    group.locator('[data-action="games:more"]').tap()
+    page.locator('#popup [data-action="book:steam"]').wait_for()
+    assert page.locator('#popup [data-action="games:android"]').count()==(arch=='arm64')
+    assert page.locator('#popup [data-action="games:lookup"]').count()==1
+    pad('b')
+    tap('os:section:0')
     pad('down')
     assert page.locator('.sel[data-action="os:hardware"]').count()
     pad('left')
@@ -72,7 +80,7 @@ def exercise(browser, arch, model):
     assert page.locator('#os-system .sel[data-action="session:show"]').count()
     pad('down')
     assert page.locator('.sel[data-action="quality:open"]').count()
-    for w,h in ((320,640),(400,300),(640,360),(800,480),(1280,800),(1920,1080),(960,540)):
+    for w,h in ((320,640),(400,300),(640,360),(800,480),(1280,800),(1920,1080),(2560,1440),(3840,2160),(960,540)):
         page.set_viewport_size(dict(width=w,height=h))
         tap('os:section:3')
         assert page.locator('.sel[data-action="os:diagnostics"]').count()

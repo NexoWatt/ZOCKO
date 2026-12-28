@@ -12,17 +12,58 @@ function steamRequest(message, sender) {
   } catch { return false; }
 }
 
-chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !sender.tab?.active) return;
-  const tab = sender.tab;
-  const steam = steamRequest(message, sender);
-  if (!steam && message !== 'show' && message !== 'menu') return;
-  // No "tabs" permission. Only confirm foreground state before signalling.
-  Promise.all([chrome.windows.get(tab.windowId), chrome.tabs.get(tab.id)])
-    .then(([window, current]) => {
-      if (!window.focused || !current.active || current.windowId !== tab.windowId) return false;
-      if (steam) return chrome.runtime.sendNativeMessage('org.zocko.steam', {steam:message.steam});
-      return chrome.runtime.sendNativeMessage('org.zocko.keyboard', message === 'menu' ? {menu:true} : {show:true});
-    }).then(result => reply(result === true), () => reply(false));
+// Keep at most one owner in the worker's memory. A late blur in a login
+// iframe must never dismiss a newer request from another document.
+let owner, pending=Promise.resolve();
+function queue(task) {
+  const operation=pending.then(task);
+  pending=operation.catch(()=>false);
+  return pending;
+}
+async function foreground(tab) {
+  const [window,current]=await Promise.all([chrome.windows.get(tab.windowId),chrome.tabs.get(tab.id)]);
+  return window.focused && current.active && current.windowId===tab.windowId;
+}
+function keyboard(payload) {
+  return chrome.runtime.sendNativeMessage('org.zocko.keyboard',payload);
+}
+async function fieldRequest(message,sender) {
+  const {tab,documentId,frameId}=sender;
+  if(typeof documentId!=='string'||!documentId||!Number.isInteger(frameId)||frameId<0)return false;
+  if(message==='hide') {
+    if(owner && (owner.tab!==tab.id||owner.window!==tab.windowId||
+        owner.documentId!==documentId||owner.frameId!==frameId))return false;
+    if(!await foreground(tab))return false;
+    owner=undefined;
+    return keyboard({hide:true});
+  }
+  // Ask the isolated content script, never page JS. Do not query field values,
+  // URLs, titles, or the document's contents. Navigation invalidates documentId.
+  if(!await foreground(tab)||
+     await chrome.tabs.sendMessage(tab.id,'confirmField',{documentId,frameId})!==true||
+     !await foreground(tab))return false;
+  const accepted=await keyboard({show:true});
+  if(accepted===true)owner={tab:tab.id,window:tab.windowId,documentId,frameId};
+  return accepted;
+}
+
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if(sender.id!==chrome.runtime.id||!sender.tab?.active)return;
+  const tab=sender.tab;
+  const steam=steamRequest(message,sender);
+  if(!steam&&!['show','hide','menu'].includes(message))return;
+  queue(async()=>{
+    if(message==='show'||message==='hide')return fieldRequest(message,sender);
+    if(!await foreground(tab))return false;
+    if(steam)return chrome.runtime.sendNativeMessage('org.zocko.steam',{steam:message.steam});
+    return keyboard({menu:true});
+  }).then(result=>reply(result===true));
   return true;
 });
+
+// A browser tab switch often leaves the X11 window itself unchanged.
+chrome.tabs.onActivated?.addListener(({tabId,windowId})=>queue(async()=>{
+  if(!owner||owner.window!==windowId||owner.tab===tabId)return;
+  owner=undefined;
+  if(await foreground({id:tabId,windowId}))await keyboard({hide:true});
+}));

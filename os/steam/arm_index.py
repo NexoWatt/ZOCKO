@@ -21,6 +21,7 @@ libasound2t64 libasound2-data libasound2-plugins libpulse0 libopenal1 libopenal-
 libibus-1.0-5 libva2 libva-drm2 libva-x11-2 libvpx9 libsdl2-2.0-0 libsdl2-mixer-2.0-0
 libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libegl-mesa0 libgles2 mesa-vulkan-drivers
 libvulkan1 libgbm1 libdrm2 libudev1 libc6 libstdc++6 zlib1g libbz2-1.0 libsecret-1-0
+libpipewire-0.3-0t64 libnm0 libssh2-1t64
 libcups2t64 libdbus-glib-1-2 libnotify4 libgssapi-krb5-2 libunwind8 libcap2 libarchive13t64
 fontconfig fontconfig-config fonts-dejavu-core libglib2.0-bin gsettings-desktop-schemas
 """.split()
