@@ -4,12 +4,14 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.6 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.6)
+## Neu in [ZOCKO OS 0.12.9 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.9)
 
-- **Aktive Sitzung** – Drücke Home, PS oder Guide, um das laufende Spiel auf der Startseite zu sehen. Wähle **Weiterspielen** oder bestätige **Spiel beenden**. Jetstrom findest du in der Bibliothek.
-- **Nintendo 64** – Das Standardprofil für den Pi 5 nutzt jetzt intern 320 × 240 Pixel. Stockt die Musik, wähle **Retro → Optionen → N64 · Bild und Ton → Ton stabilisieren**.
-- **ZOCKO Web** – Webseiten öffnen im Vollbild und skalieren bis 4K. Mit ↑ oder F10 erreichst du den Zoom.
-- **Free-to-Play** – Unter **Store → Free-to-Play → Asphalt Legends** kannst du Steam oder Xbox Cloud wählen. Steam auf dem Pi 5 ist experimentell. Xbox prüft deinen Zugang separat.
+- **Anmelden** – Ein Klick oder Tipp ins sichtbare E-Mail-, Passwort- oder Suchfeld öffnet die Bildschirmtastatur jetzt auch im normalen Cloud-Spielmodus. Im Webmodus kannst du mit **L1 / R1** ein Feld anwählen. [Bedienung und Ausnahmen](https://nexowatt.github.io/ZOCKO/#cloud-pad)
+- **Steam auf dem Pi 5** – Der Fehler „Ungültiger Eintrag im Steam-Archiv“ ist behoben. Wähle **System → Spiele → Steam für ARM64 → Steam herunterladen**. [Einrichtung und Grenzen](os/steam/ARM64.md)
+- **Controller am 4K-Fernseher** – Unter **System → Controller & Bluetooth** passen sich Texte, Spielerplätze und Kopplungscodes der Bildschirmgröße an. Das gilt auch beim ersten Start.
+- **Cloud-Steuerung** – Bei verspäteter Reaktion kannst du **Cloud → Dienste → Stream einstellen → Direkt** testen. Bei Bildaussetzern gibt es **Ruhiges Bild**. Speichere die Partie und starte das Cloud-Fenster nach dem Wechsel neu. [Hilfe für Luna und Pi 5](os/README.md#spiele-und-bedienung)
+- **Cloud-Spiel wechseln** – Speichere im Spiel. Drücke Home, PS oder Guide und bestätige unter **Aktive Sitzung → Verbindung beenden**. Bleibt der Start bei **Aktualisieren** hängen, wähle **Start freigeben**.
+- **Grafik auf Pi 5 und Mini-PC** – Unter **Grafik für dieses Spiel** kannst du [Emulatorprofile und RetroArch-FPS](os/menu/GRAPHICS.md) auswählen. Am Pi 5 bietet **System → Grafik & Leistung → HDMI** bei passenden Bildschirmen einen Test mit 1080p und rund 60 Hz.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
