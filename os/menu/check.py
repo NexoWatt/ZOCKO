@@ -452,6 +452,8 @@ def browser(server, service, executable, launch):
         rollback.wait_for()
         assert rollback.inner_text()=="Zur Vorversion"
         assert "Vorversion 0.11.7 · System B" in page.locator("#popup").inner_text()
+        assert "System A aktiv · Updateziel System B" in page.locator("#popup").inner_text()
+        assert not page.locator('#popup [data-action="os:ota-storage"]').count()
         def verify_dialog_width():
             for width,height in ((320,680),(400,300),(480,320),(640,360),(1280,720),(3840,2160),(960,520)):
                 page.set_viewport_size(dict(width=width,height=height))
@@ -486,7 +488,8 @@ def browser(server, service, executable, launch):
         page.get_by_text("Kanal · Beta",exact=True).wait_for()
         popup("os:ota-check")
         popup("os:ota-ask")
-        assert "zweite Systempartition" in page.locator("#popup").inner_text()
+        assert "das inaktive System B" in page.locator("#popup").inner_text()
+        assert "Arbeitsspeicher" in page.locator("#popup").inner_text()
         assert not any(c.args[0]["action"]=="ota-install" for c in service.call_args_list)
         page.keyboard.press("Escape")
         # A USB source must not resolve to a previously selected online offer.
@@ -504,6 +507,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-usb-ask")
         assert "0.12.1" in page.locator("#modal-title").inner_text()
         assert "offline" in page.locator("#popup").inner_text()
+        assert "das inaktive System A" in page.locator("#popup").inner_text()
         page.keyboard.press("Enter")
         page.locator('#popup [data-action="os:ota-usb-ask"]').wait_for()
         assert not any(c.args[0]["action"]=="ota-usb-install" for c in service.call_args_list)
@@ -570,6 +574,39 @@ def browser(server, service, executable, launch):
         assert page.locator('#popup').is_hidden()
         assert not any(c.args[0]['action']=='ota-apply' for c in service.call_args_list)
         print("OK · Online update follows the running service across UI reload, defers notice during games and never forces a restart")
+        # A failed background job must provide a direct route to storage,
+        # also after the launcher itself has restarted. No automatic grow.
+        server.test_new_boot()
+        page.reload()
+        tap("page:3")
+        tap("os:ota-status")
+        popup("os:ota-ask")
+        popup("os:ota-install")
+        page.locator('#os-update[data-phase="busy"]').wait_for()
+        server.test_low_space.set()
+        server.test_finish_transfer.set()
+        failed=page.locator('#os-update[data-phase="failed"]')
+        failed.wait_for()
+        assert page.locator('#popup').is_hidden()
+        assert "MiB" in failed.get_attribute('aria-label')
+        page.reload()
+        failed.tap()
+        page.locator('#popup [data-action="os:ota-storage"].sel').wait_for()
+        assert "System B aktiv · Updateziel System A" in page.locator("#popup").inner_text()
+        verify_dialog_width()
+        pad("a")
+        page.locator('#popup [data-action="os:ota-expand"]').wait_for()
+        summary=page.locator('#popup').inner_text()
+        assert "Datenpartition" in summary and "127 MiB" in summary
+        assert "Startpartition" in summary and "45 MiB" in summary
+        assert "System B aktiv · Updateziel System A" in summary
+        verify_dialog_width()
+        popup("os:ota-expand")
+        page.locator('#popup [data-action="dismiss"].sel').wait_for()
+        pad("a")
+        assert page.locator('#popup').is_hidden()
+        assert not any(c.args[0]["action"] in ("ota-grow","ota-apply") for c in service.call_args_list)
+        assert sum(c.args[0]["action"]=="ota-install" for c in service.call_args_list)==2
         tap("page:3")
         tap("os:diagnostics")
         page.locator('#popup [data-action="os:diagnostics"]').wait_for()
@@ -583,6 +620,21 @@ def browser(server, service, executable, launch):
         popup("os:ota-expand")
         page.keyboard.press("Escape")
         assert not any(c.args[0]["action"]=="ota-grow" for c in service.call_args_list)
+        failed.tap()
+        popup("os:ota-storage")
+        popup("os:ota-expand")
+        popup("os:ota-grow")
+        page.get_by_text("Speicher erweitert.",exact=False).wait_for()
+        assert badge.is_hidden() and "53000 MiB" in page.locator("#popup").inner_text()
+        assert not page.locator('#popup [data-action="os:ota-expand"]').count()
+        assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="ota-grow"] == [
+            {"action":"ota-grow","confirm":"yes"}]
+        popup("os:ota-status")
+        page.locator('#popup [data-action="os:ota-ask"]').wait_for()
+        assert not page.locator('#popup [data-action="os:ota-storage"]').count()
+        page.keyboard.press("Escape")
+        assert page.locator("button.sel:visible").count()==1
+        print("OK · Background storage warning, both update targets, MiB breakdown and explicit resize confirmation")
         tap("leave")
         popup("os:reboot")
         popup("os:confirm:reboot")
@@ -790,11 +842,13 @@ def main():
         beta=usb=False
         progress=threading.Event()
         end_transfer=threading.Event()
+        low_space=threading.Event()
         end_rollback=threading.Event()
         def new_boot():
             nonlocal usb
             progress.clear()
             end_transfer.clear()
+            low_space.clear()
             usb=False
         def mock(req):
             nonlocal beta,usb
@@ -807,7 +861,11 @@ def main():
                     return local(req)
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-rollback":return dict(ok=end_rollback.wait(12))
-            if req["action"]=="ota-storage":return dict(ok=True,free=2,total=2,max=58,expand=True)
+            if req["action"]=="ota-storage":
+                return dict(ok=True,slot="B",free=0.1,freeMiB=127,bootFreeMiB=45,total=2,max=58,expand=True)
+            if req["action"]=="ota-grow":
+                new_boot()
+                return dict(ok=True,slot="B",free=51.8,freeMiB=53000,bootFreeMiB=45,total=58,max=58,expand=False)
             if req["action"]=="players":return dict(ok=True,players=[])
             if req["action"].startswith("audio-"):
                 return dict(ok=True,outputs=[dict(id="a"*24,name="HDMI <img src=x>"),dict(id="b"*24,name="USB")],
@@ -819,12 +877,16 @@ def main():
             if req["action"] in ("ota-usb-install","ota-install"):progress.set()
             if progress.is_set() and req["action"] in ("ota-status","ota-usb-install","ota-install","ota-poll"):
                 done=end_transfer.is_set()
+                if done and low_space.is_set():
+                    return dict(ok=True,current="0.11.12",slot="B",version="0.12.0",source="online",busy=False,
+                                installing=False,ready=False,storageHelp=True,message="127 MiB frei. Speicherplatz prüfen.",
+                                auto=True,beta=beta)
                 message="Update bereit." if done else "USB · Kopieren 42 %" if usb else "Download 57 %"
                 return dict(ok=True,current="0.11.8",slot="A",version="",source="",busy=not done,
                             previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.6",slot="A",version="0.12.1",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="B",version="0.12.1",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",
@@ -838,6 +900,7 @@ def main():
                                 {"ssid":"<img src=x>","kind":"sae","strength":82}]}
         with launcher.Server(port=0,config=path/'test.json') as server, patch.object(zocko_os,'request',side_effect=mock) as service:
             server.test_finish_transfer = end_transfer
+            server.test_low_space = low_space
             server.test_finish_rollback = end_rollback
             server.test_new_boot = new_boot
             thread = threading.Thread(target=server.serve_forever,daemon=True)

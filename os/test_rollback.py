@@ -47,7 +47,7 @@ class Rollback(unittest.TestCase):
         self.manifest=self.work/"previous-system.json"
         def path(name):
             return self.work/name[5:] if name.startswith("/run/") else Path(name)
-        stack.enter_context(patch.multiple(ota,BOOT=self.boot,STATE=self.state,PREVIOUS=self.manifest,
+        stack.enter_context(patch.multiple(ota,BOOT=self.boot,STATE=self.state,PREVIOUS=self.manifest,RUN=self.work/"run",
             Path=path,devices=lambda:(None,self.parts,self.active.read_text(),0,0),
             writable=contextlib.nullcontext,ARCH="x86_64"))
         stack.enter_context(patch.object(slots,"VERSION","0.11.8"))
@@ -199,6 +199,59 @@ class Rollback(unittest.TestCase):
         self.assertFalse((self.state/"trial").exists())
         self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("B"))
         self.assertEqual(self.status()["previous"],"0.11.7")
+
+    def repeated_updates(self,arch):
+        self.legacy(arch)
+        self.healthy()
+        self.manifest.unlink()
+        save=self.work/"game.sav"
+        save.write_bytes(b"keep")
+        for i in range(9,15):
+            current=slots.VERSION
+            ver=f"0.11.{i}"
+            active=self.active.read_text()
+            dest="A" if active=="B" else "B"
+            source=self.work/"package"
+            source.mkdir(exist_ok=True)
+            (source/"rootfs").write_bytes(rootfs(ver))
+            for name,data in boot_files(arch).items():
+                f=source/"boot/A"/name
+                f.parent.mkdir(parents=True,exist_ok=True)
+                f.write_bytes(data)
+            (self.boot/dest/"obsolete.bin").write_bytes(b"previous")
+            package=self.work/"next.zip"
+            with patch.object(slots,"VERSION",ver):
+                slots.bundle(source,arch,package)
+            asset=lambda path:dict(size=path.stat().st_size,browser_download_url=str(path))
+            sig=self.work/"sig"
+            sig.write_bytes(b"simulated")
+            self.service.offer=ver,[asset(package),asset(sig)]
+            ota.remote.side_effect=lambda url:open(url,'rb')
+            # Signature verification with real keys is covered in test_ota.
+            with patch.object(ota,"verify") as verify:
+                self.service.install()
+                verify.assert_called_once()
+            package.unlink()
+            self.assertFalse((self.boot/dest/"obsolete.bin").exists())
+            self.assertEqual(self.parts[slots.SLOTS[active]].read_bytes(),rootfs(current))
+            self.assertEqual(self.parts[slots.SLOTS[dest]].read_bytes(),rootfs(ver))
+            self.assertEqual({p.name for p in self.boot.iterdir() if p.is_dir()},{"A","B"})
+            self.assertEqual((self.state/"ready").read_text(),dest)
+            self.assertFalse(any(p.name.startswith(("resume-","download-")) for p in self.state.iterdir()))
+            ota.arm()
+            self.active.write_text(dest)
+            slots.VERSION=ver
+            self.service=ota.Updater()
+            status=self.healthy()
+            self.assertEqual((status["slot"],status["previousSlot"],status["previous"]),(dest,active,current))
+            self.assertEqual({p.name for p in self.state.iterdir()}-{"pi-boot.json"},{"previous.json"})
+            self.assertEqual(save.read_bytes(),b"keep")
+
+    def test_six_pi_updates_reuse_two_slots(self):
+        self.repeated_updates("aarch64")
+
+    def test_six_pc_updates_reuse_two_slots(self):
+        self.repeated_updates("x86_64")
 
     def test_later_update_retains_only_confirmed_predecessor(self):
         self.legacy()

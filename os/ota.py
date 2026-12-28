@@ -27,6 +27,10 @@ import usb_update
 ARCH = os.uname().machine
 BOOT = Path("/media/zocko")
 STATE = Path("/data/ota")
+RUN = Path("/run")
+DATA_RESERVE = 128 * slots.MIB
+STATE_MIN = 16 * slots.MIB
+RAM_RESERVE = 1024 * slots.MIB
 KEY = Path(__file__).with_name("update-public.pem")
 PREVIOUS = Path(__file__).with_name("previous-system.json")
 API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases?per_page=30"
@@ -36,6 +40,44 @@ MIB = slots.MIB
 
 class Failure(Exception):
     pass
+
+class SpaceFailure(Failure):
+    pass
+
+def memory_available():
+    # /run is the OS tmpfs. Never substitute /tmp or a writable game folder.
+    # MemAvailable also accounts for memory used by games and browsers.
+    try:
+        with Path("/proc/meminfo").open() as source:
+            for line in source:
+                if line.startswith("MemAvailable:"):
+                    _, amount, unit = line.split()
+                    return int(amount)*1024 if unit=="kB" else 0
+    except (OSError,ValueError):
+        pass
+    return 0
+
+def ram_fits(size):
+    try:
+        with Path("/proc/self/mountinfo").open() as mounts:
+            if not any(row.split()[4]==str(RUN) and " - tmpfs " in row for row in mounts):
+                return False
+        return (shutil.disk_usage(RUN).free > size+128*MIB
+                and memory_available() > size+RAM_RESERVE)
+    except (OSError,IndexError):
+        return False
+
+def staging_area(size,count):
+    free=shutil.disk_usage(STATE).free
+    required=size-count+DATA_RESERVE
+    if free>required:
+        return STATE
+    # Neither slot is temporary storage. A failed transfer must not cost
+    # the previous system. Even on tmpfs we need some durable state space.
+    if free>=STATE_MIN and ram_fits(size):
+        return RUN
+    raise SpaceFailure(f"Datenpartition: {free//MIB} MiB frei, {required//MIB+1} MiB für den Download nötig. "
+                       "Speicher erweitern oder Platz schaffen. Beide Systeme bleiben erhalten.")
 
 def check(ok, message="Unpassendes Paket oder Startmedium."):
     if not ok:
@@ -114,6 +156,36 @@ def releases():
             if attempt==2:
                 raise Failure("Versionsliste nicht erreichbar. Netzwerk prüfen und erneut versuchen.")
             time.sleep(DELAYS[attempt])
+
+def clean_staging():
+    # Called only by the single update service at startup. Never scan game
+    # folders, removable media or the two system slots for files to delete.
+    resumable=[]
+    for path in STATE.iterdir():
+        with contextlib.suppress(OSError):
+            info=path.lstat()
+            if info.st_uid!=os.geteuid():
+                continue
+            if stat.S_ISDIR(info.st_mode) and path.name.startswith("download-"):
+                shutil.rmtree(path)
+            elif stat.S_ISREG(info.st_mode) and info.st_nlink==1:
+                if re.fullmatch(r"resume-[a-f0-9]{64}",path.name):
+                    resumable.append((info.st_mtime_ns,path))
+                elif re.fullmatch(r"\.system-[a-z0-9_]{8}",path.name):
+                    path.unlink()
+    # At most one unfinished download may survive. A staged update supersedes
+    # every partial file, including one left by a previous release.
+    keep=0 if (STATE/"ready").exists() or (STATE/"trial").exists() else 1
+    for _,path in sorted(resumable,reverse=True)[keep:]:
+        with contextlib.suppress(OSError):
+            path.unlink()
+    # After an unexpected service restart, release any private tmpfs copies.
+    for path in RUN.glob("zocko-ota-*"):
+        with contextlib.suppress(OSError):
+            info=path.lstat()
+            if (re.fullmatch(r"zocko-ota-[a-z0-9_]{8}",path.name) and
+                    stat.S_ISDIR(info.st_mode) and info.st_uid==os.geteuid() and not info.st_mode&0o077):
+                shutil.rmtree(path)
 
 def resume_path(asset):
     # Identity from the allowlisted release, never from a browser or local
@@ -559,8 +631,11 @@ def install(path,version,progress=lambda message:None):
         names=slots.validate(z,ARCH,version)
         if ARCH=="aarch64":
             expected=pi_expected(z)
-        check(shutil.disk_usage(BOOT).free > sum(z.getinfo(n).file_size for n in names)+16*MIB,
-              "Zu wenig Platz auf der Startpartition. Verschiebe einige ROMs.")
+        free=shutil.disk_usage(BOOT).free
+        need=sum(z.getinfo(n).file_size for n in names)+16*MIB
+        if free<=need:
+            raise SpaceFailure(f"Startpartition: {free//MIB} MiB frei, {need//MIB+1} MiB nötig. "
+                               "Eigene ROMs von der Startpartition sichern und verschieben.")
         retain_active(parts,active,version,progress)
         with z.open("rootfs") as src:
             copy_system(src,parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size,progress)
@@ -685,18 +760,18 @@ class Updater:
             self.settings.update({k:v for k,v in values.items() if k in self.settings and type(v)is bool})
         except (OSError,ValueError,AttributeError): pass
         self.message="Noch nicht geprüft."
+        self.storage_help=False
         self.offer=None
         self.usb_offer=None
         self.busy=False
         self.install_job=False
         self.ok=False
         self.last=-100000
-        # Recover space after a power failure during a download.
-        for f in STATE.glob("download-*"):
-            if f.is_dir() and not f.is_symlink(): shutil.rmtree(f)
+        clean_staging()
 
     def start(self,job):
         self.install_job=job==self.install
+        self.storage_help=False
         self.busy=True
         def worker():
             try:
@@ -706,9 +781,13 @@ class Updater:
                     with contextlib.suppress(OSError):
                         os.nice(4)
                 job()
+            except SpaceFailure as err:
+                self.storage_help=True
+                self.message=str(err)
             except (Failure,usb_update.Error) as err:
                 self.message=str(err)
             except OSError as err:
+                self.storage_help=err.errno==errno.ENOSPC
                 self.message=("Speicher voll. Unter System → Speicherplatz prüfen." if err.errno==errno.ENOSPC
                               else "Datenträgerfehler. Speicherkarte oder USB-Stick prüfen.")
             except Exception:
@@ -748,15 +827,22 @@ class Updater:
             if old!=partial and re.fullmatch(r"resume-[a-f0-9]{64}",old.name):
                 old.unlink()
         count=0 if usb else saved(partial,size)
-        free=shutil.disk_usage(STATE).free
-        need=size-count+128*MIB
-        check(free>need,f"Zu wenig Speicher. {free//MIB} MiB frei, {need//MIB+1} MiB nötig. System → Speicherplatz prüfen.")
+        stage=staging_area(size,count)
+        ram=stage==RUN
         self.usb_offer=self.offer=None
+        last_check=-5
+        def check_memory():
+            if ram and memory_available()<RAM_RESERVE//2:
+                raise SpaceFailure("Zu wenig Arbeitsspeicher. Spiele und Browser schließen oder Datenpartition erweitern.")
         def progress(n):
-            self.message=(f"USB · Kopieren {n} %. Stick eingesteckt lassen." if usb else f"Download {n} %")
+            nonlocal last_check
+            if ram and (n<last_check or n>=last_check+5):
+                last_check=n
+                check_memory()
+            self.message=("RAM · " if ram else "")+(f"USB · Kopieren {n} %. Stick eingesteckt lassen." if usb else f"Download {n} %")
         def writing(phase):
             self.message=phase+" · Nicht ausschalten."
-        with tempfile.TemporaryDirectory(dir=STATE,prefix="download-") as d:
+        with tempfile.TemporaryDirectory(dir=stage,prefix="zocko-ota-" if ram else "download-") as d:
             package=Path(d)/"system.zip"
             signature=Path(d)/"signature"
             progress(100*count//size)
@@ -765,18 +851,35 @@ class Updater:
             else:
                 def retry(n,seconds):
                     self.message=f"Download {n} % · Erneuter Versuch in {seconds} s …"
+                transfer_path=Path(d)/"partial" if ram else partial
+                if ram and count:
+                    # Preserve a good prefix on the card until the new copy is verified.
+                    with partial.open("rb") as src, transfer_path.open("xb") as dst:
+                        while block:=src.read(MIB):
+                            if dst.tell()%(16*MIB)==0:
+                                check_memory()
+                            check(dst.tell()+len(block)<=count and dst.write(block)==len(block))
+                        check(dst.tell()==count)
                 try:
                     fetch(sig,signature,lambda n:None,lambda n,seconds:retry(100*count//size,seconds))
-                    fetch(asset,partial,progress,retry)
+                    fetch(asset,transfer_path,progress,retry)
                 except Interrupted as err:
                     self.offer=v,[asset,sig]
+                    if ram:
+                        raise Failure("Download unterbrochen. RAM freigegeben. Verbindung prüfen und erneut versuchen.") from err
                     n=100*saved(partial,size)//size
                     raise Failure(f"Download unterbrochen · {n} % gespeichert. Netzwerk prüfen und fortsetzen.") from err
-                os.replace(partial,package)
+                os.replace(transfer_path,package)
             # Only use the private copy after transfer. Never reopen the
             # removable volume or inspect an archive before verification.
+            check_memory()
             self.message="Signatur wird geprüft …"
             verify(package,signature)
+            check_memory()
+            if ram and partial and count:
+                partial.unlink(missing_ok=True)
+            if shutil.disk_usage(STATE).free<STATE_MIN:
+                raise SpaceFailure("Weniger als 16 MiB auf der Datenpartition frei. Speicher erweitern oder Platz schaffen.")
             self.message="Zweites System wird geschrieben und geprüft. Nicht ausschalten."
             try:
                 install(package,v,writing)
@@ -786,9 +889,10 @@ class Updater:
                       "Update bereit. Neustart für den Teststart wählen.")
 
     def storage(self):
-        _,_,_,current,maximum=devices()
+        _,_,active,current,maximum=devices()
         usage=shutil.disk_usage(STATE)
         return dict(ok=True,free=round(usage.free/1024**3,1),total=round(usage.total/1024**3,1),
+                    slot=active,freeMiB=usage.free//MIB,bootFreeMiB=shutil.disk_usage(BOOT).free//MIB,
                     max=round(maximum/2097152,1),expand=maximum>current or usage.total<0.92*maximum*512)
 
     def handle(self,req):
@@ -852,6 +956,8 @@ class Updater:
             check(not ready)
             try:
                 grow()
+                self.storage_help=False
+                self.message="Speicher erweitert. Update erneut prüfen."
             except (OSError,sp.SubprocessError):
                 raise Failure("Erweiterung nicht abgeschlossen. Neu starten und erneut erweitern.")
             return self.storage()
@@ -892,7 +998,7 @@ class Updater:
         if not busy and not ready and online and not usb:
             with contextlib.suppress(OSError,Failure):
                 resume=bool(saved(resume_path(online[1][0]),online[1][0]["size"]))
-        return dict(ok=True,current=slots.VERSION,slot=active,resume=resume,
+        return dict(ok=True,current=slots.VERSION,slot=active,resume=resume,storageHelp=self.storage_help,
                     previous=previous["version"] if previous else "",previousSlot=previous["slot"] if previous else "",
                     version="" if busy else usb.version if usb else online[0] if online else "",
                     source="usb" if usb else "online" if online else "",busy=busy,

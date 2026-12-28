@@ -37,7 +37,7 @@ class Updates(unittest.TestCase):
         self.new=self.work/"new.zip"
         self.slot="A"
         self.writable=ota.writable
-        for k,value in dict(ARCH=self.arch,BOOT=self.boot,STATE=self.state,
+        for k,value in dict(ARCH=self.arch,BOOT=self.boot,STATE=self.state,RUN=self.work/"run",
                             devices=lambda:(None,self.parts,self.slot,0,0),
                             writable=contextlib.nullcontext).items():
             context=patch.object(ota,k,value)
@@ -50,6 +50,36 @@ class Updates(unittest.TestCase):
         self.root=b"hsqs"+b"system"*8192
         (self.work/"rootfs").write_bytes(self.root)
         slots.bundle(self.work,self.arch,self.new)
+
+    def test_restart_reclaims_only_owned_staging_and_keeps_one_resume(self):
+        ota.RUN.mkdir()
+        orphan=ota.RUN/"zocko-ota-fk085ac_"
+        orphan.mkdir(mode=0o700)
+        (orphan/"system.zip").write_bytes(b"interrupted")
+        for name in ("download-0011","download-offline"):
+            (self.state/name).mkdir()
+            (self.state/name/"system.zip").write_bytes(b"archived")
+        old,latest=[self.state/("resume-"+s*64) for s in ("a","b")]
+        old.write_bytes(b"old")
+        os.utime(old,(1,1))
+        latest.write_bytes(b"current")
+        personal=self.work/"Downloads"
+        personal.mkdir()
+        game=personal/"game.zip"
+        game.write_bytes(b"keep")
+        (self.state/"download-link").symlink_to(personal)
+        (ota.RUN/"zocko-ota-abcdefgh").symlink_to(personal)
+        (self.state/".system-abcdefgh").write_bytes(b"incomplete")
+        (self.state/"preferences").write_bytes(b"{}")
+        ota.Updater()
+        self.assertEqual({p.name for p in self.state.iterdir()}, {latest.name,"preferences","download-link"})
+        self.assertFalse(orphan.exists())
+        self.assertEqual(latest.read_bytes(),b"current")
+        (self.state/"trial").write_text("B")
+        ota.Updater()
+        self.assertFalse(latest.exists())
+        self.assertEqual(game.read_bytes(),b"keep")
+        self.assertEqual((self.state/"trial").read_bytes(),b"B")
 
     def test_select(self):
         def release(v,beta):
@@ -296,6 +326,142 @@ class Updates(unittest.TestCase):
         reply.headers={"Content-Range":f"bytes {offset}-{len(data)-1}/{len(data)}",
                        "Content-Length":str(len(data)-offset)}
         return reply
+
+    @contextlib.contextmanager
+    def limited_space(self,free=32,boot=192,can_stage=True):
+        run=self.work/"ram"
+        run.mkdir(exist_ok=True)
+        usage=shutil.disk_usage(self.work)
+        def capacity(where):
+            mib={self.state:free,self.boot:boot,run:3072}[where]
+            return usage._replace(free=mib*ota.MIB)
+        with patch.object(ota,"RUN",run), patch.object(ota,"ram_fits",return_value=can_stage), \
+                patch.object(ota.shutil,"disk_usage",side_effect=capacity), \
+                patch.object(ota,"memory_available",return_value=2048*ota.MIB):
+            yield run
+
+    def test_ram_stages_online_resume_before_overwriting_inactive_slot(self):
+        self.online()
+        self.partial.write_bytes(self.package.read_bytes()[:7777])
+        ota.remote.side_effect=self.serve
+        with self.limited_space() as ram:
+            result=self.service.handle(self.confirm)
+            self.assertTrue(result["ready"],result)
+            self.assertFalse(result["storageHelp"])
+            self.assertEqual(self.offsets,[7777])
+            self.assertEqual(ota.verify.call_args.args[0].parent.parent,ram)
+            self.assertEqual(list(ram.iterdir()),[])
+            self.assertFalse(self.partial.exists())
+            self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+            self.assertEqual(self.parts[3].read_bytes(),self.root)
+            self.assertEqual((self.state/"ready").read_text(),"B")
+
+    def test_ram_stages_usb_from_b_to_a(self):
+        call=self.usb_source()
+        self.slot="B"
+        (self.work/"active").write_text("B")
+        call(dict(action="ota-usb"))
+        with self.limited_space() as ram:
+            result=call(self.confirm)
+            self.assertTrue(result["ready"],result)
+            self.assertEqual(ota.verify.call_args.args[0].parent.parent,ram)
+            self.assertFalse(list(ram.iterdir()))
+            self.assertEqual(self.parts[2].read_bytes(),self.root)
+            self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+            self.assertEqual((self.state/"ready").read_text(),"A")
+            ota.remote.assert_not_called()
+
+    def test_ram_staging_fails_closed_on_bad_signature(self):
+        call=self.usb_source()
+        Path(str(self.package)+".sig").write_bytes(b"broken")
+        call(dict(action="ota-usb"))
+        with self.limited_space() as ram:
+            result=call(self.confirm)
+            self.assertIn("Signatur",result["message"])
+            self.assertFalse(list(ram.iterdir()))
+            self.assertFalse(result["ready"])
+            self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+            self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+
+    def test_stop_before_slot_write_if_resource_pressure_or_boot_full(self):
+        self.online()
+        ota.remote.side_effect=self.serve
+        with self.limited_space(boot=1) as ram:
+            result=self.service.handle(self.confirm)
+            self.assertTrue(result["storageHelp"])
+            self.assertIn("Startpartition",result["message"])
+            self.assertFalse(list(ram.iterdir()))
+        self.service.offer=self.online_offer
+        with self.limited_space() as ram:
+            ota.memory_available.side_effect=[2048*ota.MIB,256*ota.MIB]
+            result=self.service.handle(self.confirm)
+            self.assertTrue(result["storageHelp"])
+            self.assertIn("Arbeitsspeicher",result["message"])
+            self.assertFalse(list(ram.iterdir()))
+        self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+
+    def test_space_error_keeps_offer_and_reports_correct_partition(self):
+        self.online()
+        for free,possible in [(1,True),(39,False)]:
+            with self.limited_space(free=free,can_stage=possible):
+                result=self.service.handle(self.confirm)
+                self.assertTrue(result["storageHelp"])
+                self.assertIn("Datenpartition",result["message"])
+                self.assertEqual(result["version"],self.v)
+                info=self.service.handle(dict(action="ota-storage"))
+                self.assertEqual((info["slot"],info["freeMiB"],info["bootFreeMiB"]),("A",free,192))
+                ota.remote.assert_not_called()
+        ota.remote.side_effect=self.serve
+        self.assertTrue(self.service.handle(self.confirm)["ready"])
+        self.assertFalse(self.service.handle(dict(action="ota-status"))["storageHelp"])
+
+    def test_ram_staging_is_bounded_and_only_for_tmpfs(self):
+        mount=self.work/"mountinfo"
+        mem=self.work/"meminfo"
+        def proc(path):
+            return {"/proc/meminfo":mem,"/proc/self/mountinfo":mount}[path]
+        usage=shutil.disk_usage(self.work)
+        with patch.object(ota,"Path",side_effect=proc), patch.object(ota.shutil,"disk_usage") as disk:
+            disk.return_value=usage._replace(free=3072*ota.MIB)
+            mount.write_text(f"34 1 0:27 / {ota.RUN} rw - tmpfs tmpfs rw\n")
+            mem.write_text("MemAvailable: 3145728 kB\n")
+            self.assertTrue(ota.ram_fits(640*ota.MIB))
+            disk.return_value=usage._replace(free=680*ota.MIB)
+            self.assertFalse(ota.ram_fits(640*ota.MIB))
+            disk.return_value=usage._replace(free=3072*ota.MIB)
+            mem.write_text("MemAvailable: 1024000 kB\n")
+            self.assertFalse(ota.ram_fits(640*ota.MIB))
+            mem.write_text("MemAvailable: 3145728 kB\n")
+            mount.write_text(f"34 1 0:27 / {ota.RUN} rw - ext4 data rw\n")
+            self.assertFalse(ota.ram_fits(640*ota.MIB))
+
+    def test_interrupted_ram_download_drops_scratch_and_preserves_disk_prefix(self):
+        self.online()
+        prefix=self.package.read_bytes()[:7777]
+        self.partial.write_bytes(prefix)
+        ota.remote.side_effect=TimeoutError
+        with self.limited_space() as ram,patch.object(ota.time,"sleep"):
+            result=self.service.handle(self.confirm)
+            self.assertIn("RAM freigegeben",result["message"])
+            self.assertTrue(result["resume"])
+            self.assertEqual(self.partial.read_bytes(),prefix)
+            self.assertFalse(list(ram.iterdir()))
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
+
+    def test_ram_pressure_while_copying_resume_keeps_disk_and_slots(self):
+        self.online()
+        prefix=self.package.read_bytes()[:7777]
+        self.partial.write_bytes(prefix)
+        with self.limited_space() as ram:
+            ota.memory_available.side_effect=[2048*ota.MIB,256*ota.MIB]
+            result=self.service.handle(self.confirm)
+            self.assertTrue(result["storageHelp"])
+            self.assertIn("Arbeitsspeicher",result["message"])
+            self.assertFalse(list(ram.iterdir()))
+        ota.remote.assert_not_called()
+        self.assertEqual(self.partial.read_bytes(),prefix)
+        self.assertEqual(self.parts[3].read_bytes(),b"untouched")
 
     def test_partial_timeout_retry_restart_and_real_signature(self):
         self.online()

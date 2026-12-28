@@ -322,18 +322,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO 0.11.14 · Downloads, Bildschirmtastatur und N64**\n\n"
-           "Auf dem Pi 5 startet N64 mit einer passenden OpenGL-ES-3-Version von RetroArch. "
-           "Im ARM64-Test liefen eigene Testbilder in den Formaten .z64, .v64 und .n64. Der Praxistest am Pi steht aus.\n\n"
-           "In ZOCKO OS öffnet ein Klick ins Textfeld die Tastatur. Web-Downloads laufen beim Wechsel "
-           "zu ZOCKO weiter. Unter **Retro → Downloads** siehst du den Fortschritt. "
-           "Auf Android arbeitet ein eigener Dienst bestätigte Browser-Downloads im Hintergrund ab.\n\n"
-           "Der neu installierte Updater kann abgebrochene Downloads fortsetzen. "
-           "Bei Problemen mit älteren Versionen ab 0.11.5 direkt zum [Update vom USB-Stick]"
-           "(https://github.com/NexoWatt/ZOCKO/blob/v0.11.14/os/README.md#update-vom-usb-stick) wechseln. "
-           "Die .ota.zip und ihre .ota.zip.sig zusammen ins Hauptverzeichnis eines FAT32- oder exFAT-Sticks legen. "
-           "Wichtige Spielstände vorab sichern.\n\n"
-           if tag == "v0.11.14" else "")
+        + ("\n\n**ZOCKO OS 0.11.15 · Speicherplatz und Systemupdates**\n\n"
+           "Bei aktivem System A schreibt das nächste Update auf B, danach wieder auf A. "
+           "Unter System → Speicherplatz siehst du das Ziel und die freien MiB. "
+           "Der neu installierte Updater kann Pakete bei knappem Platz vorübergehend im Arbeitsspeicher prüfen. "
+           "Er entfernt seine Paketkopien und behält höchstens einen fortsetzbaren Download. "
+           "Beim Umstieg von 0.11.12 bis 0.11.14 rund 1 GiB auf der Datenpartition frei halten, auch bei USB. "
+           "Vor einer Erweiterung Daten sichern und die Stromversorgung angeschlossen lassen. "
+           "[Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.11.15/os/README.md#update-bei-wenig-speicher)\n\n"
+           if tag == "v0.11.15" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
         *files)
