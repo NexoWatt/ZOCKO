@@ -161,6 +161,7 @@ function osAction(cmd){
  if(cmd==='roms'||cmd.startsWith('rom-'))return romImport.action(cmd);
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
+ if(cmd.startsWith('hdmi-'))return osSystem.hdmi(cmd);
  if(cmd==='benchmark')return osSystem.benchmark();
  if(cmd.startsWith('section:'))return osSystem.jump(cmd.slice(8));
  if(cmd==='audio'||cmd.startsWith('audio:'))return osAudio(cmd.split(':')[1]);
@@ -267,7 +268,7 @@ function osStorageSummary(data){
 // This only checks device identities. Reading the stick needs an explicit action.
 async function osUsbWatch(){
  try{
-   if(document.hidden||!modal.hidden)return;
+   if(document.hidden||!document.hasFocus()||!modal.hidden)return;
    const state=await hostAPI('os',{action:'ota-usb-status'});
    if(typeof state?.usbPresent!=='boolean')return;
    if(state.usbPresent&&!osUsbPresent)show('USB-Speicher erkannt · System → Softwareupdate');
@@ -436,7 +437,7 @@ async function osBoot(){
   osUsbWatch();
   const poll=async()=>{
     try{
-     if(document.hidden)return;
+     if(document.hidden||!document.hasFocus())return;
      let data=await hostAPI('os',{action:'ota-poll'});
      for(let i=0;i<20&&data?.busy;i++){
       await new Promise(resolve=>setTimeout(resolve,2000));

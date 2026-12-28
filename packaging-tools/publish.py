@@ -329,6 +329,20 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.8 · Luna und Cloud-Steuerung**\n\n"
+           "- **Cloud → Dienste → Stream einstellen** bietet **Direkt** für möglichst wenig Videopuffer bei stabiler Verbindung und **Ruhiges Bild** bei Schwankungen. "
+           "Browserstandard bleibt voreingestellt. Speichere nach der Auswahl dein Spiel und starte das Cloud-Fenster neu. "
+           "Die Zusatzprofile zeigen bei erkannten WebRTC-Spielen von Luna und Xbox aktuelle Messwerte, soweit der Browser sie liefert.\n"
+           "- **Luna-Browser prüfen** zeigt die lokale Codec-Unterstützung. Bei Browserwarnungen gibt es einen getrennten Kompatibilitätsmodus ohne Erweiterungen. "
+           "Eine neue Anmeldung kann erforderlich sein. Die Spielkacheln verwenden die deutsche Luna-Seite.\n"
+           "- **System → Grafik & Leistung → HDMI** bietet am Pi 5 mit geeignetem Bildschirm einen befristeten Test mit 1080p bei rund 60 Hz. "
+           "Die Netzwerkansicht zeigt die WLAN-Signalqualität und neue Fehler an den aktiven Anschlüssen.\n"
+           "- Enthält auch die Verbesserungen aus 0.12.7 für Emulatorgrafik und Cloud-Wechsel. **Home → Aktive Sitzung → Verbindung beenden** schließt das lokale Fenster. "
+           "Beim Anbieter kann das Spiel weiterlaufen. Bei einem blockierten Start **Start freigeben** wählen.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** oder [USB-Update](https://nexowatt.github.io/ZOCKO/#usb). "
+           "[Bedienung und Grenzen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.8/os/README.md#weiterspielen). "
+           "Lokale WebRTC- und Menütests. Echte Cloud-Latenz und HDMI-Wechsel am Pi 5 bleiben vor Ort zu prüfen.\n\n"
+           if tag == "v0.12.8" else "")
         + ("\n\n**ZOCKO OS 0.12.7 · Cloud-Spiele wechseln und Emulatorgrafik anpassen**\n\n"
            "- **Home / PS / Guide → Aktive Sitzung → Verbindung beenden** schließt das lokale Spielfenster. Speichere vorher im Spiel. Beim Anbieter kann die Partie weiterlaufen. "
            "Fehlt das Cloud-Fenster, wähle **Start freigeben** oder warte bis zu 15 Sekunden. Ein Hintergrundprozess allein blockiert das nächste Spiel danach nicht mehr. "

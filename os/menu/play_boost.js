@@ -16,10 +16,14 @@ const playBoost=(()=>{
  function links(root,data){
    const area=root.querySelector('#boost-links'),note=root.querySelector('#boost-note');
    const rows=data?.ok&&Array.isArray(data.links)?data.links:[];
+   area.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,15em),1fr))';
    area.innerHTML=rows.map(link=>{
      const status=link.active?'Standardroute':'Verbunden';
-     return '<div><small>'+esc(link.label)+' · '+status+'</small><strong>'+esc(link.speed||'–')+
-       '</strong><small>'+esc([link.detail,link.traffic].filter(Boolean).join(' · '))+'</small></div>';
+     const color=link.quality==='Signal schwach'?'#ffcd83':link.quality==='Signal stark'?'#74e6ce':'inherit';
+     const quality=link.quality?' · <b style="color:'+color+'">'+esc(link.quality)+'</b>':'';
+     const change=link.recent?'<small style="color:#ffcd83">Seit letzter Messung · '+esc(link.recent)+'</small>':'';
+     return '<div><small>'+esc(link.label)+' · '+status+quality+'</small><strong>'+esc(link.speed||'–')+
+       '</strong><small>'+esc(link.detail||'')+'</small><small>'+esc(link.traffic||'')+'</small>'+change+'</div>';
    }).join('');
    area.hidden=!rows.length;
    note.textContent=data?.ok?data.note||(rows.length?'Lokale Verbindung zum Router.':'Keine Netzwerkschnittstelle erkannt.'):

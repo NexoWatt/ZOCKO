@@ -23,6 +23,10 @@ MAX = 1024
 # quality.js samples every four seconds. Hidden or paused pages may stop
 # reporting altogether. Allow one missed sample, then forget the live hint.
 LIVE_SECONDS = 10
+# Keep the last measurement briefly for the player returning to Home. This
+# lifetime is independent of the current-play hint and cannot extend it.
+HEALTH_SECONDS = 60
+HEALTH_MAX = (4000, 1000, 2000, 8192, 8192, 240, 4000)
 
 
 def title(provider, address):
@@ -51,6 +55,13 @@ def title(provider, address):
 def valid_video(value):
     return (type(value) is list and len(value)==2 and all(type(n) is int for n in value)
             and 0<=value[0]<=240 and 0<=value[1]<=100)
+
+
+def valid_health(value):
+    """Jitter (ms), loss (per mille), decode (ms), width, height, FPS and optional buffer time (ms)."""
+    return (type(value) is list and len(value) in (6, 7) and
+            all(type(n) is int and (1 if i in (3, 4) else 0) <= n <= HEALTH_MAX[i]
+                for i, n in enumerate(value)))
 
 
 def visit(games, item):
@@ -121,6 +132,7 @@ def serve():
         games=[]
         started=False
         playing_until=0
+        health=None
         pending=None
         try:
             while True:
@@ -134,11 +146,14 @@ def serve():
                         playing_until=0
                     item=title(provider,msg.get("game"))
                     if item:
+                        if not games or games[0]["id"]!=item["id"]:
+                            health=None
                         games=visit(games,item)
                         started=False
                     elif msg=={"clear":True}:
                         games=[]
                         stats={}
+                        health=None
                     elif provider=="luna" and msg.get("lunaHint") is True:
                         stats["lunaHint"]=True
                     elif isinstance(msg.get("fresh"),list):
@@ -148,7 +163,10 @@ def serve():
                         # The worker sends this canonical page only for a live
                         # track in the same foreground tab. Ignore client dates.
                         if games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
-                            playing_until=time.monotonic()+LIVE_SECONDS
+                            now=time.monotonic()
+                            playing_until=now+LIVE_SECONDS
+                            if valid_health(msg.get("networkHealth")):
+                                health=dict(at=now,game=games[0]["id"],values=msg["networkHealth"])
                             if not started:
                                 games[0]["played"]=time.time_ns()//1_000_000
                                 started=True
@@ -173,12 +191,18 @@ def serve():
                     req=json.loads(client.recv(MAX))
                     if req=={"action":"list"}:
                         reply={"ok":True,"games":games,**stats}
-                        if games and time.monotonic()<playing_until:
+                        now=time.monotonic()
+                        if games and now<playing_until:
                             reply["playing"]=games[0]["id"]
+                        if health and 0 <= now-health["at"] < HEALTH_SECONDS:
+                            reply["networkHealth"]=health
+                        else:
+                            health=None
                         client.sendall(json.dumps(reply).encode())
                     elif req=={"action":"clear"}:
                         games=[]
                         stats={}
+                        health=None
                         playing_until=0
                         client.sendall(b'{"ok":true}')
                     elif type(req) is dict and set(req)=={"open"} and not pending:
@@ -238,13 +262,24 @@ def inventory(stats=None):
         if type(items) is list:
             rows=[]
             now=time.time_ns()//1_000_000
+            sampled=time.monotonic()
             for index,raw in enumerate(items[:24]):
                 if type(raw) is dict and (item:=title(provider,raw.get("url"))):
                     # Check the first (current) page before history sorting.
                     # Only publish the locally derived ID, never a socket value.
                     if (stats is not None and index==0 and state.get("ok") is True
-                            and state.get("playing")==item["id"] and valid_video(video) and video[0]>0):
-                        stats.setdefault("playing",{})[provider]=item["id"]
+                            and valid_video(video) and video[0]>0):
+                        if state.get("playing")==item["id"]:
+                            stats.setdefault("playing",{})[provider]=item["id"]
+                        # The socket is local but still untrusted. Never pass
+                        # through timestamps, URLs, other games or extra fields.
+                        health=state.get("networkHealth")
+                        if (type(health) is dict and health.get("game")==item["id"] and
+                                state.get("playing",item["id"])==item["id"] and
+                                type(health.get("at")) in (int,float) and health["at"]>=0 and
+                                sampled-HEALTH_SECONDS < health["at"] <= sampled and
+                                valid_health(health.get("values"))):
+                            stats.setdefault("networkHealth",{})[provider]=health["values"]
                     stamp=raw.get("played")
                     if type(stamp) is int and 1_577_836_800_000<=stamp<=now:
                         item["played"]=stamp
@@ -264,8 +299,10 @@ def request(data):
         stats={}
         rows=inventory(stats)
         stats.pop("fresh",None)
+        health=stats.pop("networkHealth",{})
         return dict(ok=True,lunaHint=stats.pop("lunaHint",False),playing=stats.pop("playing",{}),
-                    games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats)
+                    games=[{k:v for k,v in entry.items() if k!="url"} for entry in rows],video=stats,
+                    **({"networkHealth":health} if health else {}))
     return {"ok":False}
 
 

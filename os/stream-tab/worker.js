@@ -101,8 +101,15 @@ chrome.runtime.onMessage.addListener((message,sender)=>{
     return;
   }
   const video=message?.video;
-  if(Array.isArray(video)&&video.length===2&&video.every((v,i)=>Number.isInteger(v)&&v>=0&&v<=(i?100:240))){
+  if(Array.isArray(video)&&video.length===2&&[240,100].every((max,i)=>Number.isInteger(video[i])&&video[i]>=0&&video[i]<=max)){
     const playing=message.live===true&&video[0]>0&&playingPage(sender.tab.url);
-    port.postMessage(playing?{video,playing}:{video});
+    const report=playing?{video,playing}:{video};
+    const health=message.networkHealth;
+    if(playing&&Array.isArray(health)&&(health.length===6||health.length===7)&&
+       [4000,1000,2000,8192,8192,240,4000].slice(0,health.length).every((max,i)=>
+         Number.isInteger(health[i])&&health[i]>=(i===3||i===4?1:0)&&health[i]<=max)){
+      report.networkHealth=health;
+    }
+    port.postMessage(report);
   }
 });

@@ -71,6 +71,22 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(result["playing"],{})
         self.assertEqual(len(result["played"]),2)
 
+    def test_health_only_in_memory_even_when_storage_unavailable(self):
+        self.live = [dict(title("luna",1),played=NOW-50), dict(title("xbox",2),played=NOW)]
+        health = {"luna":[15,10,3,1920,1080,60,37], "xbox":[2,0,4,1280,720,30]}
+        self.stats = {"luna":[59,1], "xbox":[30,0], "networkHealth":health}
+        result = self.snapshot()
+        self.assertEqual(result["networkHealth"],health)
+        self.assertEqual(result["video"],{"luna":[59,1],"xbox":[30,0]})
+        self.assertNotIn("networkHealth",self.store.read_text())
+        self.assertNotIn("1920",self.store.read_text())
+        with patch.object(library,"_exclusive",side_effect=OSError("no lock")):
+            result = self.snapshot()
+            self.assertTrue(result["storageError"])
+            self.assertEqual(result["networkHealth"],health)
+        self.stats.clear()
+        self.assertNotIn("networkHealth", self.snapshot())
+
     def test_confirmed_plays_keep_newest_time_and_survive_window_close(self):
         first, second = title("xbox", 1), title("luna", 2)
         self.live = [dict(first, played=NOW - 20), dict(second, played=NOW - 10)]

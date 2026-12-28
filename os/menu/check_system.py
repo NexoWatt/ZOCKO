@@ -23,6 +23,7 @@ def exercise(browser, arch, model):
                    cpuModel='Intel(R) Celeron(R) CPU J3455 @ 1.50GHz' if mini else 'CPU',
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
+    hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz')
     def fake(route):
         req = route.request
         if req.url == URL:
@@ -37,6 +38,15 @@ def exercise(browser, arch, model):
             if action == 'hardware':
                 assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
+            if action.startswith('hdmi-'):
+                assert pi
+                if action=='hdmi-test':
+                    assert req.post_data_json==dict(action=action,confirm='yes')
+                    hdmi.update(state='testing',seconds=12,id='abc')
+                if action in ('hdmi-keep','hdmi-restore'):
+                    assert req.post_data_json==dict(action=action,id='abc')
+                    hdmi.update(state='kept' if action=='hdmi-keep' else 'available')
+                return route.fulfill(json=dict(ok=True,**hdmi))
             if action == 'performance':
                 assert req.post_data_json == dict(action='performance')
                 return route.fulfill(json=dict(ok=True, cpuLoad=17, cpuTemp=62, ramAvailable=4096, ramTotal=8096))
@@ -86,6 +96,21 @@ def exercise(browser, arch, model):
         pad('b')
         if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
             page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'system-{arch}-{w}.png'))
+    assert 'hdmi-status' not in requests
+    tap('os:hardware')
+    page.locator('#os-hardware').wait_for()
+    assert bool(page.locator('#popup [data-action="os:hdmi-status"]').count())==pi
+    if pi:
+        tap('os:hdmi-status')
+        tap('os:hdmi-test')
+        page.locator('#hdmi-count',has_text='Bisher').wait_for()
+        assert page.locator('.sel[data-action="os:hdmi-restore"]').count()
+        tap('os:hdmi-keep')
+        page.locator('#popup',has_text='bis zum Neustart').wait_for()
+        tap('os:hdmi-restore')
+        page.locator('#popup',has_text='1080p testen').wait_for()
+        assert hdmi['state']=='available'
+    pad('b')
     metrics.update(accelerated=False,vulkan=None,renderer='llvmpipe',display=None)
     tap('os:hardware')
     page.locator('.os-cpu',has_text='17 %').wait_for()

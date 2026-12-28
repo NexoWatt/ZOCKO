@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.7."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.8."""
 from pathlib import Path
 import json
 import shutil
@@ -299,7 +299,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.7');")
+                        "return osSystem.view(row,'0.12.8');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -492,9 +492,14 @@ setInterval(clock,20000);""")
     text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===3)return osStreams.cards();")
     text = change(text, "const heads=[1,0,2].map", "if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,0,3,2].map")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
- if(id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+ if(id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+    text = change(text, "async function hostAPI(endpoint,body){", """async function hostAPI(endpoint,body){
+  if(endpoint==='launch'&&body?.id?.startsWith('screen:')&&body.id!=='screen:luna-compat'){
+    const mode=read('streamMode','default');
+    if(mode==='direct'||mode==='buffer')body={...body,id:'screen:'+mode+':'+body.id.slice(7)};
+  }""")
     text = change(text, "btn('cloud:gta','GTA VI','plain')+",
-                  "(cloudPage===0?btn('cloud:luna-check','Luna-Browser prüfen','plain'):'')+btn('cloud:gta','GTA VI','plain')+")
+                  "(cloudPage===0?btn('cloud:luna-check','Luna-Browser prüfen','plain')+btn('cloud:buffer','Stream einstellen','plain'):btn('cloud:gta','GTA VI','plain'))+")
     text = change(text, "cloudPage===1?'Spiel suchen …'", "cloudPage===1||cloudPage===3?'Spiel suchen …'")
     text = change(text, "btn('retro:launch:xbox_all','Xbox-Katalog','plain')+", """(cloudPage===3?btn('cloud:tiles','Luna auf Startseite','plain')+btn('cloud:refresh','Aktualisieren','plain')+btn('cloud:clear','Liste leeren','plain'):
  btn('retro:launch:xbox_all','Xbox-Katalog','plain')+""")
@@ -606,7 +611,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))

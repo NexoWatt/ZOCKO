@@ -97,6 +97,8 @@ const osStreams=(()=>{
    const found=recentPages.filter(g=>(g.name+' '+g.provider).toLocaleLowerCase('de').includes(q));
    const quality=id=>{
      const v=stats[id];
+     const health=healthLine(stats[id+'Health'],true);
+     if(health)return ' · '+health;
      return v?' · Letztes Video · '+Number(v[0])+' FPS · '+Number(v[1])+' % verworfen':'';
    };
    const provider=(id,name)=>'<button data-action="run" data-item="'+id+'" class="row find-game cloud-option" style="--hi:'+get(id).hi+';--bg:'+get(id).bg+'"><b>'+ico(id)+'</b><span>'+name+'<small>Öffnen oder fortsetzen'+quality(id)+'</small></span></button>';
@@ -132,8 +134,9 @@ const osStreams=(()=>{
      if(tab===0&&before!==signature()&&modal.hidden&&!pcOpen&&!$('#frame').inert){offset=0;render(true)}
      if(tab!==2||cloudPage!==3)return;
      const list=(res?.games||[]).filter(g=>['xbox','luna'].includes(g.provider)&&/^[a-f0-9]{24}$/.test(g.id));
-     if(JSON.stringify(list)!==JSON.stringify(recentPages)||JSON.stringify(stats)!==JSON.stringify(res?.video||{})){
-       stats=res?.video||{};
+     const current={...res.video,lunaHealth:res.networkHealth?.luna,xboxHealth:res.networkHealth?.xbox};
+     if(JSON.stringify(list)!==JSON.stringify(recentPages)||JSON.stringify(stats)!==JSON.stringify(current)){
+       stats=current;
        recentPages=list;
        const grid=$('#cloud-grid');
        if(grid){
@@ -144,6 +147,30 @@ const osStreams=(()=>{
      }
    }catch{recentPages=[];updateLive(null)}
    finally{busy=false;if(again){const clear=again==='clear';again=false;refresh(clear)}}
+ }
+ function healthLine(data,short=false){
+   if(!Array.isArray(data)||![6,7].includes(data.length)||!data.every(Number.isSafeInteger))return '';
+   const [jitter,loss,decode,w,h,fps,buffer]=data;
+   const picture=w+' × '+h+' · '+fps+' FPS';
+   const wait=buffer===undefined?'':' · Puffer '+buffer+' ms';
+   return short?picture+wait:picture+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
+ }
+ async function stability(){
+   const mode=read('streamMode','default');
+   dialog('Stream einstellen','Lokale Messwerte werden geprüft …');
+   const root=modal.firstChild;
+   const [network,downloads]=await Promise.all([hostAPI('os',{action:'stream-library'}).catch(()=>null),hostAPI('download-status').catch(()=>null)]);
+   if(root!==modal.firstChild||modal.hidden)return;
+   const samples=['luna','xbox'].map(p=>{
+     const text=healthLine(network?.networkHealth?.[p]);
+     return text?(p==='luna'?'Luna':'Xbox')+' · '+text:'';
+   }).filter(Boolean);
+   const detail=samples.length?samples.join(' / ')+'. ':'';
+   const option=(key,name)=>['cloud:buffer-'+key,(key===mode?'✓ ':'')+name];
+   dialog('Stream einstellen',detail+(downloads?.running?'Downloads aktiv. ':'')+
+     'Direkt fordert bei stabiler Verbindung möglichst wenig Videopuffer an. Ruhiges Bild kann bei Schwankungen die Steuerung verzögern. Für WebRTC ab dem nächsten Browserstart. Ohne Wirkung im Luna-Kompatibilitätsmodus.',
+     [option('direct','Direkt'),option('buffer','Ruhiges Bild'),option('default','Browserstandard'),['test','Controller testen'],['os:boost','Netzwerk prüfen'],['dismiss','Zurück']]);
+   modal.firstChild.classList.add('local-games');
  }
  function lunaCheck(){
    // Local launcher capabilities only. No account data, WebRTC connection,
@@ -166,6 +193,13 @@ const osStreams=(()=>{
    modal.firstChild.classList.add('local-games');
  }
  async function open(id){
+   if(id==='buffer')return stability();
+   if(['buffer-direct','buffer-buffer','buffer-default'].includes(id)){
+     const mode=id.slice(7);
+     write('streamMode',mode);
+     close();
+     return show(read('streamMode',null)===mode?'Gespeichert. Spiel speichern und Cloud-Fenster neu starten.':'Einstellung nicht gespeichert.');
+   }
    if(id==='luna-check')return lunaCheck();
    const luna=id==='luna'||id==='luna-compat';
    if(luna&&!modal.hidden)close();

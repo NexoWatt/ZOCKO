@@ -15,6 +15,7 @@ XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
         for row in json.loads(Path(__file__).with_name("xbox_picks.json").read_text())}
 STARTED = {}
 EXTENSION = "/usr/share/zocko/stream-tab"
+MODES = {"buffer": "/usr/share/zocko/stream-buffer", "direct": "/usr/share/zocko/stream-direct"}
 
 
 def closed(game):
@@ -42,6 +43,10 @@ def _luna_compat(build):
 
 def prepare(token, build):
     """Return None after activating an existing tab, or argv for the first window."""
+    mode, sep, title = token.partition(":")
+    extension = MODES.get(mode) if sep else None
+    if extension:
+        token = title
     deep = ""
     if token in XBOX:
         deep = XBOX[token]
@@ -86,6 +91,10 @@ def prepare(token, build):
         argv[index] += "," + EXTENSION
         if deep:
             argv[-1] = deep
+    if extension and not compat and (provider or token in ("geforcenow","boosteroid","shadow")):
+        where = next((i for i, flag in enumerate(argv) if flag.startswith("--load-extension=")), None)
+        if where is not None:
+            argv[where] += "," + extension
     STARTED[profile] = now
     # Do not keep an empty provider profile resident for background apps.
     # An explicit download helper window may still outlive the stream.

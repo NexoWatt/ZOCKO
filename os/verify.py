@@ -126,6 +126,16 @@ network=(src/"etc/NetworkManager/NetworkManager.conf").read_text()
 for kind,metric in (("ethernet",100),("wifi",600)):
     assert f"match-device=type:{kind}\nipv4.route-metric={metric}\nipv6.route-metric={metric}" in network
 assert "[connectivity]\nenabled=false\nuri=https://nexowatt.github.io/ZOCKO/net.txt" in network
+for item in ("manifest.json","buffer.js"):
+    assert (src/"usr/share/zocko/stream-buffer"/item).read_bytes() == (Path(__file__).parent/"stream-buffer"/item).read_bytes()
+direct=src/"usr/share/zocko/stream-direct"
+for item in ("direct.js","buffer.js"):
+    assert (direct/item).read_bytes() == (Path(__file__).parent/"stream-buffer"/item).read_bytes()
+scripts=json.loads((src/"usr/share/zocko/stream-buffer/manifest.json").read_text())["content_scripts"]
+assert scripts[0]["js"]==["buffer.js"]
+scripts[0]["js"]=["direct.js","buffer.js"]
+assert json.loads((direct/"manifest.json").read_text())["content_scripts"]==scripts
+assert (src/"usr/share/zocko/linux/hdmi_test.py").is_file()
 for item in ("worker.js","manifest.json","quality.js","discovery.js"):
     assert (src/"usr/share/zocko/stream-tab"/item).read_bytes() == (Path(__file__).parent/"stream-tab"/item).read_bytes()
 assert (src/"usr/share/zocko/linux/stream_bridge.py").stat().st_mode & 0o111

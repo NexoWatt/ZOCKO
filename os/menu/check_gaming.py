@@ -556,6 +556,23 @@ def test(browser, pc):
     expect(hub.locator('.main')).to_have_text('Bibliothek')
     tap('page:2','body')
     tap('cloud:0','main')
+    live['networkHealth']=dict(luna=[4,5,7,1920,1080,60,13],xbox=[6,0,9,1280,720,60])
+    for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
+        tap('cloud:buffer','main')
+        expect(page.locator('#popup')).to_contain_text('Puffer 13 ms')
+        expect(page.locator('#popup')).to_contain_text('Verlust 0,5 %')
+        expect(page.locator('#popup')).to_contain_text('Xbox · 1280')
+        check_tv_dialog(page,'Stream einstellen')
+        tap('cloud:buffer-'+key)
+        for profile in ('luna','luna-compat'):
+            tap('cloud:luna-check','main')
+            with page.expect_response('**/api/launch'):
+                tap('cloud:'+profile)
+            assert steam_calls[-1]==dict(id='screen:'+('' if profile.endswith('compat') else prefix)+profile),steam_calls[-1]
+    tap('cloud:buffer','main')
+    tap('test')
+    expect(page.locator('#popup')).to_contain_text('Bewege beide Sticks')
+    tap('dismiss')
     tap('cloud:luna-check','main')
     check_tv_dialog(page,'Amazon Luna · Browser prüfen')
     expect(page.locator('#popup')).to_contain_text('Chromium')

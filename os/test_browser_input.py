@@ -223,7 +223,11 @@ class DisplayTest(unittest.TestCase):
                 while not result.done():
                     pump(0.01)
                 self.assertTrue(result.result())
-                pump(0.03)
+                # Wait for GTK to consume the X events even on a busy VM.
+                # A wrong character must still fail the assertion below.
+                deadline = time.monotonic() + 1
+                while bool(entry.get_text()) == (key == "BackSpace") and time.monotonic() < deadline:
+                    pump(0.01)
             self.assertFalse(keys.send(xid + 1, "x"))
             for key in "Az @!+&?öüäÄÜÖß€£日🎲":
                 entry.set_text("")
