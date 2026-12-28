@@ -415,7 +415,9 @@ def _dispatch(action, key, arch, base, free, ready):
             return result("Bitte zuerst installieren.")
         import zocko_os
         try:
-            zocko_os.launch_native(_argv(game, target))
+            zocko_os.launch_native(_argv(game, target), session_id="zlocal:native:"+key)
+        except ValueError as exc:
+            return result(str(exc))
         except OSError:
             return result("Spielstart fehlgeschlagen.")
         _state.update(current=key, message=f"{game.name} startet …", progress=0)

@@ -329,9 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.12.5 · Web im Vollbild und Free-to-Play**\n\n"
+        + ("\n\n**ZOCKO OS 0.12.6 · Weiterspielen, Nintendo 64 und Steam**\n\n"
+           "- **Home / PS / Guide** holt ZOCKO nach vorn. Unten **Weiterspielen** oder **System → Spiele → Laufendes Spiel** wählen. "
+           "Vor dem nächsten Spiel die aktive Partie speichern und das Beenden bestätigen. Bei Streams kann die Partie auf dem anderen Gerät weiterlaufen. "
+           "[Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.6/os/README.md#weiterspielen)\n"
+           "- **Retro → Optionen → N64 · Bild und Ton** für den Pi 5 mit sparsamerer Standardauflösung und optionalem Profil **Ton stabilisieren**. "
+           "Automatisches Leistungsprofil für Intel Celeron J3455 mit HD Graphics 500. Keine garantierte Bildrate.\n"
            "- **Store → Free-to-Play → Asphalt Legends** bietet Steam und Xbox Cloud. Zugriff und Verfügbarkeit prüft der jeweilige Anbieter. "
-           "Das kostenlose Steam-Grundspiel gewährt keinen Xbox-Zugang. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.5/os/README.md#free-to-play)\n"
+           "Das kostenlose Steam-Grundspiel gewährt keinen Xbox-Zugang. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.6/os/README.md#free-to-play)\n"
            "- **In ZOCKO öffnen** auf Steam-Produktseiten führt zur Spielauswahl. Für lokale Spiele den Steam-Client separat einrichten und im Client anmelden. "
            "Der Pi-Client ist experimentell. Ein lokaler Start von Asphalt Legends auf dem Pi ist unbestätigt.\n"
            "- **ZOCKO Web** nutzt Chromium im Vollbild mit TV-Skalierung bis 4K. Neue Adressen verwenden die bestehende Seite im jeweiligen Profil. "
@@ -341,7 +346,7 @@ def publish(tag, files, beta):
            "oder per [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. Nutze dafür einen separaten Stick. "
            "Das Schreiben eines neuen Systemabbilds überschreibt das Ziel.\n"
            "- Vollbild und Seitenwechsel in einer virtuellen Umgebung geprüft. Anmeldungen, Spielstart und Streaming am echten Pi und Steam Deck stehen aus.\n\n"
-           if tag == "v0.12.5" else "")
+           if tag == "v0.12.6" else "")
         + ("\n\n**ZOCKO OS 0.12.4 · TV-Ansicht bis 4K und Remote Play**\n\n"
            "- Auf Fernsehern skalieren Dialoge, Beschriftungen und Tasten gemeinsam. Die Update-Meldung auf der Startseite lässt die Spiele frei.\n"
            "- **Bibliothek → Select** öffnet bei löschbaren Spielen die Abfrage mit **Abbrechen** als Vorauswahl. **R3** oder **F1** öffnet das Spielprofil. USB-Spiele bleiben schreibgeschützt.\n"

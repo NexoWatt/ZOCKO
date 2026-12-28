@@ -51,14 +51,21 @@ class ExternalWindows(unittest.TestCase):
             run.return_value.stdout = f'WM_CLASS = "chromium", "{name}"\n'.encode()
             self.assertEqual(bar["external_window"](123), name if name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"} else None)
             self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS"])
-        run.reset_mock()
-        bar["go_home"]()
         activate = call(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$", "windowactivate"], timeout=3)
-        self.assertEqual(run.call_args_list, [activate])
-        run.reset_mock()
-        run.return_value.returncode = 1
-        bar["go_home"]()
-        self.assertEqual(run.call_args_list, [activate, call(["xdotool", "key", "--clearmodifiers", "super+z"], timeout=3)])
+        with patch.object(subprocess, "check_output") as check:
+            run.reset_mock()
+            check.side_effect=[b"6288",b'WM_CLASS = "chromium", "ZockoStream"']
+            bar["go_home"]()
+            self.assertEqual(run.call_args_list, [activate])
+            run.reset_mock()
+            check.side_effect=[b"6288",b'WM_CLASS = "chromium", "ZockoConsole"']
+            bar["go_home"]()
+            run.assert_called_once_with(["xdotool","key","--window","6288","F9"],timeout=.6)
+            run.reset_mock()
+            check.side_effect=[b"6288 --invalid"]
+            run.return_value.returncode = 1
+            bar["go_home"]()
+            self.assertEqual(run.call_args_list, [activate, call(["xdotool", "key", "--clearmodifiers", "super+z"], timeout=3)])
         run.side_effect = subprocess.TimeoutExpired("xprop", 1)
         self.assertFalse(bar["external_window"](123))
         bar["go_home"]()

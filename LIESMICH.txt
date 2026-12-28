@@ -1,4 +1,4 @@
-ZOCKO 0.12.5   /   Android und Linux   /   Testversion
+ZOCKO 0.12.6   /   Android und Linux   /   Testversion
 
 Eigene Cover
 Lege Spiel.png neben Spiel.sfc und lies die SD-Karte neu ein.
@@ -27,7 +27,7 @@ die Rückkehr. Externe Lesezeichen liefern keine Spiellizenzen mit.
 
 ANDROID
 
-Installiere ausschließlich ZOCKO-0.12.5.apk. Du benötigst ARM64 und Android ab 8 mit
+Installiere ausschließlich ZOCKO-0.12.6.apk. Du benötigst ARM64 und Android ab 8 mit
 aktueller System-WebView. Die veröffentlichte APK nutzt ab 0.11.0 einen eigenen Freigabeschlüssel.
 Bei gleichem Schlüssel kannst du die neue Version über die bisherige
 installieren. Sichere Spielstände vor einer eventuellen Deinstallation.
@@ -67,7 +67,7 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.12.5.zip
+   python3 ZOCKO-0.12.6.zip
 
    ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
@@ -77,10 +77,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   Die separate Datei zocko_0.12.5_all.deb im Paketmanager öffnen.
+   Die separate Datei zocko_0.12.6_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.12.5_all.deb
+   sudo apt install ./zocko_0.12.6_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -121,7 +121,7 @@ lokalen Stand. Verwende nur eigene Sicherungen.
 
 SD-KARTE
 
-Entpacke ZOCKO-SD-0.12.5.zip. Wähle unter Retro → SD-Karte den Ordner
+Entpacke ZOCKO-SD-0.12.6.zip. Wähle unter Retro → SD-Karte den Ordner
 ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .gbc, .gba, .sms, .gg,
 .sg, .ch8 und .sc8. Die vier
 zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden

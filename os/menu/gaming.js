@@ -14,6 +14,8 @@ window.zockoGames=(()=>{
    modal.firstChild.classList.add('local-games');
  }
  async function request(data,handler){
+   if(['native-play','games-exe'].includes(data.action)&&
+      !await osSessions.guard('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id))return;
    menu(title,'Gerät wird geprüft …',[done]);
    const panel=modal.firstChild;
    let r;

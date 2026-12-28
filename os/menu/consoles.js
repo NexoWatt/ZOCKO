@@ -61,6 +61,7 @@ const osConsoles=(()=>{
    if(dashboard&&!devices.xbox?.ready)return show('xbox');
    if(!dashboard&&!online)return dialog('Keine Verbindung','Verbinde ZOCKO mit dem Internet.',back);
    try{
+     if(!web&&!await osSessions.guard(dashboard?'console:xbox':'screen:xbox'))return;
      const res=web?await hostAPI('browser',{url:sites.get(subject)}):
        await hostAPI('launch',{id:dashboard?'console:xbox':'screen:xbox'});
      if(!res.ok)throw Error(res.error);

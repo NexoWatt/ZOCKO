@@ -121,6 +121,7 @@ def test(browser, pc):
     arm=dict(pagesize=16384,ready=False,canInstall=False,fex=False,proton=False,message='16 KiB · <img src=x>')
     exe=dict(id='a'*32,name='Windows <svg>',source='Wine',detail='Test.exe')
     state=dict(ok=True,busy=False,stage='idle',message='',source='',count=0,bytes=0,verified=0,skipped=0)
+    sessions, operations=[], []
     steam_calls=[]
     steam_page={}
     boost_calls=[]
@@ -136,6 +137,11 @@ def test(browser, pc):
         if req.url.endswith('/os'):
             body=req.post_data_json
             action=body['action']
+            if action=='sessions':return route.fulfill(json=dict(ok=True,sessions=sessions))
+            if action in ('session-end','session-resume'):
+                operations.append(body)
+                if action=='session-end':sessions.clear()
+                return route.fulfill(json=dict(ok=True))
             if action=='web-action':
                 return route.fulfill(json=dict(ok=True,menu=steam_page.pop('menu','')))
             if action=='status':
@@ -390,6 +396,68 @@ def test(browser, pc):
     expect(page.locator('#popup [data-action="games:native:wesnoth"]')).to_be_visible()
     tap('dismiss')
     assert boost_calls==closed_calls  # Live polling ended on dismissal.
+    # Hold the same canvas and keep input away from a parked game.
+    tap('page:0','body')
+    page.locator('main [data-action="run"][data-item="jet"]').first.click()
+    flight=page.locator('#jetstrom-flight')
+    expect(flight).to_be_visible()
+    page.evaluate('window.firstCanvas=document.querySelector("#jetstrom-flight")')
+    page.keyboard.press('Enter')
+    page.keyboard.press('F9')
+    expect(flight).to_be_hidden()
+    expect(page.locator('#os-playing.sel')).to_be_visible()
+    page.keyboard.press('Enter')
+    check_tv_dialog(page,'Jetstrom')
+    tap('session:ask:internal')
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    page.keyboard.press('Enter')
+    tap('session:play:internal')
+    expect(flight).to_be_visible()
+    assert flight.evaluate('el=>el===window.firstCanvas')
+    page.keyboard.press('F9')
+    tap('page:1','body')
+    page.locator('main [data-item="demo:kurvenwind"]').first.click()
+    expect(page.locator('#popup')).to_contain_text('Beende dieses Spiel')
+    assert page.locator('#console').count()==0
+    tap('session:ask:internal')
+    tap('session:end:internal')
+    expect(flight).to_have_count(0)
+    expect(page.locator('#os-playing')).to_be_hidden()
+    tap('page:1','body')
+    page.locator('main [data-item="demo:kurvenwind"]').first.click()
+    console=page.locator('#console')
+    expect(console).to_be_visible()
+    page.evaluate('window.firstCanvas=document.querySelector("#console canvas")')
+    page.keyboard.press('F9')
+    expect(console).to_be_hidden()
+    page.keyboard.press('F9')
+    tap('session:play:internal')
+    assert console.evaluate('e=>e.querySelector("canvas")===window.firstCanvas')
+    expect(console).to_be_visible()
+    page.keyboard.press('F9')
+    page.keyboard.press('F9')
+    tap('session:ask:internal')
+    tap('session:end:internal')
+    expect(console).to_have_count(0)
+    # Home must refocus the same token. Browser windows are not games.
+    game_id='a'*32
+    sessions.extend([dict(id='b'*32,kind='web',game='browser'),dict(id=game_id,kind='local',game='steam:1815780')])
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.locator('#os-playing')).to_contain_text('Asphalt Legends')
+    page.keyboard.press('F9')
+    tap('session:play:'+game_id)
+    expect(page.locator('#popup')).to_be_hidden()
+    assert operations==[dict(action='session-resume',id=game_id)]
+    page.locator('main [data-action="run"][data-item="jet"]').first.click()
+    expect(page.locator('#popup')).to_contain_text('Beende dieses Spiel')
+    expect(flight).to_have_count(0)
+    tap('session:ask:'+game_id)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    assert len(operations)==1
+    tap('session:end:'+game_id)
+    expect(page.locator('#popup')).to_be_hidden()
+    assert operations[-1]==dict(action='session-end',id=game_id,confirm='yes')
+    expect(page.locator('#os-playing')).to_be_hidden()
     assert not errors,errors
     page.close()
 

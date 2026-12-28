@@ -96,7 +96,7 @@ def play(key):
         zocko_os.launch_native([zocko_deck.FLATPAK, "run", "--user", "--arch=x86_64",
                                 "--branch=stable", "--nofilesystem=host:reset",
                                 "--filesystem=" + str(path.parent), "--cwd=" + str(path.parent),
-                                "--env=WINEPREFIX=" + str(prefix), WINE, str(path)])
+                                "--env=WINEPREFIX=" + str(prefix), WINE, str(path)], session_id="zlocal:exe:"+key)
         return
     raise ValueError("Spiel nicht mehr gefunden. Lade die Liste neu.")
 

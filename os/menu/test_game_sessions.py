@@ -1,0 +1,231 @@
+"""Private Home switcher, simulated procfs, Openbox and real launcher entry."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import game_sessions as games
+import stream_session
+import web_navigation
+import zocko_os
+
+A = 'rom:' + 'a' * 32
+B = 'rom:' + 'b' * 32
+
+
+class Games(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.proc = root/'proc'
+        self.runtime = root/'run'
+        self.runtime.mkdir(mode=0o700)
+        self.enterContext(patch.multiple(games, USER=os.getuid(), PROC=self.proc, RUNTIME=self.runtime,
+                                         _started={}, _tokens={}, _closing=set(), _pending={}))
+        self.enterContext(patch.dict(os.environ, DISPLAY=':20'))
+        self.enterContext(patch.multiple(stream_session, PROC=self.proc, PROFILES=root))
+        self.enterContext(patch.object(stream_session, '_run', self.x11))
+        self.fullscreen = self.enterContext(patch.object(stream_session, '_fullscreen'))
+        self.message = self.enterContext(patch.object(stream_session, '_window_request'))
+        self.enterContext(patch.object(games.time, 'sleep'))
+        self.active = 1
+        self.windows = {}
+        self.focused = []
+        self.protocol = b'WM_PROTOCOLS: protocols WM_TAKE_FOCUS, WM_DELETE_WINDOW'
+
+    def process(self, pid, sid=None, start=None):
+        proc = self.proc / str(pid)
+        proc.mkdir(parents=True, exist_ok=True)
+        fields = ['S', '20', '30', str(sid or pid)] + ['0']*15 + [str(start or pid*41)]
+        (proc/'stat').write_text(str(pid)+' (nonstandard ) title) '+' '.join(fields))
+        return Mock(pid=pid)
+
+    def start(self, game=A, pid=40, kind='local'):
+        proc = self.process(pid)
+        games.register(proc, kind, game)
+        return proc
+
+    def window(self, xid, pid, app='RetroArch', flags=b''):
+        self.windows[xid] = (f'WM_CLASS = "app", "{app}"\n_NET_WM_PID = {pid}\n'
+                             f'_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL\n').encode()+flags
+
+    def x11(self, *args):
+        if args[:2] == ('xdotool','getactivewindow'):
+            return str(self.active).encode()
+        if args[:3] == ('xdotool','windowactivate','--sync'):
+            self.active = int(args[3])
+            self.focused.append(self.active)
+            return b''
+        if args[:2] == ('xprop','-root'):
+            return b'_NET_CLIENT_LIST_STACKING: window id # '+b', '.join(hex(i).encode() for i in self.windows)
+        self.assertEqual(args[:3],('xprop','-notype','-id'))
+        self.assertNotIn('_NET_WM_NAME',args)
+        if args[-1]=='WM_PROTOCOLS':
+            return self.protocol
+        return self.windows[int(args[3])]
+
+    def rows(self):
+        result = zocko_os.request({'action':'sessions'})
+        self.assertTrue(result['ok'])
+        return result['sessions']
+
+    def resume(self, key):
+        return zocko_os.request({'action':'session-resume','id':key})
+
+    def end(self, key):
+        return zocko_os.request({'action':'session-end','id':key,'confirm':'yes'})
+
+    def test_multiple_instances_and_home_hint(self):
+        self.start()
+        self.start(B, pid=41)
+        self.window(11,40,flags=b'_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
+        self.process(45, sid=41)
+        self.window(12,45,flags=b'_NET_WM_STATE = _NET_WM_STATE_FULLSCREEN')
+        self.window(13,45,flags=b'WM_TRANSIENT_FOR: window id # 0xc')
+        self.window(14,45,app='ZockoConsole')
+        self.window(15,45,flags=b'WM_WINDOW_ROLE = "pop-up"')
+        self.assertEqual([x['game'] for x in self.rows()],[B,A])
+        self.active=11
+        games.remember()
+        first, second = self.rows()
+        self.assertEqual(first['game'], A)
+        self.assertEqual(set(first), {'id','game','kind'})
+        self.assertRegex(first['id'], '^[a-f0-9]{32}$')
+        self.assertTrue(self.resume(second['id'])['ok'])
+        self.assertEqual(self.focused,[12])
+        self.assertEqual(self.rows()[0],second)
+        self.fullscreen.assert_not_called()
+        self.assertTrue(self.resume(first['id'])['ok'])
+        self.fullscreen.assert_called_once_with('11')
+        self.assertEqual(self.focused,[12,11])
+
+    def test_stale_id_wrong_window_and_untrusted_input(self):
+        self.start()
+        self.window(11,40)
+        token = self.rows()[0]['id']
+        for invalid in [None, [], '11', 11, 40, 'x'*32, 'f'*32]:
+            self.assertFalse(self.resume(invalid)['ok'])
+        for bad in [{'action':'sessions','pid':40},{'action':'session-resume','id':token,'xid':11},
+                    {'action':'session-end','id':token},{'action':'session-end','id':token,'confirm':True},
+                    {'action':'session-end','id':token,'confirm':'yes','cmd':'kill'}]:
+            self.assertFalse(games.request(bad)['ok'])
+        self.process(40,start=999999)
+        self.assertFalse(self.resume(token)['ok'])
+        self.assertFalse(self.end(token)['ok'])
+        self.assertEqual(self.rows(),[])
+        self.message.assert_not_called()
+        self.assertEqual(self.focused,[])
+        with patch.object(games.os,'geteuid',return_value=games.USER+1):
+            self.assertFalse(games.request({'action':'sessions'})['ok'])
+
+    def test_launch_guard_first_frame_resume_close_and_new_launch(self):
+        with patch.object(zocko_os,'_launch_native',return_value=self.process(40)) as spawn:
+            zocko_os.launch_native(['retroarch'], A)
+            self.assertTrue(self.rows()[0]['starting'])
+            for game in [A,B]:
+                with self.assertRaises(ValueError):
+                    zocko_os.launch_native(['retroarch'],game)
+            self.window(10,40)
+            token = self.rows()[0]['id']
+            self.assertIsNone(zocko_os.launch_native(['retroarch'], A))
+            self.assertEqual(self.focused, [10])
+            with self.assertRaisesRegex(ValueError,'Beende zuerst'):
+                zocko_os.launch_native(['wine'], session_id='zlocal:exe:111')
+            spawn.assert_called_once()
+            def close(xid, *, close):
+                self.assertEqual((xid,close),('10',True))
+                del self.windows[10]
+                (self.proc/'40/stat').unlink()
+            self.message.side_effect=close
+            self.assertTrue(self.end(token)['ok'])
+            self.assertFalse(self.resume(token)['ok'])
+            spawn.return_value=self.process(42)
+            zocko_os.launch_native(['game-b'], B)
+            self.assertEqual(spawn.call_count,2)
+
+    def test_serialized_simultaneous_starts_and_stalled_wm(self):
+        def launch(game):
+            try:
+                zocko_os.launch_native(['retroarch'], game)
+                return True
+            except ValueError:
+                return False
+        with patch.object(zocko_os,'_launch_native',return_value=self.process(40)) as spawn:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                self.assertEqual(sum(pool.map(launch, [A,B])),1)
+            self.window(10,40)
+            with patch.object(games,'_window',side_effect=subprocess.TimeoutExpired('xprop',1)):
+                self.assertFalse(launch(A))
+                self.assertFalse(launch(B))
+            spawn.assert_called_once()
+
+    def test_close_confirmation_is_not_forced_or_forgotten(self):
+        self.start()
+        self.window(10,40)
+        token=self.rows()[0]['id']
+        self.protocol=b'WM_PROTOCOLS: protocols WM_TAKE_FOCUS'
+        self.assertFalse(self.end(token)['ok'])
+        self.message.assert_not_called()
+        self.protocol=b'WM_PROTOCOLS: protocols WM_DELETE_WINDOW'
+        with patch.object(games.time,'monotonic',side_effect=[1,3]):
+            result=self.end(token)
+        self.assertTrue(result['closing'])
+        self.assertFalse(result['ok'])
+        self.message.assert_called_once_with('10',close=True)
+        self.assertTrue(self.rows()[0]['closing'])
+        with patch.object(games.time,'monotonic',side_effect=[1,3]):
+            self.assertTrue(self.end(token)['closing'])
+        self.message.assert_called_once()
+        with self.assertRaisesRegex(ValueError,'Beende zuerst'):
+            games.guard(B)
+        self.assertTrue(self.resume(token)['ok'])
+        self.assertNotIn('closing',self.rows()[0])
+
+    def test_browser_profiles_and_cloud_are_separate(self):
+        root = stream_session.PROFILES
+        for pid, scope, app in [(51,'luna','ZockoStream'), (52,'web','ZockoBrowser'), (53,'xbox','ZockoStream')]:
+            self.process(pid)
+            self.window(pid+10,pid,app)
+            args = ['chromium','--user-data-dir='+str(root/('zocko-'+scope)),'--class='+app,'--','https://private']
+            if scope=='xbox':
+                args.insert(1,'--type=renderer')
+            (self.proc/str(pid)/'cmdline').write_bytes(('\0'.join(args)+'\0').encode())
+        with patch.object(web_navigation,'profile',return_value='web'):
+            rows=self.rows()
+            self.assertEqual([(x['kind'],x['game']) for x in rows],[('web','browser'),('stream','screen:luna')])
+            self.assertTrue(games.guard('screen:luna'))
+            with self.assertRaisesRegex(ValueError,'Beende zuerst'):
+                games.guard('screen:xbox')
+            del self.windows[61]
+            self.assertFalse(games.guard(A))
+            self.assertTrue(self.resume(rows[0]['id'])['ok'])
+            self.assertTrue(zocko_os.request({'action':'web-resume'})['ok'])
+            self.assertEqual(self.focused[-1],62)
+            self.window(62,52,'ZockoBrowser',flags=b'WM_WINDOW_ROLE = "pop-up"')
+            self.assertFalse(zocko_os.request({'action':'web-resume'})['ok'])
+        with patch.object(web_navigation,'profile',return_value='catalog'):
+            self.window(62,52,'ZockoCatalog')
+            self.assertFalse(zocko_os.request({'action':'web-resume'})['ok'])
+            self.assertFalse(games.guard(B))
+            self.assertEqual(self.rows()[0]['kind'],'web')
+
+    def test_steam_client_menu_not_game_and_game_boot_grace(self):
+        self.start('app_steam', pid=63)
+        self.window(12,63,'steam')
+        self.assertEqual(self.rows(), [])
+        self.assertFalse(games.guard(A))
+        games.pending('steam:730')
+        with self.assertRaisesRegex(ValueError,'Beende zuerst'):
+            games.guard(A)
+        self.window(16,63,'steam_app_730')
+        self.assertTrue(games.guard('steam:730'))
+        self.assertEqual(self.focused,[16])
+        self.assertNotIn('starting',self.rows()[0])
+        del self.windows[16]
+        self.assertFalse(games.guard(A))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -231,6 +231,21 @@ def _backend(key, emulator, client=None):
     return emulator or "retro"
 
 
+def _j3455_hd500(device):
+    """Only the J3455's own GPU. A separate GPU keeps the usual PC policy."""
+    if device.get("arch") != "x86_64" or not re.search(
+            r"\bIntel(?:\(R\)|®)?\s+Celeron(?:\(R\)|®)?\s+(?:CPU\s+)?J3455\b",
+            device.get("cpuModel") or "", re.I):
+        return False
+    # New Mesa names the HD 500, older GL drivers may only report Broxton.
+    # If GL and Vulkan disagree, the game may be using the other adapter.
+    adapters = [device[key] for key in ("vulkan", "renderer") if device.get(key)]
+    return bool(adapters) and all(
+        not hardware.SOFTWARE.search(name) and re.search(
+            r"\bIntel(?:\(R\)|®)?\s+(?:HD\s+Graphics\s+500\b|(?:HD\s+Graphics\s+)?\(?Broxton\b)",
+            name, re.I) for name in adapters)
+
+
 def _profile(key, emulator, mode, client=None):
     d = hardware.request({"action": "hardware"})
     if not d.get("ok"):
@@ -243,7 +258,8 @@ def _profile(key, emulator, mode, client=None):
     backend = _backend(key, emulator, client)
     required = _ram(key)
     accelerated = (d.get("accelerated") is True or bool(d.get("vulkan"))) and not hardware.SOFTWARE.search(gpu)
-    limited = not accelerated or cores < 4 or ram < 3072 or ram < required
+    mini = mode == "auto" and _j3455_hd500(d)
+    limited = mini or not accelerated or cores < 4 or ram < 3072 or ram < required
     discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
     effective = mode
     if mode == "auto":
@@ -310,6 +326,8 @@ def _profile(key, emulator, mode, client=None):
         note = "Für diesen Steam-Titel fehlen sichere Startoptionen. Stelle die Werte im Spiel selbst ein."
     else:
         summary = f"Startauflösung {size}" + (f" · Ziel {fps} FPS" if backend in ("source", "pingus.bin", "wesnoth") else "")
+    if mini:
+        note = "ZOCKO wählt für den J3455 mit HD Graphics 500 automatisch „Leistung“. " + note
     if required and ram and ram < required:
         note += f" Steam nennt mindestens {required} MiB RAM. Grafikoptionen ersetzen keinen Speicher."
     if arm and key.startswith("steam:"):

@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.5."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.6."""
 from pathlib import Path
 import json
 import shutil
@@ -26,8 +26,16 @@ def backend(text):
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required"')
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
-                         "def launch(argv, game_id=None, n64='auto'):\n    zocko_os.launch_native(argv, game_id, n64)\n\n\n")
-    text = change(text, "                launch(argv)\n", '                if route == "api/rom":\n                    launch(argv, data["id"])\n                else:\n                    launch(argv)\n')
+                         "def launch(argv, game_id=None, n64='auto', *, session_id=None):\n    return zocko_os.launch_native(argv, game_id, n64, session_id=session_id)\n\n\n")
+    text = change(text, "                launch(argv)\n", """                if route == "api/rom":
+                    launch(argv, data["id"])
+                elif (route == "api/launch" and Path(argv[0]).name != "xdg-open"
+                      and (app.startswith(("console:", "steam:", "heroic:", "waydroid:"))
+                           or app == "geforcenow" or app == "steam" and Path(argv[0]).name == "steamlink")):
+                    launch(argv, session_id=app)
+                else:
+                    launch(argv)
+""")
     text = change(text, 'self.pc = PCSetup(sys.modules[__name__])',
                   '''self.pc = PCSetup(sys.modules[__name__])
         import game_graphics
@@ -186,7 +194,14 @@ def stock_core(name, paths):''')
     text = change(text, '                if route == "api/rom":\n                    with self.server.usb_games.pin(data["id"]) if root == usb_games.ROOT else nullcontext():', """                if route == "api/steam-game" or (route=="api/launch" and app.startswith(("steam:","install:"))):
                     import steam_game
                     try:
-                        if steam_game.forward(argv):
+                        import game_sessions
+                        game = app if route == "api/launch" and app.startswith("steam:") else None
+                        with game_sessions.LOCK:
+                            resumed = game and game_sessions.guard(game)
+                            forwarded = not resumed and steam_game.forward(argv)
+                            if game and forwarded:
+                                game_sessions.pending(game)
+                        if resumed or forwarded:
                             self.server.next_launch = time.monotonic() + 1
                             return self.reply(200, {"ok":True,"resumed":True})
                     except ValueError as exc:
@@ -284,8 +299,8 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.5');")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit der PS-Taste oder „Zurück zu ZOCKO“ kommst du zurück. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+                        "return osSystem.view(row,'0.12.6');")
+    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Im Webmodus öffnet Share oder Select die Tastatur. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
@@ -489,7 +504,7 @@ setInterval(clock,20000);""")
     text = change(text, "cloudPage=[0,1,2].includes", "cloudPage=[0,1,2,3].includes")
     text = text.replace("a.source==='sd'?' · SD':", "a.source==='usb'?' · USB':a.source==='sd'?' · SD':")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
-                  """if(osN64.supports(a))options.push(['os:n64:check:'+a.id,'N64-Bildhilfe']);
+                  """if(osN64.supports(a))options.push(['os:n64:check:'+a.id,'N64 · Bild und Ton']);
  if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
     text = change(text, "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{})});",
                   "const res=await hostAPI('rom',{id:a.id,emulator:em.id,...(em.core?{core:em.core}:{}),...osN64.settings(a,em)});")
@@ -543,6 +558,42 @@ setInterval(clock,20000);""")
                   """if(preferred?.armEngine||(['psx','ps2','psp','gc','wii'].includes(s.id)&&preferred&&['retroarch','ppsspp','dolphin'].includes(preferred.id)))
    options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
  if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);""")
+    # The OS parks an internal game in memory rather than constructing a second engine.
+    text = change(text, "const osSystem=(()=>{", (HERE / 'game_sessions.js').read_text() + "\nconst osSystem=(()=>{")
+    text = change(text, "   active={\n     key(k,down){", """   active={
+     id:'internal',game:item.id,name:item.name,kind:'local',
+     park(){if(busy||switching)return false;pause(true);root.hidden=true;return true},
+     resume(){root.hidden=false;pause(false)},
+     end(){stop()},
+     key(k,down){""")
+    text = change(text, 'get active(){return active}', "get active(){return document.getElementById('console')?.hidden?null:active}")
+    text = change(text, 'window.jetInput=null;window.jetStop=null;', 'window.jetInput=null;window.jetStop=null;window.jetSession=null;')
+    text = change(text, 'window.jetInput=input;window.jetStop=close;', """window.jetInput=input;window.jetStop=close;
+    window.jetSession={
+      id:'internal',game:'jet',name:'Jetstrom',kind:'local',
+      park(){pause();canvas.hidden=true;window.jetInput=null;return true},
+      resume(){canvas.hidden=false;window.jetInput=input;canvas.focus({preventScroll:true});if(mode==='pause')play()},
+      end:close
+    };""")
+    text = change(text, "async function startCart(a){", """async function startCart(a){
+ if(!a||!await osSessions.guard(a.id))return;
+ osSessions.setLoading(true);
+ try{return await openCart(a)}finally{osSessions.setLoading(false)}
+}
+async function openCart(a){""")
+    text = change(text, "   quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(", """   if(!await osSessions.guard(id))return;
+   quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(""")
+    text = change(text, " if(!em)return romMenu(a);\n let why=", " if(!em)return romMenu(a);\n if(!await osSessions.guard(a.id))return;\n let why=")
+    text = change(text, "   const res=await hostAPI('launch',{id});\n   if(!res.ok)", """   if((cloud||id==='steam'||/^(steam|wine|waydroid|game):/.test(id))&&!await osSessions.guard(id))return false;
+   const res=await hostAPI('launch',{id});
+   if(!res.ok)""")
+    text = change(text, "if(action.startsWith('free:'))", "if(action.startsWith('session:'))return osSessions.action(action.slice(8));\n if(action.startsWith('free:'))")
+    text = change(text, """$('footer').innerHTML='<div class="mini">""", """$('footer').innerHTML='<button hidden id="os-playing" data-action="session:show"></button><div class="mini">""")
+    text = change(text, " const scrollView=$('.pc-scroll')", " osSessions.paint();\n const scrollView=$('.pc-scroll')")
+    text = change(text, "if(b===selection||b.closest('footer'))", "if(b===selection||b.closest('footer')&&b.id!=='os-playing')")
+    text = change(text, "if(selection&&!selection.closest('footer'))selection.click()", "if(selection&&(!selection.closest('footer')||selection.id==='os-playing'))selection.click()")
+    text = change(text, "const steam=/^steam:", "if(!r?.menu){await osSessions.refresh(true);return}\n   const steam=/^steam:")
+    text = change(text, "transfers.boot();", "transfers.boot();osSessions.refresh();")
     return text
 
 
@@ -553,7 +604,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("web_actions", "web_display", "web_navigation", "hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))

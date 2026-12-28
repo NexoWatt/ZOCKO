@@ -149,6 +149,7 @@ const osStreams=(()=>{
    }
    if(!/^recent-[a-f0-9]{24}$/.test(id)&&![...lunaPicks,...xboxPicks].some(a=>a.id===id))return;
    try{
+     if(!await osSessions.guard('screen:'+id))return;
      const res=await hostAPI('launch',{id:'screen:'+id});
      if(!res.ok)throw Error(res.error);
    }catch(e){show(e.message||'Diese Spielseite ist nicht mehr verfügbar.');refresh()}

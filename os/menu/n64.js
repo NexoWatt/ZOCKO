@@ -2,11 +2,14 @@
 const osN64=(()=>{
  const core='mupen64plus_next',key='retroarch@'+core;
  const labels={auto:'Standard',video:'Bildhilfe',cpu:'CPU-Test'};
+ const piLabels={smooth:'Ton stabilisieren',quality:'Schärfer · 640 × 480'};
+ const pi=()=>hub.profile().arch==='arm64';
+ const allowed=value=>Object.hasOwn(labels,value)||(pi()&&Object.hasOwn(piLabels,value));
  const supports=a=>host==='linux'&&a?.system==='n64'&&/^rom:[a-f0-9]{32}$/.test(a.id)&&installedCores.has(core);
  const preference=id=>'n64.mode.'+id;
  function mode(id){
    const value=read(preference(id),'auto');
-   return Object.hasOwn(labels,value)?value:'auto';
+   return allowed(value)?value:'auto';
  }
  function settings(a,em){
    return supports(a)&&em.core===core?{n64:mode(a.id)}:{};
@@ -36,7 +39,7 @@ const osN64=(()=>{
    if(part==='archives')return archives(null,Number(id));
    if(part==='add'&&/^inbox:[a-f0-9]{32}$/.test(id))return archives(id);
    if(!supports(a))return show('N64-Spiel nicht verfügbar. Bitte die Bibliothek neu laden.');
-   if(Object.hasOwn(labels,part)){
+   if(allowed(part)){
      write(preference(id),part);
      return via(a,key);
    }
@@ -46,12 +49,12 @@ const osN64=(()=>{
      let test;
      try{test=await hostAPI('rom',{id,emulator:'retroarch',core,n64:'probe'})}catch{}
      if(modal.hidden||modal.firstChild!==waiting)return;
-     const retry=['os:n64:check:'+id,'Zur Bildhilfe'];
+     const retry=['os:n64:check:'+id,'Zu Bild und Ton'];
      if(!test?.ok)return dialog('N64-Testbild',test?.error||'Der Bildtest konnte nicht starten.',[retry]);
      return dialog('N64-Testbild','Drei Farbbalken sichtbar? Die grundlegende Bildausgabe funktioniert. Bleibt auch der Test schwarz, prüfe unter System → Systemdiagnose den letzten Emulator.',[retry,['dismiss','Schließen']]);
    }
    if(part!=='check')return;
-   dialog('N64-Bildhilfe','Datei wird geprüft …',[['dismiss','Abbrechen']]);
+   dialog('N64 · Bild und Ton','Datei wird geprüft …',[['dismiss','Abbrechen']]);
    const panel=modal.firstChild;
    let r;
    try{r=await hostAPI('rom',{id,emulator:'retroarch',core,n64:'check'})}catch{}
@@ -60,10 +63,14 @@ const osN64=(()=>{
    const test=['os:n64:probe:'+id,'Testbild anzeigen'];
    if(!r?.ok)return dialog('N64-Datei prüfen',r?.error||'Prüfung nicht möglich. Prüfe, ob das Laufwerk verbunden ist.',[test,back]);
    const format=(r.archive?a.ext.toUpperCase()+' · ':'')+r.format.toUpperCase()+' · '+(r.size/1048576).toLocaleString('de-DE',{maximumFractionDigits:2})+' MiB';
-   dialog('N64-Bildhilfe',a.name+' · '+format+' · Dateikopf erkannt. Aktuell gewählt ist „'+labels[mode(id)]+'“.',
-     [['os:n64:video:'+id,'Mit Bildhilfe starten'],['os:n64:cpu:'+id,'CPU-Test starten'],
-      ['os:n64:auto:'+id,'Standard starten'],test,back],
-     '<div class="local-note">Schwarzes Bild? Beende zuerst das laufende Spiel. Die Bildhilfe nutzt 320 × 240 und eine andere Bildübertragung. Bleibt das Bild schwarz, probiere den langsameren CPU-Test. Die Wahl gilt nur für dieses Spiel und wird beim nächsten Start wiederverwendet.</div>');
+   const current=mode(id);
+   const profiles=pi()?Object.entries(piLabels).map(([m,label])=>['os:n64:'+m+':'+id,label]):[];
+   const sound=pi()?'Bei Tonaussetzern probiere „Ton stabilisieren“. Der größere Puffer kann den Ton leicht verzögern. ':'';
+   dialog('N64 · Bild und Ton',a.name+' · '+format+' · Dateikopf erkannt. Gewählt ist „'+(labels[current]||piLabels[current])+'“.',
+     [['os:n64:auto:'+id,'Standard starten'],...profiles,test,
+      ['os:n64:video:'+id,'Mit Bildhilfe starten'],['os:n64:cpu:'+id,'CPU-Test starten'],back],
+     '<div class="local-note">Beende zuerst das laufende Spiel. '+sound+
+     'Bei schwarzem Bild helfen die Bildhilfe und der langsamere CPU-Test. ZOCKO merkt sich die Wahl für dieses Spiel.</div>');
    modal.firstChild.classList.add('local-games');
  }
  return {supports,settings,action};
