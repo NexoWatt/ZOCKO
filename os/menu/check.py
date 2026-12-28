@@ -251,6 +251,8 @@ def verify_launch_profile(osmenu, launcher, path):
             assert command[1] == "--appendconfig" and command[3:] == args[1:]
             *graphics_files, pause_file = command[2].split("|")
             assert 'pause_nonactive = "true"' in Path(pause_file).read_text()
+            assert 'menu_driver = "null"' in Path(pause_file).read_text()
+            assert 'input_menu_toggle_gamepad_combo = "0"' in Path(pause_file).read_text()
             assert 'video_windowed_fullscreen = "true"' in Path(pause_file).read_text()
             if mode == "off":
                 assert not graphics_files and "video_smooth" not in Path(pause_file).read_text()
@@ -823,7 +825,7 @@ def browser(server, service, executable, launch):
             page.set_viewport_size(dict(width=width,height=height))
             assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"),width
         popup("os:ota-usb-ask")
-        assert "0.12.3" in page.locator("#modal-title").inner_text()
+        assert "0.12.4" in page.locator("#modal-title").inner_text()
         assert "offline" in page.locator("#popup").inner_text()
         assert "das inaktive System A" in page.locator("#popup").inner_text()
         page.keyboard.press("Enter")
@@ -851,7 +853,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-status")
         page.locator('#popup [data-action="os:ota-test"]').wait_for()
         assert not rollback.count()
-        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.3")
+        assert any(c.args[0]==dict(action="ota-usb-install",confirm="yes",version="0.12.4")
                    for c in service.call_args_list)
         popup("os:ota-test")
         page.keyboard.press("Escape")
@@ -1232,7 +1234,7 @@ def main():
                             previous="0.11.7",previousSlot="B",  # even stale hints must never override busy/ready
                             installing=not done,ready=done,message=message,auto=True,beta=beta)
             if usb and req["action"].startswith("ota-"):
-                return dict(ok=True,current="0.11.6",slot="B",version="0.12.3",source="usb",busy=False,
+                return dict(ok=True,current="0.11.6",slot="B",version="0.12.4",source="usb",busy=False,
                             ready=req["action"]=="ota-usb-install",message="USB-Test",auto=True,beta=beta)
             if req["action"].startswith("ota-"):
                 return dict(ok=True,current="0.11.8",slot="A",version="0.12.0",previous="0.11.7",previousSlot="B",

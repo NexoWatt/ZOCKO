@@ -408,6 +408,12 @@ def _append_retroarch(args, fragment):
     return [args[0], "--appendconfig", fragment, *args[1:]]
 
 
+# RetroArch checks the null menu driver even if the joypad driver supplies
+# its own Guide binding. Apply this only to a core launch, never rewrite the
+# player's existing settings or interfere with the independent ZOCKO dock.
+PLAY_ONLY = str(Path(__file__).with_name("retroarch-play.cfg"))
+
+
 def focus_pause(argv):
     """Request native focus handling even when a game's graphics profile is off."""
     if not argv or os.getuid() != 1000 or os.geteuid() != 1000:
@@ -420,11 +426,9 @@ def focus_pause(argv):
             args = [os.fsdecode(arg) for arg in argv]
             # RetroArch's X11 backend treats exclusive fullscreen as always
             # focused. Keep borderless fullscreen for old OTA profiles too.
-            return _append_retroarch(args, _fragment(
-                'pause_nonactive = "true"\nvideo_windowed_fullscreen = "true"\n'
-                'config_save_on_exit = "false"\n'))
+            return _append_retroarch(args, PLAY_ONLY)
     except (OSError, ValueError):
-        pass  # A read-only runtime must not block launch.
+        pass  # Invalid arguments cannot supply a session profile.
     return argv
 
 

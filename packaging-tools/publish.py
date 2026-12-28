@@ -329,6 +329,16 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.4 · Spielen ohne das grüne RetroArch-Menü**\n\n"
+           "- Beim Spielstart aus ZOCKO OS bleibt das RetroArch-Menü auch mit älteren Controllerprofilen geschlossen. "
+           "**PS**, **Guide** oder **Home** holt ZOCKO zurück. Alternativ **L1 + R1 + Start** drücken.\n"
+           "- ZOCKO überspringt für diese Sitzung automatische RetroArch-Overrides. Eigene Konfigurationsdateien bleiben erhalten. "
+           "[Controller und Einstellungen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.4/os/README.md#gamepads-im-emulator)\n"
+           "- Enthält [0.12.3](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.3) mit USB-Spielespeicher, Spiele löschen und N64-Bildhilfe. "
+           "Bestehende A/B-Karten über **System → Softwareupdate → Beta → Jetzt prüfen** oder [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) aktualisieren. "
+           "Für Updates einen anderen Stick als den Spielespeicher verwenden. Ein neues Systemabbild überschreibt das Ziel.\n"
+           "- In einer virtuellen ARM64-Umgebung geprüft. Tests mit physischen Controllern am Pi und Steam Deck stehen noch aus.\n\n"
+           if tag == "v0.12.4" else "")
         + ("\n\n**ZOCKO OS 0.12.3 · USB-Spielespeicher und Spiele löschen**\n\n"
            "- **System → Speicherplatz → USB-Spielespeicher** öffnet Spiele direkt vom Stick oder einer externen Festplatte. "
            "Eine exFAT- oder FAT32-Partition mit **ROMs/** verwenden. Auf Wunsch beim Start wieder verbinden. "

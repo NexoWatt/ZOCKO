@@ -220,6 +220,8 @@ class Profiles(unittest.TestCase):
     def test_focus_pause_overrides_old_profile_only_for_running_game(self):
         base = self.home / "retroarch.cfg"
         original = 'pause_nonactive = "false"\nvideo_windowed_fullscreen = "false"\ninput_driver = "x"\n'
+        original += ('menu_driver = "rgui"\ninput_menu_toggle = "f1"\ninput_menu_toggle_btn = "10"\n'
+                     'input_menu_toggle_gamepad_combo = "3"\npause_on_disconnect = "true"\n')
         base.write_text(original)
         pads = self.runtime / "pads.cfg"
         pads.write_text('input_player1_joypad_index = "2"\n')
@@ -234,10 +236,24 @@ class Profiles(unittest.TestCase):
                 first, *video, pause = result[2].split("|")
                 self.assertEqual(first, str(pads))
                 self.assertEqual(len(video), int(mode != "off"))
-                self.assertEqual(Path(pause).parent, self.runtime)
-                self.assertEqual(Path(pause).read_text(),
-                                 'pause_nonactive = "true"\nvideo_windowed_fullscreen = "true"\n'
-                                 'config_save_on_exit = "false"\n')
+                self.assertEqual(Path(pause), Path(graphics.__file__).with_name("retroarch-play.cfg"))
+                settings = {}
+                for line in (base.read_text() + Path(pause).read_text()).splitlines():
+                    key, value = line.split(' = ')
+                    settings[key] = value.strip('"')
+                for key in ("pause_nonactive", "video_windowed_fullscreen"):
+                    self.assertEqual(settings[key], "true")
+                for key in ("config_save_on_exit", "auto_overrides_enable", "menu_pause_libretro",
+                            "desktop_menu_enable", "ui_companion_start_on_boot",
+                            "pause_on_disconnect", "load_dummy_on_core_shutdown", "rgui_show_start_screen"):
+                    self.assertEqual(settings[key], "false")
+                self.assertEqual(settings["menu_driver"], "null")
+                self.assertEqual(settings["input_desktop_menu_toggle"], "nul")
+                for suffix in ("", "_btn", "_axis", "_mbtn"):
+                    self.assertEqual(settings["input_menu_toggle" + suffix], "nul")
+                self.assertEqual(settings["input_menu_toggle_gamepad_combo"], "0")
+                self.assertEqual(settings["quit_on_close_content"], "1")
+                self.assertEqual(settings["input_driver"], "x")
                 combined = [exe, "--appendconfig=" + str(pads), *args[3:]]
                 self.assertEqual(graphics.focus_pause(graphics.prepare(combined, ROM)), result)
                 self.assertEqual(base.read_text(), original)
@@ -261,7 +277,7 @@ class Profiles(unittest.TestCase):
             self.assertEqual(graphics.focus_pause(args), args)
         cmd = ["retroarch", "-L", "/core.so", "/game.sfc"]
         with patch.object(graphics, "_write", side_effect=OSError):
-            self.assertEqual(graphics.focus_pause(cmd), cmd)
+            self.assertEqual(graphics.focus_pause(cmd), [cmd[0], "--appendconfig", graphics.PLAY_ONLY, *cmd[1:]])
         with patch.object(os, "geteuid", return_value=0):
             self.assertEqual(graphics.focus_pause(cmd), cmd)
 
