@@ -32,6 +32,27 @@ class XboxSourcesTests(unittest.TestCase):
         dest.write_bytes(data.getvalue())
         return dest
 
+    def test_gitlab_snapshots_match_archive_pins_and_source_revisions(self):
+        gitlab = {p: (d, u) for p, d, u in x.dependencies() if u.startswith("https://gitlab.freedesktop.org/")}
+        self.assertEqual(gitlab.keys(), x.LOCAL)
+        for name, (digest, url) in gitlab.items():
+            path = x.source_file(name, digest, url, self.cache, sources.obtain)
+            self.assertEqual(sources.digest(path), digest)
+            with tarfile.open(path, 'r:bz2' if name.endswith('.bz2') else 'r:gz') as archive:
+                commit = ("83d0cfd00d7d37af4b4349511d29f1f0512621b3" if "libffi" in name else
+                          "3ad1710a96678fe79066b1469cead4058713a1d9")
+                self.assertEqual(archive.pax_headers.get("comment"), commit)
+            with patch.object(x, "SNAPSHOTS", self.root):
+                copy = self.root / path.name
+                for bad in (None, b"wrong", path):
+                    if bad == path:
+                        copy.unlink()
+                        copy.symlink_to(path)
+                    elif bad:
+                        copy.write_bytes(bad)
+                    with self.assertRaisesRegex(ValueError, "Invalid source snapshot"):
+                        x.source_file(name, digest, url, self.cache, sources.obtain)
+
     def test_pins_cover_build_inputs(self):
         rows = list(x.dependencies())
         files = {path for path, digest, url in rows}

@@ -13,6 +13,8 @@ import zocko_cores as cores
 
 
 HERE = Path(__file__).resolve().parent
+SNAPSHOTS = HERE.parents[1] / "packaging-tools/xemu-sources"
+LOCAL = {"xemu/deps/libffi-83d0cfd.tar.bz2", "xemu/deps/libslirp-v4.7.0.tar.gz"}
 SOURCES = {
     "xemu": "075262b6280c3dd71cc9d917618f5f5505e61f99435d43d1486b35ffbb1b1edd",
     "xenia_edge": "389ec915863e30c4dd93fee3c7a0a3c57ea57e78ebb80741f22d2412bacc0c88",
@@ -85,6 +87,18 @@ def filtered(archive, commit=None, *, xemu=False):
     return data.getvalue()
 
 
+def source_file(path, digest, url, cache, obtain):
+    # GitLab can regenerate an archive for an identical commit. Reuse the
+    # original bytes, still pinned by xbox-sources.tsv. Never unpack or run.
+    if path in LOCAL:
+        archive = SNAPSHOTS / PurePosixPath(path).name
+        if (archive.is_symlink() or not archive.is_file() or archive.stat().st_size > 1 << 20
+                or hashlib.sha256(archive.read_bytes()).hexdigest() != digest):
+            raise ValueError(f"Invalid source snapshot: {path}")
+        return archive
+    return obtain(cache / digest, url, digest, limit=48 << 20)
+
+
 def source_entries(staged, cache, obtain):
     if set(cores.XBOX_PINS) != set(SOURCES):
         raise ValueError("Missing source archive pin")
@@ -108,7 +122,7 @@ def source_entries(staged, cache, obtain):
 
     def fetch(path):
         digest, url = records[path]
-        return obtain(cache / digest, url, digest, limit=48 << 20)
+        return source_file(path, digest, url, cache, obtain)
 
     entries = {}
     index = io.StringIO()
