@@ -9,6 +9,7 @@ import game_graphics as gfx
 import premium_service
 
 BOUNDS = {"1080p": (1920, 1080), "1440p": (2560, 1440), "2160p": (3840, 2160)}
+RATES = (30, 60, 90, 120, 144, 165, 180, 240, 360)
 FPS_BACKENDS = {"source", "pingus.bin", "wesnoth", "wine"}
 LOCAL = ("steam:", "exe:", "native:")
 ERRORS = (OSError, RuntimeError, TypeError, ValueError)
@@ -16,7 +17,7 @@ ERRORS = (OSError, RuntimeError, TypeError, ValueError)
 
 def _valid(choice):
     return (type(choice) is list and len(choice) == 2 and isinstance(choice[0], str)
-            and choice[0] in BOUNDS and type(choice[1]) is int and choice[1] in (30, 60, 120))
+            and choice[0] in (*BOUNDS, "native") and type(choice[1]) is int and choice[1] in RATES)
 
 
 def _settings(key, update=None):
@@ -70,10 +71,15 @@ def _describe(backend, screen, choice):
     _, sw, sh, refresh = screen or ("", None, None, None)
     supported = backend in gfx.RESOLUTION_BACKENDS and screen is not None
     targets = {name: _fit(sw, sh, box) for name, box in BOUNDS.items()} if supported else {}
+    if supported:
+        targets["native"] = _fit(sw, sh, (sw, sh))
     resolution, fps = choice or ("off", 60)
     chosen = targets.get(resolution)
     fps_supported = backend in FPS_BACKENDS and supported
-    target_fps = min(fps, refresh) if chosen and fps_supported else None
+    # High-refresh targets only for Source and DXVK. The other recipes keep
+    # their previously supported range, even if a config file is moved.
+    rates = RATES if backend in ("source", "wine") else (30, 60, 90, 120)
+    target_fps = min(fps, refresh, max(rates)) if chosen and fps_supported else None
     note = "Beim nächsten Start über ZOCKO. Spiel und Hardware bestimmen die tatsächliche Ausgabe."
     if backend not in gfx.RESOLUTION_BACKENDS:
         summary = "Für dieses Spiel fehlen passende Startoptionen."
@@ -95,7 +101,7 @@ def _describe(backend, screen, choice):
     return dict(ok=True, supported=supported, active=bool(chosen), resolution=resolution, fps=fps,
                 width=chosen and chosen["width"], height=chosen and chosen["height"],
                 displayWidth=sw, displayHeight=sh, refresh=refresh, targets=targets,
-                targetFps=target_fps, fpsSupported=fps_supported, backend=backend,
+                rates=list(rates) if fps_supported else [], targetFps=target_fps, fpsSupported=fps_supported, backend=backend,
                 summary=summary, note=note)
 
 
@@ -130,7 +136,7 @@ def request(data):
             return {"ok": False}
         update = [data["resolution"], data["fps"]]
         if update[0] == "off":
-            if type(update[1]) is not int or update[1] not in (30, 60, 120):
+            if type(update[1]) is not int or update[1] not in RATES:
                 return {"ok": False}
             update = []
         elif not _valid(update):

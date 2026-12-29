@@ -9,7 +9,7 @@ const premiumBackup=(()=>{
    (a.id==='demo:lichtspur'&&a.system==='gb')||
    (a.id.startsWith('cart:')&&['gb','gbc','gba','sms','sg1000','gamegear'].includes(a.system))
  );
- const pref=a=>'zocko.backup.v1.'+a.system+'.'+a.id;
+ const pref=a=>'zocko.backup.v1.'+a.system+'.'+premiumMulti.scope(a.id);
  const title=a=>String(a.name).slice(0,40);
  const date=v=>new Date(v.date).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'medium'});
  const titleKey=a=>'vault:title:'+a.id;
@@ -28,7 +28,7 @@ const premiumBackup=(()=>{
    if(!reply?.ok)throw new Offline(typeof reply?.error==='string'?reply.error.slice(0,180):'Sicherungsziel nicht erreichbar.');
    return reply;
  }
- const payload=(a,dest)=>({target:dest,id:a.id,system:a.system});
+ const payload=(a,dest)=>({target:dest,id:a.id,system:a.system,...(premiumMulti.owner()?{player:String(premiumMulti.owner())}:{})});
  function encode(text){
    check(typeof text==='string'&&text.length>0&&text.length<=limit);
    const raw=new TextEncoder().encode(text);
@@ -57,7 +57,7 @@ const premiumBackup=(()=>{
  function capture(a,bytes,snapshot){
    try{
      if(!allowed()||!supported(a))return;
-     const dest=selected(a);
+     const dest=selected(a),bank=premiumMulti.owner();
      if(!dest)return;
      if(pending>=3)return report('Backup ausgelastet. Dieser Stand wurde nicht zusätzlich gesichert.');
      const state=snapshot();
@@ -65,7 +65,7 @@ const premiumBackup=(()=>{
      pending++;
      queue=queue.then(async()=>{
        const text=await encoded;
-       if(!allowed()||selected(a)!==dest)return;
+       if(!allowed()||premiumMulti.owner()!==bank||selected(a)!==dest)return;
        const result=await write(a,dest,text);
        report('Backup · '+names[dest]+' · '+result);
      }).catch(e=>report('Backup nicht bestätigt · '+failure(e))).finally(()=>{pending--});
@@ -121,7 +121,7 @@ const premiumBackup=(()=>{
      else if(usb&&!usb.available)actions.push([prefix+'usb-open','USB einbinden']);
      const cards=targets.map(t=>btn(prefix+'target:'+t.id,esc(names[t.id]+' · '+(t.available?'Bereit':'Nicht bereit')),'plain')).join('');
      const status=message||(pending?'Sicherung läuft …':last);
-     panel('ZOCKO Backup','Wähle ein Ziel und dann ein Spiel. Die Sicherung ist je Spiel ausgeschaltet, bis du sie freigibst. Fünf Versionen je Ziel. Alle Profile teilen die Daten.',
+     panel('ZOCKO Backup','Wähle ein Ziel und dann ein Spiel. Die Sicherung ist je Spiel ausgeschaltet, bis du sie freigibst. Fünf Versionen je Ziel. Ablage · '+premiumMulti.title(),
        actions,'home','<div class="zp-list">'+cards+'</div><p>Spielstände sind unverschlüsselt. Verwende nur vertrauenswürdige Ziele.</p>'+
        (status?'<p role="status">'+esc(status)+'</p>':''));
    }catch(e){failed(owner,e,'home')}

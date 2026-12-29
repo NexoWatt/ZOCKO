@@ -8,7 +8,8 @@ const premiumSaves=(()=>{
    (/^demo:[a-z0-9_-]{1,48}$/.test(a.id)&&['nes','gb'].includes(a.system))||
    (/^cart:[a-f0-9]{64}$/.test(a.id)&&['nes','gb','gbc','gba','sms','sg1000','gamegear'].includes(a.system))
  );
- const key=(a,n)=>n==='current'?a.id:[a.id,tag,a.system,n];
+ const identity=a=>window.zockoSaveOwner?.(a.id)||a.id;
+ const key=(a,n)=>n==='current'?identity(a):[identity(a),tag,a.system,n];
  const time=v=>Number.isSafeInteger(v?.date)&&v.date>0&&v.date<8640000000000000?
    new Date(v.date).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'Nicht lesbar';
  const titleKey=a=>'saves:title:'+a.id;
@@ -25,7 +26,7 @@ const premiumSaves=(()=>{
  // Detect accidental corruption and wrong-game copies before touching a save.
  async function checksum(a,date,state){
    check(validState(a,state)&&Number.isSafeInteger(date)&&date>0&&date<8640000000000000);
-   const text=JSON.stringify([tag,a.id,a.system,date,state]);
+   const text=JSON.stringify([tag,identity(a),a.system,date,state]);
    check(text.length<=3*1024*1024);
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
    return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
@@ -102,7 +103,7 @@ const premiumSaves=(()=>{
    const items=titles.slice(page*6,page*6+6).map(a=>
      btn(prefix+'title:'+a.id,esc(label(a))+' · '+esc(a.system.toUpperCase()),'plain')).join('');
    panel('Spielstandverlauf · '+(page+1)+' / '+pages,
-     'Im ZOCKO-Player über Pause → Speichern sichern und das Spiel beenden. Alle Profile auf diesem Gerät teilen fünf Plätze je Spiel. Externe Emulatoren, Steam und Cloud sind ausgenommen.',
+     'Im ZOCKO-Player über Pause → Speichern sichern und das Spiel beenden. Fünf Plätze je Spiel. Ablage · '+(typeof premiumMulti==='undefined'?'Gemeinsam':premiumMulti.title()),
      actions,'home','<div class="zp-list">'+items+'</div>');
  }
  async function open(a,message=''){

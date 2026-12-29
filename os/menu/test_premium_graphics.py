@@ -49,7 +49,8 @@ class Graphics(unittest.TestCase):
         self.assertEqual((info["active"], info["resolution"], info["targetFps"]), (False, "off", None))
         self.assertEqual(info["targets"], {"1080p": dict(width=1920, height=1080),
                                             "1440p": dict(width=2560, height=1440),
-                                            "2160p": dict(width=3840, height=2160)})
+                                            "2160p": dict(width=3840, height=2160),
+                                            "native": dict(width=3840, height=2160)})
         self.assertFalse(self.file.exists())
         self.assertTrue(self.choose()["active"])
         command = STEAM + ["220"]
@@ -64,6 +65,17 @@ class Graphics(unittest.TestCase):
         self.assertEqual(gfx.prepare(command)[-6:], ["-w", "3840", "-h", "2160", "+fps_max", "120"])
         self.assertTrue(all(call.args == ("/usr/bin/xrandr", "--current") for call in self.probe.call_args_list))
         self.assertTrue(all(call.args == ({"action": "premium-status"},) for call in self.licence.call_args_list))
+
+    def test_native_ultrawide_and_high_refresh_on_pc(self):
+        self.probe.return_value = "DP-1 connected primary 5120x1440+0+0\n   5120x1440  239.99*"
+        for cap in (90, 144, 165, 180, 240, 360):
+            info = self.choose(resolution="native", fps=cap)
+            self.assertEqual((info["width"], info["height"], info["targetFps"]), (5120, 1440, min(cap, 240)))
+            self.assertEqual(gfx.prepare(STEAM + ["220"])[-6:],
+                             ["-w", "5120", "-h", "1440", "+fps_max", str(min(cap, 240))])
+        self.probe.return_value = "DP-1 connected primary 2560x1440+0+0\n   2560x1440  360.00*"
+        self.assertEqual(gfx.prepare(STEAM + ["220"])[-6:], ["-w", "2560", "-h", "1440", "+fps_max", "360"])
+        self.assertEqual(self.choose("zlocal:native:wesnoth", "native", 360)["targetFps"], 120)
 
     def test_native_games_steam_and_wine(self):
         for slug, opts in (("pingus", ["--geometry", "2560x1440", "--fps", "30"]),
@@ -147,7 +159,7 @@ class Graphics(unittest.TestCase):
     def test_reject_invalid_actions_and_unauthorised_access(self):
         for key in ("steam:0", "steam:220 -w", "rom:" + "a" * 32, "pack:game", "xbox", "cloud", "native:nope", []):
             self.assertFalse(self.choose(key)["ok"])
-        for fps in (15, 144, 60.0, False, "60", {}, None):
+        for fps in (15, 143, 361, 60.0, False, "60", {}, None):
             self.assertFalse(self.choose(fps=fps)["ok"])
         for resolution in ("4k", "1920x1080", {}, [], False):
             self.assertFalse(self.choose(resolution=resolution)["ok"])

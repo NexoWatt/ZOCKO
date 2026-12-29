@@ -8,6 +8,12 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 
 | Funktion | So nutzt du sie |
 | --- | --- |
+| Performance Monitor Pro | Beobachte verfügbare CPU- und GPU-Sensoren live oder vergleiche zwei Messungen beim Spielen am PC. |
+| Remote Play Pro | Speichere bis zu sechs Ziele pro Profil. Wecke deinen gekoppelten Spiele-PC im Heimnetz und öffne das gewählte Spiel. |
+| Controller Pro | Stelle Tastenbelegung, Totzone und Stick-Empfindlichkeit je Spieler und integriertem Titel ein. |
+| Quick Resume Pro | Setze bis zu drei interne Spiele nach einem Neustart fort. Für PC-Titel gibt es einen Schnellstart. |
+| Multi-Save | Lege getrennte Speicherplätze und Backup-Verläufe für die vier Zusatzprofile an. |
+| Erfolge | Sammle freiwillig zwölf lokale ZOCKO-Trophäen, bis zu 1.000 XP und fünf Level. |
 | Rewind | Springe im integrierten NES- oder Game-Boy-Spieler um etwa fünf oder zehn Spielsekunden zurück. |
 | Family | Lege je Zusatzprofil eine Auswahl an Spielen und eine tägliche Spielzeit fest. Die Eltern-PIN führt aus der Kinderansicht. |
 | Capture | Nimm im eingebauten Spieler einen Screenshot oder einen kurzen Clip ohne Ton auf und öffne die Galerie. |
@@ -22,7 +28,17 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 
 ### Mit dem Controller spielen
 
-Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und mit **B** zurückgehen. Links und rechts durchlaufen auch mehrzeilige Listen. Im internen Spiel öffnet die linke Schultertaste das Pausenmenü. Die vier neuen Funktionen sind auf diesen Spieler und seine lokal verfügbaren Titel zugeschnitten. Sie greifen weder in Steam, Cloud-Dienste oder Remote Play noch in externe Emulatoren ein.
+Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und mit **B** zurückgehen. Links und rechts durchlaufen auch mehrzeilige Listen. Im internen Spiel öffnet die linke Schultertaste das Pausenmenü. Für einen PC-Stream muss der Gaming-PC bereits eingerichtet und gekoppelt sein. Das Einstellen und Starten der sechs Extras in ZOCKO funktioniert mit dem Controller. Die Bedienung externer Spiele und ihrer Anmeldedialoge hängt vom Anbieter ab.
+
+**Controller Pro** übernimmt die globale Grundbelegung. Wähle einen mitgelieferten oder importierten Titel im internen Spieler, tausche die gewünschten Tasten und teste den linken Stick in der Vorschau. Die Totzone lässt sich von 0 bis 40 Prozent und die Empfindlichkeit von 50 bis 200 Prozent einstellen. Speichern wirkt ab dem nächsten Spielstart. Menüs und Pause behalten die gewohnte Steuerung. Geräteverbindung und Spielerreihenfolge bleiben beim Betriebssystem.
+
+**Quick Resume Pro** für das gewünschte Profil einschalten. Beim regulären Beenden eines unterstützten Moduls im internen Spieler entsteht ein eigener lokaler Stand. Die letzten drei unterschiedlichen Spiele bleiben pro Profil und aktueller Ablage verfügbar. Wähle auf der Startseite **Weiterspielen** oder im Premium-Menü den gewünschten Titel. Nach dem Wechsel in eine andere Ablage sind dort eigene Plätze verfügbar. Das Abschalten erhält die Kopien. **Fortsetzungen löschen** entfernt sie nach Bestätigung. Warte vor dem Ausschalten, bis der Stand angezeigt wird. Bei Stromausfall oder Absturz gibt es keine neue Kopie.
+
+Bei PC-Spielen startet ZOCKO den zuletzt gespielten installierten Titel über seine Bibliothek. Der Titel lädt nach seinen eigenen Regeln. Ein laufendes Spiel und die vorhandene Funktion zum Pausieren haben Vorrang. ZOCKO speichert weder den Arbeitsspeicher eines PC-Spiels noch externe Anmeldungen.
+
+**Multi-Save** ist für jedes der vier Zusatzprofile getrennt einschaltbar. Eigene Plätze starten leer. Die gemeinsame Ablage bleibt erhalten und ist erneut wählbar. Im eingebauten Spieler gelten getrennte Schlüssel für den aktuellen und vorherigen Stand, fünf Archivplätze, Wiederherstellung und automatische Backups. Eine automatische Sicherung für die persönliche Ablage muss einmal separat freigegeben werden. Ein Wechsel des Profilnamens verschiebt keine Daten. PC-, Cloud- und externe Emulator-Spielstände folgen den Regeln der jeweiligen Programme.
+
+**Erfolge** im Profil aktivieren. Punkte gibt es zum Beispiel für eine Goldzeit in Kurvenwind, ein Hole-in-one in Bogenbucht oder den Start dreier verschiedener lokaler PC-Spiele. Eine Trophäe zählt nur einmal. Die ZOCKO-Ziele sind unabhängig von Erfolgen externer Plattformen. Gespeichert werden lokal nur erreichte Ziele, bis zu sechs Spielkennungen und drei Streckennummern. Erfassung pausieren oder Fortschritt löschen geht mit dem Controller. In der Kinderansicht ist die Erfassung aus.
 
 **Rewind** unter **Store → Premium → Rewind** einschalten, dann ein Spiel starten. Nach einigen Sekunden über **Pause → 5 s zurück** oder **10 s zurück** eine Stelle wiederholen. Der Puffer nutzt bis zu 9 MiB für Schnappschüsse, hält nur den aktuellen Spielverlauf und bleibt beim Pausieren erhalten. Laden, Beenden oder Ausschalten löscht ihn. Auf langsamen Geräten kann die Erfassung Rechenzeit kosten. Die Funktion ist anfangs ausgeschaltet.
 
@@ -35,11 +51,11 @@ Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und 
 3. **Kinderansicht starten** wählen und den Controller übergeben. Die Home-Taste öffnet im Spiel die Pause. Zeit im ZOCKO-Pausenmenü zählt nicht mit. Ist das Tageslimit erreicht, bleibt das Spiel pausiert. Je nach Titel lässt es sich noch speichern und beenden.
 4. Zum Verlassen im Kindermenü **Eltern-PIN** wählen. Nach fünf Fehlversuchen gilt eine Minute Wartezeit. Im Elternbereich lassen sich PIN und Regeln ändern oder löschen.
 
-Die Kinderansicht bleibt nach erneutem Laden gesperrt. Sie begrenzt die Bedienung innerhalb von ZOCKO. Wer das Betriebssystem, die lokale Uhr oder den Browser-Speicher ändern kann, kann die Regeln beeinflussen. Die Spiele nutzen weiterhin gemeinsame Spielstände. Dateiimport, Export, Capture und zusätzliche automatische Backups sind in der Kinderansicht aus.
+Die Kinderansicht bleibt nach erneutem Laden gesperrt. Sie begrenzt die Bedienung innerhalb von ZOCKO. Wer das Betriebssystem, die lokale Uhr oder den Browser-Speicher ändern kann, kann die Regeln beeinflussen. Aktiviere für eigene Spielstände vorab Multi-Save. Dateiimport, Export, Capture, Quick Resume und automatische Backups sind in der Kinderansicht aus.
 
 ### Spielstände sichern
 
-Unter **Backup → Ziel → Spiel → Automatik ein** die Auswahl bestätigen. Beim Speichern und regulären Beenden legt ZOCKO für diesen Titel eine Kopie an. **Gespeicherten Stand sichern** kopiert nur einmal. Die Einstellungen gelten geräteweit. Bei einem Fehler wechselt ZOCKO das Ziel nicht selbstständig. Warte vor dem Ausschalten oder Auswerfen auf die Bestätigung. Der lokale Spielstand lässt sich unabhängig von der Sicherung weiter verwenden.
+Unter **Backup → Ziel → Spiel → Automatik ein** die Auswahl bestätigen. Beim Speichern und regulären Beenden legt ZOCKO für diesen Titel eine Kopie an. **Gespeicherten Stand sichern** kopiert nur einmal. Die Auswahl gilt für die aktuelle gemeinsame oder persönliche Ablage. Bei einem Fehler wechselt ZOCKO das Ziel nicht selbstständig. Warte vor dem Ausschalten oder Auswerfen auf die Bestätigung. Der lokale Spielstand lässt sich unabhängig von der Sicherung weiter verwenden.
 
 | Ziel | Vorbereitung |
 | --- | --- |
@@ -52,17 +68,31 @@ Unterstützt werden **Lichtspur** sowie kompatible lokal importierte GB-, GBC-, 
 
 Zum Wiederherstellen laufende und geparkte Spiele beenden. Im Ziel das Spiel und den Zeitpunkt wählen und bestätigen. ZOCKO prüft den Stand gegen die Spieldatei und legt den bisherigen lokalen Stand für **Rückgängig** im Spielstandverlauf ab. Öffne anschließend das Spiel und wähle **Pause → Laden**. Das Abschalten der Automatik behält alle vorhandenen Kopien. Die separate Sicherung der Testlizenz enthält keine Spieldaten.
 
+### Auf dem Gaming-PC messen und vergleichen
+
+Unter **Performance Pro → Live-Werte** zeigt ZOCKO verfügbare Sensoren für CPU-Last, RAM, GPU-Last, Temperaturen, Grafikspeicher und Leistungsaufnahme an. Lücken bedeuten, dass der Treiber keinen Wert liefert. Die GPU-Anzeige hängt von den DRM-Sensoren bzw. der lokalen NVIDIA-Installation ab.
+
+Für den Vergleich zweier Grafikeinstellungen unter **Messung starten** drei oder zehn Minuten wählen. Für A eine reproduzierbare Szene spielen. Anschließend die Grafik ändern und dieselbe Szene für B spielen. **Vergleich** zeigt Mittelwerte, Spitzen und Differenzen. Die Messung läuft im Hintergrund, auch bei Steam- oder Linux-Spielen. Alle zwei Sekunden wird das gesamte Gerät erfasst. Menü und Ladezeiten zählen mit. Bis zu zwei Berichte bleiben im Arbeitsspeicher, bis du sie löschst oder den Launcher neu startest.
+
+**Retro-Anzeige** bzw. **Pause → Monitor** zeigt im integrierten Spieler die tatsächlich ausgegebenen Bilder pro Sekunde, mittlere Bildzeit und das 95. Perzentil der Bildzeiten. Externe PC-Spiele liefern hier keine FPS. Der optionale Netztest wird erst nach Bestätigung über den bestehenden Cloudflare-Test ausgeführt. Er misst die Verbindung zum Testdienst und erlaubt keine Aussage über den Ping eines bestimmten Spielservers.
+
+### Vom Sofa zum Spiele-PC
+
+Richte am Gaming-PC Sunshine ein und kopple die Konsole über das vorhandene kostenlose Moonlight-Angebot. Unter **Remote Play Pro** einen Platz wählen. IPv4-Adresse und den in Sunshine angezeigten Programmnamen mit der Bildschirmtastatur eingeben. Die sechs Plätze pro Profil speichern auf dieser Konsole auch die Qualitätswahl und optional MAC-Adresse und Wartezeit. Es werden keine Kennwörter abgefragt.
+
+Ist der PC eingeschaltet, wähle den Direktstart. Zum Aufwecken muss Wake-on-LAN am Zielgerät eingerichtet sein und der PC im selben lokalen Netz liegen. Nach der ausdrücklichen Bestätigung wird ein Wecksignal gesendet. ZOCKO startet nach 15, 30, 60 oder 90 Sekunden den Verbindungsversuch. Der Countdown bestätigt keine Erreichbarkeit. Ein Abbruch stoppt den anschließenden Start. Das bereits gesendete Signal bleibt wirksam.
+
 ### Grafik und TV-Bild
 
-Wähle **Grafik Pro → Spiel → Full HD, QHD oder 4K UHD** und speichere. Die Vorschau zeigt die tatsächliche Zielgröße für das aktive Display. ZOCKO erhält die Proportionen und fordert maximal 3.840 × 2.160 Pixel an. Starte das Spiel anschließend neu über ZOCKO. Ein Wechsel zu einem Standardprofil hebt die Pro-Auswahl auf. Mit **Pro ausschalten** gilt wieder das vorherige freie Profil.
+Wähle **Grafik Pro → Spiel → Full HD, QHD, 4K UHD oder Nativ** und speichere. Die Vorschau zeigt die tatsächliche Zielgröße für das aktive Display. ZOCKO erhält die Proportionen. Nativ nutzt die aktive Auflösung des Hauptmonitors mit geraden Pixelmaßen, auch bei Ultrawide. Beispielsweise bleiben 5.120 × 1.440 Pixel in diesem Modus erhalten. Starte das Spiel anschließend neu über ZOCKO. Ein Wechsel zu einem Standardprofil hebt die Pro-Auswahl auf. Mit **Pro ausschalten** gilt wieder das vorherige freie Profil.
 
-Das funktioniert mit ausgewählten Steam-Titeln mit bekannten Startparametern, etwa mit Source, Unity und Unreal, sowie mit unterstützten Linux-Spielen und dem virtuellen Wine-Desktop. Für Source, Pingus, Wesnoth und kompatibles DXVK stehen zusätzlich 30, 60 und 120 FPS als Ziel zur Wahl. ZOCKO begrenzt das Ziel auf die erkannte Bildwiederholrate. Die Hardware und das Spiel bestimmen die erreichbare Bildrate. Bei Rucklern zuerst eine kleinere Auflösung probieren. Cloud- und Remote-Streams sowie externe Emulatoren bleiben davon unberührt.
+Das funktioniert mit ausgewählten Steam-Titeln mit bekannten Startparametern, etwa mit Source, Unity und Unreal, sowie mit unterstützten Linux-Spielen und dem virtuellen Wine-Desktop. Für unterstützte Source-Titel und kompatibles DXVK stehen 30, 60, 90, 120, 144, 165, 180, 240 und 360 FPS als Ziel zur Wahl. Für Pingus und Wesnoth endet die Auswahl bei 120 FPS. ZOCKO begrenzt das Ziel auf die erkannte Bildwiederholrate. Die Hardware und das Spiel bestimmen die erreichbare Bildrate. Bei Rucklern zuerst eine kleinere Auflösung probieren. Cloud- und Remote-Streams sowie externe Emulatoren bleiben davon unberührt.
 
 Wähle für den eingebauten Spieler **Grafik Pro → TV-Bild für Retro-Spiele** oder **Pause → Bild**. Im TV-Vollbild, mit Röhrenoptik oder mit LCD-Raster verschwinden die Bildschirmtasten. Spiele mit Controller oder Tastatur. Drücke die linke Schultertaste oder Esc, oder tippe ins Bild. Wähle im Pausemenü wieder **Standard** für Touch-Steuerung. Die Modi vergrößern die Darstellung bei gleicher interner Auflösung. Der separate 16-Tasten-Modus von CHIP-8 bleibt unverändert.
 
 ### Gemeinsame und persönliche Daten
 
-Jedes Profil hat eigene Favoriten, einen lokalen Verlauf, sein Design, die TV-Bild-Einstellung, Schnellstarts und ein eigenes optionales Tagebuch. Außerhalb der Kinderansicht sind Profile frei wechselbar. Spiele, Spielstände, lokale Startparameter, externe Konten, Cloud-Daten und das aktuelle Turnier teilen sich alle. Zurücksetzen eines Zusatzprofils löscht nur dessen Einstellungen und Verlauf.
+Jedes Profil hat eigene Favoriten, einen lokalen Verlauf, sein Design, die TV-Bild-Einstellung, Schnellstarts und ein eigenes optionales Tagebuch. Außerhalb der Kinderansicht sind Profile frei wechselbar. Spiele, lokale Grafikziele, externe Konten, Cloud-Daten und das Turnier teilen sich alle. Spielstände sind bis zur Aktivierung von Multi-Save gemeinsam. Das Zurücksetzen eines Profils entfernt dessen Einstellungen, Statistiken und Verknüpfungen. Speicherstände bleiben erhalten.
 
 Für den **Spielstandverlauf** im eingebauten Spieler zuerst **Pause → Speichern** wählen und das Spiel vollständig beenden. Im Store oder über das Spielprofil den Titel und dann einen Platz auswählen. Nach dem Wiederherstellen das Spiel starten und **Pause → Laden** wählen. Das funktioniert bei eingebauten NES- und Game-Boy-Titeln mit Speicherfunktion sowie passenden lokal importierten Modulen. Der zuletzt ersetzte Archivplatz und die Sicherung vor der letzten Wiederherstellung bleiben getrennt verfügbar. Die bisherige Funktion **Vorheriger** bleibt bestehen. Die fünf Zusatzplätze liegen auf demselben Gerät. Ein Export auf einen anderen Datenträger schützt zusätzlich vor einem Kartenausfall. Die Lizenzsicherung enthält keine Spielstände.
 

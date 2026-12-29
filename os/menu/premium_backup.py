@@ -331,7 +331,9 @@ def handle(data):
         action, target = data.get("action"), data.get("target")
         extra = {"backup-write": {"file"}, "backup-read": {"token"}, "backup-list": set()}
         _check(action in extra and target in LABELS and
-               set(data) == {"action", "target", "id", "system"} | extra[action], INVALID)
+               set(data) - {"player"} == {"action", "target", "id", "system"} | extra[action], INVALID)
+        player = data.get("player")
+        _check(player is None or player in ("1", "2", "3", "4"), INVALID)
         system, title = data["system"], data["id"]
         # JSNES serialises mapped program and graphics banks. Never send these snapshots.
         _check(system in ("gb", *BINARY), INVALID)
@@ -340,7 +342,8 @@ def handle(data):
         else:
             _check(re.fullmatch("cart:[a-f0-9]{64}", title), INVALID)
             digest = title[5:]
-        game = hashlib.sha256((system + ":" + title).encode()).hexdigest()
+        scope = f"player:{player}:" if player else ""
+        game = hashlib.sha256((scope + system + ":" + title).encode()).hexdigest()
         if action == "backup-read":
             _check(TOKEN.fullmatch(data["token"]), INVALID)
         lock = LOCKS[target]

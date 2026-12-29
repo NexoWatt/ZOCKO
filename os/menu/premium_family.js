@@ -36,7 +36,7 @@ const premiumFamily=(()=>{
    if(premium.active())for(const i of slots)if(configured(i))opts.push([prefix+'enter:'+i,name(i)+' starten']);
    panel('ZOCKO Family'+(premium.active()?'':' · Vorschau'),
      'Wähle für jedes Kind Spiele und ein Tageslimit. In der Kinderansicht laufen nur freigegebene Titel im internen Spieler. Die Eltern-PIN führt zurück.',
-     opts,'<p>Lokale Spielstände bleiben gemeinsam. Die Kinderansicht gilt nur in ZOCKO und schützt weder andere Programme noch das Betriebssystem.</p>');
+     opts,'<p>Eigene Spielstände über Multi-Save aktivieren. Die Kinderansicht gilt nur in ZOCKO und schützt weder andere Programme noch das Betriebssystem.</p>');
  }
  function offer(i){
    if(!configured(i)||!premium.active())return;

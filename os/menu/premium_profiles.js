@@ -6,6 +6,8 @@ const premiumProfiles=(()=>{
  const home=['premium:home','Zurück'];
  const valid=i=>Number.isInteger(i)&&i>=0&&i<defaults.length;
  const local=(i,key)=>'zocko.player.'+i+'.'+key;
+ const profileFields=['name','favorites','recent','playedAt','premiumLayout','tvPicture','remotePro','padPro',
+   'achievements','resumeOn','savesSeparate'];
  const name=i=>{
    const value=i?read('player.'+i+'.name',''):'';
    return typeof value==='string'&&value.trim()?value.trim().slice(0,14):defaults[i];
@@ -28,7 +30,7 @@ const premiumProfiles=(()=>{
  }
  function hasData(){
    try{
-     return defaults.slice(1).some((_,i)=>['name','favorites','recent','playedAt','premiumLayout','tvPicture'].some(key=>
+     return defaults.slice(1).some((_,i)=>profileFields.some(key=>
        localStorage.getItem(local(i+1,key))!==null)||['enabled','days'].some(key=>
        localStorage.getItem('zocko.diary.'+key+'.v1.'+(i+1))!==null));
    }catch{return false}
@@ -45,7 +47,7 @@ const premiumProfiles=(()=>{
    if(!owned&&hasData())options.push(['premium:profiles:erase','Zusatzprofile löschen']);
    premium.panel(owned?'Wer spielt?':'Spielerprofile · Vorschau',
      'Vier persönliche Startseiten und ein gemeinsames Profil. Jeder hat eigene Favoriten, zuletzt gespielte Titel, Designs, Schnellstarts und ein optionales Spieltagebuch.',
-     options,'<div class="zp-users">'+tiles+'</div><p>Family-Profile öffnen die Kinderansicht. Spielstände, Grafik, Turnier, Konten und Cloud-Daten bleiben gemeinsam.</p>');
+     options,'<div class="zp-users">'+tiles+'</div><p>Eigene Spielstände unter Multi-Save einrichten. Family-Profile öffnen die Kinderansicht. PC-Konten und Cloud-Daten bleiben gemeinsam.</p>');
    if(owned)premium.focus('premium:profiles:pick:'+premiumSlot);
  }
  function chooseSlot(i){
@@ -95,7 +97,11 @@ const premiumProfiles=(()=>{
    if(slots.includes(premiumSlot))return show('Wechsle vor dem Löschen zum gemeinsamen Profil.');
    try{
      for(const i of slots){
-       for(const key of ['name','favorites','recent','playedAt','premiumLayout','tvPicture'])localStorage.removeItem(local(i,key));
+       for(const key of profileFields)localStorage.removeItem(local(i,key));
+       // Do not let a replacement player inherit an automatic destination.
+       for(const key of Object.keys(localStorage)){
+         if(key.startsWith('zocko.backup.v1.')&&key.split('.')[4]?.startsWith('player:'+i+':'))localStorage.removeItem(key);
+       }
        for(const key of ['enabled','days'])localStorage.removeItem('zocko.diary.'+key+'.v1.'+i);
      }
      if(slots.includes(saved()))localStorage.removeItem('zocko.premiumPlayer');
@@ -108,7 +114,7 @@ const premiumProfiles=(()=>{
    if(!op)return open();
    if(!premium.active()){
      if(op==='erase'&&hasData())return premium.panel('Alle vier Zusatzprofile löschen?',
-       'Namen, Favoriten, Verlauf, Designs und Spieltagebücher der Zusatzprofile werden entfernt. Das gemeinsame Profil bleibt erhalten.',
+       'Einstellungen, Verläufe, Erfolge und Remote-Verknüpfungen der Zusatzprofile werden entfernt. Das gemeinsame Profil bleibt erhalten.',
        [['premium:profiles','Abbrechen'],['premium:profiles:erase-all','Alle vier löschen']],'','profiles');
      if(op==='erase-all'&&modal.querySelector('[data-action="premium:profiles:erase-all"]'))return erase([1,2,3,4]);
      return;
@@ -130,7 +136,7 @@ const premiumProfiles=(()=>{
    if(op==='edit')return edit(i);
    if(op==='ask'){
      if(i===premiumSlot)return show('Bitte wechsle zuerst zum gemeinsamen Profil.');
-     return premium.panel(name(i)+' zurücksetzen?','Löscht Name, Favoriten, zuletzt gespielte Titel, Design, Schnellstarts und Tagebuch dieses Profils. Spielstände bleiben erhalten.',
+     return premium.panel(name(i)+' zurücksetzen?','Löscht Einstellungen, Verlauf, Erfolge und Remote-Verknüpfungen dieses Profils. Persönliche Speicherstände bleiben erhalten und sind über Multi-Save erneut wählbar.',
        [['premium:profiles:pick:'+i,'Abbrechen'],['premium:profiles:clear:'+i,'Zurücksetzen']],'','profiles:pick:'+i);
    }
    if(op==='clear'&&modal.querySelector('[data-action="premium:profiles:clear:'+i+'"]'))erase([i]);

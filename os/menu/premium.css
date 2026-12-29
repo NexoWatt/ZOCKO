@@ -151,3 +151,32 @@ body[data-zp-style="wave"] .hub-art,.zp-wave{
 .zp-landing .actions{margin-top:.95em}
 .zp-landing .zp-small strong{font-size:1em}
 .zp-landing .zp-small .zp-card span:last-child{font-size:.87em}
+#popup .dialog.zp-landing{width:min(94vw,76em);padding:1em 1.5em}
+.zp-landing .zp-grid{gap:.82em}
+.zp-landing .zp-price{margin:.4em 0 .76em}
+.zp-landing .zp-featured.zp-pc .zp-art{height:min(8vh,3.8em)}
+.zp-landing .zp-featured.zp-pc .zp-art .ico{width:2.55em;height:2.55em}
+.zp-landing .zp-pc .zp-card span:last-child{font-size:.84em}
+.zp-landing .zp-small{margin-top:.82em}
+.zp-landing .zp-five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.zp-landing .zp-small .zp-art{height:2.7em}
+.zp-landing .zp-foot{display:block;color:#bbc6db;font-size:.8em;margin-top:.85em}
+.zp-landing .actions{margin-top:.8em}
+@media (orientation:portrait){
+ .zp-landing .zp-five{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (orientation:landscape){
+ #popup .zp-landing .zp-small button.zp-card{padding:.45em .55em}
+ #popup .zp-landing .zp-pc button.zp-card{padding:.48em;gap:.32em}
+ .zp-landing .zp-price{margin:.32em 0 .58em}
+ .zp-landing .zp-small{margin-top:.7em}
+ .zp-landing .zp-grid{gap:.7em}
+ .zp-landing .zp-foot{margin-top:.52em}
+ .zp-landing .actions{margin-top:.6em}
+}
+.za-score{display:flex;align-items:center;justify-content:space-between;margin:1.2em .5em .6em;gap:.45em}
+.za-score b{font-size:1.4em;color:var(--acid)}
+#popup .za-goal{padding:1em;font-size:.95em;line-height:1.28}
+#popup .za-goal span{color:#bac5da}
+#popup .za-goal.earned{color:var(--acid);border-color:#b0ff5470;background:#b0ff5412}
+#console .za-award{position:absolute;z-index:5;top:7%;left:50%;transform:translateX(-50%);background:#121928f5;color:var(--acid);padding:.8em 1.3em;border:1px solid currentColor;border-radius:2em;font-size:clamp(14px,1.45vw,32px);pointer-events:none}

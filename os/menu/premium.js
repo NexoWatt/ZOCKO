@@ -81,6 +81,7 @@ const premium=(()=>{
    layout=loadLayout();
    appearance();
    if(active())premiumStats.start(slot);
+   premiumQuick.refresh();
  }
  function accept(data){
    const was=active();
@@ -125,20 +126,30 @@ const premium=(()=>{
      'Alle bisherigen Funktionen bleiben kostenlos. Externe Spiele und Abos sind separat.');
    const intro='<div class="zp-price"><div><b>'+price+'</b> einmalig · kein Abo</div><small>'+
      (current.pending?'Testzahlung offen':current.enabled?'Testbetrieb · keine Abbuchung':'Verkauf noch nicht gestartet')+'</small></div>';
-   const cards='<div class="zp-grid zp-featured">'+
-     card('rewind',reverse,'Rewind','5 oder 10 Sekunden zurückspringen.','zp-orbit')+
-     card('family',shield,'Family','Spielzeit und Spiele pro Kind festlegen.','zp-grid-art')+
-     card('capture',camera,'Capture','Bilder und kurze Clips im Retro-Spieler.','zp-wave')+
-     card('vault',drive,'Backup','Lokale Spielstände automatisch sichern.','zp-cup-art')+'</div>'+
+   const pulse=glyph('M3 17h6l4-10 5 18 4-11 2 3h5M4 28h24');
+   const screen=glyph('M3 6h26v16H3zM16 22v5m-6 0h12M13 11l6 3-6 3z');
+   const layers=glyph('M3 10 16 4l13 6-13 6zM3 16l13 6 13-6M3 22l13 6 13-6');
+   const cards='<div class="zp-grid zp-featured zp-pc">'+
+     card('graphics',ico('tune'),'Grafik Pro','Nativ · Ultrawide · bis 360 FPS¹','zp-grid-art')+
+     card('monitor',pulse,'Performance Pro','Last und Temperatur vergleichen','zp-orbit')+
+     card('remotepro',screen,'Remote Play Pro','PC wecken und Spiel starten','zp-wave')+
+     card('padpro',ico('pad'),'Controller Pro','Tasten und Sticks je Retro-Spiel','zp-cup-art')+'</div>'+
      '<div class="zp-grid zp-small zp-featured">'+
-     card('graphics','<b>4K</b>','Grafik Pro','Bis 4K · TV-Bild','zp-grid-art')+
-     card('saves',rewind,'Spielstände','5 Zusatzplätze','zp-orbit')+
-     card('profiles',group,'Spielerprofile','4 Startseiten','zp-wave')+
-     card('cup',trophy,'Sofa-Turnier','2 bis 8 Personen','zp-cup-art')+'</div>'+
-     '<div class="zp-grid zp-small">'+
-     card('style',ico('proton'),'Designs','Drei Farbwelten','zp-orbit')+
-     card('bars',ico('pad'),'Schnellstart','Drei eigene Leisten','zp-grid-art')+
-     card('diary',ico('tune'),'Spieltagebuch','14 Tage im Blick','zp-wave')+'</div>';
+     card('quick',rewind,'Quick Resume','Weiterspielen','zp-wave')+
+     card('multi',layers,'Multi-Save','Pro Spieler','zp-grid-art')+
+     card('awards',trophy,'Erfolge','Level und Ziele','zp-cup-art')+
+     card('profiles',group,'Spielerprofile','4 Startseiten','zp-orbit')+
+     card('rewind',reverse,'Rewind','5 oder 10 s zurück','zp-orbit')+
+     card('family',shield,'Family','Zeit und Freigaben','zp-grid-art')+
+     card('capture',camera,'Capture','Bilder und Clips','zp-wave')+
+     card('vault',drive,'Backup','5 Versionen','zp-cup-art')+'</div>'+
+     '<div class="zp-grid zp-small zp-five">'+
+     card('saves',layers,'Spielstände','5 Plätze','zp-grid-art')+
+     card('cup',trophy,'Sofa-Turnier','2 bis 8 Spieler','zp-cup-art')+
+     card('style',ico('proton'),'Designs','3 Farbwelten','zp-orbit')+
+     card('bars',ico('pad'),'Schnellstart','3 Leisten','zp-grid-art')+
+     card('diary',ico('tune'),'Tagebuch','14 Tage','zp-wave')+'</div>'+
+     '<small class="zp-foot">¹ Zielwert für unterstützte lokale Spiele. Monitor und Hardware bestimmen die erreichbare Bildrate.</small>';
    const options=[];
    if(owned)options.push(['premium:backup','Testlizenz sichern']);
    else if(current.enabled)options.push([current.pending?'premium:resume':'premium:info',current.pending?'Test fortsetzen':'Testkauf mit PayPal oder Karte']);
@@ -259,6 +270,12 @@ const premium=(()=>{
    const [op,a,b,c]=key.split(':'),i=Number(a),j=Number(b),n=Number(c);
    const valid=x=>Number.isInteger(x)&&x>=0&&x<3;
    if(key==='home')return request('status');
+   if(op==='quick')return premiumQuick.action(key);
+   if(op==='multi')return premiumMulti.action(key);
+   if(op==='awards')return premiumAwards.action(key);
+   if(op==='monitor')return premiumMonitor.action(key);
+   if(op==='remotepro')return premiumRemotePro.action(key);
+   if(op==='padpro')return premiumPadPro.action(key);
    if(op==='rewind')return premiumRewind.action(key);
    if(op==='capture')return premiumCapture.action(key.slice(8)||'open');
    if(op==='family')return premiumFamily.action(key);

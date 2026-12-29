@@ -85,13 +85,15 @@ def exercise(browser, width, height, configured):
         target = page.locator('#popup [data-action="'+action+'"]')
         target.wait_for()
         bounds()
-        step = target.evaluate("""b=>{
+        assert target.evaluate("""b=>{
           const all=[...document.querySelectorAll('#popup button')];
-          return all.indexOf(b)-all.findIndex(e=>e.classList.contains('sel'))
-        }""")
-        for _ in range(abs(step)):
-            pad('right' if step > 0 else 'left')
-        assert target.evaluate("b=>b.classList.contains('sel')"), action
+          const origin=all.findIndex(e=>e.classList.contains('sel'));
+          if(origin<0)return false;
+          const n=all.indexOf(b)-origin,key=n>0?'right':'left';
+          for(let i=0;i<Math.abs(n);i++){window.padKey(key);window.padKeyUp(key)}
+          const r=b.getBoundingClientRect();
+          return b.classList.contains('sel')&&r.top>=-1&&r.bottom<=innerHeight+1;
+        }"""), action
         pad("a")
 
     def back():
@@ -110,8 +112,8 @@ def exercise(browser, width, height, configured):
     page.locator('.zp-landing').wait_for()
     assert "19,99 €" in page.locator('#popup').inner_text()
     assert button("page:2").is_visible() and button("page:5").is_visible()
-    assert page.locator('.zp-card').count() == 11
-    for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault"):
+    assert page.locator('.zp-card').count() == 17
+    for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault","monitor","padpro","remotepro","quick","multi","awards"):
         select("premium:"+action)
         bounds()
         if action == "graphics":

@@ -1,7 +1,7 @@
 // Only the OS launcher chooses the permitted flags. No CLI strings or paths cross this API.
 const premiumGraphics=(()=>{
- const sizes={'1080p':'Full HD','1440p':'QHD','2160p':'4K UHD'};
- const rates=[30,60,120], back=['premium:home','Zurück'];
+ const sizes={'1080p':'Full HD','1440p':'QHD','2160p':'4K UHD','native':'Nativ'};
+ const rates=[30,60,90,120,144,165,180,240,360], back=['premium:home','Zurück'];
  let page=0,edit=null,rows=[];
  const pictures=['Standard','TV-Vollbild','Röhre','LCD-Raster'];
  const tvLink=['premium:graphics:tv','TV-Bild für Retro-Spiele'];
@@ -54,7 +54,7 @@ const premiumGraphics=(()=>{
    if(!premium.active()){
      const sizes=[['Full HD','1.920 × 1.080'],['QHD','2.560 × 1.440'],['4K UHD','3.840 × 2.160']];
      return premium.panel('Grafik Pro · Vorschau',
-       'Für ein Rennspiel 120 FPS anpeilen, beim Abenteuer mehr Details wählen. Die Auswahl wird für jedes unterstützte lokale Spiel gespeichert.',
+       'Nativ übernimmt auch das Format eines Ultrawide-Monitors. Bei unterstützten Source- und DXVK-Spielen sind bis zu 360 FPS als Ziel möglich. Die Auswahl wird für jedes unterstützte lokale Spiel gespeichert.',
        [tvLink,back],'<div class="zp-modes">'+sizes.map(([label,px])=>'<div><strong>'+label+'</strong>'+px+'</div>').join('')+
        '</div><p>Beispiele für 16:9. Display und Spiel begrenzen die Startwerte. Keine höhere Cloud-Qualität oder garantierte Bildrate.</p>');
    }
@@ -80,9 +80,9 @@ const premiumGraphics=(()=>{
    const {data:r,game,resolution,fps}=edit;
    const target=r.targets[resolution];
    const w=target.width,h=target.height;
-   const rate=r.fpsSupported?' · Ziel '+Math.min(fps,r.refresh)+' FPS':'';
-   const choices=Object.entries(sizes).map(([v,name])=>['premium:graphics:size:'+v,(v===resolution?'✓ ':'')+name]);
-   if(r.fpsSupported)for(const option of rates)choices.push(['premium:graphics:fps:'+option,(fps===option?'✓ ':'')+option+' FPS']);
+   const rate=r.fpsSupported?' · Ziel '+Math.min(fps,r.refresh,Math.max(...edit.rates))+' FPS':'';
+   const choices=Object.entries(sizes).filter(([v])=>r.targets[v]).map(([v,name])=>['premium:graphics:size:'+v,(v===resolution?'✓ ':'')+name]);
+   if(r.fpsSupported)for(const option of edit.rates)choices.push(['premium:graphics:fps:'+option,(fps===option?'✓ ':'')+option+' FPS']);
    const actions=[...choices,['premium:graphics:save','Für dieses Spiel speichern']];
    if(r.active)actions.push(['premium:graphics:off','Pro ausschalten']);
    actions.push(['premium:graphics:return','Zurück']);
@@ -100,11 +100,13 @@ const premiumGraphics=(()=>{
    let r;
    try{r=await hostAPI('os',{action:settings?'graphics-pro-set':'graphics-pro-status',id:game.key,...settings})}catch{}
    if(!root.isConnected||edit!==session||!premium.active())return;
-   if(!r?.ok||!r.supported||!Object.keys(sizes).every(k=>r.targets?.[k]?.width&&r.targets[k].height)){
+   if(!r?.ok||!r.supported||!Object.keys(sizes).filter(k=>k!=='native').every(k=>r.targets?.[k]?.width&&r.targets[k].height)){
      return premium.panel(game.name,r?.error||r?.summary||'Grafik Pro ist hier nicht verfügbar.',
        [['premium:graphics:return','Zurück']],'<p>'+esc(r?.note||'Deine bisherigen Einstellungen bleiben erhalten.')+'</p>','graphics:return');
    }
-   Object.assign(session,{data:r,resolution:Object.hasOwn(sizes,r.resolution)?r.resolution:'1080p',fps:rates.includes(r.fps)?r.fps:60});
+   const allowed=rates.filter(v=>(r.rates||[30,60,120]).includes(v));
+   Object.assign(session,{data:r,rates:allowed,resolution:Object.hasOwn(sizes,r.resolution)&&r.targets[r.resolution]?r.resolution:'1080p',
+     fps:allowed.includes(r.fps)?r.fps:60});
    editor(null,settings?(r.active?'Gespeichert. Starte das Spiel über ZOCKO neu.':'Pro aus. Dein bisheriges Grafikprofil ist wieder aktiv.'):'');
  }
  function action(key){
@@ -130,11 +132,11 @@ const premiumGraphics=(()=>{
      return list(page);
    }
    if(!edit?.data)return;
-   if(op==='size'&&Object.hasOwn(sizes,value)){
+   if(op==='size'&&Object.hasOwn(sizes,value)&&edit.data.targets[value]){
      edit.resolution=value;
      return editor('premium:'+key,'Vorschau · erst mit Speichern übernehmen.');
    }
-   if(op==='fps'&&edit.data.fpsSupported&&rates.includes(Number(value))){
+   if(op==='fps'&&edit.data.fpsSupported&&edit.rates.includes(Number(value))){
      edit.fps=Number(value);
      return editor('premium:'+key,'Vorschau · erst mit Speichern übernehmen.');
    }

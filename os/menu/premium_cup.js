@@ -68,6 +68,7 @@ const premiumCup=(()=>{
    localStorage.setItem(key,data);
    if(localStorage.getItem(key)!==data)throw Error();
    expected=data;
+   if(cup.scores.length&&cup.scores.every(Boolean)&&typeof window!=='undefined')window.zockoAwards?.event('cup');
    board(cup);
  }
  function setup(){

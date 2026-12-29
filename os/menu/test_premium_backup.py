@@ -70,6 +70,17 @@ class History(unittest.TestCase):
         backup.MOUNTS.write_text(row)
         return row
 
+    def test_personal_backups_do_not_mix_or_replace_shared_history(self):
+        shared = self.write()
+        first = self.write(player="1")
+        self.assertNotEqual(first["token"], shared["token"])
+        self.assertEqual(self.call("list", player="2")["items"], [])
+        self.assertFalse(self.call("read", token=shared["token"], player="1")["ok"])
+        self.assertFalse(self.call("read", token=first["token"])["ok"])
+        for bad in ("", "0", "5", "../../", 1, None):
+            self.assertFalse(self.write(player=bad)["ok"])
+        self.assertEqual(self.call("list")["items"][0]["token"], shared["token"])
+
     def test_roundtrip_all_cores_and_demo(self):
         for system in ("gb", *backup.BINARY):
             with self.subTest(system=system):
