@@ -123,6 +123,15 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     label = emulator_name(argv)
     resources = contextlib.ExitStack()
     try:
+        import emulator_pads
+        # A controller can join while a large N64 archive is unpacked.
+        # Resolve udev indices only after that work, before spawning the core.
+        deferred = None
+        if (isinstance(argv, emulator_pads.Launch) and argv.emulator == "retroarch"
+                and label == "mupen64plus_next" and "--appendconfig" not in argv):
+            deferred, argv = argv, list(argv)
+        elif isinstance(argv, emulator_pads.Launch):
+            argv = argv.prepare(resources)
         argv = game_graphics.prepare(argv, game_id, session=resources)
         argv = game_graphics.focus_pause(argv)
         argv = game_graphics.with_meter(argv, game_id)
@@ -131,6 +140,12 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
         if label == "mupen64plus_next":
             import n64_session
             argv = n64_session.command(argv, n64, resources, game_id=game_id)
+            if deferred is not None:
+                configured = deferred.prepare(resources)
+                if configured[1:2] == ["--appendconfig"]:
+                    # Preserve the prepared ROM path, graphics and probe flags.
+                    index = argv.index("--appendconfig") + 1
+                    argv[index] = configured[2] + "|" + argv[index]
         elif n64 != "auto":
             raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
@@ -521,6 +536,8 @@ def serve():
     import boost
     booster = boost.Controller()
     booster.start()
+    import pro_recovery
+    threading.Thread(target=pro_recovery.watch, name="zocko-pro-recovery", daemon=True).start()
     SOCKET.unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(str(SOCKET))

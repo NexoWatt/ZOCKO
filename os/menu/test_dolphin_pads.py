@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dolphin_pads import configure
+from dolphin_pads import configure, live_supported
 
 
 DS4 = dict(name="Sony Interactive Entertainment Wireless Controller", bus=3,
@@ -13,6 +13,9 @@ DS4 = dict(name="Sony Interactive Entertainment Wireless Controller", bus=3,
            axes=(0, 1, 2, 3, 4, 5, 16, 17))
 XBOX = dict(DS4, name="Microsoft X-Box 360 pad", vendor=0x045e, product=0x028e,
             west=307, keys=(304, 305, 307, 308, 310, 311, 314, 315, 316, 317, 318))
+PLAYERS = [dict(XBOX, slot=n, name=f"ZOCKO Player {n}", live=True, version=0x5a00+n)
+           for n in range(1, 5)]
+ARGV = ["dolphin-emu", "-b", "-e", "/game.iso"]
 
 
 class DolphinPads(unittest.TestCase):
@@ -53,6 +56,57 @@ class DolphinPads(unittest.TestCase):
         self.assertIn("Buttons/X = `Button 2`", data)
         self.assertIn("Buttons/Y = `Button 3`", data)
         self.assertIn("Buttons/Start = `Button 7`", data)
+
+    def test_live_reserves_all_ports_and_falls_back_to_direct_pads(self):
+        with patch.object(Path, "home", return_value=self.home):
+            for system, profile, group in (("gc", self.gc, "GCPad"), ("wii", self.wii, "Wiimote")):
+                self.launch(DS4, system=system)
+                self.assertTrue(live_supported(ARGV, system))
+                flags = self.launch(DS4, *reversed(PLAYERS), XBOX, system=system)
+                self.assertEqual(len(flags), 8)
+                data = profile.read_text()
+                for n in range(1, 5):
+                    self.assertIn(f"[{group}{n}]\nDevice = evdev/0/ZOCKO Player {n}\n", data)
+                    self.assertIn(f"Wiimote.Wiimote{n}.Source=1" if system == "wii"
+                                  else f"Dolphin.Core.SIDevice{n-1}=6", flags)
+                self.assertNotIn(DS4["name"], data)
+                self.assertNotIn(XBOX["name"], data)
+                self.assertTrue(live_supported(ARGV, system))
+                self.assertTrue(self.launch(XBOX, system=system))
+                self.assertNotIn("ZOCKO Player", profile.read_text())
+
+    def test_live_respects_custom_profiles_and_real_remotes_even_after_preflight(self):
+        with patch.object(Path, "home", return_value=self.home):
+            self.assertFalse(live_supported(["flatpak", "run", "Dolphin"], "gc"))
+            self.assertFalse(live_supported([ARGV[0], "-C", "Wiimote.Wiimote1.Source=2", *ARGV[1:]], "wii"))
+            self.assertTrue(live_supported(ARGV, "gc"))
+            self.config.mkdir(parents=True)
+            manual = "[GCPad1]\nDevice = My adapter\n"
+            self.gc.write_text(manual)
+            self.assertFalse(live_supported(ARGV, "gc"))
+            with self.assertRaises(ValueError):
+                self.launch(*PLAYERS)
+            self.assertEqual(self.gc.read_text(), manual)
+            marker = self.home / ".config/zocko/real-wii-remote"
+            marker.parent.mkdir()
+            marker.touch()
+            self.assertFalse(live_supported(ARGV, "wii"))
+            with self.assertRaises(ValueError):
+                self.launch(*PLAYERS, system="wii")
+            self.assertFalse(self.wii.exists())
+
+    def test_partial_or_ambiguous_live_set_does_not_replace_good_profile(self):
+        self.launch(DS4)
+        data = self.gc.read_bytes()
+        for pads in (PLAYERS[:3], PLAYERS + PLAYERS[:1], PLAYERS + [dict(XBOX, name="ZOCKO Player 1")],
+                     PLAYERS[:3] + [dict(PLAYERS[3], keys=())]):
+            with self.assertRaises(ValueError):
+                self.launch(*pads)
+            self.assertEqual(data, self.gc.read_bytes())
+        with patch.object(Path, "replace", side_effect=OSError("read only")):
+            with self.assertRaises(ValueError):
+                self.launch(*PLAYERS)
+        self.assertEqual(data, self.gc.read_bytes())
 
     def test_wii_emulation_and_real_remote(self):
         self.assertEqual(self.launch(DS4, XBOX, system="wii"),

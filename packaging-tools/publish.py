@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.18 · Zweiten Controller im laufenden Spiel einschalten**\n\n"
+           "- ZOCKO vergibt freie Plätze automatisch in der Reihenfolge der erkannten Eingabegeräte. **USB hat Vorrang.** Für zwei Funkcontroller auf Platz 1 und 2 ziehe weitere USB-Gamepads ab.\n"
+           "- **System → Controller & Bluetooth → Spielerplätze** zeigt auch, wenn Bluetooth verbunden ist und die Spieleingabe noch fehlt. Bei erkannten Pro Controllern versucht ZOCKO, eine fehlgeschlagene Treiberanmeldung selbst zu beheben.\n"
+           "- In den Standardprofilen von RetroArch, Dolphin und unterstützten Mednafen-Systemen kannst du Pads während des Spiels verbinden und wechseln. Wähle im Spiel selbst die menschlichen Spieler. Eigene Belegungen, Spezialgeräte und die Regeln des Spiels gelten weiterhin.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.18/os/README.md#gamepads-im-emulator). Getestet mit RetroArch und simulierten Geräten unter Linux. Der Praxistest mit zwei GGiking-Pads auf dem Pi 5 steht aus."
+           if tag == "v0.12.18" else "")
         + ("\n\n**ZOCKO OS 0.12.17 · Pro Controller und automatische Spielerplätze**\n\n"
            "- Schalte gekoppelte Pro Controller nacheinander ein. ZOCKO verbindet bekannte Pads erneut und vergibt die Plätze 1 bis 4, sobald Linux ihre Spieleingaben bereitstellt.\n"
            "- **USB hat Vorrang.** Ein USB-Pad übernimmt Platz 1. Zwei Funkcontroller rücken auf 2 und 3 und nach dem Abziehen wieder auf 1 und 2. Bei unterstützten Pro Controllern zeigt die Zahl der leuchtenden Spieler-LEDs die Nummer an.\n"

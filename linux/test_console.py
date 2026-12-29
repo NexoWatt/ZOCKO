@@ -20,7 +20,8 @@ class ExternalWindows(unittest.TestCase):
 
     def fake_input(self, pads, repository):
         # Exercise the actual GLib scheduling code around the fake evdev reader.
-        with patch.object(sys, "path", [str(self.bin_dir), *sys.path]):
+        # The OS stages shared input modules next to the kiosk helpers.
+        with patch.object(sys, "path", [str(self.bin_dir), str(self.bin_dir.parent / "menu"), *sys.path]):
             from browser_pad import InputWatch
         pads.InputWatch = InputWatch
         reader = pads.BrowserPads.return_value

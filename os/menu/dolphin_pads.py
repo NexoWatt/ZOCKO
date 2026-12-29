@@ -94,18 +94,25 @@ def _render(body):
     return body + _MARKER + hashlib.sha256(body).hexdigest().encode() + b"\n"
 
 
-def _install(path, content):
+def _previous(path):
+    """Distinguish a generated mapping from a user-edited controller profile."""
     if path.is_symlink():
-        return False
+        raise ValueError("Linked profile")
     if path.exists():
         if not path.is_file() or path.stat().st_size > 65536:
-            return False
+            raise ValueError("Unexpected profile")
         previous = path.read_bytes()
-        if previous == content:
-            return True
         if previous and previous != _render(previous.partition(_MARKER)[0]):
-            return False
-    elif not content:
+            raise ValueError("User-managed profile")
+        return previous
+    return None
+
+
+def _install(path, content):
+    previous = _previous(path)
+    if previous == content:
+        return True
+    if previous is None and not content:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
@@ -169,22 +176,74 @@ def _ports(pads, wii):
     return assigned
 
 
-def configure(system, pads, *, home=None):
-    """Set up at most four ports. A manual profile or failed write wins."""
+def _profile(system, home):
     if system not in ("gc", "gamecube", "wii"):
-        return []
+        return None
     home = Path(home) if home is not None else Path.home()
     base = home / ".config"
     config = base / "dolphin-emu"
     wii = system == "wii"
     if wii and (base / "zocko/real-wii-remote").is_file():
-        return []
+        return None
     if base.is_symlink() or config.is_symlink() or (home / ".dolphin-emu").exists():
-        return []
+        return None
+    if _manual_device(config / "Dolphin.ini", wii):
+        return None
+    group = "Wiimote" if wii else "GCPad"
+    return config / (group + "New.ini")
+
+
+def live_supported(argv, system):
+    """Inspect the active profile before creating any virtual player ports."""
+    if not argv or Path(argv[0]).name != "dolphin-emu":
+        return False
+    if any(arg.removeprefix("--config=").startswith(
+            ("Dolphin.Core.SIDevice", "Wiimote.Wiimote", "Dolphin.BluetoothPassthrough."))
+           for arg in argv[1:]):
+        return False
+    try:
+        profile = _profile(system, None)
+        if profile is None:
+            return False
+        _previous(profile)
+        return True
+    except (OSError, configparser.Error, ValueError):
+        return False
+
+
+def configure(system, pads, *, home=None):
+    """Manual profiles take precedence. Never publish only some live ports."""
+    pads = list(pads)
+    live = any(p.get("live") for p in pads)
+    try:
+        profile = _profile(system, home)
+        if profile is not None:
+            if live:
+                # The physical pad can be present at the same time as its
+                # mirror. Dolphin selects by evdev name, not by player ID.
+                from native_pads import live_ports
+                outputs = live_ports(pads)
+                names = {p["name"] for p in outputs}
+                if any(not p.get("live") and p["name"].strip() in names for p in pads):
+                    raise ValueError("Ambiguous live controller")
+                pads = outputs
+            flags = _configure(profile, pads, system == "wii", live)
+            if flags or not live:
+                return flags
+    except (OSError, configparser.Error, ValueError) as error:
+        if live:
+            raise ValueError("Live Dolphin configuration unavailable") from error
+    if live:
+        raise ValueError("No managed Dolphin controller profile")
+    return []
+
+
+def _configure(profile, pads, wii, live):
     group = "Wiimote" if wii else "GCPad"
     lines, flags = [], []
-    pads = list(pads)
     ports = _ports(pads, wii)
+    if live and len(ports) != 4:
+        raise ValueError("Incomplete live Dolphin mapping")
     # Dolphin defaults to an enabled first port. Disable holes only for an
     # explicit layout with actual assignments, after verifying file ownership.
     explicit = ports and any("slot" in pad for pad in pads)
@@ -200,12 +259,4 @@ def configure(system, pads, *, home=None):
         flags.extend(["-C", f"{setting}={value}"])
 
     content = _render("".join(line + "\n" for line in lines).encode())
-    try:
-        if _manual_device(config / "Dolphin.ini", wii):
-            return []
-        if _install(config / (group + "New.ini"), content):
-            return flags
-    except (OSError, configparser.Error, ValueError):
-        # A full/read-only card must not prevent the original launch.
-        pass
-    return []
+    return flags if _install(profile, content) else []

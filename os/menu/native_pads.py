@@ -66,6 +66,25 @@ _LAYOUTS = {
 }
 
 
+def live_ports(pads, count=4):
+    """Select only the bridge outputs. A partial set must fall back as a unit."""
+    outputs = {}
+    for pad in pads:
+        if not pad.get("live"):
+            continue
+        slot = pad.get("slot")
+        if (type(slot) is not int or not 1 <= slot <= 4 or slot in outputs
+                or pad.get("name") != f"ZOCKO Player {slot}"
+                or (pad.get("bus"), pad.get("vendor"), pad.get("product"), pad.get("version"))
+                != (3, 0x045e, 0x028e, 0x5a00 + slot)):
+            raise ValueError("Invalid live controller")
+        outputs[slot] = pad
+    expected = range(1, min(4, count) + 1)
+    if not all(slot in outputs for slot in expected):
+        raise ValueError("Missing live controller")
+    return [outputs[slot] for slot in expected]
+
+
 def _joydev(pad):
     """Resolve the event node's sibling js node. Their numbers need not match."""
     device = Path("/sys/class/input") / Path(pad["path"]).name / "device"
@@ -117,8 +136,17 @@ def _devices(pads):
         try:
             number, axes, keys = _joydev(pad)
         except (OSError, StopIteration):
+            if pad.get("live"):
+                raise ValueError("Missing live joydev interface")
             continue  # Disconnected, inaccessible or no joydev interface.
         controls = _controls(pad, axes, keys)
+        if pad.get("live"):
+            # The uinput revision encodes the player. Unlike a jsN suffix it
+            # cannot change when a physical pad with identical VID/PID joins.
+            if (any(n == number for n, *_ in devices)
+                    or not {"south", "east", "west", "north", "start", "select",
+                            "lb", "rb", "lt", "rt", "l3", "r3", *_MOVE} <= controls.keys()):
+                raise ValueError("Incomplete live joydev mapping")
         if not controls:
             continue
         # Joystick_Linux.cpp packs the input_id and joydev counts as big
@@ -158,8 +186,56 @@ def _bindings(module, pads, saved):
                 yield setting + " " + " || ".join(sources) + "\n"
 
 
+def _module(args):
+    if (not args or Path(args[0]).name != "mednafen" or
+            "-force_module" not in args[:-2] or "-ovconfig" in args):
+        return None
+    module = args[args.index("-force_module") + 1]
+    if module not in _LAYOUTS or any(arg.startswith(f"-{module}.input.") for arg in args):
+        return None
+    return module
+
+
+def _settings(module):
+    home = Path(os.environ.get("MEDNAFEN_HOME") or Path.home() / ".mednafen")
+    saved = {}
+    try:
+        with (home / "mednafen.cfg").open(encoding="utf-8-sig") as cfg:
+            for line in cfg:
+                if line.startswith((module + ".input.", "sound.driver ", "sound.device ")):
+                    key, _, value = line.strip().partition(" ")
+                    saved[key] = value.strip()
+    except FileNotFoundError:
+        pass
+    return saved
+
+
+def _managed(module, saved):
+    # Keep manual joystick bindings on the original device. Keyboard and
+    # explicitly unbound actions remain protected by _bindings as before.
+    count, layouts = _LAYOUTS[module]
+    for slot in range(1, min(4, count) + 1):
+        name = "builtin" if module == "gg" else f"port{slot}"
+        port = f"{module}.input.{name}"
+        if port in saved and saved[port] not in layouts:
+            return False
+        if any(key.startswith(port + ".") and "joystick" in value.lower().split()
+               for key, value in saved.items()):
+            return False
+    return True
+
+
+def live_supported(argv, system):
+    """Only native Mednafen has local multiplayer. Leave PPSSPP on SDL."""
+    module = _module(argv)
+    try:
+        return bool(module and _managed(module, _settings(module)))
+    except (OSError, ValueError):
+        return False
+
+
 def configure(argv, pads):
-    """Return a new command. A missing controller must never block game launch."""
+    """A missing live port asks the launcher to retry with direct controllers."""
     args = list(argv)
     if args and Path(args[0]).name == "PPSSPPQt":
         try:
@@ -167,23 +243,19 @@ def configure(argv, pads):
         except OSError:
             pass  # Read-only or unsupported filesystem. Fall back to the app.
         return args
-    if (not args or Path(args[0]).name != "mednafen" or
-            "-force_module" not in args[:-2] or "-ovconfig" in args):
-        return args
-    module = args[args.index("-force_module") + 1]
-    if module not in _LAYOUTS or any(arg.startswith(f"-{module}.input.") for arg in args):
+    pads = list(pads)
+    live = any(p.get("live") for p in pads)
+    module = _module(args)
+    if not module:
+        if live:
+            raise ValueError("Unsupported live Mednafen launch")
         return args
     try:
-        home = Path(os.environ.get("MEDNAFEN_HOME") or Path.home() / ".mednafen")
-        saved = {}
-        try:
-            with (home / "mednafen.cfg").open(encoding="utf-8-sig") as cfg:
-                for line in cfg:
-                    if line.startswith((module + ".input.", "sound.driver ", "sound.device ")):
-                        key, _, value = line.strip().partition(" ")
-                        saved[key] = value.strip()
-        except FileNotFoundError:
-            pass
+        saved = _settings(module)
+        if live:
+            if not _managed(module, saved):
+                raise ValueError("Manual Mednafen controller profile")
+            pads = live_ports(pads, _LAYOUTS[module][0])
         data = "".join(_bindings(module, pads, saved))
         # Mednafen's default ALSA device means hw:0, bypassing PulseAudio and
         # the user's HDMI selection. SDL uses the session's default output.
@@ -206,5 +278,7 @@ def configure(argv, pads):
         finally:
             Path(tmp.name).unlink(missing_ok=True)
         return args[:-1] + ["-ovconfig", str(path), args[-1]]
-    except (OSError, ValueError, struct.error):
+    except (OSError, ValueError, struct.error) as error:
+        if live:
+            raise ValueError("Live Mednafen configuration unavailable") from error
         return args

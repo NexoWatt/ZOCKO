@@ -126,6 +126,7 @@ EndSection
 # its keys, and nintendo.py controls menu input only for player one.
 write('etc/udev/rules.d/73-zocko-wiiled.rules',(src/'73-zocko-wiiled.rules').read_text())
 write('usr/lib/zocko/player_slots.py',(src/'menu/player_slots.py').read_text())
+write('usr/lib/zocko/virtual_pad.py',(src/'menu/virtual_pad.py').read_text())
 write('etc/udev/rules.d/72-zocko.rules','''KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="200[67]", ATTRS{name}!="* (IMU)", ENV{ID_INPUT_JOYSTICK}="", GROUP="input", MODE="0660"
 # hid-nintendo's main Pro interface feeds a separate standard pad per device.

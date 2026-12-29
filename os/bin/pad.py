@@ -239,16 +239,21 @@ class Monitor:
 
     def run(self):
         deadline = 0
+        # BOOTTIME and MONOTONIC advance together during slow hotplug scans.
+        # Only BOOTTIME advances during suspend. Reopening on a slow scan
+        # would unplug every mapped controller when another one joins.
+        suspended = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
         while True:
-            # BOOTTIME includes suspend. Discard old events and held buttons
-            # after resume instead of treating a wake-up as a shortcut.
-            now = time.clock_gettime(time.CLOCK_BOOTTIME)
-            if now >= deadline:
+            if time.monotonic() >= deadline:
                 self.scan()
-                deadline = now + 1
-            ready = self.selector.select(max(0, deadline - now))
-            if time.clock_gettime(time.CLOCK_BOOTTIME) > deadline + 1:
+                deadline = time.monotonic() + 1
+            ready = self.selector.select(max(0, deadline - time.monotonic()))
+            elapsed = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+            if elapsed > suspended + 1:
+                # Discard stale events and held buttons after resume.
+                suspended = elapsed
                 self.close()
+                deadline = 0
                 continue
             for key, _ in ready:
                 if key.data in self.pads:

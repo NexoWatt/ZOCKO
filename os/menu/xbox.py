@@ -417,11 +417,7 @@ def arm_command(system, game):
     argv = [zocko_cores.WRAPPER, "-L", str(core)]
     if game is not None:
         argv.append(str(game))
-    argv = emulator_pads.configure(argv, system, "retroarch")
-    if argv[1] == "--appendconfig":
-        argv[2] += "|" + cfg
-        return argv
-    return [argv[0], "--appendconfig", cfg, *argv[1:]]
+    return emulator_pads.plan(argv, system, "retroarch", extra=cfg)
 
 
 def command(system, game_path: Path | None):

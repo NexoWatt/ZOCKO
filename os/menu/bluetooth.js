@@ -15,9 +15,29 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
+ function reason(d){
+   switch(d.inputStatus){
+     case 'driver':return 'Der Controller-Treiber startet erneut.';
+     case 'permission':return 'Kein Zugriff auf die Spieleingabe.';
+     case 'unsupported':return 'Das Gerät meldet keine nutzbaren Gamepad-Tasten.';
+     case 'missing':return 'ZOCKO wartet auf das Bluetooth-Eingabeprofil.';
+     default:return 'Warte kurz und drücke eine Taste.';
+   }
+ }
+ // Only usable inputs are counted. A device still starting up may show
+ // the next free number, but cannot take the menu away from a working pad.
+ function pendingSlots(devices){
+   const free=[1,2,3,4].filter(n=>!osPlayers.players().some(p=>p.slot===n));
+   const slots=new Map();
+   for(const d of devices.filter(waiting).sort((a,b)=>(a.connectedOrder||0)-(b.connectedOrder||0))){
+     if(!free.length)break;
+     slots.set(free.shift(),d);
+   }
+   return slots;
+ }
  function statusOf(d){
    if(!d.connected)return d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
-   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe';
+   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d);
    const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
    if(!player)return 'Verbunden';
    return 'Verbunden · <b class="bt-seat">'+(player.slot?'Spieler '+esc(player.slot):'Wartet auf freien Platz')+'</b>';
@@ -72,7 +92,7 @@ const osInputs=(()=>{
    if(!s.root.isConnected)return end();
    if(!osFocused())return;
    let pads=[];
-   try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{}
+   try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected&&!osPlayers.output(p))}catch{}
    if(pads.some(p=>p.buttons.some(b=>b.pressed)||p.axes.some(x=>Math.abs(x)>.3))){
      s.activity.set('pad',performance.now()+900);
    }
@@ -124,6 +144,7 @@ const osInputs=(()=>{
  }
  function playerView(s){
    const list=osPlayers.players();
+   const starting=pendingSlots(s.data?.devices||[]);
    const selected=list.find(p=>p.id===s.player);
    const occupant=slot=>list.find(p=>p.slot===slot);
    const name=p=>{
@@ -142,6 +163,11 @@ const osInputs=(()=>{
    const title=n=>'Controller '+n+(n===1?' · Master':'');
    const row=n=>{
      const p=occupant(n);
+     if(!p&&!selected&&starting.has(n)){
+       const d=starting.get(n);
+       return '<div class="bt-device bt-slot" aria-disabled="true"><b class="bt-slot-num">'+n+'</b>'+
+         '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+'</small></span></div>';
+     }
      const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
        name(p)+(p?' · '+transport(p):'')+'</small></span>';
      // Keep unavailable seats visible, but out of the focus order.
@@ -154,7 +180,7 @@ const osInputs=(()=>{
      icon('pad')+'<span><strong>'+name(p)+'</strong><small>Wartet · '+transport(p)+'</small></span>'+ico('arrow'),'bt-device')).join('');
    const manual=list.some(p=>p.manual);
    let hint='USB hat Vorrang. Controller 1 steuert das Menü. '+
-     (manual?'Eigene Reihenfolge aktiv. ':'Weitere Controller erhalten automatisch den nächsten Platz. ')+
+     (manual?'Eigene Reihenfolge aktiv. ':'Weitere Controller erhalten automatisch den nächsten Platz, auch in unterstützten Emulatoren. ')+
      'Pro Controller und Wii Remote zeigen die Nummer per LED, wenn der Treiber das unterstützt.';
    if(selected){
      hint=mixed&&usb>=4&&!wired(selected)?'Alle vier Plätze sind durch USB-Controller belegt.':
@@ -235,7 +261,7 @@ const osInputs=(()=>{
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
-     waiting(d)?'Verbunden, aber noch keine Spieleingabe. Warte kurz und drücke eine Taste. Falls nötig, schalte den Controller aus und wieder ein.':
+     waiting(d)?'Verbunden, aber noch keine Spieleingabe. '+reason(d)+' ZOCKO ordnet das Pad automatisch zu, sobald es Eingaben liefert.':
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';

@@ -1,12 +1,12 @@
-# ZOCKO OS 0.12.17 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.12.18 · Testabbilder mit A/B-Updates
 
 Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zweiten Start erscheint direkt die Spieleauswahl. Die normale Startfolge zeigt das ZOCKO-Logo und den Spielbildschirm. Der Hersteller des Geräts kann vorher einen eigenen Startbildschirm anzeigen. Die Systeme verwenden Alpine Linux 3.25, Xorg, Openbox und Chromium im Vollbild. Es gibt keine Desktop-Leiste, Benutzeranmeldung, dauerhaften Netzfreigaben oder SSH-Einrichtung. Die Firmware im EEPROM oder UEFI bleibt unverändert.
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.17-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.17-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.17-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.18-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.18-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.18-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
@@ -188,7 +188,7 @@ Der interne Spieler startet Spiele mit Ton und merkt sich die letzte manuelle Wa
 
 **Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.17. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.18. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
 
 Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
@@ -234,7 +234,7 @@ Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate 
 
 **Pro Controller** · Bei unterstützten Geräten mit dem Linux-Treiber hid-nintendo zeigt die Anzahl der leuchtenden Spieler-LEDs die Nummer an. Für Spieler 2 leuchten die ersten beiden LEDs. Die Anzeige im Menü funktioniert auch ohne steuerbare LEDs. Jedes unterstützte Pro-Pad liefert seine Eingaben getrennt. Ein Joy-Con-Paar zählt als ein Controller. Bei einer **Wii Remote** markiert eine einzelne blaue LED den Spielerplatz, sofern der Treiber sie steuern kann. Ein Nunchuk belegt keinen weiteren Platz.
 
-**Verbunden · Noch keine Spieleingabe** bedeutet, dass die Bluetooth-Verbindung steht und ZOCKO noch auf das Eingabegerät wartet. Warte kurz und drücke eine Taste. Falls der Hinweis bleibt, schalte den Controller aus und wieder ein. Eine erneute Kopplung ist dafür normalerweise nicht nötig.
+**Verbunden · Eingabe ausstehend** · Manche Controller verbinden sich per Bluetooth, bevor Linux ihre Tasten erkennt. Unter **Spielerplätze** siehst du, welches Pad noch wartet. ZOCKO prüft den Treiber und teilt den Platz zu, sobald die Eingabe bereit ist. Bis dahin bleibt ein funktionierendes Pad bedienbar. Bei einem erkannten Bluetooth-Pro-Controller ohne Treiber versucht ZOCKO nach etwa zehn Sekunden, den Treiber erneut zu starten. Fehlt die Eingabe weiter, kann ZOCKO bei einem bereits gekoppelten, eindeutig erkannten Pad auch das Bluetooth-Eingabeprofil einmal neu verbinden. Die Kopplung bleibt erhalten.
 
 **Zwei gleiche Pads** · Auf der Seite **Spielerplätze** steht bei gleichen Gerätenamen ein lokales Kürzel. So kannst du beide Einträge beim Platztausch verfolgen. Unter **System → Controller testen** siehst du die Nummer des gerade verwendeten Browser-Pads. Der Browser vergibt diese Nummer selbst. Sie kann von der Spielernummer abweichen und sich nach einer neuen Verbindung ändern. Melden sich beide Geräte im Browser mit demselben Profil, gelten Belegung und Stickeinstellungen für beide. Der Test weist darauf hin.
 
@@ -242,7 +242,7 @@ Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate 
 
 Geht Controller 1 aus, übernimmt ein anderer verfügbarer Controller. Bei automatischer Zuordnung reiht sich ein zurückkehrender Funkcontroller wieder hinten ein. Manuelle Platzwünsche berücksichtigt ZOCKO, sobald die entsprechenden Geräte wieder verfügbar sind. Ohne Seriennummer kann die Wiedererkennung vom USB-Port abhängen. Gleiche Geräte ohne eindeutiges Merkmal können die Plätze tauschen. Wenn nur ein Controller verbunden ist, bedient er das Menü auch dann, wenn für ihn eine andere Nummer gespeichert ist.
 
-**Im Spiel** gilt die Zuordnung beim nächsten Start. RetroArch verwendet den Spielerplatz als logischen Anschluss. Die kurze Einblendung beim Anschließen zeigt je nach Version die physische Reihenfolge. Manuelle Anschlussbelegungen haben Vorrang. Dolphin und Mednafen übernehmen die Plätze für unterstützte Gamepads. Eine echte Wii Remote steuert das Menü und erhält ein eigenes RetroArch-Profil. Der direkte Modus für echte Wii-Fernbedienungen in Dolphin arbeitet separat für Spieler 1 und kann selbst die LEDs ändern. PPSSPP, Cloud-Dienste und Remote-Clients verwalten ihre Eingabegeräte selbst. Das Spiel entscheidet, wie viele Personen gleichzeitig spielen können.
+**Im Spiel** · Mit den [Standardprofilen für lokale Emulatoren](#gamepads-im-emulator) kannst du weitere Controller im laufenden Spiel einschalten. Ein neues USB-Gamepad hat auch dabei Vorrang vor Funk. Innerhalb derselben Gruppe bleibt die Reihenfolge der Anmeldung erhalten, solange du keine eigene Reihenfolge gewählt hast. Cloud- und Remote-Clients verwalten ihre Anschlüsse selbst.
 
 
 **Belegung im Spiel** · Beim integrierten Einzelspieler steuert der Master das Spiel. Halte die Wii-Fernbedienung quer mit dem Steuerkreuz links. Die Tasten **2 / 1** übernehmen A / B, **+ / −** Start / Select. Die B-Taste auf der Rückseite öffnet die Pause. Halte die Fernbedienung im Menü und in der Pause aufrecht. Bei RetroArch gelten die Profile des ausgewählten Systems. Spiele mit zusätzlichen Tasten oder zwei Analogsticks benötigen ein entsprechend ausgestattetes Gamepad.
@@ -302,18 +302,20 @@ Ab 0.12.4 bleibt das grüne RetroArch-Menü bei Spielen aus ZOCKO OS geschlossen
 
 Die Sperre gilt nur für den Spielstart. ZOCKO überspringt dabei automatisch geladene RetroArch-Konfigurationsdateien für einzelne Kerne, Ordner oder Spiele (Overrides). Eigene Dateien bleiben unverändert. Beim separaten Öffnen von RetroArch ohne Spiel bleibt das Menü verfügbar.
 
-Schalte die Controller vor dem Spielstart ein. Kopple Bluetooth-Geräte einmal unter **System → Controller & Bluetooth**. Wähle anschließend **Retro → Spiele** und starte ein Spiel. Die nachfolgenden Einstellungen gelten für die lokalen Emulatoren von ZOCKO OS auf dem Pi 5 und PC. Webspiele, Cloud- und Remote-Clients verwenden ihre eigene Belegung.
+Kopple Bluetooth-Geräte einmal unter **System → Controller & Bluetooth**. In ZOCKO OS auf dem Pi 5 und PC kannst du die Controller bei unterstützten lokalen Emulatoren danach auch während des Spiels einschalten, trennen oder ersetzen. ZOCKO hält bis zu vier Anschlüsse bereit. Die verfügbaren Tasten und Achsen hängen vom Gerät und seinem Linux-Treiber ab.
 
-| Emulator | Was beim Start passiert |
+**Zu zweit am N64** · Ziehe weitere USB-Gamepads ab, wenn du zwei Pro Controller als Spieler 1 und 2 nutzen möchtest. Starte das Spiel mit dem ersten Pad und schalte das zweite ein. Bei der Spielerauswahl wählst du zwei menschliche Spieler und bestätigst mit dem jeweiligen Pad. Das Spiel entscheidet, ob jemand noch in eine begonnene Runde einsteigen darf. Ein bereits gewählter Computergegner wechselt nicht automatisch zum Menschen.
+
+| Emulator | Spielerplätze in ZOCKO OS |
 |---|---|
-| RetroArch und Zusatzkerne | Beide Programme laden die udev-Profile der Konsole. Geräte ohne Treffer erhalten eine Standardbelegung, sofern die vier Tasten und die Richtungssteuerung erkennbar sind. Vorhandene eigene Profilverzeichnisse und abgeschaltete Automatik bleiben erhalten. |
-| Dolphin für GameCube und Wii | Bis zu vier Pads erhalten getrennte Plätze. Die Belegung folgt der Position der Tasten. Eigene Profile, Hardware-Adapter und der Modus für echte Wii-Fernbedienungen haben Vorrang. |
-| Mednafen | ZOCKO ergänzt für jedes unterstützte Modul die unveränderten Standardtasten mit den zugehörigen Gamepad-Eingaben. Individuelle Belegungen bleiben erhalten. Die Belegung gilt für diesen Spielstart. |
-| PPSSPPQt | SDL ordnet angeschlossene Gamepads zu. Neue Profile enthalten die Schultertasten und Pause auf R3. Vorhandene controls.ini bleiben erhalten. |
+| RetroArch und Zusatzkerne | Bei automatischer udev-Belegung stehen vier feste Anschlüsse auch für später verbundene Pads bereit. Eigene Anschlussbelegungen und abgeschaltete Automatik bleiben erhalten. |
+| Dolphin für GameCube und Wii | Bis zu vier Plätze für Standard-Gamepads und emulierte Wii-Fernbedienungen. Eigene Profile, Hardware-Adapter und der direkte Modus für echte Wii-Fernbedienungen haben Vorrang. |
+| Mednafen | Die unterstützten Standardprofile erhalten feste Anschlüsse bis zur Spielerzahl des Moduls. Eigene Belegungen bleiben erhalten. |
+| PPSSPPQt | Ein lokaler Spieler. SDL verwaltet die Gamepads. Vorhandene controls.ini bleiben erhalten. |
 
 Die Position zählt. Bei einem DualShock 4 entspricht die untere Taste Kreuz dem A auf einem Xbox-Pad. Im RetroPad-Layout heißt diese Position B. Die linke Taste ist Quadrat bzw. Xbox X. **PS / Guide** holt ZOCKO zurück. Bei fehlender Home-Taste drücke **L1 + R1 + Start**.
 
-Für eine emulierte Wii-Fernbedienung steuern linker Stick und L1/L2 den Nunchuk. Der rechte Stick bewegt den Zeiger, R1 löst Schütteln aus. Manche Spiele erfordern originalgetreue Bewegungen oder Spezialzubehör. Nach einem Controllerwechsel kann ein Neustart des Spiels erforderlich sein.
+Für eine emulierte Wii-Fernbedienung steuern linker Stick und L1/L2 den Nunchuk. Der rechte Stick bewegt den Zeiger, R1 löst Schütteln aus. Manche Spiele erfordern originalgetreue Bewegungen oder Spezialzubehör. Für Spezialzubehör, eigene Belegungen und andere Emulatoren gilt die Geräteerkennung des jeweiligen Programms. Ist die virtuelle Eingabe nicht verfügbar, verwendet ZOCKO die beim Start erkannten Controller.
 
 Unter **System → Systemdiagnose** zählt ZOCKO die aktuell erkannten Eingabegeräte und passende RetroArch-Profile. Die Zahl der Treffer bestätigt keine Eingabe im laufenden Spiel. Sofern der Kernel die Daten liefert, zeigt ZOCKO zusätzlich an, wie viel Zeit in den letzten zehn Sekunden mindestens ein Prozess auf CPU, Arbeitsspeicher oder Datenträger gewartet hat. Die Werte sind keine CPU-Auslastung und keine Bildrate. Solange der Browser im Hintergrund bleibt, pausiert die schnelle Abfrage für Mauszeiger und Bildschirmtastatur. Die Überwachung der Browserleiste und die Rückkehrtasten bleiben aktiv.
 
@@ -388,8 +390,8 @@ Der aktuelle Abbildhelfer im Hauptzweig installiert die 12 Kerne beim Erstellen 
 **Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 12 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 12 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.17-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.17-Pi5-56.img.xz
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.17-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.17-PC-56.img.zst
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.18-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.18-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.18-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.18-PC-56.img.zst
 ```
 
 Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
@@ -488,9 +490,9 @@ Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
 Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
 Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
 
-Auf neu geschriebenen 0.12.17-Karten zeigen beide Startdateien zuerst auf A.
+Auf neu geschriebenen 0.12.18-Karten zeigen beide Startdateien zuerst auf A.
 Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
-Der installierte 0.12.17-Updater prüft die Pi-Dateien nach der Installation
+Der installierte 0.12.18-Updater prüft die Pi-Dateien nach der Installation
 und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
 das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
 ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
@@ -510,7 +512,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 **Die erste Aktualisierung** schreibt von A nach B. Während der Vorbereitung bleibt A das Startsystem. Erst nach **Neustart zum Testen** und erfolgreicher Bestätigung der Oberfläche wird B zum Standard. Die nächste Aktualisierung schreibt von B nach A. Bei normalen Neustarts bleibt das zuletzt bestätigte System aktiv.
 
-**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.17 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
+**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.18 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
 
 **Grenzen** · Auf einer frisch geschriebenen SD-Karte ist B noch leer. Es gibt nur einen Vorgänger. Bei der nächsten Installation wird der inaktive Systembereich überschrieben und die dortige Version geht verloren. Während ein Update vorbereitet ist, steht die Rückkehr nicht zur Verfügung. Beliebige ältere Pakete über USB bleiben gesperrt. Die erste Version mit manueller Rückkehr erkennt den geprüften Vorgänger 0.11.7. Eine vorhandene 0.11.4 wird dadurch nicht zum auswählbaren Vorgänger.
 
@@ -557,7 +559,7 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.17 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.18 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für die Zwischenkopie und die neuen Startdateien gelten die [Speicheranforderungen](#update-bei-wenig-speicher).
@@ -565,11 +567,11 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.17 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.18 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.12.17. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.12.18. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Der [CI-Build](../packaging-tools/ci-build-os.Dockerfile) enthält die vollständige Paketliste einschließlich Clang 19, LLD 19, pkgconf, patch, sqv, binutils und debian-archive-keyring. Für den Build auf Debian 13 x86-64 benötigst du Python 3, GNU tar, curl, GNU make, Bash, xz-utils, zstd, cpio, squashfs-tools, e2fsprogs, dosfstools, mtools, grub-common, grub-efi-amd64-bin, grub-pc-bin und device-tree-compiler. Nutze ein neues, leeres Arbeitsverzeichnis außerhalb des Projekts auf einem Dateisystem mit Unterstützung für Sparse-Dateien. Plane mindestens 20 GB freien Platz ein. Die Skripte nutzen keine Loop-Geräte und benötigen keine Root-Shell.
 
@@ -584,7 +586,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.17-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.18-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

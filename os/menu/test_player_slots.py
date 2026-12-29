@@ -118,7 +118,7 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual([(p["id"],p["slot"]) for p in restored],[(two["id"],1),(one["id"],2)])
         self.assertNotIn("01:02:03",self.file.read_text())
 
-    def test_temporary_master_does_not_replace_preference(self):
+    def test_late_usb_does_not_displace_wired_player_unless_manually_selected(self):
         self.add(1)
         self.add(2)
         original, backup = ps.snapshot()
@@ -127,6 +127,8 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual(ps.snapshot(refresh=True), [dict(backup, slot=1, master=True)])
         self.assertEqual(self.file.read_bytes(), saved)
         (self.sys / "gone").rename(self.sys / "event8")
+        self.assertEqual([p["id"] for p in ps.snapshot(refresh=True)], [backup["id"], original["id"]])
+        ps.assign(original["id"], 1)
         self.assertEqual(ps.snapshot(refresh=True)[0]["id"], original["id"])
         (self.sys / "event8").rename(self.sys / "gone")
         ps.assign(backup["id"], 1)
@@ -208,6 +210,9 @@ class PlayerSlotsTests(unittest.TestCase):
             register(3, 11, **xbox, name="Microsoft X-Box 360 pad")
             # A remaining proxy whose source was unplugged is not a new player.
             register(4, 12, **xbox, name="ZOCKO Pro Controller 8", phys="zocko-pro/input8")
+            for slot in range(1,5):
+                register(4+slot, 12+slot, **xbox, name=f"ZOCKO Player {slot}",
+                         phys=f"zocko-player/input{slot}")
             first, radio = ps.snapshot(refresh=True)
             self.assertEqual(first["path"], "/dev/input/event3")
             self.assertEqual(radio["id"], original["id"])

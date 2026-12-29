@@ -17,6 +17,8 @@ AXES = bytes([0, 1, 2, 3, 4, 5, 16, 17])
 BUTTONS = (304, 305, 307, 308, 310, 311, 314, 315, 316, 317, 318)
 DS4 = (2, AXES, BUTTONS[:6] + (312, 313) + BUTTONS[6:])
 X360 = (0, AXES, BUTTONS)
+PLAYERS = [dict(XBOX, slot=n, path=f"/dev/input/event{20+n}", name=f"ZOCKO Player {n}",
+                live=True, version=0x5a00+n) for n in range(1, 5)]
 
 
 class NativePadsTests(unittest.TestCase):
@@ -51,6 +53,47 @@ class NativePadsTests(unittest.TestCase):
         m = self.mappings("md", [XBOX, dict(XBOX, path="/dev/input/event15")], [(10, AXES, BUTTONS), X360])
         self.assertIn("00000001 button_0", m["md.input.port1.gamepad.b"])
         self.assertIn("00000000 button_0", m["md.input.port2.gamepad6.b"])
+
+    def test_live_slots_ignore_physical_devices_and_joydev_order(self):
+        argv = ["mednafen", "-force_module", "md", "/game.bin"]
+        self.assertTrue(native.live_supported(argv, "megadrive"))
+        pads = [XBOX, *reversed(PLAYERS), SONY]
+        for module, count in (("md", 4), ("ss", 4), ("sms", 2), ("gg", 1),
+                              ("pce", 4), ("pcfx", 4)):
+            with self.subTest(module=module):
+                mapped = self.mappings(module, pads, [(js, AXES, BUTTONS) for js in (7, 0, 3, 1)][:count])
+                for slot in range(1, count+1):
+                    name = "builtin" if module == "gg" else f"port{slot}"
+                    setting = f"{module}.input.{name}.gamepad.left"
+                    self.assertIn(f"0x0003045e028e5a0{slot}0008000b00000000 abs_6-", mapped[setting])
+                self.assertFalse(any(f".port{count+1}." in setting for setting in mapped))
+
+    def test_live_start_waits_for_all_joydev_nodes_before_replacing_profile(self):
+        argv = ["mednafen", "-force_module", "md", "/game.bin"]
+        for players, devices in ((PLAYERS[:2], []), (PLAYERS + PLAYERS[:1], []),
+                                 (PLAYERS, [X360, StopIteration()]), (PLAYERS, [X360, X360]),
+                                 (PLAYERS, [(1, AXES, (304, 305))])):
+            with mock.patch.object(native, "_joydev", side_effect=devices):
+                with self.assertRaises(ValueError):
+                    native.configure(argv, players)
+            self.assertFalse((self.root / "zocko-pad-md.cfg").exists())
+
+    def test_explicit_devices_and_user_bindings_bypass_live_ports(self):
+        argv = ["mednafen", "-force_module", "md", "/game.bin"]
+        for args in (["PPSSPPQt", "/game.iso"], argv[:-1]+["-ovconfig", "my.cfg", argv[-1]],
+                     argv[:-1]+["-md.input.port1", "megamouse", argv[-1]]):
+            self.assertFalse(native.live_supported(args, "megadrive"))
+        cfg = self.root / "mednafen.cfg"
+        for override in ("md.input.port1 megamouse", "md.input.port2 none",
+                         "md.input.port1.gamepad.a joystick 0xabcd button_1"):
+            cfg.write_text(override)
+            self.assertFalse(native.live_supported(argv, "megadrive"))
+            with self.assertRaises(ValueError):
+                native.configure(argv, PLAYERS)
+            self.assertEqual(cfg.read_text(), override)
+        cfg.write_text("md.input.port1 gamepad6\nmd.input.port2 gamepad\n"
+                       "ss.input.port1.gamepad.a joystick 0xabcd button_1\n")
+        self.assertTrue(native.live_supported(argv, "megadrive"))
 
     def test_directinput_uses_actual_joydev_order_and_legacy_start(self):
         legacy = (1, bytes([1, 0]), (289, 288, 290, 291, 292, 293, 294, 295, 296, 297))

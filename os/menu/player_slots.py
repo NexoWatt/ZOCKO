@@ -146,6 +146,11 @@ def _probe(node):
         # Only a virtual input node can claim a Pro controller. Never take
         # a physical controller's identity or path from a peripheral name.
         if input_node.parent == SYS.parent.parent / "devices/virtual/input":
+            # Fixed emulator outputs are never new players. In particular
+            # they must not displace a Bluetooth source by reporting BUS_USB.
+            if (re.fullmatch(r"ZOCKO Player [1-4]", name)
+                    and _text(device / "phys") == "zocko-player/input" + name[-1]):
+                return
             match = re.fullmatch(r"ZOCKO Pro Controller ([0-9]+)", name)
             if match and _text(device / "phys") == "zocko-pro/input" + match[1]:
                 row["mirrors"] = int(match[1])
@@ -268,7 +273,7 @@ def _save(directory, seats, order, manual):
 
 
 def _resolve(pads, seats, order, choice, manual=False):
-    """Use physical connection order for radio pads, with USB always first.
+    """Use physical connection order within each group, with USB always first.
 
     Remember manual swaps separately from automatic discovery. An offline
     controller never reserves a place in front of a newly connected one.
@@ -282,9 +287,9 @@ def _resolve(pads, seats, order, choice, manual=False):
             if not manual and None in seats:
                 seats[seats.index(None)] = key
 
-    # Stable wired sockets retain their relative order on a cold boot.
-    # Wireless controllers follow the actual order of registration.
-    online = [key for key in order if key in wired]
+    # A formerly preferred USB pad joining mid-game must not evict an
+    # already playing wired pad in automatic mode. _scan orders by inputN.
+    online = [pad["id"] for pad in pads if pad["id"] in wired]
     online.extend(pad["id"] for pad in pads if pad["id"] not in wired)
     active = [None] * SEATS
 
