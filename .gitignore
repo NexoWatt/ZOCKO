@@ -41,6 +41,10 @@ key.properties
 secrets/
 
 /android/assets/catalog.json
+# Lokale Shop-Einrichtung und Lizenzexporte
+ZOCKO-Premium.json
+zocko-store.json
+/commerce/private/
 # Private Spiele und Firmware gehören nie in das Repository
 /ROMs/
 /roms/

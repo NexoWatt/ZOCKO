@@ -193,5 +193,5 @@ const osSessions=(()=>{
      if(!e.repeat)home();
    }
  },true);
- return {action,guard,paint,refresh,home,setLoading:value=>{starting=value}};
+ return {action,guard,paint,refresh,home,diaryTitle:label,setLoading:value=>{starting=value}};
 })();

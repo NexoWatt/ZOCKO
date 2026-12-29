@@ -124,6 +124,10 @@ def stock_core(name, paths):''')
             return self.reply(200, self.server.deck.request(data))
         if route == "api/steam-account":
             return self.reply(200, zocko_deck.account_request(self.server.steam_link, data))
+        if route == "api/premium":
+            # The launcher, never the privileged OS service, owns checkout.
+            import premium_service
+            return self.reply(200, premium_service.handle(data))
         if route == "api/os":
             if isinstance(data, dict) and str(data.get("action", "")).startswith("xbox-"):
                 return self.reply(200, xbox.request(data))
@@ -670,6 +674,26 @@ async function openCart(a){""")
     text = change(text, "if(selection&&!selection.closest('footer'))selection.click()", "if(selection&&(!selection.closest('footer')||selection.id==='os-playing'))selection.click()")
     text = change(text, "const steam=/^steam:", "if(!r?.menu){await osSessions.refresh(true);return}\n   const steam=/^steam:")
     text = change(text, "transfers.boot();", "transfers.boot();osSessions.refresh();")
+    # Store only in the OS. Leave the existing catalogue and standalone apps unchanged.
+    extra = ("premium_stats", "premium")
+    styles = "\n".join((HERE / (name + ".css")).read_text() for name in extra)
+    scripts = "\n".join((HERE / (name + ".js")).read_text() for name in extra)
+    text = change(text, '</head>', '<style>' + styles + '</style>\n</head>')
+    text = change(text, "const osSystem=(()=>{", scripts + "\nconst osSystem=(()=>{")
+    text = change(text, "if(osInputs.back())return;", "if(osInputs.back()||premium.back())return;")
+    text = change(text, "if(osInputs.move(key)||osSystem.move(key))return;",
+                  "if(osInputs.move(key)||osSystem.move(key)||premium.move(key))return;")
+    text = change(text, "if(action.startsWith('session:'))", """if(action.startsWith('premium:'))return premium.action(action.slice(8));
+ if(action.startsWith('pstats:'))return premium.stats(action.slice(7));
+ if(action.startsWith('session:'))""")
+    text = change(text, "transfers.boot();osSessions.refresh();",
+                  "transfers.boot();osSessions.refresh();premium.boot();")
+    text = change(text, "<h2>Retro Store</h2>", """<h2>ZOCKO Store</h2>'+btn('premium:home',ico('star')+' Premium','zp-entry')+'""")
+    text = change(text, "window.ZConsole({streams:()=>osStreams,", """window.ZConsole({streams:()=>({
+   homeTitles:osStreams.homeTitles,
+   shortcuts:(fast,quick)=>premium.shortcuts(quick)||osStreams.shortcuts(fast,quick),
+   heading:()=>premium.heading()||osStreams.heading()
+ }),""")
     return text
 
 
@@ -680,6 +704,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
+    shutil.copyfile(HERE / "premium_service.py", server.with_name("premium_service.py"))
     for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))

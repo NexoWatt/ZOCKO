@@ -1,0 +1,195 @@
+"""Exercise the generated OS kiosk. No real device, Stripe or network required."""
+import json
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+from check_system import PAGE, URL
+
+
+PACK = json.loads((Path(__file__).resolve().parents[2] / "commerce/demo-pack.json").read_text())
+PIXEL = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+         "+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+
+
+def exercise(browser, width, height, configured):
+    page = browser.new_page(viewport=dict(width=width, height=height))
+    page.set_default_timeout(5000)
+    errors, requests = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
+    pending = paid = owned = False
+
+    def fake(route):
+        nonlocal pending, owned
+        url = route.request.url
+        if url == URL:
+            return route.fulfill(content_type="text/html", body=PAGE)
+        if url == URL+"api/apps":
+            return route.fulfill(json=dict(platform="linux", apps=[], games=[],
+                                           hardware=dict(model="Raspberry Pi 5", arch="arm64")))
+        if url == URL+"api/premium":
+            op = route.request.post_data_json.get("action", "")
+            if op.startswith("premium-"):
+                assert route.request.post_data_json == dict(action=op)
+                assert configured or op == "premium-status"
+                requests.append(op)
+                if op == "premium-checkout":
+                    assert not pending and not owned
+                    pending = True
+                if op == "premium-claim" and paid:
+                    pending, owned = False, True
+                if op == "premium-restore":
+                    owned = True
+                if op == "premium-cancel":
+                    pending = False
+                reply = dict(ok=True, active=owned, enabled=configured, pending=pending)
+                if pending:
+                    reply["qr"] = PIXEL
+                if owned:
+                    reply["pack"] = PACK
+                return route.fulfill(json=reply)
+        if url.startswith(URL+"api/"):
+            return route.fulfill(json=dict(ok=True, ready=True, sessions=[]))
+        return route.abort()
+
+    def pad(key):
+        page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}", key)
+
+    def button(action):
+        return page.locator('[data-action="'+action+'"]').first
+
+    def press(action):
+        button(action).click()
+
+    def bounds():
+        assert page.locator('#popup .dialog').evaluate("""d=>{
+          const r=d.getBoundingClientRect();
+          return r.top>=-1 && r.left>=-1 && r.bottom<=innerHeight+1 && r.right<=innerWidth+1
+                 && d.scrollWidth<=d.clientWidth+1;
+        }"""), (width, page.locator('#modal-title').inner_text())
+
+    def select(action):
+        # Every premium dialog must be traversable and confirmable with just the pad.
+        target = page.locator('#popup [data-action="'+action+'"]')
+        target.wait_for()
+        bounds()
+        step = target.evaluate("""b=>{
+          const all=[...document.querySelectorAll('#popup button')];
+          return all.indexOf(b)-all.findIndex(e=>e.classList.contains('sel'))
+        }""")
+        for _ in range(abs(step)):
+            pad('right' if step > 0 else 'left')
+        assert target.evaluate("b=>b.classList.contains('sel')"), action
+        pad("a")
+
+    def back():
+        pad('b')
+        page.locator('.zp-landing').wait_for()
+
+    page.route("**/*", fake)
+    page.goto(URL)
+    button("page:6").wait_for()
+    press("page:6")
+    page.locator(".store-release").first.wait_for()
+    pad("up")
+    pad("up")
+    page.locator('.zp-entry.sel').wait_for()
+    pad("a")
+    page.locator('.zp-landing').wait_for()
+    assert "19,99 €" in page.locator('#popup').inner_text()
+    assert button("page:2").is_visible() and button("page:5").is_visible()
+    select("premium:style")
+    select("premium:theme:2")
+    assert button("premium:use:2").count() == 0
+    back()
+    select("premium:bars")
+    select("premium:bar:1")
+    assert page.locator(".zp-slot").count() == 3
+    assert "Nicht verfügbar" not in page.locator("#popup").inner_text()
+    back()
+    select("premium:diary")
+    assert page.locator(".pstats-bars>div").count() == 7
+    back()
+    assert page.evaluate("!Object.keys(localStorage).some(k=>/diary|premium/.test(k))")
+    select("premium:info")
+    assert set(requests) == {"premium-status"}
+    if configured:
+        select("premium:checkout")
+        page.locator(".zp-check img").wait_for()
+        assert requests.count("premium-checkout") == 1
+        select("premium:refresh")
+        page.locator(".zp-check img").wait_for()
+        assert not owned
+        back()
+        select("premium:resume")
+        select("premium:ask-cancel")
+        select("premium:cancel")
+        select("premium:info")
+        select("premium:checkout")
+        page.locator(".zp-check img").wait_for()
+        paid = True
+        select("premium:refresh")
+        select("premium:diary")
+        assert page.evaluate("!localStorage.getItem('zocko.diary.enabled.v1')")
+        select("pstats:enable")
+        select("pstats:older")
+        select("pstats:recent")
+        select("pstats:pause")
+        back()
+        select("premium:diary")
+        select("pstats:enable")
+        select("pstats:delete")
+        select("pstats:confirm-delete")
+        assert page.evaluate("!Object.keys(localStorage).some(k=>k.includes('diary'))")
+        back()
+        select("premium:style")
+        select("premium:theme:1")
+        select("premium:motion:1")
+        select("premium:use:1")
+        page.locator('body.zp-motion[data-zp-style="grid"]').wait_for()
+        press("page:6")
+        press("premium:home")
+        select("premium:bars")
+        select("premium:pick:0:0:0")
+        select("premium:set:0:0:0")
+        select("premium:apply:0")
+        button("premium:bars").wait_for()
+        assert "Meine Spiele" in page.locator('body').inner_text()
+        page.reload()
+        page.locator('body[data-zp-style="grid"]').wait_for()
+        button("premium:bars").wait_for()
+        press("premium:bars")
+        select("premium:default")
+        button("premium:bars").wait_for(state="hidden")
+        press("page:6")
+        press("premium:home")
+        select("premium:backup")
+        select("premium:export")
+        page.locator('.zp-landing').wait_for()
+        assert requests[-1] == "premium-export"
+        owned = False
+        page.reload()
+        press("page:6")
+        press("premium:home")
+        select("premium:import")
+        assert page.locator('body[data-zp-style]').count() == 0
+        select("premium:restore")
+        page.locator('body[data-zp-style="grid"]').wait_for()
+        assert requests.count("premium-checkout") == 2
+    else:
+        assert not button("premium:checkout").count()
+        back()
+    pad("b")
+    page.locator('#popup').wait_for(state='hidden')
+    assert not errors, errors
+    page.close()
+    print("OK · Store", width, height, "·", "simulated checkout and extras" if configured else "offline preview")
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get("ZOCKO_CHROMIUM"))
+        for size in [(1280, 720, True), (960, 540, False), (3840, 2160, True)]:
+            exercise(browser, *size)
+        browser.close()

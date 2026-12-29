@@ -15,6 +15,14 @@ web-player: ui
 preview: ui
 	python3 linux/launcher.py --windowed
 
+.PHONY: test-store
+test-store: ui
+	node os/menu/test_premium_stats.js
+	python3 -B os/menu/test_premium_service.py
+	ZOCKO_TEST_OS=1 node --test commerce/test.mjs
+	python3 -B os/menu/check_premium.py
+	python3 -B tests/check_store.py
+
 test: ui
 	python3 -B -m unittest discover -s linux -v
 	cmp web/index.html android/assets/index.html
@@ -73,6 +81,8 @@ test: ui
 	node os/menu/test_stream_buffer.js
 	python3 -B os/menu/test_hdmi_test.py
 	node os/menu/test_stream_home.js
+	node os/menu/test_premium_stats.js
+	python3 -B os/menu/test_premium_service.py
 	python3 -B os/menu/test_link_speed.py
 	python3 -B os/menu/test_net_probe.py
 	python3 -B os/menu/test_hardware.py
@@ -134,6 +144,7 @@ test-ui: ui
 	python3 -B tests/check_quality.py
 	python3 -B tests/check_readiness.py
 	python3 -B os/menu/check_system.py
+	python3 -B os/menu/check_premium.py
 	python3 -B os/menu/check_bluetooth.py
 	python3 -B os/menu/check_gaming.py
 	python3 -B os/test_luna_video.py --shell
