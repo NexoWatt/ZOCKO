@@ -23,7 +23,7 @@ def replace_part(source, start, end, value):
 def backend(text):
     text = change(text, "img-src 'self' data: blob:", "media-src 'self' blob:; img-src 'self' data: blob:")
     text = change(text, 'limit = 4096 if route == "api/browser" else 512',
-                  'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 4096 if route == "api/browser" else 512')
+                  'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 24576 if route == "api/premium-link" else 4096 if route == "api/browser" else 512')
     # Only the private, local menu. Gamepad events are not DOM activation events.
     text = change(text, '"--class=ZockoConsole", "--ozone-platform=x11"',
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--start-fullscreen", "--force-dark-mode", "--autoplay-policy=no-user-gesture-required"')
@@ -131,10 +131,13 @@ def stock_core(name, paths):''')
             # The launcher, never the privileged OS service, owns checkout.
             import premium_service
             return self.reply(200, premium_service.handle(data))
-        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass"):
+        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass", "api/premium-link"):
             import premium_service
             if not premium_service.handle({"action":"premium-status"}).get("active"):
                 return self.error(403, "Premium ist nicht aktiv.")
+            if route == "api/premium-link":
+                import premium_link
+                return self.reply(200, premium_link.handle(data))
             if route == "api/premium-lan":
                 import premium_lan
                 return self.reply(200, premium_lan.handle(data))
@@ -710,11 +713,14 @@ async function openCart(a,checkpoint){""")
              "premium_rewind", "premium_capture", "premium_family", "premium_backup",
              "premium_multi", "premium_quick", "premium_achievements", "premium_pad_pro",
              "premium_monitor", "premium_remote_pro", "premium_race", "premium_lan",
-             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium")
+             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium_peer", "premium_share", "premium")
     styles = "\n".join((HERE / (name + ".css")).read_text() for name in
                        ("premium_stats", "premium_cup", "premium", "premium_capture", "premium_family",
-                        "premium_monitor", "premium_remote_pro"))
+                        "premium_monitor", "premium_remote_pro", "premium_share"))
+    import base64
+    import premium_duel
     scripts = "\n".join((HERE / (name + ".js")).read_text() for name in extra)
+    scripts = change(scripts, "__ZOCKO_ORBIT_DUEL__", base64.b64encode(premium_duel.cartridge()).decode("ascii"))
     text = change(text, "img-src data: https://shared.fastly.steamstatic.com",
                   "media-src blob:; img-src data: blob: https://shared.fastly.steamstatic.com")
     text = change(text, 'async function exportFile(bytes,system,state){', 'async function premiumFile(bytes,system,state){')
@@ -823,7 +829,20 @@ const read=(key,d)=>""")
     import premium_pad_pro
     import premium_race
     text = premium_race.install(text, change)
-    return premium_pad_pro.install(text, change)
+    text = premium_pad_pro.install(text, change)
+    import premium_link_player
+    text = premium_link_player.install(text, change)
+    text = change(text, "if(window.zockoFamily?.locked()){Retro.active?.key('menu',true);return}",
+                  "if(premiumShare.homeKey())return;\n   if(window.zockoFamily?.locked()){Retro.active?.key('menu',true);return}")
+    text = change(text, "if(premiumFamily.control(key))return;",
+                  "if(premiumFamily.control(key)||premiumShare.down(key))return;")
+    text = change(text, "const keyUp=key=>{heldGameKeys.delete(key);",
+                  "const keyUp=key=>{if(premiumShare.up(key))return;heldGameKeys.delete(key);")
+    text = change(text, "window.padBack=()=>Retro.active?",
+                  "window.padBack=()=>premiumShare.back()?true:Retro.active?")
+    text = change(text, "isGame:()=>!!Retro.active||",
+                  "isGame:()=>premiumShare.playing()||!!Retro.active||")
+    return text
 
 
 def install(target):
@@ -845,7 +864,7 @@ def install(target):
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
     # Keep the optional Store modules independent of the OS controller list.
     for helper in ("premium_service", "premium_graphics", "premium_backup", "premium_usb",
-                   "premium_monitor", "premium_remote_pro", "premium_lan"):
+                   "premium_monitor", "premium_remote_pro", "premium_lan", "premium_link"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())

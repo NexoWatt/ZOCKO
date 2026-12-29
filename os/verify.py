@@ -19,7 +19,7 @@ assert (src/"usr/lib/libarchive.so.13").exists()
 assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()
 assert (src / "usr/bin/qrencode").is_file()
 for helper in ("premium_service.py", "premium_graphics.py", "premium_backup.py", "premium_usb.py",
-               "premium_monitor.py", "premium_remote_pro.py", "premium_lan.py"):
+               "premium_monitor.py", "premium_remote_pro.py", "premium_lan.py", "premium_link.py"):
     assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / "menu" / helper).read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()

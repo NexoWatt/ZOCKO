@@ -21,11 +21,12 @@ def check(path):
     import launcher
     import premium_monitor
     import premium_lan
+    import premium_link
     import premium_remote_pro
     import premium_backup
     import premium_service
     import zocko_os
-    for module in (premium_service, premium_backup, premium_monitor, premium_remote_pro, premium_lan):
+    for module in (premium_service, premium_backup, premium_monitor, premium_remote_pro, premium_lan, premium_link):
         assert Path(module.__file__).parent == path / "linux"
     assert "premium:home" in (path / "web/index.html").read_text()
     assert "premium:home" not in (source / "web/index.html").read_text()
@@ -62,6 +63,7 @@ def check(path):
             assert not net.called and not privileged.called and not files.called
             for route, module, action in (("premium-remote-pro", premium_remote_pro, "check"),
                                           ("premium-lan", premium_lan, "host"),
+                                          ("premium-link", premium_link, "host"),
                                           ("premium-monitor", premium_monitor, "monitor-sample")):
                 req = dict(action=action)
                 with patch.object(module, "handle", return_value={"ok": True}) as handler:
@@ -70,7 +72,11 @@ def check(path):
                     assert post(req, route)[0] == 403
                     handler.assert_not_called()
                     with patch.object(premium_service, "handle", return_value={"ok": True, "active": True}):
-                        assert post(dict(action=action, extra="x"*520), route)[0] == 400
+                        if route == "premium-link":
+                            assert post(dict(action=action, offer="x"*25000), route)[0] == 400
+                            req["offer"] = "x"*16384
+                        else:
+                            assert post(dict(action=action, extra="x"*520), route)[0] == 400
                         assert post(req, route) == (200, {"ok": True})
                         handler.assert_called_once_with(req)
                         assert not privileged.called and not net.called

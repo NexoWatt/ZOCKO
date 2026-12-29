@@ -25,6 +25,7 @@ test-store: ui
 	python3 -B os/menu/test_premium_monitor.py
 	python3 -B os/menu/test_premium_remote_pro.py
 	python3 -B os/menu/test_premium_lan.py
+	python3 -B os/menu/test_premium_link.py
 	node os/menu/test_premium_capture.js
 	python3 -B os/menu/test_premium_backup.py
 	python3 -B os/menu/test_premium_usb.py
@@ -44,6 +45,9 @@ test-store: ui
 	python3 -B os/menu/check_premium_timeline.py
 	python3 -B os/menu/check_premium_pass.py
 	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_link_player.py
+	python3 -B os/menu/check_premium_peer.py
+	python3 -B os/menu/check_premium_share.py
 	python3 -B os/menu/check_premium_smart.py
 	python3 -B os/menu/check_premium_friends.py
 	python3 -B os/menu/check_premium_rewind.py
@@ -117,6 +121,7 @@ test: ui
 	python3 -B os/menu/test_premium_monitor.py
 	python3 -B os/menu/test_premium_remote_pro.py
 	python3 -B os/menu/test_premium_lan.py
+	python3 -B os/menu/test_premium_link.py
 	node os/menu/test_premium_capture.js
 	python3 -B os/menu/test_premium_backup.py
 	python3 -B os/menu/test_premium_usb.py
@@ -195,6 +200,9 @@ test-ui: ui
 	python3 -B os/menu/check_premium_timeline.py
 	python3 -B os/menu/check_premium_pass.py
 	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_link_player.py
+	python3 -B os/menu/check_premium_peer.py
+	python3 -B os/menu/check_premium_share.py
 	python3 -B os/menu/check_premium_smart.py
 	python3 -B os/menu/check_premium_friends.py
 	python3 -B os/menu/check_premium_rewind.py

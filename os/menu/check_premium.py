@@ -115,7 +115,7 @@ def exercise(browser, width, height, configured):
     assert page.locator('.zp-card').count() == 29
     for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault","monitor","padpro","remotepro","quick","multi","awards",
                    "smart","doctor","anywhere","night","pass","lan","party","roulette","challenge","ghost",
-                   "timeline","comeback","install"):
+                   "timeline","comeback","share","install"):
         select("premium:"+action)
         bounds()
         if action == "graphics":

@@ -90,7 +90,7 @@ const premiumFriends=(()=>{
    const count=seats.size;
    function suggest(size,index=0){
      const p=pageOf(partyGames(size),index,n=>suggest(size,n));
-     const options=[home,['poll','Neu zählen',party],['size','Personen ändern',()=>pickSize('party',suggest)],
+     const options=[home,['premium:share','Party-Stream'],['poll','Neu zählen',party],['size','Personen ändern',()=>pickSize('party',suggest)],
        ['rules','PC-Spiele einstellen',()=>configure()],['vote','Abstimmen',()=>ballot(size,partyGames(size),'party')],...p.actions];
      const hint=(count?count+' Controller zugeordnet. ':'Keine zugeordneten Controller erkannt. ')+
        (size>count?'Im Wechsel könnt ihr den Controller weitergeben. ':'Für gemeinsames Spielen am selben Bildschirm. ')+

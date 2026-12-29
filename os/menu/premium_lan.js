@@ -37,7 +37,7 @@ const premiumLan=(()=>{
      'Verabredet euch an zwei bis acht ZOCKO-Geräten im Heimnetz. Die Gruppe prüft dasselbe installierte Spiel und meldet sich startklar.',
      [home],'<p>'+details+'</p>');
    premium.panel('LAN-Party',message||'Ein Gerät eröffnet den Raum. Die anderen geben die angezeigte Adresse und den sechsstelligen Raumcode ein.',
-     [opt('pick:0','Raum erstellen'),opt('address','Beitreten'),home],
+     [opt('pick:0','Raum erstellen'),opt('address','Beitreten'),['premium:share','Ein Spiel streamen'],home],
      '<p>'+details+'</p><p>Für vertrauenswürdige Heimnetze. Nur Spiel-ID, zufällige Raumkennungen und Bereitschaft werden ausgetauscht. Keine Kontodaten oder Spieldateien.</p>');
  }
  function list(n){

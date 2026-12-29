@@ -17,6 +17,7 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 | Ghost | Fahre in Kurvenwind gegen deine beste Spur oder eine lokal freigegebene Fahrt. |
 | Time Machine | Starte im integrierten Spieler bei einem von sechs früheren Speicherzeitpunkten. |
 | Nachtmodus | Senke die Lautstärke und wähle für ein geeignetes PC-Spiel ein sparsameres Grafikziel. |
+| Party-Stream | Spiele zu zweit an zwei Bildschirmen mit einer laufenden NES-Partie. Orbit-Duell ist dabei. |
 | LAN-Party | Prüfe vor dem Start an zwei bis acht Geräten im Heimnetz, wer das gewählte Spiel installiert hat und bereit ist. |
 | Comeback | Sieh nach, wann du gespielt hast, lies die verfügbare Spielhilfe und notiere dein nächstes Ziel. |
 | Game Roulette | Stimmt am Fernseher mit einem weitergereichten Controller über drei Vorschläge ab. |
@@ -124,7 +125,22 @@ Der Pass ist eine offline lesbare Kopie. Er enthält keine Passwörter, Cookies,
 
 **Ein Bildschirm.** Party liest beim Öffnen die zugeordneten Spielerplätze. Mit **Neu zählen** nach dem Verbinden aktualisieren. Die Gruppe kann die Personenzahl ändern und installierten PC-Titeln selbst die lokale Spielerzahl zuweisen. SuperTuxKart ist für bis zu vier Personen voreingestellt. Drei ZOCKO-Spiele sind für abwechselnde Runden gekennzeichnet. Game Roulette kann direkt oder aus der Party mit den passenden Vorschlägen gestartet werden. Ein bis acht Personen geben den Menü-Controller weiter. Bei Gleichstand entscheidet das Los. Das Ergebnis startet erst nach Bestätigung.
 
-**Mehrere Geräte im Heimnetz.** Die LAN-Party organisiert die Gruppe. Das Spiel selbst stellt seine Mehrspielerfunktion bereit.
+#### Party-Stream mit zwei Bildschirmen
+
+Ein Spiel läuft im integrierten NES-Spieler des Gastgebers. Die zweite Konsole empfängt das Spielbild mit optionalem Ton und sendet ihre acht NES-Tasten an Controller 2. Die Spieldatei bleibt beim Gastgeber. Beide Geräte benötigen in diesem Test eine aktive Premium-Freischaltung außerhalb der Kinderansicht. Eine zentrale Anmeldung bei ZOCKO ist dafür nicht nötig.
+
+1. **Gastgeber** öffnet **Store → Premium → Party-Stream → Spiel anbieten**. Mit **Orbit-Duell** könnt ihr sofort spielen. Alternativ ein kompatibles eigenes NES-Modul mit lokalem Zweispielermodus wählen. Nur Inhalte verwenden, die ihr auf diese Weise gemeinsam spielen dürft. **Raum öffnen** zeigt Adresse und achtstelligen Code.
+2. **Gast** wählt **Als Spieler 2 beitreten**. Adresse und Code mit dem Steuerkreuz und A eingeben. Nach der Prüfung die Verbindung anfragen.
+3. **Gastgeber** wählt **Zulassen**, wenn der erwartete Gast die Anfrage gerade gestellt hat. Erst nach Freigabe und erfolgreicher Kopplung läuft das Spiel. Bei eigenen Modulen den Zweispielermodus im Spiel einschalten. Ein Spiel für eine Person bekommt dadurch keinen zusätzlichen Spieler.
+4. **Orbit-Duell** stellt oben und unten automatisch passend für Spieler 1 und 2 ein. Steuert euer Schiff mit dem Steuerkreuz, haltet A für Schub und sammelt zuerst acht Kristalle. Nach dem Zieleinlauf startet Spieler 1 mit Start ein neues Rennen.
+5. Mit **R** wechselt jeder unabhängig zwischen ganzem Bild, oben, unten, links und rechts. Bei einem gemeinsamen Spielfeld empfiehlt sich auf beiden Geräten das ganze Bild. Ein vergrößerter Ausschnitt hat die Auflösung und Perspektive des ursprünglichen Spiels. Es wird immer das vollständige Spielbild übertragen. Die Ausschnitte sind kein Sichtschutz.
+6. **L** öffnet beim Gastgeber die Pause und beim Gast die Auswahl für Ton und Verlassen. Bei einem Verbindungsverlust wird Controller 2 freigegeben und das Spiel beim Gastgeber pausiert. Das Menü und die gespeicherten Spielstände bleiben unter seiner Kontrolle. Für eine neue Kopplung die Partie beenden und einen neuen Raum öffnen.
+
+**Netzwerk.** Nutzt ein vertrauenswürdiges eigenes Heimnetz im selben privaten IPv4-Subnetz. Die Kopplung verwendet UDP 46938 und ist maximal drei Minuten geöffnet. Die Verbindungsdaten werden bei der Kopplung im Heimnetz lesbar übertragen. Der Code dient zur Zuordnung der Geräte. Gebt ihn nur an euren Gast weiter. Keine Portweiterleitung öffnen. Der Stream nutzt eine direkte WebRTC-Verbindung über lokale UDP-Ports. Geräteisolation und gesperrtes mDNS können den Aufbau verhindern. Es werden weder Desktop noch Mikrofon, Kamera oder Anmeldedaten freigegeben. Externe Emulatoren, PC-Spiele und Cloud-Sitzungen sind im Party-Stream bisher nicht angebunden.
+
+#### Mehrere Spielinstallationen
+
+Die LAN-Party organisiert die Gruppe. Das Spiel selbst stellt seine Mehrspielerfunktion bereit.
 
 1. Alle Teilnehmer brauchen eine spielberechtigte Installation desselben LAN- oder Online-Titels mit zueinander passenden Versionen und gegebenenfalls Mods. Die neue Lobby benötigt auf jedem Gerät eine aktive Premium-Freischaltung. Der normale Mehrspielermodus des Spiels bleibt unabhängig davon.
 2. Auf einer Konsole **LAN-Party → Raum erstellen** öffnen. Wähle SuperTuxKart, Wesnoth, OpenTTD, Luanti oder einen installierten Steam-Titel. Steam-Einträge können Einzelspielertitel sein. Prüfe den Modus vorher.
@@ -167,6 +183,8 @@ ZOCKO_TEST_OS=1 node --test commerce/test.mjs
 # Alle Store-Tests inklusive Benutzeroberfläche mit Playwright und Chromium
 make test-store
 ```
+
+Der Party-Stream-Test läuft mit zwei isolierten Chromium-Prozessen, echtem UDP über Loopback, einem WebRTC-Stream und dem integrierten NES-Spieler. Nur die Testkonfiguration erlaubt 127.0.0.1 als Verbindungsadresse. Vor einer Freigabe auf zwei echten Konsolen mit Gamepads, unterschiedlichen Displays, Ton und WLAN sowie Ethernet prüfen. Dabei auch Abbruch, Neuverbindung und die Verzögerung von Controller 2 testen.
 
 Der lokale HTTP-Test simuliert die Stripe-API inklusive Karte und PayPal, Prüfung des Artikels, Ausfall und Wiederholung, abgelaufener Sitzung, Erstattung und unzulässigen Eingaben. Der zweite Befehl überprüft auch die echte Ed25519-Signatur mit dem Python-Client. Der Test ersetzt keinen Durchlauf in einer Stripe-Sandbox.
 

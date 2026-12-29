@@ -1,0 +1,13 @@
+.zshare{position:fixed;inset:0;z-index:110;overflow:hidden;background:#060812;color:white;display:grid;place-items:center;isolation:isolate;font-size:clamp(15px,1.58vw,46px)}
+.zshare-host{background:none;pointer-events:none}
+.zshare video{position:absolute;image-rendering:pixelated}
+.zshare-panel{position:relative;max-width:min(86vw,37em);background:linear-gradient(125deg,#222c40,#101723);box-shadow:0 0 0 150vmax #020612db;pointer-events:auto;border-radius:1.55em;padding:2em;border:1px solid #ffffff36}
+.zshare-panel small{color:#74f6d2;font-size:.81em;font-weight:700;letter-spacing:.13em}
+.zshare-panel h2{color:#fff;font-size:1.65em;font-weight:750;margin:.5em 0;overflow-wrap:anywhere}
+.zshare-panel p{color:#cad7e9;line-height:1.46}
+.zshare-panel div{display:flex;flex-wrap:wrap;gap:.8em;margin-top:1.6em}
+.zshare-panel button{padding:.75em 1em;color:white;border:1px solid #ffffff48;background:#ffffff0b;border-radius:.72em}
+.zshare-panel button.sel{background:var(--acid);color:#091323}
+.zshare-hint{position:absolute;top:3%;font-size:.87em;background:#070a16cc;color:white;padding:.6em 1em;border-radius:1.7em;pointer-events:none}
+.zshare-host[data-modal]{pointer-events:auto}
+body:has(.zshare-host[data-live][data-pad]) #console[data-party-view]>:is(.joy,.deck-top,.deck-bottom){visibility:hidden}

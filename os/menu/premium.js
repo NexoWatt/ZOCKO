@@ -180,7 +180,7 @@ const premium=(()=>{
    if(!current.enabled)options.push(['premium:info','So funktioniert der Kauf']);
    if(!owned&&premiumStats.hasData())options.push(['pstats:delete','Spieltagebuch löschen']);
    options.push(dismiss);
-   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
+   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · 2 Geräte','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
    if(lastCard&&!message)jump(lastCard);
  }
  function info(){
@@ -313,6 +313,7 @@ const premium=(()=>{
    if(['smart','anywhere','night','doctor'].includes(op))return premiumSmart.action(key);
    if(['ghost','challenge'].includes(op))return premiumRace.action(key);
    if(op==='pass')return premiumPass.action(key);
+   if(op==='share')return premiumShare.action(key);
    if(op==='lan')return premiumLan.action(key);
    if(op==='timeline')return premiumTimeline.action(key);
    if(['party','roulette','comeback'].includes(op))return premiumFriends.action(key);
