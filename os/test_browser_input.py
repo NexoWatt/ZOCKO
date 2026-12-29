@@ -9,10 +9,71 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "bin"))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "menu"))
 import browser_input as keys
 
 
 class Input(unittest.TestCase):
+    def test_chiaki_dialog_requires_exact_launch_and_rechecks_ownership(self):
+        from unittest.mock import mock_open
+        x, xt = Mock(), Mock()
+        pid, xid, parent = 92, 12, 14
+        name = c.create_string_buffer(b"Chiaki")
+        x.XGetClassHint.side_effect = lambda d,w,h: h.__setitem__(1, c.addressof(name)) or True
+        x.XGetInputFocus.side_effect = lambda d,f,r: setattr(f._obj, "value", xid)
+        x.XkbGetState.return_value = 0
+        x.XInternAtom.side_effect = lambda d,k,f: {b"_NET_WM_WINDOW_TYPE_DIALOG":1,
+                b"_NET_WM_WINDOW_TYPE_NORMAL":2, b"_NET_WM_STATE_FULLSCREEN":3, b"_NET_WM_STATE_HIDDEN":4}[k]
+        props = {b"_NET_WM_PID":(pid,), b"_NET_ACTIVE_WINDOW":(xid,),
+                 b"_NET_WM_WINDOW_TYPE":(1,2), b"WM_TRANSIENT_FOR":(parent,)}
+        self.addCleanup(keys.bind_pairing, None)
+        owner = Mock(st_uid=os.geteuid(), st_ino=90)
+        self.enterContext(patch.object(Path, "stat", return_value=owner))
+        image = self.enterContext(patch.object(Path, "samefile", return_value=True))
+        client = self.enterContext(patch.object(keys, "_client_pid", return_value=pid))
+        self.enterContext(patch.object(keys, "_properties", side_effect=lambda x,d,w,k,t: props.get(k,())))
+        x.XOpenDisplay.return_value = 41
+        x.XGrabKeyboard.return_value = 0
+        x.XStringToKeysym.return_value = 65293
+        x.XKeysymToKeycode.return_value = 36
+        self.enterContext(patch.object(keys.c, "CDLL", side_effect=lambda lib: x if lib == "libX11.so.6" else xt))
+        cmd = b"\0".join((b"/usr/bin/chiaki", b"--fullscreen", b"stream", b"PS5 Living", b"192.168.1.23", b""))
+        def verify(raw):
+            with patch.object(Path, "open", mock_open(read_data=raw)):
+                return keys.chiaki_target(xid, b"Chiaki", pid)
+        proof = verify(cmd)
+        self.assertEqual(proof, keys.ChiakiDialog(xid, b"Chiaki", pid, 90))
+        for bad in (cmd[:-1], cmd + b"-x\0", cmd + b"\0"*128, cmd.replace(b"stream", b"list"),
+                    cmd.replace(b"--fullscreen", b"-f"), cmd.replace(b"/usr/bin/", b""),
+                    cmd.replace(b"PS5", b"--option"), cmd.replace(b"PS5", b"x"*32),
+                    cmd.replace(b"192.168.1.23", b"8.8.8.8"), cmd.replace(b"192.168.1.23", b"localhost")):
+            with self.subTest(raw=bad):
+                self.assertFalse(verify(bad))
+        keys.bind_pairing(proof)
+        self.assertTrue(keys.send(xid, "Return"))
+        x.XUngrabKeyboard.assert_called_once()
+        xt.XTestFakeKeyEvent.reset_mock()
+        x.XGrabKeyboard.return_value = 1
+        self.assertFalse(keys.send(xid, "Return"))
+        x.XGrabKeyboard.return_value = 0
+        for key, value in ((b"_NET_WM_PID",(pid+1,)), (b"_NET_ACTIVE_WINDOW",(parent,)),
+                (b"_NET_WM_WINDOW_TYPE",(2,)), (b"_NET_WM_WINDOW_TYPE",()), (b"_NET_WM_STATE",(3,)),
+                (b"_NET_WM_STATE",(4,)), (b"WM_TRANSIENT_FOR",(xid,)), (b"WM_TRANSIENT_FOR",())):
+            with patch.dict(props, {key:value}):
+                self.assertFalse(keys.send(xid, "Return"))
+                self.assertFalse(keys.pointer(xid, click=True))
+        for invalid in (xid, parent):
+            client.side_effect = lambda d,w: pid+1 if w == invalid else pid
+            self.assertFalse(keys.send(xid, "4"))
+        client.side_effect = None
+        owner.st_ino += 1
+        self.assertFalse(keys.send(xid, "Return"))
+        owner.st_ino -= 1
+        image.return_value = False
+        self.assertFalse(keys.send(xid, "Return"))
+        xt.XTestFakeKeyEvent.assert_not_called()
+        xt.XTestFakeButtonEvent.assert_not_called()
+
     def test_steam_owner_uses_xres_and_the_exact_guest_pid(self):
         helper = Mock()
         helper.XGetXCBConnection.return_value = 41

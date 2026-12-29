@@ -6,10 +6,16 @@ Installiere die einzelne ARM64-APK. Öffne **System → Handheld-Modus**. Prüfe
 
 ## Google Play und installierte Apps
 
+**ZOCKO OS auf Pi 5 oder PC** · Für OpenTTD wähle **Apps → Google Play → OpenTTD → Auf ZOCKO installieren**. ZOCKO prüft den Platz für die Linux-Fassung. Im Google-Dialog „Gerät auswählen“ würde die Android-Fassung an das dort ausgewählte Gerät gehen.
+
+**ZOCKO auf Android** · Öffne den Play Store mit demselben Konto wie im Browser. [Google beschreibt die Verknüpfung hier](https://support.google.com/googleplay/answer/6178908?hl=de). Unter **Apps → Google Play → Gerät bei Google Play → Geräte bei Google verwalten** öffnest du die [Geräteliste](https://play.google.com/library/devices). Aktiviere dort bei Bedarf **In Menüs anzeigen**. Gib dem Android-Gerät den Alias **ZOCKO** und wähle **Aktualisieren**. Ein Alias ändert nur den angezeigten Namen. Falls Google die Anmeldung in der eingebetteten Ansicht ablehnt, öffne die Liste im Browser deines Smartphones oder PCs.
+
 1. Wähle **Apps → Google Play → Google Play Store**. ZOCKO öffnet die vorhandene Store-App. Auf der Produktseite kannst du die Installation für dieses Gerät bestätigen. Der Store entscheidet über Verfügbarkeit, Kauf und Kompatibilität.
 2. Kehre zu ZOCKO zurück. Öffne **Apps → Installiert → Installierte Apps anzeigen → Lokal anzeigen**. Die Liste enthält startbare Android-Apps im aktuellen Profil, auch Spiele und TV-Apps. ZOCKO fragt beim Zurückkehren erneut ab. Mit **Neu suchen** kannst du die Liste jederzeit aktualisieren.
 3. **Sortierung** wechselt zwischen A–Z, Z–A und Kategorie. Wähle die Kachel und drücke **A**. Bedienung und Zurück-Taste in externen Apps hängen vom Anbieter ab. Android leitet Home zur gewählten Start-App.
 4. Über **Android-Apps ausblenden** beendest du die Freigabe. Die Apps bleiben installiert. ZOCKO speichert die Sortierung und einen lokalen Schlüssel für die App-Zuordnung. Die Liste wird weder hochgeladen noch in den Favoriten oder im Verlauf gespeichert.
+
+Nach der Freigabe kannst du erkannte Katalogspiele auch direkt unter **Apps → Google Play → Spiele** starten. Fehlt ein gerade installiertes Spiel, wähle nach Abschluss des Downloads **Aktualisieren**.
 
 **Apps → Streaming** enthält YouTube, Netflix, Prime Video und Disney+. Bei erkannten Installationen steht „App starten“ zur Verfügung. Die Website und Google Play sind getrennte Ziele. Wiedergabe, Kopierschutz, Konto, Region und Eingabegeräte müssen zum Dienst passen. Die Android-TV-Variante benötigt ein kompatibles ARM64-Gerät mit System-WebView.
 

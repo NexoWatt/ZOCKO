@@ -1,5 +1,6 @@
 package org.zocko.launcher;
 
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -53,11 +54,14 @@ final class AndroidApps {
     }
 
     @SuppressWarnings("deprecation")
-    private static Intent storeHome(PackageManager pm) throws PackageManager.NameNotFoundException {
+    private static boolean systemStore(PackageManager pm) throws PackageManager.NameNotFoundException {
         ApplicationInfo app = pm.getApplicationInfo(STORE, 0);
         // Reject an unrelated user-installed APK impersonating Play on an AOSP device.
-        if (!installed(app) || (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0)
-            return null;
+        return installed(app) && STORE.equals(app.packageName)
+                && (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    }
+
+    private static Intent storeHome(PackageManager pm) {
         Intent intent = tv(pm) ? pm.getLeanbackLaunchIntentForPackage(STORE) : null;
         if (intent == null) intent = pm.getLaunchIntentForPackage(STORE);
         if (intent != null && intent.getComponent() != null && STORE.equals(intent.getComponent().getPackageName()))
@@ -70,20 +74,30 @@ final class AndroidApps {
 
     static boolean storeAvailable(MainActivity host) {
         try {
-            return storeHome(host.getPackageManager()) != null;
+            // Some TVs support product pages but expose no launcher icon.
+            return systemStore(host.getPackageManager());
         } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) { return false; }
     }
 
     static boolean openStore(MainActivity host, String packageName) {
-        boolean home = "".equals(packageName);
         try {
             PackageManager pm = host.getPackageManager();
+            if (!systemStore(pm) || !host.foregroundLauncher()) return false;
+            if ("".equals(packageName)) {
+                Intent intent = storeHome(pm);
+                if (intent == null) return false;
+                host.startActivity(intent);
+                return true;
+            }
             String url = AndroidAppPolicy.details(packageName, tv(pm));
-            if (!home && url == null) return false;
-            Intent intent = storeHome(pm);
-            if (intent == null || !host.foregroundLauncher()) return false;
-            if (!home) intent = page(url);
-            host.startActivity(intent);
+            if (url == null) return false;
+            try {
+                host.startActivity(page(url));
+            } catch (ActivityNotFoundException unsupported) {
+                // Legacy handlers still go to the same system package, never a browser or chooser.
+                if (!host.foregroundLauncher()) return false;
+                host.startActivity(page(AndroidAppPolicy.marketDetails(packageName, tv(pm))));
+            }
             return true;
         } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) { return false; }
     }
@@ -146,7 +160,10 @@ final class AndroidApps {
                 catch (RuntimeException removed) { continue; }
                 boolean stream = app.category == ApplicationInfo.CATEGORY_VIDEO || app.category == ApplicationInfo.CATEGORY_AUDIO
                         || AndroidAppPolicy.streaming(info.packageName);
-                JSONObject entry = new JSONObject().put("id", id).put("name", label).put("game", game(app)).put("stream", stream);
+                String titleId = AndroidAppPolicy.titleId(info.packageName);
+                JSONObject entry = new JSONObject().put("id", id).put("name", label)
+                        .put("game", titleId != null || game(app)).put("stream", stream);
+                if (titleId != null) entry.put("titleId", titleId);
                 String service = AndroidAppPolicy.service(info.packageName);
                 if (service != null) entry.put("service", service);
                 apps.put(entry);

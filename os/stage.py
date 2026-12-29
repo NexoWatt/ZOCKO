@@ -198,7 +198,7 @@ write('etc/chromium/native-messaging-hosts/org.zocko.steam.json',
       (src/'web-keyboard/org.zocko.steam.json').read_text())
 write('etc/chromium/native-messaging-hosts/org.zocko.web.json',
       (src/'web-keyboard/org.zocko.web.json').read_text())
-for item in ['manifest.json','focus.js','page.js','worker.js','navigate.js','steam.js']:
+for item in ['manifest.json','focus.js','page.js','worker.js','navigate.js','steam.js','play.js']:
     write('usr/share/zocko/web-keyboard/'+item,(src/'web-keyboard'/item).read_text())
 write('etc/chromium/native-messaging-hosts/org.zocko.keyboard.json',
       (src/'web-keyboard/org.zocko.keyboard.json').read_text())

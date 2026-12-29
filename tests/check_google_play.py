@@ -37,11 +37,11 @@ with sync_playwright() as pw:
         status:()=>JSON.stringify({online:true}),
         apps:()=>JSON.stringify({platform:'android',hardware:{arch:'arm64',model:'TV'},apps:[]}),
         playStoreAvailable:()=>playReady,
-        openPlayStore:id=>{calls.push(['store',id]);return playReady},
+        openPlayStore:id=>{calls.push(['store',id]);return playReady&&!window.rejectStore},
         browser:url=>{calls.push(['browser',url]);return true},
         launch:id=>{calls.push(['web',id]);return true},
         androidApps:()=>JSON.stringify({enabled:active,apps:[
-          {id:'GAME_ID',name:'A <svg onload=bad()>',game:true},
+          {id:'GAME_ID',name:'A <svg onload=bad()>',game:true,titleId:'game_openttd'},
           {id:'GAME_ID',name:'Duplicate'},
           {id:'https://example.test',name:'Invalid'},
           ...(present?[{id:'MOVIE_ID',name:'Netflix',stream:true,service:'media_netflix'}]:[])]}),
@@ -72,6 +72,23 @@ with sync_playwright() as pw:
     pad('a')
     assert p.evaluate('calls.pop()') == ['store','']
     tap('play:games')
+    tap('play:details:game_openttd')
+    expect(button('play:launch:'+game)).to_have_text('Auf diesem Gerät spielen')
+    tap('play:launch:'+game)
+    assert p.evaluate('calls.pop()') == ['app',game]
+    tap('play:details:game_openttd')
+    tap('play:devices')
+    expect(p.locator('#popup')).to_contain_text('In Menüs anzeigen')
+    tap('play:web:play_devices')
+    assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/library/devices']
+    p.evaluate('window.rejectStore=true')
+    tap('play:details:game_openttd')
+    tap('play:store:game_openttd')
+    assert p.evaluate('calls.pop()') == ['store','org.openttd.sdl']
+    expect(p.locator('#popup')).to_contain_text('Play Store nicht erreichbar')
+    tap('play:web:playfor_game_openttd')
+    assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/store/apps/details?id=org.openttd.sdl']
+    p.evaluate('window.rejectStore=false')
     tap('play:details:game_unciv')
     tap('play:store:game_unciv')
     assert p.evaluate('calls.pop()') == ['store','com.unciv.app']
@@ -111,6 +128,11 @@ with sync_playwright() as pw:
     tap('play:open')
     expect(button('play:web:play_apps')).to_be_visible()
     assert not button('play:store').count()
+    tap('play:games')
+    tap('play:details:game_openttd')
+    assert not button('play:launch:'+game).count()
+    pad('b')
+    tap('play:open')
     tap('play:web:play_apps')
     assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/store/apps?hl=de']
     tap('play:stream')

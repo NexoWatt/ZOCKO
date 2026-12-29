@@ -265,6 +265,18 @@ def _executable(game, root):
     return root / directory / game.executable
 
 
+def _openttd_icu(root):
+    # Alpine installs ICU data in a versioned directory. The read-only OS
+    # can have a different ICU version after a slot switch.
+    for lib in (root / "usr/lib").glob("libicuuc.so.*.*"):
+        version = lib.name.removeprefix("libicuuc.so.")
+        if re.fullmatch(r"[0-9]+[.][0-9]+", version):
+            folder = root / "usr/share/icu" / version
+            data = folder / ("icudt" + version.split(".")[0] + "l.dat")
+            if data.is_file() and data.resolve() == data:
+                return folder
+
+
 def _valid(game, root, arch):
     try:
         exe = _executable(game, root)
@@ -273,6 +285,12 @@ def _valid(game, root, arch):
                 or data.resolve(strict=True) != data
                 or not (data.is_file() if game.digest else data.is_dir())):
             return False
+        if game.executable == "openttd":
+            # A hard link alone is not a playable installation.
+            for asset in ("lang/english.lng", "baseset/openttd.grf", "data/opengfx.obg", "data/ogfx1_base.grf"):
+                path = data / asset
+                if not path.is_file() or path.resolve() != path or not path.stat().st_size:
+                    return False
         with exe.open("rb") as stream:
             header = stream.read(20)
         return header[:6] == b"\x7fELF\x02\x01" and int.from_bytes(header[18:20], "little") == MACHINES[arch]
@@ -282,6 +300,12 @@ def _valid(game, root, arch):
 
 def _argv(game, root):
     args = ["/bin/busybox", "env", f"LD_LIBRARY_PATH={root}/usr/lib:{root}/lib"]
+    if game.executable == "openttd":
+        # libpulse normally looks in the system's /usr/lib/pulseaudio.
+        args[-1] += f":{root}/usr/lib/pulseaudio"
+        icu = _openttd_icu(root)
+        if icu:
+            args.append(f"ICU_DATA={icu}")
     if game.executable == "supertuxkart":
         args.append(f"SUPERTUXKART_DATADIR={root}/usr/share/supertuxkart")
     args.append(str(_executable(game, root)))

@@ -142,6 +142,25 @@ class KeyboardMode(unittest.TestCase):
                 with patch.object(Path, "open", mock_open(read_data=cmd)):
                     self.assertEqual(PairWindows.process(34, name == "chiaki"), (34, 12) if setup else None)
 
+    def test_direct_chiaki_only_verified_child_dialog(self):
+        windows = PairWindows()
+        def window(kind):
+            info = ('WM_CLASS = "chiaki", "Chiaki"\n_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_' + kind).encode()
+            with patch("browser_bar.subprocess.run", side_effect=[Mock(returncode=0, stdout=info),
+                    Mock(returncode=0, stdout=b"_NET_WM_PID = 34\n")]), \
+                    patch.object(windows, "process", return_value=None):
+                return external_window(44, windows)
+        with patch("browser_input.chiaki_target", return_value=None) as verify:
+            for kind in ("NORMAL", "DIALOG_OTHER", "NORMAL, _NET_WM_WINDOW_TYPE_DIALOG"):
+                self.assertEqual(window(kind), "Game")
+            verify.assert_not_called()
+            self.assertEqual(window("DIALOG"), "Game")
+            verify.assert_called_once_with(44, b"Chiaki", 34)
+            verify.return_value = (44, b"Chiaki", 34, 90)
+            for kind in ("DIALOG", "DIALOG, _NET_WM_WINDOW_TYPE_NORMAL"):
+                self.assertEqual(window(kind), "PairSetup")
+                self.assertEqual(windows.target, verify.return_value)
+
     def test_confirmed_playback_after_same_window_login(self):
         nav = Navigation(main_stream=True)
         self.assertTrue(nav.handoff("playing", False))

@@ -1,9 +1,17 @@
 """Static Android guardrails alongside the Java URL and download tests."""
+import json
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 src = root / 'src/org/zocko/launcher'
+# Every installed-title hint must map to the exact package in the bundled catalog.
+catalog = json.loads((root.parent / 'linux/catalog.json').read_text(encoding='utf-8'))['apps']
+policy = (src / 'AndroidAppPolicy.java').read_text(encoding='utf-8')
+titles = policy.split('static String titleId(', 1)[1].split('\n    }', 1)[0]
+assert sorted(re.findall(r'case "([^"]+)": return "([^"]+)";', titles)) == sorted(
+    (app['playId'], app['id']) for app in catalog if app.get('playId'))
 android = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root / 'AndroidManifest.xml')
 activities = {node.get(android+'name'): node for node in manifest.findall('.//activity')}

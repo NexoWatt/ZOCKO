@@ -135,7 +135,8 @@ void login(QWidget *dialog)
         auto *heading = new QLabel("ZOCKO   /   REMOTE PLAY", dialog);
         heading->setObjectName("zockoHeading");
         layout->insertWidget(0, heading);
-        layout->insertWidget(1, new QLabel("Gib die vierstellige Anmelde-PIN deiner PlayStation ein.", dialog));
+        layout->insertWidget(1, new QLabel("Gib die vierstellige Anmelde-PIN deiner PlayStation ein.\n"
+                                           "View oder Share öffnet die Bildschirmtastatur.", dialog));
     }
     if (auto *field = dialog->findChild<QLineEdit *>()) {
         field->setPlaceholderText("Anmelde-PIN");
