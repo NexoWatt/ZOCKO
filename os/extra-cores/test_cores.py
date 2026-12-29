@@ -198,6 +198,49 @@ class Installer(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "liblz4", stage.install_xbox, self.arch, dest, cache)
             self.assertRaisesRegex(ValueError, "Systemkopie", stage.install_xbox, "x86_64", dest, cache)
 
+    def test_restore_xbox_checks_reference_and_both_libraries_before_caching(self):
+        self.xbox_session()
+        cache = self.root / "cache"
+        package = self.archive(b"fixture", "rootfs").getvalue()
+        def commands(argv, *, check, stdout=None):
+            self.assertTrue(check)
+            if argv[0] == "curl":
+                self.assertEqual(argv[-1], stage.PI_OTA)
+                argv[-2].write_bytes(package)
+            else:
+                self.assertEqual(argv[0], "unsquashfs")
+                self.assertEqual(argv[-2].read_bytes(), b"fixture")
+                stdout.write(binaries[argv[-1]])
+        binaries = {"opt/zocko-retro/cores/"+z.filename(n):self.payload for n in z.XBOX_PINS}
+        with patch.object(stage.subprocess, "run", side_effect=commands) as run, \
+                patch.object(stage, "PI_SIZE", len(package)):
+            with self.assertRaisesRegex(ValueError, "Prüfsumme der Pi-Referenz"):
+                stage.restore_xbox(cache)
+            self.assertEqual(run.call_count, 1)
+            with patch.object(stage, "PI_SHA256", hashlib.sha256(package).hexdigest()):
+                key = "opt/zocko-retro/cores/" + z.filename("xenia_edge")
+                with patch.dict(binaries, {key:self.payload[:-1]+b"X"}):
+                    with self.assertRaisesRegex(ValueError, "xenia_edge"):
+                        stage.restore_xbox(cache)
+                self.assertFalse(list(cache.iterdir()))
+                stage.restore_xbox(cache)
+                for n, spec in z.XBOX_PINS.items():
+                    self.assertTrue(z.verified(z.target(n, self.arch, cache / n), spec))
+
+    def test_xbox_audit_does_not_fall_back_to_reference(self):
+        self.xbox_session()
+        dest = self.root / "image" / "cores"
+        libs = dest.parent / "lib"
+        libs.mkdir(parents=True)
+        for spec in z.XBOX_PINS.values():
+            for lib in spec["needed"]:
+                (libs / lib).touch()
+        with patch.object(stage, "pinned_binary", side_effect=ValueError("changed")), \
+                patch.object(stage, "restore_xbox") as restore:
+            with self.assertRaisesRegex(ValueError, "changed"):
+                stage.install_xbox(self.arch, dest, self.root / "cache", audit=True)
+            restore.assert_not_called()
+
     def test_xbox_reference_pins(self):
         wrapper = (z.BASE.parent / "retro-runtime/zocko-retro").read_text()
         for name, spec in z.XBOX_PINS.items():
