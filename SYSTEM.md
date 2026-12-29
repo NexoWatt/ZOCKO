@@ -6,6 +6,8 @@ Installiere die einzelne ARM64-APK. Öffne **System → Handheld-Modus**. Prüfe
 
 ## Google Play und installierte Apps
 
+**ZOCKO OS auf dem Pi 5 ab 0.12.22** · Unter **Apps → Google Play → Android auf dem Pi 5** kannst du [Android im Hintergrund einrichten](os/android/README.md). Für den experimentellen Betrieb sind 8 GiB freier Platz und rund 1,47 GB Download nötig. Mit **Android starten** und **Android öffnen** gelangst du zur Ersteinrichtung. Der Pi ist nicht Google-zertifiziert. Wähle **Play Store öffnen**, falls verfügbar. Die Installation weiterer Spiele hängt von Google und den jeweiligen Apps ab.
+
 **ZOCKO OS auf Pi 5 oder PC** · Für OpenTTD wähle **Apps → Google Play → OpenTTD → Auf ZOCKO installieren**. ZOCKO prüft den Platz für die Linux-Fassung. Im Google-Dialog „Gerät auswählen“ würde die Android-Fassung an das dort ausgewählte Gerät gehen.
 
 **ZOCKO auf Android** · Öffne den Play Store mit demselben Konto wie im Browser. [Google beschreibt die Verknüpfung hier](https://support.google.com/googleplay/answer/6178908?hl=de). Unter **Apps → Google Play → Gerät bei Google Play → Geräte bei Google verwalten** öffnest du die [Geräteliste](https://play.google.com/library/devices). Aktiviere dort bei Bedarf **In Menüs anzeigen**. Gib dem Android-Gerät den Alias **ZOCKO** und wähle **Aktualisieren**. Ein Alias ändert nur den angezeigten Namen. Falls Google die Anmeldung in der eingebetteten Ansicht ablehnt, öffne die Liste im Browser deines Smartphones oder PCs.
@@ -31,7 +33,7 @@ In der gehosteten Webfassung haben eigene HTTPS-Seiten eine feste Rückkehrleist
 
 ## Linux heute
 
-Unter **Apps → Installiert** kannst du die Liste einer laufenden Android-Sitzung für die aktuelle ZOCKO-Sitzung freigeben. Ein in Waydroid verfügbarer Store lässt sich direkt öffnen. Eine App wird vor dem Start erneut geprüft. ZOCKO installiert oder startet keinen Container.
+Unter **Apps → Installiert** kannst du die Liste einer laufenden Android-Sitzung für die aktuelle ZOCKO-Sitzung freigeben. Ein in Waydroid verfügbarer Store lässt sich direkt öffnen. Eine App wird vor dem Start erneut geprüft. Die separate Linux-Desktop-App setzt einen bereits laufenden Container voraus.
 
 Auf einem Linux-Desktop mit Wayland erkennt ZOCKO Android-Spiele aus dem Katalog in einer bereits laufenden Waydroid-Sitzung. Öffne **Bibliothek → Neu suchen → Lokal**. ZOCKO prüft vor dem Start erneut, ob Waydroid und der Spieleintrag verfügbar sind. Die Gerätearchitektur und die Anforderungen des Spiels entscheiden, ob es läuft. ZOCKO OS verwendet X11. Auf dem Pi 5 kannst du mit microSD und einem eigenen Android-Laufwerk [direkt in Android starten](os/android/README.md). Dafür startet der Pi neu.
 

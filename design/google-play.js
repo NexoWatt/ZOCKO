@@ -14,6 +14,8 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
  const native=a=>os()&&window.zockoGames.playOption(a);
  const target=()=>profile().model||'dieses Gerät';
  const pi=()=>host()==='linux'&&profile().arch==='arm64'&&/Raspberry Pi 5/.test(profile().model)&&!!window.zockoGames;
+ const droid=()=>pi()&&window.zockoGames.androidPi?.();
+ const droidOption=['games:droid','Android auf dem Pi 5'];
  const mode=()=>store?'Play Store auf diesem Gerät':wayStore()?'Play Store in Waydroid':
    os()?'ZOCKO OS · '+target()+' · Linux':'Google Play im Web';
  const note=()=>store?'Installation und Käufe bestätigst du im Play Store. Danach findest du die App unter „Installiert“.':
@@ -30,6 +32,7 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
      [...(store||wayStore()?[['play:store','Play Store öffnen']]:[]),
       ['play:web:play_devices','Geräte bei Google verwalten'],
       ...(os()?[['games:linux','Linux-Spiele für ZOCKO']]:[]),
+      ...(droid()?[droidOption]:[]),
       ...(pi()?[['games:android','Android per USB']]:[]),['dismiss','Zurück']]);
  }
  function inventory(data){
@@ -94,6 +97,7 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
    const list=filter=>apps.filter(filter).map(appCard).join('');
    if(page==='open'){
      if(store||wayStore())body+=card('play:store','Google Play Store',mode(),'Store öffnen','shop','#18866d');
+     if(droid())body+=card(...droidOption,'Experimentell · Ohne Neustart',linuxRuntime?'Android verwalten':'Android einrichten','gear','#18866d');
      if(os()){
        body+=games.filter(native).map(gameCard).join('');
        body+=card('games:linux','Weitere Linux-Spiele','Für dieses ZOCKO-Gerät','Lokal installieren','pad','#18866d');
@@ -138,6 +142,7 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
    if(store)options.push(['play:store:'+a.id,'Im Play Store öffnen']);
    else{
      if(wayStore())options.push(['play:store','Play Store in Waydroid']);
+     else if(droid())options.push(droidOption);
      if(os()&&!option&&a.steamId)options.push(['free:title:'+a.steamId,'PC-Version bei Steam prüfen']);
      options.push(['play:web:'+(isMedia?'play_':'playfor_')+a.id,os()?'Google Play für Android-Geräte':'Google Play im Web']);
    }
@@ -184,6 +189,7 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
        if(await openExternal('waydroid:'+(item.playId||item.mediaPackage),null))return;
      }else if(cmd==='store'&&(!arg||item)){
        if(store&&android.openPlayStore(item?.playId||item?.mediaPackage||''))return;
+       if(!arg&&wayStore()&&droid())return window.zockoGames.action('droid:store');
        if(!arg&&wayStore()&&await openExternal('waydroid:com.android.vending',null))return;
      }else if(cmd==='web'&&webIds.has(arg)){
        const url=get(arg)?.url;

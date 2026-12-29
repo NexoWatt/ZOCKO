@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.22 · Android im Hintergrund auf dem Pi 5**\n\n"
+           "- **Apps → Google Play → Android auf dem Pi 5** richtet Waydroid auf Wunsch ein. Download rund 1,47 GB, mindestens 8 GiB freier Speicher. Kein Neustart oder zusätzliches USB-Laufwerk nötig.\n"
+           "- **Android starten → Android öffnen** führt zur Ersteinrichtung. Bei erkanntem Play Store kannst du weitere Spiele direkt dort suchen. Über **Installierte Apps** lassen sich auch Spiele außerhalb des ZOCKO-Katalogs aufrufen.\n"
+           "- **Experimentell** · Der Pi ist nicht Play-Protect-zertifiziert. Google-Anmeldung, Spiele, Grafik und Controller sind auf echter Pi-Hardware noch zu prüfen. Halte Maus und Tastatur bereit. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.22/os/android/README.md)\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen**"
+           if tag == "v0.12.22" else "")
         + ("\n\n**ZOCKO 0.12.21 · PlayStation Remote Play und lokale Installation**\n\n"
            "- **Remote → PlayStation → PS5 koppeln** sucht deine eingeschaltete Konsole im Heimnetz. Gib den öffentlichen PSN-Namen und die achtstellige PIN in ZOCKO ein. A/Kreuz öffnet die Bildschirmtastatur. Auch eine USB-Tastatur und PS4 werden unterstützt.\n"
            "- **Jetzt koppeln** fragt die Konto-ID bei FlipScreen mit deinem PSN-Namen ab. Die PIN bleibt im Heimnetz. Bei einem privaten Profil oder blockierter Suche wähle **Manuelle Konto-ID**. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.21/os/README.md#playstation-mit-psn-namen-und-pin-koppeln)\n"
