@@ -9,7 +9,7 @@
 - **Android** · Öffne **Apps → Google Play** und bestätige die Installation im vorhandenen Play Store. Unter **Apps → Installiert** gibst du deine lokale Liste einmal frei. Mit **A** startest du Apps und Spiele. Sortiere nach Name oder Kategorie.
 - **Streaming** · Unter **Apps → Streaming** findest du YouTube, Netflix, Prime Video und Disney+. Verfügbarkeit und Wiedergabe hängen vom Gerät und vom Anbieter ab.
 - **Retro → Konsolen** · Wähle die Konsole, dann das Spiel. ZOCKO verwendet die passende Startoption. Deine bisherigen Profile bleiben erhalten. [Mehrspieler und Bluetooth](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
-- **Pi 5 und PC mit ZOCKO OS** · Google Play im Web installiert auf kompatiblen Android-Geräten. Die X11-Abbilder enthalten keine Android-Laufzeit. Für den Pi gibt es einen getrennten [Android-Start per USB](os/android/README.md). Auf dem Linux-Desktop unterstützt ZOCKO bereits laufende Waydroid-Sitzungen.
+- **Pi 5 und PC mit ZOCKO OS** · Google Play im Web installiert auf kompatiblen Android-Geräten. Für den Pi 5 beschreibt die [Android-Anleitung](os/android/README.md) den experimentellen Start im Hintergrund ab 0.12.22 und den separaten USB-Start. Auf dem Linux-Desktop unterstützt ZOCKO bereits laufende Waydroid-Sitzungen.
 
 [Apps einrichten](SYSTEM.md#google-play-und-installierte-apps) · Tests mit simulierten Geräten. Praxistests auf dem Pi 5 und Android TV sowie die geschützte Videowiedergabe stehen aus.
 

@@ -1,5 +1,34 @@
 # Android auf dem Raspberry Pi 5
 
+## Android im Hintergrund ab 0.12.22 · experimentell
+
+Mit ZOCKO OS auf einem Raspberry Pi 5 kannst du [Waydroid](https://waydro.id/) über das Menü einrichten. Android läuft nach dem Start in einem Linux-Container. ZOCKO bleibt geöffnet. Der Android-Start von USB ist eine separate Option weiter unten.
+
+### Einrichten und Spiele installieren
+
+1. Prüfe unter **System → Speicherplatz**, dass du mindestens **8 GiB frei** hast. Plane zusätzlich Platz für Spiele ein. Halte Maus und Tastatur bereit.
+2. Wähle **Apps → Google Play → Android auf dem Pi 5 → Download prüfen**. Mit **Herunterladen und installieren** bestätigst du den einmaligen Download von rund 1,47 GB über SourceForge. Du kannst währenddessen ins Menü zurückkehren. Die Karte muss im Pi bleiben.
+3. Öffne dieselbe Kachel und wähle **Android starten**. Beim ersten Start kann die Einrichtung einige Minuten dauern. Wähle **Android öffnen** für die Android-Oberfläche.
+4. Sobald der Play Store als startbare App erkannt ist, erscheint **Play Store öffnen**. Suche Spiele direkt dort. Die Auswahl ist unabhängig vom ZOCKO-Katalog. Anmeldung, Installation und Updates erfolgen in Android. Der Google-Dialog im Linux-Browser kann weiterhin das Smartphone als Ziel anzeigen.
+5. Mit **Home** oder **Super + Z** kommst du zurück. Unter **Installierte Apps** kannst du die lokale Liste der startbaren Apps freigeben. Spiele außerhalb des ZOCKO-Katalogs stehen in dieser Liste, sobald Android sie meldet. Bei Bedarf aktualisiere die Liste.
+6. Speichere vor dem Beenden deine Spiele. **Android beenden** schließt alle Android-Apps. Installierte Spiele und Einstellungen bleiben auf der Datenpartition. Nach einem Neustart wählst du wieder **Android starten**. Zum Einrichten ist kein Neustart erforderlich.
+
+### Wenn Spiele oder die Anmeldung fehlen
+
+Der Pi ist durch die Einrichtung **kein von Google zertifiziertes Android-Gerät**. [Google beschreibt mögliche Einschränkungen](https://support.google.com/googleplay/answer/7165974?hl=de). Der [Hinweis von Waydroid zu Google Play](https://docs.waydro.id/faq/google-play-certification) gilt auch für das ARM64-Abbild. Google kann die Anmeldung oder eine App ablehnen. Spiele können beispielsweise Touch-Eingabe, bestimmte Grafikfunktionen oder eine Integritätsprüfung benötigen. Die Controller-Steuerung des ZOCKO-Menüs gilt nicht automatisch für Android-Apps. Prüfe zunächst ein kostenloses Spiel. Verwende auf einem ungetesteten System keine sensiblen Konten.
+
+**Wenn Google „Gerät ist nicht zertifiziert“ meldet** · In der laufenden Sitzung findest du **Google-Anmeldung prüfen → Geräte-ID anzeigen**. Nur nach deiner Bestätigung liest ZOCKO die numerische Android-ID des Google Services Framework aus dem Container. Der QR-Code enthält nur die öffentliche [Registrierungsseite von Google](https://www.google.com/android/uncertified). Falls Google die Registrierung für dein eigenes Konto anbietet, trage die Nummer dort selbst ein. Teile sie nicht im Chat oder auf einem Foto. Warte einige Minuten, beende Android und starte es erneut. Diese Registrierung ersetzt keine Herstellerzertifizierung und garantiert keinen Zugang zu bestimmten Spielen.
+
+Bei einem abgebrochenen Download öffne die Kachel erneut und prüfe Netzwerk, Uhrzeit und freien Speicher. Wenn Android nicht reagiert, wähle **Android beenden** und starte es erneut. Spiele und Konten werden auf dem Pi gespeichert. Ein Systemwechsel oder ein Rollback entfernt diese Daten nicht. Melde dich vor der Weitergabe des Geräts in Android ab und sichere deine Spielstände.
+
+### Herkunft und Teststand
+
+ZOCKO liefert die Hostwerkzeuge mit. Beim bestätigten Download prüft es Größe und SHA-256 der festgelegten ZIP-Dateien aus den Waydroid-Verzeichnissen [System, ARM64 GAPPS](https://ota.waydro.id/system/lineage/waydroid_arm64/GAPPS.json) und [Vendor, ARM64 MAINLINE](https://ota.waydro.id/vendor/waydroid_arm64/MAINLINE.json). Die Basisabbilder sind an diese Ausgabe gebunden. Der Container hat keinen automatischen System-Updater. Die geprüften Abbilder liegen unter `/data/waydroid`, die Benutzerdaten im persistenten ZOCKO-Profil. Der Zugriff auf den Play Store erfolgt in Android. ZOCKO benötigt dafür kein Google-Passwort.
+
+Geprüft wurden die ARM64-Hostwerkzeuge, die Paketquellen, die Menüabläufe und die Sitzungssteuerung mit simulierten Geräteantworten. Die vollständige Inbetriebnahme auf dem Pi 5 einschließlich der Anmeldung bei Google, Beschleunigung, Ton und Eingabegeräte ist noch offen.
+
+## Android vom USB-Laufwerk
+
 ZOCKO kann einen Raspberry Pi 5 Model B für den nächsten Start auf ein eigenes Android-USB-Laufwerk umschalten. Android läuft dabei direkt auf dem Pi. Der Wechsel erfordert einen Neustart. **Die Funktion ist experimentell. Ein Start mit dem hier beschriebenen Android-Abbild auf einem echten Pi 5 wurde im Rahmen dieser Freigabe nicht geprüft.**
 
 ## Vorbereiten

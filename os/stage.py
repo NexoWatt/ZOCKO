@@ -204,6 +204,9 @@ write('etc/chromium/native-messaging-hosts/org.zocko.keyboard.json',
       (src/'web-keyboard/org.zocko.keyboard.json').read_text())
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
+else:
+    from android.stage_runtime import install
+    install(root)
 base=root/'usr/share/zocko'
 for name in ['slots.py','ota.py','usb_update.py','previous-system.json']:
     shutil.copyfile(src/name,base/'linux'/name)

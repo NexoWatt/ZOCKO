@@ -3,6 +3,7 @@ import hashlib,json,os,sys,struct
 from pathlib import Path
 from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
+from android.stage_runtime import verify as verify_android_runtime
 src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 if os.environ.get("ZOCKO_CI_TRIM") == "1":
@@ -12,6 +13,7 @@ if os.environ.get("ZOCKO_CI_TRIM") == "1":
             raise ValueError(f"Lokale Konfiguration im öffentlichen Abbild gefunden ({config})")
 verify_remote(src)
 verify_bluetooth(src)
+verify_android_runtime(src)
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
 for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
@@ -22,7 +24,8 @@ for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navi
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()
 assert (src/"usr/lib/libseccomp.so.2").exists()
-assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()
+for helper in ("android_boot.py", "android_host.py", "android_session.py"):
+    assert (src/"usr/share/zocko/linux"/helper).read_bytes() == (Path(__file__).parent/"android"/helper).read_bytes()
 assert (src / "usr/bin/qrencode").is_file()
 for helper in ("premium_service.py", "premium_graphics.py", "premium_backup.py", "premium_usb.py",
                "premium_monitor.py", "premium_remote_pro.py", "premium_lan.py", "premium_link.py",
