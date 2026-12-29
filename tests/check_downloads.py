@@ -77,12 +77,16 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.16', True, fallback=True)
+    check(nojs, '0.12.17', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
-    assert '0.12.16 Beta' in nojs.locator('#neu summary').text_content()
+    assert '0.12.17 Beta' in nojs.locator('#neu summary').text_content()
     news = nojs.locator('#neu').text_content()
-    assert all(word in news for word in ('Steam in ZOCKO','Controller','Einstellungen','Pi 5','Home','TV-Oberfläche','Praxistests'))
+    assert all(word in news for word in ('Pro Controller','Bluetooth','USB hat Vorrang','2 und 3','LEDs','Pi 5','Praxistests'))
     assert nojs.locator('#neu a[href="#remote-koppeln"]').count() == 1
+    assert nojs.locator('#neu a[href="#spielerplaetze"]').count() == 1
+    slots = nojs.locator('#spielerplaetze').text_content()
+    for word in ('Spieler 1', 'Automatisch zuordnen', 'Kopplung', 'Spieler-LEDs', 'Noch keine Spieleingabe', 'Home'):
+        assert word in slots, word
     setup = nojs.locator('#remote-koppeln').text_content()
     for word in ('View/Share','Y/Dreieck','L1/R1','Sunshine','Base64','Xbox','4K','Home'):
         assert word in setup, word
@@ -194,6 +198,8 @@ with sync_playwright() as pw:
     check(page, '0.11.9', False)
     page.tap('.intro a[href="#neu"]')
     page.wait_for_selector('details#neu[open]')
+    page.tap('#neu a[href="#spielerplaetze"]')
+    page.wait_for_selector('details#spielerplaetze[open]')
     page.tap('#neu a[href="#steam-pad"]')
     page.wait_for_selector('details#steam-pad[open]')
     page.tap('#neu a[href="#remote-koppeln"]')
@@ -208,15 +214,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.12.15', True)
-    upcoming = release('0.12.16', True)
+    previous = release('0.12.16', True)
+    upcoming = release('0.12.17', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.12.15', True)
+    check(page, '0.12.16', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.16', True)
+    check(page, '0.12.17', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     assert page.inner_text('[data-card] small') == '260 MB'
     for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
@@ -230,7 +236,7 @@ with sync_playwright() as pw:
     visit([upcoming,release('0.12.0')])
     check(page,'0.12.0',False)
     page.tap('#switch')
-    check(page,'0.12.16',True)
+    check(page,'0.12.17',True)
     page.tap('#switch')
     check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
@@ -274,7 +280,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.16', True, fallback=True)
+    check(page, '0.12.17', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
