@@ -23,7 +23,7 @@ def replace_part(source, start, end, value):
 def backend(text):
     text = change(text, "img-src 'self' data: blob:", "media-src 'self' blob:; img-src 'self' data: blob:")
     text = change(text, 'limit = 4096 if route == "api/browser" else 512',
-                  'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 24576 if route == "api/premium-link" else 4096 if route == "api/browser" else 512')
+                  'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 24576 if route in ("api/premium-link", "api/premium-online") else 4096 if route == "api/browser" else 512')
     # Only the private, local menu. Gamepad events are not DOM activation events.
     text = change(text, '"--class=ZockoConsole", "--ozone-platform=x11"',
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--start-fullscreen", "--force-dark-mode", "--autoplay-policy=no-user-gesture-required"')
@@ -131,16 +131,29 @@ def stock_core(name, paths):''')
             # The launcher, never the privileged OS service, owns checkout.
             import premium_service
             return self.reply(200, premium_service.handle(data))
-        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass", "api/premium-link"):
+        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass", "api/premium-link", "api/premium-online", "api/premium-core"):
             import premium_service
-            if not premium_service.handle({"action":"premium-status"}).get("active"):
+            # A running game presents its random short-lived session capability.
+            # Do not spawn a receipt-verification process for every video frame.
+            if route == "api/premium-core" and isinstance(data, dict) and data.get("action") in ("frame", "stop"):
+                import premium_core
+                return self.reply(200, premium_core.handle(data, self.server, sys.modules[__name__]))
+            active = premium_service.handle({"action":"premium-status"}).get("active") is True
+            if route == "api/premium-online":
+                import premium_online
+                return self.reply(200, premium_online.handle(data, active))
+            if route in ("api/premium-lan", "api/premium-link"):
+                guest_ops = ("join", "leave", "poll", "answer", "on", "off")
+                if not active and (not isinstance(data, dict) or data.get("action") not in guest_ops):
+                    return self.error(403, "Nur der Gastgeber benötigt Premium.")
+                import premium_link, premium_lan
+                rooms = premium_link if route == "api/premium-link" else premium_lan
+                return self.reply(200, rooms.handle(data, active=active))
+            if not active:
                 return self.error(403, "Premium ist nicht aktiv.")
-            if route == "api/premium-link":
-                import premium_link
-                return self.reply(200, premium_link.handle(data))
-            if route == "api/premium-lan":
-                import premium_lan
-                return self.reply(200, premium_lan.handle(data))
+            if route == "api/premium-core":
+                import premium_core
+                return self.reply(200, premium_core.handle(data, self.server, sys.modules[__name__]))
             if route == "api/premium-pass":
                 return self.reply(200, premium_service.player_pass(data))
             if route == "api/premium-monitor":
@@ -713,7 +726,8 @@ async function openCart(a,checkpoint){""")
              "premium_rewind", "premium_capture", "premium_family", "premium_backup",
              "premium_multi", "premium_quick", "premium_achievements", "premium_pad_pro",
              "premium_monitor", "premium_remote_pro", "premium_race", "premium_lan",
-             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium_peer", "premium_share", "premium")
+             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium_peer", "premium_core",
+             "premium_arena", "premium_pcparty", "premium_share", "premium")
     styles = "\n".join((HERE / (name + ".css")).read_text() for name in
                        ("premium_stats", "premium_cup", "premium", "premium_capture", "premium_family",
                         "premium_monitor", "premium_remote_pro", "premium_share"))
@@ -864,7 +878,8 @@ def install(target):
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
     # Keep the optional Store modules independent of the OS controller list.
     for helper in ("premium_service", "premium_graphics", "premium_backup", "premium_usb",
-                   "premium_monitor", "premium_remote_pro", "premium_lan", "premium_link"):
+                   "premium_monitor", "premium_remote_pro", "premium_lan", "premium_link",
+                   "premium_online", "premium_core", "premium_retro_worker"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())

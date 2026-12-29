@@ -125,7 +125,7 @@ const premium=(()=>{
  }
  function landing(message=''){
    const owned=active();
-   const title=owned?'Premium · Testlizenz':current.enabled?'Premium · Testmodus':'Premium · Vorschau';
+   const title=current.developer?'Premium · Entwicklertest':owned?'Premium · Testlizenz':current.enabled?'Premium · Testmodus':'Premium · Vorschau';
    const hint=message||(owned?'Aktives Profil · '+premiumProfiles.name(premiumSlot)+'   /   Lokale Extras funktionieren offline.':
      'Alle bisherigen Funktionen bleiben kostenlos. Externe Spiele und Abos sind separat.');
    const intro='<div class="zp-price"><div><b>'+price+'</b> einmalig · kein Abo</div><small>'+
@@ -174,13 +174,14 @@ const premium=(()=>{
      card('comeback',drive,'Comeback','Wo war ich?','zp-orbit')+'</div>'+
      '<small class="zp-foot">¹ Zielwert für unterstützte lokale Spiele. Monitor und Hardware bestimmen die erreichbare Bildrate.</small>';
    const options=[];
-   if(owned)options.push(['premium:backup','Testlizenz sichern']);
+   if(current.developer)options.push(['premium:stop-test','Entwicklertest beenden']);
+   else if(owned)options.push(['premium:backup','Testlizenz sichern']);
    else if(current.enabled)options.push([current.pending?'premium:resume':'premium:info',current.pending?'Test fortsetzen':'Testkauf mit PayPal oder Karte']);
    if(current.enabled&&!owned&&!current.pending)options.push(['premium:import','Wiederherstellen']);
-   if(!current.enabled)options.push(['premium:info','So funktioniert der Kauf']);
+   if(!current.enabled&&!owned)options.push(['premium:info','So funktioniert der Kauf'],['premium:developer','Entwicklercode']);
    if(!owned&&premiumStats.hasData())options.push(['pstats:delete','Spieltagebuch löschen']);
    options.push(dismiss);
-   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · 2 Geräte','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
+   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · Gäste kostenlos','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
    if(lastCard&&!message)jump(lastCard);
  }
  function info(){
@@ -290,6 +291,29 @@ const premium=(()=>{
    premiumStats.action(key);
    if(modal.firstChild)modal.firstChild.dataset.zpBack='home';
  }
+ let enterToken;
+ function developer(){
+   const form=panel('Entwicklercode','Nur für die lokale Vorschau. Die Freischaltung endet mit dem Neustart des Launchers. Keine Zahlung.',
+     [['premium:dev:accept','Test starten'],['premium:dev:undo','Löschen'],backHome],
+     '<div class="zp-name" aria-live="polite">0 / 24</div><div class="zp-keys">'+[...'1234567890'].map(n=>btn('premium:dev:'+n,n,'plain')).join('')+'</div>');
+   let digits='';
+   enterToken=async k=>{
+     if(!form.isConnected||modal.hidden||active()||current.enabled)return;
+     if(/^[0-9]$/.test(k)&&digits.length<24)digits+=k;
+     if(k==='undo')digits=digits.slice(0,-1);
+     if(k==='accept'){
+       if(digits.length!==24)return show('Bitte alle 24 Ziffern eingeben.');
+       enterToken=null;
+       const req=hostAPI('premium',{action:'premium-developer',code:digits});
+       digits='';
+       const reply=await req.catch(()=>null);
+       if(reply?.ok)accept(reply);
+       if(form.isConnected)landing(reply?.ok?'Lokaler Entwicklertest aktiv. Er endet beim Neustart.':reply?.error||'Prüfung fehlgeschlagen.');
+       return;
+     }
+     form.querySelector('.zp-name').textContent=digits.length+' / 24 · '+Array.from({length:6},(_,i)=>'•'.repeat(digits.slice(i*4,i*4+4).length).padEnd(4,'–')).join(' ');
+   };
+ }
  function action(key){
    const [op,a,b,c]=key.split(':'),i=Number(a),j=Number(b),n=Number(c);
    const valid=x=>Number.isInteger(x)&&x>=0&&x<3;
@@ -297,6 +321,10 @@ const premium=(()=>{
      if(modal.hidden)lastCard=null;
      return request('status');
    }
+   if(op==='dev')return enterToken?.(a);
+   enterToken=null;
+   if(key==='developer'&&!current.enabled&&!active())return developer();
+   if(key==='stop-test'&&current.developer)return request('stop-test');
    if(key==='more')return jump('premium:smart');
    const extra=modal.querySelector('.zp-landing .zp-more + .zp-grid');
    if(extra)lastCard=[...extra.querySelectorAll('button')].find(x=>x.dataset.action==='premium:'+key)?.dataset.action;
@@ -313,6 +341,7 @@ const premium=(()=>{
    if(['smart','anywhere','night','doctor'].includes(op))return premiumSmart.action(key);
    if(['ghost','challenge'].includes(op))return premiumRace.action(key);
    if(op==='pass')return premiumPass.action(key);
+   if(op==='pcparty')return premiumPCParty.action(key);
    if(op==='share')return premiumShare.action(key);
    if(op==='lan')return premiumLan.action(key);
    if(op==='timeline')return premiumTimeline.action(key);

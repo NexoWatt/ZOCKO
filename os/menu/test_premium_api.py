@@ -22,11 +22,13 @@ def check(path):
     import premium_monitor
     import premium_lan
     import premium_link
+    import premium_core
+    import premium_online
     import premium_remote_pro
     import premium_backup
     import premium_service
     import zocko_os
-    for module in (premium_service, premium_backup, premium_monitor, premium_remote_pro, premium_lan, premium_link):
+    for module in (premium_service, premium_backup, premium_monitor, premium_remote_pro, premium_lan, premium_link, premium_online, premium_core):
         assert Path(module.__file__).parent == path / "linux"
     assert "premium:home" in (path / "web/index.html").read_text()
     assert "premium:home" not in (source / "web/index.html").read_text()
@@ -60,6 +62,17 @@ def check(path):
                 assert post(data, origin="https://external.invalid")[0] == 403
                 assert post(data, "os")[0] == 403
             assert post(targets)[0] == post(attach)[0] == 403
+            for route in ("premium-core", "premium-online"):
+                assert post({},route,origin="https://outside.invalid")[0]==403
+                assert post({},route,session="/")[0]==403
+            assert post(dict(action="open",confirm="yes",id="rom:"+"b"*32),"premium-core")[0]==403
+            assert not post(dict(action="frame",session="pretend",steps=1,pads=[0]*4),"premium-core")[1]["ok"]
+            assert not post(dict(action="stop",session="pretend"),"premium-core")[1]["ok"]
+            with patch.object(premium_online, "handle", return_value={"ok":True}) as online:
+                assert post(dict(action="answer",answer="0"*25000),"premium-online")[0]==400
+                guest = dict(action="answer",answer="0"*16000)
+                assert post(guest,"premium-online")== (200,{"ok":True})
+                online.assert_called_once_with(guest,False)
             assert not net.called and not privileged.called and not files.called
             for route, module, action in (("premium-remote-pro", premium_remote_pro, "check"),
                                           ("premium-lan", premium_lan, "host"),
@@ -71,6 +84,12 @@ def check(path):
                     assert post(req, route, origin="https://external.invalid")[0] == 403
                     assert post(req, route)[0] == 403
                     handler.assert_not_called()
+                    if route in ("premium-link", "premium-lan"):
+                        assert post(dict(action="start"),route)[0] == 403
+                        guest = dict(action="join",code="00000000")
+                        assert post(guest,route)==(200,{"ok":True})
+                        handler.assert_called_once_with(guest,active=False)
+                        handler.reset_mock()
                     with patch.object(premium_service, "handle", return_value={"ok": True, "active": True}):
                         if route == "premium-link":
                             assert post(dict(action=action, offer="x"*25000), route)[0] == 400
@@ -78,7 +97,10 @@ def check(path):
                         else:
                             assert post(dict(action=action, extra="x"*520), route)[0] == 400
                         assert post(req, route) == (200, {"ok": True})
-                        handler.assert_called_once_with(req)
+                        if route in ("premium-link", "premium-lan"):
+                            handler.assert_called_once_with(req,active=True)
+                        else:
+                            handler.assert_called_once_with(req)
                         assert not privileged.called and not net.called
             with patch.object(premium_service, "_qr", return_value="sample-image") as qr:
                 code = {"code": "LINA-1000000000"}

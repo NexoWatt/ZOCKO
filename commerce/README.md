@@ -17,7 +17,7 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 | Ghost | Fahre in Kurvenwind gegen deine beste Spur oder eine lokal freigegebene Fahrt. |
 | Time Machine | Starte im integrierten Spieler bei einem von sechs früheren Speicherzeitpunkten. |
 | Nachtmodus | Senke die Lautstärke und wähle für ein geeignetes PC-Spiel ein sparsameres Grafikziel. |
-| Party-Stream | Spiele zu zweit an zwei Bildschirmen mit einer laufenden NES-Partie. Orbit-Duell ist dabei. |
+| Party-Stream | Lade bis zu drei Gäste zum Mitspielen oder Zuschauen ein. Nur der Gastgeber braucht Premium. Neonpass und Orbit-Duell sind dabei. |
 | LAN-Party | Prüfe vor dem Start an zwei bis acht Geräten im Heimnetz, wer das gewählte Spiel installiert hat und bereit ist. |
 | Comeback | Sieh nach, wann du gespielt hast, lies die verfügbare Spielhilfe und notiere dein nächstes Ziel. |
 | Game Roulette | Stimmt am Fernseher mit einem weitergereichten Controller über drei Vorschläge ab. |
@@ -125,24 +125,39 @@ Der Pass ist eine offline lesbare Kopie. Er enthält keine Passwörter, Cookies,
 
 **Ein Bildschirm.** Party liest beim Öffnen die zugeordneten Spielerplätze. Mit **Neu zählen** nach dem Verbinden aktualisieren. Die Gruppe kann die Personenzahl ändern und installierten PC-Titeln selbst die lokale Spielerzahl zuweisen. SuperTuxKart ist für bis zu vier Personen voreingestellt. Drei ZOCKO-Spiele sind für abwechselnde Runden gekennzeichnet. Game Roulette kann direkt oder aus der Party mit den passenden Vorschlägen gestartet werden. Ein bis acht Personen geben den Menü-Controller weiter. Bei Gleichstand entscheidet das Los. Das Ergebnis startet erst nach Bestätigung.
 
-#### Party-Stream mit zwei Bildschirmen
+#### Party-Stream mit bis zu vier Geräten
 
-Ein Spiel läuft im integrierten NES-Spieler des Gastgebers. Die zweite Konsole empfängt das Spielbild mit optionalem Ton und sendet ihre acht NES-Tasten an Controller 2. Die Spieldatei bleibt beim Gastgeber. Beide Geräte benötigen in diesem Test eine aktive Premium-Freischaltung außerhalb der Kinderansicht. Eine zentrale Anmeldung bei ZOCKO ist dafür nicht nötig.
+**Nur der Gastgeber benötigt Premium.** Er startet ein Spiel. Bis zu drei Gäste können ohne eigenen Premium-Kauf mitspielen oder zuschauen. Ein Zuschauer belegt einen Geräteplatz. Das Spiel bleibt beim Gastgeber. Gamepads, Bild und optional Ton laufen direkt zwischen den Konsolen im Heimnetz oder über den eingerichteten Online-Dienst. Alle Geräte müssen eine ZOCKO-Version mit Party-Stream verwenden. Die Kinderansicht ist von der Party ausgeschlossen.
 
-1. **Gastgeber** öffnet **Store → Premium → Party-Stream → Spiel anbieten**. Mit **Orbit-Duell** könnt ihr sofort spielen. Alternativ ein kompatibles eigenes NES-Modul mit lokalem Zweispielermodus wählen. Nur Inhalte verwenden, die ihr auf diese Weise gemeinsam spielen dürft. **Raum öffnen** zeigt Adresse und achtstelligen Code.
-2. **Gast** wählt **Als Spieler 2 beitreten**. Adresse und Code mit dem Steuerkreuz und A eingeben. Nach der Prüfung die Verbindung anfragen.
-3. **Gastgeber** wählt **Zulassen**, wenn der erwartete Gast die Anfrage gerade gestellt hat. Erst nach Freigabe und erfolgreicher Kopplung läuft das Spiel. Bei eigenen Modulen den Zweispielermodus im Spiel einschalten. Ein Spiel für eine Person bekommt dadurch keinen zusätzlichen Spieler.
-4. **Orbit-Duell** stellt oben und unten automatisch passend für Spieler 1 und 2 ein. Steuert euer Schiff mit dem Steuerkreuz, haltet A für Schub und sammelt zuerst acht Kristalle. Nach dem Zieleinlauf startet Spieler 1 mit Start ein neues Rennen.
-5. Mit **R** wechselt jeder unabhängig zwischen ganzem Bild, oben, unten, links und rechts. Bei einem gemeinsamen Spielfeld empfiehlt sich auf beiden Geräten das ganze Bild. Ein vergrößerter Ausschnitt hat die Auflösung und Perspektive des ursprünglichen Spiels. Es wird immer das vollständige Spielbild übertragen. Die Ausschnitte sind kein Sichtschutz.
-6. **L** öffnet beim Gastgeber die Pause und beim Gast die Auswahl für Ton und Verlassen. Bei einem Verbindungsverlust wird Controller 2 freigegeben und das Spiel beim Gastgeber pausiert. Das Menü und die gespeicherten Spielstände bleiben unter seiner Kontrolle. Für eine neue Kopplung die Partie beenden und einen neuen Raum öffnen.
+1. **Gastgeber** öffnet **Store → Premium → Party-Stream** und wählt **Neonpass** oder **Retro-Party**. Die Art der ersten Einladung legt fest, ob der Gast mitspielen oder zuschauen darf. Nur Inhalte verwenden, die ihr auf diese Weise gemeinsam spielen dürft.
+2. **Gast** wählt **Im Heimnetz beitreten**, gibt die lokale IPv4-Adresse und die acht Ziffern mit dem Controller ein und bestätigt die Anfrage. Online reicht der zwölfstellige Code. Für die [Online-Party](PARTY.md) müssen beide Geräte beim gleichen privaten Gruppendienst eingerichtet sein.
+3. **Gastgeber** wählt **Zulassen**, sobald der erwartete Gast die Anfrage gestellt hat. Der erste Gast erhält den nächsten Spielerplatz oder die Zuschauerrolle. Bei Neonpass bleibt das Rennen bis **Weiterspielen** pausiert.
+4. Über **L → Spieler einladen** oder **Zuschauer einladen** weitere Plätze vergeben. Jeder Beitritt erfordert eine neue Kopplung und ausdrückliche Bestätigung. **L → Gäste verwalten** trennt einzelne Gäste. Ein Zuschauer kann nach dem Verlassen mit einer neuen Einladung einen freien Spielerplatz erhalten.
+5. Mit **R** wechselt jeder die Ansicht unabhängig. Bei Neonpass wird automatisch die passende Ecke vergrößert, bei Orbit-Duell die passende Hälfte. Ein Ausschnitt behält die Auflösung und Perspektive des ursprünglichen Bildes. Jeder Gast empfängt das gesamte Spielbild. Die Ausschnitte sind kein Sichtschutz.
+6. **L** öffnet beim Gastgeber die Party-Pause und beim Gast Ton und Verlassen. Bei einem Verbindungsverlust werden die Tasten des betroffenen Controllers freigegeben. **Party beenden** trennt alle Gäste. Im integrierten NES-Spieler bleibt der Gastgeber in der Pause. Eine laufende Neonpass- oder experimentelle Retro-Runde endet.
 
-**Netzwerk.** Nutzt ein vertrauenswürdiges eigenes Heimnetz im selben privaten IPv4-Subnetz. Die Kopplung verwendet UDP 46938 und ist maximal drei Minuten geöffnet. Die Verbindungsdaten werden bei der Kopplung im Heimnetz lesbar übertragen. Der Code dient zur Zuordnung der Geräte. Gebt ihn nur an euren Gast weiter. Keine Portweiterleitung öffnen. Der Stream nutzt eine direkte WebRTC-Verbindung über lokale UDP-Ports. Geräteisolation und gesperrtes mDNS können den Aufbau verhindern. Es werden weder Desktop noch Mikrofon, Kamera oder Anmeldedaten freigegeben. Externe Emulatoren, PC-Spiele und Cloud-Sitzungen sind im Party-Stream bisher nicht angebunden.
+| Spiel oder System | Mitspieler einschließlich Gastgeber | Hinweise |
+| --- | --- | --- |
+| Neonpass | Bis 4 | Vier Kameras auf einer Strecke. Links und rechts lenken, A beschleunigt, B bremst. Energie sammeln und Hindernissen ausweichen. Nach dem Ziel startet Spieler 1 mit Start ein neues Rennen. Kein Spielton. |
+| Orbit-Duell | 2 | Mit dem Steuerkreuz fliegen und A für Schub halten. Wer zuerst acht Kristalle sammelt, gewinnt. Spieler 1 startet mit Start die nächste Runde. |
+| Integrierter NES-Spieler | Bis 2 | Eigenes kompatibles Modul mit lokalem Zweispielermodus wählen und den Modus im Spiel aktivieren. Zuschauen funktioniert auch bei Einzelspielertiteln. |
+| SNES im Testbetrieb | Bis 2 | Einzeldateien SFC, SMC oder FIG. bsnes oder Beetle SNES, FIG nur mit Beetle SNES. |
+| PlayStation im Testbetrieb | Bis 2 | CHD, PBP oder PS-X EXE. PCSX ReARMed oder Beetle PSX. Für Beetle eine eigene passende Firmware unter `/media/zocko/BIOS` bereitstellen. |
+| N64 im Testbetrieb | Bis 4 | Einzeldateien Z64, V64 oder N64. Mupen64Plus-Next mit Angrylion-Softwareausgabe erforderlich. Das Steuerkreuz bildet auch digitale Ausschläge des linken Sticks ab. |
+
+Die drei experimentellen Systeme brauchen einen bereits installierten, zur Laufzeitumgebung passenden Spielkern mit Software-Bildausgabe. Die angegebene Zahl beschreibt die Eingänge. Das Spiel muss diesen Mehrspielermodus unterstützen. R und L sind für ZOCKO reserviert, RT und LT übernehmen im Spiel R und L. Der Spielkern läuft in einem separaten Benutzerprozess auf x86-64 oder ARM64 mit libseccomp. Dateibasierte Kerne erfordern Landlock ab ABI 3. Reine Grafiktreiber-Kerne, Archive, CUE-Listen und externe Installationsprogramme werden nicht geladen. Auf dem Pi sind Geschwindigkeit und Treiberkompatibilität noch zu prüfen. Für eine private Kopie der Spieldatei ist vorübergehend zusätzlicher Platz erforderlich. **Spielstände in diesen drei Testmodi sind flüchtig.** Titel, die regulär über RetroArch funktionieren, können in diesem Testmodus ungeeignet sein.
+
+**Netzwerk.** Nutzt im Heimnetz ein vertrauenswürdiges privates IPv4-Subnetz. Die Kopplung verwendet UDP 46938 und ist maximal drei Minuten geöffnet. Die Verbindungsdaten sind bei der Kopplung im Heimnetz lesbar. Keine Portweiterleitung öffnen. Der Stream nutzt eine direkte WebRTC-Verbindung über lokale UDP-Ports. Geräteisolation und gesperrtes mDNS können den Aufbau verhindern. Weder Desktop noch Mikrofon, Kamera oder Anmeldedaten werden freigegeben. Für Internet-Partien gibt es einen getrennten privaten HTTPS-Dienst und einen TURN-Server mit laufenden Übertragungskosten. Ohne diese Einrichtung bleibt die Internet-Party aus.
+
+#### PC-Party über Steam
+
+Über **Party-Stream → PC-Party** öffnet der Gastgeber die Liste installierter Steam-Spiele und startet nach Bestätigung einen passenden Titel. Im Steam-Overlay über die Freundesliste zu [Remote Play Together](https://store.steampowered.com/remoteplay/?l=german) einladen. Der Gast wählt **Als Gast mitspielen → Steam öffnen** und nimmt in Steam an. Nur der Gastgeber braucht das Spiel. Der Assistent prüft den lokalen Bibliothekseintrag. Ob der Titel unterstützt wird und wie viele Personen teilnehmen können, bestimmt Steam mit dem Spiel. Die externe Anmeldung und der Steam-Dialog können zusätzliche Eingaben erfordern. Es gibt keine automatische Einladung, keinen eigenen Zugriff auf Steam-Passwörter und keine Freigabe beliebiger EXE-Dateien. Die Bildausschnitte des ZOCKO-Streams gelten hier nicht.
 
 #### Mehrere Spielinstallationen
 
 Die LAN-Party organisiert die Gruppe. Das Spiel selbst stellt seine Mehrspielerfunktion bereit.
 
-1. Alle Teilnehmer brauchen eine spielberechtigte Installation desselben LAN- oder Online-Titels mit zueinander passenden Versionen und gegebenenfalls Mods. Die neue Lobby benötigt auf jedem Gerät eine aktive Premium-Freischaltung. Der normale Mehrspielermodus des Spiels bleibt unabhängig davon.
+1. Alle Teilnehmer brauchen eine spielberechtigte Installation desselben LAN- oder Online-Titels mit zueinander passenden Versionen und gegebenenfalls Mods. Nur der Gastgeber der Lobby braucht Premium. Gäste treten kostenlos bei. Der normale Mehrspielermodus des Spiels bleibt unabhängig davon.
 2. Auf einer Konsole **LAN-Party → Raum erstellen** öffnen. Wähle SuperTuxKart, Wesnoth, OpenTTD, Luanti oder einen installierten Steam-Titel. Steam-Einträge können Einzelspielertitel sein. Prüfe den Modus vorher.
 3. Auf den anderen Geräten unter **Beitreten** die angezeigte private IPv4-Adresse und den sechsstelligen Raumcode mit dem Controller eingeben. Die Geräte prüfen die Spiel-ID. Versionsprüfung, Lizenzprüfung und Konten bleiben beim Spiel bzw. jeweiligen Anbieter.
 4. Alle melden sich bereit. Der Gastgeber gibt den Start frei. Jedes Gerät bestätigt **Hier starten**. Danach im Spiel eine Partie eröffnen oder beitreten. Bei einem reinen Online-Spiel die Einladungsfunktion des Anbieters verwenden. Der ZOCKO-Raum allein verbindet noch keine laufenden Partien.
@@ -172,6 +187,12 @@ Die freie Oberfläche und der Testserver stehen im Repository. Eine veränderte 
 
 **Nur für Tests.** Der Dienst akzeptiert ausschließlich Stripe-Testschlüssel und Testsitzungen. Verwende Testdaten. Die drei Muster in [demo-pack.json](demo-pack.json) sind öffentlich. Das spätere Verkaufspaket, Schlüssel und Sitzungsdateien gehören weder ins Repository noch ins Systemabbild. Der Server läuft separat vom Gerät.
 
+## Privater Entwicklertest
+
+Ohne eingerichteten Händlerdienst gibt es unter **Store → Premium → Entwicklercode** eine Eingabe für den persönlichen 24-stelligen Testcode. Die Ziffern werden mit dem Controller gewählt. **Test starten** schaltet die lokale Vorschau für die laufende Launcher-Sitzung frei. **Entwicklertest beenden** oder ein Neustart beendet sie. Ein Gast braucht diesen Code nie.
+
+Der Prüfwert im Quellcode ist öffentlich. Der persönliche Code gehört weder in Git noch in Protokolle oder Bildschirmfotos. Er ist wiederverwendbar, nicht gerätegebunden und stellt keinen Kauf dar. Die Prüfung läuft ohne Netzwerk. Der Code wird weder gespeichert noch als Beleg exportiert. Bei eingerichtetem Store ist diese Testfunktion deaktiviert. Vor dem produktiven Vertrieb die Entwicklerfunktion aus dem Verkaufsabbild entfernen.
+
 ## Lokal prüfen
 
 Die Servertests im Projektordner mit Node.js ab 22 unter Linux ausführen. Sie brauchen keine npm-Pakete, Stripe-Zugänge oder externen Netzwerkverbindungen. Für die Oberflächentests werden zusätzlich die reguläre ZOCKO-Buildumgebung mit Python, Playwright und Chromium sowie OpenSSL 3 benötigt.
@@ -184,7 +205,7 @@ ZOCKO_TEST_OS=1 node --test commerce/test.mjs
 make test-store
 ```
 
-Der Party-Stream-Test läuft mit zwei isolierten Chromium-Prozessen, echtem UDP über Loopback, einem WebRTC-Stream und dem integrierten NES-Spieler. Nur die Testkonfiguration erlaubt 127.0.0.1 als Verbindungsadresse. Vor einer Freigabe auf zwei echten Konsolen mit Gamepads, unterschiedlichen Displays, Ton und WLAN sowie Ethernet prüfen. Dabei auch Abbruch, Neuverbindung und die Verzögerung von Controller 2 testen.
+Die Party-Stream-Tests laufen mit zwei bis vier isolierten Chromium-Prozessen, echtem UDP über Loopback, WebRTC, Neonpass und dem integrierten NES-Spieler. Die Prüfung der Retro-Schnittstelle braucht einen C-Compiler und libseccomp und verwendet einen synthetischen Spielkern. Nur die Testkonfiguration erlaubt 127.0.0.1 als Verbindungsadresse. Vor einer Freigabe auf zwei bis vier echten Konsolen mit Gamepads, unterschiedlichen Displays, Ton und WLAN sowie Ethernet prüfen. Dabei auch Abbruch, Neuverbindung und die Verzögerung von Controller 2 testen.
 
 Der lokale HTTP-Test simuliert die Stripe-API inklusive Karte und PayPal, Prüfung des Artikels, Ausfall und Wiederholung, abgelaufener Sitzung, Erstattung und unzulässigen Eingaben. Der zweite Befehl überprüft auch die echte Ed25519-Signatur mit dem Python-Client. Der Test ersetzt keinen Durchlauf in einer Stripe-Sandbox.
 

@@ -61,9 +61,8 @@ def check(browser, stack):
             if url == URL+"api/premium":
                 return route.fulfill(json=dict(ok=True, active=licensed, enabled=True, pack=PACK))
             if url == URL+"api/premium-lan":
-                assert licensed
                 query = route.request.post_data_json
-                result = device.handle(query)
+                result = device.handle(query,active=licensed)
                 calls.append((name,query["action"]))
                 return route.fulfill(json=result)
             if url == URL+"api/launch":
@@ -96,7 +95,8 @@ def check(browser, stack):
         target(page,'leave').wait_for()
 
     preview, _ = device("preview", licensed=False)
-    assert 'Vorschau' in preview.locator('#popup h2').inner_text() and not calls
+    assert 'Kostenlos beitreten' in preview.locator('#popup h2').inner_text() and not calls
+    assert not target(preview,'pick:0').count()
     preview.close()
     host, current = device("A")
     choose(host,'pick:0')
@@ -118,7 +118,7 @@ def check(browser, stack):
     with missing.expect_response('**/api/premium-lan'):
         pad(missing,'b')
     missing.close()
-    guest, _ = device("B")
+    guest, _ = device("B",licensed=False)
     join(guest,code)
     choose(guest,'ready')
     target(host,'start').wait_for()

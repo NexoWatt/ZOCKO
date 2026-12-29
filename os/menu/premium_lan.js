@@ -3,7 +3,7 @@
 const premiumLan=(()=>{
  const prefix='premium:lan:',home=['premium:home','Zurück'],back=['premium:lan','Zurück'];
  const opt=(key,label)=>[prefix+key,label];
- const permitted=()=>premium.active()&&!premiumFamily.locked();
+ const permitted=()=>!premiumFamily.locked();
  const valid=/^(?:zlocal:native:(?:supertuxkart|openttd|wesnoth|luanti)|steam:[1-9][0-9]{0,9})$/;
  const names={supertuxkart:'SuperTuxKart',openttd:'OpenTTD',wesnoth:'The Battle for Wesnoth',luanti:'Luanti'};
  const details='Alle brauchen eine eigene spielberechtigte Installation, passende Versionen und das gleiche Heimnetz. ZOCKO prüft die Spiel-ID. Spielmodus, Anmeldung und Beitritt laufen im Spiel.';
@@ -33,9 +33,9 @@ const premiumLan=(()=>{
  function overview(message=''){
    leave(room);
    confirm=null;draft={host:'',code:''};slot=premiumSlot;
-   if(!permitted())return premium.panel('LAN-Party · Vorschau',
+   if(!premium.active())return premium.panel('LAN-Party · Kostenlos beitreten',
      'Verabredet euch an zwei bis acht ZOCKO-Geräten im Heimnetz. Die Gruppe prüft dasselbe installierte Spiel und meldet sich startklar.',
-     [home],'<p>'+details+'</p>');
+     [home,opt('address','Beitreten'),['premium:share','Party-Stream']],'<p>Nur der Gastgeber braucht Premium. '+details+'</p>');
    premium.panel('LAN-Party',message||'Ein Gerät eröffnet den Raum. Die anderen geben die angezeigte Adresse und den sechsstelligen Raumcode ein.',
      [opt('pick:0','Raum erstellen'),opt('address','Beitreten'),['premium:share','Ein Spiel streamen'],home],
      '<p>'+details+'</p><p>Für vertrauenswürdige Heimnetze. Nur Spiel-ID, zufällige Raumkennungen und Bereitschaft werden ausgetauscht. Keine Kontodaten oder Spieldateien.</p>');
@@ -88,7 +88,7 @@ const premiumLan=(()=>{
      [['premium:'+parent,'Abbrechen'],opt('confirm',host?'Raum öffnen':'Beitreten')],
      '<p>Nur in einem vertrauten Netz verwenden. Die Spiel-ID und der Bereitschaftsstatus bleiben in diesem Raum. Kein automatischer Spielstart.</p>',parent);
    confirm=()=>{
-     if(!owns(panel))return;
+     if(!owns(panel)||(host&&!premium.active()))return;
      confirm=null;
      return open(host?{action:'host',game:selected,confirm:'yes'}:{action:'join',...draft,confirm:'yes'});
    };
@@ -181,6 +181,7 @@ const premiumLan=(()=>{
    const [,op,value]=key.split(':');
    if(premiumFamily.locked()){leave(room);return}
    if(!op||!permitted()||premiumSlot!==slot)return overview();
+   if(!premium.active()&&(['select','pick','start'].includes(op)||room?.host))return overview();
    if(op==='leave')return overview();
    if(room&&owns(room.panel)){
      if(op==='play')return play(room);

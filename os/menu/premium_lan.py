@@ -252,12 +252,15 @@ class Lobby:
         self.room = self.session = None
         self.next_open = self.next_send = 0
 
-    def handle(self, data):
+    def handle(self, data, *, active=True):
         if (type(data) is not dict or not all(type(v) is str and len(v) <= 64 for v in data.values())
                 or os.getuid() != USER or os.geteuid() != USER):
             return dict(ok=False, error=INVALID)
         op = data.get("action")
         with self.lock:
+            if not active and (op in ("host", "start") or
+                               isinstance(self.room, Host) and op not in ("join", "leave")):
+                return dict(ok=False, error="Nur der Gastgeber benötigt Premium.")
             try:
                 if op in ("host", "join"):
                     if data.get("confirm") != "yes":

@@ -12,11 +12,21 @@ from check_system import PAGE, URL
 from test_premium_link import loopback
 
 
-def check(pw, stack):
+def check(pw, stack, online=False):
     assert SOURCE in PAGE and SOURCE != TEST_SOURCE
     fixture = PAGE.replace(SOURCE, TEST_SOURCE).replace(
         'nes.loadROM(data);', "nes.loadROM(data); if(canvas.closest('#console'))window.playing=nes;")
     errors, calls = [], []
+    # In the second run, exercise both kiosk invitation flows without deploying
+    # a group server. Assert the TURN grant reaches the correct adapter, then
+    # use a loopback-only browser fixture. Relay policy has separate tests.
+    service = {"enabled": False, "code":"001002003004"}
+    if online:
+        marker = "const options=config(callbacks),relay="
+        assert fixture.count(marker)==2
+        fixture = fixture.replace(marker, """
+            if(!callbacks.online||callbacks.iceServers?.[0]?.fixture!==true)throw Error('Missing relay');
+            const options=config({}),relay=""")
 
     def until(page, expression):
         # Poll without requiring unsafe-eval in the kiosk's CSP.
@@ -66,10 +76,34 @@ def check(pw, stack):
                 assert host and route.request.post_data_json==dict(id=cart["id"])
                 return route.fulfill(json=dict(ok=True,data=base64.b64encode(premium_duel.cartridge()).decode()))
             if url == URL+"api/premium":
-                return route.fulfill(json=dict(ok=True, active=True, enabled=True, pack=PACK))
+                return route.fulfill(json=dict(ok=True, active=host, enabled=host, pack=PACK if host else None))
+            if url == URL+"api/premium-online":
+                assert online
+                data=route.request.post_data_json
+                op=data["action"]
+                calls.append((op,True))
+                if op=="status":
+                    return route.fulfill(json=dict(ok=True,enabled=service["enabled"]))
+                assert service["enabled"]
+                sid="host" if host else "guest"
+                if op=="prepare":
+                    assert data["role"]==sid and data["confirm"]=="yes"
+                    if not host:
+                        assert data["code"]==service["code"]
+                    reply={"code":service["code"]} if host else {"offer":service["offer"]}
+                    return route.fulfill(json=dict(ok=True,session=sid,iceServers=[{"fixture":True}],**reply))
+                assert data["session"]==sid
+                if op=="poll" and host:
+                    return route.fulfill(json=dict(ok=True,answer=service.get("answer")))
+                if op==("offer" if host else "answer"):
+                    service[op]=data[op]
+                else:
+                    assert op=="leave"
+                return route.fulfill(json=dict(ok=True))
             if url == URL+"api/premium-link":
+                assert not online
                 query = route.request.post_data_json
-                result = device.handle(query)
+                result = device.handle(query,active=host)
                 calls.append((query["action"],result.get("ok")))
                 return route.fulfill(json=result)
             if url.startswith(URL+"api/"):
@@ -87,26 +121,39 @@ def check(pw, stack):
     host, guest = (kiosk(device, i==0) for i,device in enumerate(loopback(stack)))
     try:
         choose(host, "host")
-        # Select a locally discovered .nes file, cancel admission and start over.
-        choose(host, "pick:1")
-        choose(host, "create")
-        host.locator('.zshare-panel h2').filter(has_text='127.0.0.1').wait_for()
-        assert reads==[True]
-        pad(host, 'b')
-        host.locator('.zshare').wait_for(state="detached")
-        assert not host.evaluate("!!Retro.active")
-        host.wait_for_timeout(2100)  # Pairing attempts are rate limited on each kiosk.
-        host.locator('.zp-entry').first.click()
-        choose(host, '')
-        choose(host, "host")
-        choose(host, "pick:0")
-        choose(host, "create")
-        host.locator('.zshare-panel h2').filter(has_text='127.0.0.1').wait_for()
-        title = host.locator('.zshare-panel h2').inner_text()
-        match = re.search(r'(\d{8})$',title)
-        assert match
-        choose(guest, "join")
-        for value in ("127.0.0.1", match[1]):
+        assert not guest.locator('#popup [data-action="premium:share:host"]').count()
+        if online:
+            choose(guest,"internet")
+            guest.locator("#popup h2").filter(has_text="Online-Party einrichten").wait_for()
+            pad(guest,"b")
+            service["enabled"]=True
+            choose(host,"pick:0")
+            choose(host,"netplay")
+            host.locator('.zshare-panel h2').filter(has_text=service["code"]).wait_for()
+            choose(guest,"internet")
+            fields=(service["code"],)
+        else:
+            # Select a locally discovered .nes file, cancel admission and start over.
+            choose(host, "pick:1")
+            choose(host, "create")
+            host.locator('.zshare-panel h2').filter(has_text='127.0.0.1').wait_for()
+            assert reads==[True]
+            pad(host, 'b')
+            host.locator('.zshare').wait_for(state="detached")
+            assert not host.evaluate("!!Retro.active")
+            host.wait_for_timeout(2100)  # Pairing attempts are rate limited on each kiosk.
+            host.locator('.zp-entry').first.click()
+            choose(host, '')
+            choose(host, "host")
+            choose(host, "pick:0")
+            choose(host, "create")
+            host.locator('.zshare-panel h2').filter(has_text='127.0.0.1').wait_for()
+            title = host.locator('.zshare-panel h2').inner_text()
+            match = re.search(r'(\d{8})$',title)
+            assert match
+            choose(guest, "join")
+            fields=("127.0.0.1", match[1])
+        for value in fields:
             for k in value:
                 choose(guest,"key:"+k)
             choose(guest,"next")
@@ -165,16 +212,18 @@ def check(pw, stack):
         pad(guest, 'b')
         pad(guest, 'b')
         assert not guest.evaluate("document.getElementById('frame').inert")
-        assert reads==[True]
+        assert reads==([] if online else [True])
         assert not errors,errors
     except Exception:
         print("Browser errors",errors,"LAN calls",calls)
         for page in [host,guest]:
             print(page.evaluate("document.querySelector('.zshare-panel')?.innerText.replace(/[0-9]{8}/g,'…')||document.getElementById('popup').innerText.slice(0,128)"))
         raise
-    print("OK · two kiosks, admission, live NES game, bottom video, separate pads, scoring and disconnect")
+    print("OK · two kiosks, admission, live NES game, separate pads, scoring and disconnect", "simulated online invitation" if online else "LAN")
 
 
 if __name__ == "__main__":
-    with sync_playwright() as pw, ExitStack() as stack:
-        check(pw,stack)
+    with sync_playwright() as pw:
+        for online in (False,True):
+            with ExitStack() as stack:
+                check(pw,stack,online)

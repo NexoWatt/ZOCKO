@@ -1,4 +1,4 @@
-"""Unprivileged ZOCKO Premium test checkout. Only a signed theme pack unlocks.
+"""Unprivileged ZOCKO Premium test checkout. Signed test purchases and separate local development sessions.
 
 The kiosk receives a PNG, never a checkout URL, device identifier or receipt.
 Only checkout and claim contact the configured test service. The explicit
@@ -7,7 +7,9 @@ backup is a portable signed receipt, not a hardware-bound entitlement.
 import base64
 import contextlib
 import fcntl
+import hashlib
 import http.client
+import threading
 import json
 import os
 from pathlib import Path
@@ -289,17 +291,50 @@ def _request(action, folder, host, key):
     return {**reply, "pending": True, "qr": _qr(url)}
 
 
+# Only for unconfigured preview builds. No master key or purchase receipt.
+# The token never goes to the store. A launcher restart drops the grant.
+DEV_CHECK = "e8c921d5ecfe6900ff7b1997bb1bafd35d94327f4a4826a3dfd053feff649719"
+DEV_LOCK = threading.Lock()
+_developer = False
+
+
+def _preview(data):
+    global _developer
+    action = data["action"]
+    with DEV_LOCK:
+        if action == "premium-developer":
+            raw = data["code"]
+            if (not isinstance(raw, str) or not re.fullmatch("[0-9]{24}", raw)
+                    or not secrets.compare_digest(
+                        hashlib.sha256(("zocko-sandbox-v1/" + raw).encode("ascii")).hexdigest(), DEV_CHECK)):
+                raise _Error("Dieser Testcode ist ungültig.")
+            _developer = True
+        elif action == "premium-stop-test":
+            _developer = False
+        elif action != "premium-status":
+            raise _Error("Der Premium-Test ist auf diesem Gerät nicht eingerichtet.")
+        result = dict(ok=True, enabled=False, active=_developer, pending=False)
+        if _developer:
+            result.update(developer=True, pack=_pack({"version": 1, "themes": [
+                dict(name="Polarlicht", pattern="orbit", base="#111435", glow="#6851ce", accent="#95f2ff"),
+                dict(name="Nachtfahrt", pattern="grid", base="#051d28", glow="#008f93", accent="#78ffcf"),
+                dict(name="Abendrot", pattern="wave", base="#27132d", glow="#c44a6b", accent="#ffcf91")
+            ]}))
+        return result
+
+
 def handle(data):
     if (os.getuid() != USER or os.geteuid() != USER or type(data) is not dict
-            or set(data) != {"action"} or data["action"] not in ACTIONS):
+            or not ((set(data) == {"action"} and data["action"] in (*ACTIONS, "premium-stop-test"))
+                    or (set(data) == {"action","code"} and data["action"] == "premium-developer"))):
         return {"ok": False, "error": "Ungültige Premium-Anfrage."}
     try:
         try:
             host, key = _config()
         except FileNotFoundError:
-            if data["action"] == "premium-status":
-                return dict(ok=True, enabled=False, active=False, pending=False)
-            raise _Error("Der Premium-Test ist auf diesem Gerät nicht eingerichtet.")
+            return _preview(data)
+        if data["action"] not in ACTIONS:
+            raise _Error("Der Entwicklertest ist im eingerichteten Store deaktiviert.")
         with _folder(".config", "zocko", create=True) as folder:
             fcntl.flock(folder, fcntl.LOCK_EX)
             return _request(data["action"], folder, host, key)

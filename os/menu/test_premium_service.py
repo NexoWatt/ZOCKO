@@ -88,6 +88,25 @@ class Premium(unittest.TestCase):
         self.transport.assert_not_called()
         self.assertFalse(self.state.exists())
 
+    def test_local_developer_session_is_volatile_and_separate(self):
+        code = "012345678901234567890123"
+        digest = service.hashlib.sha256(("zocko-sandbox-v1/"+code).encode()).hexdigest()
+        with patch.multiple(service, DEV_CHECK=digest, _developer=False):
+            query = dict(action="premium-developer", code=code)
+            self.assertFalse(service.handle(query)["ok"])
+            self.cfg.unlink()
+            for wrong in [None, 42, code+"0", "0"*24, []]:
+                self.assertFalse(service.handle(dict(query,code=wrong))["ok"])
+            self.assertFalse(service.handle(dict(query, admin=True))["ok"])
+            test = service.handle(query)
+            self.assertTrue(test["developer"] and test["active"])
+            self.assertNotIn(code, str(test))
+            self.assertTrue(self.request("status")["active"])
+            self.request("export",False)
+            self.assertFalse(self.request("stop-test")["active"])
+            self.assertFalse(self.state.exists())
+            self.transport.assert_not_called()
+
     def test_only_exact_commands_from_unprivileged_launcher(self):
         for arg in (None, [], {}, {"action": []}, {"action": "premium-pay"},
                     {"action": "premium-checkout", "amount": 1999},
