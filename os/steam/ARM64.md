@@ -6,7 +6,7 @@ ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf de
 
 1. Starte das **Pi-Abbild**, verbinde den Pi mit dem Internet und prüfe den freien Datenbereich. Die Einrichtung setzt mindestens **10 GiB frei** voraus. Für Spiele, Proton und Systemupdates brauchst du zusätzlich Platz. Unter **System → Speicherplatz → Speicher erweitern** kannst du ungenutzten Platz auf dem ZOCKO-Medium freigeben.
 2. Öffne **System → Spiele → Steam für ARM64** und wähle **Steam herunterladen**. ZOCKO prüft den Kernel und lädt den Client sowie eine separate Debian-Laufzeit. Die Einrichtung verändert weder die Pi-Startdateien noch die Alpine-Paketverwaltung.
-3. Wähle **Steam starten** und melde dich im Client an. Lass den Client seine eigenen Updates und Laufzeiten laden. Für die Ersteinrichtung sind eine Maus und Tastatur hilfreich.
+3. Wähle **Steam starten** und melde dich im Client an. ZOCKO fordert auf dem Pi 5 beim Start die TV-Oberfläche von Steam an. Lass den Client seine eigenen Updates und Laufzeiten laden.
 4. Wähle zunächst ein leichtes Spiel aus deiner Bibliothek. Ein guter Ausgangspunkt für den Test sind 720p und niedrige Grafikdetails. Installiere das Spiel in der Standardbibliothek und wähle in ZOCKO **System → Spiele → Bibliothek neu laden**.
 
 | Spiel | Was du auf dem Pi brauchst |
@@ -18,6 +18,16 @@ ZOCKO OS kann ab 0.12.0 den experimentellen ARM64-Client von Steam direkt auf de
 Für eigene Programme steht im Steam-Fenster der Ordner `/home/zocko/ZOCKO/Downloads` zur Verfügung. Füge nur vertrauenswürdige Dateien als Steam-fremdes Spiel hinzu. Das Steam-Profil hat Schreibzugriff auf diesen Ordner. Ein Windows-Programm braucht auch hier ein passendes Proton für ARM64. ZOCKO führt heruntergeladene Programme nicht automatisch aus.
 
 Die Übersetzung kostet Rechenleistung. Der Pi kann fehlende Vulkan-Funktionen, Arbeitsspeicher, Anti-Cheat-Unterstützung oder einen nicht kompatiblen Kopierschutz nicht durch eine Einstellung ersetzen. Konsolendiscs und Konsolenlizenzen werden dadurch nicht zu PC-Spielen.
+
+## Steam am Fernseher
+
+Über **Start → Steam** öffnest du die [Steam-Übersicht in ZOCKO](../README.md#steam-in-der-bibliothek). Dort findest du deine lokal installierten Spiele und unter **Einstellungen** auch die Controller-Hilfe. Zum Anmelden und zum Ändern der Steam-eigenen Einstellungen wählst du **Steam-Client öffnen**. Mit **Home** oder **PS** kehrst du zu ZOCKO zurück.
+
+Für Anmeldung, Einstellungen und Downloads nutzt ZOCKO auf dem Pi 5 den [Big-Picture-Modus von Steam](https://help.steampowered.com/de/faqs/view/3725-76D3-3F31-FB63). Steam bestimmt die Größe der TV-Oberfläche anhand des Bildschirms und deiner eigenen Steam-Einstellungen. Falls du die Größe ändern möchtest, öffne in Big Picture **Einstellungen → Anzeige**. Einzelne Start-, Update- und Desktopfenster können weiterhin kleiner erscheinen.
+
+Beim ersten Start sowie beim Öffnen einer Store- oder Installationsseite übergibt ZOCKO [Valves Startoption `-gamepadui`](https://store.steampowered.com/news/posts/?enddate=1669850713&feed=s) direkt an den ARM64-Client. Läuft Steam schon, fordert ZOCKO über die lokale Steam-Verbindung zuerst Big Picture und dann die gewünschte Seite an. Eine Installationsanfrage wird nach einem Steam-Update nicht automatisch wiederholt. Öffne sie bei Bedarf erneut.
+
+Die Bildschirmeinstellungen von X11, deine Steam-Konfiguration und die Auflösung laufender Spiele bleiben unverändert. ZOCKO gibt keine zusätzlichen Skalierungsvariablen an Steam, FEX oder Proton weiter. Beim direkten Start eines installierten Spiels entfällt der zusätzliche Wechsel in die TV-Oberfläche.
 
 ## Free-to-Play
 

@@ -4,6 +4,8 @@ Das PC-Abbild für x86-64 enthält die Einrichtung für Steam, die erforderliche
 
 ## Auf dem Steam Deck testen
 
+Bereits eingerichtet? Unter **Start → Steam** kannst du [installierte Spiele direkt in ZOCKO auswählen](../README.md#steam-in-der-bibliothek). **Steam-Client öffnen** wechselt zu Big Picture.
+
 1. Schreibe das **PC-Abbild** auf einen eigenen USB-Datenträger. Alle Daten darauf werden überschrieben. Verwende für Steam möglichst eine schnelle externe SSD mit ausreichend Platz für deine Spiele. Lass die interne SSD mit SteamOS unverändert. Schließe nur ein ZOCKO-Startmedium an.
 2. Schalte das Steam Deck aus. Halte die Leiser-Taste gedrückt und drücke die Einschalttaste. Wähle im Bootmenü den USB-Datenträger.
 3. Verbinde das WLAN unter **System → Netzwerk**. Öffne **System → Speicherplatz → Speicher erweitern**, um ungenutzten Platz am Ende des ZOCKO-Datenträgers der Datenpartition zuzuweisen. Die Einrichtung prüft auf mindestens 10 GiB freien Platz. Plane zusätzlich Platz für Spiele und Systemupdates ein.

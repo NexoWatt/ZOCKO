@@ -495,6 +495,25 @@ def browser(server, service, executable, launch):
         assert launch.call_count==old_launches
         popup("dismiss")
         print("OK · ZOCKO Web start, resume, toolbar address, downloads and Steam handoff")
+        # A Steam handoff rebuilds the menu behind its dialog. B must
+        # return to the visible row, even when the first row is offscreen.
+        for key in ("start", "left", "down", "right", "down", "down"):
+            pad(key)
+        row = page.locator('#os-system [data-action="games:home"].sel')
+        row.wait_for()
+        assert page.locator(".os-options").evaluate("e => e.scrollTop > 0")
+        server.web_menu = "steam:731490"
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.locator('#popup [data-action="free:refresh:731490"]').wait_for()
+        pad("b")
+        assert row.count() == 1 and row.evaluate("""e => {
+            const list=e.closest('.os-options').getBoundingClientRect(), box=e.getBoundingClientRect();
+            return box.top>=list.top && box.bottom<=list.bottom;
+        }""")
+        pad("up")
+        assert page.locator('#os-system [data-action="quality:open"].sel').count()==1
+        assert launch.call_count==old_launches
+        print("OK · Steam handoff restores the visible system row and D-pad navigation")
         tap("page:5")
         page.get_by_text("Installiert", exact=True).first.wait_for()
         assert "Webzugang" in page.locator("main").inner_text()

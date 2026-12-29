@@ -16,6 +16,7 @@ class PairWindows:
     def __init__(self):
         self.main = None
         self.target = None
+        self.steam = None
 
     @staticmethod
     def process(pid, chiaki):
@@ -97,6 +98,14 @@ def external_window(xid, pairing=None):
                     for line in roles):
                 return "StreamPopup"
             return match[1].decode("ascii")
+        # Candidate only. Steam keeps its native gamepad by default.
+        # A manual shortcut must first prove XRes ownership and client identity.
+        steam = re.fullmatch(rb'WM_CLASS = "(steam|steamwebhelper)", "(steam|steamwebhelper)"', wm_class, re.I)
+        if pairing and steam and any(line in (
+                b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG",
+                b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL") for line in roles):
+            pairing.steam = steam.groups()
+            return "SteamClient"
         if pairing and pairing.accepts(xid, wm_class, roles):
             return "PairSetup"
         if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', wm_class, re.I):
@@ -294,8 +303,9 @@ class Overlay:
 class Navigation:
     """Controller routing outside the keyboard. Never inspect a web page."""
 
-    def __init__(self, *, main_stream=False, pairing=False):
-        self.pairing = pairing
+    def __init__(self, *, main_stream=False, pairing=False, steam=None):
+        self.steam = steam
+        self.pairing = pairing or bool(steam)
         self.remote_seen = self.manual = False
         self.main_stream = main_stream
         self.game = False
@@ -361,6 +371,8 @@ class Navigation:
 
     def route(self, action, items):
         if self.pairing:
+            if self.game or (self.steam and action == 'shift'):
+                return
             if action in ('prev', 'next', 'up', 'down', 'left', 'right'):
                 self.link = True
                 return {'prev': 'Shift+Tab', 'next': 'Tab'}.get(action, action.title())
@@ -577,6 +589,14 @@ def main(heartbeat=None):
     def hide():
         nonlocal keyboard
         panel.hide()
+        if nav.steam and nav.direct and not nav.game:
+            # A direct keyboard request must not leave the pointer enabled
+            # after dismissal. A keyboard opened from mouse mode stays there.
+            pairing.target = None
+            bind_pairing(None)
+            pads.set_game(True)
+            nav.game, nav.link = True, False
+            pads.refocus()
         nav.automatic = nav.direct = False
         nav.pending_mode = None
         keyboard = Keyboard()
@@ -783,7 +803,7 @@ def main(heartbeat=None):
     def report():
         nonlocal next_pulse
         now = time.monotonic()
-        playing = game or (target and nav.game and not panel.get_visible())
+        playing = game or (target and not nav.steam and nav.game and not panel.get_visible())
         lease.update(playing, now, watcher.pid if watcher and nav.main_stream else 0)
         if now >= next_pulse:
             if not target:
@@ -794,6 +814,16 @@ def main(heartbeat=None):
                 heartbeat()
             pulse(len(pads.players), now)
             next_pulse = now + 3
+
+    def steam_proof():
+        from browser_input import steam_target
+        return steam_target(target, *nav.steam)
+
+    def steam_lock(proof=None):
+        pairing.target = proof
+        bind_pairing(proof)
+        set_mode(not proof)
+        pads.refocus()
 
     def refresh():
         nonlocal active, target, nav, focused_since, stream, game, watcher, overlay
@@ -811,10 +841,11 @@ def main(heartbeat=None):
             overlay = Overlay()
             active = xid
             focused_since = time.monotonic()
-            pairing.target = None
+            pairing.target = pairing.steam = None
             kind = external_window(xid, pairing) if xid else None
             bind_pairing(pairing.target)
-            nav = Navigation(main_stream=kind == "ZockoStream", pairing=kind == "PairSetup")
+            nav = Navigation(main_stream=kind == "ZockoStream", pairing=kind == "PairSetup",
+                             steam=pairing.steam if kind == "SteamClient" else None)
             game = kind == "Game"
             target = xid if kind and not game else None
             if watcher:
@@ -827,9 +858,12 @@ def main(heartbeat=None):
             # Chromium can ignore startup flags then. Request fullscreen once.
             # A sign-in popup needs a pointer and field navigation. The
             # provider window regains its game lock when it comes forward.
-            set_mode(kind == "ZockoStream", announce=kind == "StreamPopup")
+            set_mode(kind in ("ZockoStream", "SteamClient"), announce=kind == "StreamPopup")
             if target and not nav.pairing:
                 focused.fullscreen()
+        elif nav.steam and not nav.game and steam_proof() != pairing.target:
+            # Steam can switch to Big Picture without changing the XID.
+            steam_lock()
         if target and watcher and watcher.changed() is False:
             focused.fullscreen()
         report()
@@ -872,6 +906,28 @@ def main(heartbeat=None):
                 request = web_keyboard.requested(requests, focused_since, target=target)
             if nav.pairing:
                 request = None
+            # Pads without a View/Menu pair use a long Start to enter mouse
+            # mode. The same gesture is called hold-start once unlocked.
+            if nav.steam and not nav.game and "hold-start" in actions:
+                steam_lock()
+                return True
+            if nav.steam and ("hold-pair" in actions or "hold-keyboard" in actions):
+                # View + Menu toggles mouse/keys. View + Y can open the same
+                # keyboard directly. Neither shortcut forwards a game action.
+                was_locked = nav.game
+                if was_locked:
+                    proof = steam_proof()
+                    if not proof:
+                        return True
+                    steam_lock(proof)
+                elif "hold-pair" in actions:
+                    steam_lock()
+                    return True
+                if "hold-keyboard" in actions:
+                    toggle(direct=was_locked)
+                    if was_locked and not panel.get_visible():
+                        steam_lock()
+                return True
             if "hold-pair" in actions:
                 perform("switch")
                 return True

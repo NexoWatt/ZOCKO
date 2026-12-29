@@ -4,10 +4,10 @@ async function deckAction(cmd) {
  if(cmd==='open'){
    await refresh();render(true);
    if(!hub.native(get('app_steam')))return deckAction('status');
-   close();return run('app_steam');
+   return window.zockoGames.action('steam');
  }
  if(cmd==='library'){
-   close();await refresh();return changePage(1);
+   return window.zockoGames.action('steam-library');
  }
  const prompts={
    install:['Steam installieren','Steam wird als Community-Paket von Flathub mit seinen Laufzeiten auf diesem Startmedium installiert. Der Download umfasst mehrere Gigabyte. Anmeldung und Käufe erfolgen direkt bei Steam.'],

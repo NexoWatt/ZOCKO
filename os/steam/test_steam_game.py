@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"menu"))
 import steam_game as game
 import arm_steam
+import boost
 import game_sessions
 
 
@@ -48,9 +49,55 @@ class Game(unittest.TestCase):
             send.assert_not_called()
             platform.return_value.machine="aarch64"
             self.assertTrue(game.forward(["client","steam://install/1815780"]))
-            send.assert_called_once_with("steam://install/1815780")
+            send.assert_called_once_with("steam://install/1815780",tv=False)
             self.assertTrue(game.forward(["client","-applaunch","1815780"]))
             send.assert_called_with("steam://run/1815780",installed_id="1815780")
+
+    def test_pi_tv_client_and_uri_handoffs(self):
+        prefix=[arm_steam.BWRAP,"--die-with-parent","--clearenv","--",
+                *arm_steam._entry("/home/zocko/"+arm_steam.STEAM)]
+        with patch.dict(os.environ,ZOCKO_SESSION="1",DISPLAY=":0",XDG_SESSION_TYPE="x11"), \
+                patch.object(os,"uname") as platform, patch.object(boost,"pi5",return_value=True) as pi, \
+                patch.object(game_sessions,"_arm_steam",None), patch.object(arm_steam,"_send") as send:
+            platform.return_value.machine="aarch64"
+            for tail, cold, uri, tv in (
+                    ([game.ui_flag(prefix)],["-gamepadui"],"steam://open/bigpicture",False),
+                    (["steam://install/42"],["-gamepadui","steam://install/42"],"steam://install/42",True),
+                    (["steam://store/42"],["-gamepadui","steam://store/42"],"steam://store/42",True),
+                    (["-applaunch","42"],["-applaunch","42"],"steam://run/42",False)):
+                for running in (True,False):
+                    with self.subTest(tail=tail,running=running):
+                        send.reset_mock()
+                        send.return_value=running
+                        argv=game.prepare_uri(prefix+tail)
+                        self.assertEqual(game.forward(argv),running)
+                        self.assertEqual(argv,prefix+cold)
+                        send.assert_called_once()
+                        self.assertEqual(send.call_args.args,(uri,))
+                        self.assertIs(send.call_args.kwargs.get("tv",False),tv)
+            send.reset_mock()
+            for request in ("steam://install/42\nsteam -exitsteam","steam://run/42","steam://store/0"):
+                with self.assertRaises(ValueError):
+                    game.forward(game.prepare_uri(prefix+[request]))
+            send.assert_not_called()
+            for override in (dict(ZOCKO_SESSION="0"),dict(DISPLAY=":3"),dict(XDG_SESSION_TYPE="wayland")):
+                with patch.dict(os.environ,override):
+                    argv=prefix+[game.ui_flag(prefix)]
+                    self.assertFalse(game.forward(argv))
+                    self.assertEqual(argv,prefix+["-bigpicture"])
+            pi.return_value=False
+            argv=game.prepare_uri(prefix+["steam://store/42"])
+            self.assertFalse(game.forward(argv))
+            self.assertEqual(argv,prefix+["steam://store/42"])
+            send.assert_called_with("steam://store/42",tv=False)
+            pi.return_value=True
+            platform.return_value.machine="x86_64"
+            client=["/usr/bin/flatpak","run","--user","com.valvesoftware.Steam"]
+            flatpak=client+[game.ui_flag(client)]
+            send.reset_mock()
+            self.assertFalse(game.forward(flatpak))
+            self.assertEqual(flatpak[-1],"-bigpicture")
+            send.assert_not_called()
 
     def test_big_picture_reuses_arm_client_and_blocks_duplicate_during_updates(self):
         argv=["client","-bigpicture"]

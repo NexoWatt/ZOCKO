@@ -35,13 +35,17 @@ window.zockoGames=(()=>{
    ++steamRevision;
    window.addEventListener('focus',steamReturn,{once:true});
  }
- async function steamReturn(){
+ async function syncSteam(){
    const revision=steamRevision;
-   if(!hub.native(get('app_steam')))return;
+   if(!hub.native(get('app_steam')))return false;
    let r;
    try{r=await hostAPI('steam-library')}catch{}
-   if(revision!==steamRevision||!r?.ok||!Array.isArray(r.steamGames))return;
+   if(revision!==steamRevision||!r?.ok||!Array.isArray(r.steamGames))return false;
    book.syncSteam(r.steamGames);
+   return true;
+ }
+ async function steamReturn(){
+   if(!await syncSteam())return;
    if(document.hasFocus()&&[0,1].includes(tab)&&!pcOpen&&!osRollbackPending&&!testing&&
       !Retro.active&&!window.jetInput&&!portal.game()&&!document.activeElement?.matches('input,textarea,select'))render(true);
  }
@@ -171,7 +175,9 @@ window.zockoGames=(()=>{
    }
    if(!modal.hidden)close();
    if(library){pcOpen=false;tab=1;filter=6;book.reset();render();$('#frame').scrollTop=0;return}
-   return run('app_steam');
+   try{
+     if(await openExternal('app_steam',null))return logged('app_steam');
+   }catch(error){return menu('Steam',error.message||'Start fehlgeschlagen.',[['free:hub','Zurück zu Steam'],done])}
  }
  function windows(r,id,page){
    if(r.busy)return running(r,false,'windows');
@@ -242,9 +248,10 @@ window.zockoGames=(()=>{
  }
  function lookup(){
    menu('Steam-Spiel prüfen','Gib die App-ID aus der Steam-Adresse ein. Für store.steampowered.com/app/730/ ist das 730.',
-     [['games:find','Spiel auswählen'],home,done],
+     [['free:hub','Steam in ZOCKO'],done],
      '<input type="text" inputmode="numeric" id="steam-game-id" maxlength="10" aria-label="Steam-App-ID" placeholder="Steam-App-ID" autocomplete="off">'+
-     '<div class="game-numbers">'+[1,2,3,4,5,6,7,8,9,0,'⌫'].map(n=>btn('games:digit:'+n,n+'','plain')).join('')+'</div>');
+     '<div class="game-numbers">'+[1,2,3,4,5,6,7,8,9,0].map(n=>btn('games:digit:'+n,n+'','plain')).join('')+
+     btn('games:find','OK','main')+btn('games:digit:⌫','⌫','plain')+'</div>');
  }
  function requirements(id,load){
    if(!/^[1-9]\d{0,9}$/.test(id))return lookup();
@@ -279,7 +286,11 @@ window.zockoGames=(()=>{
    if(cmd==='digit'||cmd==='find'){
      const input=modal.querySelector('#steam-game-id');
      if(!input)return lookup();
-     if(cmd==='find')return requirements(input.value.trim(),false);
+     if(cmd==='find'){
+       const value=input.value.trim();
+       if(!/^[1-9]\d{0,9}$/.test(value)||Number(value)>=4294967295)return show('Bitte eine gültige Steam-App-ID eingeben.');
+       return requirements(value,false);
+     }
      if(id==='⌫')input.value=input.value.slice(0,-1);
      else if(/^\d$/.test(id)&&input.value.length<10)input.value+=id;
      return;
@@ -320,5 +331,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options,watchSteam};
+ return {action,entries,open,options,watchSteam,syncSteam};
 })();

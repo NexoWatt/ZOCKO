@@ -1,11 +1,17 @@
-"""One-way key and pointer delivery to a browser or Remote Play setup window.
+"""One-way key and pointer delivery to a browser or verified client setup window.
 
 No text buffers, clipboard, subprocesses or per-key diagnostics. The dock
 selects a browser XID. Verify that same XID again while sending every key.
 """
 import contextlib
 import ctypes as c
+from functools import lru_cache
+import os
+from pathlib import Path
+import re
+import stat
 import time
+from typing import NamedTuple
 
 
 _CLASSES = {b"ZockoBrowser", b"ZockoStream", b"ZockoCatalog"}
@@ -34,20 +40,170 @@ def bind_pairing(target):
     _pairing = target
 
 
-def _property_is(x, display, window, name, kind, value):
+class SteamTarget(NamedTuple):
+    xid: int
+    pid: int
+    reported: int
+    process: tuple
+    instance: bytes
+    cls: bytes
+
+
+@lru_cache(maxsize=1)
+def _res_api():
+    # libX11 and libxcb on both ZOCKO images. XRes reports the client that
+    # owns the XID, independent of the window's self-reported guest PID.
+    bridge = c.CDLL("libX11-xcb.so.1")
+    bridge.XGetXCBConnection.restype = _PTR
+    res = c.CDLL("libxcb-res.so.0")
+    res.xcb_res_query_client_ids_reply.restype = c.POINTER(c.c_uint32)
+    free = c.CDLL(None).free
+    free.argtypes, free.restype = [_PTR], None
+    return bridge, res, free
+
+
+def _client_pid(display, xid):
+    # Reuse the same display during the X server grab. A second connection
+    # would block waiting for the first one to release it.
+    bridge, res, free = _res_api()
+    conn = _PTR(bridge.XGetXCBConnection(display))
+    if not conn:
+        return
+    spec = (c.c_uint32 * 2)(xid, 2)  # XCB_RES_CLIENT_ID_MASK_LOCAL_CLIENT_PID
+    cookie = res.xcb_res_query_client_ids(conn, 1, spec)
+    reply = res.xcb_res_query_client_ids_reply(conn, cookie, None)
+    if not reply:
+        return
+    try:
+        # 32-byte header, one client/mask/byte-length tuple and one PID.
+        if (reply[1] == 4 and reply[2] == 1 and reply[9] == 2 and
+                reply[10] == 4 and 1 < reply[11] <= 4194304):
+            return reply[11]
+    finally:
+        free(reply)
+
+
+def _steam_process(pid, reported, *, proc=Path("/proc")):
+    # ARM uses bubblewrap and PC uses Flatpak. Never search all processes
+    # for a matching namespace PID. Never read credentials or launch arguments.
+    directory = proc / str(pid)
+    owner = directory.stat()
+    if owner.st_uid != os.geteuid():
+        return
+    with (directory / "status").open("rb") as status:
+        line = re.search(rb"^NSpid:[ \t]+([0-9 \t]+)$", status.read(8192), re.M)
+    ids = line[1].split() if line else ()
+    if not ids or int(ids[0]) != pid or reported not in (pid, int(ids[-1])):
+        return
+    home = Path.home()
+    arch = os.uname().machine
+    if arch == "aarch64":
+        roots = (home / ".local/share/Steam",)
+        paths = ("steamrtarm64/steam", "steamrtarm64/steamwebhelper")
+    elif arch == "x86_64":
+        flatpak = home / ".var/app/com.valvesoftware.Steam"
+        roots = (flatpak / ".local/share/Steam", flatpak / "data/Steam")
+        paths = ("ubuntu12_32/steam", "ubuntu12_64/steamwebhelper")
+    else:
+        return
+    binary = directory / "exe"
+    executable = binary.readlink()
+    if (executable not in (root / path for root in roots for path in paths)
+            or executable.resolve(strict=True) != executable or not binary.samefile(executable)):
+        return
+    image = binary.stat()
+    if image.st_uid != owner.st_uid or not stat.S_ISREG(image.st_mode) or not image.st_mode & 0o111:
+        return
+    return owner.st_ino, image.st_dev, image.st_ino
+
+
+def _properties(x, display, window, name, kind):
     prop = _U(x.XInternAtom(display, name, 1))
     if not prop.value:
-        return False
+        return ()
     actual, fmt, count, pending, data = _U(), c.c_int(), _U(), _U(), _PTR()
     try:
-        result = x.XGetWindowProperty(display, _U(window), prop, 0, 1, 0, kind,
+        result = x.XGetWindowProperty(display, _U(window), prop, 0, 64, 0, kind,
                                       c.byref(actual), c.byref(fmt), c.byref(count),
                                       c.byref(pending), c.byref(data))
-        return bool(not result and data and actual.value == kind and fmt.value == 32 and
-                    count.value == 1 and not pending.value and c.cast(data, c.POINTER(_U))[0] == value)
+        if not result and not actual.value:
+            return ()
+        if (not result and data and actual.value == kind and fmt.value == 32 and
+                count.value <= 64 and not pending.value):
+            return tuple(c.cast(data, c.POINTER(_U))[:count.value])
     finally:
         if data:
             x.XFree(data)
+
+
+def _property_is(x, display, window, name, kind, value):
+    return _properties(x, display, window, name, kind) == (value,)
+
+
+def _steam_window(x, display, target):
+    xid = target.xid
+    if (_client_pid(display, xid) != target.pid or
+            not _property_is(x, display, xid, b"_NET_WM_PID", 6, target.reported)):
+        return False
+    # Never translate a game, Big Picture, remote-play video or overlay.
+    # Window state can change while focus and XID stay the same.
+    for name in (b"STEAM_BIGPICTURE", b"STEAM_OVERLAY",
+                 b"STEAM_STREAMING_CLIENT", b"STEAM_STREAMING_CLIENT_VIDEO"):
+        if _properties(x, display, xid, name, 6) not in ((), (0,)):
+            return False
+    kind = _properties(x, display, xid, b"_NET_WM_WINDOW_TYPE", 4)
+    dialog = x.XInternAtom(display, b"_NET_WM_WINDOW_TYPE_DIALOG", 1)
+    normal = x.XInternAtom(display, b"_NET_WM_WINDOW_TYPE_NORMAL", 1)
+    if not kind or len(kind) != 1 or not kind[0] or kind[0] not in (dialog, normal):
+        return False
+    app = _properties(x, display, xid, b"STEAM_GAME", 6)
+    if app not in ((), (0,), (769,)):
+        return False
+    if app == (769,) and kind[0] != dialog:
+        # Steam's own dialogs can share Big Picture's app ID. A normal
+        # 769 window must prove it belongs to a separate client dialog.
+        parent = _properties(x, display, xid, b"WM_TRANSIENT_FOR", 33)
+        if (not parent or len(parent) != 1 or parent[0] in (0, xid)
+                or _client_pid(display, parent[0]) != target.pid):
+            return False
+    state = _properties(x, display, xid, b"_NET_WM_STATE", 4)
+    blocked = (b"_NET_WM_STATE_FULLSCREEN", b"_NET_WM_STATE_HIDDEN")
+    if state is None or any(x.XInternAtom(display, name, 1) in state for name in blocked):
+        return False
+    # Reject borderless fullscreen as well, even before Openbox sets the flag.
+    root = _U()
+    left, top = c.c_int(), c.c_int()
+    w, h, border, depth = (c.c_uint() for _ in range(4))
+    if not x.XGetGeometry(display, _U(xid), c.byref(root), c.byref(left), c.byref(top),
+                          c.byref(w), c.byref(h), c.byref(border), c.byref(depth)):
+        return False
+    screen = x.XDefaultScreen(display)
+    if not (0 < w.value < x.XDisplayWidth(display, screen) and 0 < h.value < x.XDisplayHeight(display, screen)):
+        return False
+    directory = Path("/proc") / str(target.pid)
+    owner, image = directory.stat(), (directory / "exe").stat()
+    return (owner.st_uid == os.geteuid() and
+            (owner.st_ino, image.st_dev, image.st_ino) == target.process)
+
+
+def _steam_probe(x, xt, display, xid, instance, cls):
+    if instance.lower() not in (b"steam", b"steamwebhelper") or cls.lower() not in (b"steam", b"steamwebhelper"):
+        return
+    pid = _client_pid(display, xid)
+    reported = _properties(x, display, xid, b"_NET_WM_PID", 6)
+    if not pid or not reported or len(reported) != 1:
+        return
+    process = _steam_process(pid, reported[0])
+    if process:
+        target = SteamTarget(xid, pid, reported[0], process, instance, cls)
+        with _atomic(x, display):
+            if _active(x, display, xid, steam=target):
+                return target
+
+
+def steam_target(xid, instance, cls):
+    """Only on a deliberate shortcut. Refuse missing XRes and unverifiable owners."""
+    return _dispatch(_steam_probe, xid, instance, cls)
 
 
 @contextlib.contextmanager
@@ -61,7 +217,7 @@ def _atomic(x, display):
         x.XSync(display, 0)
 
 
-def _active(x, display, xid):
+def _active(x, display, xid, *, steam=None):
     focus, revert = _U(), c.c_int()
     x.XGetInputFocus(display, c.byref(focus), c.byref(revert))
     if focus.value != xid:
@@ -75,7 +231,13 @@ def _active(x, display, xid):
         if not x.XGetClassHint(display, focus, hint) or not hint[1]:
             return False
         cls = c.string_at(hint[1])
-        if _pairing is not None:
+        if steam is None and isinstance(_pairing, SteamTarget):
+            steam = _pairing
+        if steam is not None:
+            if (not hint[0] or steam.xid != xid or steam.instance != c.string_at(hint[0]) or
+                    steam.cls != cls or not _steam_window(x, display, steam)):
+                return False
+        elif _pairing is not None:
             if (_pairing[:2] != (xid, cls) or
                     not _property_is(x, display, xid, b"_NET_WM_PID", 6, _pairing[2])):
                 return False
@@ -272,7 +434,7 @@ def _dispatch(fn, xid, *args):
             return fn(x, xt, display, xid, *args)
         finally:
             x.XCloseDisplay(display)
-    except (OSError, AttributeError, c.ArgumentError):
+    except (OSError, ValueError, RuntimeError, AttributeError, c.ArgumentError):
         return False
 
 

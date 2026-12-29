@@ -153,8 +153,12 @@ export LD_LIBRARY_PATH="$1"
 shift
 "$@"
 code=$?
-if [ "$code" -eq 42 ] && { [ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = "-bigpicture" ]; }; }; then
-    exec "$@"
+if [ "$code" -eq 42 ]; then
+    if [ "$#" -eq 1 ]; then
+        exec "$@"
+    elif [ "$#" -eq 2 ]; then
+        case "$2" in -bigpicture|-gamepadui) exec "$@" ;; esac
+    fi
 fi
 exit "$code"
 """
@@ -163,6 +167,21 @@ exit "$code"
 def client_libs(root):
     folder = root + "/steamrtarm64"
     return folder + ":" + folder + "/panorama"
+
+
+def _entry(root):
+    return ["/bin/sh", "-c", START_CLIENT, "zocko-steam", client_libs(root), root + "/" + BINARY]
+
+
+def tv_client(argv):
+    """Match the native Pi client before any Steam arguments are appended."""
+    entry = _entry("/home/zocko/" + STEAM)
+    if (argv[:2] != [BWRAP, "--die-with-parent"] or argv[-len(entry):] != entry
+            or os.environ.get("ZOCKO_SESSION") != "1" or os.environ.get("XDG_SESSION_TYPE") != "x11"
+            or os.environ.get("DISPLAY") != ":0"):
+        return False
+    import boost
+    return boost.pi5()
 
 
 def client():
@@ -191,8 +210,7 @@ def client():
         args += ["--ro-bind", str(local(GUEST)), PROVIDER,
                  "--setenv", "STEAM_COMPAT_GRAPHICS_PROVIDER", PROVIDER + "/graphics_provider.json"]
     root = home + "/" + STEAM
-    return args + ["--chdir", root, "--", "/usr/bin/dbus-run-session", "--",
-                   "/bin/sh", "-c", START_CLIENT, "zocko-steam", client_libs(root), root + "/" + BINARY]
+    return args + ["--chdir", root, "--", "/usr/bin/dbus-run-session", "--", *_entry(root)]
 
 
 def _open_command_pipe():
@@ -239,7 +257,7 @@ def _open_command_pipe():
     raise ValueError("Zu viele Verknüpfungen im Steam-Profil.")
 
 
-def forward_uri(uri, *, installed_id=None):
+def forward_uri(uri, *, installed_id=None, tv=False):
     """Reuse the running ARM client. False means no listener, so a cold start is appropriate.
 
     https://github.com/ValveSoftware/steam-for-linux/issues/10107 describes
@@ -253,7 +271,7 @@ def forward_uri(uri, *, installed_id=None):
     # library and appmanifest. Never accept this confirmation from a web page.
     if match[1] == "run" and (type(installed_id) is not str or installed_id != match[2]):
         raise ValueError("Steam-Spiel ist nicht installiert.")
-    return _send(uri)
+    return _send(uri, tv=tv and match[1] in ("install", "store"))
 
 
 def open_big_picture():
@@ -261,7 +279,7 @@ def open_big_picture():
     return _send("steam://open/bigpicture")
 
 
-def _send(uri):
+def _send(uri, *, tv=False):
     if os.uname().machine != "aarch64" or os.getuid() != UID or os.geteuid() != UID:
         raise ValueError("Steam ARM64 benötigt das Pi-System und den ZOCKO-Benutzer.")
     try:
@@ -275,6 +293,10 @@ def _send(uri):
             # One atomic, bounded write. Backpressure must not start a second
             # Steam instance or stall the controller loop.
             line = f"steam {uri}\n".encode("ascii")
+            if tv:
+                # Two fixed-format FIFO records, one atomic write to the same
+                # verified client. Never retry a store/installation request.
+                line = b"steam steam://open/bigpicture\n" + line
             if os.write(fd, line) != len(line):
                 raise ValueError("Steam konnte den Befehl nicht vollständig empfangen.")
             return True

@@ -16,7 +16,6 @@
 .local-games #steam-game-id {display:block;width:100%;min-width:0;padding:.6em 1em;color:inherit;background:#0a1a2e;border:1px solid #679ca8;border-radius:.6em;font-size:1.15em}
 .local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35em;margin:.5em 0 1em}
 .local-games .game-numbers button {min-width:0;padding:.3em;justify-content:center}
-.local-games .game-numbers button:last-child {grid-column:span 2}
 /* Keep both Store actions reachable on small screens. */
 .store-heading{flex-wrap:wrap}
 .store-heading .store-context{flex:1 1 11em}
@@ -25,3 +24,9 @@
 .free-panel .steam-meta{display:flex;flex-wrap:wrap;gap:.45em 1em;margin:.8em 0;align-items:center;font-size:.94em}
 .free-panel .steam-meta strong{color:#8ce4db}
 .free-panel .steam-meta .steam-warn{color:#ffdc88}
+.dialog.steam-hub{background:linear-gradient(135deg,#193557,#111a2b 62%)}
+.steam-hub h2{display:flex;align-items:center;gap:.45em}
+.steam-hub .actions .ico{flex:none;margin-right:.55em}
+.steam-hub .steam-quick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steam-hub .steam-quick:not(.sel):not(:hover){background:#194358;border-color:#37677c}
+.steam-hub .steam-quick.single{grid-column:1/-1}

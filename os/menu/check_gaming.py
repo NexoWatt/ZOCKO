@@ -254,11 +254,66 @@ def check_arm_library(page, tap, data, calls):
     expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
     page.keyboard.press('ArrowRight')
     expect(hub.locator('button.sel')).to_have_text('Steam')
+    page.keyboard.press('Enter')
+    popup=page.locator('#popup')
+    selected=popup.locator('button.sel')
+    def pad(*keys):
+        for key in keys:
+            page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
+    def on(action):
+        expect(selected).to_have_attribute('data-action',action)
+    on('games:steam-library')
+    expect(selected).to_have_text('Installierte Spiele · 2')
+    expect(popup.locator('[data-action="free:play:98765"]')).to_have_text('Test <img>')
+    assert not popup.locator('img').count()
+    check_tv_dialog(page,'Steam')
+    for w,h in ((1280,720),(3840,2160)):
+        page.set_viewport_size(dict(width=w,height=h))
+        if os.getenv('ZOCKO_CAPTURE'):
+            page.screenshot(path=os.path.join(os.environ['ZOCKO_CAPTURE'],f'steam-menu-{w}.png'))
+        pad('right','a')
+        on('games:arm')
+        pad('down','a')
+        on('free:settings')
+        pad('b')
+        on('free:controls')
+        pad('b')
+        on('free:settings')
+        pad('left')
+        on('games:steam-library')
+    assert not calls
+    pad('down')
+    on('free:play:105600')
     with page.expect_response('**/api/launch'):
-        page.keyboard.press('Enter')
-    assert calls==[dict(id='app_steam')]
+        pad('a')
+    assert calls==[dict(id='steam:105600')]
     with page.expect_response('**/api/steam-library'):
         page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.set_viewport_size(dict(width=1280,height=720))
+    tap('free:hub','main')
+    on('games:steam-library')
+    pad('right','down','down')
+    on('games:lookup')
+    pad('a')
+    on('games:digit:1')
+    pad('down','a','up','right','right','a','left','left','a','right','right','right','a',
+        'down','left','a','right','a')
+    expect(popup.locator('#steam-game-id')).to_have_value('731490')
+    pad('right')
+    on('games:find')
+    pad('a')
+    on('free:title:731490')
+    pad('a')
+    expect(popup.locator('h2')).to_contain_text('Crash Bandicoot')
+    on('os:ota-storage')  # Deliberately only 20 MB free in this fixture.
+    pad('down')
+    on('free:store:731490')
+    assert calls==[dict(id='steam:105600')]
+    pad('a')
+    expect(popup).to_contain_text('kein Download gestartet')
+    expect(popup).not_to_contain_text('bestätige dort den Download')
+    assert calls[-1]==dict(action='store',id='731490',confirm='yes')
+    pad('b')
     tap('page:1','nav')
     tap('filter:6','main')
     grid=page.locator('#book-grid')
@@ -287,7 +342,7 @@ def check_arm_library(page, tap, data, calls):
     expect(grid.locator('button')).to_have_count(1)
     tap('page:7','nav')
     tap('hub:details:app_steam','main')
-    expect(page.locator('#popup button.sel')).to_have_text('Steam starten')
+    expect(page.locator('#popup button.sel')).to_have_text('Installierte Spiele · 0')
     tap('games:steam-library')
     expect(page.locator('main [data-action="filter:6"].active')).to_be_visible()
     expect(grid.locator('button')).to_have_count(1)

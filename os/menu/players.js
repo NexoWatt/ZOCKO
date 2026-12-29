@@ -55,11 +55,12 @@
 })();
 
 const osPlayers=(()=>{
- let players=[],ticket=0,rescan=0,retry=0;
+ let players=[],ticket=0,rescan=0,retry=0,singlePad=false;
  const connected=p=>p&&p.connected!==false;
  function set(list){
    if(!Array.isArray(list))return;
    players=list;
+   singlePad=list.length===1&&list[0].kind==='gamepad';
    ticket++;
  }
  async function refresh(){
@@ -70,6 +71,7 @@ const osPlayers=(()=>{
    }catch{}
  }
  function change(){
+   singlePad=false; // Never use the previous device count during hotplug.
    clearTimeout(rescan);
    refresh();
    rescan=setTimeout(refresh,850);
@@ -89,6 +91,8 @@ const osPlayers=(()=>{
    const same=list.filter(matches);
    const earlier=players.filter(p=>p.vendor===master.vendor&&p.product===master.product&&p.order<master.order).length;
    if(same.length)return pad===same[earlier];
+   // A translated ID is unambiguous only with one gamepad on both sides.
+   if(singlePad&&connected(pad)&&list.filter(connected).length===1)return pad===list.find(connected);
    // A secondary pad can be visible to Chromium before player 1 presses a button.
    if(list.some(p=>connected(p)&&/Vendor:\s*[0-9a-f]{4}\s+Product:/i.test(p.id||'')))return false;
    const rank=players.filter(p=>p.kind!=='wii'&&p.order<master.order).length;

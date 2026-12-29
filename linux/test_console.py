@@ -289,6 +289,107 @@ class ExternalWindows(unittest.TestCase):
             helper["main"]()
         self.assertEqual(watcher.close.call_count, 2)  # Lost window and final shutdown.
 
+    def test_steam_uses_explicit_shortcuts_and_never_targets_games(self):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        repository, pads, keys = Mock(), Mock(), Mock()
+        gtk = repository.Gtk
+        bar, panel = Mock(), Mock()
+        gtk.Window.side_effect = [bar, panel]
+        bar.get_scale_factor.return_value = 1
+        panel.get_visible.return_value = False
+        panel.show.side_effect = lambda: setattr(panel.get_visible, "return_value", True)
+        panel.hide.side_effect = lambda: setattr(panel.get_visible, "return_value", False)
+        panel.get_preferred_height.return_value.natural_height = 300
+        screen = bar.get_screen.return_value
+        screen.get_width.return_value, screen.get_height.return_value = 1280,720
+        get_xid = repository.GdkX11.X11Window.get_xid
+        get_xid.return_value = 123
+        reader = self.fake_input(pads, repository)
+        reader.players = {}
+        reader.motion.return_value = (0,0,0)
+        bridge = Mock(listen=lambda: None)
+        bridge.requested.return_value = "keyboard"
+        def window(xid, pairing):
+            if xid in (123,124):
+                pairing.steam = (b"steamwebhelper", b"steam")
+                return "SteamClient"
+            return "Game" if xid == 125 else None
+        def session():
+            timers = repository.GLib.timeout_add
+            refresh = timers.call_args.args[1]
+            with patch.dict(refresh.__globals__, external_window=window, StreamState=Mock(),
+                            game_pulse=Mock(), pulse=Mock()):
+                refresh()
+                poll = timers.call_args.args[1]
+                def press(*actions):
+                    reader.poll.return_value = actions
+                    poll()
+                reader.set_game.assert_called_with(True)
+                press("ok","enter","next","toggle","mode")
+                keys.steam_target.assert_not_called()
+                keys.send.assert_not_called()
+                keys.pointer.assert_not_called()
+                panel.show.assert_not_called()
+                keys.steam_target.return_value = None  # Big Picture / ambiguous owner
+                press("hold-pair")
+                press("hold-keyboard")
+                reader.set_game.assert_called_with(True)
+                panel.show.assert_not_called()
+                proof = object()
+                keys.steam_target.return_value = proof
+                press("hold-pair","ok")
+                keys.steam_target.assert_called_with(123,b"steamwebhelper",b"steam")
+                keys.bind_pairing.assert_called_with(proof)
+                reader.set_game.assert_called_with(False)
+                keys.pointer.assert_not_called()
+                press("ok")
+                keys.pointer.assert_called_once_with(123,click=True)
+                press("toggle")
+                self.assertTrue(panel.get_visible())
+                press("next")
+                press("close")
+                press("ok")
+                self.assertEqual(keys.send.call_args_list,[call(123,"Tab"),call(123,"Return")])
+                press("hold-pair")
+                reader.set_game.assert_called_with(True)
+                keys.bind_pairing.assert_called_with(None)
+                press("hold-pair")
+                reader.set_game.assert_called_with(False)
+                press("hold-start", "ok")
+                reader.set_game.assert_called_with(True)
+                keys.bind_pairing.assert_called_with(None)
+                press("hold-keyboard")
+                self.assertTrue(panel.get_visible())
+                press("close")
+                self.assertFalse(panel.get_visible())
+                reader.set_game.assert_called_with(True)
+                keys.bind_pairing.assert_called_with(None)
+                press("ok")
+                self.assertEqual(keys.pointer.call_count,1)
+                self.assertEqual(keys.send.call_count,2)
+                press("hold-keyboard")
+                self.assertTrue(panel.get_visible())
+                keys.steam_target.return_value = None  # Same XID, now fullscreen
+                refresh()
+                self.assertFalse(panel.get_visible())
+                reader.set_game.assert_called_with(True)
+                keys.bind_pairing.assert_called_with(None)
+                for xid in (124,125,126):  # Fresh Steam dialog, Steam game, launcher.
+                    get_xid.return_value = xid
+                    refresh()
+                    press("ok","toggle")
+                    if xid != 124:
+                        press("hold-keyboard")
+                    self.assertFalse(panel.get_visible())
+                self.assertEqual(keys.send.call_count,2)
+                self.assertEqual(keys.pointer.call_count,1)
+                screen.get_active_window.return_value.fullscreen.assert_not_called()
+                gtk.main_quit.assert_not_called()
+        gtk.main.side_effect = session
+        with patch.dict(sys.modules, {"gi":Mock(), "gi.repository":repository, "web_keyboard":bridge,
+                                      "browser_pad":pads, "browser_input":keys}), patch.object(sys,"path",sys.path[:]):
+            helper["main"]()
+
     def test_controller_setup_switches_between_pairing_and_game(self):
         helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
         repository, pads, keys = Mock(), Mock(), Mock()

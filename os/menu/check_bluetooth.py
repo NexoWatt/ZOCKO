@@ -317,8 +317,33 @@ def check(browser, source):
     panel.wait_for(state="detached")
     page.wait_for_timeout(200)
     assert calls[-1] == {"action": "bt-stop"}
+    # Chromium can report a different VID/PID for the only controller.
+    # Never infer a master from a single visible pad in a multiplayer setup.
+    players[:]=original[:1]
     page.reload()
     page.locator('[data-action="page:3"]').first.wait_for()
+    page.wait_for_function("""()=>{
+        const pad={id:'Gamepad (Vendor: 1234 Product: 5678)'};
+        const master={id:'Xbox (Vendor: 045e Product: 028e)'};
+        return !zockoMenuPad(pad,[pad,master]) && zockoMenuPad(master,[pad,master]);
+    }""")
+    assert page.evaluate("""()=>{
+        const pad={id:'Gamepad (Vendor: 1234 Product: 5678)'};
+        return zockoMenuPad(pad,[null,pad,{connected:false}]) &&
+            !zockoMenuPad(pad,[pad,{id:'Another gamepad'}]);
+    }""")
+    players[:]=[dict(original[0],slot=2),dict(original[2],slot=1)]
+    assert not page.evaluate("""()=>{
+        window.dispatchEvent(new Event('gamepadconnected'));
+        const pad={id:'PS4 (Vendor: 054c Product: 09cc)'};
+        return zockoMenuPad(pad,[pad]);
+    }""")
+    page.wait_for_function("""()=>{
+        const pad={id:'Xbox (Vendor: 045e Product: 028e)'},master={id:'PS4 (Vendor: 054c Product: 09cc)'};
+        return zockoMenuPad(master,[pad,master]) && !zockoMenuPad(pad,[pad]);
+    }""")
+    players[:]=original
+    print("OK · Single controller with remapped ID, secondary pad blocked on hotplug")
     assert not panel.count()
     assert page.evaluate("localStorage.getItem('zocko.osPadReady')") == "true"
     page.evaluate("localStorage.removeItem('zocko.osPadReady')")
