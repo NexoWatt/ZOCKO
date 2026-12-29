@@ -180,3 +180,15 @@ body[data-zp-style="wave"] .hub-art,.zp-wave{
 #popup .za-goal span{color:#bac5da}
 #popup .za-goal.earned{color:var(--acid);border-color:#b0ff5470;background:#b0ff5412}
 #console .za-award{position:absolute;z-index:5;top:7%;left:50%;transform:translateX(-50%);background:#121928f5;color:var(--acid);padding:.8em 1.3em;border:1px solid currentColor;border-radius:2em;font-size:clamp(14px,1.45vw,32px);pointer-events:none}
+.zp-more{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff24;padding-top:1em;margin-top:1.15em}
+.zp-more strong{font-size:1.24em}
+.zp-more span{color:var(--acid)}
+#popup .zp-landing button.zp-skip{border-radius:.7em;background:#ffffff0b;border:1px solid #ffffff26;color:#c7f7e7;margin:0 .6em .75em 0;font-size:.95em;padding:.6em 1em}
+#popup .zp-landing button.zp-skip.sel{background:var(--acid);color:#101725;border-color:transparent}
+#popup .dialog.zp-landing{scroll-padding:.7em}
+.zp-code{color:var(--acid);font-size:1.26em;font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap;letter-spacing:.04em}
+#popup .zp .zp-name{overflow-wrap:anywhere;white-space:pre-wrap}
+.zp-ballot,.zp-note{margin-top:1.2em;display:grid;gap:1em;padding:1.2em;background:#0d1526;border-radius:1em;overflow-wrap:anywhere}
+.zp-ballot>div{display:grid;grid-template-columns:1fr auto;gap:.45em 1em}
+.zp-ballot meter{grid-column:span 2;width:100%;height:1.2em;accent-color:var(--acid)}
+.zp-note strong,.zp-ballot span{color:var(--acid);font-size:1.15em}

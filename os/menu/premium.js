@@ -22,7 +22,7 @@ const premium=(()=>{
    }))
   };
  }
- let layout=loadLayout();
+ let layout=loadLayout(), lastCard;
  const focus=id=>choose([...modal.querySelectorAll('button')].find(b=>b.dataset.action===id));
  function panel(title,summary,actions,body='',parent='home'){
    clearTimeout(timer);
@@ -119,16 +119,25 @@ const premium=(()=>{
  const reverse=glyph('M15 7 3 16l12 9zM28 7 16 16l12 9z');
  const shield=glyph('M16 3 27 7v7c0 8-6 12-11 15C11 26 5 22 5 14V7zM11 15l4 4 7-8');
  const drive=glyph('M4 20 8 6h16l4 14v6H4zM4 20h24M22 23h2M16 3v12m-5-5 5 5 5-5');
+ function jump(section){
+   modal.querySelector('.zp-more')?.scrollIntoView({block:'start'});
+   focus(section);
+ }
  function landing(message=''){
    const owned=active();
    const title=owned?'Premium · Testlizenz':current.enabled?'Premium · Testmodus':'Premium · Vorschau';
-   const hint=message||(owned?'Aktives Profil · '+premiumProfiles.name(premiumSlot)+'   /   Die Extras sind auch offline verfügbar.':
+   const hint=message||(owned?'Aktives Profil · '+premiumProfiles.name(premiumSlot)+'   /   Lokale Extras funktionieren offline.':
      'Alle bisherigen Funktionen bleiben kostenlos. Externe Spiele und Abos sind separat.');
    const intro='<div class="zp-price"><div><b>'+price+'</b> einmalig · kein Abo</div><small>'+
      (current.pending?'Testzahlung offen':current.enabled?'Testbetrieb · keine Abbuchung':'Verkauf noch nicht gestartet')+'</small></div>';
    const pulse=glyph('M3 17h6l4-10 5 18 4-11 2 3h5M4 28h24');
    const screen=glyph('M3 6h26v16H3zM16 22v5m-6 0h12M13 11l6 3-6 3z');
    const layers=glyph('M3 10 16 4l13 6-13 6zM3 16l13 6 13-6M3 22l13 6 13-6');
+   const flag=glyph('M6 28V4m0 2c8-6 12 6 21 0v13c-9 6-13-6-21 0');
+   const moon=glyph('M26 21A12 12 0 0 1 11 5a12 12 0 1 0 15 16Z');
+   const network=glyph('M12 3h8v8h-8zM3 21h8v8H3zM21 21h8v8h-8zM16 11v5M7 21v-5h18v5');
+   const pass=glyph('M3 6h26v20H3zM19 13h6m-6 5h4M8 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0m-2 8q5-8 10 0');
+   const dice=glyph('M6 4h20q2 0 2 2v20q0 2-2 2H6q-2 0-2-2V6q0-2 2-2M9 10h1m12 0h1m-8 6h2M9 22h1m12 0h1');
    const cards='<div class="zp-grid zp-featured zp-pc">'+
      card('graphics',ico('tune'),'Grafik Pro','Nativ · Ultrawide · bis 360 FPS¹','zp-grid-art')+
      card('monitor',pulse,'Performance Pro','Last und Temperatur vergleichen','zp-orbit')+
@@ -149,6 +158,20 @@ const premium=(()=>{
      card('style',ico('proton'),'Designs','3 Farbwelten','zp-orbit')+
      card('bars',ico('pad'),'Schnellstart','3 Leisten','zp-grid-art')+
      card('diary',ico('tune'),'Tagebuch','14 Tage','zp-wave')+'</div>'+
+     '<div class="zp-more"><strong>Spielen &amp; verbinden</strong><span>12 Extras</span></div>'+
+     '<div class="zp-grid zp-featured zp-small">'+
+     card('smart',layers,'Smart Play','Startweg wählen','zp-grid-art')+
+     card('doctor',pulse,'Game Doctor','Ruckler prüfen','zp-wave')+
+     card('anywhere',screen,'Play Anywhere','PC übernehmen','zp-orbit')+
+     card('night',moon,'Nachtmodus','Leiser spielen','zp-grid-art')+
+     card('pass',pass,'Player Pass','Profil mitnehmen','zp-orbit')+
+     card('lan',network,'LAN-Party','Im Heimnetz','zp-grid-art')+
+     card('party',group,'Party','Passende Spiele','zp-cup-art')+
+     card('roulette',dice,'Game Roulette','Abstimmen','zp-wave')+
+     card('challenge',flag,'Challenge Creator','Freunde fordern','zp-cup-art')+
+     card('ghost',reverse,'Ghost','Geisterrennen','zp-wave')+
+     card('timeline',rewind,'Time Machine','Zeitpunkte laden','zp-grid-art')+
+     card('comeback',drive,'Comeback','Wo war ich?','zp-orbit')+'</div>'+
      '<small class="zp-foot">¹ Zielwert für unterstützte lokale Spiele. Monitor und Hardware bestimmen die erreichbare Bildrate.</small>';
    const options=[];
    if(owned)options.push(['premium:backup','Testlizenz sichern']);
@@ -157,7 +180,8 @@ const premium=(()=>{
    if(!current.enabled)options.push(['premium:info','So funktioniert der Kauf']);
    if(!owned&&premiumStats.hasData())options.push(['pstats:delete','Spieltagebuch löschen']);
    options.push(dismiss);
-   panel('ZOCKO '+title,hint,options,intro+cards,'').classList.add('zp-landing');
+   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
+   if(lastCard&&!message)jump(lastCard);
  }
  function info(){
    const explanation=current.enabled?
@@ -269,7 +293,29 @@ const premium=(()=>{
  function action(key){
    const [op,a,b,c]=key.split(':'),i=Number(a),j=Number(b),n=Number(c);
    const valid=x=>Number.isInteger(x)&&x>=0&&x<3;
-   if(key==='home')return request('status');
+   if(key==='home'){
+     if(modal.hidden)lastCard=null;
+     return request('status');
+   }
+   if(key==='more')return jump('premium:smart');
+   const extra=modal.querySelector('.zp-landing .zp-more + .zp-grid');
+   if(extra)lastCard=[...extra.querySelectorAll('button')].find(x=>x.dataset.action==='premium:'+key)?.dataset.action;
+   if(key==='install'){
+     const pc=hub.profile().arch==='x86_64';
+     const actions=[backHome,[pc?'deck:status':'games:arm','Steam einrichten'],['games:linux','Linux-Spiele']];
+     if(hub.native(get('app_steam')))actions.push(['games:steam','Steam starten']);
+     if(pc)actions.push(['games:windows','Portable EXE mit Wine']);
+     return panel('Eigene Spiele installieren','Die Installation ist auch ohne Premium möglich. Melde dich im offiziellen Steam-Client an und installiere dein Spiel dort aus deiner Bibliothek.',
+       actions,'<p>In ZOCKO findest du installierte Steam-Spiele unter Bibliothek → Steam. Prüfe bei Windows-Spielen die Proton-Kompatibilität. Geräteanforderungen, Kopierschutz und Anti-Cheat können den Start verhindern.</p><p>'+
+       (pc?'Für Wine ein portables, entpacktes Spiel in einem eigenen Ordner unter ZOCKO/Windows ablegen. Ein beliebiges Setup wird nicht automatisch installiert.':'Auf ARM-Geräten sind viele PC-Spiele ungeeignet. Alternativ einen gekoppelten Gaming-PC per Moonlight nutzen.')+
+       '</p><p>Für eine LAN-Party braucht jedes Gerät die passende Installation. Eine Cloud-Verknüpfung enthält keine lokale Kopie.</p>');
+   }
+   if(['smart','anywhere','night','doctor'].includes(op))return premiumSmart.action(key);
+   if(['ghost','challenge'].includes(op))return premiumRace.action(key);
+   if(op==='pass')return premiumPass.action(key);
+   if(op==='lan')return premiumLan.action(key);
+   if(op==='timeline')return premiumTimeline.action(key);
+   if(['party','roulette','comeback'].includes(op))return premiumFriends.action(key);
    if(op==='quick')return premiumQuick.action(key);
    if(op==='multi')return premiumMulti.action(key);
    if(op==='awards')return premiumAwards.action(key);

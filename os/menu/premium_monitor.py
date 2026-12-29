@@ -3,6 +3,7 @@
 The launcher verifies the premium receipt before dispatch. No game names,
 window contents, connection endpoints or measurements are stored on disk.
 """
+from collections import deque
 import os
 from pathlib import Path
 import re
@@ -137,17 +138,20 @@ class _Run:
             self.end = min(self.start + self.duration, time.monotonic())
             self.stop.set()
 
+    def add(self, values):
+        self.points.append(values)
+
     def record(self):
         try:
-            while not self.stop.is_set() and len(self.points) < self.duration // INTERVAL:
+            for _ in range(self.duration // INTERVAL):
                 began = time.monotonic()
-                if began >= self.start + self.duration:
+                if self.stop.is_set() or began >= self.start + self.duration:
                     break
                 values = _sample()
                 with _lock:
                     if self.stop.is_set() or time.monotonic() >= self.start + self.duration:
                         break
-                    self.points.append(values)
+                    self.add(values)
                 due = min(began + INTERVAL, self.start + self.duration)
                 self.stop.wait(max(0, due - time.monotonic()))
         finally:
@@ -167,11 +171,39 @@ class _Run:
                              for name, rows in list(devices.items())[:_MAX_GPUS]])
 
 
+class _Doctor(_Run):
+    """Keep 30 seconds in memory even while a PC game owns the display."""
+    def __init__(self):
+        super().__init__(1800)
+        self.points = deque(maxlen=30 // INTERVAL)
+
+    def add(self, values):
+        def percent(used, total):
+            return 100 * used / total if used is not None and total else None
+
+        row = dict(cpu=values.get("cpu"), temp=values.get("temp"),
+                   ram=percent(values.get("ram"), values.get("capacity")))
+        for key in ("load", "temp", "vram"):
+            readings = [percent(d.get("vram"), d.get("capacity")) if key == "vram" else d.get(key)
+                        for d in values.get("devices", [])]
+            row["gpu_" + key] = max((x for x in readings if x is not None), default=None)
+        self.points.append((time.monotonic(), row))
+
+    def report(self):
+        end = self.end if self.end is not None else time.monotonic()
+        rows = [row for stamp, row in self.points if 0 <= end - stamp < 30]
+        return dict(id=self.id, running=self.end is None, count=len(rows),
+                    window=min(30, int(end - self.start)), remaining=max(0, int(self.start+self.duration-end)),
+                    system=_values(rows, ("cpu", "temp", "ram", "gpu_load", "gpu_temp", "gpu_vram")))
+
+
 _lock = threading.Lock()
 _runs = []
+_doctor = None
 
 
 def handle(data):
+    global _doctor
     if (type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000 or
             not all(type(v) is str for v in data.values())):
         return dict(_ERROR)
@@ -181,6 +213,25 @@ def handle(data):
         except (OSError, ValueError, RuntimeError):
             return dict(_ERROR)
     with _lock:
+        if data == {"action": "monitor-doctor-summary"}:
+            return dict(ok=True, report=_doctor.report() if _doctor else None)
+        if data == {"action": "monitor-doctor-start"}:
+            if _doctor:
+                return dict(ok=False, error="Beende und lösche zuerst die bisherige Diagnose.")
+            _doctor = _Doctor()
+            try:
+                threading.Thread(target=_doctor.record, name="zocko-doctor", daemon=True).start()
+            except RuntimeError:
+                _doctor = None
+                return dict(_ERROR)
+            return dict(ok=True, report=_doctor.report())
+        if _doctor and data == {"action": "monitor-doctor-stop", "id": _doctor.id}:
+            _doctor.finish()
+            return dict(ok=True, report=_doctor.report())
+        if _doctor and data == {"action": "monitor-doctor-clear", "id": _doctor.id}:
+            _doctor.finish()
+            _doctor = None
+            return dict(ok=True, report=None)
         if data == {"action": "monitor-summary"}:
             return dict(ok=True, reports=[r.report() for r in _runs])
         if data.get("action") == "monitor-start" and set(data) == {"action", "duration"}:

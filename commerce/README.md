@@ -8,6 +8,18 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 
 | Funktion | So nutzt du sie |
 | --- | --- |
+| Smart Play | Vergleiche die lokale Installation mit einem zugeordneten Sunshine-Ziel oder einer Xbox- oder Luna-Spielseite. |
+| Game Doctor | Lass dir zu den letzten 30 Sekunden einer freiwilligen Messung Hinweise auf mögliche Engpässe geben. |
+| Play Anywhere | Wechsle zwischen zwei Moonlight-Geräten, die mit demselben Sunshine-PC gekoppelt sind. |
+| Challenge Creator | Fordere Freunde mit einem siebenstelligen Zielzeit-Code für eine Kurvenwind-Strecke heraus. |
+| Party | Lass dir anhand der zugeordneten Controller passende lokale Spiele vorschlagen. |
+| Player Pass | Nimm ausgewählte Profileinstellungen und Cloud-Verknüpfungen als QR- oder Textcode mit. |
+| Ghost | Fahre in Kurvenwind gegen deine beste Spur oder eine lokal freigegebene Fahrt. |
+| Time Machine | Starte im integrierten Spieler bei einem von sechs früheren Speicherzeitpunkten. |
+| Nachtmodus | Senke die Lautstärke und wähle für ein geeignetes PC-Spiel ein sparsameres Grafikziel. |
+| LAN-Party | Prüfe vor dem Start an zwei bis acht Geräten im Heimnetz, wer das gewählte Spiel installiert hat und bereit ist. |
+| Comeback | Sieh nach, wann du gespielt hast, lies die verfügbare Spielhilfe und notiere dein nächstes Ziel. |
+| Game Roulette | Stimmt am Fernseher mit einem weitergereichten Controller über drei Vorschläge ab. |
 | Performance Monitor Pro | Beobachte verfügbare CPU- und GPU-Sensoren live oder vergleiche zwei Messungen beim Spielen am PC. |
 | Remote Play Pro | Speichere bis zu sechs Ziele pro Profil. Wecke deinen gekoppelten Spiele-PC im Heimnetz und öffne das gewählte Spiel. |
 | Controller Pro | Stelle Tastenbelegung, Totzone und Stick-Empfindlichkeit je Spieler und integriertem Titel ein. |
@@ -28,7 +40,7 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 
 ### Mit dem Controller spielen
 
-Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und mit **B** zurückgehen. Links und rechts durchlaufen auch mehrzeilige Listen. Im internen Spiel öffnet die linke Schultertaste das Pausenmenü. Für einen PC-Stream muss der Gaming-PC bereits eingerichtet und gekoppelt sein. Das Einstellen und Starten der sechs Extras in ZOCKO funktioniert mit dem Controller. Die Bedienung externer Spiele und ihrer Anmeldedialoge hängt vom Anbieter ab.
+Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und mit **B** zurückgehen. Links und rechts durchlaufen auch mehrzeilige Listen. Im internen Spiel öffnet die linke Schultertaste das Pausenmenü. Für einen PC-Stream muss der Gaming-PC bereits eingerichtet und gekoppelt sein. Das Einstellen und Starten der Extras in ZOCKO funktioniert mit dem Controller. Die Bedienung externer Spiele und ihrer Anmeldedialoge hängt vom Anbieter ab.
 
 **Controller Pro** übernimmt die globale Grundbelegung. Wähle einen mitgelieferten oder importierten Titel im internen Spieler, tausche die gewünschten Tasten und teste den linken Stick in der Vorschau. Die Totzone lässt sich von 0 bis 40 Prozent und die Empfindlichkeit von 50 bis 200 Prozent einstellen. Speichern wirkt ab dem nächsten Spielstart. Menüs und Pause behalten die gewohnte Steuerung. Geräteverbindung und Spielerreihenfolge bleiben beim Betriebssystem.
 
@@ -89,6 +101,48 @@ Wähle **Grafik Pro → Spiel → Full HD, QHD, 4K UHD oder Nativ** und speicher
 Das funktioniert mit ausgewählten Steam-Titeln mit bekannten Startparametern, etwa mit Source, Unity und Unreal, sowie mit unterstützten Linux-Spielen und dem virtuellen Wine-Desktop. Für unterstützte Source-Titel und kompatibles DXVK stehen 30, 60, 90, 120, 144, 165, 180, 240 und 360 FPS als Ziel zur Wahl. Für Pingus und Wesnoth endet die Auswahl bei 120 FPS. ZOCKO begrenzt das Ziel auf die erkannte Bildwiederholrate. Die Hardware und das Spiel bestimmen die erreichbare Bildrate. Bei Rucklern zuerst eine kleinere Auflösung probieren. Cloud- und Remote-Streams sowie externe Emulatoren bleiben davon unberührt.
 
 Wähle für den eingebauten Spieler **Grafik Pro → TV-Bild für Retro-Spiele** oder **Pause → Bild**. Im TV-Vollbild, mit Röhrenoptik oder mit LCD-Raster verschwinden die Bildschirmtasten. Spiele mit Controller oder Tastatur. Drücke die linke Schultertaste oder Esc, oder tippe ins Bild. Wähle im Pausemenü wieder **Standard** für Touch-Steuerung. Die Modi vergrößern die Darstellung bei gleicher interner Auflösung. Der separate 16-Tasten-Modus von CHIP-8 bleibt unverändert.
+
+### Eigene Spiele installieren
+
+**Store → Premium → Eigene Spiele installieren** führt auch ohne Testlizenz zu den vorhandenen Installationsmenüs. Die installierten Spiele und die Cloud-Angebote bleiben unabhängig von Premium nutzbar.
+
+- **Steam** auf einem passenden PC einrichten und starten. Beim Anbieter anmelden und das gekaufte Spiel im Steam-Client installieren. Nach der Rückkehr zur Konsole unter **Bibliothek → Steam** nachsehen. Bei Bedarf die Bibliothek neu laden. Windows-Titel können Proton benötigen. Kopierschutz, Anti-Cheat, Grafiktreiber und Architektur können den Start verhindern.
+- **Linux-Spiele** aus dem vorhandenen Angebot wählen. ZOCKO prüft den Platzbedarf und fragt vor dem Download nach.
+- **Portable EXE mit Wine** auf x86-64. Nur vertrauenswürdige, entpackte Spiele verwenden. Pro Spiel einen Ordner unter `~/ZOCKO/Windows` oder `~/ZOCKO/Downloads/Windows` anlegen. Wine einrichten, neu suchen und die Spiel-EXE bestätigen. Für Windows-Installer mit eigenem Launcher, Lizenzdienst oder Treibervoraussetzungen gibt es keinen universellen Installationsablauf.
+- **Cloud** öffnet die Seite des Anbieters auf einem kompatiblen Gerät. Dabei entsteht keine lokale Spieleinstallation. Für anspruchsvolle PC-Spiele auf ARM ist ein eigener Gaming-PC mit Remote Play eine weitere Möglichkeit.
+
+### Player Pass und Cloud-Zugänge
+
+1. Im persönlichen Profil ohne Kinderansicht **Player Pass → Cloud-Spiele wählen** öffnen. Mit A markierst du Spiele aus der hinterlegten Xbox- und Luna-Auswahl.
+2. Unter **Pass anzeigen** den QR-Code am Handy als Text speichern oder den Code abschreiben. Er enthält den Anzeigenamen in vereinfachter Schreibweise, Design, Bewegung, TV-Bild, markierte Cloud-Seiten und bestimmte Favoriten. Die Bibliotheksfavoriten sind auf Xbox, Luna, Kurvenwind, Bogenbucht und Wolkensaat begrenzt. Jeder mit dem Code kann diese Angaben lesen. Die Prüfziffern dienen der Eingabekontrolle.
+3. Auf der zweiten Premium-Konsole ein persönliches Profil wählen und den Text mit dem Controller unter **Pass eingeben** eintragen. Angaben kontrollieren und Übernahme bestätigen. Name, Design, TV-Bild und Cloud-Auswahl werden in diesem Profil ersetzt. Bibliotheksfavoriten werden ergänzt. Spätere Änderungen müssen erneut übertragen werden.
+4. Eine Spielseite auswählen und den Anbieter ausdrücklich öffnen. Das aktive Konto prüfen, gegebenenfalls beim Anbieter wechseln oder anmelden. **Die ZOCKO-Profile teilen sich die Browser-Anmeldung des jeweiligen Dienstes.** Nur vertrauenswürdige Geräte nutzen und sich auf fremden Konsolen anschließend beim Anbieter abmelden. Ein Profilwechsel in ZOCKO meldet niemanden ab.
+
+Der Pass ist eine offline lesbare Kopie. Er enthält keine Passwörter, Cookies, Anmeldetoken, Käufe, Abos, Premium-Belege, PC-Adressen oder Spielstände. Der Anbieter entscheidet über Zugriff, Katalog und synchronisierte Spielstände. Für den Pass ist weder eine zentrale ZOCKO-Benutzerverwaltung noch eine Verbindung zwischen den Konsolen erforderlich.
+
+### Miteinander spielen
+
+**Ein Bildschirm.** Party liest beim Öffnen die zugeordneten Spielerplätze. Mit **Neu zählen** nach dem Verbinden aktualisieren. Die Gruppe kann die Personenzahl ändern und installierten PC-Titeln selbst die lokale Spielerzahl zuweisen. SuperTuxKart ist für bis zu vier Personen voreingestellt. Drei ZOCKO-Spiele sind für abwechselnde Runden gekennzeichnet. Game Roulette kann direkt oder aus der Party mit den passenden Vorschlägen gestartet werden. Ein bis acht Personen geben den Menü-Controller weiter. Bei Gleichstand entscheidet das Los. Das Ergebnis startet erst nach Bestätigung.
+
+**Mehrere Geräte im Heimnetz.** Die LAN-Party organisiert die Gruppe. Das Spiel selbst stellt seine Mehrspielerfunktion bereit.
+
+1. Alle Teilnehmer brauchen eine spielberechtigte Installation desselben LAN- oder Online-Titels mit zueinander passenden Versionen und gegebenenfalls Mods. Die neue Lobby benötigt auf jedem Gerät eine aktive Premium-Freischaltung. Der normale Mehrspielermodus des Spiels bleibt unabhängig davon.
+2. Auf einer Konsole **LAN-Party → Raum erstellen** öffnen. Wähle SuperTuxKart, Wesnoth, OpenTTD, Luanti oder einen installierten Steam-Titel. Steam-Einträge können Einzelspielertitel sein. Prüfe den Modus vorher.
+3. Auf den anderen Geräten unter **Beitreten** die angezeigte private IPv4-Adresse und den sechsstelligen Raumcode mit dem Controller eingeben. Die Geräte prüfen die Spiel-ID. Versionsprüfung, Lizenzprüfung und Konten bleiben beim Spiel bzw. jeweiligen Anbieter.
+4. Alle melden sich bereit. Der Gastgeber gibt den Start frei. Jedes Gerät bestätigt **Hier starten**. Danach im Spiel eine Partie eröffnen oder beitreten. Bei einem reinen Online-Spiel die Einladungsfunktion des Anbieters verwenden. Der ZOCKO-Raum allein verbindet noch keine laufenden Partien.
+
+Für zwei bis acht Geräte im selben vertrauenswürdigen, direkt angeschlossenen privaten IPv4-Netz. UDP 46937 wird nur im geöffneten Raum verwendet. Keine Portweiterleitung einrichten. Die Spiel-ID, zufällige Raumkennungen und Bereitschaft werden im Heimnetz ausgetauscht. Keine Dateien oder Anmeldedaten. Die Raumdaten sind für Teilnehmer im Netz lesbar. Ein Raum endet nach bis zu zehn Minuten, bei ausbleibender Aktivität des Gastgebermenüs nach 20 Sekunden. Nach Startfreigabe bleibt eine Minute für die übrigen Geräte.
+
+**Zeitversetzt.** Unter Challenge Creator in Kurvenwind eine der drei Strecken fahren und den Zielzeit-Code weitergeben. Er enthält Strecke und Zeit, keine Spieldateien und keinen verifizierten Rang. Ghost speichert die schnellste Fahrspur je Strecke und Profil für Rennen bis knapp zehn Minuten. Wer möchte, gibt die Spuren auf dieser Konsole für andere Profile frei und kann diese Freigabe zurücknehmen. Mit dem Challenge-Code wird keine Fahrspur übertragen.
+
+### Start, Diagnose und Wiedereinstieg
+
+- **Smart Play** berücksichtigt installierte PC-Titel, verfügbare Steam-Hardwarehinweise und die manuell verknüpften PC- und Cloud-Ausgaben. Auch bei einer Konsole ohne lokale PC-Spiele lassen sich gespeicherte Remote-Ziele verwenden. Die Auswahl ist eine Empfehlung. ZOCKO kennt weder die tatsächlich erzielbaren FPS noch die Nutzungsrechte beim Anbieter.
+- **Play Anywhere** für denselben laufenden Gaming-PC. Beide Geräte vorher koppeln und das gleiche Sunshine-Programm hinterlegen. Im Spiel speichern und am ersten Gerät die Moonlight-Verbindung trennen. Den PC und das Spiel weiterlaufen lassen. Am zweiten Gerät dasselbe Ziel auswählen. Je nach Host-Konfiguration kann die Anwendung neu starten. Lokale Spielprozesse und laufende Xbox- oder Luna-Sitzungen werden nicht übertragen.
+- **Game Doctor** vor dem Spielen einschalten. Das Gerät erfasst alle zwei Sekunden verfügbare Systemwerte. Die letzten 30 Sekunden bleiben im Arbeitsspeicher. Bei Rückkehr zum ZOCKO-Fenster, manueller Auswertung oder nach maximal 30 Minuten endet die Messung. Hinweise auf CPU-, Grafik-, Temperatur- und Speicherauslastung sind Anhaltspunkte. Separat angezeigte Cloud-Messwerte können bis zu 60 Sekunden alt sein. Der Bericht ist bis zum Löschen oder Neustart für alle Profile sichtbar.
+- **Nachtmodus** senkt nach Bestätigung die Lautstärke des ausgewählten Ausgangs auf höchstens 20 Prozent. Für ein geeignetes PC-Spiel lässt sich separat Full HD mit 30 FPS als Ziel setzen. Änderungen gelten auf dem Gerät profilübergreifend, bis du sie wieder zurückstellst. Die Grafik wird beim nächsten Spielstart wirksam.
+- **Time Machine** je Profil aktivieren. Bei **Pause → Speichern** wird eine zusätzliche Kopie für das unterstützte interne Spiel angelegt. Die letzten sechs Zeitpunkte je Spiel, Profil und Ablage bleiben erhalten. Einen älteren Zeitpunkt starten und weiterspielen. Erst erneutes Speichern ersetzt den manuellen Stand. Kopien nach Bedarf getrennt löschen.
+- **Comeback** zeigt zuletzt gestartete lokale Titel, den bekannten Startzeitpunkt und verfügbare Bedienhinweise. Mit der Bildschirmtastatur kannst du pro Profil für 30 Spiele jeweils ein Ziel mit bis zu 80 Zeichen notieren. Externe Spielstände werden dafür nicht ausgelesen.
 
 ### Gemeinsame und persönliche Daten
 

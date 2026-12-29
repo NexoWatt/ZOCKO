@@ -112,8 +112,10 @@ def exercise(browser, width, height, configured):
     page.locator('.zp-landing').wait_for()
     assert "19,99 €" in page.locator('#popup').inner_text()
     assert button("page:2").is_visible() and button("page:5").is_visible()
-    assert page.locator('.zp-card').count() == 17
-    for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault","monitor","padpro","remotepro","quick","multi","awards"):
+    assert page.locator('.zp-card').count() == 29
+    for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault","monitor","padpro","remotepro","quick","multi","awards",
+                   "smart","doctor","anywhere","night","pass","lan","party","roulette","challenge","ghost",
+                   "timeline","comeback","install"):
         select("premium:"+action)
         bounds()
         if action == "graphics":

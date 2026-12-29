@@ -131,10 +131,15 @@ def stock_core(name, paths):''')
             # The launcher, never the privileged OS service, owns checkout.
             import premium_service
             return self.reply(200, premium_service.handle(data))
-        if route in ("api/premium-remote-pro", "api/premium-monitor"):
+        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass"):
             import premium_service
             if not premium_service.handle({"action":"premium-status"}).get("active"):
                 return self.error(403, "Premium ist nicht aktiv.")
+            if route == "api/premium-lan":
+                import premium_lan
+                return self.reply(200, premium_lan.handle(data))
+            if route == "api/premium-pass":
+                return self.reply(200, premium_service.player_pass(data))
             if route == "api/premium-monitor":
                 import premium_monitor
                 return self.reply(200, premium_monitor.handle(data))
@@ -704,7 +709,8 @@ async function openCart(a,checkpoint){""")
     extra = ("premium_stats", "premium_cup", "premium_saves", "premium_profiles", "premium_graphics",
              "premium_rewind", "premium_capture", "premium_family", "premium_backup",
              "premium_multi", "premium_quick", "premium_achievements", "premium_pad_pro",
-             "premium_monitor", "premium_remote_pro", "premium")
+             "premium_monitor", "premium_remote_pro", "premium_race", "premium_lan",
+             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium")
     styles = "\n".join((HERE / (name + ".css")).read_text() for name in
                        ("premium_stats", "premium_cup", "premium", "premium_capture", "premium_family",
                         "premium_monitor", "premium_remote_pro"))
@@ -738,7 +744,10 @@ async function openCart(a,checkpoint){""")
    let running=true,paused=false,sound=false,last=null,request,slot=0,busy=false,switching=false;""")
     text = change(text, 'await saveWithBackup(id,engine.save());', '''const saved=engine.save();
          await saveWithBackup(id,saved);
-         window.zockoPremiumBackup?.(item,bytes,()=>saved);''')
+         if(running){
+           window.zockoPremiumBackup?.(item,bytes,()=>saved);
+           window.zockoTimeline?.(item,saved,bytes);
+         }''')
     text = change(text, "const controls=Array.from(panel.querySelectorAll('button'));",
                   """const familyClock=window.zockoFamily?.attach(panel,notice,()=>pause(true));
    const perfHud=familyClock?null:window.zockoPerf?.attach(root,panel,notice);
@@ -812,6 +821,8 @@ const read=(key,d)=>""")
                           ("phase=index===stages.length-1?'won':'clear';", "'jump',index,phase==='won'")):
         text = change(text, marker, marker + "if(canvas.isConnected)window.zockoAwards?.event(" + event + ");")
     import premium_pad_pro
+    import premium_race
+    text = premium_race.install(text, change)
     return premium_pad_pro.install(text, change)
 
 
@@ -822,10 +833,6 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    shutil.copyfile(HERE / "premium_service.py", server.with_name("premium_service.py"))
-    shutil.copyfile(HERE / "premium_graphics.py", server.with_name("premium_graphics.py"))
-    for helper in ("premium_backup", "premium_usb", "premium_monitor", "premium_remote_pro"):
-        shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
@@ -836,6 +843,10 @@ def install(target):
     server.with_name("web_navigation.py").chmod(0o755)
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
+    # Keep the optional Store modules independent of the OS controller list.
+    for helper in ("premium_service", "premium_graphics", "premium_backup", "premium_usb",
+                   "premium_monitor", "premium_remote_pro", "premium_lan"):
+        shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())
     # Match the actual filenames supplied by Alpine's Beetle builds.

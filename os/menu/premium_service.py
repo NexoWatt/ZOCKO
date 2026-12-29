@@ -307,3 +307,14 @@ def handle(data):
         return {"ok": False, "error": str(exc)}
     except (ValueError, TypeError, RecursionError, OSError, subprocess.SubprocessError):
         return {"ok": False, "error": "Premium-Daten konnten nicht geprüft oder gespeichert werden."}
+
+
+def player_pass(data):
+    """Render a fixed-format, non-authenticating profile postcard offline."""
+    if (type(data) is not dict or set(data) != {"code"} or not isinstance(data["code"], str)
+            or not re.fullmatch(r"[A-Z0-9 ]{1,14}-1[0-9]{9}", data["code"])):
+        return {"ok": False}
+    try:
+        return {"ok": True, "qr": _qr(data["code"])}
+    except (_Error, ValueError):
+        return {"ok": False}

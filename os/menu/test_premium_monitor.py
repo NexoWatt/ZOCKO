@@ -13,7 +13,7 @@ class MonitorTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.multiple(monitor, DRM=self.home/"drm", NVIDIA=self.home/"driver",
-                                         SMI="/usr/bin/nvidia-smi", _last=None, _runs=[]))
+                                         SMI="/usr/bin/nvidia-smi", _last=None, _runs=[], _doctor=None))
         self.enterContext(patch.object(monitor.os, "getuid", return_value=1000))
         self.enterContext(patch.object(monitor.os, "geteuid", return_value=1000))
         self.hardware = self.enterContext(patch.object(
@@ -26,6 +26,8 @@ class MonitorTests(unittest.TestCase):
     def tearDown(self):
         for run in monitor._runs:
             run.finish()
+        if monitor._doctor:
+            monitor._doctor.finish()
 
     @staticmethod
     def request(op, **extra):
@@ -127,6 +129,48 @@ class MonitorTests(unittest.TestCase):
             self.assertTrue(self.request("clear", id=first.id)["ok"])
             self.assertFalse(self.request("clear", id=first.id)["ok"])
             self.assertEqual(self.request("summary")["reports"], [b])
+
+    def test_rolling_window_stop_and_reset(self):
+        self.assertIsNone(self.request("doctor-summary")["report"])
+        self.assertFalse(self.request("doctor-start", duration="30")["ok"])
+        self.hardware.assert_not_called()
+        with patch.object(monitor.threading, "Thread"), patch.object(monitor.time, "monotonic") as clock:
+            clock.return_value = 10
+            token = self.request("doctor-start")["report"]["id"]
+            self.assertFalse(self.request("doctor-start")["ok"])
+            self.assertFalse(self.request("doctor-stop", id="stale")["ok"])
+            self.assertTrue(self.request("start", duration="180")["ok"])  # A/B remains separate.
+            doctor = monitor._doctor
+            for i in range(32):
+                clock.return_value = 10 + 2*i
+                doctor.add(dict(cpu=i, ram=600, capacity=800,
+                                devices=[dict(load=31), dict(load=95, vram=12, capacity=16)]))
+            self.assertEqual(len(doctor.points), 15)
+            clock.return_value += 6
+            stopped = self.request("doctor-stop", id=token)["report"]
+            self.assertFalse(stopped["running"])
+            self.assertEqual(stopped["window"], 30)
+            self.assertEqual(stopped["count"], 12)
+            self.assertEqual(stopped["system"]["cpu"], dict(avg=25.5, peak=31))
+            self.assertEqual(stopped["system"]["gpu_load"]["peak"], 95)
+            self.assertEqual(stopped["system"]["ram"]["peak"], 75)
+            self.assertEqual(stopped["system"]["gpu_vram"]["peak"], 75)
+            clock.return_value += 340
+            self.assertEqual(self.request("doctor-summary")["report"], stopped)
+            self.assertFalse(self.request("doctor-clear", id="stale")["ok"])
+            self.assertTrue(self.request("doctor-clear", id=token)["ok"])
+            self.assertTrue(doctor.stop.is_set())
+            self.assertIsNone(self.request("doctor-summary")["report"])
+
+    def test_doctor_expires_even_if_menu_hidden(self):
+        run = monitor._Doctor()
+        with patch.object(monitor.time, "monotonic", return_value=run.start+1800):
+            run.record()
+        self.assertTrue(run.stop.is_set())
+        self.hardware.assert_not_called()
+        with patch.object(monitor.threading, "Thread", side_effect=RuntimeError):
+            self.assertFalse(self.request("doctor-start")["ok"])
+        self.assertIsNone(monitor._doctor)
 
     def test_deadline_and_sample_bound(self):
         run = monitor._Run(180)

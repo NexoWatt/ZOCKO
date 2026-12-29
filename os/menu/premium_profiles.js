@@ -7,7 +7,7 @@ const premiumProfiles=(()=>{
  const valid=i=>Number.isInteger(i)&&i>=0&&i<defaults.length;
  const local=(i,key)=>'zocko.player.'+i+'.'+key;
  const profileFields=['name','favorites','recent','playedAt','premiumLayout','tvPicture','remotePro','padPro',
-   'achievements','resumeOn','savesSeparate'];
+   'achievements','resumeOn','savesSeparate','race','smartLinks','partyRules','memos','timeline','passGames'];
  const name=i=>{
    const value=i?read('player.'+i+'.name',''):'';
    return typeof value==='string'&&value.trim()?value.trim().slice(0,14):defaults[i];
@@ -114,7 +114,7 @@ const premiumProfiles=(()=>{
    if(!op)return open();
    if(!premium.active()){
      if(op==='erase'&&hasData())return premium.panel('Alle vier Zusatzprofile löschen?',
-       'Einstellungen, Verläufe, Erfolge und Remote-Verknüpfungen der Zusatzprofile werden entfernt. Das gemeinsame Profil bleibt erhalten.',
+       'Einstellungen, Verläufe, Erfolge, Notizen, Geisterspuren und Verknüpfungen der Zusatzprofile werden entfernt. Das gemeinsame Profil bleibt erhalten.',
        [['premium:profiles','Abbrechen'],['premium:profiles:erase-all','Alle vier löschen']],'','profiles');
      if(op==='erase-all'&&modal.querySelector('[data-action="premium:profiles:erase-all"]'))return erase([1,2,3,4]);
      return;
@@ -136,7 +136,7 @@ const premiumProfiles=(()=>{
    if(op==='edit')return edit(i);
    if(op==='ask'){
      if(i===premiumSlot)return show('Bitte wechsle zuerst zum gemeinsamen Profil.');
-     return premium.panel(name(i)+' zurücksetzen?','Löscht Einstellungen, Verlauf, Erfolge und Remote-Verknüpfungen dieses Profils. Persönliche Speicherstände bleiben erhalten und sind über Multi-Save erneut wählbar.',
+     return premium.panel(name(i)+' zurücksetzen?','Löscht Einstellungen, Verlauf, Erfolge, Notizen, Geisterspuren und Verknüpfungen dieses Profils. Persönliche Speicherstände bleiben erhalten und sind über Multi-Save erneut wählbar.',
        [['premium:profiles:pick:'+i,'Abbrechen'],['premium:profiles:clear:'+i,'Zurücksetzen']],'','profiles:pick:'+i);
    }
    if(op==='clear'&&modal.querySelector('[data-action="premium:profiles:clear:'+i+'"]'))erase([i]);

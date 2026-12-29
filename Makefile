@@ -24,6 +24,7 @@ test-store: ui
 	node os/menu/test_premium_pad_pro.js
 	python3 -B os/menu/test_premium_monitor.py
 	python3 -B os/menu/test_premium_remote_pro.py
+	python3 -B os/menu/test_premium_lan.py
 	node os/menu/test_premium_capture.js
 	python3 -B os/menu/test_premium_backup.py
 	python3 -B os/menu/test_premium_usb.py
@@ -39,6 +40,12 @@ test-store: ui
 	python3 -B os/menu/check_premium_monitor.py
 	python3 -B os/menu/check_premium_achievements.py
 	python3 -B os/menu/check_premium_progress.py
+	python3 -B os/menu/check_premium_race.py
+	python3 -B os/menu/check_premium_timeline.py
+	python3 -B os/menu/check_premium_pass.py
+	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_smart.py
+	python3 -B os/menu/check_premium_friends.py
 	python3 -B os/menu/check_premium_rewind.py
 	python3 -B os/menu/check_premium_capture.py
 	python3 -B os/menu/check_premium_backup.py
@@ -109,6 +116,7 @@ test: ui
 	node os/menu/test_premium_pad_pro.js
 	python3 -B os/menu/test_premium_monitor.py
 	python3 -B os/menu/test_premium_remote_pro.py
+	python3 -B os/menu/test_premium_lan.py
 	node os/menu/test_premium_capture.js
 	python3 -B os/menu/test_premium_backup.py
 	python3 -B os/menu/test_premium_usb.py
@@ -183,6 +191,12 @@ test-ui: ui
 	python3 -B os/menu/check_premium_monitor.py
 	python3 -B os/menu/check_premium_achievements.py
 	python3 -B os/menu/check_premium_progress.py
+	python3 -B os/menu/check_premium_race.py
+	python3 -B os/menu/check_premium_timeline.py
+	python3 -B os/menu/check_premium_pass.py
+	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_smart.py
+	python3 -B os/menu/check_premium_friends.py
 	python3 -B os/menu/check_premium_rewind.py
 	python3 -B os/menu/check_premium_capture.py
 	python3 -B os/menu/check_premium_backup.py

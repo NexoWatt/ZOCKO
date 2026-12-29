@@ -235,5 +235,16 @@ const premiumRemotePro=(()=>{
    if(['accept','letter','empty','shift','erase','space'].includes(op))return pad?.(op,Number(value));
    if(['ask-wake','ask-now','ask-delete'].includes(op))return ask(op.slice(4));
  }
- return {action};
+ // Only expose a display target. Smart Play never receives a MAC, pairing
+ // secret or launch command. Recheck the target before using this shortcut.
+ function destinations(){
+   return permit()?allSlots().flatMap((p,i)=>p?[{i,host:p.host,app:p.app}]:[]):[];
+ }
+ function shortcut(target,direct){
+   if(!destinations().some(p=>p.i===target.i&&p.host===target.host&&p.app===target.app))return overview();
+   editorSlot=premiumSlot;
+   details(target.i);
+   if(direct)ask('now');
+ }
+ return {action,destinations,shortcut};
 })();
