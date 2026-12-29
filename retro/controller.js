@@ -264,7 +264,10 @@
        if(!pad||pad.connected===false)return;
        const index=pad.index??i,slot='web/'+index;
        present.add(slot);
-       const label=String(pad.id||'Gamepad').slice(0,200);
+       // The Pro bridge uses inputN for live routing only. Reconnecting
+       // must not discard calibration or create an unbounded set of profiles.
+       const label=String(pad.id||'Gamepad').slice(0,200)
+         .replace(/^ZOCKO Pro Controller [0-9]+(?= \((?:STANDARD GAMEPAD )?Vendor: 045e Product: 028e\)$|$)/,'ZOCKO Pro Controller');
        const id=['web',label,pad.mapping||'',pad.buttons?.length||0,pad.axes?.length||0].join('/');
        const d=device(slot,id,label.slice(0,48),true,index+1);
        readPad(d,pad);

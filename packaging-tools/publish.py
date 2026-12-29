@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.17 · Pro Controller und automatische Spielerplätze**\n\n"
+           "- Schalte gekoppelte Pro Controller nacheinander ein. ZOCKO verbindet bekannte Pads erneut und vergibt die Plätze 1 bis 4, sobald Linux ihre Spieleingaben bereitstellt.\n"
+           "- **USB hat Vorrang.** Ein USB-Pad übernimmt Platz 1. Zwei Funkcontroller rücken auf 2 und 3 und nach dem Abziehen wieder auf 1 und 2. Bei unterstützten Pro Controllern zeigt die Zahl der leuchtenden Spieler-LEDs die Nummer an.\n"
+           "- **System → Controller & Bluetooth → Spielerplätze** zeigt die Zuordnung. Mit **Automatisch zuordnen** hebst du manuelle Platzwechsel auf. Die Kopplung bleibt erhalten.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.17/os/README.md#spielerpl%C3%A4tze). Mit virtuellen Linux-Gamepads und simulierten Bluetooth-Geräten und LEDs getestet. Der Praxistest am Pi 5 mit GGiking steht aus."
+           if tag == "v0.12.17" else "")
         + ("\n\n**ZOCKO OS 0.12.16 · Steam in ZOCKO und Controller in den Einstellungen**\n\n"
            "- **Start → Steam** zeigt deine installierten Spiele und bis zu zwei Direktstarts in ZOCKO. Hier findest du auch Einstellungen, Free-to-Play und die Suche per App-ID. Das Öffnen einer Shopseite startet keinen Download.\n"
            "- **Steam-Client öffnen** bleibt für Anmeldung, Lizenzen und Steam Input verfügbar. Auf dem Pi 5 fordert ZOCKO die TV-Oberfläche auch bei Shop- und Installationsanfragen an. Einzelne Startdialoge können weiterhin klein erscheinen.\n"

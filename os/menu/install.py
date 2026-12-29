@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.16."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.17."""
 from pathlib import Path
 import json
 import shutil
@@ -347,7 +347,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.16');")
+                        "return osSystem.view(row,'0.12.17');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only

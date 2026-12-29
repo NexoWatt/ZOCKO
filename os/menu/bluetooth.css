@@ -30,6 +30,7 @@
 .bt-device span{min-width:0;flex:1}
 .bt-device strong,.bt-device small{display:block;overflow-wrap:anywhere}
 .bt-device small{font-size:.77em;color:var(--muted);font-weight:500;margin-top:.17em}
+.bt-seat{color:var(--acid)}
 .bt-question{text-align:center}
 #bt-panel .bt-question h3{display:block;overflow-wrap:anywhere}
 .bt-question>div{display:flex;gap:.9em;justify-content:center;flex-wrap:wrap;margin-top:1em}

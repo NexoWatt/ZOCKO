@@ -664,6 +664,8 @@ def player_request(data):
     try:
         if data == {"action":"players"}:
             devices = player_slots.snapshot(refresh=True)
+        elif data == {"action":"players-auto"}:
+            devices = player_slots.automatic()
         elif (set(data) == {"action", "id", "slot"} and data["action"] == "assign-player"
               and type(data["slot"]) is int and 1 <= data["slot"] <= 4
               and isinstance(data["id"],str) and re.fullmatch(r"[a-f0-9]{32}",data["id"])):
@@ -673,7 +675,8 @@ def player_request(data):
         order = sorted((p["path"] for p in devices), key=lambda path:int(Path(path).name[5:]))
         return {"ok":True, "players":[dict(
             id=p["id"], slot=p["slot"], name=p["name"][:96], kind=p["kind"],
-            bus=p["bus"], vendor=p["vendor"], product=p["product"], order=order.index(p["path"]))
+            bus=p["bus"], vendor=p["vendor"], product=p["product"], order=order.index(p["path"]),
+            **{k: p[k] for k in ("wireless", "proxy", "manual") if k in p})
             for p in devices]}
     except (OSError,ValueError):
         return {"ok":False, "error":"Zuweisung fehlgeschlagen. Prüfe, ob der Controller noch verbunden ist."}
@@ -720,7 +723,7 @@ def request(data):
             return link_speed.status() if set(data) == {"action"} else {"ok":False}
         import net_probe
         return net_probe.request(data)
-    if action in ("players", "assign-player"):
+    if action in ("players", "assign-player", "players-auto"):
         return player_request(data)
     if action == "pad-measure":
         if (os.getuid() != USER or os.geteuid() != USER

@@ -151,6 +151,38 @@ class Profiles(unittest.TestCase):
             self.assertIn('input_player1_joypad_index = "1"',Path(first).read_text())
             self.assertIn('input_player1_joypad_index = "3"',Path(second).read_text())
 
+    def test_pro_bridge_usb_priority_on_plug_and_unplug(self):
+        source = device('Pro Controller', 0x057e, 0x2009, bus=5, path='/dev/input/event2')
+        proxy = device('ZOCKO Pro Controller 17', 0x045e, 0x028e, path='/dev/input/event4', index=1)
+        usb = device('Microsoft X-Box 360 pad', 0x045e, 0x028e, path='/dev/input/event9', index=2)
+        # The proxy looks like a wired Xbox pad, but must yield to real USB.
+        radio = dict(proxy, id='a'*32, kind='pro', wireless=True, source=source['path'], proxy=proxy['name'])
+        wired = dict(usb, id='b'*32, kind='gamepad')
+        seats, order = [None]*4, []
+        for state in ('radio', 'plug', 'unplug'):
+            with self.subTest(state=state):
+                plugged = state == 'plug'
+                rows = [radio, wired] if plugged else [radio]
+                players = ep.player_slots._resolve(rows, seats, order, None)
+                pads = [source, proxy, usb] if plugged else [source, proxy]
+                with patch.object(ep.player_slots, 'snapshot', return_value=players):
+                    ordered = ep._player_order(pads)
+                expected = [(1, 1, 'pro')] if not plugged else [(2, 1, 'gamepad'), (1, 2, 'pro')]
+                self.assertEqual([(p['index'], p['slot'], p['kind']) for p in ordered], expected)
+                # Only the proxy and the real USB pad are visible to RetroArch.
+                paths = [p['path'] for p in pads if p is not source]
+                with patch.object(ep, '_udev_paths', return_value=paths):
+                    ports = ep._settings(ep._ports(ordered, {}, 'n64'))
+                self.assertEqual(ports['input_player1_joypad_index'], '1' if plugged else '0')
+                if plugged:
+                    self.assertEqual(ports['input_player2_joypad_index'], '0')
+
+    def test_pro_source_never_becomes_standby_during_proxy_registration(self):
+        source = device('Pro Controller', 0x057e, 0x2009, bus=5)
+        player = dict(path='/dev/input/event4', source=source['path'], slot=1, kind='pro')
+        with patch.object(ep.player_slots, 'snapshot', return_value=[player]):
+            self.assertEqual(ep._player_order([source]), [])
+
     def test_sparse_slots(self):
         pads=[device(slot=1),device(path='/dev/input/event6',index=1,slot=4)]
         with patch.object(ep,'_udev_paths',return_value=[]):
@@ -214,6 +246,22 @@ class Profiles(unittest.TestCase):
             self.assertEqual(reply['players'][0]['kind'],'wii')
             self.assertNotIn('path',reply['players'][0])
             self.assertNotIn('keys',reply['players'][0])
+
+    def test_automatic_assignment_only_resets_seats_and_keeps_source_private(self):
+        import zocko_os, player_slots
+        pad = device('Pro Controller', 0x045e, 0x028e, id='a'*32, slot=2, kind='pro',
+                     source='/dev/input/event1', address='02:00:00:00:00:02', manual=False,
+                     wireless=True, proxy='ZOCKO Pro Controller 11')
+        req = {'action': 'players-auto'}
+        with patch.object(player_slots, 'automatic', return_value=[pad]) as reset:
+            self.assertFalse(zocko_os.request(dict(req, slot=1))['ok'])
+            self.assertFalse(zocko_os.dispatch(req)['ok'])
+            reset.assert_not_called()
+            player, = zocko_os.request(req)['players']
+            reset.assert_called_once_with()
+        self.assertEqual((player['slot'], player['manual'], player['wireless']), (2, False, True))
+        self.assertEqual(player['proxy'], pad['proxy'])
+        self.assertFalse({'address', 'source', 'path', 'axes', 'keys'} & player.keys())
 
     def test_generic_layout_guard(self):
         for pad in (device('"\n#include "other.cfg'), device('X\n'), device('left"right'),

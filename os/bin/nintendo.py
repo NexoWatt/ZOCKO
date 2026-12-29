@@ -1,4 +1,4 @@
-"""One original Switch Joy-Con pair (or either half sideways) plus Wii menu keys.
+"""Switch Pro controllers, one Joy-Con pair (or a sideways half) and Wii menu keys.
 
 Uses only Linux input, uinput and the kiosk user's existing X11 session. No
 Bluetooth pairing, hidraw access, or Wii Remote grabs. See hid-nintendo.c and
@@ -18,13 +18,13 @@ import pad
 EV_ABS = 3
 EVIOCGID, EVIOCGRAB = 0x80084502, 0x40044590
 EVIOCGBIT_ABS, EVIOCGABS = 0x80084523, 0x80184540
-SIDES = {0x2006: "L", 0x2007: "R", 0x0306: "Wii", 0x0330: "Wii"}
+SIDES = {0x2006: "L", 0x2007: "R", 0x0306: "Wii", 0x0330: "Wii", 0x2009: "Pro"}
 SOUTH, EAST, NORTH, WEST, CAPTURE = 304, 305, 307, 308, 309
 L, R, ZL, ZR, MINUS, PLUS, HOME, LS, RS = range(310, 319)
 UP, DOWN, LEFT, RIGHT = range(544, 548)
 X, Y, LT, RX, RY, RT = range(6)
 HX, HY = 16, 17
-STICKS = {"L": (X, Y), "R": (RX, RY), "Wii": ()}
+STICKS = {"L": (X, Y), "R": (RX, RY), "Wii": (), "Pro": (X, Y, RX, RY, HX, HY)}
 # The order of these tokens is shared with os/menu/players.js. KEY_NEXT and
 # KEY_PREVIOUS are Plus/Minus, not the BTN_START/SELECT used on Joy-Cons.
 WII_KEYS = {103: "1", 108: "2", 105: "3", 106: "4", SOUTH: "5", EAST: "6",
@@ -33,6 +33,7 @@ REQUIRED = {
     "L": {L, ZL, MINUS, LS, UP, DOWN, LEFT, RIGHT, CAPTURE},
     "R": {R, ZR, PLUS, RS, SOUTH, EAST, NORTH, WEST, HOME},
     "Wii": (set(WII_KEYS) - {407, 412}) | {HOME},
+    "Pro": {SOUTH, EAST, NORTH, WEST, L, R, ZL, ZR, MINUS, PLUS, HOME, LS, RS},
 }
 # Output uses the standard Linux Xbox 360 button/axis order, so Chromium, SDL
 # and RetroArch can use their built-in mappings. Keep the device name distinct.
@@ -61,6 +62,8 @@ def matches(fd, product):
         return False
     # IMU and Wii extension nodes share the same IDs but not the key layout.
     axes = int.from_bytes(fcntl.ioctl(fd, EVIOCGBIT_ABS, bytes(8)), "little")
+    if kind == "Pro" and not pad.gamepad(keys, axes):
+        return False
     return all(axes & (1 << axis) for axis in STICKS[kind])
 
 
@@ -162,7 +165,8 @@ class Source:
     def reorient(self):
         # A held button must not become a different action when a partner joins.
         self.blocked = self.down.copy()
-        self.centered = not any(self.axes.values())
+        self.blocked_hats = {a for a in (HX, HY) if self.axes.get(a)}
+        self.centered = not any(v for a, v in self.axes.items() if a not in (HX, HY))
 
     def clear_menu(self):
         if self.sent:
@@ -183,10 +187,13 @@ class Source:
                 self.clear_menu()
                 self.dropped = True
             elif key == pad.SYN_REPORT and self.kind != "Wii":
-                self.centered |= not any(self.axes.values())
+                if not self.centered:
+                    self.centered = not any(v for a, v in self.axes.items() if a not in (HX, HY))
                 return True
         elif kind == EV_ABS and key in self.limits:
             self.axes[key] = normalized(value, *self.limits[key])
+            if not self.axes[key]:
+                self.blocked_hats.discard(key)
         elif kind == pad.EV_KEY:
             if value == 0:
                 self.down.discard(key)
@@ -234,8 +241,39 @@ def frame(sources):
     return pressed, axes
 
 
+def pro_frame(source):
+    """Keep A/B and X/Y consistent with a joined Joy-Con pair."""
+    keys = source.down - source.blocked
+    pressed = {PAIR_RIGHT.get(key, key) for key in keys if key in BUTTONS}
+    axes = {LT: 255 if ZL in keys else 0, RT: 255 if ZR in keys else 0}
+    for axis, value in source.axes.items():
+        if axis in (HX, HY):
+            # A drifting stick must not prevent D-pad menu navigation.
+            axes[axis] = 0 if axis in source.blocked_hats else (value > 0) - (value < 0)
+        else:
+            axes[axis] = value if source.centered else 0
+    return pressed, axes
+
+
+def pro_driver(device):
+    # Match the physical source excluded by 72-zocko.rules. A third-party
+    # driver may already present a usable pad and must not be duplicated.
+    return (device / "device/driver").resolve(strict=True) == Path("/sys/bus/hid/drivers/nintendo")
+
+
+def input_number(fd):
+    # Bind this output to the source inputN, not a reusable event number,
+    # MAC address, or a name reported by a Bluetooth peripheral.
+    dev = os.fstat(fd).st_rdev
+    path = Path("/sys/dev/char") / f"{os.major(dev)}:{os.minor(dev)}" / "device"
+    match = re.fullmatch(r"input([0-9]+)", path.resolve(strict=True).name)
+    if not match:
+        raise ValueError("Invalid source input")
+    return int(match[1])
+
+
 class Virtual:
-    def __init__(self):
+    def __init__(self, pro=None):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         self.previous = frame({})
         try:
@@ -247,7 +285,12 @@ class Virtual:
             for code, (low, high) in AXES.items():
                 axis = struct.pack("H2x6i", code, 0, low, high, 0, 0, 0)
                 fcntl.ioctl(self.fd, 0x401c5504, axis)  # UI_ABS_SETUP
-            setup = struct.pack("HHHH80sI", 3, 0x045e, 0x028e, 0x0114, b"ZOCKO Joy-Con", 0)
+            label = b"ZOCKO Joy-Con"
+            if pro is not None:
+                # UI_SET_PHYS. The generated pair is verified in player_slots.
+                fcntl.ioctl(self.fd, 0x4008556c, f"zocko-pro/input{pro}".encode() + b"\0")
+                label = f"ZOCKO Pro Controller {pro}".encode()
+            setup = struct.pack("HHHH80sI", 3, 0x045e, 0x028e, 0x0114, label, 0)
             fcntl.ioctl(self.fd, 0x405c5503, setup)  # UI_DEV_SETUP
             fcntl.ioctl(self.fd, 0x5501)  # UI_DEV_CREATE
             name = fcntl.ioctl(self.fd, 0x8040552c, bytes(64)).split(b"\0")[0]
@@ -289,6 +332,14 @@ class Mapper(pad.Monitor):
         self.lights = {}
 
     def trigger(self, path):
+        source = self.pads[path][1]
+        if source.kind == "Pro":
+            try:
+                source.output.send(pro_frame(source))
+            except OSError:
+                self.remove(path)
+                raise  # stop consuming this batch on the now-closed descriptor
+            return
         # A Joy-Con SYN_REPORT feeds the virtual gamepad, not a menu
         # shortcut. Keep paired and single Joy-Cons working for players 2–4.
         self.publish()
@@ -300,13 +351,16 @@ class Mapper(pad.Monitor):
         product = int((device / "id/product").read_text(), 16)
         if product not in SIDES or "IMU" in (device / "name").read_text():
             return None
+        if product == 0x2009 and not pro_driver(device):
+            return None
         return product
 
     def discover(self):
-        # Only Wii menu keys and LEDs depend on player slots. Don't walk
-        # every pad's capabilities or wait for the seat lock for Joy-Cons.
+        # Ignore a stale Bluetooth link while its wired counterpart is live.
+        # The source of a Pro proxy always remains the physical input.
         found = {}
         wii = False
+        pro = set()
         for path, node in pad.devices():
             current = self.pads.get(path)
             if current and current[0] == node:
@@ -320,14 +374,31 @@ class Mapper(pad.Monitor):
                     continue
             found[path] = node
             wii |= side == "Wii"
+            if side == "Pro":
+                pro.add(path)
         # Resolve all seats, including non-Nintendo pads, on the very
         # first Wii scan and every scan until the last remote disappears.
-        return found, pad.player_table() if wii else ()
+        seats = pad.player_table() if wii or pro else ()
+        if pro and seats:
+            for path in pro - {p.get("source", p["path"]) for p in seats}:
+                found.pop(path)
+        return found, seats if wii else ()
 
     def attach(self, fd, product):
         if not matches(fd, product):
             return None
         side = SIDES[product]
+        if side == "Pro":
+            # Chromium bypasses joydev for 057e:2009. Mirror one verified
+            # evdev pad at a time without granting raw Bluetooth HID access.
+            source = Source(fd, side)
+            source.output = Virtual(input_number(fd))
+            try:
+                fcntl.ioctl(fd, EVIOCGRAB, 1)
+            except OSError:
+                source.output.close()
+                raise
+            return source
         if side != "Wii":
             if any(source.kind == side for _, source in self.pads.values()):
                 return None  # Additional controllers remain available unmodified.
@@ -369,12 +440,15 @@ class Mapper(pad.Monitor):
     def remove(self, path):
         if path not in self.pads:
             return  # An earlier failed output may have released all Joy-Cons.
-        self.pads[path][1].clear_menu()
+        source = self.pads[path][1]
+        if source.kind == "Pro":
+            source.output.close()
+        source.clear_menu()
         super().remove(path)  # close always releases an evdev grab
         self.refresh()
 
     def refresh(self):
-        sources = {s.kind: s for _, s in self.pads.values() if s.kind != "Wii"}
+        sources = {s.kind: s for _, s in self.pads.values() if s.kind in ("L", "R")}
         if not sources and self.output:
             try:
                 self.output.send(frame({}))
@@ -395,7 +469,7 @@ class Mapper(pad.Monitor):
             except OSError:
                 # A failed virtual pad must never leave the physical ones grabbed.
                 for path, (_, source) in list(self.pads.items()):
-                    if source.kind != "Wii":
+                    if source.kind in ("L", "R"):
                         super().remove(path)
                 self.sources.clear()
                 self.output.close()

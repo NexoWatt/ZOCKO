@@ -1,3 +1,4 @@
 # MODE/GROUP on the event node cannot grant access to LED sysfs attributes.
-# The helper verifies the owning hid-wiimote driver and each LED again.
+# Recheck hid-wiimote or hid-nintendo, the main event node and each LED.
 ACTION=="add", SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote|Nintendo Wii Remote TR", RUN+="/usr/bin/python3 -I -B -S /usr/lib/zocko/wiiled.py --grant /dev/input/%k"
+ACTION=="add", SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="000[35]", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="2009", ATTRS{name}!="* (IMU)", RUN+="/usr/bin/python3 -I -B -S /usr/lib/zocko/wiiled.py --grant /dev/input/%k"

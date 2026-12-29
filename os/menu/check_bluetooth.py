@@ -122,7 +122,7 @@ def check(browser, source):
     nintendo = []
     failed_scan = False
     state = dict(ok=True, realWii=False, available=True, powered=True, scanning=False, usbReady=False,
-                 inputs=[dict(name="DualShock 4", kind="pad", bus="usb")], devices=[],
+                 inputs=[dict(name="ZOCKO Pro Controller 1", kind="pad", bus="usb")], devices=[],
                  busy=False, message="", prompt=None)
 
     marker={"ready":False}
@@ -151,7 +151,11 @@ def check(browser, source):
             return route.fulfill(json={"ok": True})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
-        if action in ("players","assign-player"):
+        if action in ("players","assign-player","players-auto"):
+            if action=="players-auto":
+                assert payload=={"action":"players-auto"}
+                for i,p in enumerate(sorted(players,key=lambda p:(p["bus"]!=3 or p.get("wireless",False),p["order"]))):
+                    p.update(slot=i+1 if i<4 else 0,manual=False)
             if action=="assign-player":
                 assert set(payload)=={"action","id","slot"}
                 selected=next(p for p in players if p["id"]==payload["id"])
@@ -160,6 +164,8 @@ def check(browser, source):
                         p["slot"]=selected["slot"]
                         break
                 selected["slot"]=payload["slot"]
+                for p in players:
+                    p["manual"]=True
             return route.fulfill(json={"ok":True,"players":players})
         calls.append(payload)
         if action == "bt-status":
@@ -232,7 +238,7 @@ def check(browser, source):
         page.evaluate("delete navigator.getGamepads")
 
     button("usb").wait_for()
-    assert "DualShock 4" in panel.inner_text()
+    assert "Xbox 360 · Spieler 1" in panel.inner_text() and "ZOCKO Pro Controller 1" not in panel.inner_text()
     assert button("done").evaluate("b=>b.classList.contains('sel')")
     assert calls and all(p["action"] == "bt-status" for p in calls)
     cover()
@@ -257,12 +263,27 @@ def check(browser, source):
         page.set_viewport_size(dict(width=width,height=height))
         check_panel(panel)
     button("player:"+"b"*32).tap()
-    button("place:1").tap()
-    page.locator('.bt-slot.current:has-text("Master"):has-text("Wii Remote")').wait_for()
-    assert [p["slot"] for p in players]==[2,1,3]
-    assert not page.evaluate("()=>{const p={id:'Xbox (Vendor: 045e Product: 028e)'};return window.zockoMenuPad(p,[p])}")
+    assert not button("place:1").count() and "USB hat Vorrang" in panel.inner_text()
+    assert panel.locator('[aria-disabled="true"].bt-slot').count()==1
+    button("place:3").tap()
+    button("player:"+"a"*32).wait_for()
+    assert [p["slot"] for p in players]==[1,3,2]
+    assert "Eigene Reihenfolge" in panel.inner_text()
+    button("players-auto").tap()
+    button("players-auto").wait_for(state="detached")
+    assert [p["slot"] for p in players]==[1,2,3]
+    assert "Eigene Reihenfolge" not in panel.inner_text()
+    assert button("player:"+"a"*32).evaluate("el=>el.classList.contains('sel')")
     button("player:"+"a"*32).tap()
-    button("place:1").tap()
+    assert button("place:1").is_visible() and not button("place:2").count()
+    gamepad("b")
+    # Keep manual swaps between wireless controllers, including Wii as master.
+    xbox=players.pop(0)
+    players[0]["slot"]=1
+    page.locator('.bt-slot.current:has-text("Master"):has-text("Wii Remote")').wait_for()
+    assert not page.evaluate("()=>{const p={id:'PS4 (Vendor: 054c Product: 09cc)'};return window.zockoMenuPad(p,[p])}")
+    players.insert(0,xbox)
+    players[1]["slot"],players[2]["slot"]=2,3
     page.locator('.bt-slot.current:has-text("Master"):has-text("Xbox 360")').wait_for()
     assert page.evaluate("()=>{const a={id:'PS4 (Vendor: 054c Product: 09cc)'},b={id:'Xbox (Vendor: 045e Product: 028e)'};return !window.zockoMenuPad(a,[a,b])&&window.zockoMenuPad(b,[a,b])}")
     button("player:"+"c"*32).tap()
@@ -308,10 +329,111 @@ def check(browser, source):
         const a={id:'Pro Controller (Vendor: 1234 Product: 5678)'}, b={...a};
         return !window.zockoMenuPad(a,[a,b])&&window.zockoMenuPad(b,[a,b])
     }""")
+    # Restore connection order using A. The first pad takes over the menu.
+    button("players-auto").focus()
+    gamepad("a")
+    button("players-auto").wait_for(state="detached")
+    assert [p['slot'] for p in players]==[1,2]
+    assert one.evaluate("el=>el.classList.contains('sel')&&el.classList.contains('current')")
+    assert page.evaluate("""()=>{
+        const a={id:'Pro Controller (Vendor: 1234 Product: 5678)'}, b={...a};
+        return zockoMenuPad(a,[a,b])&&!zockoMenuPad(b,[a,b])
+    }""")
     gamepad("b")
+    print("OK · Two same-name Pro Controllers, separate pairing targets, seat change and automatic master reset")
+    # The Bluetooth link can precede the gamepad input device.
+    # Both Pro bridges and Xbox share VID/PID but appear in a different
+    # order to Chromium. Bridge 1 must not match bridge 10.
+    players[:]=[dict(original[0],order=2)]
+    pro=[dict(pad,name="Pro Controller",id=addr,paired=True,connected=True,playerId=None)
+         for addr in (PAD,KEYS)]
+    state["devices"]=pro[:1]
+    first,second=[button("device:"+d["id"]) for d in pro]
+    first.get_by_text("Noch keine Spieleingabe",exact=False).wait_for()
+    first.tap()
+    assert "Warte kurz" in panel.inner_text()
+    gamepad("b")
+    first.focus()
+    for i,number in enumerate((1,10)):
+        key='deaf'+str(i)*28
+        players.append(dict(original[0],name="Pro Controller",kind="pro",order=i,slot=i+2,wireless=True,
+                            id=key,proxy=f"ZOCKO Pro Controller {number}"))
+        pro[i]["playerId"]=key
+    state["devices"]=pro.copy()
+    second.get_by_text("Spieler 3",exact=True).wait_for()
+    assert first.locator('.bt-seat').inner_text()=="Spieler 2"
+    assert first.evaluate("el=>el===document.activeElement&&el.classList.contains('sel')")
+    assert "Pro Controller" not in panel.locator('.bt-wired').inner_text()
+    assert panel.locator("#bt-live").inner_text().split()[1]=="3"
+    assert page.evaluate("""()=>{
+        const xbox={id:"Microsoft X-Box 360 pad (STANDARD GAMEPAD Vendor: 045e Product: 028e)"};
+        const one={id:"ZOCKO Pro Controller 1 (STANDARD GAMEPAD Vendor: 045e Product: 028e)"};
+        const two={id:"ZOCKO Pro Controller 10 (Vendor: 045e Product: 028e)"};
+        const list=[two,null,xbox,one];
+        return zockoMenuPad(xbox,list)&&!zockoMenuPad(one,list)&&!zockoMenuPad(two,list)
+             && !zockoMenuPad(one,[one,two]) && zockoMenuPad(xbox,[xbox]);
+    }""")
+    # Exercise the actual browser polling loop, not just its filter.
+    assert page.evaluate("""async()=>{
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+        const active=()=>document.querySelector('#bt-panel button.sel')?.dataset.action;
+        const pads=['ZOCKO Pro Controller 10','ZOCKO Pro Controller 1','Microsoft X-Box 360 pad']
+           .map((name,index)=>({id:name+' (STANDARD GAMEPAD Vendor: 045e Product: 028e)',
+                connected:true,index,axes:[],mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false}))}));
+        const tap=async pad=>{
+            pad.buttons[13].pressed=true;
+            await frame();
+            pad.buttons[13].pressed=false;
+            await frame();
+        };
+        navigator.getGamepads=()=>pads;
+        try{
+            await frame();
+            const was=active();
+            await tap(pads[0]);
+            await tap(pads[1]);
+            if(!was||active()!==was)return false;
+            await tap(pads[2]);
+            return active()!==was;
+        }finally{delete navigator.getGamepads}
+    }""")
+    button("players").tap()
+    button("player:"+players[1]["id"]).tap()
+    assert not button("place:1").count() and "Bluetooth" in button("place:2").inner_text()
+    # Removing a selected gamepad cannot trap focus in the seat picker.
+    saved_pro=players.pop(1)
+    pro[0]["playerId"]=None
+    players[1]["slot"]=2
+    panel.locator('.bt-players [role="status"]').wait_for()
+    assert not panel.locator('[data-action^="os:bt:place:"]').count()
+    gamepad("b")
+    first.get_by_text("Noch keine Spieleingabe",exact=False).wait_for()
+    players[:]=[dict(saved_pro,slot=1),players[1]]
+    pro[0]["playerId"]=saved_pro["id"]
+    first.get_by_text("Spieler 1",exact=True).wait_for()
+    assert not panel.locator(".bt-wired").count()
+    assert page.evaluate("""()=>{
+        const one={id:"ZOCKO Pro Controller 1 (STANDARD GAMEPAD Vendor: 045e Product: 028e)"};
+        const two={id:"ZOCKO Pro Controller 10 (Vendor: 045e Product: 028e)"};
+        const other={id:"ZOCKO Pro Controller 1 (Vendor: 1234 Product: 5678)"};
+        return zockoMenuPad(one,[two,one])&&!zockoMenuPad(two,[two,one])&&!zockoMenuPad(two,[two])
+            && !zockoMenuPad(other,[other,one]);
+    }""")
+    # Four wired pads keep all four places. A waiting gamepad must
+    # still allow B to leave the picker without assigning another seat.
+    players[:]=[dict(original[0],slot=i,id=str(i)*32,order=i-1) for i in range(1,5)] + [dict(saved_pro,slot=0)]
+    state["devices"]=pro[:1]
+    first.get_by_text("Wartet auf freien Platz",exact=True).wait_for()
+    button("players").tap()
+    button("player:"+saved_pro["id"]).tap()
+    assert "Alle vier Plätze" in panel.inner_text()
+    assert button("players").evaluate("el=>el.classList.contains('sel')")
+    gamepad("b")
+    gamepad("b")
+    assert button("players").is_visible()
     players[:]=original
     state["devices"]=[]
-    print("OK · Two same-name Pro Controllers, separate pairing targets, seat change and master input")
+    print("OK · Pro links, delayed input, USB priority, no phantom USB pads, bridge numbers and hotplug focus")
     page.set_viewport_size(dict(width=960, height=540))
     gamepad("b")
     panel.wait_for(state="detached")
@@ -332,7 +454,7 @@ def check(browser, source):
         return zockoMenuPad(pad,[null,pad,{connected:false}]) &&
             !zockoMenuPad(pad,[pad,{id:'Another gamepad'}]);
     }""")
-    players[:]=[dict(original[0],slot=2),dict(original[2],slot=1)]
+    players[:]=[dict(original[0],slot=2,bus=5),dict(original[2],slot=1)]
     assert not page.evaluate("""()=>{
         window.dispatchEvent(new Event('gamepadconnected'));
         const pad={id:'PS4 (Vendor: 054c Product: 09cc)'};
@@ -342,8 +464,36 @@ def check(browser, source):
         const pad={id:'Xbox (Vendor: 045e Product: 028e)'},master={id:'PS4 (Vendor: 054c Product: 09cc)'};
         return zockoMenuPad(master,[pad,master]) && !zockoMenuPad(pad,[pad]);
     }""")
+    players[:]=[dict(saved_pro,slot=1)]
+    page.evaluate("window.dispatchEvent(new Event('gamepaddisconnected'))")
+    page.locator("#toast").filter(has_text="Spieler 1 · Pro Controller").wait_for()
+    assert page.evaluate("""()=>{
+        const pad={id:'Generic (Vendor: 1234 Product: 5678)'};
+        return zockoMenuPad(pad,[pad]);
+    }""")
+    # USB plugged in after a Pro pad must take over, without moving the
+    # selection or interpreting any device-controlled text as HTML.
+    current=page.locator("#frame button.sel").first.get_attribute("data-action")
+    players[:]=[dict(original[0],name='<img src=x> Xbox',order=1),dict(saved_pro,slot=2,order=0)]
+    page.evaluate("window.dispatchEvent(new Event('gamepadconnected'))")
+    toast=page.locator("#toast")
+    toast.filter(has_text="Spieler 1 · <img src=x> Xbox · USB").wait_for()
+    assert not toast.locator("img").count()
+    assert page.locator("#frame button.sel").first.get_attribute("data-action")==current
+    assert page.evaluate("""()=>{
+        const pro={id:'ZOCKO Pro Controller 1 (Vendor: 045e Product: 028e)'};
+        const usb={id:'Xbox (Vendor: 045e Product: 028e)'};
+        return zockoMenuPad(usb,[pro,usb])&&!zockoMenuPad(pro,[pro,usb]);
+    }""")
+    players[:]=[dict(saved_pro,slot=1)]
+    page.evaluate("window.dispatchEvent(new Event('gamepaddisconnected'))")
+    toast.filter(has_text="Spieler 1 · Pro Controller").wait_for()
+    assert page.evaluate("""()=>{
+        const pro={id:'ZOCKO Pro Controller 1 (Vendor: 045e Product: 028e)'};
+        return zockoMenuPad(pro,[pro]);
+    }""")
     players[:]=original
-    print("OK · Single controller with remapped ID, secondary pad blocked on hotplug")
+    print("OK · Single remapped ID, secondary pad blocked, USB takeover and removal, plain-text seat notice")
     assert not panel.count()
     assert page.evaluate("localStorage.getItem('zocko.osPadReady')") == "true"
     page.evaluate("localStorage.removeItem('zocko.osPadReady')")

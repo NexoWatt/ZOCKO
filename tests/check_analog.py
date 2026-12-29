@@ -81,6 +81,19 @@ def check_pair(p):
         assert p.inner_text('.testkey')=='A' and label.inner_text().startswith(f'Browser-Pad {i+1}')
     print('OK · Two identical browser pads, live labels, shared calibration and button profile')
 
+    p.evaluate("""pads[0].id='ZOCKO Pro Controller 10 (STANDARD GAMEPAD Vendor: 045e Product: 028e)';
+                  pads[1].id='ZOCKO Pro Controller 1 (STANDARD GAMEPAD Vendor: 045e Product: 028e)'""")
+    frames()
+    assert shared in p.inner_text('#popup'),p.inner_text('#popup')
+    tap('pad:tune')
+    tap('pad:dead+');tap('pad:keep')
+    p.evaluate('pads[1].connected=false')
+    frames()
+    p.evaluate("pads[1].id=pads[1].id.replace('1 (','23 (');pads[1].connected=true")
+    frames()
+    assert p.evaluate("ZPad.read(1).lx===0 && pads[1].axes[0]===-.13")
+    print('OK · Pro controller settings survive input number changes')
+
 
 def check_polling(browser):
     # Use a private page so the frame count only includes the controller.

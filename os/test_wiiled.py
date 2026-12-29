@@ -24,20 +24,29 @@ class WiiLights(unittest.TestCase):
         self.one = self.remote("0306", 12)
         self.two = self.remote("0330", 27)
 
-    def remote(self, product, number):
-        hid = self.root / "devices/virtual/misc/uhid" / f"0005:057E:{product}.{number:04X}"
+    def remote(self, product, number, bus="0005"):
+        pro = product == "2009"
+        driver = self.driver.parent / "nintendo" if pro else self.driver
+        driver.mkdir(exist_ok=True)
+        parent = "virtual/misc/uhid" if bus == "0005" else "pci/usb1/1-1/1-1:1.0"
+        hid = self.root / "devices" / parent / f"{bus}:057E:{product}.{number:04X}"
         source = hid / f"input/input{number}"
         node = source / f"event{number}"
         node.mkdir(parents=True)
-        (hid / "driver").symlink_to(self.driver)
+        (hid / "driver").symlink_to(driver)
         (self.root / "class/input" / node.name).symlink_to(node)
-        (source / "name").write_text("Nintendo Wii Remote\n")
+        (source / "name").write_text("Pro Controller\n" if pro else "Nintendo Wii Remote\n")
+        if pro:
+            (source / "capabilities").mkdir()
+            keys = sum(1 << (code - 256) for code in (304, 305, 307, 308, 316))
+            (source / "capabilities/key").write_text(f"{keys:x} 0 0 0 0\n")
         (source / "id").mkdir()
-        for key, value in (("bustype", "0005"), ("vendor", "057e"), ("product", product)):
+        for key, value in (("bustype", bus), ("vendor", "057e"), ("product", product)):
             (source / "id" / key).write_text(value + "\n")
         paths = []
         for i in range(4):
-            led = hid / "leds" / f"{hid.name}:blue:p{i}"
+            suffix = f"green:player-{i+1}" if pro else f"blue:p{i}"
+            led = hid / "leds" / f"{hid.name}:{suffix}"
             led.mkdir(parents=True)
             (self.root / "class/leds" / led.name).symlink_to(led)
             (led / "max_brightness").write_text("1\n")
@@ -57,6 +66,65 @@ class WiiLights(unittest.TestCase):
         self.one.paths[0].write_text("255\n")
         with patch.object(os, "write", side_effect=AssertionError):
             self.assertTrue(wiiled.set_player(self.one.event, 1))
+
+    def test_switch_players_count_on_bluetooth_and_usb_and_reserve(self):
+        first = self.remote("2009", 10)
+        second = self.remote("2009", 11, "0003")
+        (second.source / "name").write_text("GGiking Wireless Pro Controller\n")
+        self.assertTrue(wiiled.set_player(first.event, 2))
+        for slot in (3, 4, 0, 1, 2):
+            self.assertTrue(wiiled.set_player(second.event, slot))
+            self.assertEqual([int(p.read_text()) for p in second.paths], [1] * slot + [0] * (4 - slot))
+            self.assertEqual([int(p.read_text()) for p in first.paths], [1, 1, 0, 0])
+        with patch.object(os, "write", side_effect=AssertionError):
+            self.assertTrue(wiiled.set_player(second.event, 2))
+
+    def test_switch_grant_never_includes_home_trigger_sensor_or_other_drivers(self):
+        pad = self.remote("2009", 70)
+        home = pad.hid / "leds" / f"{pad.hid.name}:blue:player-5"
+        home.mkdir()
+        extras = [home / "brightness", pad.paths[0].parent / "trigger"]
+        for path in extras:
+            path.write_text("0\n")
+            path.chmod(0o644)
+        with patch.object(os, "geteuid", return_value=0), \
+             patch("grp.getgrnam", return_value=SimpleNamespace(gr_gid=1000)), \
+             patch.object(os, "fchown") as owner:
+            self.assertTrue(wiiled._grant(pad.event))
+            self.assertTrue(wiiled.set_player(pad.event, 4))
+            for path in pad.paths:
+                self.assertEqual(path.stat().st_mode & 0o777, 0o660)
+            for path in extras:
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(path.read_text(), "0\n")
+            for field, value in (("name", "Pro Controller (IMU)"), ("capabilities/key", "0"),
+                                 ("id/bustype", "0003"), ("id/product", "2006"), ("id/vendor", "045e")):
+                path = pad.source / field
+                original = path.read_text()
+                path.write_text(value)
+                self.assertFalse(wiiled._grant(pad.event))
+                self.assertFalse(wiiled.set_player(pad.event, 1))
+                path.write_text(original)
+            (pad.hid / "driver").unlink()
+            (pad.hid / "driver").symlink_to(self.driver)
+            self.assertFalse(wiiled._grant(pad.event))
+            self.assertFalse(wiiled.set_player(pad.event, 1))
+            self.assertEqual(owner.call_count, 4)
+
+    def test_switch_worker_rejects_recycled_event_number(self):
+        pad = self.remote("2009", 23)
+        lstat = os.lstat
+
+        def fake(path, *args, **kwargs):
+            if path == pad.event:
+                return SimpleNamespace(st_dev=1, st_ino=44, st_rdev=2)
+            return lstat(path, *args, **kwargs)
+
+        with patch.object(os, "lstat", fake):
+            self.assertFalse(wiiled.set_player(pad.event, 4, node=(1, 42, 2)))
+            self.assertEqual([int(p.read_text()) for p in pad.paths], [1, 0, 0, 0])
+            self.assertTrue(wiiled.set_player(pad.event, 2, node=(1, 44, 2)))
+            self.assertEqual([int(p.read_text()) for p in pad.paths], [1, 1, 0, 0])
 
     def test_reject_bad_slot_and_input_path(self):
         for slot in (True, 0, 5, "1", 1.5, None):

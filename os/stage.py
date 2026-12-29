@@ -128,6 +128,10 @@ write('etc/udev/rules.d/73-zocko-wiiled.rules',(src/'73-zocko-wiiled.rules').rea
 write('usr/lib/zocko/player_slots.py',(src/'menu/player_slots.py').read_text())
 write('etc/udev/rules.d/72-zocko.rules','''KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="200[67]", ATTRS{name}!="* (IMU)", ENV{ID_INPUT_JOYSTICK}="", GROUP="input", MODE="0660"
+# hid-nintendo's main Pro interface feeds a separate standard pad per device.
+# Leave IMU and hidraw alone. Do not list the grabbed source as a second pad.
+SUBSYSTEM=="input", KERNELS=="000[35]:057E:2009.*", DRIVERS=="nintendo", ENV{.ZOCKO_PRO}="1"
+ENV{.ZOCKO_PRO}=="1", KERNEL=="event[0-9]*|js[0-9]*", ATTRS{name}!="* (IMU)", ENV{ID_INPUT_JOYSTICK}="", GROUP="input", MODE="0660"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote|Nintendo Wii Remote TR", GROUP="input", MODE="0660", ENV{ID_INPUT_JOYSTICK}="1", ENV{ID_INPUT_KEYBOARD}="", ENV{ID_INPUT_KEY}="", ENV{LIBINPUT_IGNORE_DEVICE}="1"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="057e", ATTRS{id/product}=="0306|0330", ATTRS{name}=="Nintendo Wii Remote Nunchuk|Nintendo Wii Remote Classic Controller|Nintendo Wii Remote Pro Controller", ENV{ID_INPUT_JOYSTICK}="1"
 SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="1", GROUP="input", MODE="0660"
