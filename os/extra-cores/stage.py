@@ -79,6 +79,41 @@ def install_play(arch, dest, cache):
     return result
 
 
+# Public, signed release containing the pinned cores. The buildbot does
+# not preserve dated versions of individual Linux ARM64 libraries.
+PI_OTA = "https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.17/ZOCKO-OS-0.12.17-RPi5-arm64.ota.zip"
+PI_SIZE = 686350640
+PI_SHA256 = "e4c7ec74ba3bf557caa32ef46512bc7e7e99897bbce5f2e41aae2e70eddc667d"
+
+
+def restore_xbox(cache):
+    """Build only. Check the entire reference before opening any archive."""
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        archive, root = Path(tmp) / "pi.zip", Path(tmp) / "rootfs"
+        subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                        "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
+                        "--max-time", "420", "--max-filesize", str(PI_SIZE),
+                        "--output", archive, PI_OTA], check=True)
+        with archive.open("rb") as stream:
+            if archive.stat().st_size != PI_SIZE or hashlib.file_digest(stream, "sha256").hexdigest() != PI_SHA256:
+                raise ValueError("Prüfsumme der Pi-Referenz stimmt nicht")
+        with zipfile.ZipFile(archive) as package, package.open("rootfs") as src, root.open("wb") as out:
+            shutil.copyfileobj(src, out, length=1024 * 1024)
+        verified = []
+        for name, spec in z.XBOX_PINS.items():
+            path = Path(tmp) / z.filename(name)
+            with path.open("wb") as out:
+                subprocess.run(["unsquashfs", "-processors", "1", "-cat", root,
+                                "opt/zocko-retro/cores/" + path.name], stdout=out, check=True)
+            if not z.verified(path, spec):
+                raise ValueError(f"{name}: ungültige Prüfsumme in der Pi-Referenz")
+            verified.append((path, z.target(name, "aarch64", cache / name)))
+        for path, target in verified:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path.replace(target)
+
+
 def install_xbox(arch, dest, cache, *, audit=False):
     """Fetch only at image build time. An audit never writes to the image."""
     manifest = {}
@@ -92,7 +127,14 @@ def install_xbox(arch, dest, cache, *, audit=False):
         for lib in spec["needed"]:
             if not (dest.parent / "lib" / lib).is_file():
                 raise ValueError(f"{name}: fehlende Laufzeitbibliothek {lib}")
-        binary = pinned_binary(name, arch, cache / name)
+        try:
+            binary = pinned_binary(name, arch, cache / name)
+        except (ValueError, OSError, zipfile.BadZipFile):
+            if audit:
+                raise  # The upstream audit must still report a changed build.
+            print(f"{name}: Verwende geprüfte Pi-Referenz aus ZOCKO 0.12.17", flush=True)
+            restore_xbox(cache)
+            binary = pinned_binary(name, arch, cache / name)
         if audit:
             if check_binary(binary, arch, dest) != spec["needed"]:
                 raise ValueError(f"{name}: Liste der Abhängigkeiten prüfen")
