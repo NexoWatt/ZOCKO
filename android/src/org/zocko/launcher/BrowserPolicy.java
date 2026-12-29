@@ -25,12 +25,13 @@ final class BrowserPolicy {
     static URI parse(String raw) {
         if (raw == null || raw.length() > 2048 || unsafe(raw, true)) return null;
         URI uri = StreamPolicy.parse(raw);
-        // Only the isolated browser can show the Play web catalog. Keep
+        // Only the isolated browser can show the Play web catalog and device list. Keep
         // streaming WebViews and external installers out of this path.
         if (uri == null && raw.startsWith("https://play.google.com/")) {
             try {
                 URI play = URI.create(raw);
-                if (play.getRawPath().matches("/(?:store(?:/[A-Za-z0-9_-]+)*|googleplaygames|_/PlayStoreUi/data/batchexecute)/?"))
+                if (raw.equals("https://play.google.com/library/devices")
+                        || play.getRawPath().matches("/(?:store(?:/[A-Za-z0-9_-]+)*|googleplaygames|_/PlayStoreUi/data/batchexecute)/?"))
                     uri = play;
             } catch (IllegalArgumentException invalid) { return null; }
         }

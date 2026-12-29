@@ -96,6 +96,20 @@ class WebActions(unittest.TestCase):
             self.assertEqual(web.take(),"steam:"+app)
             self.assertEqual(web.take(),"")
 
+    def test_play_handoff_is_only_the_fixed_review(self):
+        def read(raw, origin=web.ORIGIN):
+            return web.steam_page(origin,io.BytesIO(struct.pack("=I",len(raw))+raw))
+        event = b'{"play":"openttd"}'
+        self.assertFalse(read(event, "other"))
+        for bad in (b'{"play":"other"}', b'{"play":"install"}', event+b'!',
+                    b'{"play":"openttd","action":"install"}', b'{"play":"openttd "}', b'{"play":12345}'):
+            self.assertFalse(read(bad))
+        self.assertFalse(web.return_to("play-openttd", 730))
+        self.activate.assert_not_called()
+        self.assertTrue(read(event))
+        self.assertEqual(web.take(), "play-openttd")
+        self.assertEqual(web.take(), "")
+
     def test_reject_stale_and_future(self):
         for stamp in (95, 101):
             with patch.object(web.time, "monotonic", return_value=stamp):

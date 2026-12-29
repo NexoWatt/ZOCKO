@@ -87,6 +87,8 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    let list=all;
    if(current===1)list=byIds(favorites());
    if(current===2)list=all.filter(localGame);
+   // The installed Linux edition already has its own playable library entry.
+   if(current===0||current===2)list=list.filter(a=>a.localId||!a.playId||!window.zockoGames?.playOption?.(a)?.installed);
    if(current===3)list=byIds(history());
    if(current===4)list=titles.filter(canInstall);
    if(current===5)list=titles.filter(a=>a.kind==='Stream');
@@ -138,6 +140,11 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    const options=[], route=edition(a), preview=host()==='browser', p=hub.profile();
    const steamReady=host()==='linux'&&hub.native(get('app_steam'));
    let hint=preview?'Vorschau · '+p.model+'. ':'';
+   const nativeOption=host()==='linux'&&window.zockoGames?.playOption?.(a);
+   if(nativeOption){
+     options.push(nativeOption.button);
+     hint+='Die Linux-Version läuft direkt auf ZOCKO. Für diese Fassung brauchst du weder Steam noch ein Google-Konto. ';
+   }
    if(a.localId)options.push(['book:play:'+a.id,'Jetzt spielen']);
    else if(route==='steam'){
      if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);
@@ -152,7 +159,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
      hint+='Xbox prüft den Cloud-Zugang für dein Konto und Gerät. ';
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
-     hint+=host()==='linux'?quality().readiness(a)?.note||'Keine lokale Fassung hinterlegt.':a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
+     if(!nativeOption)hint+=host()==='linux'?quality().readiness(a)?.note||'Keine lokale Fassung hinterlegt.':a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
      if(a.playId)options.push(['play:details:'+a.id,'Android-Fassung bei Google Play']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
@@ -164,7 +171,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(a.steamId&&mobile().allowed())options.push(['apc:open','Eigener PC und Cloud']);
    else if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
    if(a.kind==='Stream')options.push(['book:remoteXbox:'+a.id,'Eigene Xbox']);
-   if(route&&!a.localId)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu ZOCKO.';
+   if(route&&!a.localId&&!nativeOption)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu ZOCKO.';
    options.push(['quality:title:'+a.id,'Spielprofil'],['dismiss','Schließen']);
    dialog(a.name,hint.trim()||'Installiertes Spiel auf diesem Gerät.',options);
  }

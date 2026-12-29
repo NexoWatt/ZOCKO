@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.21 · PlayStation Remote Play und lokale Installation**\n\n"
+           "- **Remote → PlayStation → PS5 koppeln** sucht deine eingeschaltete Konsole im Heimnetz. Gib den öffentlichen PSN-Namen und die achtstellige PIN in ZOCKO ein. A/Kreuz öffnet die Bildschirmtastatur. Auch eine USB-Tastatur und PS4 werden unterstützt.\n"
+           "- **Jetzt koppeln** fragt die Konto-ID bei FlipScreen mit deinem PSN-Namen ab. Die PIN bleibt im Heimnetz. Bei einem privaten Profil oder blockierter Suche wähle **Manuelle Konto-ID**. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.21/os/README.md#playstation-mit-psn-namen-und-pin-koppeln)\n"
+           "- **Apps → Google Play → OpenTTD → Auf ZOCKO installieren** öffnet die Linux-Installation auf Pi 5 und PC. Auf der Google-Play-Produktseite führt **ZOCKO · Linux-Version** zum selben Ziel. Google Play selbst installiert auf dem ausgewählten Android-Gerät.\n"
+           "- **Android** zeigt nach Freigabe erkannte Spiele im Katalog an. Unter **Gerät bei Google Play** findest du die Geräteverwaltung.\n"
+           "- **Teststand** · Die Konsolenantworten wurden simuliert. Namenssuche, Kopplung und Streaming an einer echten PS5 sowie die Bedienung auf Pi 5 und Android TV sind noch zu prüfen.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen**"
+           if tag == "v0.12.21" else "")
         + ("\n\n**ZOCKO OS 0.12.20 · Premium im Testbetrieb**\n\n"
            "- **Store → Premium** zeigt die Funktionen aus [Entwurf #43](https://github.com/NexoWatt/ZOCKO/pull/43), darunter Spielerprofile, Controller Pro, Grafik Pro, Spielstände, Family und Party-Stream. Die [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.20/commerce/README.md) nennt die unterstützten Spiele und Geräte.\n"
            "- **Entwicklercode → Test starten** aktiviert die Vorschau mit deinem privaten Testcode bis zum Beenden oder Neustart des Launchers. Die Beta enthält keine aktive Kasse. Es fließt kein Geld.\n"

@@ -16,7 +16,7 @@ final class AndroidAppPolicy {
         return name != null && name.length() <= 255 && PACKAGE.matcher(name).matches();
     }
 
-    static String details(String name, boolean tv) {
+    private static String storePackage(String name, boolean tv) {
         if (!validPackage(name)) return null;
         if (tv) {
             switch (name) {
@@ -26,7 +26,17 @@ final class AndroidAppPolicy {
                 default: break;
             }
         }
-        return "https://play.google.com/store/apps/details?id=" + name;
+        return name;
+    }
+
+    static String details(String name, boolean tv) {
+        String target = storePackage(name, tv);
+        return target == null ? null : "https://play.google.com/store/apps/details?id=" + target;
+    }
+
+    static String marketDetails(String name, boolean tv) {
+        String target = storePackage(name, tv);
+        return target == null ? null : "market://details?id=" + target;
     }
 
     static boolean validId(String id) {
@@ -43,6 +53,24 @@ final class AndroidAppPolicy {
         if (title.isEmpty() || title.equals(name)) return "Android-App";
         int length = Math.min(120, title.codePointCount(0, title.length()));
         return title.substring(0, title.offsetByCodePoints(0, length));
+    }
+
+    // Only catalog entries with a matching playId may identify installed titles.
+    // check_webscreen.py checks this exact allowlist against the bundled catalog.
+    static String titleId(String name) {
+        if (name == null) return null;
+        switch (name) {
+            case "com.chucklefish.stardewvalley": return "game_stardew";
+            case "com.and.games505.TerrariaPaid": return "game_terraria";
+            case "org.openttd.sdl": return "game_openttd";
+            case "io.anuke.mindustry": return "game_mindustry";
+            case "air.com.midjiwan.polytopia": return "game_polytopia";
+            case "com.unciv.app": return "game_unciv";
+            case "com.supercell.brawlstars": return "game_brawl";
+            case "com.supercell.clashroyale": return "game_clash";
+            case "com.epicgames.fortnite": return "stream_fortnite";
+            default: return null;
+        }
     }
 
     // Only the four built-in media tiles can refer to an installed service.

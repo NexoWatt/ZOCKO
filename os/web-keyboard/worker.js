@@ -12,6 +12,19 @@ function steamRequest(message, sender) {
   } catch { return false; }
 }
 
+// Only a foreground top-level product can open this fixed review screen.
+// The native host never receives a Google URL, query string or package name.
+function playRequest(message, sender) {
+  if (message !== 'play-openttd' || sender.frameId !== 0 ||
+      typeof sender.documentId !== 'string' || !sender.documentId) return false;
+  try {
+    const page = new URL(sender.url);
+    const ids = page.searchParams.getAll('id');
+    return page.origin === 'https://play.google.com' && !page.username && !page.password &&
+      page.pathname === '/store/apps/details' && ids.length === 1 && ids[0] === 'org.openttd.sdl';
+  } catch { return false; }
+}
+
 // Keep at most one owner in the worker's memory. A late blur in a login
 // iframe must never dismiss a newer request from another document.
 let owner, pending=Promise.resolve();
@@ -51,10 +64,16 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id||!sender.tab?.active)return;
   const tab=sender.tab;
   const steam=steamRequest(message,sender);
-  if(!steam&&!['show','hide','menu'].includes(message))return;
+  const play=playRequest(message,sender);
+  if(!steam&&!play&&!['show','hide','menu'].includes(message))return;
   queue(async()=>{
     if(message==='show'||message==='hide')return fieldRequest(message,sender);
     if(!await foreground(tab))return false;
+    if(play){
+      const target={documentId:sender.documentId,frameId:0};
+      if(await chrome.tabs.sendMessage(tab.id,'confirm-play-openttd',target)!==true||!await foreground(tab))return false;
+      return chrome.runtime.sendNativeMessage('org.zocko.steam',{play:'openttd'});
+    }
     if(steam)return chrome.runtime.sendNativeMessage('org.zocko.steam',{steam:message.steam});
     return keyboard({menu:true});
   }).then(result=>reply(result===true));

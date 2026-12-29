@@ -57,13 +57,20 @@ class PairWindows:
             identity = self.process(pid, chiaki)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return False
+        dialog = any(line in (b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG",
+                              b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG, _NET_WM_WINDOW_TYPE_NORMAL")
+                     for line in roles)
         if not identity:
+            # Direct launches skip setup. The console PIN and disconnect
+            # prompts are child dialogs of the stream, never the stream itself.
+            if chiaki and dialog:
+                from browser_input import chiaki_target
+                self.target = chiaki_target(xid, cls, pid)
+                return bool(self.target)
             return False
         # A game started inside Chiaki can share the setup process. It gets
         # another top-level window. Only the original main UI and its dialogs
         # may receive translated input.
-        dialog = any(line.startswith(b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG")
-                     for line in roles)
         if chiaki and not dialog:
             if not any(line.startswith(b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL")
                        for line in roles):
@@ -492,6 +499,7 @@ def main(heartbeat=None):
     from gi.repository import GdkX11, GLib, Gtk
     # In isolated mode only add the immutable directory of the OS helpers.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.append("/usr/share/zocko/linux")  # Reuse the launcher's exact Remote Play validation.
     import web_keyboard
     from browser_pad import BrowserPads, InputWatch
     from browser_input import bind_pairing, pointer, send

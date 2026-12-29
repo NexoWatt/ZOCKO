@@ -54,6 +54,15 @@ class NativeTests(unittest.TestCase):
         exe.chmod(0o755)
         if not game.digest:
             (root / game.data).mkdir(parents=True)
+        if game.executable == "openttd":
+            for name in ("lang/english.lng", "baseset/openttd.grf", "data/opengfx.obg", "data/ogfx1_base.grf"):
+                path = root / game.data / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            for name in ("usr/lib/libicuuc.so.78.3", "usr/share/icu/78.3/icudt78l.dat"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
 
     @staticmethod
     def package_bytes(key):
@@ -171,7 +180,12 @@ class NativeTests(unittest.TestCase):
                     argv, = self.launch.call_args.args
                     root = self.store / arch / key
                     self.assertIn(str(games._executable(game, root)), argv)
-                    self.assertIn(f"LD_LIBRARY_PATH={root}/usr/lib:{root}/lib", argv)
+                    libraries = f"LD_LIBRARY_PATH={root}/usr/lib:{root}/lib"
+                    if key == "openttd":
+                        libraries += f":{root}/usr/lib/pulseaudio"
+                        self.assertIn(f"ICU_DATA={root}/usr/share/icu/78.3", argv)
+                        self.assertTrue((root / "usr/bin/openttd").samefile(argv[-1]))
+                    self.assertIn(libraries, argv)
                     if key == "supertuxkart":
                         self.assertIn(f"SUPERTUXKART_DATADIR={root}/usr/share/supertuxkart", argv)
                     if game.digest:
@@ -189,6 +203,23 @@ class NativeTests(unittest.TestCase):
                             f"{games.PORTS}/{game.release}/{game.archive or key}.zip", timeout=30)
                     self.assertEqual(self.change(key, "remove")["progress"], 100)
                     self.assertFalse(root.exists())
+
+    def test_openttd_rejects_missing_graphics_and_uses_matching_local_icu(self):
+        self.assertEqual(self.change("openttd")["progress"], 100)
+        root = self.store / "aarch64/openttd"
+        (root / "usr/lib/libicuuc.so.78.3").rename(root / "usr/lib/libicuuc.so.79.1")
+        icu = root / "usr/share/icu/79.1"
+        icu.mkdir()
+        (icu / "icudt79l.dat").write_bytes(b"fixture")
+        self.assertTrue(self.request("play", id="openttd")["ok"])
+        self.assertIn(f"ICU_DATA={icu}", self.launch.call_args.args[0])
+        self.launch.reset_mock()
+        (root / games.GAMES["openttd"].data / "data/opengfx.obg").unlink()
+        self.assertFalse(self.request("play", id="openttd")["ok"])
+        self.launch.assert_not_called()
+        entry = next(g for g in self.request()["games"] if g["id"] == "openttd")
+        self.assertTrue(entry["removable"])
+        self.assertIn("beschädigt", entry["reason"])
 
     def test_reject_modified_port_before_extraction(self):
         data = self.prepare_port("mrrescue")

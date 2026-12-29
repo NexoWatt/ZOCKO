@@ -10,12 +10,28 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
  const local=()=>device()||linuxRuntime;
  const guest=id=>host()==='linux'&&clients.has('waydroid:'+id);
  const wayStore=()=>guest('com.android.vending');
+ const os=()=>host()==='linux'&&typeof window.zockoGames?.playOption==='function';
+ const native=a=>os()&&window.zockoGames.playOption(a);
+ const target=()=>profile().model||'dieses Gerät';
  const pi=()=>host()==='linux'&&profile().arch==='arm64'&&/Raspberry Pi 5/.test(profile().model)&&!!window.zockoGames;
- const mode=()=>store?'Play Store auf diesem Gerät':wayStore()?'Play Store in Waydroid':'Google Play im Web';
+ const mode=()=>store?'Play Store auf diesem Gerät':wayStore()?'Play Store in Waydroid':
+   os()?'ZOCKO OS · '+target()+' · Linux':'Google Play im Web';
  const note=()=>store?'Installation und Käufe bestätigst du im Play Store. Danach findest du die App unter „Installiert“.':
    wayStore()?'Öffne den Store in der laufenden Android-Sitzung. Die Webansicht zeigt die Produktseiten.':
+   os()?'Google Play installiert auf dem ausgewählten Android-Gerät. Auf diesem Gerät läuft Linux. Für passende Spiele bietet ZOCKO eine eigene Installation an.':
    'Google Play im Web installiert nur auf kompatiblen Android-Geräten deines Google-Kontos.'+
     (host()==='linux'&&!linuxRuntime?' Linux kann APKs ohne Android-Laufzeit nicht starten.':'');
+ function devices(){
+   const help=store?'Der Play Store ist auf diesem Gerät verfügbar.':
+     wayStore()?'Der Play Store ist in Waydroid verfügbar. Google prüft die Kompatibilität.':
+     host()==='linux'?'Hier läuft Linux. Eine Anmeldung im Browser macht dieses Gerät nicht zum Android-Installationsziel.':
+     'Für die lokale Installation brauchst du ein kompatibles Android-Gerät mit aktivem Play Store.';
+   dialog('Gerät bei Google Play',help+' Öffne auf dem Android-Gerät den Play Store mit demselben Google-Konto wie im Browser. Prüfe unter play.google.com/library/devices die Option „In Menüs anzeigen“. Als Alias kannst du „ZOCKO“ eintragen. Google filtert die Liste je nach Spiel.',
+     [...(store||wayStore()?[['play:store','Play Store öffnen']]:[]),
+      ['play:web:play_devices','Geräte bei Google verwalten'],
+      ...(os()?[['games:linux','Linux-Spiele für ZOCKO']]:[]),
+      ...(pi()?[['games:android','Android per USB']]:[]),['dismiss','Zurück']]);
+ }
  function inventory(data){
    apps=[];enabled=data?.enabled===true;
    if(!enabled||!Array.isArray(data.apps))return;
@@ -25,7 +41,8 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
         seen.has(a.id)||typeof a.name!=='string'||!a.name.trim())continue;
      seen.add(a.id);
      apps.push({id:a.id,name:a.name.slice(0,240),game:a.game===true,stream:a.stream===true,
-       service:serviceIds.has(a.service)?a.service:''});
+       service:serviceIds.has(a.service)?a.service:'',
+       titleId:device()&&games.some(g=>g.id===a.titleId)?a.titleId:''});
    }
    apps.sort((a,b)=>a.name.localeCompare(b.name,'de'));
  }
@@ -58,6 +75,12 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
  }
  const appCard=a=>card('play:launch:'+a.id,a.name,
    a.game?'Android-Spiel':a.stream?'Medien und Streaming':'Android-App','Starten',a.game?'pad':'play','#277968');
+ const match=a=>apps.find(x=>x.titleId===a.id||x.service===a.id);
+ function gameCard(a){
+   const option=native(a),installed=match(a)||guest(a.playId);
+   return card('play:details:'+a.id,a.name,option?'Linux auf ZOCKO · Android bei Google Play':installed?'Auf diesem Gerät installiert':'Android · Google Play',
+     option?option.button[1]:installed?'Spielen oder ansehen':store?'Im Play Store ansehen':'Installationsziele ansehen','pad',option?'#18866d':undefined);
+ }
  function installed(){
    return apps.map(a=>({name:a.name,group:a.game?'Spiele':a.stream?'Streaming':'Apps',html:appCard(a)}));
  }
@@ -71,13 +94,20 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
    const list=filter=>apps.filter(filter).map(appCard).join('');
    if(page==='open'){
      if(store||wayStore())body+=card('play:store','Google Play Store',mode(),'Store öffnen','shop','#18866d');
+     if(os()){
+       body+=games.filter(native).map(gameCard).join('');
+       body+=card('games:linux','Weitere Linux-Spiele','Für dieses ZOCKO-Gerät','Lokal installieren','pad','#18866d');
+     }
+     if(!store&&!wayStore())body+=card('play:games','Spiele entdecken','Passende Version auswählen','Alle ansehen','pad');
+     body+=card('play:devices','Gerät bei Google Play',store||wayStore()?'Play Store erkannt':'Welches Gerät erhält das Spiel?',
+       'Geräte prüfen','gear');
      if(!store)body+=card('play:web:play_apps','Android-Apps','Für verknüpfte Android-Geräte','Im Web ansehen','globe','#18866d')+
        card('play:web:app_play','Android-Spiele','Für verknüpfte Android-Geräte','Im Web ansehen','pad');
      if(local())body+=card('play:installed','Meine Apps',enabled?apps.length+' auf diesem Gerät':'Lokale App-Liste ist aus',enabled?'Öffnen':'Freigabe prüfen','home');
      if(pi())body+=card('games:android','Android per USB','Pi 5 · Eigenes Android-Laufwerk nötig','Neustart vorbereiten','gear');
      if(host()==='browser')body+=card('play:web:play_pc','Google Play Games','Ausgewählte Spiele für Windows-PCs','Voraussetzungen','pad');
-     body+=card('play:games','Spiele entdecken','Android-Fassungen im Katalog','Alle ansehen','pad')+
-       card('play:stream','Streaming','Filme, Serien und Videos','Dienste öffnen','play','#7744bc');
+     if(store||wayStore())body+=card('play:games','Spiele entdecken','Android-Fassungen im Katalog','Alle ansehen','pad');
+     body+=card('play:stream','Streaming','Filme, Serien und Videos','Dienste öffnen','play','#7744bc');
    }else if(page==='installed'){
      if(enabled){
        body=list(()=>true)||'<p class="empty">Keine startbaren Apps gefunden. Prüfe die Installation und aktualisiere die Liste.</p>';
@@ -87,7 +117,7 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
        help='Du entscheidest, ob ZOCKO die App-Liste dieses Geräts anzeigen darf.';
      }
    }else if(page==='games'){
-     body=list(a=>a.game)+games.map(a=>card('play:details:'+a.id,a.name,'Android · Google Play',guest(a.playId)?'Spielen oder ansehen':'Im Store ansehen','pad')).join('');
+     body=list(a=>a.game&&!a.titleId)+games.map(gameCard).join('');
    }else{
      body=media.map(a=>card('play:details:'+a.id,a.name,'Streaming',guest(a.mediaPackage)||apps.some(x=>x.service===a.id)?'App oder Website':'Website oder Google Play','play','#7744bc')).join('')+
        list(a=>a.stream&&!a.service);
@@ -100,17 +130,23 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
  function details(a){
    if(!a)return;
    const options=[],isMedia=serviceIds.has(a.id),pkg=a.mediaPackage||a.playId;
-   const installed=apps.find(x=>x.service===a.id);
-   if(installed)options.push(['play:launch:'+installed.id,'App starten']);
+   const installed=match(a),option=native(a);
+   if(option)options.push(option.button);
+   if(installed)options.push(['play:launch:'+installed.id,isMedia?'App starten':'Auf diesem Gerät spielen']);
    else if(guest(pkg))options.push(['play:guest:'+a.id,isMedia?'App starten':'Spielen']);
    if(isMedia)options.push(['play:web:'+a.id,'Website öffnen']);
    if(store)options.push(['play:store:'+a.id,'Im Play Store öffnen']);
    else{
      if(wayStore())options.push(['play:store','Play Store in Waydroid']);
-     options.push(['play:web:'+(isMedia?'play_':'playfor_')+a.id,'Google Play im Web']);
+     if(os()&&!option&&a.steamId)options.push(['free:title:'+a.steamId,'PC-Version bei Steam prüfen']);
+     options.push(['play:web:'+(isMedia?'play_':'playfor_')+a.id,os()?'Google Play für Android-Geräte':'Google Play im Web']);
    }
+   if(!isMedia)options.push(['play:devices','Gerät bei Google Play']);
    if(local()&&!enabled)options.push(['play:installed','Installierte Apps anzeigen']);
-   dialog(a.name,(isMedia?'Der Anbieter prüft Abo und Wiedergabe. ':'')+note(),[...options,['dismiss','Zurück']]);
+   const message=option?'Auf diesem Gerät ('+target()+') kannst du die Linux-Version direkt über ZOCKO nutzen. Google Play installiert die Android-Version auf dem dort gewählten Gerät.':
+     os()&&!isMedia?'Für dieses Spiel gibt es in ZOCKO keine direkte Linux-Installation. Google Play installiert die Android-Version auf einem verknüpften Android-Gerät.'+(a.steamId?' Steam ist ein separater Store.':''):
+     (isMedia?'Der Anbieter prüft Abo und Wiedergabe. ':'')+note();
+   dialog(a.name,message,[...options,['dismiss','Zurück']]);
  }
  async function change(value){
    const stamp=++generation;
@@ -125,11 +161,12 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
      inventory(data);render();
    }catch{if(stamp===generation){inventory(null);render();show('Freigabe konnte nicht geändert werden. Bitte aktualisieren.')}}
  }
- const webIds=new Set(['app_play','play_apps','play_pc',...media.flatMap(a=>[a.id,'play_'+a.id]),...games.map(a=>'playfor_'+a.id)]);
+ const webIds=new Set(['app_play','play_apps','play_devices','play_pc',...media.flatMap(a=>[a.id,'play_'+a.id]),...games.map(a=>'playfor_'+a.id)]);
  async function action(key){
    const [cmd,arg,extra]=key.split(':');
    if(extra!==undefined)return;
    if(cmd==='back')return select('');
+   if(cmd==='devices'&&!arg)return devices();
    if(tabs().some(([id])=>id===cmd)){if(document.querySelector('#popup:not([hidden])'))close();return select(cmd)}
    if(cmd==='refresh'){await refresh();return render(true)}
    if(cmd==='consent'&&local())return dialog('Lokale App-Liste freigeben?',
@@ -155,6 +192,11 @@ window.ZGooglePlay=({host,android,profile,catalog,get,btn,esc,ico,dialog,close,o
        }else if(await openExternal('web:'+arg,url))return;
      }else return;
    }catch{}
+   if(cmd==='store'&&store){
+     const key=!item?'play_apps':serviceIds.has(item.id)?'play_'+item.id:'playfor_'+item.id;
+     return dialog('Play Store nicht erreichbar','Prüfe, ob der Play Store aktiv ist. Im Web wählst du ein verknüpftes Android-Gerät aus.',
+       [['play:web:'+key,'Google Play im Web'],['play:devices','Geräte prüfen'],['dismiss','Zurück']]);
+   }
    await refresh();render(true);
    show('Start nicht möglich. Prüfe die Verbindung und ob die App noch verfügbar ist.');
  }

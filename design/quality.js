@@ -60,6 +60,12 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      if(hub.profile().steamArm&&client==='Steam')return state('check','Steam · ARM-Test','Installiert. Windows-Titel brauchen ARM64-Proton, Linux-x86-Spiele eine passende FEX-Umgebung.',true);
      return state('installed',client+' · installiert','ZOCKO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
    }
+   const nativeOption=window.zockoGames?.playOption?.(a);
+   if(nativeOption){
+     const local=nativeOption.installed;
+     return {kind:local?'installed':'setup', label:nativeOption.button[1], local,
+       note:'Die Linux-Fassung für ZOCKO benötigt kein Google- oder Steam-Konto. Die Installation prüft den freien Speicher.'};
+   }
    if(a.steamId&&hub.profile().steamArm)return state('setup','Steam · ARM-Test','Prüfe für diesen Titel die Grafikvoraussetzungen und die passende Übersetzung. Die Installation ist experimentell.');
    if(a.steamId&&hub.profile().arch==='x86_64'){
      if(!hub.native(get('app_steam')))return state('setup','Steam einrichten','Richte Steam ein und prüfe dort die Systemanforderungen.');
@@ -137,11 +143,13 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    if(internal&&v.last&&Number.isFinite(v.last.fps)&&Number.isFinite(v.last.p95))info.push(['Letzter Lauf · '+(v.last.intervals||1)+' Messungen',v.last.fps+' FPS · P95 max. '+v.last.p95+' ms']);
    if(internal)info.push(['Profil',modes[settings(a.id).mode]]);
    const actions=[];
-   if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
+   const nativeOption=!a.localId&&window.zockoGames?.playOption?.(a);
+   if(nativeOption)actions.push(nativeOption.button);
+   else if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
    if(check&&a.system&&/^(rom|pack):/.test(a.id))actions.push(['retro:options:'+a.id,'Spieloptionen']);
    if(window.zockoGames)actions.push(...window.zockoGames.options(a,internal));
    if(window.zockoGames&&a.steamId&&hub.profile().arch==='arm64')actions.push(['games:arm','Steam für ARM64 prüfen']);
-   if(check?.kind==='setup')actions.push(['book:details:'+a.id,'Installation prüfen']);
+   if(!nativeOption&&check?.kind==='setup')actions.push(['book:details:'+a.id,'Installation prüfen']);
    if(internal)actions.push(['quality:setmode:'+a.id,'Profil · '+(modes[v.mode]||'Gerätestandard')]);
    if(cap.local&&cap.cloud)actions.push(['quality:route:'+a.id,'Bevorzugt · '+(routes[v.route]||routes.auto)]);
    actions.push(['quality:rate:'+a.id,'Test eintragen'],['quality:list','Alle Spiele'],['dismiss','Schließen']);

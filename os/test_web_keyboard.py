@@ -580,6 +580,72 @@ class KeyboardBridge(unittest.TestCase):
             self.assertEqual(errors, [])
             browser.close()
 
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_play_openttd(self):
+        """A separate trusted click, including a product opened via same-document search."""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page(has_touch=True)
+            page.set_default_timeout(5000)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
+                <!doctype html><meta charset="utf-8">
+                <button id="google" onclick="window.original=true">Installieren</button>"""))
+            page.goto("https://play.google.com/store/search?q=fixture")
+            page.evaluate("""() => {
+                window.calls = [];
+                window.chrome = window.chrome || {};
+                window.chrome.runtime = {
+                  id:'self', onMessage:{addListener:cb=>window.receiver=cb},
+                  sendMessage:async msg=>{
+                    let confirmed;
+                    receiver('confirm-play-openttd',{id:'self'},answer=>confirmed=answer);
+                    calls.push([msg,confirmed]);
+                    return true;
+                  }
+                };
+                // Test-only access to the script's closed shadow root.
+                const original=Element.prototype.attachShadow;
+                Element.prototype.attachShadow=function(o){
+                    window.localRoot=original.call(this,o);
+                    return localRoot;
+                };
+            }""")
+            page.add_script_tag(content=(EXT / "play.js").read_text())
+            host = page.locator("body > aside")
+            self.assertEqual(host.count(), 0)
+            detail = "/store/apps/details?id=org.openttd.sdl"
+            def visit(path):
+                page.evaluate("p=>history.pushState(null, '', p)", path)
+            for path in (detail+".other",detail+"&id=other",detail.replace("details","details/")):
+                visit(path)
+                self.assertEqual(host.count(), 0)
+            visit(detail+"&hl=de&token=private#fixture")
+            rect = host.bounding_box()
+            self.assertGreaterEqual(rect["height"],44)
+            self.assertIn("ZOCKO · Linux-Version",page.evaluate("localRoot.textContent"))
+            page.evaluate("localRoot.querySelector('button').click()")
+            page.locator("#google").click()
+            self.assertTrue(page.evaluate("window.original"))
+            self.assertEqual(page.evaluate("calls"),[])
+            page.mouse.click(rect["x"]+50,rect["y"]+26)
+            page.touchscreen.tap(rect["x"]+50,rect["y"]+26)
+            page.keyboard.press("Enter")
+            self.assertEqual(page.evaluate("calls"),[["play-openttd",True]]*3)
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
+            self.assertEqual(host.count(),0)
+            visit("/store/apps")
+            visit(detail)
+            self.assertEqual(host.count(),1)
+            visit("/store/apps/details?id=another")
+            self.assertEqual(host.count(),0)
+            self.assertEqual(page.evaluate("calls"),[["play-openttd",True]]*3)
+            self.assertEqual(errors,[])
+            browser.close()
+
 
 if __name__ == "__main__":
     unittest.main()

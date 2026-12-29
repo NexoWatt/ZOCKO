@@ -202,6 +202,8 @@ test-ui: ui
 	python3 -B tests/check_android_pc.py
 	python3 -B tests/check_android_games.py
 	python3 -B tests/check_google_play.py
+	python3 -B os/menu/check_play_install.py
+	python3 -B os/menu/check_ps_input.py
 	python3 -B tests/check_analog.py
 	python3 -B tests/check_gameplay.py
 	python3 -B tests/check_quality.py
@@ -244,14 +246,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.20.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.21.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.20_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.21_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.20.zip --verify
+	python3 dist/ZOCKO-0.12.21.zip --verify

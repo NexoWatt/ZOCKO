@@ -82,7 +82,7 @@ host = "org.zocko.steam.json"
 assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
 host = "org.zocko.web.json"
 assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()
-for asset in ("manifest.json", "focus.js", "page.js", "worker.js", "navigate.js", "steam.js"):
+for asset in ("manifest.json", "focus.js", "page.js", "worker.js", "navigate.js", "steam.js", "play.js"):
     assert (src/"usr/share/zocko/web-keyboard"/asset).read_bytes() == (Path(__file__).parent/"web-keyboard"/asset).read_bytes()
 host = "org.zocko.keyboard.json"
 assert (src/"etc/chromium/native-messaging-hosts"/host).read_bytes() == (Path(__file__).parent/"web-keyboard"/host).read_bytes()

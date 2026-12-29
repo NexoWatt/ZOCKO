@@ -59,7 +59,8 @@ public final class BrowserPolicyTest {
                 "https://a.example/ab@cd", "https://example.org:443/über"}) {
             assert BrowserPolicy.parse(url) != null : url;
         }
-        for (String url : new String[]{"https://play.google.com/store/apps?hl=de",
+        for (String url : new String[]{"https://play.google.com/library/devices",
+                "https://play.google.com/store/apps?hl=de",
                 "https://play.google.com/store/games", "https://play.google.com/store/apps/details?id=com.netflix.ninja",
                 "https://play.google.com/store/search?q=Spiel&c=apps", "https://play.google.com/googleplaygames?hl=de"}) {
             assert BrowserPolicy.parse(url) != null : url;
@@ -67,6 +68,10 @@ public final class BrowserPolicyTest {
         }
         for (String url : new String[]{null, "", "http://example.org", "//example.org", "intent://example.org",
                 "market://details?id=org.example", "https://play.google.com/store/apps/file.apk",
+                "http://play.google.com/library/devices", "https://play.google.com/library/devices/extra",
+                "https://play.google.com/library/devices?target=other", "https://play.google.com/library/devices#foo",
+                "https://play.google.com/library/%64evices", "https://play.google.com/library/../devices",
+                "https://play.google.com/library/apps", "https://play.google.com:8080/library/devices",
                 "https://play.google.com/store/apps/%2e%2e/install", "https://play.google.com/store/apps?id=%0a",
                 "https://play.google.com/store/../install", "https://play.google.com/install",
                 "https://play.google.com/store/apps?x=%", "https://play.google.com:8080/store/apps",

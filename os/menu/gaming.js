@@ -8,6 +8,14 @@ window.zockoGames=(()=>{
    .map(g=>({id:'zlocal:'+g.id,name:String(g.name).slice(0,100),kind:g.source==='Alpine Linux'?'Linux':g.source,
      note:g.detail,available:true,native:true,isGame:true,zockoLocal:true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
  const open=id=>action(id.slice(7));
+ // Only map known editions to our local package recipes. A Play ID alone
+ // cannot authorize an installation or imply that an Android game will run.
+ function playOption(game){
+   if(game?.id!=='game_openttd'||game.playId!=='org.openttd.sdl')return;
+   const installed=!!get('zlocal:native:openttd');
+   return {installed,button:installed?['games:play:openttd','Auf ZOCKO spielen']:
+     ['games:native:openttd','Auf ZOCKO installieren']};
+ }
  const facts=rows=>'<div class="game-facts">'+rows.map(([name,value])=>'<div><small>'+esc(name)+'</small><strong>'+esc(String(value))+'</strong></div>').join('')+'</div>';
  function menu(name,info,options,extra=''){
    dialog(name,info,options,extra);
@@ -86,7 +94,11 @@ window.zockoGames=(()=>{
      await refresh();
      if(current!==modal.firstChild||modal.hidden)return;
      render(true);
-     menu(title,item.message||'Vorgang beendet.',[['games:'+back,'Zur Liste'],home,done]);
+     const installed=native&&back==='native:'+item.current&&item.progress===100&&
+       item.games?.find(g=>g.id===item.current&&g.installed&&valid(g.id));
+     menu(title,item.message||'Vorgang beendet.',[
+       ...(installed?[['games:play:'+installed.id,'Jetzt spielen']]:[]),
+       ['games:'+back,back.startsWith('native:')?'Zum Spiel':'Zur Liste'],home,done]);
    };
    setTimeout(check,900);
  }
@@ -123,7 +135,8 @@ window.zockoGames=(()=>{
        ['games:play:'+id,'Spielen'],['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel'],['games:remove:'+id,'Deinstallieren']]:
        game.removable?[['games:remove:'+id,'Reste entfernen']]:game.available?[['games:install:'+id,'Installation prüfen']]:
        [['os:ota-storage','Speicherplatz prüfen']];
-     menu(game.name,[game.detail,game.reason].filter(Boolean).join(' '),[...actions,back,home],
+     const edition=id==='openttd'?'Linux-Version für dieses ZOCKO-Gerät. Kein Google-Konto nötig.':'';
+     menu(game.name,[edition,game.detail,game.reason].filter(Boolean).join(' '),[...actions,back,home],
        facts([['Quelle',game.source],['Gerät',r.arch],['Platzbedarf',game.mb+' MiB'],['Status',game.installed?'Installiert':game.available?'Installierbar':'Gesperrt']]));
    });
  }
@@ -333,5 +346,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options,watchSteam,syncSteam};
+ return {action,entries,open,options,watchSteam,syncSteam,playOption};
 })();
