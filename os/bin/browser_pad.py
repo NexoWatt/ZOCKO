@@ -11,7 +11,7 @@ import time
 import pad
 from nintendo import (EV_ABS, EVIOCGID, EVIOCGBIT_ABS, EVIOCGABS, SOUTH, EAST, NORTH, WEST,
                       L, R, LS, RS, MINUS, PLUS, UP, DOWN, LEFT, RIGHT, X, Y, RX, RY, HX, HY,
-                      REQUIRED, normalized)
+                      ZL, ZR, LT, RT, REQUIRED, normalized)
 
 BUTTONS = {SOUTH: "ok", EAST: "close", WEST: "delete", NORTH: "shift",
            L: "prev", R: "next", PLUS: "enter", MINUS: "toggle", LS: "mode", RS: "mode"}
@@ -25,6 +25,10 @@ AXES = STICKS + (HX, HY)
 MODE_US = 800_000
 PAIR_US = 1_200_000
 DEAD_ZONE = 7000
+REPEAT_DELAY = .45
+REPEAT_INTERVAL = .14
+TRIGGERS = {ZL: "at", ZR: "symbols"}
+EDIT_KEYS = {"ok", "delete", "shift", "at", "symbols"}
 IDLE = (0, 0, 0)
 _SYS = Path("/sys")
 
@@ -51,22 +55,30 @@ def speed(value):
 
 
 class Controls:
-    def __init__(self, fd, caps, actions, pointer=False, virtual=False, game=False):
+    def __init__(self, fd, caps, actions, pointer=False, virtual=False, game=False, keyboard=False):
         self.fd = fd
         self.actions = actions
         self.pointer = pointer
         self.virtual = virtual
         self.game = game
+        self.keyboard = keyboard
         self.axes_masked = game and pad.ignore_axes(fd)
         self.buttons = BUTTONS.copy()
         self.top = NORTH
+        self.analog_triggers = False
+        self.digital_triggers = all(caps & (1 << k) for k in TRIGGERS)
         if caps & (1 << WEST) and caps & (1 << NORTH):
             # xpad exposes Xbox X as BTN_NORTH, Y as BTN_WEST. Keep the
             # keyboard, scrolling and L1+top shortcut in the same positions.
             bus, vendor, _, _ = struct.unpack("4H", fcntl.ioctl(fd, EVIOCGID, bytes(8)))
-            if vendor == 0x045e or (bus == 3 and _xpad_driver(fd)):
+            xbox = vendor == 0x045e or (bus == 3 and _xpad_driver(fd))
+            if xbox:
                 self.buttons[NORTH], self.buttons[WEST] = "delete", "shift"
                 self.top = WEST
+            # Sony also reports L2/R2 as buttons. Use one source only. Never
+            # guess whether a generic USB pad uses Z/RZ for its right stick.
+            self.analog_triggers = (xbox or vendor == 0x054c) and not any(
+                caps & (1 << k) for k in TRIGGERS)
         self.dpad = DPAD.copy()
         for group in (WII_DPAD, XPAD_DPAD):
             if all(caps & (1 << k) for k in group):
@@ -112,6 +124,22 @@ class Controls:
                     self.values[axis] = normalized(value, lo, hi, flat)
         # Retro USB pads often expose the D-pad as their only "stick".
         self.xy_only = not self.has_dpad and set(self.limits) == {X, Y}
+        self.trigger_axes = {}
+        self.pressure = {}
+        if self.analog_triggers:
+            # Xbox Bluetooth may expose ABS_BRAKE/GAS instead of ABS_Z/RZ.
+            # Only use Z/RZ when RX/RY already identify the right stick.
+            pair = (10, 9) if axes & (1 << 10) and axes & (1 << 9) else (LT, RT)
+            if (pair != (LT, RT) or {RX, RY} <= self.limits.keys()) and all(axes & (1 << a) for a in pair):
+                for axis, key in zip(pair, (ZL, ZR)):
+                    value, lo, hi, *_ = struct.unpack("6i", fcntl.ioctl(self.fd, EVIOCGABS + axis, bytes(24)))
+                    if lo != 0 or hi <= 0:
+                        self.trigger_axes.clear()
+                        self.pressure.clear()
+                        break
+                    self.trigger_axes[axis] = key, hi
+                    self.pressure[key] = value / hi
+        self.keyboard_buttons = self.buttons | TRIGGERS if self.digital_triggers or self.trigger_axes else self.buttons
         self.reset()
 
     def reset(self):
@@ -121,7 +149,12 @@ class Controls:
         self.pair_since = None
         self.pair_action = None
         self.directions = {}
-        self.blocked = {axis for axis, pos in self.values.items() if abs(pos) > DEAD_ZONE}
+        self.pending_axis = None
+        self.repeat = None
+        self.held.difference_update(self.pressure)
+        self.blocked_triggers = {key for key, value in self.pressure.items() if value > .2}
+        self.neutral = 10000 if self.keyboard else DEAD_ZONE
+        self.blocked = {axis for axis, pos in self.values.items() if abs(pos) > self.neutral}
         for pair in ((X, Y), (RX, RY)):
             if not self.blocked.isdisjoint(pair):
                 self.blocked.update(pair)
@@ -154,7 +187,7 @@ class Controls:
         return horizontal * step, vertical * step, wheel * 26000
 
     def motion(self):
-        if self.game or not self.pointer or self.dropped or not self.held.isdisjoint(self.modifiers):
+        if self.game or self.keyboard or not self.pointer or self.dropped or not self.held.isdisjoint(self.modifiers):
             return IDLE
 
         def position(axis):
@@ -183,6 +216,24 @@ class Controls:
         # A sideways Joy-Con can report the same move as a stick and a hat.
         if self.directions.get(code) == name:
             return  # Small movements of a held stick shouldn't cancel OK.
+        if self.keyboard:
+            # A D-pad takes priority over a drifting stick. A Joy-Con also
+            # mirrors its own stick as a hat, so preserve that first step.
+            if code not in STICKS:
+                mirrored = name in self.directions.values()
+                for axis in STICKS:
+                    if self.directions.pop(axis, None):
+                        self.blocked.update((X, Y) if axis in (X, Y) else (RX, RY))
+                if mirrored:
+                    self.directions[code] = name
+                    return
+            # Only one direction per tilt, including duplicate hat/key reports.
+            other = any(source != code for source in self.directions)
+            self.directions[code] = name
+            if not other and not self.tap and self.held.issubset(self.dpad):
+                self.actions.append(name)
+                self.repeat = name, None
+            return
         if name not in self.directions.values() and self.held.isdisjoint(self.modifiers):
             if self.pointer and self.virtual:
                 if not self.scroll_active:
@@ -194,6 +245,41 @@ class Controls:
         self.directions[code] = name
         self.tap = None
 
+    def keyboard_axis(self):
+        # Choose the dominant stick axis after both samples in a report.
+        # Lock it until centred so rolling off a diagonal cannot add a step.
+        if self.pending_axis is None:
+            return
+        pair = (X, Y) if self.pending_axis in (X, Y) else (RX, RY)
+        self.pending_axis = None
+        active = next((a for a in pair if a in self.directions), None)
+        code = active if active is not None else max(pair, key=lambda a: abs(self.values.get(a, 0)))
+        pos = self.values.get(code, 0)
+        if abs(pos) <= 10000:
+            self.directions.pop(code, None)
+            if active is not None and any(abs(self.values.get(a, 0)) > 10000 for a in pair):
+                self.blocked.update(pair)
+        elif abs(pos) >= 18000:
+            if any(source not in STICKS for source in self.directions):
+                self.blocked.update(pair)
+                return
+            names = ("left", "right") if code in (X, RX) else ("up", "down")
+            self.direction(code, names[pos > 0])
+
+    def keyboard_tick(self, now):
+        self.keyboard_axis()
+        if not self.repeat:
+            return
+        name, due = self.repeat
+        if name not in self.directions.values():
+            self.repeat = None
+        elif due is None:
+            self.repeat = name, now + REPEAT_DELAY
+        elif now >= due and not self.actions:
+            # No catch-up burst after a slow frame. Never repeat a character.
+            self.actions.append(name)
+            self.repeat = name, now + REPEAT_INTERVAL
+
     def axis(self, code, value):
         pos = normalized(value, *self.limits[code])
         self.values[code] = pos
@@ -202,8 +288,11 @@ class Controls:
         if code in STICKS:
             if code in self.blocked:
                 pair = (X, Y) if code in (X, Y) else (RX, RY)
-                if all(abs(self.values.get(axis, 0)) <= DEAD_ZONE for axis in pair):
+                if all(abs(self.values.get(axis, 0)) <= self.neutral for axis in pair):
                     self.blocked.difference_update(pair)
+                return
+            if self.keyboard:
+                self.pending_axis = code
                 return
             if self.pointer and not (self.virtual and self.xy_only):
                 return
@@ -226,19 +315,47 @@ class Controls:
             self.reset()
             self.actions.clear()
             return
+        if self.pending_axis is not None and (kind != EV_ABS or key not in STICKS or
+                key == self.pending_axis or (key in (X, Y)) != (self.pending_axis in (X, Y))):
+            self.keyboard_axis()
         if kind == EV_ABS and key in self.limits:
             self.axis(key, value)
             return
+        if kind == EV_ABS and key in self.trigger_axes:
+            key, hi = self.trigger_axes[key]
+            self.pressure[key] = value / hi
+            if self.game or not self.keyboard:
+                return
+            if self.pressure[key] <= .2:
+                self.blocked_triggers.discard(key)
+                if key not in self.held:
+                    return
+                value = 0
+            elif self.pressure[key] >= .65 and key not in self.blocked_triggers:
+                value = 1
+            else:
+                return
+            kind = pad.EV_KEY
         if kind != pad.EV_KEY or value not in (0, 1):
             return
+        keyboard = self.keyboard and not self.game
+        buttons = self.keyboard_buttons if keyboard else self.buttons
         stamp = seconds * 1_000_000 + micros
         if value:
             if key in self.held:
                 return
+            if keyboard and key in self.dpad and self.tap and buttons[self.tap[0]] in EDIT_KEYS:
+                # A late duplicate of a hat report must not cancel the letter
+                # already being confirmed or move selection under the press.
+                self.direction(key, self.dpad[key])
+                self.held.add(key)
+                return
+            if keyboard and key not in self.dpad:
+                self.repeat = None
             previous = self.tap
             self.tap = None
             self.pair_since = None  # Any third key cancels the chord.
-            if not self.game and self.pointer and self.virtual:
+            if not self.game and not keyboard and self.pointer and self.virtual:
                 if key in self.modifiers:
                     self.reset()
                 elif key in self.scroll_keys:
@@ -265,7 +382,9 @@ class Controls:
                 self.direction(key, self.dpad[key])
             elif previous and {previous[0], key} == {L, self.top}:
                 self.actions.append("toggle")
-            elif not self.held and key in self.buttons:
+            elif key in buttons and (not self.held or
+                    (keyboard and buttons[key] in EDIT_KEYS and self.held.issubset(self.directions)
+                     and self.held.issubset(self.dpad))):
                 self.tap = key, stamp
             self.held.add(key)
         else:
@@ -280,7 +399,7 @@ class Controls:
             # Delay actions until release so L1 + R1 + Start in any order
             # cannot move the cursor or submit a form on its way back home.
             if self.tap and self.tap[0] == key:
-                action = self.buttons[key]
+                action = buttons[key]
                 duration = stamp - self.tap[1]
                 if duration >= MODE_US and (action == "enter" or (action == "shift" and self.no_start)):
                     action = "hold-start"
@@ -290,7 +409,7 @@ class Controls:
                 elif duration >= 0 and (action != "toggle" or duration <= pad.SHORT_US):
                     self.actions.append(action)
                 self.tap = None
-            if not self.game and self.pointer and self.virtual and (key in self.modifiers or key in self.scroll_keys):
+            if not self.game and not keyboard and self.pointer and self.virtual and (key in self.modifiers or key in self.scroll_keys):
                 # Discard held directions on modifier release. Only an
                 # unconsumed wheel tap can survive to the end of this frame.
                 wheel = self.wheel_tap if key in self.scroll_keys else 0
@@ -308,6 +427,7 @@ class BrowserPads(pad.Monitor):
         self.pointer = False
         self.virtual = False
         self.game = False
+        self.keyboard = False
 
     def scan(self):
         # Only produce keyboard and pointer input for the current master.
@@ -317,7 +437,7 @@ class BrowserPads(pad.Monitor):
     def attach(self, fd, kind):
         caps = pad.bitmap(fd, pad.EVIOCGBIT_KEY)
         if pad.controller_fd(fd, caps):
-            return Controls(fd, caps, self.actions, self.pointer, self.virtual, self.game)
+            return Controls(fd, caps, self.actions, self.pointer, self.virtual, self.game, self.keyboard)
 
     def set_game(self, enabled):
         """Lock this browser reader to the deliberate mode chord. Leave evdev ungrabbed."""
@@ -336,6 +456,14 @@ class BrowserPads(pad.Monitor):
 
     def set_pointer(self, enabled):
         self._set_modes(enabled, self.virtual)
+
+    def set_keyboard(self, enabled):
+        """Only the visible key grid opts in to repeats and trigger shortcuts."""
+        if self.keyboard != enabled:
+            self.keyboard = enabled
+            for _, controls in self.pads.values():
+                controls.keyboard = enabled
+                controls.reset()
 
     def set_virtual_pointer(self, enabled):
         """Use the D-pad as a mouse only while web pointer input is active."""
@@ -377,6 +505,8 @@ class BrowserPads(pad.Monitor):
         for key, _ in self.selector.select(0):
             if key.data in self.pads:
                 self.read(key.data)
+        if self.keyboard and not self.game and self.master in self.pads:
+            self.pads[self.master][1].keyboard_tick(now)
         return tuple(self.actions)
 
     def close(self):

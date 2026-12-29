@@ -113,7 +113,11 @@ async function keyboard() {
   assert.deepEqual(checks,[[1,'confirmField','login',2]]);
   assert.equal(await send('hide',{...sender,frameId:0}),false);
   assert.equal(await send('hide',{...sender,documentId:'old'}),false);
-  assert(await send('hide'));
+  // The next sign-in step may replace the document in the very same frame.
+  const next={...sender,documentId:'password-step'};
+  assert(await send('show',next));
+  assert.equal(await send('hide'),false);
+  assert(await send('hide',next));
   for(confirm of [false,'stale','switched'])assert.equal(await send('show'),false);
   assert.equal(tab.active,false);
   tab.active=true;
@@ -130,6 +134,7 @@ async function keyboard() {
   tab.active = true; tab.windowId++;
   assert.equal(await send('menu'), false);
   assert.deepEqual(messages, [
+    ['org.zocko.keyboard','{"show":true}'],
     ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"hide":true}'],
     ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"hide":true}'],
     ['org.zocko.keyboard','{"menu":true}']

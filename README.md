@@ -4,14 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.19 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.19)
+## Neu in [ZOCKO OS 0.12.23 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.23)
 
-- **Android** · Öffne **Apps → Google Play** und bestätige die Installation im vorhandenen Play Store. Unter **Apps → Installiert** gibst du deine lokale Liste einmal frei. Mit **A** startest du Apps und Spiele. Sortiere nach Name oder Kategorie.
-- **Streaming** · Unter **Apps → Streaming** findest du YouTube, Netflix, Prime Video und Disney+. Verfügbarkeit und Wiedergabe hängen vom Gerät und vom Anbieter ab.
-- **Retro → Konsolen** · Wähle die Konsole, dann das Spiel. ZOCKO verwendet die passende Startoption. Deine bisherigen Profile bleiben erhalten. [Mehrspieler und Bluetooth](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
-- **Pi 5 und PC mit ZOCKO OS** · Google Play im Web installiert auf kompatiblen Android-Geräten. Für den Pi 5 beschreibt die [Android-Anleitung](os/android/README.md) den experimentellen Start im Hintergrund ab 0.12.22 und den separaten USB-Start. Auf dem Linux-Desktop unterstützt ZOCKO bereits laufende Waydroid-Sitzungen.
+- **Xbox Cloud** · Wähle dein E-Mail- oder Passwortfeld. Die Bildschirmtastatur berücksichtigt auch verzögert eingeblendete Microsoft-Felder. Halte das Steuerkreuz für mehrere Schritte. Mit **A / Kreuz** bestätigst du ein Zeichen. **L2 / LT** schreibt **@**, **R2 / RT** wechselt zu Sonderzeichen. **R3** verschiebt die Tastatur. [Bedienung und Hilfe](os/README.md#zocko-web)
+- **Android auf dem Pi 5** · Unter **Apps → Google Play → Android auf dem Pi 5** kannst du Android im Hintergrund einrichten und bei verfügbarem Store auch Spiele außerhalb des Katalogs suchen. Experimentell, ohne Google-Zertifizierung. [Anleitung und Teststand](os/android/README.md)
+- **PlayStation** · Unter **Remote → PlayStation → PS5 koppeln** gibst du deinen PSN-Namen und die achtstellige PIN direkt in ZOCKO ein. [Hilfe zur Konto-ID](os/README.md#playstation-mit-psn-namen-und-pin-koppeln)
 
-[Apps einrichten](SYSTEM.md#google-play-und-installierte-apps) · Tests mit simulierten Geräten. Praxistests auf dem Pi 5 und Android TV sowie die geschützte Videowiedergabe stehen aus.
+Die Anmeldeabläufe wurden mit simulierten Formularen geprüft. Der Praxistest am Pi 5 mit einem echten Konto steht aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 

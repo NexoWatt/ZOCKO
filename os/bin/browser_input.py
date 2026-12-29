@@ -27,6 +27,8 @@ _COMMANDS = {
 }
 _U = c.c_ulong
 _PTR = c.c_void_p
+_ISO_LEVEL3_SHIFT = 0xfe03
+_MOD5 = 1 << 7
 _pairing = None
 # Only for characters missing from the current layout. A busy client must
 # process MappingNotify before the character and the key before restoration.
@@ -346,6 +348,52 @@ def _spare(x, display):
     return 0
 
 
+def _candidates(x, display, symbol):
+    """Try Xlib's first choice, then duplicates outside that key's levels."""
+    first = x.XKeysymToKeycode(display, _U(symbol))
+    if first:
+        yield first
+        low, high = c.c_int(), c.c_int()
+        x.XDisplayKeycodes(display, c.byref(low), c.byref(high))
+        for code in range(max(8, low.value), min(255, high.value) + 1):
+            if code != first:
+                yield code
+
+
+def _level3(x, display):
+    # The German PC layout uses Mod5. Never approximate AltGr with Ctrl+Alt,
+    # plain Alt_R, a group switch, or a modifier that is itself shifted.
+    if x.XkbKeysymToModifiers(display, _U(_ISO_LEVEL3_SHIFT)) != _MOD5:
+        return 0
+    for code in _candidates(x, display, _ISO_LEVEL3_SHIFT):
+        if x.XkbKeycodeToKeysym(display, code, 0, 0) == _ISO_LEVEL3_SHIFT:
+            return code
+    return 0
+
+
+def _character(x, display, symbol, shortcut):
+    altgr = None
+    for code in _candidates(x, display, symbol):
+        for level in range(2 if shortcut else 4):
+            if x.XkbKeycodeToKeysym(display, code, 0, level) != symbol:
+                continue
+            modifiers = []
+            if level >= 2:
+                if altgr is None:
+                    altgr = _level3(x, display)
+                # The key type decides which modifiers select each level.
+                # Verify the actual translation before emitting any events.
+                used, result = c.c_uint(), _U()
+                if (not altgr or not x.XkbLookupKeySym(display, code, _MOD5 | (level & 1),
+                                                        c.byref(used), c.byref(result))
+                        or result.value != symbol):
+                    continue
+                modifiers.append(altgr)
+            if level & 1:
+                modifiers.append(x.XKeysymToKeycode(display, _U(x.XStringToKeysym(b"Shift_L"))))
+            return [*modifiers, code]
+
+
 def _deliver(x, xt, display, xid, key):
     def code_for(name):
         return x.XKeysymToKeycode(display, _U(x.XStringToKeysym(name.encode("ascii"))))
@@ -374,12 +422,11 @@ def _deliver(x, xt, display, xid, key):
             key = "+"
         value = ord(key)
         symbol = value if value < 256 else 0x01000000 | value
-        code = x.XKeysymToKeycode(display, _U(symbol))
-        for level in (0, 1):
-            if code and x.XkbKeycodeToKeysym(display, code, 0, level) == symbol:
-                if level:
-                    mods.append(code_for("Shift_L"))
-                return _press(xt, display, [*mods, code])
+        # XK_EuroSign predates the generic Unicode keysym encoding.
+        for candidate in ((0x20ac, symbol) if key == "€" else (symbol,)):
+            codes = _character(x, display, candidate, bool(mods))
+            if codes:
+                return _press(xt, display, [*mods, *codes])
 
         # An unmapped character (e.g. ü on a US layout) needs a temporary
         # keysym. Never overwrite an assigned key. X clients must process the
@@ -491,6 +538,7 @@ def _dispatch(fn, xid, *args):
     try:
         x, xt = c.CDLL("libX11.so.6"), c.CDLL("libXtst.so.6")
         x.XOpenDisplay.restype = _PTR
+        x.XKeysymToKeycode.restype = c.c_ubyte
         x.XGetKeyboardMapping.restype = c.POINTER(_U)
         for func in (x.XDefaultRootWindow, x.XInternAtom, x.XStringToKeysym, x.XkbKeycodeToKeysym):
             func.restype = _U

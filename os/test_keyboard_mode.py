@@ -6,10 +6,64 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
-from browser_bar import Keyboard, Navigation, PairWindows, external_window
+from browser_bar import Keyboard, Navigation, PairWindows, external_window, help_text
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_controller_keyboard_has_no_column_jumps(self):
+        kb = Keyboard()
+        for symbols in (False, True):
+            kb.symbols = symbols
+            for row, keys in enumerate(kb.rows()):
+                self.assertEqual(len(keys), 12)
+                for col in range(len(keys)):
+                    for first, opposite in (('up','down'), ('left','right')):
+                        kb.row, kb.column = row, col
+                        self.assertIsNone(kb.action(first))
+                        self.assertIsNone(kb.action(opposite))
+                        self.assertEqual((kb.row, kb.column), (row, col))
+
+    def test_email_password_shortcuts_and_correction(self):
+        kb = Keyboard()
+        self.assertEqual(kb.action('ok'), 'q')
+        self.assertEqual(kb.action('at'), '@')
+        self.assertEqual(kb.action('ok'), 'q')
+        self.assertIsNone(kb.action('mode'))
+        self.assertTrue(kb.top)
+        self.assertIsNone(kb.action('symbols'))
+        self.assertEqual(kb.action('ok'), '{')
+        self.assertIsNone(kb.action('symbols'))
+        self.assertIsNone(kb.action('shift'))
+        self.assertEqual(kb.action('ok'), 'Q')
+        self.assertEqual(kb.action('ok'), 'q')
+        self.assertEqual(kb.action('delete'), 'BackSpace')
+        for token in ('Left', 'Right', 'dock', 'caps'):
+            kb.row, kb.column = 4, kb.rows()[4].index(token)
+            self.assertEqual(kb.action('ok'), token if token in ('Left','Right') else None)
+        self.assertFalse(kb.top)
+        self.assertTrue(kb.caps)
+        kb.row, kb.column = 2, 0
+        self.assertEqual([kb.action('ok') for _ in range(2)], ['A','A'])
+        kb.action('symbols')
+        self.assertEqual(kb.action('next'), 'Tab')
+        self.assertFalse(kb.caps or kb.upper or kb.symbols)
+        self.assertEqual(kb.action('ok'), 'a')
+        self.assertEqual(kb.action('enter'), 'Return')
+        self.assertEqual(set(vars(kb)), {'row','column','upper','caps','symbols','top'})
+
+    def test_login_hints_and_all_ascii_symbols(self):
+        kb = Keyboard()
+        keys = set()
+        for state in ('lower', 'upper', 'symbols'):
+            kb.upper, kb.symbols = state == 'upper', state == 'symbols'
+            for row, line in enumerate(kb.rows()):
+                keys.update(kb.value(row, i) for i in range(len(line)))
+        self.assertTrue(set(map(chr,range(32,127))) <= keys)
+        for width in (640,1280,1920,3840):
+            hint = help_text(width, keyboard=True)
+            for token in ('L2', 'R2', '@', '#+=', 'Löschen', 'Start'):
+                self.assertIn(token, hint)
+
     def test_steam_candidates_only_client_classes_without_titles(self):
         with patch("browser_bar.subprocess.run") as run:
             for instance, cls, role, expected in (

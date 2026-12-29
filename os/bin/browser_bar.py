@@ -220,33 +220,36 @@ def go_home(*_):
         pass
 
 
-# The same grid is used for touch and controller input. A position and a
-# shift flag are the entire editing state. The browser owns all form data.
+# A rectangular grid keeps vertical travel reversible even on the last row.
+# The keyboard keeps only UI state. All text stays in the focused application.
 ROWS = ("1234567890@.", "qwertzuiopü+", "asdfghjklöä#", "yxcvbnmß-_,/",
-        ("shift", "symbols", "BackSpace", " ", "Tab", "Shift+Tab", "Return", "close"))
+        ("shift", "symbols", "caps", "BackSpace", " ", "Left", "Right", "Shift+Tab", "Tab", "dock", "Return", "close"))
 SYMBOLS = ("!@#$%^&*()[]", "{}<>|~^°€£¥§", "?=+*/-_:;,.@", "'\"\\`²³´µ©®«»", ROWS[-1])
-LABELS = {'shift': 'ABC', 'symbols': '#+=', 'BackSpace': 'Löschen', ' ': 'Leer',
-          'Tab': 'Feld →', 'Shift+Tab': '← Feld', 'Return': 'Enter', 'close': 'Fertig'}
+LABELS = {'shift': '⇧', 'caps': 'ABC', 'symbols': '#+=', 'BackSpace': 'Löschen', ' ': 'Leer',
+          'Left': '←', 'Right': '→', 'Tab': 'Feld →', 'Shift+Tab': '← Feld',
+          'dock': '↑ Oben', 'Return': 'Enter', 'close': 'Fertig'}
 
 
 class Keyboard:
     def __init__(self):
         self.row, self.column = 1, 0
-        self.upper = self.symbols = False
+        self.upper = self.symbols = self.caps = self.top = False
 
     def rows(self):
         return SYMBOLS if self.symbols else ROWS
 
     def value(self, row, column):
         key = self.rows()[row][column]
-        if len(key) == 1 and self.upper and not self.symbols and key.isalpha():
+        if len(key) == 1 and self.upper != self.caps and not self.symbols and key.isalpha():
             return 'ẞ' if key == 'ß' else key.upper()
         return key
 
     def label(self, row, column):
         key = self.value(row, column)
-        if key == 'shift' and self.upper:
+        if key == 'caps' and self.caps:
             return 'abc'
+        if key == 'dock' and self.top:
+            return '↓ Unten'
         if key == 'symbols' and self.symbols:
             return 'A–Z'
         return LABELS.get(key, key)
@@ -256,21 +259,28 @@ class Keyboard:
         length = len(rows[self.row])
         if what in ('up', 'down'):
             self.row = (self.row + (1 if what == 'down' else -1)) % len(rows)
-            self.column = int((self.column + .5) * len(rows[self.row]) / length)
         elif what in ('left', 'right'):
             self.column = (self.column + (1 if what == 'right' else -1)) % length
         else:
             key = self.value(self.row, self.column) if what == 'ok' else {
                 'delete': 'BackSpace', 'enter': 'Return', 'shift': 'shift',
+                'at': '@', 'symbols': 'symbols', 'mode': 'dock',
                 'next': 'Tab', 'prev': 'Shift+Tab', 'close': 'close'}.get(what)
-            if key == 'shift':
+            if key == 'dock':
+                self.top = not self.top
+            elif key == 'caps':
+                self.caps = not self.caps
+                self.upper = self.symbols = False
+            elif key == 'shift':
                 self.upper = not self.upper
                 self.symbols = False
             elif key == 'symbols':
                 self.symbols = not self.symbols
                 self.upper = False
             elif key:
-                if len(key) == 1:
+                if key in ('Tab', 'Shift+Tab', 'Return'):
+                    self.upper = self.caps = self.symbols = False
+                elif len(key) == 1:
                     self.upper = False
                 return key
 
@@ -461,7 +471,10 @@ def toolbar(width):
 
 def help_text(width, keyboard=False, switch=False):
     if keyboard:
-        return 'L1 / R1  Feld wechseln      Start  Eingabe      B / ○  Fertig' if width >= 700 else 'Start  Eingabe     B / ○  Fertig'
+        if width < 700:
+            return 'A  Wählen    X  Löschen    Y  Groß    B  Fertig\nL2  @    R2  #+=    Start  Enter'
+        return ('A / ×  Wählen     X / □  Löschen     Y / △  Umschalten     B / ○  Fertig\n'
+                'L2  @     R2  #+=     L1 / R1  Feld     R3  Position     Start  Enter')
     if switch:
         return ('Zurück zum Webmodus  ·  Select + Start 1,2 s halten' if width >= 700
                 else 'Zurück  ·  Select + Start 1,2 s halten')
@@ -546,6 +559,7 @@ def main(heartbeat=None):
         panel_up = panel.get_visible()
         tools = nav.tools
         pads.set_game(nav.locked(panel_up))
+        pads.set_keyboard(panel_up)
         watch.update(bool(target))
         pads.set_virtual_pointer(nav.virtual)
         pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
@@ -585,6 +599,12 @@ def main(heartbeat=None):
             if widget.get_label() != label:
                 widget.set_label(label)
             context = widget.get_style_context()
+            if row == len(ROWS) - 1 and ((ROWS[row][col] == 'shift' and keyboard.upper) or
+                                        (ROWS[row][col] == 'caps' and keyboard.caps) or
+                                        (ROWS[row][col] == 'symbols' and keyboard.symbols)):
+                context.add_class("enabled")
+            else:
+                context.remove_class("enabled")
             if (row, col) == (keyboard.row, keyboard.column):
                 context.add_class("selected")
             else:
@@ -592,7 +612,7 @@ def main(heartbeat=None):
 
     def position_keyboard():
         height = panel.get_preferred_height().natural_height
-        panel.move(0, max(0, screen.get_height() - height))
+        panel.move(0, 0 if keyboard.top else max(0, screen.get_height() - height))
 
     def hide():
         nonlocal keyboard
@@ -704,6 +724,7 @@ def main(heartbeat=None):
         elif what == 'toggle':
             hide()
         else:
+            was_top = keyboard.top
             key = keyboard.action(what)
             if key == 'close':
                 hide()
@@ -712,6 +733,8 @@ def main(heartbeat=None):
                     hide()
             if panel.get_visible():
                 redraw()
+                if was_top != keyboard.top:
+                    position_keyboard()
 
     def click(_, row, col):
         keyboard.row, keyboard.column = row, col
@@ -744,6 +767,8 @@ def main(heartbeat=None):
             button.tool {{padding: 0; font-size: {min(font,max(10,w//83))}px;}}
             button.brand {{color: #e4ff37; border-color: #849149; background: #17212b;}}
             button.key {{padding: 0; min-height: {key_size}px;}}
+            button.key.function {{font-size: {max(10,round(font*.84))}px;}}
+            button.enabled {{background: #314771; border-color: #8eb6ff; color: #ffffff;}}
             button.selected {{background: #e4ff37; border-color: #e4ff37; color: #090f17;}}
             button.selected:hover, button:active {{background: #f5ffa6; color: #070b13;}}
             .hint {{font: bold {max(10,round(font*.90))}px sans-serif; color: #d7dded;}}
@@ -791,6 +816,8 @@ def main(heartbeat=None):
             for col in range(len(items)):
                 widget = button(keyboard.label(row, col), click, row, col)
                 widget.get_style_context().add_class("key")
+                if row == len(ROWS) - 1:
+                    widget.get_style_context().add_class("function")
                 line.pack_start(widget, True, True, 0)
                 buttons.append((row, col, widget))
             keys.pack_start(line, False, False, 0)
@@ -972,9 +999,11 @@ def main(heartbeat=None):
                 return True
             for action in actions:
                 was_open = panel.get_visible()
-                if stream and action == "mode":
-                    if nav.game and was_open:
-                        hide()
+                if action == "mode" and (was_open or stream):
+                    # A stick click while typing only moves the keyboard.
+                    # Discard any queued confirmation from the same press.
+                    if was_open:
+                        act("mode")
                     else:
                         perform("switch")
                     return True

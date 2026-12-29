@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.23 · Xbox Cloud mit Controller anmelden**\n\n"
+           "- **E-Mail und Passwort** · Die Tastatur reagiert auf verzögert eingeblendete Microsoft-Felder. Halte eine Richtung zum Weitergehen. A / Kreuz wählt ein Zeichen. X / Quadrat löscht. Start / Options bestätigt.\n"
+           "- **Schnelltasten** · L2 / LT schreibt @ und R2 / RT wechselt zu Sonderzeichen auf unterstützten Controllern. R3 verschiebt die Tastatur, wenn sie das Feld verdeckt. [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.23/os/README.md#zocko-web)\n"
+           "- **Pi 5** · [Android im Hintergrund](https://github.com/NexoWatt/ZOCKO/blob/v0.12.23/os/android/README.md) und die PlayStation-Kopplung bleiben enthalten. Die Google-Zertifizierung fehlt. Tests mit simulierten Anmeldeformularen, noch kein echter Login am Pi.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen**"
+           if tag == "v0.12.23" else "")
         + ("\n\n**ZOCKO 0.12.22 · Android im Hintergrund auf dem Pi 5**\n\n"
            "- **Apps → Google Play → Android auf dem Pi 5** richtet Waydroid auf Wunsch ein. Download rund 1,47 GB, mindestens 8 GiB freier Speicher. Kein Neustart oder zusätzliches USB-Laufwerk nötig.\n"
            "- **Android starten → Android öffnen** führt zur Ersteinrichtung. Bei erkanntem Play Store kannst du weitere Spiele direkt dort suchen. Über **Installierte Apps** lassen sich auch Spiele außerhalb des ZOCKO-Katalogs aufrufen.\n"
