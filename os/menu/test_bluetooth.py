@@ -91,6 +91,15 @@ class Pairing(unittest.TestCase):
         self.io.pending[1][2]()
         self.assertFalse(self.send("status")["busy"])
 
+    def test_select_known_live_gamepad_completes_hid_directly(self):
+        self.io.device.update(Name="Pro Controller", Connected=True, Paired=True, UUIDs=[bt.PNP])
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": "device"}
+        self.send("connect", id=MAC)
+        self.assertTrue(self.io.device["Trusted"])
+        self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+        self.io.pending[-1][2]()
+        self.assertFalse(self.send("status")["busy"])
+
     def test_idle_hidden_and_disconnect(self):
         self.assertEqual(self.send("status")["devices"], [])
         self.assertEqual(self.io.radio, dict(Powered=True, Pairable=False, Discoverable=False))
@@ -251,8 +260,94 @@ class Reconnect(unittest.TestCase):
         self.tick(bt.HID_DELAYS[0])
         self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
         self.io.pending[-1][2]()
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
         self.tick(bt.RADIO_GAP)
         self.assertEqual(self.io.pending[-1][:2], (other, "Connect"))
+
+    def test_scanning_and_slow_page_do_not_block_two_existing_classic_links(self):
+        self.tick(4)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.c.handle({"action": "bt-scan"})
+        self.io.radio["Discovering"] = True
+        paths = []
+        for i in (77, 66):
+            address = f"{i}:22:33:44:55:66"
+            path = A + "/dev_" + address.replace(":", "_")
+            paths.append(path)
+            self.io.tree[path] = {bt.DEVICE: dict(self.io.device, Address=address, Connected=True,
+                                                   Name="Pro Controller", UUIDs=[bt.PNP], Bonded=True),
+                                  "org.bluez.Input1": {"ReconnectMode": "device"}}
+        self.tick(0)
+        self.tick(1)
+        self.assertEqual([x[:2] for x in self.io.pending[1:]], [(p, "ConnectProfile") for p in paths])
+        self.assertEqual(self.io.tree[paths[0]][bt.DEVICE]["UUIDs"], [bt.PNP])
+        self.assertEqual(self.c.background[0], D)
+        self.io.pending[2][2]()
+        self.players.return_value = [dict(bus=5, address="66:22:33:44:55:66", id='a'*32)]
+        self.tick(1)
+        ready = next(d for d in self.c.state()["devices"] if d.get("playerId"))
+        self.assertNotIn("inputAction", ready)
+        self.assertNotIn("inputStatus", ready)
+        self.tick(bt.HID_TIMEOUT)
+        self.assertEqual(self.io.pending[-1][:2], (paths[0], "ConnectProfile"))
+        self.io.pending[1][2]()  # Late success must not finish the retry.
+        self.tick(1)
+        self.assertEqual(len(self.io.pending), 4)
+        self.tick(4)
+        self.assertEqual(self.c.profiles["77:22:33:44:55:66"].action, "failed")
+
+    def test_own_pending_page_does_not_hold_an_established_acl(self):
+        self.tick(4)
+        self.io.device.update(Connected=True, Name="Generic USB/BT Gamepad")
+        self.tick(0)
+        self.tick(1)
+        self.assertEqual([x[1] for x in self.io.pending], ["Connect", "ConnectProfile"])
+        self.io.pending[0][3](OSError())
+        self.assertTrue(self.c.profiles[MAC].pending)
+
+    def test_disconnect_and_reconnect_inside_one_poll_reset_terminal_state(self):
+        self.io.device.update(Connected=True)
+        self.tick(1)
+        for delay in bt.HID_DELAYS:
+            self.tick(delay)
+            self.io.pending[-1][3](OSError())
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "failed")
+        self.c.link_changed(D, False)
+        self.c.link_changed(D, True)
+        self.tick(0)
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "request")
+        self.tick(1)
+        self.assertEqual(len(self.io.pending), len(bt.HID_DELAYS) + 1)
+
+    def test_non_pro_pad_never_reset_even_when_hid_connect_has_no_effect(self):
+        self.io.device.update(Connected=True, Bonded=True, ServicesResolved=True, AddressType="public")
+        self.tick(0)
+        for delay in bt.HID_DELAYS:
+            self.tick(delay)
+            self.io.pending[-1][2]()
+        self.tick(60)
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "failed")
+        self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile", "ConnectProfile"])
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_input_action_eligibility_and_no_mixed_bearers(self):
+        self.io.device.update(Connected=True, Name="Pro Controller")
+        for props, expected in ((dict(Paired=False), "unpaired"), (dict(Trusted=False), "untrusted"),
+                                (dict(UUIDs=[bt.PNP]), "no-hid"), (dict(UUIDs=[bt.HID, bt.HOG]), "le"),
+                                (dict(UUIDs=[bt.HOG]), "le"), (dict(AddressType="random"), "le"),
+                                (dict(Class=0x2548), "no-hid")):
+            with patch.dict(self.io.device, props):
+                self.tick(2)
+                self.tick(12)
+                self.assertEqual(self.c.state()["devices"][0]["inputAction"], expected)
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": "host"}
+        self.io.device.update(UUIDs=[bt.HOG])
+        self.tick(1)
+        self.tick(2)
+        self.assertFalse(self.io.pending)
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "le")
+        self.c.handle({"action": "bt-disconnect", "id": MAC})
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "paused")
 
     def test_pro_profile_is_bounded_and_manual_disconnect_wins(self):
         self.io.device.update(Name="GGiking Wireless Pro Controller", Connected=True)
@@ -311,6 +406,19 @@ class Reconnect(unittest.TestCase):
         self.assertEqual(order(), {MAC: 1})
         twin.update(Connected=True)
         self.assertEqual(order(), {MAC: 1, twin["Address"]: 2})
+
+    def test_signal_order_survives_coalesced_reconciliation(self):
+        twin = dict(self.io.device, Address="77:22:33:44:55:66")
+        other = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[other] = {bt.DEVICE: twin}
+        self.c.refresh()
+        for path in (other, D):
+            self.io.tree[path][bt.DEVICE]["Connected"] = True
+            self.c.link_changed(path, True)
+        self.tick(0)
+        self.assertEqual(list(self.c.connected_pads), [twin["Address"], MAC])
+        self.tick(1)
+        self.assertEqual([x[0] for x in self.io.pending], [other, D])
 
     def unbound_pro(self):
         self.io.device.update(Name="GGiking Wireless Pro Controller", Connected=True, Bonded=True,
@@ -436,7 +544,7 @@ class Reconnect(unittest.TestCase):
 
     def test_only_one_reset_per_boot_of_confirmed_half_open_link(self):
         self.stalled()
-        self.tick(bt.RADIO_GAP - 1)
+        self.tick(bt.HID_GRACE - 1)
         self.assertEqual(len(self.io.pending), 2)
         self.tick(1)
         self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
@@ -451,6 +559,87 @@ class Reconnect(unittest.TestCase):
         self.stalled()
         self.tick(60)
         self.assertEqual([x[1] for x in self.io.pending].count("Disconnect"), 1)
+
+    def test_cached_input1_busy_recovery_before_next_radio_page(self):
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode":"device"}
+        self.stalled()
+        self.io.device.update(ServicesResolved=False, UUIDs=[bt.PNP])
+        self.tick(bt.HID_GRACE)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "reset")
+        self.io.device.update(Connected=False)
+        self.c.link_changed(D, False)
+        self.tick(0)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.assertLess(self.now - 1001, bt.RADIO_GAP)
+
+    def test_partial_input1_allows_request_but_not_reset_or_profile_masking(self):
+        self.io.tree[D]["org.bluez.Input1"] = {}
+        self.stalled()
+        self.io.device.update(ServicesResolved=False, UUIDs=[])
+        self.tick(bt.HID_GRACE)
+        self.assertEqual([t[1] for t in self.io.pending], ["ConnectProfile"] * 2)
+        self.assertTrue(bt.classic_pad(self.c.devices[D]))
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": "device"}
+        self.io.device.update(UUIDs=[bt.PNP, "audio"])
+        self.c.refresh()
+        self.assertIn("audio", self.c.devices[D]["UUIDs"])
+        self.assertFalse(bt.claim_stalled_pro(self.c.devices[D]))
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_two_successes_without_hid_reset_only_the_pro_profile(self):
+        self.io.device.update(Name="Pro Controller", Connected=True, Modalias="usb:v057Ep2009d0001",
+                              Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
+        self.tick(1)
+        for delay in bt.HID_DELAYS:
+            self.tick(delay)
+            self.io.pending[-1][2]()
+            self.assertEqual(self.c.state()["devices"][0]["inputAction"], "retry")
+        self.tick(bt.HID_GRACE)
+        self.assertEqual(self.io.pending[-1][:2], (D, "DisconnectProfile"))
+        self.io.pending[-1][2]()
+        self.tick(1)
+        self.io.pending[-1][2]()
+        self.tick(60)
+        self.assertEqual([t[1] for t in self.io.pending],
+                         ["ConnectProfile", "ConnectProfile", "DisconnectProfile", "ConnectProfile"])
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "failed")
+        self.assertEqual(len(list(self.runtime.iterdir())), 1)
+
+    def test_in_progress_deferral_has_a_limit(self):
+        self.stalled(name="org.bluez.Error.InProgress")
+        self.tick(bt.HID_DELAYS[-1])
+        error = Mock()
+        error.get_dbus_name.return_value = "org.bluez.Error.InProgress"
+        self.io.pending[-1][3](error)
+        self.tick(60)
+        self.assertEqual([t[1] for t in self.io.pending], ["ConnectProfile"] * 3)
+        self.assertEqual(self.c.state()["devices"][0]["inputAction"], "failed")
+
+    def test_no_forced_reconnect_over_manual_disconnect(self):
+        self.stalled()
+        self.tick(bt.HID_GRACE)
+        reply = self.io.pending[-1][2]
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.c.handle({"action":"bt-disconnect", "id":MAC})
+        self.io.pending[-1][2]()
+        self.io.device.update(Connected=False)
+        reply()
+        self.tick(1)
+        self.tick(60)
+        self.assertEqual([t[1] for t in self.io.pending], ["ConnectProfile", "ConnectProfile",
+                                                          "Disconnect", "Disconnect"])
+        self.assertFalse(self.c.restore)
+
+    def test_usb_arriving_after_reset_cancels_immediate_restore(self):
+        self.stalled()
+        self.tick(bt.HID_GRACE)
+        self.io.device.update(Connected=False)
+        self.players.return_value = [dict(bus=3, address=MAC, id="f"*32)]
+        self.tick(1)
+        self.tick(60)
+        self.assertFalse(self.c.restore)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
 
     def test_stalled_link_does_not_reset_after_other_errors_or_late_input(self):
         self.stalled(reason="br-connection-refused")

@@ -20,7 +20,19 @@ const osInputs=(()=>{
      case 'driver':return 'Der Controller-Treiber startet erneut.';
      case 'permission':return 'Kein Zugriff auf die Spieleingabe.';
      case 'unsupported':return 'Das Gerät meldet keine nutzbaren Gamepad-Tasten.';
-     case 'missing':return 'ZOCKO wartet auf das Bluetooth-Eingabeprofil.';
+     case 'missing':
+       switch(d.inputAction){
+         case 'request':return 'ZOCKO verbindet die Tasten …';
+         case 'retry':return 'ZOCKO fordert die Spieleingabe erneut an …';
+         case 'reset':return 'ZOCKO baut die Verbindung neu auf …';
+         case 'failed':return 'Keine Eingabe erkannt. Schalte das Pad aus und wieder ein.';
+         case 'unpaired':return 'Kopplung fehlt. Wähle das Pad bei der Gerätesuche aus.';
+         case 'untrusted':return 'Wähle „Eingabe verbinden“ für dein eigenes Pad.';
+         case 'no-hid':return 'Das Pad meldet noch kein Eingabeprofil.';
+         case 'le':return 'Bluetooth LE richtet die Spieleingabe ein.';
+         case 'paused':return 'Automatik pausiert. Wähle „Eingabe verbinden“.';
+         default:return 'Noch kein Bluetooth-Eingabeprofil.';
+       }
      default:return 'Warte kurz und drücke eine Taste.';
    }
  }
@@ -113,10 +125,10 @@ const osInputs=(()=>{
  function guideView(guide,devices,controls){
    if(guide==='pro'){
      return '<div class="bt-columns bt-guide"><section><h3>'+icon('pad')+'Pro Controller · Switch & PC</h3>'+
-       '<ol><li><span>Beim <b>GGiking</b>-Set jedes Pad einzeln in den Kopplungsmodus versetzen.</span></li>'+
-       '<li><span>Suche starten und das eigene Pad koppeln. Es kann <b>Pro Controller</b> heißen.</span></li>'+
-       '<li><span>Mit Pad 2 wiederholen. Danach genügt Einschalten. USB hat Vorrang.</span></li></ol></section>'+
-       '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Zum Test Turbo ausschalten. Bei Bedarf den PC-Modus per USB-Datenkabel testen.</p>'+
+       '<ol><li><span>Beim <b>GGiking</b> zum ersten Koppeln <b>Home 3 Sekunden</b> halten, bis die LEDs nacheinander blinken.</span></li>'+
+       '<li><span>Geräte suchen und die Pads einzeln als <b>Pro Controller</b> koppeln.</span></li>'+
+       '<li><span>Später genügt Einschalten. USB hat Vorrang. Spieler 1 steuert das Menü.</span></li></ol></section>'+
+       '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Beim GGiking sollte für Spieler 1 die erste LED dauerhaft leuchten. Zum Test Turbo ausschalten. Alternativ den PC-Modus per USB testen.</p>'+
        '<div class="bt-tools">'+controls.scan+button('players','Spielerplätze')+button('overview','Alle Geräte')+'</div>'+
        controls.list+'</section></div>';
    }
@@ -256,12 +268,15 @@ const osInputs=(()=>{
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
  }
  function confirmation(s,d){
+   const retry=waiting(d)&&d.paired&&['failed','untrusted','paused'].includes(d.inputAction);
+   const pair=waiting(d)&&!d.paired&&s.data.scanning;
    const actions=s.forget?button('forget','Kopplung entfernen'):
-    button(d.connected?'disconnect':d.paired?'connect':'pair',d.connected?'Trennen':d.paired?'Verbinden':'Koppeln','main')+
+    (retry?button('connect','Eingabe verbinden','main'):pair?button('pair','Koppeln','main'):'')+
+    button(d.connected?'disconnect':d.paired?'connect':'pair',d.connected?'Trennen':d.paired?'Verbinden':'Koppeln',retry||pair?'plain':'main')+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
-     waiting(d)?'Verbunden, aber noch keine Spieleingabe. '+reason(d)+' ZOCKO ordnet das Pad automatisch zu, sobald es Eingaben liefert.':
+     waiting(d)?'Bluetooth verbunden. '+reason(d)+' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.':
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';

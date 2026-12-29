@@ -27,13 +27,15 @@ RUNTIME = Path("/run/user/1000")
 # BlueZ 5.88 plugins/sixaxis.c and profiles/input/sixaxis.h
 CABLE = {"0268", "042f", "05c4", "09cc"}
 # In seconds. Device.Connect gets its own deadline, plus a small watchdog
-# allowance for a delayed D-Bus reply. Background attempts are serialized.
+# allowance for a delayed D-Bus reply. Paging sleeping pads is serialized.
 BACKOFF = (16, 30, 45, 60)
-# Pro pads have a short wake window. Keep the global rate limit and never
-# discover devices in the background. A missing classic HID profile gets
-# at most two requests per connection, after allowing for driver startup.
+# A live link has a much shorter wake window than a sleeping pad. BlueZ
+# can complete an existing ACL while another peer is still being paged.
 PRO_BACKOFF = (8, 12, 16, 24)
-HID_DELAYS = (6, 16)
+HID_DELAYS = (1, 3)
+HID_TIMEOUT = 4
+HID_GRACE = 2
+HID_PARALLEL = 2
 DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 CONNECT_TIMEOUT = 12
 RADIO_GAP = 8
@@ -117,6 +119,33 @@ def reconnectable(p):
         return any(str(uuid).lower() in (HID, HOG) for uuid in services)
     return (gamepad_class(p) or nintendo_pad(p) or pro_model(p) or p.get("Name") == "Wireless Controller"
             or bool(p.get("CablePairing")))
+
+
+def device_properties(row):
+    """BlueZ can register classic Input1 before its cached UUIDs are visible."""
+    device = row[DEVICE]
+    interface = row.get(BLUEZ + ".Input1")
+    if interface is None:
+        return device
+    uuids = {str(uuid).lower() for uuid in device.get("UUIDs", ())}
+    if HOG in uuids or device.get("AddressType") == "random":
+        return device
+    # Keep other advertised services, even when the cache is incomplete.
+    # This evidence is internal, never supplied by the UI.
+    mode = interface.get("ReconnectMode")
+    return dict(device, UUIDs=sorted(uuids | {HID}),
+                _classic_input=mode in ("none", "host", "device", "any"))
+
+
+def classic_pad(p):
+    """Only request BR/EDR HID for an identified pad, never HOG or mixed LE."""
+    uuids = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
+    cls = int(p.get("Class", 0))
+    return (reconnectable(p) and HID in uuids and HOG not in uuids
+            and p.get("AddressType", "public") == "public"
+            and p.get("Icon") not in ("input-keyboard", "input-mouse")
+            and int(p.get("Appearance", 0)) not in (961, 962)
+            and not (cls & 0x1f00 == 0x0500 and cls & 0xc0))
 
 
 @dataclass(frozen=True)
@@ -208,22 +237,28 @@ class MissingInput:
     due: float
     attempts: int = 0
     busy: int = 0
+    acknowledged: int = 0
+    deferred: bool = False
     unbound: tuple | None = None
     reconnect: bool = False
+    pending: tuple | None = None
+    action: str = "request"
 
 
 def claim_stalled_pro(p, unbound=None):
     """Recheck either a half-open classic link or the same unbound HID node.
 
-    Require the Pro Modalias for the BlueZ #3082 case (two busy replies and
-    no HID device). A kernel-confirmed 057e:2009 may lack a cached Modalias.
+    Require the Pro Modalias if there is no HID device. A kernel-confirmed
+    057e:2009 may lack a cached Modalias. On a reconnect BlueZ 5.88 uses
+    cached SDP for ConnectProfile, but ServicesResolved indicates a fresh
+    service discovery and can stay false until after profile activation.
     Never disturb a raw client, another profile or a newly registered pad.
     """
     address = p["Address"]
     services = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
-    if (not reconnectable(p) or not p.get("Connected")
+    if (not classic_pad(p) or not p.get("Connected")
             or (not pro_model(p) and (not unbound or p.get("Modalias")))
-            or not p.get("ServicesResolved") or not p.get("Bonded")
+            or not (p.get("ServicesResolved") or p.get("_classic_input")) or not p.get("Bonded")
             or p.get("AddressType") != "public" or HID not in services or services - {HID, PNP}):
         return False
     links, _, waiting = player_links((p,), refresh=True)
@@ -286,6 +321,7 @@ class Controller:
         self.powered = False
         self.retries = {}
         self.profiles = {}
+        self.restore = {}
         self.paused = set() if paused is None else paused
         self.background = None
         self.next_attempt = 0
@@ -344,6 +380,7 @@ class Controller:
             self.adapter, self.pending = current, None
             self.retries.clear()
             self.profiles.clear()
+            self.restore.clear()
             self.connected_pads.clear()
             self.background = None
             self.started = now
@@ -352,17 +389,14 @@ class Controller:
         if powered != self.powered:
             self.retries.clear()
             self.profiles.clear()
+            self.restore.clear()
             self.connected_pads.clear()
             self.background = None
             self.started = now
         self.powered = powered
         self.discovering = bool(props.get("Discovering"))
         self.devices = {
-            # BlueZ's classic HID service may already have registered Input1
-            # before its cached class/UUID list is available on startup.
-            str(path): (dict(row[DEVICE], UUIDs=[HID]) if BLUEZ + ".Input1" in row
-                        and not row[DEVICE].get("ServicesResolved") and not row[DEVICE].get("UUIDs")
-                        else row[DEVICE]) for path, row in tree.items()
+            str(path): device_properties(row) for path, row in tree.items()
             if current and DEVICE in row and path.startswith(current + "/dev_")
             and ADDRESS.fullmatch(str(row[DEVICE].get("Address", "")))}
         # Keep arrival order across refreshes even if BlueZ reorders its object tree.
@@ -399,6 +433,20 @@ class Controller:
                 self.pending = None
                 self.message = "USB-Kopplung fehlgeschlagen. Datenkabel prüfen und erneut einstecken."
 
+    def link_changed(self, path, connected):
+        """Invalidate stale callbacks even when a whole reconnect fits between polls."""
+        p = self.devices.get(path)
+        if not p:
+            return
+        if self.background and self.background[0] == path:
+            self.background = None
+        if not connected:
+            self.profiles.pop(p["Address"], None)
+            self.connected_pads.pop(p["Address"], None)
+        elif kind_of(p) == "pad" and not p.get("Blocked"):
+            # Preserve the order of two wake-ups within one coalesced poll.
+            self.connected_pads.setdefault(p["Address"], None)
+
     def tick(self):
         self.refresh()
         now = time.monotonic()
@@ -415,103 +463,184 @@ class Controller:
         connected = {p["Address"] for p in self.devices.values() if p.get("Connected")}
         for address in connected:
             self.retries[address] = (0, now + 4)
+        if self.background and self.devices.get(self.background[0], {}).get("Connected"):
+            # The ACL can be up while Device1.Connect waits for a profile.
+            # A late Connect reply cannot affect the new per-device job.
+            self.background = None
         known = {path: p for path, p in self.devices.items()
                  if p["Address"] not in self.paused and reconnectable(p)}
         _, wired, waiting = player_links(known.values()) if known else ({}, set(), {})
-        # Connected reflects the radio link, not an actual evdev device.
-        # BlueZ 5.88 ConnectProfile uses BR/EDR. LE HID (HOG) is handled
-        # internally by BlueZ and must not be forced onto another bearer.
-        profiles = {}
-        for path, p in known.items():
+        # A connected pad with no HID node is already awake. Do not spend
+        # its wake window waiting for a scan or for a different sleeping pad.
+        profiles, restore = {}, {}
+        for p in known.values():
             address = p["Address"]
+            deadline = self.restore.get(address, 0)
+            if (deadline > now and address not in wired and p.get("Bonded") and classic_pad(p)
+                    and p.get("AddressType") == "public"
+                    and all(str(uuid).lower() in (HID, PNP) for uuid in p.get("UUIDs", ()))
+                    and (address in waiting or not p.get("Connected"))):
+                restore[address] = deadline
             status = waiting.get(address)
-            if not status:
+            if not status or not classic_pad(p):
                 continue
             old = self.profiles.get(address)
-            # The HID node can disappear before DisconnectProfile replies.
-            # Keep its request token only while this exact link is pending.
-            pending = self.background and self.background[0] == path
-            if old and old.unbound and (old.reconnect or pending) and status.state == "missing":
+            # A node can disappear before DisconnectProfile returns.
+            if old and old.unbound and (old.reconnect or old.pending) and status.state == "missing":
                 profiles[address] = old
             elif status.unbound:
                 profiles[address] = (old if old and old.unbound == status.unbound else
                                      MissingInput(now + DRIVER_GRACE, unbound=status.unbound))
-            elif status.state == "missing" and pro_controller(p):
+            elif status.state == "missing":
                 profiles[address] = old if old and not old.unbound else MissingInput(now + HID_DELAYS[0])
         self.profiles = profiles
-        if (self.pending or self.challenge or self.scan_end or self.usb_end or self.discovering
-                or self.background or now < self.next_attempt or now - self.started < 4):
+        self.restore = restore
+        for address, profile in profiles.items():
+            if (profile.action == "reset" and not profile.pending and not profile.reconnect
+                    and address not in self.restore):
+                profile.action = "failed"
+            if profile.pending and now >= profile.pending[1]:
+                # Lost D-Bus reply. Never interpret a timeout as a hung link.
+                profile.pending = None
+                if profile.due == float("inf"):
+                    profile.action = "failed"
+        if self.pending or self.challenge:
             return
 
-        # Complete a live link before paging sleeping controllers. Within
-        # each group the oldest deadline wins, including identical twins.
-        candidates = []
+        # Do not let a slow first pad block the next one. Only the matching
+        # device can advance its own profile request.
+        active = sum(bool(profile.pending) for profile in profiles.values())
+        due = []
+        sleeping = []
+        order = {a: i for i, a in enumerate(self.connected_pads)}
         for path, p in known.items():
             address = p["Address"]
             if address in wired:
                 self.retries.pop(address, None)
                 continue
+            if self.background and self.background[0] == path:
+                continue
             if address in connected:
-                if address not in self.profiles or not any(
-                        str(uuid).lower() == HID for uuid in p.get("UUIDs", ())):
-                    continue
-                due = self.profiles[address].due
+                profile = profiles.get(address)
+                if profile and not profile.pending and profile.due <= now:
+                    due.append((profile.due, order[address], path))
             else:
-                due = self.retries.get(address, (0, 0))[1]
-            if due <= now:
-                candidates.append((address not in connected, due, address, path))
-        if not candidates:
+                deadline = self.retries.get(address, (0, 0))[1]
+                if address in self.restore:
+                    # A deliberate one-shot profile repair can also drop the
+                    # ACL. Restore the same bonded pad before its wake timeout.
+                    due.append((now, len(order), path))
+                elif deadline <= now:
+                    sleeping.append((deadline, path))
+        for _, _, path in sorted(due):
+            if active >= HID_PARALLEL:
+                break
+            p = known[path]
+            address = p["Address"]
+            if address in self.restore and address not in connected:
+                self.restore.pop(address)
+                self.retries[address] = (1, now + PRO_BACKOFF[0])
+                self.next_attempt = now + RADIO_GAP
+                # The next poll verifies the actual ACL and input node.
+                # Replies cannot overwrite a manual disconnect or another job.
+                with contextlib.suppress(Exception):
+                    self.io.invoke(path, "Connect", lambda: None, lambda exc: None, timeout=HID_TIMEOUT)
+                active += 1
+            elif self._profile_request(path, p, profiles[address], now):
+                active += 1
+        if (not sleeping or self.background or active or self.scan_end or self.usb_end or self.discovering
+                or now < self.next_attempt or now - self.started < 4):
             return
-        _, _, address, path = min(candidates)
-        profile = self.profiles.get(address)
-        if profile:
-            profile.due = float("inf")
-            if profile.reconnect:
-                profile.reconnect = False
-                method = "ConnectProfile"
-            elif profile.unbound:
-                if not claim_stalled_pro(known[path], profile.unbound):
-                    return
-                method = "DisconnectProfile"
-            elif profile.attempts < len(HID_DELAYS):
-                method = "ConnectProfile"
-                profile.attempts += 1
-                if profile.attempts < len(HID_DELAYS):
-                    profile.due = now + HID_DELAYS[profile.attempts]
-            elif profile.busy == len(HID_DELAYS) and claim_stalled_pro(known[path]):
-                method = "Disconnect"  # Normal trusted reconnect resumes after the link drops.
-            else:
-                return
-        else:
-            method = "Connect"
-            count = self.retries.get(address, (0, 0))[0]
-            delays = PRO_BACKOFF if pro_controller(known[path]) else BACKOFF
-            self.retries[address] = (min(count + 1, len(delays) - 1), now + delays[count])
+        _, path = min(sleeping)
+        address = known[path]["Address"]
+        count = self.retries.get(address, (0, 0))[0]
+        delays = PRO_BACKOFF if pro_controller(known[path]) else BACKOFF
+        self.retries[address] = (min(count + 1, len(delays) - 1), now + delays[count])
         self.next_attempt = now + RADIO_GAP
         job = (path, now + CONNECT_TIMEOUT + 2)
         self.background = job
 
         def finished(error=None):
-            # A late reply must never complete a different connection, change
-            # trust or overwrite the user's foreground message.
             if self.background is job:
                 self.background = None
-                if method == "DisconnectProfile" and error is None and self.profiles.get(address) is profile:
-                    # If the ACL also drops, regular trusted reconnect takes over.
-                    profile.reconnect = True
-                    profile.due = time.monotonic()
-                if (method == "ConnectProfile" and self.profiles.get(address) is profile
-                        and getattr(error, "get_dbus_name", lambda: None)() == "org.bluez.Error.Failed"
-                        and getattr(error, "get_dbus_message", lambda: None)() == "br-connection-busy"):
-                    profile.busy += 1
-                    if profile.busy == len(HID_DELAYS):
-                        # Re-read radio state and allow late input registration on a later tick.
-                        profile.due = time.monotonic() + 2
 
         try:
-            self.io.invoke(path, method, finished, finished, timeout=CONNECT_TIMEOUT)
+            self.io.invoke(path, "Connect", finished, finished, timeout=CONNECT_TIMEOUT)
         except Exception as exc:
             finished(exc)
+
+    def _profile_request(self, path, p, profile, now):
+        """Two requests, one deferral for discovery, at most one Pro repair per boot."""
+        address = p["Address"]
+        profile.due = float("inf")
+        if profile.reconnect:
+            profile.reconnect = False
+            method = "ConnectProfile"
+        elif profile.unbound or profile.attempts >= len(HID_DELAYS):
+            if ((not profile.unbound and len(HID_DELAYS) not in (profile.busy, profile.acknowledged))
+                    or not claim_stalled_pro(p, profile.unbound)):
+                profile.action = "failed"
+                return False
+            # A half-open control socket reports EBUSY and has no complete
+            # profile to close. For acknowledged requests, cycle only HID.
+            method = "Disconnect" if profile.busy == len(HID_DELAYS) else "DisconnectProfile"
+            profile.action = "reset"
+            self.restore[address] = now + HID_TIMEOUT + 3
+        else:
+            method = "ConnectProfile"
+            profile.attempts += 1
+            if profile.attempts < len(HID_DELAYS):
+                profile.due = now + HID_DELAYS[profile.attempts]
+        job = (method, now + HID_TIMEOUT + 1)
+        profile.pending = job
+
+        def finished(error=None):
+            if self.profiles.get(address) is not profile or profile.pending is not job:
+                return
+            profile.pending = None
+            if method == "DisconnectProfile" and error is None:
+                profile.reconnect = True
+                profile.due = time.monotonic()
+            elif method == "ConnectProfile" and profile.action != "reset":
+                name = getattr(error, "get_dbus_name", lambda: None)()
+                detail = getattr(error, "get_dbus_message", lambda: None)()
+                if error is None or name == BLUEZ + ".Error.AlreadyConnected":
+                    # BlueZ returns success for EALREADY. Wait for actual HID.
+                    profile.acknowledged += 1
+                elif name == BLUEZ + ".Error.Failed" and detail == "br-connection-busy":
+                    profile.busy += 1
+                elif name == BLUEZ + ".Error.InProgress" and not profile.deferred:
+                    # Service discovery is still pending. This is not EBUSY.
+                    profile.deferred = True
+                    profile.attempts -= 1
+                    profile.due = time.monotonic() + HID_DELAYS[-1]
+                if len(HID_DELAYS) in (profile.busy, profile.acknowledged):
+                    profile.due = time.monotonic() + HID_GRACE
+                profile.action = "retry" if profile.due != float("inf") else "failed"
+            elif error is not None:
+                self.restore.pop(address, None)
+                profile.action = "failed"
+
+        try:
+            self.io.invoke(path, method, finished, finished, timeout=HID_TIMEOUT)
+        except Exception as exc:
+            finished(exc)
+        return True
+
+    def input_action(self, p):
+        address = p["Address"]
+        if address in self.paused:
+            return "paused"
+        if not (p.get("Paired") or p.get("Bonded")):
+            return "unpaired"
+        if not p.get("Trusted"):
+            return "untrusted"
+        if p.get("AddressType") == "random" or HOG in (str(u).lower() for u in p.get("UUIDs", ())):
+            return "le"
+        if not classic_pad(p):
+            return "no-hid"
+        profile = self.profiles.get(address)
+        return profile.action if profile else "request"
 
     def state(self):
         if not self.adapter:
@@ -532,6 +661,8 @@ class Controller:
                 rows[-1]["playerId"] = links[address]
             if address in waiting:
                 rows[-1]["inputStatus"] = waiting[address].state
+                if waiting[address].state == "missing":
+                    rows[-1]["inputAction"] = self.input_action(p)
         rows.sort(key=lambda row: (not row["connected"], not row["paired"], row["name"], row["id"]))
         return dict(ok=True, available=True, powered=self.powered, scanning=bool(self.scan_end),
                     usbReady=bool(self.usb_end), busy=bool(self.pending), inputs=inputs(),
@@ -579,6 +710,7 @@ class Controller:
         self.pending = job
         address = self.devices[path]["Address"]
         self.profiles.pop(address, None)
+        self.restore.pop(address, None)
         if action == "disconnect":
             self.paused.add(address)
         elif action == "connect":
@@ -608,6 +740,7 @@ class Controller:
                         self.message = "Gerät wurde nicht als gekoppeltes Eingabegerät erkannt."
                         return
                     self.io.set(path, DEVICE, "Trusted", True)
+                    self.devices[path] = dict(device, Trusted=True)
                     self.paused.discard(device["Address"])
                     # An ACL link during bonding doesn't imply a live HID profile.
                     if (nintendo_pad(device) or not device.get("Connected")
@@ -620,7 +753,10 @@ class Controller:
             self.message = "Getrennt." if action == "disconnect" else "Verbunden."
 
         try:
-            self.io.invoke(path, action.capitalize(), finish, finish, timeout=65 if action == "pair" else 20)
+            linked_pad = (action == "connect" and self.devices[path].get("Connected")
+                          and classic_pad(self.devices[path]))
+            self.io.invoke(path, "ConnectProfile" if linked_pad else action.capitalize(), finish, finish,
+                           timeout=HID_TIMEOUT if linked_pad else (65 if action == "pair" else 20))
         except Exception as exc:
             finish(exc)
 
@@ -673,6 +809,8 @@ class Controller:
                 return failure("Bitte zuerst koppeln.")
             self.stop_search()
             if cmd == "bt-forget":
+                self.profiles.pop(p["Address"], None)
+                self.restore.pop(p["Address"], None)
                 self.io.call(self.adapter, ADAPTER, "RemoveDevice", path)
                 self.paused.add(p["Address"])
                 self.retries.pop(p["Address"], None)
@@ -680,10 +818,12 @@ class Controller:
                 self.refresh()
             else:
                 if cmd == "bt-connect":
-                    if self.background and self.background[0] == path:
+                    profile = self.profiles.get(p["Address"])
+                    if (self.background and self.background[0] == path) or (profile and profile.pending):
                         return failure("Verbindung läuft bereits. Bitte kurz warten.")
                     if not p.get("Trusted"):
                         self.io.set(path, DEVICE, "Trusted", True)
+                        self.devices[path] = dict(p, Trusted=True)
                 self.operation(cmd[3:], path)
         return self.state()
 
@@ -806,8 +946,11 @@ class Bluetooth:
         io = BlueZ(bus, dbus)
         self.service = service = Controller(io)
         self.agent = register_agent(io, service)
+        next_poll = None
 
         def poll():
+            nonlocal next_poll
+            next_poll = None
             try:
                 owner = str(bus.get_name_owner(BLUEZ))
                 if owner != io.owner:
@@ -823,17 +966,34 @@ class Bluetooth:
                 self.online = True
             except (dbus.DBusException, OSError, ValueError):
                 self.online = False
-            return True
+            quick = self.online and (service.restore or any(
+                item.pending or item.reconnect or (not item.unbound and item.due != float("inf"))
+                for item in service.profiles.values()))
+            if next_poll is None:
+                next_poll = GLib.timeout_add(1000 if quick else 2000, poll)
+            return False
+
+        def soon():
+            nonlocal next_poll
+            if next_poll is not None:
+                GLib.source_remove(next_poll)
+            next_poll = GLib.timeout_add(75, poll)
 
         # A newly plugged adapter can appear after the desktop is already up.
         def appeared(path, interfaces):
-            if ADAPTER in interfaces:
-                GLib.idle_add(lambda: (poll(), False)[1])
+            if ADAPTER in interfaces or interfaces.get(DEVICE, {}).get("Connected"):
+                soon()
+
+        def changed(interface, values, invalidated, path=None):
+            if interface == DEVICE and "Connected" in values:
+                service.link_changed(path, values["Connected"])
+                soon()
 
         bus.add_signal_receiver(appeared, "InterfacesAdded", OBJECTS, bus_name=BLUEZ)
+        bus.add_signal_receiver(changed, "PropertiesChanged", PROPS, bus_name=BLUEZ,
+                                arg0=DEVICE, path_keyword="path")
         self.loop = GLib
         poll()
-        GLib.timeout_add_seconds(2, poll)
         GLib.MainLoop().run()
 
     def request(self, data):

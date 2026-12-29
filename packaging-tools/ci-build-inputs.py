@@ -178,6 +178,13 @@ def system(directory):
     if hashlib.sha256(wireless).hexdigest() != "fc28ae9c17c3f18b5b16a9ec9f5cf7148943f2f2cba81e49c8819c95401cba47":
         raise ValueError("Unexpected Alpine iw recipe")
     extra_recipes(directory, io.BytesIO(wireless), supplied=base_recipes)
+    # Original Alpine GitLab aports archives for the two Premium dependencies.
+    # As with iw, only an exact match to the signed package revision is used.
+    encoded = (ROOT / "packaging-tools/alpine-premium.b64").read_bytes()
+    premium = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(premium).hexdigest() != "2ac3f601fa01b9093020e4fb2ca4b0820e8f9c48906a207486c28d7d9c1eef77":
+        raise ValueError("Unexpected Alpine Premium recipes")
+    extra_recipes(directory, io.BytesIO(premium), supplied=base_recipes)
 
 
 def refresh():

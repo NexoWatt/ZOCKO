@@ -158,6 +158,7 @@ const osSessions=(()=>{
  }
  // Preserve the internal engine and canvas in memory, without a render loop.
  function home(){
+   if(window.zockoFamily?.locked()){Retro.active?.key('menu',true);return}
    if(osRollbackPending||testing||portal.game()||busy)return;
    const engine=Retro.active||(window.jetInput&&window.jetSession);
    if(engine){
@@ -193,5 +194,5 @@ const osSessions=(()=>{
      if(!e.repeat)home();
    }
  },true);
- return {action,guard,paint,refresh,home,setLoading:value=>{starting=value}};
+ return {action,guard,paint,refresh,home,diaryTitle:label,playing:()=>!!(selected()||busy||loading||starting),setLoading:value=>{starting=value}};
 })();

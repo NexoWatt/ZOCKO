@@ -115,27 +115,27 @@ class PadTests(unittest.TestCase):
 
     def test_pro_lights_on_connection_usb_priority_standby_and_replug(self):
         self.plug()
-        first = dict(path=PATH, kind="pro", slot=1, master=True)
+        first = dict(path=PATH, kind="pro", slot=1, master=True, joined=12)
         rows = [first]
         with patch.object(pad, "player_table", return_value=rows), \
                 patch("wiiled.set_player", return_value=True) as led:
             self.scan_lights()
             self.scan_lights()
-            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH])
+            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH], joined=12)
             self.plug(self.preferred)
             rows.append(dict(path=self.preferred, kind="gamepad", slot=1, master=True))
             first.update(slot=2, master=False)
             self.scan_lights()
-            led.assert_called_with(PATH, 2, node=self.nodes[PATH])
+            led.assert_called_with(PATH, 2, node=self.nodes[PATH], joined=12)
             first.update(slot=0)
             self.scan_lights()
-            led.assert_called_with(PATH, 0, node=self.nodes[PATH])
+            led.assert_called_with(PATH, 0, node=self.nodes[PATH], joined=12)
             first.update(slot=3)
             self.scan_lights()
-            led.assert_called_with(PATH, 3, node=self.nodes[PATH])
+            led.assert_called_with(PATH, 3, node=self.nodes[PATH], joined=12)
             self.plug()  # same path and slot, new physical device
             self.scan_lights()
-            led.assert_called_with(PATH, 3, node=self.nodes[PATH])
+            led.assert_called_with(PATH, 3, node=self.nodes[PATH], joined=12)
             self.monitor.close()  # system resume
             self.scan_lights()
             self.assertEqual(led.call_count, 6)
@@ -143,17 +143,17 @@ class PadTests(unittest.TestCase):
     def test_pro_proxy_keeps_home_on_virtual_pad_and_leds_on_hardware(self):
         self.plug()
         proxy = self.plug(self.preferred)
-        rows = [dict(path=self.preferred, source=PATH, kind="pro", slot=1, master=True)]
+        rows = [dict(path=self.preferred, source=PATH, kind="pro", slot=1, master=True, joined=18)]
         with patch.object(pad, "player_table", return_value=rows), \
                 patch("wiiled.set_player", return_value=True) as led:
             self.scan_lights()
-            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH])
+            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH], joined=18)
             self.assertEqual(list(self.monitor.pads), [self.preferred])
             self.send(proxy, press(PS), press(PS, 0, 100000))
             self.home.assert_called_once_with()
             self.plug()
             self.scan_lights()
-            led.assert_called_with(PATH, 1, node=self.nodes[PATH])
+            led.assert_called_with(PATH, 1, node=self.nodes[PATH], joined=18)
             del self.nodes[PATH]
             self.scan_lights()
             self.assertFalse(self.monitor.lights)
@@ -190,6 +190,46 @@ class PadTests(unittest.TestCase):
             for _ in range(4):
                 self.scan_lights()
             self.assertEqual(led.call_count, 7)
+
+    def test_wireless_led_repeat_tracks_physical_source_and_current_seat(self):
+        self.plug()
+        row = dict(path=PATH, kind="pro", slot=1, master=True, bus=5, joined=8)
+        with patch.object(pad, "player_table", return_value=[row]), \
+                patch("wiiled.set_player", return_value=True) as led:
+            self.scan_lights()
+            # Replacing the physical reader by a USB proxy must not schedule
+            # a new burst of writes or send a command to the proxy.
+            self.plug(self.preferred)
+            row.update(path=self.preferred, source=PATH, bus=3, wireless=True)
+            for _ in range(6):
+                self.scan_lights()
+            self.assertEqual(led.call_count, 2)
+            for call in led.call_args_list:
+                self.assertEqual(call.args, (PATH, 1))
+                self.assertEqual(call.kwargs["node"], self.nodes[PATH])
+            led.reset_mock()
+            row.update(slot=2)
+            self.scan_lights()
+            row.update(slot=3)  # cancel the pending P2 update
+            self.scan_lights()
+            self.scan_lights()
+            self.assertEqual([c.args[1] for c in led.call_args_list], [2, 3, 3])
+            led.reset_mock()
+            row.update(joined=14)  # same node and slot, new kernel inputN
+            replugged = self.nodes[PATH]
+            self.scan_lights()
+            del self.nodes[PATH]
+            self.scan_lights()
+            led.assert_called_once_with(PATH, 3, node=replugged, joined=14)
+
+    def test_wireless_led_retry_stays_within_five_attempts(self):
+        self.plug()
+        row = dict(path=PATH, kind="pro", slot=1, master=True, bus=5)
+        with patch.object(pad, "player_table", return_value=[row]), \
+                patch("wiiled.set_player", side_effect=[False] * 4 + [True]) as led:
+            for _ in range(9):
+                self.scan_lights()
+            self.assertEqual(led.call_count, 5)
 
     def test_filter_only_advertised_usb_metadata_and_leave_buttons_and_sync(self):
         for bus, kinds, expected in ((3, (0, 1, 2, 3, 4), [3, 4, 2]), (3, (0, 1, 3, 4), [3, 4]),

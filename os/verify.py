@@ -1,10 +1,15 @@
 """Read back the image, comparing partition contents to the staged build."""
-import hashlib,json,sys,struct
+import hashlib,json,os,sys,struct
 from pathlib import Path
 from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
 src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
+if os.environ.get("ZOCKO_CI_TRIM") == "1":
+    # Private merchant and party configurations never belong in the public OS.
+    for config in ("zocko-store.json", "zocko-party.json"):
+        if os.path.lexists(src/"etc"/config):
+            raise ValueError(f"Lokale Konfiguration im öffentlichen Abbild gefunden ({config})")
 verify_remote(src)
 verify_bluetooth(src)
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
@@ -16,7 +21,13 @@ for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navi
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()
+assert (src/"usr/lib/libseccomp.so.2").exists()
 assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()
+assert (src / "usr/bin/qrencode").is_file()
+for helper in ("premium_service.py", "premium_graphics.py", "premium_backup.py", "premium_usb.py",
+               "premium_monitor.py", "premium_remote_pro.py", "premium_lan.py", "premium_link.py",
+               "premium_online.py", "premium_core.py", "premium_retro_worker.py"):
+    assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / "menu" / helper).read_bytes()
 assert 'joypad_autoconfig_dir = "/usr/share/libretro/autoconfig"' in (src/"usr/share/zocko/retroarch.cfg").read_text()
 assert (src/'usr/share/zocko/linux/player_slots.py').read_bytes() == (src/'usr/lib/zocko/player_slots.py').read_bytes()
 assert (src/'usr/share/zocko/linux/virtual_pad.py').read_bytes() == (src/'usr/lib/zocko/virtual_pad.py').read_bytes()

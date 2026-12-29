@@ -122,9 +122,36 @@ class WiiLights(unittest.TestCase):
 
         with patch.object(os, "lstat", fake):
             self.assertFalse(wiiled.set_player(pad.event, 4, node=(1, 42, 2)))
+            self.assertFalse(wiiled.set_player(pad.event, 4, node=(1, 44, 2), joined=22))
             self.assertEqual([int(p.read_text()) for p in pad.paths], [1, 0, 0, 0])
-            self.assertTrue(wiiled.set_player(pad.event, 2, node=(1, 44, 2)))
+            self.assertTrue(wiiled.set_player(pad.event, 2, node=(1, 44, 2), joined=23))
             self.assertEqual([int(p.read_text()) for p in pad.paths], [1, 1, 0, 0])
+
+    def test_wireless_worker_sends_even_if_kernel_cached_the_same_pattern(self):
+        wireless = self.remote("2009", 30)
+        wired = self.remote("2009", 31, "0003")
+        lstat = os.lstat
+
+        def fake(path, *args, **kwargs):
+            if path in (wireless.event, wired.event):
+                return SimpleNamespace(st_dev=1, st_ino=44, st_rdev=2)
+            return lstat(path, *args, **kwargs)
+
+        node = (1, 44, 2)
+        with patch.object(os, "lstat", fake), patch.object(os, "write", wraps=os.write) as write:
+            self.assertTrue(wiiled.set_player(wired.event, 1, node=node))
+            self.assertTrue(wiiled.set_player(wireless.event, 1))
+            write.assert_not_called()
+            for slot in (1, 2, 2):
+                self.assertTrue(wiiled.set_player(wireless.event, slot, node=node))
+                self.assertEqual(write.call_count, 1)
+                self.assertEqual(write.call_args.args[1], b"1\n")
+                self.assertEqual([int(p.read_text()) for p in wireless.paths], [1] * slot + [0] * (4 - slot))
+                write.reset_mock()
+            self.assertTrue(wiiled.set_player(wireless.event, 0, node=node))
+            write.reset_mock()
+            self.assertTrue(wiiled.set_player(wireless.event, 0, node=node))
+            write.assert_not_called()
 
     def test_reject_bad_slot_and_input_path(self):
         for slot in (True, 0, 5, "1", 1.5, None):

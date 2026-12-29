@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "themes": [
+    {"name":"Orbit Test","accent":"#A7C6FF","glow":"#6A53D6","base":"#101831","pattern":"orbit"},
+    {"name":"Neon Test","accent":"#74EDCE","glow":"#007F7B","base":"#081D24","pattern":"grid"},
+    {"name":"Wellen Test","accent":"#FFC188","glow":"#C95777","base":"#281728","pattern":"wave"}
+  ]
+}
