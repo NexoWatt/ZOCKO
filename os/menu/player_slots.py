@@ -116,6 +116,9 @@ def _probe(node):
     if not _readable(path):
         return
     device = node / "device"
+    # eventN can disappear or be recycled during these separate sysfs reads.
+    # A half-removed Pro bridge must never look like a new wired master.
+    input_node = device.resolve(strict=True)
     bits = _bits(device / "capabilities/key")
     if not gamepad(bits, _bits(device / "capabilities/abs")):
         return
@@ -135,7 +138,6 @@ def _probe(node):
     key, address = _identity(device, bus, vendor, product, bits, name)
     # inputN increases at registration. eventN alone may be reused by a
     # later controller while an older one is still playing.
-    input_node = device.resolve()
     index = re.fullmatch(r"input([0-9]+)", input_node.name)
     row = dict(id=key, path=str(path), name=name or "Controller", kind=kind,
                bus=bus, vendor=vendor, product=product, address=address,
@@ -154,6 +156,8 @@ def _probe(node):
             match = re.fullmatch(r"ZOCKO Pro Controller ([0-9]+)", name)
             if match and _text(device / "phys") == "zocko-pro/input" + match[1]:
                 row["mirrors"] = int(match[1])
+    if device.resolve(strict=True) != input_node or not _readable(path):
+        return
     return row
 
 

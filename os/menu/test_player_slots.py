@@ -223,6 +223,28 @@ class PlayerSlotsTests(unittest.TestCase):
             self.assertEqual(radio["proxy"], "ZOCKO Pro Controller 9")
             self.assertNotIn("01:02", self.file.read_text())
 
+    def test_unplug_or_reuse_during_probe_cannot_create_a_wired_master(self):
+        self.add(1, vendor=0x057e, product=0x2009, bus=5, name="Pro Controller")
+        player, = ps.snapshot()
+        read = ps._text
+        for reuse in (False, True):
+            with self.subTest(reuse=reuse):
+                proxy = self.add(3, vendor=0x045e, product=0x028e,
+                                 name="ZOCKO Pro Controller 2", phys="zocko-pro/input2")
+                def disconnect(path):
+                    value = read(path)
+                    if path == proxy / "id/product":
+                        proxy.rename(self.root / f"removed-{reuse}")
+                        if reuse:
+                            replacement = self.add(7, name="New pad", bus=5)
+                            replacement.rename(self.root / "input77")
+                            proxy.symlink_to(self.root / "input77")
+                    return value
+                with mock.patch.object(ps, "_text", side_effect=disconnect):
+                    self.assertEqual(ps.snapshot(refresh=True), [player])
+        first, second = ps.snapshot(refresh=True)
+        self.assertEqual((first["id"], second["slot"], second["bus"]), (player["id"], 2, 5))
+
     def test_swap_standby_and_remove_all(self):
         for n in range(5):
             self.add(n)
