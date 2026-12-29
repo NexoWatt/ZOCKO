@@ -77,11 +77,11 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.15', True, fallback=True)
+    check(nojs, '0.12.16', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
-    assert '0.12.15 Beta' in nojs.locator('#neu summary').text_content()
+    assert '0.12.16 Beta' in nojs.locator('#neu summary').text_content()
     news = nojs.locator('#neu').text_content()
-    assert all(word in news for word in ('PS5','Xbox','Gaming-PC','4K','Luna','720p','Home','Steam Deck','GeForce NOW','Praxistests'))
+    assert all(word in news for word in ('Steam in ZOCKO','Controller','Einstellungen','Pi 5','Home','TV-Oberfläche','Praxistests'))
     assert nojs.locator('#neu a[href="#remote-koppeln"]').count() == 1
     setup = nojs.locator('#remote-koppeln').text_content()
     for word in ('View/Share','Y/Dreieck','L1/R1','Sunshine','Base64','Xbox','4K','Home'):
@@ -94,7 +94,9 @@ with sync_playwright() as pw:
         assert term in pads, term
     assert nojs.locator('#neu a[href="#cloud-pad"]').count() >= 1
     assert 'Bibliothek → Steam' in nojs.locator('#local-games').text_content()
-    assert 'Steam starten' in nojs.locator('#local-games').text_content()
+    assert 'Steam-Client öffnen' in nojs.locator('#local-games').text_content()
+    for word in ('Installierte Spiele','App-ID','Steam-Client öffnen','View + Menü','Share + Options','View + Y','Share + Dreieck','Home','L1/R1'):
+        assert word in nojs.locator('#steam-pad').text_content(), word
     assert '0x3008' in nojs.locator('#local-games').text_content()
     assert '60 FPS' in nojs.locator('#cloud-pad').text_content()
     assert 'Stickmessung' in nojs.locator('#cloud-pad').text_content()
@@ -192,6 +194,8 @@ with sync_playwright() as pw:
     check(page, '0.11.9', False)
     page.tap('.intro a[href="#neu"]')
     page.wait_for_selector('details#neu[open]')
+    page.tap('#neu a[href="#steam-pad"]')
+    page.wait_for_selector('details#steam-pad[open]')
     page.tap('#neu a[href="#remote-koppeln"]')
     page.wait_for_selector('details#remote-koppeln[open]')
     page.tap('#neu a[href="#cloud-pad"] >> nth=0')
@@ -204,15 +208,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.12.14', True)
-    upcoming = release('0.12.15', True)
+    previous = release('0.12.15', True)
+    upcoming = release('0.12.16', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.12.14', True)
+    check(page, '0.12.15', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.15', True)
+    check(page, '0.12.16', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     assert page.inner_text('[data-card] small') == '260 MB'
     for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
@@ -226,7 +230,7 @@ with sync_playwright() as pw:
     visit([upcoming,release('0.12.0')])
     check(page,'0.12.0',False)
     page.tap('#switch')
-    check(page,'0.12.15',True)
+    check(page,'0.12.16',True)
     page.tap('#switch')
     check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
@@ -270,7 +274,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.15', True, fallback=True)
+    check(page, '0.12.16', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
