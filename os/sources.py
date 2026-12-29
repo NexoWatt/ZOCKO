@@ -300,7 +300,10 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Für Chiaki 2.2.0 gilt laut Originaldatei Lizenzen/chiaki/chiaki/COPYING
   die GNU AGPL Version 3 mit zusätzlicher OpenSSL-Erlaubnis. Der Eintrag
   in Pakete.tsv gibt die abweichenden Metadaten von Alpine unverändert wieder.
-  Die Originaltexte zu Moonlight stehen unter Lizenzen/moonlight-qt/.
+  Der Kopplungshelfer verwendet die Registrierungsfunktionen aus diesem
+  Originalarchiv. Bauanleitung, Quelltext und der Qt-Stil für Remote Play
+  stehen unter ZOCKO/os/ps-pair/. Die Originaltexte zu Moonlight stehen
+  unter Lizenzen/moonlight-qt/.
 * Lizenzen/ enthält SPDX-Standardtexte sowie konkrete Hinweise aus ausgewählten
   Projekten, darunter Linux-Firmware einschließlich WHENCE und LICENSES,
   zusätzliche Raspberry-Pi-Firmware und Emulatoren. Geprüfte-Archive.tsv nennt
@@ -424,7 +427,7 @@ def build(args):
                        for name in entries)):
         raise ValueError("Check Remote Play sources and license notices")
     entries["Geprüfte-Archive.tsv"] = tsv([header,*checked])
-    for name in ["LICENSE","design/mark.svg","design/type.svg","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
+    for name in ["LICENSE","design/remote.js","design/mark.svg","design/type.svg","linux/update-public.pem","build.py","linux/launcher.py","linux/pcsetup.py",
                  "nativecores/probe_n64.py","nativecores/cores.json","linux/winegames.py","linux/heroicgames.py","linux/catalog.json","linux/console/session.py",
                  "linux/console/openbox.xml","linux/secureupdate.py","main.js","game.js","updates.js"]:
         entries["ZOCKO/"+name] = (HERE.parent/name).read_bytes()

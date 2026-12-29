@@ -17,6 +17,7 @@ for arch in x86_64 aarch64; do
     work=$cache/work-$arch
     image=$cache/ZOCKO-OS-0.12.20-$model.img
     python3 -B "$dir/packages.py" "$cache" "$arch"
+    python3 -B "$dir/ps-pair/build.py" "$cache" "$arch"
     python3 -B "$dir/retro-runtime/build.py" "$cache/$arch" "$cache/retro-runtime"
     if [[ $arch == aarch64 ]]; then
         python3 -B "$dir/steam/arm_index.py" "$cache/retro-runtime/Packages-arm64.xz" "$cache/$arch"

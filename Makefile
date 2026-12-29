@@ -115,6 +115,8 @@ test: ui
 	python3 -B os/menu/test_stream_session.py
 	python3 -B os/menu/test_remote_pc.py
 	python3 -B os/menu/test_remote_ps.py
+	python3 -B os/menu/test_psn_lookup.py
+	python3 -B os/menu/test_ps_pair.py
 	python3 -B os/menu/test_remote_play.py
 	python3 -B os/menu/test_stream_bridge.py
 	python3 -B os/menu/test_stream_router.py

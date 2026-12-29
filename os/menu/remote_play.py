@@ -8,6 +8,7 @@ import threading
 import time
 
 import game_graphics
+import ps_pair
 import remote_pc
 import remote_ps
 import stream_session
@@ -23,8 +24,6 @@ def _target(data):
         return "chiaki", remote_ps.command(data["name"], data["host"])
     if data.get("action") in ("remote-stream", "remote-pair"):
         return "moonlight", remote_pc.command(data)
-    if data == {"action": "remote-register"}:
-        return "chiaki", [CLIENTS["chiaki"]]
     raise ValueError("Prüfe deine Verbindungseinstellungen.")
 
 
@@ -82,6 +81,7 @@ class Session:
         self.mode = ""
         self.last = ""
         self.started = -10
+        self.last_pair = -10
 
     def _running(self):
         if self.proc is not None:
@@ -157,6 +157,18 @@ class Session:
                 if game_sessions.guard(self.client):
                     return {"ok": True, "resumed": True}
             raise ValueError("Beende zuerst die laufende Verbindung über Home.")
+        if op == "remote-ps-discover" and set(data) == {"action", "generation"}:
+            return {"ok": True, "devices": ps_pair.discover(data["generation"])}
+        if op == "remote-ps-pair":
+            now = time.monotonic()
+            if now - self.last_pair < 3:
+                raise ValueError("Bitte warte kurz vor der nächsten Kopplung.")
+            self.last_pair = now
+            name = ps_pair.register(data)
+            saved = {"name": name, "host": data["host"]}
+            game_graphics._write(HOME / "remote-chiaki.json", json.dumps(saved).encode())
+            self.last = ""
+            return {"ok": True, **saved}
         if time.monotonic() - self.started < 1:
             raise ValueError("Bitte warte einen Moment vor dem nächsten Start.")
         if op == "remote-save" and set(data) == {"action", "target"}:

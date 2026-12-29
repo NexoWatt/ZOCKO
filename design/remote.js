@@ -5,12 +5,12 @@ window.ZRemote=({host,hub,btn,esc,ico,get,dialog,close,run,show,refresh,render,s
  const applies=()=>image||demo();
  const clients={
    chiaki:{
-     name:'PlayStation',subtitle:'PS4 und PS5 · Chiaki',
+     name:'PlayStation',subtitle:'PS4 und PS5 · Remote Play',
      steps:[
        'Schalte die Konsole ein und verbinde sie mit demselben Heimnetz wie ZOCKO.',
        'PS5: Einstellungen → System → Remote Play. Aktiviere Remote Play und wähle „Gerät koppeln“. Auf der PS4 findest du „Gerät hinzufügen“ in den Remote-Play-Verbindungseinstellungen.',
-       'Wähle die Konsole in Chiaki oder gib ihre lokale IP-Adresse ein. Für PS5 und PS4 ab 7.00 brauchst du die PSN-Account-ID in Base64 und den achtstelligen Kopplungscode. Der Profilname genügt nicht.'
-     ],note:'Chiaki ist ein unabhängiger Client ohne integrierten PSN-Login. Gib dort kein PSN-Passwort ein.'
+       'Wähle in ZOCKO „PS5 koppeln“ oder „PS4 koppeln“. Gib deinen PSN-Namen und die achtstellige PIN ein. Ohne öffentliche Suche kannst du die Konto-ID in Base64 eingeben.'
+     ],note:'Zur Namenssuche geht dein PSN-Name an psn.flipscreen.games. Die PIN bleibt im Heimnetz. ZOCKO braucht kein PSN-Passwort.'
    },
    xboxremote:{
      name:'Xbox',subtitle:'Xbox One und Series X|S · Web',

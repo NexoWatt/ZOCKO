@@ -64,3 +64,13 @@ def fetch(pkg):
 jobs=sorted(re.findall(r'Installing ([^ ]+) \(([^)]+)\)',listing),key=lambda p:-available[p][1])
 with concurrent.futures.ThreadPoolExecutor(10) as pool:list(pool.map(fetch,jobs))
 sp.run(cmd+['add',*wanted],check=True)
+
+# Compiler headers only. Kept outside of both the APK database and the image.
+development = {"musl-dev", "openssl-dev", "libstdc++-dev", "qt5-qtbase-dev"}
+inputs = sorted(pair for pair in available if pair[0] in development)
+if len(inputs) != len(development):
+    raise ValueError("Missing or ambiguous Remote Play development packages")
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    list(pool.map(fetch, inputs))
+(cache / ("ps-headers-" + arch)).write_text("".join(
+    f"{available[name,version][0]}/{arch}/{name}-{version}.apk\n" for name,version in inputs))

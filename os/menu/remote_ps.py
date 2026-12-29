@@ -6,8 +6,8 @@ import subprocess
 
 CHIAKI = "/usr/bin/chiaki"
 PRIVATE = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-UNAVAILABLE = "Chiaki konnte die gekoppelten Konsolen nicht auflisten. Bitte erneut versuchen."
-UNKNOWN = "Bitte die Konsole zuerst in Chiaki koppeln und einen eindeutigen Konsolennamen wählen."
+UNAVAILABLE = "Die Liste der gekoppelten Konsolen ist nicht verfügbar. Bitte erneut versuchen."
+UNKNOWN = "Bitte die Konsole zuerst in ZOCKO koppeln und einen eindeutigen Konsolennamen wählen."
 INVALID_IP = "Bitte die private IPv4-Adresse deiner PlayStation im Heimnetz eingeben."
 
 
@@ -40,9 +40,7 @@ def devices():
     return [name for name in names if counts[name.casefold()] == 1]
 
 
-def _arguments(name, host):
-    if not _nickname(name):
-        raise ValueError(UNKNOWN)
+def validate_host(host):
     if type(host) is not str or not 7 <= len(host) <= 15:
         raise ValueError(INVALID_IP)
     try:
@@ -52,6 +50,13 @@ def _arguments(name, host):
     if (str(address) != host or not any(address in network for network in PRIVATE)
             or address.packed[-1] in (0, 255)):
         raise ValueError(INVALID_IP)
+    return host
+
+
+def _arguments(name, host):
+    if not _nickname(name):
+        raise ValueError(UNKNOWN)
+    validate_host(host)
     # Chiaki treats everything after "stream" as positional arguments.
     return [CHIAKI, "--fullscreen", "stream", name, host]
 
