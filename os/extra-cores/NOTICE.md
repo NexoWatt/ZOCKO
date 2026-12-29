@@ -56,6 +56,8 @@ Der Systembau übernimmt die Bibliotheken vom [Libretro-Buildbot](https://buildb
 
 ### Quellpaket und Nachbau
 
+Die beiden GitLab-Archive für libffi und libslirp liegen unter [packaging-tools/xemu-sources](../../packaging-tools/xemu-sources/). Sie stammen unverändert aus dem [Quellpaket von 0.12.15](https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.15/ZOCKO-OS-Quellen.zip) mit der signierten SHA-256-Prüfsumme `782dd9634f43818a15865c6ef24cfe242507c081b53d55042b75d1c576e651ec`. Die Endung von libffi entspricht jetzt der tatsächlichen bzip2-Kompression. Die einzelnen SHA-256-Prüfsummen in `xbox-sources.tsv` gelten weiter. Der Paketbau bricht bei fehlenden oder veränderten Dateien ab.
+
 Im Begleitpaket `ZOCKO-OS-Quellen.zip` liegen die Quellen unter `RetroArch/Xbox-aarch64/`. Die Datei `Herkunft.tsv` nennt den jeweiligen Zielpfad, die Prüfsummen der Originaldatei und der beigepackten Datei, die Bezugsadresse und die Prüfsumme des zugeordneten ARM64-Kerns. [xbox_sources.py](xbox_sources.py) kontrolliert die bereitgestellten Bibliotheken und die beiden Quellarchive. Die Prüfdaten der weiteren Quellen stehen in [xbox-sources.tsv](xbox-sources.tsv). Bei den gefilterten Archiven entfallen fremde Maschinenfirmware für andere QEMU-Ziele, Windows-Hilfsprogramme, vorkompilierte Beispielbibliotheken, Testabbilder und Tonbeispiele. Die enthaltenen Quelltexte bleiben unverändert.
 
 Für den Nachbau entpackst du das jeweilige Hauptarchiv in einen eigenen Ordner. Prüfe vorab die Dateiprüfsummen anhand der mitgelieferten und der veröffentlichten Prüfsummenlisten. Lies die Build-Skripte vor dem Einsatz in einer getrennten Build-Umgebung.
