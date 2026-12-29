@@ -7,7 +7,7 @@ Windows zeigt mit **ZOCKO → ROMs** die FAT32-Startpartition. Bei der Standardi
 ## Bestehende Karte behalten
 
 1. Sichere wichtige Daten. Falls noch Platz ungenutzt ist, wähle auf dem Pi **System → Speicherplatz → Speicher erweitern** und lasse die Stromversorgung angeschlossen. Der Datenbereich wächst bis ans Ende der Karte. Die Windows-Partition bleibt gleich groß.
-2. Installiere bei Bedarf über **System → Softwareupdate → Beta → Jetzt prüfen** die Version 0.12.18. Das [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) ist ab 0.11.5 eine Alternative. Beide Wege erhalten die vorhandene Aufteilung.
+2. Installiere bei Bedarf über **System → Softwareupdate → Beta → Jetzt prüfen** die Version 0.12.19. Das [USB-Update](https://nexowatt.github.io/ZOCKO/#usb) ist ab 0.11.5 eine Alternative. Beide Wege erhalten die vorhandene Aufteilung.
 3. Öffne **System → Spiele übertragen** und wähle eine Quelle.
 
 | Quelle | Vorgehen |
@@ -25,7 +25,7 @@ Verwende den Empfang nur in deinem vertrauten privaten Heimnetz. PC und Pi müss
 
 **Das Schreiben eines Abbilds löscht alle Partitionen auf dem Ziel. Verwende eine separate leere Karte.** Die neue Karte übernimmt keine Konten, Spiele oder Spielstände von der alten.
 
-1. Lade das [Pi-5-Abbild mit 40 GiB für Windows](https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.18/ZOCKO-OS-0.12.18-RPi5-arm64-ROMs-40GiB.img.xz) herunter. Die [Veröffentlichung](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.18) enthält die passende Signatur und die Prüfsummen.
+1. Lade das [Pi-5-Abbild mit 40 GiB für Windows](https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.19/ZOCKO-OS-0.12.19-RPi5-arm64-ROMs-40GiB.img.xz) herunter. Die [Veröffentlichung](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.19) enthält die passende Signatur und die Prüfsummen.
 2. Schreibe das Abbild mit Raspberry Pi Imager als eigenes Image auf die leere microSD. Prüfe das Ziellaufwerk vor dem Schreiben. Entpackt belegt das Image 44 GiB.
 3. Stecke die Karte wieder in den PC. Lege eigene Spiele unter **ZOCKO → ROMs → Systemordner** ab, zum Beispiel `ROMs/nes/Spiel.nes`. Lass Platz für die Startdateien künftiger Updates. Wirf die Karte sicher aus.
 4. Starte den Pi 5 und erweitere unter **System → Speicherplatz** den Datenbereich. Für alle Pi-5-Varianten gelten anschließend dieselben Software- und USB-Updates.
@@ -43,7 +43,7 @@ Die Zahlen gelten für 64 Milliarden Byte vor Dateisystem- und Speicherbedarf. D
 Der optionale [Abbildhelfer](prepare.py) erzeugt aus dem unveränderten Standardabbild eine neue Datei. Er greift auf keine physische Karte zu. Wähle für `--rom-gib` den Wert 8, 16, 40, 88 oder 176. Das entpackte Abbild benötigt jeweils 4 GiB zusätzlich. Verwende die SHA-256-Prüfsumme der **komprimierten Standarddatei** aus den geprüften `SHA256SUMS`. Ersetze den Platzhalter durch die 64 Hexadezimalzeichen. Unter Windows funktioniert mit installiertem Python 3.11 oder neuer auch `py -3` anstelle von `python3`.
 
 ```sh
-python3 prepare.py ZOCKO-OS-0.12.18-RPi5-arm64.img.xz --sha256 PRUEFSUMME --rom-gib 88 --verify
+python3 prepare.py ZOCKO-OS-0.12.19-RPi5-arm64.img.xz --sha256 PRUEFSUMME --rom-gib 88 --verify
 ```
 
 Der Helfer prüft die Quelldatei und liest mit `--verify` das vollständige Ergebnis nochmals ein. Persönlich erzeugte Varianten sind nicht separat von ZOCKO signiert. Für das fertige Abbild mit 40 GiB ist dieser Schritt unnötig.

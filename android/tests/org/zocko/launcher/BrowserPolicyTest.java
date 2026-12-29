@@ -59,7 +59,17 @@ public final class BrowserPolicyTest {
                 "https://a.example/ab@cd", "https://example.org:443/über"}) {
             assert BrowserPolicy.parse(url) != null : url;
         }
+        for (String url : new String[]{"https://play.google.com/store/apps?hl=de",
+                "https://play.google.com/store/games", "https://play.google.com/store/apps/details?id=com.netflix.ninja",
+                "https://play.google.com/store/search?q=Spiel&c=apps", "https://play.google.com/googleplaygames?hl=de"}) {
+            assert BrowserPolicy.parse(url) != null : url;
+            assert StreamPolicy.parse(url) == null : url;
+        }
         for (String url : new String[]{null, "", "http://example.org", "//example.org", "intent://example.org",
+                "market://details?id=org.example", "https://play.google.com/store/apps/file.apk",
+                "https://play.google.com/store/apps/%2e%2e/install", "https://play.google.com/store/apps?id=%0a",
+                "https://play.google.com/store/../install", "https://play.google.com/install",
+                "https://play.google.com/store/apps?x=%", "https://play.google.com:8080/store/apps",
                 "file:///etc", "javascript:alert(1)", "data:text/html,test", "content://example.org/a",
                 "https://127.0.0.1", "https://[::1]", "https://1.2.3.4", "https://0x7f.0x1/",
                 "https://0x7f000001", "https://2130706433/", "https://0177.1/", "https://10.0.0.1:443/",

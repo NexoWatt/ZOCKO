@@ -177,7 +177,7 @@ def check(tmp):
         p.locator('#retro-search').fill('z64')
         assert p.locator('.system-card').count() == 1
         action('retro:system:n64')
-        assert 'RetroArch' in p.inner_text('#popup')
+        assert 'Nintendo 64' in p.inner_text('#popup') and 'RetroArch' not in p.inner_text('#popup')
         action('dismiss'); action('retro:tab:0')
         action('retro:add')
         with p.expect_file_chooser() as picker:

@@ -51,7 +51,7 @@ const osN64=(()=>{
      if(modal.hidden||modal.firstChild!==waiting)return;
      const retry=['os:n64:check:'+id,'Zu Bild und Ton'];
      if(!test?.ok)return dialog('N64-Testbild',test?.error||'Der Bildtest konnte nicht starten.',[retry]);
-     return dialog('N64-Testbild','Drei Farbbalken sichtbar? Die grundlegende Bildausgabe funktioniert. Bleibt auch der Test schwarz, prüfe unter System → Systemdiagnose den letzten Emulator.',[retry,['dismiss','Schließen']]);
+     return dialog('N64-Testbild','Drei Farbbalken sichtbar? Die grundlegende Bildausgabe funktioniert. Bleibt auch der Test schwarz, prüfe unter System → Systemdiagnose den letzten Spielstart.',[retry,['dismiss','Schließen']]);
    }
    if(part!=='check')return;
    dialog('N64 · Bild und Ton','Datei wird geprüft …',[['dismiss','Abbrechen']]);

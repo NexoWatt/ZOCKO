@@ -10,12 +10,14 @@ name = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root/'android/AndroidManifest.xml')
 activities = {a.get(name+'name'): a.get(name+'exported') for a in manifest.findall('.//activity')}
 assert activities == {'.MainActivity':'true','.StreamActivity':'false','.BrowserActivity':'false','.BrowserActivity$Legacy':'false','.WinActivity':'false','.Win64Activity':'false','.NativePlayerActivity':'false'}
-# Optional local games can see launchable activities only, never unrestricted packages.
+# Local games and apps see launcher activities and the one explicit store only.
 queries = manifest.findall('.//queries')
-assert len(queries)==1 and [n.tag for n in queries[0]] == ['intent']
-assert [(n.tag, n.attrib) for n in queries[0][0]] == [
-    ('action', {name+'name':'android.intent.action.MAIN'}),
-    ('category', {name+'name':'android.intent.category.LAUNCHER'})]
+assert len(queries)==1 and [n.tag for n in queries[0]] == ['intent','intent','package']
+for i, category in enumerate(('LAUNCHER','LEANBACK_LAUNCHER')):
+    assert [(n.tag, n.attrib) for n in queries[0][i]] == [
+        ('action', {name+'name':'android.intent.action.MAIN'}),
+        ('category', {name+'name':'android.intent.category.'+category})]
+assert queries[0][2].attrib == {name+'name':'com.android.vending'}
 assert all(n.get(name+'name') != 'android.permission.QUERY_ALL_PACKAGES' for n in manifest.findall('uses-permission'))
 browser = (src/'BrowserActivity.java').read_text()
 assert 'addJavascriptInterface' not in browser and 'setDownloadListener' in browser
@@ -25,7 +27,13 @@ assert not list((root/'android/assets').rglob('*.apk'))
 for path in src.glob('*.java'):
     if path.name!='ApkUpdater.java':
         assert 'PackageInstaller' not in path.read_text(),path.name
-    assert 'ACTION_VIEW' not in path.read_text(),path.name
+    if path.name=='AndroidApps.java':
+        code = path.read_text()
+        assert code.count('ACTION_VIEW') == 1
+        assert 'new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(STORE)' in code
+        assert 'String STORE = "com.android.vending"' in code and 'AndroidAppPolicy.details(packageName, tv(pm))' in code
+    else:
+        assert 'ACTION_VIEW' not in path.read_text(),path.name
 assert 'addJavascriptInterface' not in (src/'StreamActivity.java').read_text()
 assert 'setDownloadListener' in (src/'StreamActivity.java').read_text()
 assert 'installed.packageName.equals(candidate.packageName)' in (src/'ApkUpdater.java').read_text()

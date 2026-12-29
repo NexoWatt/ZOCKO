@@ -1166,7 +1166,7 @@ class LaunchTests(unittest.TestCase):
         with patch.object(launcher, "core_paths", return_value=[test.parent.parent.parent]):
             status, body = self.call("api/rom", req)
             self.assertEqual(status, 400)
-            self.assertIn("Core", json.loads(body)["error"])
+            self.assertIn(launcher.SYSTEMS["nes"]["name"], json.loads(body)["error"])
             self.spawn.assert_not_called()
             core = test.parent.parent.parent / (launcher.SYSTEMS["nes"]["cores"][0] + "_libretro.so")
             core.touch()

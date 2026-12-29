@@ -318,23 +318,23 @@ const char *player_open(enum Platform platform, const char *library, const char 
     session.library = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (!session.library) {
         logger(RETRO_LOG_ERROR, "%s", dlerror());
-        return "Der integrierte Emulator lässt sich auf diesem Gerät nicht laden.";
+        return "Die Software für diese Konsole lässt sich auf diesem Gerät nicht laden.";
     }
 #ifdef __ANDROID__
     // Play! spawns a Java-attached worker in retro_init. Its Android
     // libretro build has no JNI_OnLoad, so initialize the pinned SDK explicitly.
     if (platform == PS2) {
         void (*set_vm)(JavaVM *) = dlsym(session.library, "_ZN9Framework7CJavaVM9SetJavaVMEP7_JavaVM");
-        if (!set_vm || !zocko_vm) return "Die Android-Anbindung des PS2-Emulators fehlt.";
+        if (!set_vm || !zocko_vm) return "Die Android-Anbindung für PlayStation 2 fehlt.";
         set_vm(zocko_vm);
     }
 #endif
 #define RESOLVE(name) if (!(api.name = dlsym(session.library, "retro_" #name))) \
-        return "Unvollständige Emulator-Schnittstelle.";
+        return "Der Software für diese Konsole fehlen benötigte Funktionen.";
     ENTRYPOINTS(RESOLVE)
-    if (api.api_version() != RETRO_API_VERSION) return "Inkompatible Emulatorversion.";
+    if (api.api_version() != RETRO_API_VERSION) return "Die Software für diese Konsole passt nicht zu dieser ZOCKO-Version.";
     if (!video_start(platform == PS2)) return platform == PS2 ?
-        "Für PS2 wird OpenGL ES 3.2 benötigt." : "OpenGL ES 3.0 ist nicht verfügbar.";
+        "Für PlayStation 2 wird OpenGL ES 3.2 benötigt." : "OpenGL ES 3.0 ist nicht verfügbar.";
     api.set_environment(environment);
     api.set_video_refresh(video_feed);
     api.set_input_poll(poll);
@@ -356,7 +356,7 @@ const char *player_open(enum Platform platform, const char *library, const char 
             return "Die Moduldatei konnte nicht gelesen werden.";
     }
     if (stopped || !api.load_game(&session.info))
-        return "Der Emulator konnte dieses Spiel nicht öffnen. Prüfe Format und Kompatibilität.";
+        return "ZOCKO konnte dieses Spiel nicht öffnen. Prüfe Format und Kompatibilität.";
     session.loaded = true;
     api.get_system_av_info(&session.av);
     if (!video_ready(&session.av.geometry))

@@ -4,7 +4,7 @@ const osRoom=(()=>{
  const manages=id=>id==='chiaki'||id==='moonlight';
  const names={moonlight:'Gaming-PC',chiaki:'PS4 / PS5',dolphin:'GameCube / Wii',retroarch:'Retro-Konsolen',
               ppsspp:'PlayStation Portable',pcsx2:'PlayStation 2',duckstation:'PlayStation'};
- const label=a=>Object.hasOwn(names,a.id)?names[a.id]:a.name;
+ const label=a=>Object.hasOwn(names,a.id)?names[a.id]:a.kind==='Emulator'?'Retro-Konsolen':a.name;
  const field=(id,caption,value)=>'<button data-action="room:'+id+'" class="plain room-field"><span>'+
    esc(caption)+'</span><b>'+esc(value)+'</b>'+ico('arrow')+'</button>';
  const controls=[['os:bt','Controller'],['test','Tasten testen'],['os:audio','Ton']];
@@ -15,22 +15,24 @@ const osRoom=(()=>{
  function consolePanel(app){
    const a=get(app);
    if(a?.kind!=='Emulator')return;
-   const systemsHere=app==='dolphin'?['gc','wii']:app==='retroarch'?['psx','ps2','n64']:
-      systems.filter(s=>s.emulators?.includes(app)).map(s=>s.id).slice(0,5);
-   const actions=systemsHere.filter(id=>system(id)).map(id=>['retro:system:'+id,system(id).name]);
+   const matching=systems.filter(s=>s.emulators?.includes(app));
+   const actions=matching.length>5?[['retro:systems','Alle Konsolen']]:matching.map(s=>['retro:system:'+s.id,s.name]);
    const dolphin=app==='dolphin';
-   dialog(label(a),dolphin?'ZOCKO startet dein Spiel im Vollbild. Die Nutzungsstatistik von Dolphin ist dabei aus.':
+   dialog(label(a),dolphin?'ZOCKO startet dein Spiel im Vollbild. Die Nutzungsstatistik ist dabei aus.':
      'Wähle ein System oder passe Controller und Ton an. Grafik und Startoptionen findest du direkt beim Spiel.',
      [...actions,...controls,['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher'],
-      ...(!dolphin?[['os:cores-status','Emulatoren prüfen']]:[]),dismiss],
-     '<div class="room-badge">'+ico('pad')+'<span>'+esc(a.name)+' · '+(dolphin?'GameCube und Wii':'Spiele in ZOCKO')+'</span></div>');
+      ...(!dolphin?[['os:cores-status','Konsolen prüfen']]:[]),dismiss],
+     '<div class="room-badge">'+ico('pad')+'<span>'+esc(label(a))+' · Spiele in ZOCKO</span></div>');
  }
  function consoleOptions(s,options){
-   if(['psx','ps2','psp','gc','wii'].includes(s.id)){
-     const local=[...nativeGames,...playStationTitles()].filter(a=>a.system===s.id&&emulatorChoice(a));
-     if(local.length)options.push(['room:games:'+s.id,'Grafik und Spieloptionen']);
-     options.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
-   }else for(const a of romApps(s))if(a.native)options.push(['retro:configure:'+a.id,'Optionen · '+a.name]);
+   // A system may have several compatible backends. Its controls should only
+   // appear once, and must stay on the selected console.
+   if(!['psx','ps2','psp','gc','wii'].includes(s.id)&&!romApps(s).some(a=>a.native))return;
+   if([...nativeGames,...playStationTitles()].some(a=>a.system===s.id&&emulatorChoice(a)))
+     options.push(['room:games:'+s.id,'Grafik und Spieloptionen']);
+   if(['gc','wii'].includes(s.id)&&get('dolphin')?.native)
+     options.push(['retro:configure:dolphin','GameCube / Wii · Startoptionen']);
+   options.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
  }
  function games(id){
    const s=system(id);if(!s)return;

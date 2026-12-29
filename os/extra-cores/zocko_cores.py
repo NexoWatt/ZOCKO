@@ -36,6 +36,19 @@ SYSTEMS = {
 # These cores ship inside both OS images and the signed A/B updates.
 PUBLIC = {"mupen64plus_next", "a5200", "dosbox_pure", "gearcoleco", "pcsx_rearmed", "play"}
 assert set(PINS) == set(SYSTEMS.values())
+# Public progress and repair notices identify the supported consoles. Keep
+# dependency names in provenance, the SD preparation CLI and the licence files.
+PACKAGE_LABELS = {
+    "pcsx_rearmed": "PlayStation", "play": "PlayStation 2",
+    "mupen64plus_next": "Nintendo 64", "citra": "Nintendo 3DS",
+    "picodrive": "Sega 32X / Mega-CD", "flycast": "Dreamcast / NAOMI / Atomiswave",
+    "a5200": "Atari 5200", "fbneo": "Arcade / Neo Geo", "opera": "3DO",
+    "gearcoleco": "ColecoVision", "freeintv": "Intellivision",
+    "vice_x64": "Commodore 64", "puae": "Amiga", "cap32": "Amstrad CPC",
+    "bluemsx": "MSX", "fuse": "ZX Spectrum", "dosbox_pure": "DOS",
+    "scummvm": "PC-Adventures",
+}
+assert set(PACKAGE_LABELS) == set(PINS)
 
 # Pi-only system cores. Keep them out of the 56 retro profiles, the optional
 # SD/download installer and the PC image. No private binary fallback.
@@ -73,20 +86,20 @@ XBOX_PINS = {"xemu": XEMU, "xenia_edge": XENIA_EDGE}
 def spec_for(name, arch):
     if name in XBOX_PINS:
         if arch != "aarch64":
-            raise ValueError("Dieser Xbox-Kern ist nur für ARM64 bestimmt.")
+            raise ValueError("Dieses Xbox-Paket ist nur für ARM64 bestimmt.")
         return XBOX_PINS[name]
     return PINS[name][arch]
 
 
 def check_format(name, suffix):
     if name == "xemu" and suffix.lower() != ".iso":
-        raise ValueError("Für xemu ein Xbox-Disc-Abbild im XISO-Format (.iso) auswählen.")
+        raise ValueError("Ein Xbox-Disc-Abbild im XISO-Format (.iso) auswählen.")
     if name == "xenia_edge" and suffix.lower() != ".iso":
-        raise ValueError("Für Xenia Edge ein Xbox-360-Disc-Abbild (.iso) auswählen.")
+        raise ValueError("Ein Xbox-360-Disc-Abbild (.iso) auswählen.")
     if name == "play" and suffix.lower() not in (".iso", ".chd", ".elf", ".cso", ".isz", ".cue"):
-        raise ValueError("Für Play! ein unterstütztes PS2-Abbild oder eine MIPS-ELF-Datei wählen.")
+        raise ValueError("Ein unterstütztes PS2-Abbild oder eine MIPS-ELF-Datei wählen.")
     if name == "citra" and suffix.lower() not in (".3ds", ".3dsx"):
-        raise ValueError("Citra benötigt ein unverschlüsseltes 3DS- oder 3DSX-Abbild.")
+        raise ValueError("Ein unverschlüsseltes 3DS- oder 3DSX-Abbild auswählen.")
 
 
 def filename(name):
@@ -260,7 +273,7 @@ class Manager:
             missing = [n for n in names if installed(n) is None]
             return dict(ok=True, busy=self.busy, current=self.current, failed=list(self.failed),
                         offline=self.offline, onCard=sum(on_card(n) for n in missing),
-                        missing=[PINS[n]["name"] for n in missing], total=len(names),
+                        missing=[PACKAGE_LABELS[n] for n in missing], total=len(names),
                         mb=sum(PINS[n][ARCH]["zip_size"] for n in missing) // 1048576,
                         mib=sum(PINS[n][ARCH]["size"] for n in missing) // 1048576)
 
@@ -288,7 +301,7 @@ class Manager:
                 if self.cancel.is_set():
                     break
                 with self.lock:
-                    self.current = PINS[name]["name"]
+                    self.current = PACKAGE_LABELS[name]
                     self.progress = (index, len(names))
                 try:
                     spec = PINS[name][ARCH]
@@ -302,7 +315,7 @@ class Manager:
                              else "Verbindung, SD oder freier Speicher" if online else "SD oder freier Speicher")
                     if not self.cancel.is_set():
                         with self.lock:
-                            self.failed.append(PINS[name]["name"] + " (" + cause + ")")
+                            self.failed.append(PACKAGE_LABELS[name] + " (" + cause + ")")
         finally:
             with self.lock:
                 self.current = ""

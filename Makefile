@@ -107,8 +107,8 @@ test: ui
 test-java:
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
 	src=android/src/org/zocko/launcher; tests=android/tests/org/zocko/launcher; \
-	javac -encoding UTF-8 -d "$$temp" $$src/CoverFiles.java $$tests/CoverFilesTest.java $$src/PadState.java $$src/StreamPolicy.java $$src/BrowserPolicy.java $$src/BrowserTransfer.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/BrowserPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
-	for test in CoverFiles PadState StreamPolicy BrowserPolicy WinPackage GameIO; do \
+	javac -encoding UTF-8 -d "$$temp" $$src/AndroidAppPolicy.java $$tests/AndroidAppPolicyTest.java $$src/CoverFiles.java $$tests/CoverFilesTest.java $$src/PadState.java $$src/StreamPolicy.java $$src/BrowserPolicy.java $$src/BrowserTransfer.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/BrowserPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
+	for test in AndroidAppPolicy CoverFiles PadState StreamPolicy BrowserPolicy WinPackage GameIO; do \
 	  java -Xmx48m -ea -cp "$$temp" org.zocko.launcher.$${test}Test; \
 	done
 
@@ -131,6 +131,7 @@ test-ui: ui
 	python3 -B tests/check_pc.py
 	python3 -B tests/check_android_pc.py
 	python3 -B tests/check_android_games.py
+	python3 -B tests/check_google_play.py
 	python3 -B tests/check_analog.py
 	python3 -B tests/check_gameplay.py
 	python3 -B tests/check_quality.py
@@ -149,14 +150,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.18.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.19.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.18_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.19_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.18.zip --verify
+	python3 dist/ZOCKO-0.12.19.zip --verify

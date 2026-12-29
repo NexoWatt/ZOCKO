@@ -2,27 +2,24 @@
 const osConsoles=(()=>{
  let devices={};
  const names={xbox:'Xbox',xbox360:'Xbox 360'};
- const engine=id=>devices[id]?.engine||(id==='xbox'?'xemu':'Xenia Canary');
- const title=id=>names[id]+' · '+engine(id);
  const isXbox=id=>Object.hasOwn(names,id);
  const choice=id=>{
    if(!isXbox(id)||!devices[id]?.ready)return [];
    const key=id==='xbox'?'xemu':'xenia';
-   return [{id:key,key,name:title(id),armEngine:devices[id].arm?(id==='xbox'?'xemu':'xenia_edge'):null}];
+   return [{id:key,key,name:names[id],armEngine:devices[id].arm?(id==='xbox'?'xemu':'xenia_edge'):null}];
  };
  function status(id){
    const d=devices[id];
    if(!d)return 'Prüfen';
    if(!d.available)return 'Auf diesem Gerät gesperrt';
-   if(d.ready)return engine(id)+' · Bereit';
+   if(d.ready)return 'Bereit';
    if(d.arm)return d.installed?'Startdateien prüfen':'Systemupdate prüfen';
    return d.installed?'Einrichtung prüfen':'Einrichten';
  }
  function list(){
    const ps1=installedCores.has('pcsx_rearmed'),ps2=installedCores.has('play');
-   const labels=['PS1 · '+(ps1?'Direkt spielen':'Kern prüfen'),'PS2 · '+(ps2?'Direkt spielen':'Kern prüfen')];
-   return dialog('PlayStation und Xbox','Wähle die Konsole, um deine Spiele zu starten. '+(ps1&&ps2?'PCSX ReARMed für PS1 und Play! für PS2 sind integriert. ':'')+
-     'Je nach Spiel können eigene Systemdateien nötig sein.',[
+   const labels=['PlayStation · '+(ps1?'Direkt spielen':'Einrichtung prüfen'),'PlayStation 2 · '+(ps2?'Direkt spielen':'Einrichtung prüfen')];
+   return dialog('PlayStation und Xbox','Wähle die Konsole, um deine Spiele zu starten. Je nach Spiel können eigene Systemdateien nötig sein.',[
      ['retro:system:psx',labels[0]],['retro:system:ps2',labels[1]],
      ['os:consoles:xbox','Xbox · '+status('xbox')],['os:consoles:xbox360','Xbox 360 · '+status('xbox360')],
      ['os:consoles:sony','PS4 / PS5 · Store und Bibliothek'],
@@ -49,7 +46,7 @@ const osConsoles=(()=>{
        ['remote:help:chiaki','Konsole koppeln'],
        ['os:consoles:web:ps_download','Download-Hilfe von Sony'],...back]);
    return dialog('Xbox · One und Series',
-     'Prüfe zuerst die Edition, das unterstützte Gerät und ein mögliches Abo. Ausgewählte Käufe lassen sich über die Cloud spielen. Für Remote Play brauchst du deine eigene Xbox. Der Xbox-360-Store ist geschlossen. Ein Store-Kauf liefert keine ISO für xemu oder Xenia.',[
+     'Prüfe zuerst die Edition, das unterstützte Gerät und ein mögliches Abo. Ausgewählte Käufe lassen sich über die Cloud spielen. Für Remote Play brauchst du deine eigene Xbox. Der Xbox-360-Store ist geschlossen. Ein Store-Kauf liefert keine ISO-Datei zum lokalen Spielen.',[
        ['os:consoles:web:xbox_owned','Vor dem Kauf · Streambare Spiele'],
        ['os:consoles:web:xbox_compat','Abwärtskompatibilität prüfen'],
        ['os:consoles:web:shop_xbox','Xbox Store öffnen'],
@@ -81,17 +78,17 @@ const osConsoles=(()=>{
      if(games.length>4)actions.push(['retro:select:'+id,'Alle Spiele']);
      if(original)actions.push(['os:consoles:dashboard','Xbox ohne Disc starten']);
    }
-   if(d.available&&!d.arm)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Emulator einrichten']);
+   if(d.available&&!d.arm)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Konsole einrichten']);
    if(d.arm&&d.available&&!d.installed)actions.push(['os:ota-status','Softwareupdate prüfen']);
    const files=original?'Eigene XISO-Datei (.iso) in ROMs/xbox/. '+(d.arm?
-     'Für den ersten Start brauchst du deine eigenen Dateien mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne xbox_hdd.qcow2 legt xemu eine Festplatte mit freiem Dashboard an.':
+     'Für den ersten Start brauchst du deine eigenen Dateien mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne xbox_hdd.qcow2 legt ZOCKO eine Festplatte mit freiem Dashboard an.':
      d.ready?'':'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
-   const message=[data.message,d.arm&&d.installed?engine(id)+' ist integriert.':'',d.detail,d.available?files:'',
+   const message=[data.message,d.arm&&d.installed?'In ZOCKO integriert.':'',d.detail,d.available?files:'',
                   d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
    if(d.ready&&games.length&&d.arm)actions.push(['room:games:'+id,'Grafik und Spieloptionen']);
    if(d.available)actions.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
    actions.push(['os:consoles:microsoft','Xbox Store und Cloud'],['os:consoles:'+id,'Neu prüfen'],...back);
-   dialog(title(id),message,actions);
+   dialog(names[id],message,actions);
  }
  function show(cmd){
    const [step,subject]=cmd.split(':');
@@ -102,14 +99,14 @@ const osConsoles=(()=>{
    if((id||start||ask)&&!isXbox(id))return;
    if((start||ask)&&(!devices[id]?.available||devices[id].arm))return show(id);
    if(ask){
-     const what=id==='xbox'?'ZOCKO lädt xemu von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und Xenia Canary von GitHub.';
-     return dialog(title(id)+' einrichten?',what+' Spiele und Firmware sind nicht enthalten. Die Emulation ist experimentell.',
+     const what=id==='xbox'?'ZOCKO lädt die Xbox-Unterstützung von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und die Xbox-360-Unterstützung von GitHub.';
+     return dialog(names[id]+' einrichten?',what+' Spiele und Firmware sind nicht enthalten. Die Unterstützung ist experimentell.',
        [['dismiss','Abbrechen'],['os:consoles:install:'+id,'Herunterladen und einrichten']]);
    }
    const req=start?{action:'xbox-install',system:id,confirm:'yes'}:{action:'xbox-status'};
    return osRequest(req,names[id]||'PlayStation und Xbox','Konsolen und Dateien werden geprüft …',async data=>{
      if(data.busy){
-       dialog('Emulator einrichten',data.message||'Installation läuft …',[['dismiss','Im Hintergrund']]);
+       dialog((names[id]||'Konsole')+' einrichten',data.message||'Installation läuft …',[['dismiss','Im Hintergrund']]);
        const pending=modal.firstChild;
        setTimeout(()=>{if(!modal.hidden&&modal.firstChild===pending)show(id||'')},2000);
        return;

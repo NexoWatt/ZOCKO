@@ -66,7 +66,8 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         assert page.locator('.hub-grid [data-action^="retro:system:"]').count() == 29
         page.goto(address+'#system/n64')
         page.get_by_text('Nintendo 64', exact=True).last.wait_for()
-        assert 'Mupen64Plus' in page.locator('#popup').inner_text()
+        assert 'Nintendo 64' in page.locator('#popup').inner_text()
+        assert 'Mupen64Plus' not in page.locator('#popup').inner_text()
         click('dismiss')
         click('retro:system:psx')
         assert page.locator('[data-action="retro:launch:pack:sternwache"]').is_visible()

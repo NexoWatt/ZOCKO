@@ -307,7 +307,7 @@ class Installer(unittest.TestCase):
             with patch("builtins.print"):
                 z.main()
             self.assertFalse(dest.exists())
-            self.assertEqual(z.manager.state()["missing"], [z.PINS[self.name]["name"]])
+            self.assertEqual(z.manager.state()["missing"], ["Nintendo 3DS"])
             self.assertEqual(len(z.manager.state()["failed"]), 1)
             source_file.write_bytes(self.archive(self.payload).read())
             state = z.manager.request({"action":"cores-repair", "confirm":"yes"})

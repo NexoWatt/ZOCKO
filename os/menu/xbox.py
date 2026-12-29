@@ -42,7 +42,7 @@ ARM_ROOT = ".local/share/zocko/console-system"
 ARM_FILES = {**FILES, "flashrom_path": "Complex_4627v1.03.bin"}
 ARM_CORES = {"xbox": "xemu", "xbox360": "xenia_edge"}
 SYSTEMS = ("xbox", "xbox360")
-CORE_MISSING = "Der Xbox-Systemkern fehlt oder ist beschädigt. Prüfe unter System → Softwareupdate, ob ein Update verfügbar ist."
+CORE_MISSING = "Die Xbox-Unterstützung fehlt oder ist beschädigt. Prüfe unter System → Softwareupdate, ob ein Update verfügbar ist."
 MIB = 1024**2
 _lock = threading.Lock()
 _profile_lock = threading.Lock()
@@ -108,13 +108,13 @@ def capability(system, arch, period):
     if system == "xbox360":
         flags = re.findall(r"^flags\s*:\s*(.*)$", hardware._read(Path("/proc/cpuinfo")), re.M)
         if not flags or not all("avx" in row.split() for row in flags):
-            return False, "Der Prozessor stellt kein AVX für Xenia Canary bereit."
+            return False, "Für Xbox 360 braucht der Prozessor AVX."
         if not hardware._vk(hardware._probe("/usr/bin/vulkaninfo", "--summary"))[0]:
-            return False, "Xenia Canary benötigt eine Grafikkarte mit Vulkan."
-        return True, "Xenia Canary für Linux ist experimentell."
+            return False, "Xbox 360 benötigt eine Grafikkarte mit Vulkan."
+        return True, "Xbox 360 für Linux ist experimentell."
     if not gl4():
-        return False, "xemu benötigt beschleunigtes Desktop-OpenGL 4.0."
-    return True, "xemu für Xbox ist experimentell."
+        return False, "Für Xbox ist beschleunigtes Desktop-OpenGL 4.0 erforderlich."
+    return True, "Die Xbox-Unterstützung ist experimentell."
 
 
 def regular(path):
@@ -278,7 +278,7 @@ def verified(path, cached=False):
 
 def get_xenia():
     image = binary()
-    check(image.resolve() == image, "Ungültiger Xenia-Ordner.")
+    check(image.resolve() == image, "Ungültiger Xbox-360-Ordner.")
     image.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     if verified(image):
         return
@@ -287,13 +287,13 @@ def get_xenia():
     with tempfile.TemporaryDirectory(dir=image.parent) as work:
         candidate = Path(work) / image.name
         with opener.open(request, timeout=35) as response, candidate.open("xb") as dest:
-            check(response.status == 200, "Xenia-Download nicht verfügbar.")
+            check(response.status == 200, "Xbox-360-Download nicht verfügbar.")
             remaining = SIZE + 1
             while remaining and (chunk := response.read(min(MIB, remaining))):
                 dest.write(chunk)
                 remaining -= len(chunk)
         candidate.chmod(0o700)
-        check(verified(candidate), "Xenia-Download unvollständig oder Prüfsumme falsch. Prüfe die ZOCKO-Version.")
+        check(verified(candidate), "Xbox-360-Download unvollständig oder Prüfsumme falsch. Prüfe die ZOCKO-Version.")
         candidate.replace(image)
 
 
@@ -333,7 +333,7 @@ def device(system, arch):
 def worker(system, arch):
     message = "Einrichtung fehlgeschlagen. Prüfe den Speicherplatz, die Verbindung und die Paketquelle."
     try:
-        check(arch == "x86_64", "Die Xbox-Kerne sind im Pi-System enthalten.")
+        check(arch == "x86_64", "Die Xbox-Unterstützung ist im Pi-System enthalten.")
         if system == "xbox":
             if profile(False).exists():
                 profile_ok()
@@ -342,13 +342,13 @@ def worker(system, arch):
         package = ref(system, arch)
         update = deployed(package)
         zocko_deck.install_flatpak("update" if update else "install", package, 4,
-                                  "xemu" if system == "xbox" else "Freedesktop", lambda: deployed(package))
+                                  "Die Xbox-Unterstützung" if system == "xbox" else "Freedesktop", lambda: deployed(package))
         check(trusted(package), "Die installierte Laufzeit stammt nicht von Flathub.")
         if system == "xbox360":
             get_xenia()
         if system == "xbox":
             prepare()
-        message = engine(system, arch) + " eingerichtet."
+        message = ("Xbox" if system == "xbox" else "Xbox 360") + " eingerichtet."
     except ValueError as exc:
         message = str(exc)[:240]
     except (OSError, HTTPException, RuntimeError, subprocess.SubprocessError, struct.error):
@@ -442,9 +442,9 @@ def command(system, game_path: Path | None):
         args += [app, "-full-screen", "-config_path", str(HOME / PROFILE / "xemu.toml")]
         return args + (["-dvd_path", str(game_path)] if game_path is not None else [])
     image = binary()
-    check(verified(image), "Xenia-Prüfsumme falsch. Bitte die Einrichtung erneuern.")
+    check(verified(image), "Xbox-360-Prüfsumme falsch. Bitte die Einrichtung erneuern.")
     saves = HOME / STORAGE / "saves"
-    check(saves.resolve() == saves, "Ungültiger Xenia-Spielstandordner.")
+    check(saves.resolve() == saves, "Ungültiger Xbox-360-Spielstandordner.")
     saves.mkdir(mode=0o700, exist_ok=True)
     return args + [f"--filesystem={image}:ro", f"--filesystem={saves}", f"--command={image}",
                    "--env=APPIMAGE_EXTRACT_AND_RUN=1", app, "--gpu=vulkan", "--hid=sdl", "--fullscreen=true",

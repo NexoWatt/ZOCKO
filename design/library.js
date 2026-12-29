@@ -61,7 +61,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(a.isGame&&/^(wine|heroic):/.test(a.id))return a.kind+' · Spielen';
    if(a.localId||a.isGame)return 'Installiert · Spielen';
    if(a.id==='jet'||a.kind==='Offline')return 'Offline spielen';
-   if(a.id.startsWith('pack:'))return webplay.uses(a.system)?'Im Browser spielen':'Emulator erforderlich';
+   if(a.id.startsWith('pack:'))return webplay.uses(a.system)?'Im Browser spielen':'Einrichtung prüfen';
    const cloud=a.kind==='Stream',route=edition(a);
 
    if(route==='steam')return (a.compatibility?'Steam prüfen':'Steam')+(cloud?' + Cloud':'');
@@ -153,7 +153,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    }
    if(!route&&!a.localId&&a.kind!=='Stream'){
      hint+=host()==='linux'?quality().readiness(a)?.note||'Keine lokale Fassung hinterlegt.':a.steamId&&mobile().allowed()?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Kompatibilität ist ungeprüft. ':'Keine passende lokale Fassung für dieses Profil hinterlegt. ';
-     if(a.playId&&!mobile().allowed())options.push(['book:storePlay:'+a.id,'Android-Fassung ansehen']);
+     if(a.playId)options.push(['play:details:'+a.id,'Android-Fassung bei Google Play']);
      if(a.steamId)options.push(['book:store:'+a.id,'PC-Fassung ansehen']);
    }
    const fit=window.zockoCompatibility?.(a,p);

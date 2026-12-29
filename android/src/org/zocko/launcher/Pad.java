@@ -122,6 +122,26 @@ public final class Pad {
         return active() && AndroidGames.play(host, id);
     }
 
+    @JavascriptInterface public boolean playStoreAvailable() {
+        return host.foregroundLauncher() && AndroidApps.storeAvailable(host);
+    }
+
+    @JavascriptInterface public boolean openPlayStore(String packageName) {
+        return host.foregroundLauncher() && AndroidApps.openStore(host, packageName);
+    }
+
+    @JavascriptInterface public String androidApps() {
+        return host.foregroundLauncher() ? AndroidApps.list(host) : AndroidApps.EMPTY;
+    }
+
+    @JavascriptInterface public boolean showAndroidApps(boolean enabled) {
+        return host.foregroundLauncher() && AndroidApps.enable(host, enabled);
+    }
+
+    @JavascriptInterface public boolean launchAndroidApp(String id) {
+        return host.foregroundLauncher() && AndroidApps.launch(host, id);
+    }
+
     @JavascriptInterface public String windows() {
         return active() ? WinLibrary.list(host) : "{}";
     }

@@ -74,7 +74,7 @@ def command(argv, mode, session, *, game_id=None):
     import n64_file
     args = list(argv)
     if len(args) < 4 or args[-3] != "-L" or Path(args[-2]).name != CORE + "_libretro.so":
-        raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
+        raise ValueError("Die N64-Bildhilfe ist für die gewählte Variante nicht verfügbar.")
     probe = mode == "probe"
     pi = str(args[-2]) == PI
     if not probe and mode not in MODES:

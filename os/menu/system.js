@@ -52,7 +52,7 @@ const osSystem=(()=>{
      row('games:home','pad','Lokal spielen','Spiele installieren, PortMaster und Windows')+
      (pc?row('deck:status','steam','Steam und Proton',hub.native(get('app_steam'))?'Steam starten und aktualisieren':'PC-Spiele auf diesem Gerät einrichten'):row('games:arm','steam','Steam für ARM64','Steam auf dem Pi einrichten oder starten'))+
      row('os:consoles','pad','PlayStation und Xbox','Lokal spielen, Store und Remote Play')+
-     row('os:cores-status','pad','Retro-Emulatoren','Installierte Kerne prüfen und ergänzen')+
+     row('os:cores-status','pad','Retro-Konsolen','Unterstützte Systeme prüfen und ergänzen')+
      row('refresh','refresh','Bibliothek neu laden','Apps und Spiele erneut suchen')+
      row('games:more','tune','Weitere Optionen','Spielprofile, Steam-Konto und Spielprüfung'+(pc?'':' · Android und Proton')),
      row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+

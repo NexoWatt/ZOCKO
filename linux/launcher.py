@@ -17,6 +17,8 @@ import sys
 import sysconfig
 import threading
 import time
+import unicodedata
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 import zipfile
@@ -26,7 +28,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.12.18"
+VERSION = "0.12.19"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -460,19 +462,28 @@ def steam_command(action):
     return client + ["-applaunch", app_id]
 
 
+ANDROID_PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+")
+
+
 def waydroid_catalog():
-    return {app["playId"]: app["name"] for app in APPS.values() if
-            re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+", app.get("playId", ""))}
+    """Keep local game and app routes separate, using only the shipped catalog."""
+    catalog = {"com.android.vending": ("androidClients", "Google Play")}
+    for app in APPS.values():
+        for key, group in (("playId", "androidGames"), ("mediaPackage", "androidClients")):
+            package = app.get(key, "")
+            if ANDROID_PACKAGE.fullmatch(package):
+                catalog.setdefault(package, (group, app["name"]))
+    return catalog
 
 
 def waydroid_client():
     return executable("waydroid") if os.environ.get("WAYLAND_DISPLAY") else None
 
 
-def waydroid_games(client):
-    """Only games with known Android IDs, in a running local Wayland session."""
+def waydroid_launchable(client, *, labels=False):
+    """Inspect an existing session without ever starting Waydroid on demand."""
     if not client:
-        return []
+        return None
 
     def output(*args):
         result = subprocess.run([client, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -485,20 +496,64 @@ def waydroid_games(client):
         status = output("status")
         if not all(re.search(rf"^{field}:[ \t]+RUNNING[ \t]*$", status, re.M)
                    for field in ("Session", "Container")):
-            return []
+            return None
         listing = output("app", "list")
     except (OSError, subprocess.SubprocessError):
-        return []
+        return None
     # Waydroid prints one category per indented line or after "categories:".
-    # Do not expose app labels, unrelated packages or session metadata to the UI.
-    launchable = set()
+    # Accept a single package name only. Never use a label to construct a command.
+    launchable = {}
     for record in re.split(r"^Name:", listing, flags=re.M)[1:]:
-        package = re.search(r"^packageName:[ \t]+([a-zA-Z0-9_.]+)[ \t]*$", record, re.M)
+        packages = re.findall(r"^packageName:(.*)$", record, re.M)
         categories = re.search(r"^categories:(.*)", record, re.M | re.S)
-        if package and categories and "android.intent.category.LAUNCHER" in categories[1].split():
-            launchable.add(package[1])
-    return [{"id": "waydroid:" + package, "name": name}
-            for package, name in waydroid_catalog().items() if package in launchable]
+        if len(packages) != 1 or not categories or "android.intent.category.LAUNCHER" not in categories[1].split():
+            continue
+        package = packages[0].strip(" \t\r")
+        if len(package) > 255 or not ANDROID_PACKAGE.fullmatch(package):
+            continue
+        launchable.setdefault(package, record.partition("\n")[0] if labels else "")
+    return launchable or None
+
+
+def waydroid_inventory(client):
+    # One shared scan for both lists. Never send unrelated packages or CLI labels.
+    launchable = waydroid_launchable(client)
+    inventory = {"androidGames": [], "androidClients": [], "androidRuntime": launchable is not None}
+    if launchable:
+        for package, (group, name) in waydroid_catalog().items():
+            if package in launchable:
+                inventory[group].append({"id": "waydroid:" + package, "name": name})
+    return inventory
+
+
+def waydroid_user_apps(previous):
+    """Rebuild the local, session-only ID map after explicit consent."""
+    entries = waydroid_launchable(waydroid_client(), labels=True)
+    if entries is None:
+        return None, []
+    known = waydroid_catalog()
+    services = {a["mediaPackage"]: a["id"] for a in APPS.values() if a.get("mediaPackage")}
+    existing = {pkg: key for key, pkg in previous.items()}
+    ids, apps = {}, []
+    for package, label in entries.items():
+        # Exclude setup, system tools, installers, launchers and the store itself.
+        if (package.startswith(("com.android.", "org.lineageos.", "id.waydro.", "org.waydroid."))
+                or package in {"org.zocko.launcher", "com.google.android.gms", "com.google.android.gsf",
+                               "com.google.android.setupwizard", "com.google.android.packageinstaller",
+                               "com.google.android.permissioncontroller", "com.google.android.apps.nexuslauncher"}):
+            continue
+        key = existing.get(package) or str(uuid.uuid4())
+        ids[key] = package
+        name = "".join(" " if unicodedata.category(c).startswith("C") else c for c in label)
+        name = " ".join(name.split())[:120]
+        if not name or package in name:
+            name = "Android-App"
+        group, title = known.get(package, ("", name))
+        app = {"id": key, "name": title, "game": group == "androidGames", "stream": package in services}
+        if package in services:
+            app["service"] = services[package]
+        apps.append(app)
+    return ids, sorted(apps, key=lambda a: a["name"].casefold())
 
 
 def cover_dimensions(width, height):
@@ -953,7 +1008,7 @@ def check_console_program(game, key, emulator):
             raise ValueError("Keine PS-X EXE. Windows-Programme werden nicht unterstützt.")
     elif (key != "ps2" or emulator != "pcsx2" or len(header) < 52
           or not header.startswith(b"\x7fELF\x01\x01") or header[18:20] != b"\x08\x00"):
-        raise ValueError("Wähle für eine PS2-ELF-Datei PCSX2 und prüfe das Format.")
+        raise ValueError("Prüfe das Dateiformat und die Einrichtung von PlayStation 2.")
 
 
 def starter_game(web, key):
@@ -1007,7 +1062,7 @@ def rom_command(entry, emulator, root=None, selected_core=None):
         raise ValueError("Dieser Emulator ist für das gewählte System nicht eingerichtet.")
     argv = native_command(emulator)
     if not argv:
-        raise ValueError("Installiere zuerst " + APPS[emulator]["name"] + ".")
+        raise ValueError("Richte zuerst " + system["name"] + " ein.")
     game = (root or ROM_HOME) / entry
     check_console_program(game, key, emulator)
     flatpak = argv[2] if len(argv) == 3 else None
@@ -1022,8 +1077,7 @@ def rom_command(entry, emulator, root=None, selected_core=None):
             core = installed_core(name, paths)
             if core:
                 return argv + ["-L", str(core), str(game)]
-        raise ValueError("In RetroArch fehlt ein passender Core für " + system["name"]
-                         + (". Zur Auswahl stehen " + ", ".join(names) if names else "") + ".")
+        raise ValueError("Die Einrichtung für " + system["name"] + " ist unvollständig.")
     if emulator == "mame":
         if (game.suffix.lower() not in {".zip", ".7z"} or ";" in str(game.parent)
                 or not re.fullmatch(r"[a-zA-Z0-9_]{1,48}", game.stem)):
@@ -1220,6 +1274,7 @@ class Server(ThreadingHTTPServer):
         self.stop_requested = threading.Event()
         self.next_launch = 0.0
         self.lock = threading.Lock()
+        self.android_ids = None  # Disabled unless explicitly granted for this launcher session.
         self.update = ReleaseCheck(self.web.parent)
         self.session = "/" + secrets.token_urlsafe(32) + "/"
         super().__init__(("127.0.0.1", port), Handler)
@@ -1230,6 +1285,27 @@ class Server(ThreadingHTTPServer):
         self.cover_slots = threading.BoundedSemaphore(2)
         self.pc = PCSetup(sys.modules[__name__])
         self.wine = WineGames(sys.modules[__name__])
+
+    def android_inventory(self):
+        previous = self.android_ids
+        inventory = waydroid_inventory(waydroid_client())
+        if previous is not None and not inventory["androidRuntime"]:
+            with self.lock:
+                if self.android_ids is previous:
+                    self.android_ids = None
+        inventory["androidAppsEnabled"] = self.android_ids is not None
+        return inventory
+
+    def android_apps(self, enabled):
+        with self.lock:
+            if enabled is False:
+                self.android_ids = None
+            if enabled is not True and self.android_ids is None:
+                return 200, {"ok": True, "enabled": False, "apps": []}
+            self.android_ids, apps = waydroid_user_apps(self.android_ids or {})
+            if self.android_ids is None:
+                return 503, {"ok": False, "enabled": False, "apps": [], "error": "Waydroid ist nicht bereit."}
+            return 200, {"ok": True, "enabled": True, "apps": apps}
 
     def rom_cover(self, key):
         local, card = self.cover_indexes
@@ -1320,7 +1396,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "consoleSession": console_session(),
                                     "steamGames": sorted(steam.values(), key=lambda row: row["name"].casefold()),
                                     "heroicGames": sorted(heroic.values(), key=lambda row: row["name"].casefold()),
-                                    "androidGames": waydroid_games(waydroid_client()),
+                                    **self.server.android_inventory(),
                                     "wineGames": wine,
                                     "sd": sd, "games": games, "gamesTruncated": truncated or partial})
         try:
@@ -1343,11 +1419,17 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= limit or len(self.headers.get_all("Content-Length")) != 1:
                 return self.error(400, "Ungültige Länge")
-            field = {"api/browser": "url", "api/rom-cover": "id"}.get(route)
+            field = {"api/browser": "url", "api/rom-cover": "id", "api/launch": "id",
+                     "api/android-apps": "enabled"}.get(route)
             data = json.loads(self.rfile.read(size).decode("utf-8"),
-                              object_pairs_hook=(lambda pairs: single_field(pairs, field)) if field else None)
+                              object_pairs_hook=(lambda pairs: {} if not pairs and field == "enabled"
+                                                 else single_field(pairs, field)) if field else None)
         except (ValueError, OSError, RecursionError):
             return self.error(400, "Ungültiges JSON")
+        if route == "api/android-apps":
+            if not isinstance(data, dict) or ("enabled" in data and not isinstance(data["enabled"], bool)):
+                return self.error(400, "Ungültige Freigabe")
+            return self.reply(*self.server.android_apps(data.get("enabled")))
         if route == "api/exit" and data == {}:
             self.reply(200, {"ok": True})
             self.server.stop_requested.set()
@@ -1406,13 +1488,24 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(400, "Unbekanntes PC-Spiel.")
                     opener = executable("xdg-open")
                     argv = [opener, "https://www.protondb.com/app/" + number] if opener else None
-                elif app.startswith("waydroid:"):
-                    package = app.partition(":")[2]
-                    if package not in waydroid_catalog():
-                        return self.error(400, "Unbekanntes Android-Spiel.")
+                elif app.startswith(("waydroid:", "wayapp:")):
+                    provider, _, key = app.partition(":")
+                    if provider == "wayapp":
+                        package = (self.server.android_ids or {}).get(key)
+                        if package is None:
+                            return self.error(404, "Die Android-App ist nicht mehr freigegeben.")
+                    elif key in waydroid_catalog():
+                        package = key
+                    else:
+                        return self.error(400, "Unbekannte Android-App.")
                     client = waydroid_client()
-                    if not any(row["id"] == app for row in waydroid_games(client)):
-                        return self.error(404, "Prüfe die Waydroid-Sitzung und die Installation des Spiels.")
+                    available = waydroid_launchable(client)
+                    if not available or package not in available:
+                        if not available:
+                            self.server.android_ids = None
+                        elif provider == "wayapp":
+                            self.server.android_ids.pop(key, None)
+                        return self.error(404, "Prüfe die Waydroid-Sitzung und die Installation der App.")
                     argv = [client, "app", "launch", package]
                 elif app.startswith("heroic:"):
                     if hardware_info()["arch"] != "x86_64":

@@ -1,5 +1,15 @@
 {
   "apps": [
+    {"id": "play_apps", "name": "Google Play · Apps", "url": "https://play.google.com/store/apps?hl=de", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "play_pc", "name": "Google Play Games für Windows", "url": "https://play.google.com/googleplaygames?hl=de", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "media_youtube", "name": "YouTube", "url": "https://www.youtube.com/", "mediaPackage": "com.google.android.youtube", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "play_media_youtube", "name": "YouTube auf Google Play", "url": "https://play.google.com/store/apps/details?id=com.google.android.youtube", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "media_netflix", "name": "Netflix", "url": "https://www.netflix.com/", "mediaPackage": "com.netflix.mediaclient", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "play_media_netflix", "name": "Netflix auf Google Play", "url": "https://play.google.com/store/apps/details?id=com.netflix.mediaclient", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "media_prime", "name": "Prime Video", "url": "https://www.primevideo.com/", "mediaPackage": "com.amazon.avod.thirdpartyclient", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "play_media_prime", "name": "Prime Video auf Google Play", "url": "https://play.google.com/store/apps/details?id=com.amazon.avod.thirdpartyclient", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "media_disney", "name": "Disney+", "url": "https://www.disneyplus.com/", "mediaPackage": "com.disney.disneyplus", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
+    {"id": "play_media_disney", "name": "Disney+ auf Google Play", "url": "https://play.google.com/store/apps/details?id=com.disney.disneyplus", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5"},
     {"id": "playfor_game_stardew", "name": "Stardew Valley auf Google Play", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5", "url": "https://play.google.com/store/apps/details?id=com.chucklefish.stardewvalley"},
     {"id": "playfor_game_terraria", "name": "Terraria auf Google Play", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5", "url": "https://play.google.com/store/apps/details?id=com.and.games505.TerrariaPaid"},
     {"id": "playfor_game_openttd", "name": "OpenTTD auf Google Play", "kind": "Katalog", "bg": "#163256", "hi": "#357ab5", "url": "https://play.google.com/store/apps/details?id=org.openttd.sdl"},
@@ -186,7 +196,7 @@
     {"id": "msx", "name": "MSX", "group": "Computer", "ext": ["rom", "mx1", "mx2", "dsk", "cas"], "cores": ["bluemsx", "fmsx"], "emulators": ["retroarch"]},
     {"id": "zxspectrum", "name": "ZX Spectrum", "group": "Computer", "ext": ["z80", "sna", "tzx", "tap"], "cores": ["fuse"], "emulators": ["retroarch"]},
     {"id": "dos", "name": "DOS", "group": "Computer", "ext": ["dosz", "zip"], "cores": ["dosbox_pure"], "emulators": ["retroarch"]},
-    {"id": "scummvm", "name": "ScummVM", "group": "Computer", "ext": ["scummvm"], "cores": ["scummvm"], "emulators": ["scummvm", "retroarch"]},
+    {"id": "scummvm", "name": "PC-Adventures", "group": "Computer", "ext": ["scummvm"], "cores": ["scummvm"], "emulators": ["scummvm", "retroarch"]},
     {"id": "chip8", "name": "CHIP-8", "group": "Homebrew", "ext": ["ch8"], "cores": [], "emulators": [], "internalOnly": true},
     {"id": "schip", "name": "SUPER-CHIP", "group": "Homebrew", "ext": ["sc8"], "cores": [], "emulators": [], "internalOnly": true}
   ]

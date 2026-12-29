@@ -322,7 +322,7 @@ public final class NativePlayerActivity extends Activity implements SurfaceHolde
                 if (!playing) { playing = true; presented = 0; start = System.nanoTime(); }
                 int bits = pad.sample(axes);
                 if (!nativeFrame(bits, axes[0], axes[1], axes[2], axes[3])) {
-                    error = "Die Emulation wurde beendet.";
+                    error = "Das Spiel wurde beendet.";
                     break;
                 }
                 synchronized (display) {
@@ -363,7 +363,7 @@ public final class NativePlayerActivity extends Activity implements SurfaceHolde
         } catch (IOException errorSurface) {
             error = "Die Bildausgabe ist nicht verfügbar.";
         } catch (RuntimeException | LinkageError failure) {
-            error = "Der integrierte Emulator konnte nicht gestartet werden.";
+            error = "Das Spiel konnte auf diesem Gerät nicht gestartet werden.";
         } finally {
             ready = false;
             if (track != null) track.release();
@@ -380,7 +380,8 @@ public final class NativePlayerActivity extends Activity implements SurfaceHolde
 
     private void failed(String reason) {
         if (isFinishing() || isDestroyed()) return;
-        new AlertDialog.Builder(this).setTitle("Start nicht möglich").setMessage(reason)
+        String console = NativeGames.consoleName(getIntent().getStringExtra("system"));
+        new AlertDialog.Builder(this).setTitle(console + " · Start nicht möglich").setMessage(reason)
             .setPositiveButton("Zurück", (dialog, which) -> finish())
             .setOnCancelListener(dialog -> finish()).show();
     }

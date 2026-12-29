@@ -1,5 +1,5 @@
 /* A profile in the browser is an example, never a claim about installed apps. */
-window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
+window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
  const samples={
    android:{label:'Android',model:'Mi 10T Lite',os:'android',arch:'arm64'},
    rp6:{label:'Retroid',model:'Retroid Pocket 6',os:'android',arch:'arm64',ramMiB:12288,refresh:120,width:1920,height:1080},
@@ -9,7 +9,7 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
  };
  const inside=()=>profile().os==='android';
  const types=['Plattform','Cloud','Remote','Emulator','Lokal'];
- const tabs=['Plattformen','Cloud','Remote','Emulatoren','Installiert'];
+ const tabs=['Plattformen','Cloud','Remote','Konsolen','Installiert'];
  let sample=read('appsProfile','android'),page=0,hardware={};
  if(!Object.hasOwnProperty.call(samples,sample))sample='android';
  const demo=()=>host()==='browser';
@@ -22,9 +22,9 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
    if(os!=='linux'||!a?.linux)return false;
    return !a.linux.arches||a.linux.arches.includes(arch);
  }
- const entries=()=>catalog.filter(a=>types.includes(a.kind)&&
-    (!inside()||a.url&&!['app_play','antstream'].includes(a.id)&&a.kind!=='Emulator')&&
-    (native(a)||compatible(a)||a.url)&&!(a.id==='app_play'&&profile().os==='linux'));
+ const entries=()=>catalog.filter(a=>types.includes(a.kind)&&a.kind!=='Emulator'&&a.id!=='app_play'&&
+    (!inside()||a.url&&a.id!=='antstream'&&a.kind!=='Emulator')&&
+    (native(a)||compatible(a)||a.url));
  function setup(a){
    if(!compatible(a))return null;
    const {os,arch}=profile();
@@ -69,24 +69,39 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
      '<b>'+ico(a.icon||(a.kind==='Emulator'?'cart':a.id))+'</b><span><strong>'+esc(name(a))+'</strong><small>'+esc(description(a))+
      '</small><em class="'+(native(a)?'ready':'')+'">'+ico(native(a)?'play':setup(a)?'tune':'cloud')+clientLabel(a)+'</em></span></button>';
  }
+ const pageCount=()=>demo()||inside()&&!play.local()?4:5;
+ const orders=['A–Z','Z–A','Kategorie'];
+ let sort=read('appsOrder',0);
+ if(!Number.isInteger(sort)||!orders[sort])sort=0;
+ const alphabet=new Intl.Collator('de',{numeric:true,sensitivity:'base'});
+ function sorted(rows){
+   return rows.sort((a,b)=>(sort===2&&alphabet.compare(a.group,b.group))||
+     (sort===1?-1:1)*alphabet.compare(a.name,b.name)).map(row=>row.html).join('');
+ }
  function view(){
-   if(page===4&&inside())page=0;
+   if(play.active())return play.view();
+   if(page>=pageCount())page=0;
    const p=profile(), arch={arm64:'ARM64',arm:'ARM',x86_64:'x86-64',x86:'x86'}[p.arch];
    const spec=[p.model||p.os,arch,p.ramMiB>0?(p.ramMiB/1024).toLocaleString('de-DE',{maximumFractionDigits:1})+' GiB RAM':''].filter(Boolean).join(' · ');
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
-   const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,demo()||inside()?4:5).join('');
-   const integrated=page===0?browser.card():page===3&&webplay.active()?webSystems().map(s=>
-     '<button class="hub-item row" data-action="retro:system:'+s.id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+esc(s.name)+'</strong><small>'+esc(webplay.engine(s.id)||'.'+s.ext[0])+'</small><em class="ready">'+ico('play')+(webplay.uses(s.id)?'Im Browser':'Offline')+'</em></span></button>').join(''):page===3?[['nes','NES','Mondkurier'],['gb','Game Boy','Lichtspur'],['chip8','CHIP-8','Slippery Slope'],['schip','SUPER-CHIP','Leuchtfang'],['gbc','Game Boy Color','.gbc'],['gba','Game Boy Advance','.gba'],['sms','Master System','.sms'],['gamegear','Game Gear','.gg'],['sg1000','SG-1000','.sg'],...[['psx','PlayStation','PCSX-ReARMed'],['ps2','PlayStation 2','Play!'],['n64','Nintendo 64','ParaLLEl N64']].filter(([id])=>inside()&&(demo()||p.nativeSystems?.includes(id)))].map(([id,title,game])=>
-     '<button class="hub-item row" data-action="retro:system:'+id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+title+'</strong><small>'+(game.startsWith('.')?'Eigene Datei · ':'Mit ')+game+'</small><em class="ready">'+ico('play')+(demo()&&['psx','ps2','n64'].includes(id)?'In Android-APK':'Eingebaut')+'</em></span></button>').join(''):'';
+   const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,pageCount()).join('');
+   const integrated=page===0?browser.card()+play.cards():page===3?consoles().map(({s,ready})=>
+     '<button class="hub-item row" data-action="retro:system:'+s.id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+esc(s.name)+'</strong><small>'+esc(s.group)+'</small><em class="'+(ready?'ready':'')+'">'+ico(ready?'play':'tune')+(ready?'Spiele auswählen':'Einrichten')+'</em></span></button>').join(''):'';
    const shown=page===3&&webplay.active()?[]:entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
+   const rows=shown.map(a=>({name:name(a),group:a.kind,html:card(a)}));
+   if(page===4)rows.push(...play.installed());
+   const tools=(page===3?'':btn('hub:sort','Sortierung · '+orders[sort],'plain'))+
+     (page===4&&play.enabled()?btn('play:disable','Android-Apps ausblenden','plain'):'');
+   const body=integrated+(page===4?play.optIn():'')+sorted(rows);
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
-    '<div class="filters hub-filters">'+filters+(p.os==='android'?btn('apc:open','PC-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(integrated+shown.map(card).join('')||'<p class="empty">'+empty+'</p>')+'</div>'+
+    '<div class="filters hub-filters">'+filters+tools+(p.os==='android'?btn('apc:open','PC-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(body||'<p class="empty">'+empty+'</p>')+'</div>'+
     '<p class="hint">'+(page===3&&webplay.active()?'Wähle ein System, dann ein Spiel oder eine eigene Datei.':inside()?'Webdienste öffnen in der Android-App in einer getrennten Ansicht. Manche Anbieter erlauben dort keine Anmeldung oder Wiedergabe.':demo()?'Wähle ein Beispielgerät. App-Erkennung und Installation erfolgen erst auf dem Gerät.':'Die Erkennung zeigt verfügbare Apps. Ob das Spiel läuft, hängt von Hardware und Anbieter ab.')+'</p>';
  }
  function details(a){
    if(!a)return;
+   if(a.kind==='Emulator')return action('filter:3');
    const options=[],installer=setup(a);
    if(a.id==='app_steam')options.push(['book:steam','Steam-Konto']);
    if(native(a))options.push(['hub:launch:'+a.id,clientLabel(a)]);
@@ -111,6 +126,7 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
  }
  async function action(key){
    const [cmd,arg]=key.split(':');
+   if(cmd==='sort'){sort=(sort+1)%orders.length;write('appsOrder',sort);return render(true)}
    if(cmd==='refresh'){await refresh();render(true);return show('App-Liste aktualisiert.')}
    if(cmd==='sample'&&demo()&&Object.hasOwnProperty.call(samples,arg)){
      sample=arg;write('appsProfile',sample);return render();
@@ -132,6 +148,7 @@ window.ZHub=({browser,webplay,webSystems,host,catalog,get,btn,esc,ico,dialog,clo
    page=0;
    if(demo()&&Object.hasOwnProperty.call(samples,key))sample=key;
  },update:h=>{hardware=h||{}},step:delta=>{
-   const n=demo()||inside()?4:5;page=(page+delta+n)%n;render();
+   if(play.active())return play.step(delta);
+   const n=pageCount();page=(page+delta+n)%n;render();
  }};
 };

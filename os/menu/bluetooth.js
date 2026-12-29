@@ -134,7 +134,7 @@ const osInputs=(()=>{
    const hint=joy?'<div class="bt-sides">'+['L','R'].map(side=>'<span class="'+(sides.has(side)?'bt-paired':'')+'">'+
     side+' · '+(sides.has(side)?'Verbunden':'Offen')+'</span>').join('')+'</div>'+
     '<p>Einzeln mit SL und SR oben halten. L und R bilden ein Paar. Nur für die erste Switch, ohne Joy-Con 2.</p>':
-    '<p>Dolphin benötigt für Spieler 1 eine DolphinBar oder direkten Bluetooth-Zugriff. Die Menükopplung allein reicht nicht.</p>'+
+    '<p>Für Wii-Spiele benötigt Spieler 1 eine kompatible Sensorleiste mit Bluetooth-Adapter oder direkten Bluetooth-Zugriff. Die Menükopplung allein reicht nicht.</p>'+
     '<p>IR-Zeiger mit aktiver Sensorleiste.</p>';
    const real=joy?'':button('real-wii','Real Wii Remote · '+(controls.realWii?'Ein':'Aus'),'bt-help');
    return '<div class="bt-columns bt-guide"><section><h3>'+icon(guide)+(joy?'Joy-Con':'Wii Remote / Plus')+'</h3>'+
@@ -180,7 +180,7 @@ const osInputs=(()=>{
      icon('pad')+'<span><strong>'+name(p)+'</strong><small>Wartet · '+transport(p)+'</small></span>'+ico('arrow'),'bt-device')).join('');
    const manual=list.some(p=>p.manual);
    let hint='USB hat Vorrang. Controller 1 steuert das Menü. '+
-     (manual?'Eigene Reihenfolge aktiv. ':'Weitere Controller erhalten automatisch den nächsten Platz, auch in unterstützten Emulatoren. ')+
+     (manual?'Eigene Reihenfolge aktiv. ':'Weitere Controller erhalten automatisch den nächsten Platz, auch in unterstützten Spielen. ')+
      'Pro Controller und Wii Remote zeigen die Nummer per LED, wenn der Treiber das unterstützt.';
    if(selected){
      hint=mixed&&usb>=4&&!wired(selected)?'Alle vier Plätze sind durch USB-Controller belegt.':
