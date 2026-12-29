@@ -15,7 +15,7 @@ PIXEL = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
 def exercise(browser, width, height, configured):
     page = browser.new_page(viewport=dict(width=width, height=height))
     page.set_default_timeout(5000)
-    errors, requests = [], []
+    errors, requests, profiles = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     pending = paid = owned = False
@@ -27,7 +27,18 @@ def exercise(browser, width, height, configured):
             return route.fulfill(content_type="text/html", body=PAGE)
         if url == URL+"api/apps":
             return route.fulfill(json=dict(platform="linux", apps=[], games=[],
+                                           localTitles=[dict(id="native:wesnoth",name="Wesnoth",source="Alpine Linux")],
                                            hardware=dict(model="Raspberry Pi 5", arch="arm64")))
+        if url == URL+"api/os" and route.request.post_data_json.get("action","").startswith("graphics-pro-"):
+            query = route.request.post_data_json
+            assert owned and query["id"] == "zlocal:native:wesnoth"
+            if query["action"] == "graphics-pro-set":
+                profiles.append(query)
+            targets = {f"{v}p": dict(width=v*16//9, height=v) for v in (1080,1440,2160)}
+            choice = query.get("resolution", "off")
+            return route.fulfill(json=dict(ok=True, supported=True, displayWidth=3840, displayHeight=2160,
+                                           active=choice!="off", refresh=120, targets=targets, resolution=choice,
+                                           fps=query.get("fps",60), fpsSupported=True, summary="Testanzeige"))
         if url == URL+"api/premium":
             op = route.request.post_data_json.get("action", "")
             if op.startswith("premium-"):
@@ -99,6 +110,18 @@ def exercise(browser, width, height, configured):
     page.locator('.zp-landing').wait_for()
     assert "19,99 €" in page.locator('#popup').inner_text()
     assert button("page:2").is_visible() and button("page:5").is_visible()
+    assert page.locator('.zp-card').count() == 7
+    for action in ("graphics","profiles","cup","saves"):
+        select("premium:"+action)
+        bounds()
+        if action == "graphics":
+            select("premium:graphics:tv")
+            select("premium:graphics:show:2")
+            page.locator('.zp-tv-demo[data-zp-tv="2"] canvas').wait_for()
+            assert not button('premium:graphics:use:2').count()
+            select("premium:graphics")
+        assert not profiles
+        back()
     select("premium:style")
     select("premium:theme:2")
     assert button("premium:use:2").count() == 0
@@ -111,7 +134,7 @@ def exercise(browser, width, height, configured):
     select("premium:diary")
     assert page.locator(".pstats-bars>div").count() == 7
     back()
-    assert page.evaluate("!Object.keys(localStorage).some(k=>/diary|premium/.test(k))")
+    assert page.evaluate("!Object.keys(localStorage).some(k=>/diary|premium|zocko[.]cup|zocko[.]player[.]/.test(k))")
     select("premium:info")
     assert set(requests) == {"premium-status"}
     if configured:
@@ -130,6 +153,62 @@ def exercise(browser, width, height, configured):
         page.locator(".zp-check img").wait_for()
         paid = True
         select("premium:refresh")
+        select("premium:graphics")
+        select("premium:graphics:pick:0")
+        select("premium:graphics:size:2160p")
+        select("premium:graphics:fps:120")
+        assert '3840 × 2160' in page.locator('#popup').inner_text()
+        assert not profiles
+        select("premium:graphics:save")
+        button("premium:graphics:off").wait_for()
+        assert profiles == [dict(action="graphics-pro-set",id="zlocal:native:wesnoth",resolution="2160p",fps=120)]
+        select("premium:graphics:off")
+        select("premium:graphics:size:1080p")
+        assert profiles[-1]["resolution"] == 'off'
+        select("premium:graphics:return")
+        select("premium:graphics:tv")
+        select("premium:graphics:show:2")
+        select("premium:graphics:use:2")
+        back()
+        pad("b")
+        press("page:1")
+        page.locator('main [data-item="demo:kurvenwind"]').first.click()
+        canvas = page.locator('#console[data-zp-tv="2"] > canvas')
+        canvas.wait_for()
+        assert canvas.evaluate("c=>c.clientWidth===innerWidth && c.clientHeight===innerHeight")
+        canvas.click()
+        toggle = page.locator('#console [data-fn=tv]')
+        toggle.click()
+        page.locator('#console[data-zp-tv="3"]').wait_for()
+        toggle.click()
+        page.locator('#console .pausepanel [data-fn=resume]').click()
+        page.locator('#console:not([data-zp-tv]) .deck-top').wait_for()
+        pad("l")
+        page.locator('#console .pausepanel [data-fn=quit]').click()
+        page.locator('#console').wait_for(state="hidden")
+        press("page:6")
+        press("premium:home")
+        select("premium:saves")
+        first_title = page.locator('#popup [data-action^="premium:saves:title:"]').first.get_attribute('data-action')
+        select(first_title)
+        button("premium:saves:slot:5").wait_for()
+        select("premium:saves:slot:1")
+        assert not button('premium:saves:load').count()
+        select(first_title)
+        select("premium:saves:page:0")
+        back()
+        select("premium:cup")
+        select("premium:cup:count:4")
+        select("premium:cup:start")
+        select("premium:cup:play:0")
+        select("premium:cup:result:0:1")
+        assert page.evaluate("JSON.parse(localStorage['zocko.cup.v1']).scores[0]") == 1
+        back()
+        select("premium:cup")
+        select("premium:cup:reset")
+        select("premium:cup:erase")
+        assert page.evaluate("!localStorage.getItem('zocko.cup.v1')")
+        back()
         select("premium:diary")
         assert page.evaluate("!localStorage.getItem('zocko.diary.enabled.v1')")
         select("pstats:enable")
@@ -159,6 +238,36 @@ def exercise(browser, width, height, configured):
         page.reload()
         page.locator('body[data-zp-style="grid"]').wait_for()
         button("premium:bars").wait_for()
+        press("premium:profiles")
+        select("premium:profiles:pick:1")
+        select("premium:profiles:edit:1")
+        select("premium:profiles:letter:0")
+        select("premium:profiles:save")
+        select("premium:profiles:pick:1")
+        select("premium:profiles:use:1")
+        assert not page.locator("body[data-zp-style]").count()
+        assert not button("premium:bars").count()
+        assert page.locator('.zp-badge').inner_text().strip() == 'Q'
+        press("page:6")
+        pad("x")
+        assert page.evaluate("JSON.parse(localStorage['zocko.player.1.favorites']).length===1 && !localStorage['zocko.favorites']")
+        press("premium:home")
+        select("premium:diary")
+        select("pstats:enable")
+        assert page.evaluate("localStorage['zocko.diary.enabled.v1.1']==='1' && !localStorage['zocko.diary.enabled.v1']")
+        page.reload()
+        page.locator('.zp-badge',has_text="Q").wait_for()
+        press("premium:profiles")
+        select("premium:profiles:pick:0")
+        select("premium:profiles:use:0")
+        page.locator('body[data-zp-style="grid"]').wait_for()
+        press("premium:profiles")
+        select("premium:profiles:pick:1")
+        select("premium:profiles:ask:1")
+        select("premium:profiles:clear:1")
+        assert page.evaluate("!localStorage['zocko.diary.enabled.v1.1'] && !localStorage['zocko.player.1.favorites']")
+        back()
+        pad("b")
         press("premium:bars")
         select("premium:default")
         button("premium:bars").wait_for(state="hidden")

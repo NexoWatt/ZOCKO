@@ -675,9 +675,20 @@ async function openCart(a){""")
     text = change(text, "const steam=/^steam:", "if(!r?.menu){await osSessions.refresh(true);return}\n   const steam=/^steam:")
     text = change(text, "transfers.boot();", "transfers.boot();osSessions.refresh();")
     # Store only in the OS. Leave the existing catalogue and standalone apps unchanged.
-    extra = ("premium_stats", "premium")
-    styles = "\n".join((HERE / (name + ".css")).read_text() for name in extra)
+    extra = ("premium_stats", "premium_cup", "premium_saves", "premium_profiles", "premium_graphics", "premium")
+    styles = "\n".join((HERE / (name + ".css")).read_text() for name in ("premium_stats", "premium_cup", "premium"))
     scripts = "\n".join((HERE / (name + ".js")).read_text() for name in extra)
+    text = change(text, 'window.Retro={preview,cover,', 'window.Retro={premiumDB:db,preview,cover,')
+    text = change(text, "const controls=Array.from(panel.querySelectorAll('button'));",
+                  """const tv=ownChip?null:window.zockoPremiumTV?.(root,screen,panel,()=>pause(true),notice);
+   const controls=Array.from(panel.querySelectorAll('button'));""")
+    text = change(text, "if(fn==='metrics'){", "if(fn==='tv'&&paused&&tv)return tv();\n     if(fn==='metrics'){")
+    # Keep the original local keys for the shared library, including before receipt verification.
+    text = change(text, "const read=(key,d)=>", """let premiumSlot=0;
+const playerKey=key=>'zocko.'+(premiumSlot&&['favorites','recent','playedAt','premiumLayout','tvPicture'].includes(key)?'player.'+premiumSlot+'.':'')+key;
+const read=(key,d)=>""")
+    text = change(text, "localStorage.getItem('zocko.'+key)", "localStorage.getItem(playerKey(key))")
+    text = change(text, "localStorage.setItem('zocko.'+key,JSON.stringify(v))", "localStorage.setItem(playerKey(key),JSON.stringify(v))")
     text = change(text, '</head>', '<style>' + styles + '</style>\n</head>')
     text = change(text, "const osSystem=(()=>{", scripts + "\nconst osSystem=(()=>{")
     text = change(text, "if(osInputs.back())return;", "if(osInputs.back()||premium.back())return;")
@@ -689,8 +700,11 @@ async function openCart(a){""")
     text = change(text, "transfers.boot();osSessions.refresh();",
                   "transfers.boot();osSessions.refresh();premium.boot();")
     text = change(text, "<h2>Retro Store</h2>", """<h2>ZOCKO Store</h2>'+btn('premium:home',ico('star')+' Premium','zp-entry')+'""")
+    text = change(text, ":'Spiel auswählen')+'</div>'+",
+                  ":streams().player()||'Spiel auswählen')+'</div>'+")
     text = change(text, "window.ZConsole({streams:()=>osStreams,", """window.ZConsole({streams:()=>({
    homeTitles:osStreams.homeTitles,
+   player:()=>premiumProfiles.badge(),
    shortcuts:(fast,quick)=>premium.shortcuts(quick)||osStreams.shortcuts(fast,quick),
    heading:()=>premium.heading()||osStreams.heading()
  }),""")
@@ -705,6 +719,7 @@ def install(target):
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
     shutil.copyfile(HERE / "premium_service.py", server.with_name("premium_service.py"))
+    shutil.copyfile(HERE / "premium_graphics.py", server.with_name("premium_graphics.py"))
     for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))

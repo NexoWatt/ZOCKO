@@ -2,7 +2,35 @@
 
 Unter **Store → Premium** zeigt ZOCKO OS eine kostenlose Vorschau. Auf einer eingerichteten Testkonsole lässt sich per QR-Code am Smartphone einmalig **19,99 €** über Stripe Checkout mit Karte oder PayPal simulieren. Es gibt kein Abo. Cloud-Abos und Spiele sind davon unabhängig.
 
-Der signierte Testbeleg schaltet drei Designs mit optionaler Bewegung, drei Schnellstartleisten mit je drei Plätzen und ein freiwilliges lokales Spieltagebuch frei. Das Tagebuch zeigt bis zu 14 Tage und schätzt Spielzeiten inklusive möglicher Pausen. Alle Personen an der Konsole können die Daten sehen. Über das Tagebuch lassen sie sich pausieren und löschen. Die bestehenden Funktionen einschließlich Remote Play und Cloud-Zugang sind ohne Kauf nutzbar.
+Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os/menu/GRAPHICS.md), der TV-Oberfläche, Remote Play und Cloud-Zugang bleiben kostenlos. Die Vorschau enthält Beispiele zum Ausprobieren. Sie ändert keine Spielstände und legt keine Spieltagebücher an.
+
+## Das Paket auf der Konsole
+
+| Funktion | So nutzt du sie |
+| --- | --- |
+| Grafik Pro | Wähle im Store oder im Spielprofil die gewünschte Startauflösung für ein unterstütztes lokales Spiel. Das TV-Bild im eingebauten Spieler lässt sich separat einstellen. |
+| Spielstandverlauf | Sichere vor einer schwierigen Stelle einen Stand auf einem von fünf Zusatzplätzen. Beim Wiederherstellen lässt sich der Wechsel rückgängig machen. |
+| Spielerprofile | Neben dem gemeinsamen Profil gibt es vier persönliche Startseiten. Wähle auf der Startseite den Profilnamen zum Wechseln. Beende vorher das laufende Spiel. |
+| Sofa-Turnier | Zwei bis acht Personen spielen alle einmal gegeneinander. Tragt Sieg oder Unentschieden selbst ein. Die Konsole speichert Spielplan und Tabelle lokal, auch wenn ihr das Spiel wechselt. Ergebnisse lassen sich korrigieren. |
+| Designs | Wähle eine von drei Farbwelten. Bewegung ist optional. |
+| Schnellstart | Lege drei Leisten mit je drei Plätzen an. Eine davon ersetzt auf Wunsch die automatische Auswahl. |
+| Spieltagebuch | Nur nach Zustimmung des jeweiligen Profils. Sieh die letzten beiden Wochen und deine meistgespielten Titel, pausiere oder lösche die Aufzeichnung. Externe Pausen können in den geschätzten Spielzeiten enthalten sein. |
+
+### Grafik und TV-Bild
+
+Wähle **Grafik Pro → Spiel → Full HD, QHD oder 4K UHD** und speichere. Die Vorschau zeigt die tatsächliche Zielgröße für das aktive Display. ZOCKO erhält die Proportionen und fordert maximal 3.840 × 2.160 Pixel an. Starte das Spiel anschließend neu über ZOCKO. Ein Wechsel zu einem Standardprofil hebt die Pro-Auswahl auf. Mit **Pro ausschalten** gilt wieder das vorherige freie Profil.
+
+Das funktioniert mit ausgewählten Steam-Titeln mit bekannten Startparametern, etwa mit Source, Unity und Unreal, sowie mit unterstützten Linux-Spielen und dem virtuellen Wine-Desktop. Für Source, Pingus, Wesnoth und kompatibles DXVK stehen zusätzlich 30, 60 und 120 FPS als Ziel zur Wahl. ZOCKO begrenzt das Ziel auf die erkannte Bildwiederholrate. Die Hardware und das Spiel bestimmen die erreichbare Bildrate. Bei Rucklern zuerst eine kleinere Auflösung probieren. Cloud- und Remote-Streams sowie externe Emulatoren bleiben davon unberührt.
+
+Wähle für den eingebauten Spieler **Grafik Pro → TV-Bild für Retro-Spiele** oder **Pause → Bild**. Im TV-Vollbild, mit Röhrenoptik oder mit LCD-Raster verschwinden die Bildschirmtasten. Spiele mit Controller oder Tastatur. Drücke die linke Schultertaste oder Esc, oder tippe ins Bild. Wähle im Pausemenü wieder **Standard** für Touch-Steuerung. Die Modi vergrößern die Darstellung bei gleicher interner Auflösung. Der separate 16-Tasten-Modus von CHIP-8 bleibt unverändert.
+
+### Gemeinsame und persönliche Daten
+
+Jedes Profil hat eigene Favoriten, einen lokalen Verlauf, sein Design, die TV-Bild-Einstellung, Schnellstarts und ein eigenes optionales Tagebuch. Profile sind frei wechselbar. Sie bieten keine Zugriffssperre. Spiele, Spielstände, lokale Startparameter, externe Konten, Cloud-Daten und das aktuelle Turnier teilen sich alle. Zurücksetzen eines Zusatzprofils löscht nur dessen Einstellungen und Verlauf.
+
+Für den **Spielstandverlauf** im eingebauten Spieler zuerst **Pause → Speichern** wählen und das Spiel vollständig beenden. Im Store oder über das Spielprofil den Titel und dann einen Platz auswählen. Nach dem Wiederherstellen das Spiel starten und **Pause → Laden** wählen. Das funktioniert bei eingebauten NES- und Game-Boy-Titeln mit Speicherfunktion sowie passenden lokal importierten Modulen. Der zuletzt ersetzte Archivplatz und die Sicherung vor der letzten Wiederherstellung bleiben getrennt verfügbar. Die bisherige Funktion **Vorheriger** bleibt bestehen. Alle Kopien liegen auf demselben Gerät. Ein Export auf einen anderen Datenträger schützt zusätzlich vor einem Kartenausfall. Die Lizenzsicherung enthält keine Spielstände.
+
+## Quellcode und Testbeleg
 
 Die freie Oberfläche und der Testserver stehen im Repository. Eine veränderte Open-Source-Version kann die lokale Abfrage auslassen. Der Beleg bestätigt die Herkunft des Pakets und bietet keinen Kopierschutz.
 

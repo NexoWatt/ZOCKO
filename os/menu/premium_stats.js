@@ -1,6 +1,7 @@
 // Installed only on ZOCKO OS. Entitlement and permission to record are separate.
 const premiumStats=(()=>{
- const permission='zocko.diary.enabled.v1',storage='zocko.diary.days.v1';
+ const optKey='zocko.diary.enabled.v1',daysKey='zocko.diary.days.v1';
+ let permission=optKey,storage=daysKey;
  const DAY=86400000,limit=32,back=['premium:home','Zurück'],erase=['pstats:delete','Daten löschen'];
  const days=new Map(),engines=new WeakMap();
  let allowed=false,recording=false,previous=null,timer,generation=0,error='';
@@ -103,15 +104,18 @@ const premiumStats=(()=>{
    window.addEventListener('blur',clearSample);
    sample(++generation);
  }
- function start(){
+ function start(slot=0){
    if(allowed)return;
+   const suffix=slot?'.'+slot:'';
+   permission=optKey+suffix;
+   storage=daysKey+suffix;
    allowed=true;error='';
    try{
      load();
      if(localStorage.getItem(permission)==='1')begin();
    }catch{fail()}
  }
- function stop(){halt();allowed=false;days.clear();error=''}
+ function stop(){halt();allowed=false;days.clear();error='';permission=optKey;storage=daysKey}
 
  const duration=ms=>ms>0&&ms<60000?'unter 1 Min.':(ms>=3600000?Math.floor(ms/3600000)+' Std. ':'')+
    (Math.floor(ms/60000)%60)+' Min.';
@@ -162,7 +166,7 @@ const premiumStats=(()=>{
  }
  function action(cmd){
    if(cmd==='delete')return dialog('Spieltagebuch löschen?',
-     'Die Aufzeichnung endet und alle Zeiten auf diesem Gerät werden gelöscht. Spiele und Spielstände bleiben erhalten.',
+     'Die Aufzeichnung endet und die Zeiten dieses Profils werden gelöscht. Spiele und Spielstände bleiben erhalten.',
      [[allowed?'pstats:open':'premium:home','Abbrechen'],['pstats:confirm-delete','Jetzt löschen']]);
    if(cmd==='confirm-delete'&&modal.querySelector('[data-action="pstats:confirm-delete"]')){
      halt();days.clear();error='';

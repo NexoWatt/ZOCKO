@@ -249,7 +249,7 @@ def _j3455_hd500(device):
             name, re.I) for name in adapters)
 
 
-def _profile(key, emulator, mode, client=None):
+def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     d = hardware.request({"action": "hardware"})
     if not d.get("ok"):
         raise ValueError
@@ -366,14 +366,21 @@ def _profile(key, emulator, mode, client=None):
     processor = d.get("cpuModel") or ("ARM64" if arm else "x86-64")
     device = " · ".join(filter(None, (d.get("model"), processor, gpu, f"{cores} Threads" if cores else None,
                                       f"{ram} MiB RAM" if ram else None, display)))
-    return dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
-                fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend, nativePC=native_pc)
+    profile = dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
+                   fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend, nativePC=native_pc)
+    if key.startswith(("steam:", "exe:", "native:")):
+        import premium_graphics
+        premium_graphics.apply(profile, key, screen, reset=reset_pro)
+    return profile
 
 
 def request(data):
     """Only a catalogue key, optional emulator tag and enumerated mode cross the API."""
     if type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
+    if data.get("action") in ("graphics-pro-status", "graphics-pro-set"):
+        import premium_graphics
+        return premium_graphics.request(data)
     global _METER
     key, emulator = _key(data.get("id")), data.get("emulator", "")
     if not isinstance(emulator, str) or emulator not in ("", *retro.RETRO, *EMULATORS.values()):
@@ -397,7 +404,7 @@ def request(data):
     if not key or fields != set(data):
         return {"ok": False}
     try:
-        profile = _profile(key, emulator, _mode(key, mode))
+        profile = _profile(key, emulator, _mode(key, mode), reset_pro=mode is not None)
         if emulator in retro.RETRO and key.startswith(("rom:", "pack:")):
             with LOCK:
                 if data.get("enabled") is True:
@@ -625,8 +632,12 @@ def prepare(argv, game_id=None, *, session=None):
             return argv
         mode = _mode(key)
         if mode == "off":
-            return argv
+            import premium_graphics
+            if not premium_graphics.selected(key):
+                return argv
         p = _profile(key, emulator, mode, args[:-2] if key.startswith("steam:") else None)
+        if mode == "off" and not p.get("proActive"):
+            return argv
         target, level, scale = p["backend"], p["level"], p["scale"]
         w, h, fps = str(p["width"]), str(p["height"]), str(p["fps"])
         size = f"{w}x{h}"

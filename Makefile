@@ -18,6 +18,10 @@ preview: ui
 .PHONY: test-store
 test-store: ui
 	node os/menu/test_premium_stats.js
+	node os/menu/test_premium_cup.js
+	node os/menu/test_premium_saves.js
+	python3 -B os/menu/test_premium_graphics.py
+	python3 -B os/menu/test_game_graphics.py
 	python3 -B os/menu/test_premium_service.py
 	ZOCKO_TEST_OS=1 node --test commerce/test.mjs
 	python3 -B os/menu/check_premium.py
@@ -82,6 +86,9 @@ test: ui
 	python3 -B os/menu/test_hdmi_test.py
 	node os/menu/test_stream_home.js
 	node os/menu/test_premium_stats.js
+	node os/menu/test_premium_cup.js
+	node os/menu/test_premium_saves.js
+	python3 -B os/menu/test_premium_graphics.py
 	python3 -B os/menu/test_premium_service.py
 	python3 -B os/menu/test_link_speed.py
 	python3 -B os/menu/test_net_probe.py

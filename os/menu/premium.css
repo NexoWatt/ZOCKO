@@ -76,3 +76,69 @@ body[data-zp-style="wave"] .hub-art,.zp-wave{
  .zp-art{height:13vh}
  .zp-art .ico{width:2.8em;height:2.8em}
 }
+/* The four game features and the three smaller personalisation tools fit on one TV screen. */
+#popup .dialog.zp-landing{width:min(92vw,65em);padding:1.55em 1.8em}
+.zp-landing .zp-price{margin:.85em 0 1.15em}
+.zp-featured{grid-template-columns:repeat(4,minmax(0,1fr))}
+.zp-featured .zp-art{height:min(14vh,6em)}
+.zp-art.zp-cup-art{--zp-base:#37220f;--zp-glow:#b85810;--zp-accent:#ffe89f}
+.zp-cup-art:before{background:repeating-conic-gradient(from 6deg at 50% 85%,#ffe4a635 0 7deg,transparent 7.5deg 16deg)}
+.zp-grid-art b{font-size:3.1em;letter-spacing:-.07em;font-weight:900;color:#c0ffea;transform:skewX(-10deg);text-shadow:0 .09em #084b64}
+.zp-small{margin-top:1em}
+#popup .zp-small button.zp-card{display:grid;grid-template-columns:3.2em minmax(0,1fr);align-items:center;gap:.12em .65em;padding:.6em}
+.zp-small .zp-card .zp-art{grid-row:span 2;height:3.15em}
+.zp-small .zp-art .ico{width:1.9em;height:1.9em}
+.zp-small .zp-card strong,.zp-small .zp-card>span:last-child{margin:0}
+.zp-users,.zp-modes{display:flex;gap:.9em;margin:1.2em 0}
+.zp-modes>div,#popup .zp-users .zp-user{
+ flex:1;display:grid;justify-items:center;align-content:center;min-width:0;
+ gap:.4em;white-space:normal;overflow-wrap:anywhere;padding:1.2em .5em;background:#0d1421;
+ border-radius:.9em;border:1px solid #ffffff24;font-weight:500;line-height:1.25;color:#bcc8df
+}
+.zp-modes strong{font-size:1.45em;color:var(--acid);letter-spacing:-.035em}
+.zp-users strong{color:#fff;font-size:1.05em;max-width:100%}
+.zp-users .zp-user b{display:grid;place-items:center;background:linear-gradient(145deg,#424a6d,#20273d);border-radius:1em;width:3.85em;height:3.85em}
+.zp-user:nth-child(2) b{background:linear-gradient(135deg,#0d9180,#114264)}
+.zp-user:nth-child(3) b{background:linear-gradient(135deg,#9259df,#373a87)}
+.zp-user:nth-child(4) b{background:linear-gradient(135deg,#d67824,#9b2b30)}
+.zp-user:nth-child(5) b{background:linear-gradient(135deg,#cb5083,#70318a)}
+.zp-users .ico{width:2em;height:2em;color:white}
+.zp-users .zp-user span{font-size:.85em}
+.zp-badge{display:flex;align-items:center;gap:.5em;max-width:100%;font-size:1em;letter-spacing:.03em;color:var(--acid);padding:.45em .82em;background:#070c1e6e;border-radius:2em}
+.zp-badge .ico{width:1.2em}
+.zp-keys{display:grid;grid-template-columns:repeat(10,1fr);gap:.72em;padding:.45em}
+#popup .zp-keys button{min-width:0;padding:0;min-height:2.4em;height:auto}
+.zp-name{font-size:1.4em;font-weight:700;color:var(--acid);margin:.6em 0}
+@media(orientation:portrait){
+ .zp-users,.zp-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .zp-keys{grid-template-columns:repeat(6,1fr)}
+ .zp-featured{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #popup .zp-featured button.zp-card{display:flex}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #popup .dialog.zp-landing{padding:1em 1.3em;font-size:clamp(11px,1.39vw,14px)}
+ .zp-landing .zp-price{margin:.55em 0 .75em}
+ .zp-landing .zp-grid,.zp-users{gap:.8em}
+ .zp-featured .zp-art{height:11vh}
+ .zp-small{margin-top:.8em}
+}
+.zp-tv-demo{position:relative;height:min(32vh,15em);margin:.8em 0;display:grid;place-items:center;overflow:hidden;border-radius:.85em;background:#030609}
+.zp-tv-demo canvas{width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated}
+.zp-tv-demo[data-zp-tv="0"] canvas{width:66%;height:75%}
+#console[data-zp-tv]{background:#000;padding:0}
+#console[data-zp-tv]>canvas{grid-area:1/1/-1/-1;filter:none;object-fit:contain}
+#console[data-zp-tv]>:is(.joy,.deck-top,.deck-bottom){display:none}
+#console[data-zp-tv]>.pausepanel{z-index:3}
+#console .pausepanel:has([data-fn="tv"]) .dialog{width:min(90vw,48em)!important}
+:is(#console,.zp-tv-demo):is([data-zp-tv="2"],[data-zp-tv="3"])::after{
+ content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+ --step:clamp(3px,.54vh,9px);
+ background:repeating-linear-gradient(0deg,#0005 0 24%,transparent 25% 100%) 0 0/100% var(--step),
+            radial-gradient(ellipse at center,transparent 58%,#0007)
+}
+:is(#console,.zp-tv-demo)[data-zp-tv="3"]::after{
+ background:linear-gradient(90deg,#08142459 22%,transparent 23%),
+            linear-gradient(#08142459 22%,transparent 23%);
+ background-size:var(--step) var(--step)
+}
+.zp-tv-demo[data-zp-tv]::after{--step:clamp(2px,.4vh,8px)}

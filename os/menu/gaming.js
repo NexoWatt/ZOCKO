@@ -196,6 +196,7 @@ window.zockoGames=(()=>{
  const graphicsKey=a=>steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
  function options(a,internal){
    const list=[];
+   if(premium.active()&&premiumSaves.supports(a))list.push(['premium:saves:title:'+a.id,'Spielstandverlauf']);
    const supported=!a.system||emulatorChoice(a)?.armEngine||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
    if(!internal&&supported&&graphicsKey(a))list.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
    if(steamId(a))list.push(['games:requirements:'+steamId(a),'Steam-Anforderungen']);
@@ -214,10 +215,11 @@ window.zockoGames=(()=>{
      const n64=emulator==='mupen64plus_next'&&osN64.supports(a);
      if(mode&&n64)osN64.reset(id);
      const custom=n64&&osN64.mode(id)!=='auto';
-     const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
+     const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(!r.proActive&&m===r.mode?'✓ ':'')+name]);
+     if(premium.active()&&r.proSupported)buttons.push(['premium:graphics:title:'+id,(r.proActive?'✓ ':'')+'Grafik Pro']);
      if(typeof r.meter==='boolean')buttons.push(['games:meter:'+(r.meter?'off':'on')+':'+id,'RetroArch-FPS '+(r.meter?'ausblenden':'anzeigen')]);
      menu(a.name,custom?'N64 · Spezialprofil aktiv':r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
-       facts([['Auswahl',profiles[r.mode]],['Beim Start',custom?'N64 · Bild und Ton':r.label]])+
+       facts([['Auswahl',r.proActive?'Grafik Pro':profiles[r.mode]],['Beim Start',custom?'N64 · Bild und Ton':r.label]])+
        '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(custom?'Eine neue Grafikauswahl ersetzt das N64-Spezialprofil.':r.note)+'</div>'+
        (r.meter?'<div class="local-note">Ab dem nächsten Start für dieses Spiel bis zum Neustart. Die Anzeige zählt die Ausgabe von RetroArch, auch bei wiederholten Spielbildern.</div>':''));
    });

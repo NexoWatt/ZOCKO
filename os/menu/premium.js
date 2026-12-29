@@ -11,15 +11,18 @@ const premium=(()=>{
  let current={}, updating=false, requestId=0, viewItems=[], timer;
  const active=()=>current.active===true;
  const themes=()=>active()?current.pack.themes:demo;
- const config=read('premiumLayout',null);
- const layout={
+ function loadLayout(){
+  const config=read('premiumLayout',null);
+  return {
    theme:Number.isInteger(config?.theme)?config.theme:-1, motion:config?.motion===true,
    bar:Number.isInteger(config?.bar)?config.bar:-1,
    lists:labels.map((_,i)=>[0,1,2].map(j=>{
      const id=config?.lists?.[i]?.[j];
      return typeof id==='string'?id:'';
    }))
- };
+  };
+ }
+ let layout=loadLayout();
  const focus=id=>choose([...modal.querySelectorAll('button')].find(b=>b.dataset.action===id));
  function panel(title,summary,actions,body='',parent='home'){
    clearTimeout(timer);
@@ -72,13 +75,19 @@ const premium=(()=>{
      show('Nur für diese Sitzung aktiv. Prüfe den lokalen Speicher.');
    appearance();
  }
+ function switchPlayer(slot){
+   premiumStats.stop();
+   premiumProfiles.load(slot);
+   layout=loadLayout();
+   appearance();
+   if(active())premiumStats.start(slot);
+ }
  function accept(data){
    const was=active();
    current=data;
-   appearance();
-   if(active()&&!was)premiumStats.start();
-   if(!active()&&was)premiumStats.stop();
-   if(was!==active()&&tab===0&&modal.hidden)render(true);
+   if(was===active())return appearance();
+   switchPlayer(active()?premiumProfiles.saved():0);
+   if(!pcOpen&&[0,1,6].includes(tab))render(true);
  }
  async function call(op){
    try{return await hostAPI('premium',{action:'premium-'+op})}
@@ -95,21 +104,30 @@ const premium=(()=>{
    const data=await call('status');
    if(n===requestId&&data?.ok)accept(data);
  }
- function card(id,icon,name,info,decoration){
-   return btn('premium:'+id,'<span aria-hidden="true" class="zp-art '+decoration+'">'+ico(icon)+'</span>'+
+ function card(id,symbol,name,info,decoration){
+   return btn('premium:'+id,'<span aria-hidden="true" class="zp-art '+decoration+'">'+symbol+'</span>'+
      '<strong>'+name+'</strong><span>'+info+'</span>','zp-card');
  }
+ const glyph=path=>'<svg class="ico" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+ const trophy=glyph('M8 4h16v6q0 9-8 9t-8-9zM8 7H3v2q0 6 6 6m15-8h5v2q0 6-6 6m-7 4v6m-6 2h12M16 8v6m-2-4 2-2');
+ const rewind=glyph('M4 13a12 12 0 1 1 1 9M3 6v8h8M16 9v8l5 3');
+ const group=glyph('M11 5a5 5 0 1 1 0 10 5 5 0 1 1 0-10M2 26c0-11 18-11 18 0M21 6a4 4 0 1 1 0 8M22 18q7 1 7 8');
  function landing(message=''){
    const owned=active();
    const title=owned?'Premium · Testlizenz':current.enabled?'Premium · Testmodus':'Premium · Vorschau';
-   const hint=message||(owned?'Deine Extras sind auf diesem Gerät auch offline verfügbar.':
-     'Remote Play, Cloud-Zugang, Controller und Updates bleiben kostenlos. Abos der Anbieter sind separat.');
+   const hint=message||(owned?'Aktives Profil · '+premiumProfiles.name(premiumSlot)+'   /   Die Extras sind auch offline verfügbar.':
+     'Alle bisherigen Funktionen bleiben kostenlos. Externe Spiele und Abos sind separat.');
    const intro='<div class="zp-price"><div><b>'+price+'</b> einmalig · kein Abo</div><small>'+
      (current.pending?'Testzahlung offen':current.enabled?'Testbetrieb · keine Abbuchung':'Verkauf noch nicht gestartet')+'</small></div>';
-   const cards='<div class="zp-grid">'+
-     card('style','proton','Designs','Drei Farbenwelten mit optionaler Bewegung.','zp-orbit')+
-     card('bars','pad','Schnellstart','Drei eigene Leisten mit je drei Plätzen.','zp-grid-art')+
-     card('diary','tune','Spieltagebuch','Spielzeiten und Top-Spiele lokal ansehen.','zp-wave')+'</div>';
+   const cards='<div class="zp-grid zp-featured">'+
+     card('graphics','<b>4K</b>','Grafik Pro','Bis zu 4K für lokale Titel und TV-Bild für Retro.','zp-grid-art')+
+     card('saves',rewind,'Spielstandverlauf','Fünf Zusatzplätze je kompatiblem Retro-Spiel.','zp-orbit')+
+     card('profiles',group,'Spielerprofile','Vier eigene Startseiten für deine Familie.','zp-wave')+
+     card('cup',trophy,'Sofa-Turnier','Spielplan und Tabelle für 2 bis 8 Personen.','zp-cup-art')+'</div>'+
+     '<div class="zp-grid zp-small">'+
+     card('style',ico('proton'),'Designs','Drei Farbwelten','zp-orbit')+
+     card('bars',ico('pad'),'Schnellstart','Drei eigene Leisten','zp-grid-art')+
+     card('diary',ico('tune'),'Spieltagebuch','14 Tage im Blick','zp-wave')+'</div>';
    const options=[];
    if(owned)options.push(['premium:backup','Testlizenz sichern']);
    else if(current.enabled)options.push([current.pending?'premium:resume':'premium:info',current.pending?'Test fortsetzen':'Testkauf mit PayPal oder Karte']);
@@ -230,6 +248,10 @@ const premium=(()=>{
    const [op,a,b,c]=key.split(':'),i=Number(a),j=Number(b),n=Number(c);
    const valid=x=>Number.isInteger(x)&&x>=0&&x<3;
    if(key==='home')return request('status');
+   if(op==='graphics')return premiumGraphics.action(key);
+   if(op==='profiles')return premiumProfiles.action(key);
+   if(op==='cup')return premiumCup.action(key.slice(4)||'open');
+   if(op==='saves')return premiumSaves.action(key);
    if(key==='info')return info();
    if(key==='style')return style();
    if(key==='bars')return bars();
@@ -273,5 +295,5 @@ const premium=(()=>{
      focus('premium:pick:'+i+':'+j+':0');
    }
  }
- return {action,boot,back,move,stats,heading,shortcuts};
+ return {action,boot,back,move,stats,heading,shortcuts,active,panel,focus,switchPlayer};
 })();

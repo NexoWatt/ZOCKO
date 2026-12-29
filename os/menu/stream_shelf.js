@@ -1,8 +1,13 @@
 // Only the OS launcher resolves cloud identifiers into validated destinations.
 const osStreams=(()=>{
  let live={}, recentPages=[], stats={}, busy=false, again=false, played=[], fresh=[], detected=false;
- let times=read('playedAt',{}), offset=0;
- if(!times||typeof times!=='object'||Array.isArray(times))times={};
+ let times,offset;
+ function loadHistory(){
+   times=read('playedAt',{});
+   if(!times||typeof times!=='object'||Array.isArray(times))times={};
+   offset=0;
+ }
+ loadHistory();
  const visible=()=>read('lunaTiles','auto')==='show'||(read('lunaTiles','auto')==='auto'&&detected);
  const known=g=>['xbox','luna'].includes(g.provider)&&/^[a-f0-9]{24}$/.test(g.id);
  const local=a=>a&&(a.system||a.localId||a.isGame||a.kind==='Offline'||a.id==='jet')&&(a.available!==false||a.localId||a.id==='jet');
@@ -392,5 +397,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {mode,preferHD,launchId,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
+ return {mode,preferHD,launchId,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId,loadHistory};
 })();
