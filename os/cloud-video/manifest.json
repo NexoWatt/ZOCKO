@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "ZOCKO · Cloud-Video",
+  "description": "Wählt im geöffneten Streaming-Menü einmalig 720p, wenn die Option eindeutig verfügbar ist.",
+  "version": "1.0",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": [
+      "https://play.xbox.com/*",
+      "https://www.xbox.com/*/play",
+      "https://www.xbox.com/*/play?*",
+      "https://www.xbox.com/*/play/*",
+      "https://www.xbox.com/play",
+      "https://www.xbox.com/play?*",
+      "https://www.xbox.com/play/*",
+      "https://play.geforcenow.com/*"
+    ],
+    "exclude_globs": [
+      "https://*.xbox.com/remoteplay*",
+      "https://*.xbox.com/??-??/remoteplay*",
+      "https://*.xbox.com/play/remoteplay*",
+      "https://*.xbox.com/??-??/play/remoteplay*"
+    ],
+    "js": ["video.js"],
+    "run_at": "document_idle"
+  }]
+}

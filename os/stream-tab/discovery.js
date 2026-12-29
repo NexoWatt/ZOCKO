@@ -5,6 +5,8 @@
  const labels=/^(?:neu(?: bei (?:amazon )?luna| (?:im|bei) (?:xbox )?game pass)?|neu hinzugefügt|kürzlich (?:hinzugefügt|erschienen)|neue spiele|new(?: (?:on|to) (?:amazon )?luna| (?:to|on) (?:xbox )?game pass)?|recently added|new releases|new games)$/i;
  let sent='', timer;
  function scan(){
+   // The Xbox catalogue can navigate to a private console in the same document.
+   if(/\/remoteplay(?:\/|$)/i.test(location.pathname))return;
    // WebRTC attaches a MediaStream through srcObject, usually with no src
    // attribute at all. Skip the catalogue walk while the player is running.
    if(document.hidden||Array.from(document.querySelectorAll('video')).some(v=>

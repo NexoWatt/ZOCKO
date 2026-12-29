@@ -9,6 +9,8 @@ function route(address){
   const provider=sites.get(u.hostname);
   if(!provider||u.protocol!=='https:'||u.port||u.username||u.password)return;
   const path=u.pathname.replace(/\/$/,'');
+  if(provider==='xbox'&&/^\/(?:[a-z]{2}-[a-z]{2}\/)?(?:play\/)?remoteplay(?:\/|$)/i.test(path))
+    return {provider,game:'',remote:true};
   const game=provider==='luna' ? /^\/game\/[A-Za-z0-9_-]{1,100}(?:\/[A-Z0-9]{10})?$/.test(path) :
     /^\/(?:[a-z]{2}-[a-z]{2}\/)?(?:play\/)?(?:products|games)\/(?:[A-Za-z0-9_-]{1,100}\/)?[A-Z0-9]{12}$/i.test(path)||
     /^\/(?:[a-z]{2}-[a-z]{2}\/)?products\/[A-Z0-9]{12}\/[A-Za-z0-9_-]{1,100}$/i.test(path);
@@ -88,9 +90,29 @@ chrome.tabs.onActivated.addListener(({tabId})=>chrome.tabs.get(tabId).then(attac
 chrome.tabs.onRemoved.addListener(id=>{if(id===owner){reset();scan()}});
 chrome.runtime.onStartup.addListener(scan);
 scan();
-chrome.runtime.onMessage.addListener((message,sender)=>{
+function validVideo(video){
+  return Array.isArray(video)&&video.length===2&&
+    [240,100].every((max,i)=>Number.isInteger(video[i])&&video[i]>=0&&video[i]<=max);
+}
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  const here=route(sender.tab?.url);
   if(!port||sender.id!==chrome.runtime.id||sender.tab?.id!==owner||!sender.tab.active||
-     sender.frameId!==0||route(sender.tab.url)?.provider!==scope)return;
+     sender.frameId!==0||here?.provider!==scope)return;
+  // Remote Play is not a public game page. Forward only a fixed controller
+  // hint, never a URL, console identifier, video report or catalogue entry.
+  if(here.remote||message?.remote!==undefined){
+    if(scope!=='xbox'||!here.remote||sender.url!==sender.tab.url)return;
+    if(message?.remote==='setup'&&Object.keys(message).length===1){
+      port.postMessage({remote:'setup'});
+      reply(true);
+    }
+    if(message?.remote==='playing'&&message.live===true&&message.padReady===true&&
+       validVideo(message.video)&&message.video[0]>0){
+      port.postMessage({remote:'playing'});
+      reply(true);
+    }
+    return;
+  }
   if(scope==='luna'&&message?.lunaHint===true){port.postMessage({lunaHint:true});return}
   if(Array.isArray(message?.fresh)){
     const fresh=[...new Set(message.fresh.slice(0,4).map(url=>{
@@ -101,7 +123,7 @@ chrome.runtime.onMessage.addListener((message,sender)=>{
     return;
   }
   const video=message?.video;
-  if(Array.isArray(video)&&video.length===2&&[240,100].every((max,i)=>Number.isInteger(video[i])&&video[i]>=0&&video[i]<=max)){
+  if(validVideo(video)){
     const playing=message.live===true&&video[0]>0&&playingPage(sender.tab.url);
     const report=playing?{video,playing}:{video};
     if(playing&&message.padReady===true)report.padReady=true;

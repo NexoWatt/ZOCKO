@@ -247,6 +247,7 @@ def serve(handoff=None):
         games=[]
         started=False
         pad_pending=False
+        remote_playing=False
         playing_until=0
         readings={}
         pending=None
@@ -261,13 +262,26 @@ def serve(handoff=None):
                     if "game" in msg or "video" in msg or "playing" in msg or "clear" in msg:
                         playing_until=0
                     item=title(provider,msg.get("game"))
-                    if item:
+                    if provider=="xbox" and msg in ({"remote":"setup"}, {"remote":"playing"}):
+                        # Controller mode only. A console session has no catalogue
+                        # identifier and must never be attributed to a previous game.
+                        playing_until=0
+                        if msg["remote"]=="setup":
+                            remote_playing=False
+                            if handoff:
+                                handoff(provider, remote_setup=True)
+                        elif not remote_playing and handoff:
+                            # Retry a lost X11 focus race, never a successful handoff.
+                            remote_playing=handoff(provider) is not False
+                    elif item:
+                        remote_playing=False
                         if not games or games[0]["id"]!=item["id"]:
                             readings.clear()
                             pad_pending=True
                         games=visit(games,item)
                         started=False
                     elif msg=={"clear":True}:
+                        remote_playing=False
                         games=[]
                         stats={}
                         readings.clear()
@@ -473,6 +487,6 @@ if __name__=="__main__":
             import stream_session
             sys.path.insert(0,"/usr/lib/zocko")
             import web_keyboard
-            serve(lambda provider: stream_session.game_ready(provider, web_keyboard))
+            serve(lambda provider, **options: stream_session.game_ready(provider, web_keyboard, **options))
         except (ValueError,OSError,EOFError,KeyError,struct.error,TypeError):
             pass

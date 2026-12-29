@@ -6,10 +6,111 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
-from browser_bar import Keyboard, Navigation, external_window
+from browser_bar import Keyboard, Navigation, PairWindows, external_window
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_mode_waits_only_for_automatic_hide_in_same_window(self):
+        for mode in ("remote-setup", "playing"):
+            for main,automatic,direct,manual in ((False,True,False,False), (True,False,False,False),
+                                                 (True,True,True,False), (True,True,False,True)):
+                nav = Navigation(main_stream=main)
+                nav.automatic, nav.direct, nav.manual = automatic, direct, manual
+                self.assertFalse(nav.defer_mode(7,mode,12))
+                self.assertIsNone(nav.after_auto_hide(7,12.5))
+            nav = Navigation(main_stream=True)
+            nav.automatic = True
+            for xid,now in ((9,12.4), (7,11.9), (7,13)):
+                self.assertTrue(nav.defer_mode(7,mode,12))
+                self.assertIsNone(nav.after_auto_hide(xid,now))
+                self.assertIsNone(nav.after_auto_hide(7,12.5))
+            self.assertTrue(nav.defer_mode(7,mode,12))
+            nav.manual = True
+            self.assertIsNone(nav.after_auto_hide(7,12.5))
+            nav.manual = False
+            self.assertTrue(nav.defer_mode(7,mode,12))
+            self.assertEqual(nav.field("hide",True), "close")
+            request = nav.after_auto_hide(7,12.7)
+            nav.game = mode == "remote-setup"
+            self.assertEqual(nav.setup(request,False), mode == "remote-setup")
+            self.assertEqual(nav.handoff(request,False), mode == "playing")
+
+    def test_field_switch_in_panel_then_back_and_confirm(self):
+        for pairing in (False,True):
+            for action,key in (("next","Tab"), ("prev","Shift+Tab")):
+                nav,keyboard = Navigation(pairing=pairing),Keyboard()
+                self.assertEqual(nav.route("ok",[]), "click")
+                self.assertEqual(keyboard.action(action), key)
+                nav.delivered(key)
+                self.assertEqual(keyboard.action("close"), "close")
+                self.assertEqual(nav.route("ok",[]), "Return")
+
+    def test_setup_only_when_requested_and_game_resumes(self):
+        for main in (False, True):
+            nav = Navigation(main_stream=main)
+            nav.game = True
+            self.assertFalse(nav.setup("remote-setup", True))
+            self.assertFalse(nav.setup("keyboard", False))
+            self.assertEqual(nav.setup("remote-setup", False), main)
+            self.assertFalse(nav.setup("remote-setup", False))
+            nav.game = False
+            self.assertEqual(nav.handoff("playing", False), main)
+            nav.game = True
+            self.assertEqual(nav.setup("remote-setup", False), main)
+        nav = Navigation(main_stream=True)
+        nav.game = nav.manual = True
+        self.assertFalse(nav.setup("remote-setup", False))
+
+    def test_native_setup_actions_and_keyboard(self):
+        nav = Navigation(pairing=True)
+        for action, expected in (("ok", "click"), ("shift", "double-click"),
+                                 ("toggle", "keyboard"), ("close", "Escape"),
+                                 ("prev", "Shift+Tab"), ("next", "Tab"), ("ok", "Return"),
+                                 ("enter", "Return"), ("up", "Up"), ("right", "Right"),
+                                 ("delete", "BackSpace"), ("hold-pair", None), ("mode", None)):
+            self.assertEqual(nav.route(action, []), expected)
+        self.assertFalse(nav.handoff("playing", False))
+        keyboard = Keyboard()
+        keys = set()
+        for symbols in (False, True):
+            for upper in (False, True):
+                keyboard.symbols, keyboard.upper = symbols, upper
+                for row, line in enumerate(keyboard.rows()):
+                    keys.update(keyboard.value(row, i) for i in range(len(line)))
+        self.assertTrue(set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=") <= keys)
+
+    def test_pairing_client_only_original_window_and_dialog(self):
+        windows = PairWindows()
+        def window(xid, cls="Chiaki", kind="NORMAL", identity=(34, 3)):
+            info = ('WM_CLASS = "fixture", "' + cls + '"\n_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_' + kind).encode()
+            with patch("browser_bar.subprocess.run", side_effect=[Mock(returncode=0, stdout=info),
+                    Mock(returncode=0, stdout=b"_NET_WM_PID = 34\n")]), \
+                    patch.object(windows, "process", return_value=identity):
+                return external_window(xid, windows)
+        self.assertEqual(window(11), "PairSetup")
+        self.assertEqual(windows.target, (11, b"Chiaki", 34))
+        self.assertEqual(window(12, kind="DIALOG"), "PairSetup")
+        self.assertEqual(window(13), "Game")  # Stream window in the same process.
+        self.assertEqual(window(11), "PairSetup")
+        self.assertEqual(window(11, identity=None), "Game")
+        self.assertEqual(window(14, identity=(34, 4)), "PairSetup")
+        self.assertEqual(window(15, "Moonlight", identity=None), "Game")
+        self.assertEqual(window(16, "Moonlight"), "PairSetup")
+        self.assertEqual(window(17, "retroarch"), "Game")
+        self.assertIsNone(window(18, "unknown"))
+
+    def test_direct_stream_never_enables_pairing(self):
+        from unittest.mock import mock_open
+        with patch.object(Path, "stat", return_value=Mock(st_uid=os.geteuid(), st_ino=12)), \
+                patch.object(Path, "samefile", return_value=True):
+            for name, args, setup in (("chiaki", [], True), ("chiaki", ["--fullscreen", "stream"], False),
+                    ("moonlight", ["pair", "192.168.1.23"], True), ("moonlight", ["pair", "127.0.0.1"], False),
+                    ("moonlight", ["stream", "192.168.1.23"], False), ("moonlight", [], False),
+                    ("moonlight", ["pair", "192.168.1.23", "--test"], False)):
+                cmd = "\0".join(["/usr/bin/" + name, *args, ""]).encode()
+                with patch.object(Path, "open", mock_open(read_data=cmd)):
+                    self.assertEqual(PairWindows.process(34, name == "chiaki"), (34, 12) if setup else None)
+
     def test_confirmed_playback_after_same_window_login(self):
         nav = Navigation(main_stream=True)
         self.assertTrue(nav.handoff("playing", False))

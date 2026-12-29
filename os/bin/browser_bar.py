@@ -9,7 +9,72 @@ import socket
 import sys
 
 
-def external_window(xid):
+class PairWindows:
+    """Distinguish local setup from actual streams without reading titles or fields."""
+    classes = re.compile(rb'WM_CLASS = "[^"]*", "(chiaki|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight)"', re.I)
+
+    def __init__(self):
+        self.main = None
+        self.target = None
+
+    @staticmethod
+    def process(pid, chiaki):
+        from pathlib import Path
+        directory = Path("/proc") / str(pid)
+        binary = "/usr/bin/chiaki" if chiaki else "/usr/bin/moonlight"
+        info = directory.stat()
+        if info.st_uid != os.geteuid() or not (directory / "exe").samefile(binary):
+            return
+        with (directory / "cmdline").open("rb") as cmd:
+            args = cmd.read(128).split(b"\0")
+        if chiaki:
+            if args != [binary.encode(), b""]:
+                return
+        else:
+            if len(args) != 4 or args[:2] != [binary.encode(), b"pair"] or args[-1]:
+                return
+            import ipaddress
+            host = ipaddress.IPv4Address(args[2].decode("ascii"))
+            if host.packed[-1] in (0, 255) or not any(host in ipaddress.IPv4Network(net)
+                    for net in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12")):
+                return
+        return pid, info.st_ino
+
+    def accepts(self, xid, wm_class, roles):
+        match = self.classes.fullmatch(wm_class)
+        if not match:
+            return False
+        cls = match[1]
+        chiaki = cls.lower() == b"chiaki"
+        try:
+            result = subprocess.run(["xprop", "-notype", "-id", str(xid), "_NET_WM_PID"],
+                                    capture_output=True, timeout=1)
+            owner = re.fullmatch(rb'_NET_WM_PID = ([1-9][0-9]{0,6})', result.stdout.strip())
+            if result.returncode or not owner:
+                return False
+            pid = int(owner[1])
+            identity = self.process(pid, chiaki)
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            return False
+        if not identity:
+            return False
+        # A game started inside Chiaki can share the setup process. It gets
+        # another top-level window. Only the original main UI and its dialogs
+        # may receive translated input.
+        dialog = any(line.startswith(b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG")
+                     for line in roles)
+        if chiaki and not dialog:
+            if not any(line.startswith(b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL")
+                       for line in roles):
+                return False
+            if self.main and self.main[0] == identity and self.main[1] != xid:
+                return False
+            self.main = identity, xid
+        self.target = xid, cls, pid
+        return True
+
+
+def external_window(xid, pairing=None):
     """Classify external browsers or selected game windows without reading titles."""
     try:
         result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE",
@@ -32,6 +97,8 @@ def external_window(xid):
                     for line in roles):
                 return "StreamPopup"
             return match[1].decode("ascii")
+        if pairing and pairing.accepts(xid, wm_class, roles):
+            return "PairSetup"
         if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', wm_class, re.I):
             return "Game"
 
@@ -227,7 +294,9 @@ class Overlay:
 class Navigation:
     """Controller routing outside the keyboard. Never inspect a web page."""
 
-    def __init__(self, *, main_stream=False):
+    def __init__(self, *, main_stream=False, pairing=False):
+        self.pairing = pairing
+        self.remote_seen = self.manual = False
         self.main_stream = main_stream
         self.game = False
         self.virtual = False
@@ -236,10 +305,37 @@ class Navigation:
         self.link = False
         self.automatic = False
         self.direct = False
+        self.pending_mode = None
+
+    def defer_mode(self, target, mode, stamp):
+        if not (self.main_stream and self.automatic and not self.direct and not self.manual):
+            return False
+        self.pending_mode = target, mode, stamp
+        return True
+
+    def after_auto_hide(self, target, now):
+        pending, self.pending_mode = self.pending_mode, None
+        if (pending and self.main_stream and self.automatic and not self.direct and not self.manual
+                and target == pending[0] and 0 <= now - pending[2] < 1):
+            return pending[1]
+
+    def delivered(self, key):
+        # L1/R1 can move focus while the panel is open. After B, confirm
+        # the focused control instead of clicking at the old pointer position.
+        if key in ("Tab", "Shift+Tab"):
+            self.link = True
+
+    def setup(self, request, visible):
+        if request == "remote-setup" and self.main_stream and not visible and not self.remote_seen:
+            self.remote_seen = True
+            return self.game and not self.manual
+        return False
 
     def handoff(self, request, visible):
         # A same-window login never changed the XID. Disable only ZOCKO's
         # mouse/key translation. No click, synthetic key or forced DOM focus.
+        if request == "playing" and self.main_stream:
+            self.remote_seen = False
         return (request == "playing" and self.main_stream and not self.game
                 and not visible and self.tools is None and self.index is None)
 
@@ -264,6 +360,13 @@ class Navigation:
                 (requests is None or not select.select([requests], [], [], 0)[0]))
 
     def route(self, action, items):
+        if self.pairing:
+            if action in ('prev', 'next', 'up', 'down', 'left', 'right'):
+                self.link = True
+                return {'prev': 'Shift+Tab', 'next': 'Tab'}.get(action, action.title())
+            return {'ok': 'Return' if self.link else 'click', 'shift': 'double-click',
+                    'toggle': 'keyboard', 'close': 'Escape', 'enter': 'Return',
+                    'delete': 'BackSpace'}.get(action)
         if action == 'hold-pair':
             return 'switch'
         if self.game:
@@ -379,7 +482,8 @@ def main(heartbeat=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import web_keyboard
     from browser_pad import BrowserPads, InputWatch
-    from browser_input import pointer, send
+    from browser_input import bind_pairing, pointer, send
+    pairing = PairWindows()
 
     def dock(title):
         # A non-focusable popup overlays the fullscreen window without
@@ -474,6 +578,7 @@ def main(heartbeat=None):
         nonlocal keyboard
         panel.hide()
         nav.automatic = nav.direct = False
+        nav.pending_mode = None
         keyboard = Keyboard()
         nav.index = nav.tools = None
         overlay.hide()
@@ -506,6 +611,7 @@ def main(heartbeat=None):
         if not target or target != xid_for(screen.get_active_window()) or not send(target, key):
             hide()
             return False
+        nav.delivered(key)
         return True
 
     def perform(command):
@@ -513,7 +619,7 @@ def main(heartbeat=None):
             return
         nav.index = nav.tools = None
         overlay.hide()
-        if command not in ('Tab', 'Shift+Tab', 'Return'):
+        if command not in ('keyboard', 'Tab', 'Shift+Tab', 'Return', 'Up', 'Down', 'Left', 'Right'):
             nav.link = False
         if command == 'home':
             go_home()
@@ -534,7 +640,13 @@ def main(heartbeat=None):
                 hint.set_text("ZOCKO nicht erreichbar. Bitte erneut versuchen.")
                 return
         elif command == 'switch':
+            if nav.pairing:
+                return
+            nav.manual = True
             return set_mode(not nav.game, announce=True)
+        elif command == 'double-click' and nav.pairing:
+            if pointer(target, click=True):
+                pointer(target, click=True)
         elif command == 'click':
             pointer(target, click=True)
         elif command:
@@ -699,14 +811,16 @@ def main(heartbeat=None):
             overlay = Overlay()
             active = xid
             focused_since = time.monotonic()
-            kind = external_window(xid) if xid else None
-            nav = Navigation(main_stream=kind == "ZockoStream")
+            pairing.target = None
+            kind = external_window(xid, pairing) if xid else None
+            bind_pairing(pairing.target)
+            nav = Navigation(main_stream=kind == "ZockoStream", pairing=kind == "PairSetup")
             game = kind == "Game"
             target = xid if kind and not game else None
             if watcher:
                 watcher.close()
             stream = kind in ("ZockoStream", "StreamPopup")
-            watcher = StreamState(xid) if target else None
+            watcher = StreamState(xid) if target and not nav.pairing else None
             if target:
                 pads.refocus()
             # A second launch may reuse an existing provider profile and
@@ -714,12 +828,12 @@ def main(heartbeat=None):
             # A sign-in popup needs a pointer and field navigation. The
             # provider window regains its game lock when it comes forward.
             set_mode(kind == "ZockoStream", announce=kind == "StreamPopup")
-            if target:
+            if target and not nav.pairing:
                 focused.fullscreen()
         if target and watcher and watcher.changed() is False:
             focused.fullscreen()
         report()
-        if target and not nav.game and not panel.get_visible():
+        if target and not nav.pairing and not nav.game and not panel.get_visible():
             mouse = bar.get_display().get_default_seat().get_pointer()
             position = mouse.get_position()[1:] if mouse else None
             visible = bool(overlay.until)
@@ -728,6 +842,16 @@ def main(heartbeat=None):
                 nav.index = nav.tools = None
                 paint()
         watch.update(bool(target))
+        return True
+
+    def stream_mode(request):
+        if nav.setup(request, panel.get_visible()):
+            set_mode(False, announce=True)
+        elif nav.handoff(request, panel.get_visible()):
+            set_mode(True)
+        else:
+            return False
+        report()
         return True
 
     def poll():
@@ -741,18 +865,22 @@ def main(heartbeat=None):
             if target != xid_for(screen.get_active_window()):
                 return True
             # Do not drain a new popup's request before refresh sees its XID.
-            request = web_keyboard.requested(requests, focused_since, target=target)
+            if nav.automatic and panel.get_visible():
+                request = web_keyboard.requested(requests, focused_since, target=target,
+                                                 defer_mode=nav.defer_mode)
+            else:
+                request = web_keyboard.requested(requests, focused_since, target=target)
+            if nav.pairing:
+                request = None
             if "hold-pair" in actions:
                 perform("switch")
                 return True
             if "hold-keyboard" in actions:
                 toggle(direct=True)
                 return True
-            if nav.handoff(request, panel.get_visible()):
+            if stream_mode(request):
                 # Drop the pending batch, including any scroll/navigation
                 # generated just as the first live frames became visible.
-                set_mode(True)
-                report()
                 return True
             event = nav.field(request, panel.get_visible())
             if event:
@@ -761,7 +889,10 @@ def main(heartbeat=None):
                 if event == 'open':
                     perform("keyboard")
                 else:
+                    pending = nav.after_auto_hide(target, time.monotonic())
                     hide()
+                    if pending and target == xid_for(screen.get_active_window()) and stream_mode(pending):
+                        return True
                 if not nav.game:
                     pads.refocus()
                 return True

@@ -81,13 +81,21 @@ class Resume(unittest.TestCase):
             self.assertFalse(session.game_ready("luna", keyboard))
         keyboard._active_window.side_effect = [501, 505]
         self.assertFalse(session.game_ready("luna", keyboard))
+        keyboard._active_window.side_effect = [505, 501]
+        self.assertFalse(session.game_ready("xbox", keyboard, remote_setup=True))
         keyboard._post.assert_not_called()
         keyboard._active_window.side_effect = None
+        keyboard._active_window.return_value = 501
+        for provider in ("xbox", "luna"):
+            self.assertFalse(session.game_ready(provider, keyboard, remote_setup=True))
+        keyboard._post.assert_not_called()
         for provider,xid in (("luna",501), ("xbox",505)):
             keyboard._active_window.return_value = xid
             keyboard._post.return_value = True
             self.assertTrue(session.game_ready(provider, keyboard))
             keyboard._post.assert_called_with(b"g", xid)
+        self.assertTrue(session.game_ready("xbox", keyboard, remote_setup=True))
+        keyboard._post.assert_called_with(b"r", 505)
         self.assertTrue(all(c[0] == "xprop" for c in self.commands))
         self.assertIsNone(self.focus)
         with patch.object(session,"_window",side_effect=subprocess.TimeoutExpired("xprop",1)):

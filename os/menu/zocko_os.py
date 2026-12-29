@@ -88,6 +88,33 @@ def _launch_steam(spawn, resources):
     return started.result()
 
 
+def _pairing_environment(argv):
+    """Enlarge only the two Remote Play setup clients on high-resolution TVs."""
+    if argv != ["/usr/bin/chiaki"]:
+        if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
+            return
+        import remote_pc
+        try:
+            if argv != remote_pc.command({"action": "remote-pair", "host": argv[2]}):
+                return
+        except ValueError:
+            return
+    if (os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY")
+            or os.environ.get("QT_QPA_PLATFORM", "xcb") != "xcb"
+            or any(key in os.environ for key in ("QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS",
+                                                  "QT_AUTO_SCREEN_SCALE_FACTOR", "QT_DEVICE_PIXEL_RATIO",
+                                                  "QT_FONT_DPI"))):
+        return
+    import hardware
+    display = hardware.request({"action": "display-mode"}).get("display")
+    if display:
+        # Use the active output, not the combined desktop. Keep at least a
+        # 1920x1080 logical workspace for dialogs and limit scaling to 2x.
+        quarters = min(8, display["width"] * 4 // 1920, display["height"] * 4 // 1080)
+        if quarters > 4:
+            return dict(os.environ, QT_SCALE_FACTOR=f"{quarters / 4:g}")
+
+
 def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
@@ -106,10 +133,11 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             argv = n64_session.command(argv, n64, resources, game_id=game_id)
         elif n64 != "auto":
             raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
-        env = None
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)
+        else:
+            env = _pairing_environment(argv)
 
         def spawn():
             return subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,

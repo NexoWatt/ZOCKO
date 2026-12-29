@@ -68,7 +68,7 @@ def listen(path=PIPE):
         return None  # Manual keyboard must still work.
 
 
-def requested(fd, since, now=None, *, target=None):
+def requested(fd, since, now=None, *, target=None, defer_mode=None):
     if fd is None:
         return None
     try:
@@ -84,18 +84,25 @@ def requested(fd, since, now=None, *, target=None):
             return None
         since -= 0.180
     request = None
-    live = False
+    mode = None
     if len(data) % STAMP.size == 0:
         for kind, stamp, xid in STAMP.iter_unpack(data):
             if target is not None and xid != target:
                 continue
             if since <= stamp <= now and now - stamp < 1:
                 # A stream hint must never supersede a keyboard/menu request.
-                if kind == b"g":
-                    live = target is not None
-                else:
+                if kind in (b"g", b"r"):
+                    if target is not None:
+                        mode = "playing" if kind == b"g" else "remote-setup"
+                        mode_stamp = stamp
+                elif kind in (b"k", b"m", b"h"):
                     request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
-    return request or ("playing" if live else None)
+    # A same-window automatic keyboard can still be closing when live
+    # playback starts. Keep the original timestamp even in a batch with hide.
+    if mode and defer_mode and request in (None, "keyboard", "hide"):
+        if defer_mode(target, mode, mode_stamp):
+            return request
+    return request or mode
 
 
 def notify(origin, stream, path=PIPE, *, target=0):

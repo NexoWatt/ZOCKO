@@ -1,4 +1,4 @@
-"""One-way key and pointer delivery to the focused external browser.
+"""One-way key and pointer delivery to a browser or Remote Play setup window.
 
 No text buffers, clipboard, subprocesses or per-key diagnostics. The dock
 selects a browser XID. Verify that same XID again while sending every key.
@@ -21,6 +21,33 @@ _COMMANDS = {
 }
 _U = c.c_ulong
 _PTR = c.c_void_p
+_pairing = None
+# Only for characters missing from the current layout. A busy client must
+# process MappingNotify before the character and the key before restoration.
+# Never retry a key (it could duplicate part of a login or pairing code).
+_MAPPING_SETTLE = 0.10
+
+
+def bind_pairing(target):
+    """Only the currently verified setup window, never a game class in general."""
+    global _pairing
+    _pairing = target
+
+
+def _property_is(x, display, window, name, kind, value):
+    prop = _U(x.XInternAtom(display, name, 1))
+    if not prop.value:
+        return False
+    actual, fmt, count, pending, data = _U(), c.c_int(), _U(), _U(), _PTR()
+    try:
+        result = x.XGetWindowProperty(display, _U(window), prop, 0, 1, 0, kind,
+                                      c.byref(actual), c.byref(fmt), c.byref(count),
+                                      c.byref(pending), c.byref(data))
+        return bool(not result and data and actual.value == kind and fmt.value == 32 and
+                    count.value == 1 and not pending.value and c.cast(data, c.POINTER(_U))[0] == value)
+    finally:
+        if data:
+            x.XFree(data)
 
 
 @contextlib.contextmanager
@@ -41,26 +68,25 @@ def _active(x, display, xid):
         return False
 
     # Openbox's foreground client must also agree with the keyboard focus.
-    prop = _U(x.XInternAtom(display, b"_NET_ACTIVE_WINDOW", 1))
-    if not prop.value:
+    if not _property_is(x, display, x.XDefaultRootWindow(display), b"_NET_ACTIVE_WINDOW", 33, xid):
         return False
-    actual, fmt, count, pending, data = _U(), c.c_int(), _U(), _U(), _PTR()
     hint = (_PTR * 2)()
     try:
-        result = x.XGetWindowProperty(display, _U(x.XDefaultRootWindow(display)), prop,
-                                      0, 1, 0, 33, c.byref(actual), c.byref(fmt),
-                                      c.byref(count), c.byref(pending), c.byref(data))
-        if (result or not data or actual.value != 33 or fmt.value != 32 or
-                count.value != 1 or pending.value or c.cast(data, c.POINTER(_U))[0] != xid):
+        if not x.XGetClassHint(display, focus, hint) or not hint[1]:
             return False
-        if not (x.XGetClassHint(display, focus, hint) and hint[1] and c.string_at(hint[1]) in _CLASSES):
+        cls = c.string_at(hint[1])
+        if _pairing is not None:
+            if (_pairing[:2] != (xid, cls) or
+                    not _property_is(x, display, xid, b"_NET_WM_PID", 6, _pairing[2])):
+                return False
+        elif cls not in _CLASSES:
             return False
         # XkbStateRec.mods. Refuse held shortcuts or shifted/locked input.
         # Num Lock (Mod2) does not affect the non-keypad keys used below.
         state = (c.c_ubyte * 32)()
         return x.XkbGetState(display, 0x0100, state) == 0 and not state[6] & ~16
     finally:
-        for pointer in (data, *hint):
+        for pointer in hint:
             if pointer:
                 x.XFree(_PTR(pointer) if isinstance(pointer, int) else pointer)
 
@@ -131,12 +157,12 @@ def _deliver(x, xt, display, xid, key):
             return False
         x.XChangeKeyboardMapping(display, spare, 2, (_U * 2)(symbol, symbol), 1)
     try:
-        time.sleep(0.04)
+        time.sleep(_MAPPING_SETTLE)
         with _atomic(x, display):
             if not _active(x, display, xid):
                 return False
             ok = _press(xt, display, [*mods, spare])
-        time.sleep(0.04)
+        time.sleep(_MAPPING_SETTLE)
         return ok
     finally:
         with _atomic(x, display):

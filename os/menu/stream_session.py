@@ -96,9 +96,9 @@ def _window(xid):
     return owner, int(pid[1]), set(state[1].replace(b",", b" ").split()) if state else set()
 
 
-def game_ready(provider, keyboard):
+def game_ready(provider, keyboard, *, remote_setup=False):
     """Notify the controller helper once, only for this provider in the foreground."""
-    if provider not in ("luna", "xbox"):
+    if provider not in ("luna", "xbox") or (remote_setup and provider != "xbox"):
         return False
     try:
         xid = keyboard._active_window()
@@ -108,7 +108,7 @@ def game_ready(provider, keyboard):
         if (not info or info == "helper" or info[0] != PROFILES / ("zocko-" + provider)
                 or b"_NET_WM_STATE_HIDDEN" in info[2] or keyboard._active_window() != xid):
             return False
-        return keyboard._post(b"g", xid)
+        return keyboard._post(b"r" if remote_setup else b"g", xid)
     except (OSError, subprocess.SubprocessError, ValueError):
         return False  # No change to focus, game or session on X11 failures.
 

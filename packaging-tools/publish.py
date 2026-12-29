@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.15 · Remote Play mit Controller und größere Kopplungsfenster**\n\n"
+           "- **PlayStation** · Unter **Remote → PlayStation → Konsole koppeln** bewegt der Stick den Zeiger. A/Kreuz klickt, Y/Dreieck öffnet die Konsole per Doppelklick, View/Share öffnet die Tastatur. L1/R1 wechselt das Feld. Gib für die PS5 die PSN-Konto-ID in Base64 und den achtstelligen Code der Konsole ein. Gib kein PSN-Passwort in Chiaki ein.\n"
+           "- **Xbox Remote Play** · Bei erkannter Einrichtung bedienst du die Webseite mit dem Controller. Nach bestätigten Live-Bildern wechselt ZOCKO in den Spielmodus. Halte für den manuellen Wechsel View + Menü oder Share + Options 1,2 Sekunden.\n"
+           "- **Gaming-PC** · Gib die Adresse und den Programmnamen über die Bildschirmtastatur ein. Bestätige die Moonlight-PIN am PC in Sunshine. **Home** führt zurück zu ZOCKO.\n"
+           "- **4K** · Chiaki und Moonlight vergrößern die Kopplungsfenster auf einem 4K-Hauptbildschirm unter X11 auf das Doppelte. Bereits offene Fenster bitte schließen und neu starten.\n"
+           "- **Cloud → Dienste → Stream einstellen → Spielvideo** · Pi 5 und Steam Deck LCD/OLED bevorzugen 720p. Luna versucht die Ersteinrichtung automatisch. Bei Xbox Cloud Gaming und GeForce NOW öffne die Auflösungseinstellungen. ZOCKO wählt 720p in eindeutig erkannten Menüs einmalig. Bei anderen Diensten die Qualität im Dienst einstellen. HDMI bleibt unverändert. 60 FPS sind ein Ziel.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.15/os/README.md#remote-play). Offline mit Chromium, virtuellen Controllern und Chiaki in einer PC-Testumgebung geprüft. Echte Kopplung, Streaming und die Bedienung auf dem Pi 5 stehen zur Praxisprüfung aus."
+           if tag == "v0.12.15" else "")
         + ("\n\n**ZOCKO OS 0.12.14 · Luna, Steam und Spiele-Boost auf dem Pi 5**\n\n"
            "- **Luna** · Beim ersten erkannten angemeldeten Start wählt ZOCKO einmalig 720p für das Spielvideo. Die Oberfläche bleibt in ihrer bisherigen Auflösung. 60 FPS sind ein Ziel. Luna und das Spiel bestimmen die tatsächliche Bildrate. Eine spätere manuelle Wahl von 1080p bleibt erhalten.\n"
            "- **Home** holt ZOCKO zurück. Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** lassen sich Bildrate und Verzögerung vergleichen. Der Startbildschirm überbrückt den Wechsel ins Vollbild.\n"

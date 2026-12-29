@@ -113,7 +113,9 @@ class Native(unittest.TestCase):
 
     def worker(self):
         try:
-            bridge.serve(self.handoffs.append)
+            def handoff(provider, *, remote_setup=False):
+                self.handoffs.append((provider, "setup") if remote_setup else provider)
+            bridge.serve(handoff)
         except EOFError:
             pass
         except Exception as exc:
@@ -176,6 +178,32 @@ class Native(unittest.TestCase):
         self.assertEqual(self.handoffs, ["luna"])
         exchange(**{**live, "playing":other})
         self.assertEqual(self.handoffs, ["luna","luna"])
+
+    def test_remote_play_changes_mode_only_and_does_not_relock(self):
+        self.start("xbox", {"game":XBOX})
+        original=self.listing()
+        def exchange(**msg):
+            os.write(self.write, frame(msg))
+            self.assertEqual(self.listing(), original)
+        for msg in ({"remote":"setup","url":"private"}, {"remote":True},
+                    {"remote":"playing","id":9}, {"remote":"play"}):
+            exchange(**msg)
+        self.assertEqual(self.handoffs, [])
+        exchange(remote="setup")
+        self.assertEqual(self.handoffs, [("xbox","setup")])
+        for _ in range(3):
+            exchange(remote="playing")
+        self.assertEqual(self.handoffs, [("xbox","setup"), "xbox"])
+        exchange(remote="setup")
+        exchange(remote="playing")
+        self.assertEqual(self.handoffs, [("xbox","setup"), "xbox"] * 2)
+
+    def test_remote_play_ignores_luna(self):
+        self.start("luna")
+        for mode in ("setup", "playing"):
+            os.write(self.write, frame({"remote":mode}))
+            self.assertEqual(self.listing(), {"ok":True, "games":[]})
+        self.assertEqual(self.handoffs, [])
 
     def test_roundtrip_confirmation_and_isolation(self):
         self.start("luna", {"game":LUNA}, {"game":XBOX})

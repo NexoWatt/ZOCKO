@@ -29,15 +29,50 @@ class KeyboardBridge(unittest.TestCase):
             self.addCleanup(os.close, fd)
             since = time.monotonic()
             self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(b'{"game":true}'), path, target=8))
-            for target, expected in ((None,None), (7,None), (8,"playing")):
-                self.assertTrue(keyboard._post(b"g", 8, path))
-                self.assertEqual(keyboard.requested(fd, since, target=target), expected)
-            keyboard._post(b"g", 8, path, stamp=since-2)
-            self.assertIsNone(keyboard.requested(fd, since, target=8))
-            for order in ((b"k",b"g"), (b"g",b"k")):
-                for kind in order:
-                    keyboard._post(kind, 8, path)
-                self.assertEqual(keyboard.requested(fd, since, target=8), "keyboard")
+            self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(b'{"remote":true}'), path, target=8))
+            for kind,mode in ((b"g","playing"), (b"r","remote-setup")):
+                for target, expected in ((None,None), (7,None), (8,mode)):
+                    self.assertTrue(keyboard._post(kind, 8, path))
+                    self.assertEqual(keyboard.requested(fd, since, target=target), expected)
+                keyboard._post(kind, 8, path, stamp=since-2)
+                self.assertIsNone(keyboard.requested(fd, since, target=8))
+                for action,name in ((b"k","keyboard"),(b"m","menu"),(b"h","hide")):
+                    for order in ((action,kind), (kind,action)):
+                        for item in order:
+                            keyboard._post(item, 8, path)
+                        self.assertEqual(keyboard.requested(fd, since, target=8), name)
+            keyboard._post(b"r", 8, path)
+            keyboard._post(b"g", 8, path)
+            self.assertEqual(keyboard.requested(fd, since, target=8), "playing")
+
+    def test_auto_hide_preserves_fresh_mode_for_the_same_window(self):
+        from browser_bar import Navigation
+        read, write = os.pipe()
+        self.addCleanup(os.close, read)
+        self.addCleanup(os.close, write)
+        nav = Navigation(main_stream=True)
+        nav.automatic = True
+
+        def batch(*items):
+            os.write(write, b"".join(keyboard.STAMP.pack(*item) for item in items))
+            return keyboard.requested(read, 10, 10.8, target=8, defer_mode=nav.defer_mode)
+
+        hide = (b"h",10.7,8)
+        for kind,mode in ((b"g","playing"), (b"r","remote-setup")):
+            hint = (kind,10.2,8)
+            for block in ((hide,hint), (hint,hide)):
+                self.assertEqual(batch(*block), "hide")
+                self.assertEqual(nav.after_auto_hide(8,10.9), mode)
+                self.assertIsNone(nav.after_auto_hide(8,10.9))
+            self.assertIsNone(batch(hint))
+            self.assertEqual(batch(hide), "hide")
+            self.assertEqual(nav.after_auto_hide(8,10.9), mode)
+            self.assertEqual(batch(hint,hide), "hide")
+            self.assertIsNone(nav.after_auto_hide(8,11.3))  # Age from hint, not hide.
+            self.assertEqual(batch((kind,10.2,9),hide), "hide")
+            self.assertIsNone(nav.after_auto_hide(8,10.9))
+            self.assertEqual(batch(hint,(b"m",10.7,8)), "menu")
+            self.assertIsNone(nav.after_auto_hide(8,10.9))
 
     def test_only_our_extension(self):
         manifest = json.loads((EXT / 'manifest.json').read_text())
@@ -121,6 +156,47 @@ class KeyboardBridge(unittest.TestCase):
                 }
             };
         """ + (EXT / "focus.js").read_text())
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_remote_play_handoff_after_login_and_return_to_setup(self):
+        """Local canvas stream at an intercepted URL. No Xbox or login service."""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page(viewport={"width":960,"height":540})
+            page.set_default_timeout(3500)
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
+                <!doctype html><body style="margin:0">
+                <input type=password><video width=960 height=500 autoplay muted></video>"""))
+            page.goto("https://www.xbox.com/de-DE/remoteplay?test=private")
+            page.evaluate("""() => {
+                window.modes=[];
+                window.chrome=window.chrome||{};
+                chrome.runtime={sendMessage:async msg=>{modes.push(msg.remote);return true}};
+                document.querySelector('input').focus();
+            }""")
+            page.add_script_tag(path=ROOT / "stream-tab/quality.js")
+            page.wait_for_function("modes[0]==='setup'")
+            page.evaluate("""() => {
+                const v=document.querySelector('video'),canvas=document.createElement('canvas');
+                const ctx=canvas.getContext('2d');
+                v.srcObject=canvas.captureStream(20);
+                window.draw=setInterval(()=>ctx.fillRect(0,0,100,100),50);
+                return v.play();
+            }""")
+            page.wait_for_function("document.querySelector('video').getVideoPlaybackQuality().totalVideoFrames>=8")
+            self.assertEqual(page.evaluate("modes"), ["setup"])
+            page.evaluate("document.querySelector('input').blur()")
+            page.wait_for_function("modes[1]==='playing'")
+            page.evaluate("""() => {
+                clearInterval(draw);
+                const v=document.querySelector('video');
+                v.srcObject.getTracks().forEach(t=>t.stop());
+                v.remove();
+            }""")
+            page.wait_for_function("modes.length>=3")
+            self.assertEqual(page.evaluate("modes"), ["setup","playing","setup"])
+            browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
     def test_login_redirect_autofocus_and_nested_password(self):

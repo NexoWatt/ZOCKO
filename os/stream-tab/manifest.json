@@ -28,9 +28,38 @@
         "https://www.xbox.com/play?*",
         "https://www.xbox.com/play/*"
       ],
+      "exclude_globs": [
+        "https://*.xbox.com/remoteplay*",
+        "https://*.xbox.com/??-??/remoteplay*",
+        "https://*.xbox.com/play/remoteplay*",
+        "https://*.xbox.com/??-??/play/remoteplay*"
+      ],
       "js": [
         "quality.js", "discovery.js"
       ]
+    },
+    {
+      "matches": [
+        "https://www.xbox.com/remoteplay",
+        "https://www.xbox.com/remoteplay?*",
+        "https://www.xbox.com/remoteplay/*",
+        "https://www.xbox.com/*/remoteplay",
+        "https://www.xbox.com/*/remoteplay?*",
+        "https://www.xbox.com/*/remoteplay/*",
+        "https://play.xbox.com/remoteplay",
+        "https://play.xbox.com/remoteplay?*",
+        "https://play.xbox.com/remoteplay/*",
+        "https://play.xbox.com/*/remoteplay",
+        "https://play.xbox.com/*/remoteplay?*",
+        "https://play.xbox.com/*/remoteplay/*"
+      ],
+      "include_globs": [
+        "https://*.xbox.com/remoteplay*",
+        "https://*.xbox.com/??-??/remoteplay*",
+        "https://*.xbox.com/play/remoteplay*",
+        "https://*.xbox.com/??-??/play/remoteplay*"
+      ],
+      "js": ["quality.js"]
     }
   ]
 }

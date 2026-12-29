@@ -39,16 +39,22 @@ const osRoom=(()=>{
      '<div class="os-list">'+items.map(a=>btn('retro:options:'+a.id,'<b>'+esc(a.name)+'</b>'+ico('tune'),'plain')).join('')+'</div>');
  }
  const note=t=>'<div class="room-note">'+esc(t)+'</div>';
+ const chiakiKeys='<div class="room-badge">'+ico('pad')+'<span>'+
+   '<b>Stick</b> Zeiger bewegen · <b>A/Kreuz</b> Klick · <b>Y/Dreieck</b> Doppelklick auf die Konsole<br>'+
+   '<b>View/Share</b> Bildschirmtastatur · <b>L1/R1</b> Feld wechseln<br>'+
+   '<b>Start/Options</b> Bestätigen · <b>B/Kreis</b> Zurück · <b>Home</b> zu ZOCKO</span></div>';
+ const pcPin='Bestätige die PIN von Moonlight am PC in Sunshine.';
  function panel(message=''){
    const ps=client==='chiaki',pc=!ps,active=current.active;
    const help=['remote:help:'+client,'Anleitung'];
    if(active){
      const setup=['remote-register','remote-pair'].includes(current.mode);
      const label=title(active)+(setup?' · Kopplung':' · Remote Play');
-     return dialog(label,message||(setup?'Schließe die Kopplung im Vollbild ab. Kehre anschließend über PS oder Guide zu ZOCKO zurück.':
+     const next=active==='chiaki'?'Schließe die Kopplung in Chiaki ab.':pcPin;
+     return dialog(label,message||(setup?next+' Kehre mit Home zu ZOCKO zurück und wähle „Fenster schließen“.':
        'Die Sitzung ist noch geöffnet. Ein Online-Spiel kann auf dem anderen Gerät weiterlaufen.'),
        [['room:resume','Fortsetzen'],['room:close','Fenster schließen'],[open(client),'Aktualisieren'],dismiss],
-       '<div class="room-badge">'+ico(active)+'<span>Bereits geöffnet</span></div>');
+       setup&&active==='chiaki'?chiakiKeys:'<div class="room-badge">'+ico(active)+'<span>Bereits geöffnet</span></div>');
    }
    const ready=draft.host&&(pc?draft.app:devices.includes(draft.name));
    const options=[];
@@ -58,16 +64,20 @@ const osRoom=(()=>{
    if(ready)options.push(['room:save','Ziel merken']);
    if(current.profile?.host)options.push(['room:forget','Ziel vergessen']);
    options.push(help,['os:boost','Netzwerk'],dismiss);
-   const first=ps?'Wähle deine gekoppelte Konsole und gib ihre lokale IPv4-Adresse ein.':
-     'Gib die PIN aus Moonlight in Sunshine auf deinem PC ein. Wähle anschließend das gewünschte Programm.';
+   const knownPC=pc&&draft.host&&(draft.host===current.profile?.host||draft.host===pendingPair?.host);
+   const first=ps?(devices.length?'Wähle deine Konsole und gib ihre IPv4-Adresse im Heimnetz ein.':
+     'Aktiviere Remote Play auf deiner PlayStation und wähle „Konsole koppeln“.'):
+     knownPC?'Wähle den Desktop oder gib unter „Programm“ den Namen aus Sunshine ein.':
+     'Gib mit dem Controller die IPv4-Adresse des PCs ein und wähle „PC koppeln“. '+pcPin;
    const target=ps?field('console','Konsole',draft.name||'Noch nicht gekoppelt'):
      field('program','Programm',draft.app||'Namen eingeben')+
      field('profile','Übertragung',draft.profile==='eco'?'720p · 30 FPS · 5 Mbit/s':'Automatisch');
-   const hint=ps?(devices.length?'Chiaki · PS oder Guide bringt dich zurück.':'Für die erste Kopplung an der Konsole Remote Play aktivieren.'):
-     'Moonlight · Ohne Hardwaredecoder zunächst 720p testen. Das Profil reduziert Auflösung und Bildrate. Es aktiviert keinen zusätzlichen Decoder.';
+   const hint=ps?'Home (PS oder Guide) bringt dich zu ZOCKO zurück.':
+     'Home bringt dich zu ZOCKO zurück. Bei Rucklern teste unter „Übertragung“ 720p.';
    dialog(title(client),message||(current.failed?'Die letzte Verbindung wurde beendet. Prüfe Adresse, Kopplung und Netzwerk.':first),options,
     '<div class="room-fields">'+field('address','IPv4 im Heimnetz',draft.host||'Adresse eingeben')+target+'</div>'+note(hint));
-   if(ready)choose(modal.querySelector('[data-action="room:start"]'));
+   if(ps&&!devices.length)choose(modal.querySelector('[data-action="room:register"]'));
+   else if(ready)choose(modal.querySelector(pc&&!knownPC?'[data-action="room:pair"]':'[data-action="room:start"]'));
  }
  async function load(id,message=''){
    if(!manages(id)||busy)return;
@@ -161,9 +171,9 @@ const osRoom=(()=>{
    if(op==='start')return send(target());
    if(op==='save')return send({action:'remote-save',target:target()});
    if(op==='forget')return send({action:'remote-forget',client});
-   if(op==='register')return dialog('PlayStation koppeln','Im nächsten Schritt öffnet sich Chiaki im Vollbild. Schalte die Konsole ein und aktiviere Remote Play. Wähle die Konsole oder füge sie mit + hinzu. Für PS5 und aktuelle PS4 brauchst du deine PSN-Account-ID in Base64 und den Code der Konsole. Gib kein PSN-Passwort ein.',
+   if(op==='register')return dialog('PlayStation koppeln','Aktiviere Remote Play und wähle auf der PS5 „Gerät koppeln“. Öffne die Konsole in Chiaki mit Y/Dreieck oder füge sie über + hinzu. Gib für PS5 und aktuelle PS4 zuerst die PSN-Account-ID in Base64 ein, dann die achtstellige PIN der Konsole. Gib kein PSN-Passwort ein.',
      [['room:register-now','Kopplung öffnen'],['remote:help:chiaki','Anleitung'],['room:cancel','Zurück']],
-     note('Für diese Einrichtung können Maus und Tastatur nötig sein. Danach das Fenster schließen und die Konsole in ZOCKO auswählen.'));
+     chiakiKeys);
    if(op==='register-now')return send({action:'remote-register'});
    if(op==='pair')return draft.host?send({action:'remote-pair',host:draft.host}):edit('host');
    if(op==='resume')return send({action:'remote-resume',client:current.active});

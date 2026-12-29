@@ -85,7 +85,7 @@ async function test(){
  const values=[9,2,7,1280,720,60],raw=JSON.stringify(values);
  let callback,timeout;
  const waits=[],location={hostname:'play.xbox.com',pathname:'/play/games/first'};
- vm.runInNewContext(read('quality.js'),{document,CustomEvent,
+ vm.runInNewContext(read('quality.js'),{document,CustomEvent,window:{addEventListener(){}},
    setTimeout:(cb,ms)=>{waits.push(ms);timeout=cb;return 1},clearTimeout:()=>{timeout=null},innerWidth:1280,innerHeight:720,location,
    performance:{now:()=>now},setInterval:(cb,ms)=>{assert.equal(ms,4000);tick=cb},
    chrome:{runtime:{sendMessage:async msg=>events.push(JSON.parse(JSON.stringify(msg)))}}});
@@ -260,7 +260,112 @@ async function test(){
  report(measured);assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox,networkHealth:values});
  visit('https://www.xbox.com/de-de/play/launch/testspiel/BT5P2X999VH2');
  report();assert.deepEqual(events.at(-1),{video:[57,5]});
+ await testRemote(visit);
  assert.ok(!JSON.stringify(events).includes('private'));
  console.log('OK · Same window and tab across 40 switches, deep link, privacy and frame counters');
+}
+async function testRemote(visit){
+ // Offline simulation only. No Microsoft account, device or live service.
+ const entries=JSON.parse(read('manifest.json')).content_scripts;
+ const cloud=JSON.parse(read('../cloud-video/manifest.json')).content_scripts;
+ const url='https://www.xbox.com/remoteplay';
+ assert.deepEqual(entries[1].js,['quality.js']);
+ assert.ok(!entries[1].all_frames);
+ // Simulate the literal URL patterns and Chrome glob wildcards used here.
+ const scripts=(address,manifest=entries)=>{
+   const matches=(patterns,glob=false)=>patterns?.some(pattern=>{
+     const body=Array.from(pattern,c=>c==='*'?'.*':c==='?'&&glob?'.':'.?'.includes(c)?'\\'+c:c).join('');
+     return new RegExp('^'+body+'$').test(address);
+   });
+   return manifest.filter(e=>matches(e.matches)&&!matches(e.exclude_matches)&&
+      (!e.include_globs||matches(e.include_globs,true))&&!matches(e.exclude_globs,true)).flatMap(e=>e.js);
+ };
+ for(const host of ['www','play'])for(const prefix of ['','de-DE/','play/','en-US/play/']){
+   for(const suffix of ['','/','?token=private','/session/private']){
+     const address='https://'+host+'.xbox.com/'+prefix+'remoteplay'+suffix;
+     assert.deepEqual(scripts(address),['quality.js'],address);
+     assert.deepEqual(scripts(address,cloud),[],address);
+     assert.equal(route(address).remote,true);
+   }
+ }
+ for(const address of [url+'back','https://www.xbox.com/arbitrary/remoteplay',
+                        'https://other.xbox.com/remoteplay','http://www.xbox.com/remoteplay']){
+   assert.deepEqual(scripts(address),[]);
+ }
+ assert.deepEqual(scripts('https://www.xbox.com/de-DE/play'),['quality.js','discovery.js']);
+ assert.deepEqual(scripts('https://www.xbox.com/de-DE/play',cloud),['video.js']);
+ const signal=(m,changes={})=>{
+   let ack;
+   chrome.runtime.onMessage.send(m,{id:'local',url:tab.url,frameId:0,tab,...changes},v=>{ack=v});
+   return ack;
+ };
+ let n=events.length;
+ const setup={remote:'setup'},playing={remote:'playing',video:[60,0],live:true,padReady:true};
+ for(const path of ['https://www.xbox.com/play','https://www.xbox.com/remoteplayer',
+   'https://play.xbox.com/en-US/play/games/remoteplay/console',
+   'https://play.xbox.com/remoteplay%2Fconsole','https://www.xbox.com/?path=/remoteplay',
+   'https://www.xbox.com:8443/remoteplay','https://evil.example/remoteplay']){
+   visit(path);signal(setup);signal(playing);
+ }
+ assert.equal(events.length,n);
+ for(const path of [url,'https://play.xbox.com/remoteplay/',
+   'https://www.xbox.com/de-DE/play/remoteplay/private','https://play.xbox.com/en-US/remoteplay?token=private']){
+   visit(path);assert.equal(signal(setup),true);
+   assert.deepEqual(events.at(-1),setup);
+ }
+ visit(url+'?token=private');
+ n=events.length;
+ for(const changes of [{url},{frameId:1},{id:'foreign'},{tab:{...tab,id:83}},{tab:{...tab,active:false}}]){
+   signal(setup,changes);signal(playing,changes);
+ }
+ for(const m of [{...setup,url:'private'}, {fresh:['https://www.xbox.com/play/games/9PH9X0760B0T']},
+   {video:[60,0],live:true,padReady:true}, {...playing,video:[0,0]}, {...playing,video:[250,0]},
+   {...playing,live:1},{...playing,padReady:false},{...playing,video:[60,101]}])signal(m);
+ assert.equal(events.length,n);
+ let now=0,focused=false,videos=[],reads=0,stalled=false;
+ const timers=[],location=new URL(tab.url),handlers={};
+ const body={closest:()=>null};
+ const document={hidden:false,hasFocus:()=>focused,activeElement:body,addEventListener(){},
+   querySelectorAll:s=>{assert.equal(s,'video','no catalogue or console DOM reads');return videos}};
+ const env={document,window:{addEventListener:(name,fn)=>{handlers[name]=fn}},AbortController,
+   innerWidth:1280,innerHeight:720,location,performance:{now:()=>now},
+   setInterval:()=>assert.fail('no continuous Remote Play poll'),
+   setTimeout:(cb,ms)=>timers.push(()=>{now+=ms;cb()}),clearTimeout(){},
+   chrome:{runtime:{sendMessage:async m=>signal(m)}}};
+ const flush=()=>{let count=0;while(timers.length){assert.ok(++count<8);timers.shift()()}};
+ const fire=name=>handlers[name]({isTrusted:true});
+ vm.runInNewContext(read('discovery.js'),env);
+ flush();
+ vm.runInNewContext(read('quality.js'),env);
+ flush();assert.equal(events.length,n);
+ focused=true;document.hidden=true;fire('focus');flush();assert.equal(events.length,n);
+ document.hidden=false;fire('focus');flush();
+ assert.deepEqual(events.slice(n),[setup]);
+ const track=Object.assign(new EventTarget(),{readyState:'live',enabled:true,muted:false});
+ const v=Object.assign(new EventTarget(),{clientWidth:960,videoWidth:1280,videoHeight:720,readyState:4,
+   getVideoPlaybackQuality:()=>{reads++;return {totalVideoFrames:stalled?0:Math.round(now*60/1000),droppedVideoFrames:0}},
+   getBoundingClientRect:()=>({left:0,top:0,right:1190,bottom:690})});
+ videos=[v];
+ fire('playing');flush(); // File trailer
+ v.srcObject=Object.assign(new EventTarget(),{active:true,getVideoTracks:()=>[track]});
+ stalled=true;fire('playing');flush();stalled=false;
+ fire('playing');timers.shift()(); // First live sample cannot hand off
+ document.activeElement={closest:s=>s.includes('input')?{}:null};
+ timers.shift()();timers.shift()(); // The live player is behind a login form
+ assert.deepEqual(events.slice(n),[setup]);
+ assert.equal(timers.length,1); // Login finishes immediately before the final retry
+ document.activeElement=body;
+ const start=now;fire('focusout');fire('playing');fire('resize');
+ assert.equal(timers.length,1);flush();
+ assert.ok(now-start<1000,'fast handoff on confirmed live frames');
+ assert.deepEqual(events.slice(n),[setup,{remote:'playing'}]);
+ const before=reads;
+ v.paused=true;fire('focus');fire('playing');fire('focusout');flush();
+ assert.equal(events.length,n+2);
+ assert.equal(reads,before,'no game-time reads or relock after a manual switch');
+ videos=[];v.srcObject.dispatchEvent(new Event('inactive'));flush();
+ assert.deepEqual(events.slice(n),[setup,{remote:'playing'},setup]);
+ location.pathname='/account';fire('focus');flush();
+ assert.equal(events.length,n+3);
 }
 test().catch(error=>{console.error(error);process.exitCode=1});
