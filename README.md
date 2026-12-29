@@ -4,14 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.11 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.11)
+## Neu in [ZOCKO OS 0.12.12 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.12)
 
-- **Anmeldung mit Controller** – Anmeldefenster öffnen im Webmodus. Für die [Bildschirmtastatur](https://nexowatt.github.io/ZOCKO/#cloud-pad) halte **View + Y** oder **Share + Dreieck** mindestens **0,8 Sekunden** und lass beide Tasten los. Mit **L1 / R1** wechselst du das Feld.
-- **Steam** – Starte den eingerichteten Client direkt von der Startseite. Unter **Bibliothek → Steam** findest du installierte Spiele. [Steam auf dem Pi 5](os/steam/ARM64.md) bleibt experimentell.
-- **Cloud auf dem Pi 5** – **Cloud → Dienste → Stream einstellen → Direkt** passt den Videopuffer an die Verbindung an. Unter **System → Grafik & Leistung → HDMI** kannst du je nach Bildschirm **720p oder 1080p mit rund 60 Hz** testen. [Messwerte und Bedienung](os/README.md#spiele-und-bedienung)
-- **Nintendo 64** – Der Emulator kann seine Spieldatenbank auf einer schreibgeschützten Installation wieder laden. Unter **Retro → Optionen → N64 · Bild und Ton** prüft ZOCKO bei Mario Party 3 auch Größe und Prüfsumme.
+- **Luna und Xbox** – Auch nach der Anmeldung im selben Fenster schaltet ZOCKO beim erkannten Spielstart zurück zur [Spielsteuerung](https://nexowatt.github.io/ZOCKO/#cloud-pad). Bewegt der Stick noch den Mauszeiger, schließe die Bildschirmtastatur und drücke **R3**.
+- **Controller** – Im Spiel fragt die Browserhilfe den Controller seltener ab. Unter **System → Controller testen** siehst du den Stickausschlag vor und nach der Korrektur durch ZOCKO.
+- **Raspberry Pi 5** – Drücke im Spiel **Home** und öffne innerhalb einer Minute **Cloud → Dienste → Stream einstellen → Messwerte & Tests**. Dort siehst du bei erkannten Luna- und Xbox-Spielen die Auslastung aller vier CPU-Kerne.
 
-Die Beta wurde mit simulierten Anmeldeseiten und einem virtuellen Controller geprüft. Der Praxistest auf dem Raspberry Pi 5 steht noch aus.
+Der Praxistest auf dem Raspberry Pi 5 steht noch aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
