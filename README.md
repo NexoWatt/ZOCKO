@@ -4,13 +4,14 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.13 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.13)
+## Neu in [ZOCKO OS 0.12.14 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.14)
 
-- **Zwei Pro Controller** – Kopple etwa beim GGiking-Set jedes Pad einzeln. Unter [Spielerplätze](https://nexowatt.github.io/ZOCKO/#pro-controller) helfen Kürzel, gleichnamige Pads zu unterscheiden. **System → Controller testen** zeigt, wenn sich beide ein Profil teilen.
-- **Raspberry Pi 5** – Bei Luna und Xbox zeigen die [Messwerte](https://nexowatt.github.io/ZOCKO/#cloud-pad) jetzt auch Wartezeiten und den Grafiktakt, sofern der Pi diese Daten liefert.
-- **Weniger Arbeit im Hintergrund** – Das Menü pausiert Statusabfragen, wenn ein anderes Fenster aktiv ist. Importe und Installationen erhalten nach Möglichkeit eine niedrigere CPU-Priorität.
+- **Luna auf dem Pi 5** – Beim ersten erkannten angemeldeten Start wählt ZOCKO einmalig 720p für das Spielvideo. Die Oberfläche bleibt in ihrer bisherigen Auflösung. Mit **Home** kommst du zurück zu ZOCKO und kannst die [Bildrate prüfen](https://nexowatt.github.io/ZOCKO/#cloud-pad).
+- **Cloud-Boost** – Unter **System → Konsole → Spiele-Boost** kannst du den Cloud-Browser priorisieren. Die Grafik- und Speicheranpassungen hängen vom Gerät ab. Die Stickmessung zeigt jetzt auch, ob der rechte Stick in die Mitte zurückkehrt.
+- **Steam für ARM64** – Die Beta enthält zwei Startkorrekturen für Steam und seine Benutzeroberfläche. Eine vorhandene Steam-Installation bleibt erhalten.
+- **Retro auf dem Pi 5** – xemu und Xenia Edge sind jetzt im Update enthalten. [Eigene Systemdateien und unterstützte Formate](os/README.md#playstation-und-xbox) beachten.
 
-Der Praxistest auf dem Raspberry Pi 5 und der Test mit zwei echten GGiking-Controllern stehen noch aus.
+Die Praxistests mit 007 und Steam auf dem Raspberry Pi 5 stehen noch aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
