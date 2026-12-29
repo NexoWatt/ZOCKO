@@ -13,7 +13,7 @@ import cloud_memory
 # The only persisted user choice is a boolean. Recovery records belong to
 # root on the boot-local /run tmpfs. Never read a path or a nice value from IPC.
 ENABLED = Path("/data/zocko-cloud-boost")
-GPU_RECORD = Path("/run/zocko-v3d-auto")
+GPU_RECORD = Path("/run/zocko-v3d-delay")
 GROUP_RECORD = Path("/run/zocko-stream-group")
 DRM = Path("/sys/class/drm")
 PROC = Path("/proc")
@@ -71,31 +71,55 @@ def measured_clock():
         pass
 
 
-def gpu_on():
-    device = v3d_device()
-    if not device:
-        return False
+def _set_delay(file, delay):
+    fd = os.open(file, os.O_WRONLY | os.O_NOFOLLOW | os.O_TRUNC)
+    try:
+        data = (delay + "\n").encode("ascii")
+        if os.write(fd, data) != len(data):
+            raise OSError("Short V3D write")
+    finally:
+        os.close(fd)
+    if read(file) != delay:
+        raise OSError("V3D delay readback failed")
+
+
+def gpu_delay(device):
+    # The Pi 5 driver requests the active clock on job submission and drops
+    # it on autosuspend. Keep runtime PM enabled even while streaming. Give
+    # short gaps between jobs a little more time before the clock drops.
     power = device / "device/power"
-    control = power / "control"
-    if read(power / "runtime_status") not in ("active", "suspended"):
+    delay = power / "autosuspend_delay_ms"
+    if (read(power / "control") != "auto" or read(power / "runtime_status") not in
+            ("active", "suspended") or read(delay) != "50" or GPU_RECORD.exists()):
         return False
-    if read(control) == "auto":
-        remember(GPU_RECORD, device.name)
-        control.write_text("on\n")
-    return read(control) == "on"
+    identity = delay.stat().st_ino
+    remember(GPU_RECORD, f"{device.name} {identity}")
+    if (delay.stat().st_ino != identity or read(delay) != "50"
+            or read(power / "control") != "auto"):
+        GPU_RECORD.unlink(missing_ok=True)
+        return False
+    try:
+        _set_delay(delay, "100")
+    except OSError:
+        gpu_restore()
+        return False
+    return True
 
 
 def gpu_restore():
     if not GPU_RECORD.exists():
         return
+    saved = re.fullmatch(r"(renderD[0-9]+) ([1-9][0-9]{0,19})", read(GPU_RECORD))
     device = v3d_device()
-    if not device or read(GPU_RECORD) != device.name:
+    if not saved or not device:
         raise OSError("V3D unavailable")
-    control = device / "device/power/control"
-    if read(control) == "on":
-        control.write_text("auto\n")
-    if read(control) != "auto":
-        raise OSError("V3D restore")
+    delay = device / "device/power/autosuspend_delay_ms"
+    if device.name == saved[1] and delay.stat().st_ino == int(saved[2]):
+        current = read(delay)
+        if not re.fullmatch(r"-?[0-9]+", current):
+            raise OSError("V3D delay unavailable")
+        if current == "100":
+            _set_delay(delay, "50")
     GPU_RECORD.unlink(missing_ok=True)
 
 
@@ -232,10 +256,11 @@ class Cloud:
                     self.last = dict(priority=False, gpu=False, mhz=None)
                     with contextlib.suppress(OSError):
                         self.last["priority"] = prioritize(proc, pid)
-                    with contextlib.suppress(OSError):
-                        self.last["gpu"] = gpu_on()
-                    if self.last["gpu"]:
-                        interval = cloud_gpu.enable(v3d_device())
+                    device = v3d_device()
+                    if device is not None:
+                        with contextlib.suppress(OSError):
+                            self.last["gpu"] = gpu_delay(device)
+                        interval = cloud_gpu.enable(device)
                         if interval is not None:
                             self.last["gpuPollMs"] = interval
             except OSError:

@@ -27,6 +27,64 @@ class MemoryTests(unittest.TestCase):
                             "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
         return self.mem.sample(at)
 
+    def vmstat(self, at, stalls, scanned, dma=5):
+        (memory.PROC/"vmstat").write_text(
+            f"allocstall_dma {dma}\nallocstall_normal {stalls}\nallocstall_movable 0\n"
+            f"pgscan_direct {scanned}\npgscan_direct_throttle {at}\npgscan_kswapd {at * 5000}\n")
+        return self.mem.sample(at)
+
+    def test_no_psi_requires_new_allocation_stalls_and_direct_scans(self):
+        with patch.object(memory, "_hint", return_value=True) as hint:
+            self.assertFalse(self.vmstat(0, 100, 80000))   # boot totals
+            self.assertFalse(self.vmstat(4, 100, 80000))   # kswapd only
+            self.assertFalse(self.vmstat(8, 100, 90000))   # scans alone
+            self.assertFalse(self.vmstat(12, 101, 90000))  # allocstall alone
+            self.assertFalse(self.vmstat(16, 102, 91023))  # below 256 pages/s
+            hint.assert_not_called()
+            self.assertTrue(self.vmstat(20, 102, 92047, dma=6))
+            self.assertTrue(self.mem.sample(24))
+            hint.assert_called_once_with()
+            self.mem.reset()
+            self.assertFalse(self.vmstat(28, 200, 190000))
+
+    def test_reclaim_restarts_baseline_on_zone_reset_bad_sample_gap_or_recovery(self):
+        with patch.object(memory, "_hint") as hint:
+            self.assertFalse(self.vmstat(0, 1, 2000))
+            self.assertFalse(self.vmstat(4, 20, 4000, dma=0))  # negative delta in one zone
+            self.assertFalse(self.vmstat(8, 30, 0))
+            self.assertFalse(self.vmstat(20, 40, 10000))       # stale
+            self.low(700)
+            self.assertFalse(self.vmstat(24, 50, 20000))
+            self.low()
+            self.assertFalse(self.vmstat(28, 60, 30000))
+            path = memory.PROC/"vmstat"
+            for value in (None, "pgscan_direct 200000", "allocstall_normal 99",
+                          "allocstall_normal 99\npgscan_direct 200000\nallocstall_normal 100",
+                          "allocstall_normal -2\npgscan_direct 200000",
+                          f"allocstall_normal 99\npgscan_direct {1 << 64}"):
+                with self.subTest(value=value):
+                    self.mem.reset()
+                    self.assertFalse(self.vmstat(0, 1, 0))
+                    if value is None:
+                        path.unlink()
+                    else:
+                        path.write_text(value)
+                    self.assertFalse(self.mem.sample(4))
+                    self.assertFalse(self.vmstat(8, 10, 5000))
+            hint.assert_not_called()
+
+    def test_psi_has_priority_and_sources_do_not_mix(self):
+        with patch.object(memory, "_hint", return_value=True) as hint:
+            self.assertFalse(self.vmstat(0, 1, 1000))
+            self.assertFalse(self.sample(4, 1000000))
+            self.assertFalse(self.vmstat(8, 10, 10000))  # available PSI unchanged
+            self.psi.unlink()
+            self.assertFalse(self.vmstat(12, 20, 20000))
+            self.assertFalse(self.sample(16, 2000000))
+            hint.assert_not_called()
+            self.assertTrue(self.sample(20, 2080000))
+            hint.assert_called_once_with()
+
     def test_only_recent_stalls_with_continuously_low_headroom(self):
         with patch.object(memory, "_hint", return_value=True) as hint:
             for when, total in ((0, 1000000), (4, 1079999), (8, 0), (12, 5000000), (24, 6000000)):

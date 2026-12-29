@@ -81,7 +81,7 @@ def check_boost(page, tap, pc, calls, state):
         tap('os:boost-cloud')
         expect(popup).to_contain_text('Letzter Stream')
         expect(popup).to_contain_text('CPU priorisiert')
-        expect(popup).to_contain_text('V3D wach')
+        expect(popup).to_contain_text('V3D · 100 ms bis zur Ruhephase')
         expect(popup).to_contain_text('806 MHz')
         expect(popup).to_contain_text('Taktprüfung alle 16 ms')
         expect(popup).to_contain_text('Cache-Freigabe angefordert')

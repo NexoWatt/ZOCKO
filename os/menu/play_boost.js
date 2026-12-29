@@ -96,7 +96,7 @@ const playBoost=(()=>{
    if(!data?.ok)return overview();
    const last=data.lastCloud;
    const result=last?[last.priority?'CPU priorisiert':'CPU-Standardpriorität',
-      last.gpu?'V3D wach':'V3D automatisch',Number.isFinite(last.mhz)?last.mhz+' MHz':'',
+      last.gpu?'V3D · 100 ms bis zur Ruhephase':'V3D automatisch',Number.isFinite(last.mhz)?last.mhz+' MHz':'',
       Number.isFinite(last.gpuPollMs)?'Taktprüfung alle '+last.gpuPollMs+' ms':'',
       last.memoryHint?'Cache-Freigabe angefordert':''].filter(Boolean).join(' · '):'';
    const note=result?'<div class="local-note">'+(data.cloudActive?'Im Stream':'Letzter Stream')+' · '+esc(result)+'</div>':'';
