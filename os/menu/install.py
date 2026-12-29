@@ -345,10 +345,20 @@ def frontend(text):
   <path d="M12 2v10 M6.5 5.9a9 9 0 1 0 11 0"/>
  </svg>
 </button>''')
+    text = change(text, '<template id="license">', '<template id="license">'
+                  'PlayStation Remote Play · Chiaki 2.2.0 und Kopplungshelfer\n'
+                  'GNU AGPL Version 3 mit zusätzlicher OpenSSL-Erlaubnis. '
+                  'Quellcode und Lizenztexte im Archiv ZOCKO-OS-Quellen.zip auf der Downloadseite.\n\n')
+    text = change(text, "options.push(['retro:launch:'+help[a.id],'Kopplung erklären']);",
+                  "options.push([a.id==='chiaki'?'remote:help:chiaki':'retro:launch:'+help[a.id],'Kopplung erklären']);")
+    text = change(text, "chiaki:'chiaki-ng',moonlight:", "chiaki:'PlayStation Remote Play',moonlight:")
+    text = change(text, "chiaki:'chiaki-ng über Flathub installieren und öffnen. Kopple im Client deine PS4 oder PS5. Für eine Konsole kannst du dort Auto Connect aktivieren.',",
+                  "chiaki:'Kopple die PS4 oder PS5 unter Remote → PlayStation.',")
+    text = text.replace("PS4 / PS5 · chiaki-ng", "PS4 / PS5 · Remote Play")
     text = change(text, "if(a.id==='chiaki')return profile().os==='linux'?'chiaki-ng':'PS Remote Play';",
-                  "if(a.id==='chiaki')return 'Chiaki';")
+                  "if(a.id==='chiaki')return 'PlayStation Remote Play';")
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
-                  "if(a.id==='chiaki'&&a.available)detail='Chiaki';")
+                  "if(a.id==='chiaki'&&a.available)detail='PlayStation Remote Play';")
     text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
                   (HERE / 'gaming.css').read_text() + '\n' + (HERE / 'ports.css').read_text() + '\n' + (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false||window.zockoSeatOutput?.(pad))return;
@@ -380,6 +390,7 @@ def frontend(text):
     text = change(text, 'function close(){\n portal.clear();',
                   'function close(){\n if(osRollbackPending)return;\n osClearWifi();osInputs.end();portal.clear();')
     text = change(text, 'function back(){\n if(!modal.hidden)', """function back(){
+ if(osRoom.back())return;
  if(osInputs.back())return;
  if(!modal.hidden&&modal.firstChild?.dataset.steamBack)return osFree(modal.firstChild.dataset.steamBack);
  if(!modal.hidden)""")
@@ -675,8 +686,6 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
                   "Stick bewegt den Zeiger, A/Kreuz klickt. View/Share öffnet die Tastatur. L1/R1 wechselt das Feld. Wähle deine Xbox. Bei laufendem Video geht die Steuerung ans Spiel.")
     text = change(text, "Die Sitzung läuft beim Anbieter. Die Unterstützung hängt von Browser und Gerät ab.",
                   "Bei Bedarf View + Menü oder Share + Options 1,2 Sekunden halten, um zwischen Web und Spiel zu wechseln. Home führt zu ZOCKO.")
-    text = change(text, "Wähle die Konsole in Chiaki oder gib ihre lokale IP-Adresse ein.",
-                  "Öffne „Konsole koppeln“. Stick bewegt den Zeiger, Y/Dreieck öffnet die Konsole. View/Share öffnet die Tastatur. L1/R1 wechselt das Feld.")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
                   """if(preferred?.armEngine||['retroarch','ppsspp','dolphin','mednafen'].includes(preferred?.id))
    options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
@@ -863,7 +872,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))
@@ -883,6 +892,17 @@ def install(target):
     # Match the actual filenames supplied by Alpine's Beetle builds.
     catalog = target / "linux/catalog.json"
     records = json.loads(catalog.read_text())
+    # The OS integrates Remote Play itself. Keep desktop install guidance on desktop only.
+    for app in records["apps"]:
+        if app["id"] in ("chiaki_help", "chiaki"):
+            def encode(row):
+                return json.dumps(row, ensure_ascii=True, separators=(",", ":")).replace("<", r"\u003c")
+            before = encode(app)
+            if app["id"] == "chiaki_help":
+                app["name"] = "PlayStation Remote Play"
+            else:
+                app["info"] = "Öffne Remote → PlayStation, wähle deine Konsole und gib PSN-Name und Kopplungs-PIN ein."
+            page = change(page, before, encode(app))
     # These are optional native installations in ZOCKO OS only. Keep the
     # personal and SD library allowlists identical to the UI catalogue.
     consoles = [dict(id=key, name=name, group="Microsoft", ext=["iso"], cores=[], emulators=[app])

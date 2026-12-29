@@ -89,16 +89,17 @@ def _launch_steam(spawn, resources):
 
 
 def _pairing_environment(argv):
-    """Enlarge only the two Remote Play setup clients on high-resolution TVs."""
-    if argv != ["/usr/bin/chiaki"]:
-        if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
+    """Give PS streams a private Qt style and scale Moonlight pairing on TVs."""
+    if len(argv) == 5 and argv[:3] == ["/usr/bin/chiaki", "--fullscreen", "stream"]:
+        return dict(os.environ, QT_STYLE_OVERRIDE="Zocko", QT_PLUGIN_PATH="/usr/lib/zocko/remote")
+    if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
+        return
+    import remote_pc
+    try:
+        if argv != remote_pc.command({"action": "remote-pair", "host": argv[2]}):
             return
-        import remote_pc
-        try:
-            if argv != remote_pc.command({"action": "remote-pair", "host": argv[2]}):
-                return
-        except ValueError:
-            return
+    except ValueError:
+        return
     if (os.environ.get("XDG_SESSION_TYPE") != "x11" or not os.environ.get("DISPLAY")
             or os.environ.get("QT_QPA_PLATFORM", "xcb") != "xcb"
             or any(key in os.environ for key in ("QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS",

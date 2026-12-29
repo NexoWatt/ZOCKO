@@ -39,7 +39,7 @@ const osConsoles=(()=>{
  const back=[['os:consoles','Konsolen'],['dismiss','Schließen']];
  function store(sony){
    if(sony)return dialog('PlayStation · PS4 und PS5',
-     'Du brauchst eine eigene passende Konsole. Kaufe die richtige Version bei Sony. Wähle unter „Gekauft“ die Konsole für den Download. Das Spiel läuft dort. Auf ZOCKO spielst du per Chiaki, einem unabhängigen Remote-Play-Client. Der Kauf liefert keine PS1- oder PS2-Datei.',[
+     'Du brauchst eine eigene passende Konsole. Kaufe die richtige Version bei Sony. Wähle unter „Gekauft“ die Konsole für den Download. Das Spiel läuft dort. Auf ZOCKO spielst du über Remote Play. Der Kauf liefert keine PS1- oder PS2-Datei.',[
        ['os:consoles:web:shop_ps','1 · PlayStation Store öffnen'],
        ['os:consoles:web:ps_library','2 · Gekauft · Auf Konsole laden'],
        ['remote:start:chiaki','3 · Remote Play starten'],

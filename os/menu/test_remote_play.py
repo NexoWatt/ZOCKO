@@ -31,7 +31,7 @@ class PairingDisplayTest(unittest.TestCase):
         self.spawn.return_value.wait.return_value = 0
 
     def test_only_pairing_gets_child_local_scale_through_real_launch_wrappers(self):
-        for data in (dict(action="remote-register"), dict(action="remote-pair", host=PC["host"])):
+        for data in (dict(action="remote-pair", host=PC["host"]),):
             with self.subTest(data=data):
                 _, argv = remote._target(data)
                 expected = list(argv)
@@ -43,7 +43,7 @@ class PairingDisplayTest(unittest.TestCase):
                 self.assertEqual(self.probe.call_args.args[0], ("/usr/bin/xrandr", "--current"))
 
     def test_streams_and_other_commands_never_probe_or_rescale(self):
-        for argv in (remote._target(PS)[1], remote._target(PC)[1], ["/usr/bin/chiaki", "list"],
+        for argv in (["/usr/bin/chiaki"], remote._target(PC)[1], ["/usr/bin/chiaki", "list"],
                      ["/usr/bin/moonlight"], ["/usr/bin/moonlight", "pair", "8.8.8.8"],
                      ["/usr/bin/moonlight", "pair", "10.0.0.5", "--help"], ["/tmp/chiaki"]):
             with self.subTest(argv=argv):
@@ -53,6 +53,15 @@ class PairingDisplayTest(unittest.TestCase):
                 self.assertNotIn("env", self.spawn.call_args.kwargs)
         self.probe.assert_not_called()
 
+    def test_private_style_only_for_playstation_streams(self):
+        zocko_os.launch_native(remote._target(PS)[1], quiet=True)
+        env = self.spawn.call_args.kwargs["env"]
+        self.assertEqual(env["QT_STYLE_OVERRIDE"], "Zocko")
+        self.assertEqual(env["QT_PLUGIN_PATH"], "/usr/lib/zocko/remote")
+        self.assertNotIn("QT_SCALE_FACTOR", env)
+        self.assertNotIn("QT_STYLE_OVERRIDE", remote.os.environ)
+        self.probe.assert_not_called()
+
     def test_follow_active_output_preserving_dialog_space(self):
         for mode, factor in (("1280x720", None), ("1920x1080", None), ("3840x1080", None),
                              ("2560x1440", "1.25"), ("7680x4320", "2")):
@@ -60,17 +69,17 @@ class PairingDisplayTest(unittest.TestCase):
                 self.probe.return_value.stdout = (
                     f"HDMI-1 connected 3840x2160+0+0\nHDMI-2 connected primary {mode}+3840+0\n"
                 ).encode()
-                env = zocko_os._pairing_environment(["/usr/bin/chiaki"])
+                env = zocko_os._pairing_environment(["/usr/bin/moonlight", "pair", PC["host"]])
                 self.assertEqual((env or {}).get("QT_SCALE_FACTOR"), factor)
 
     def test_respect_existing_settings_and_unavailable_display(self):
         for override in (dict(QT_SCALE_FACTOR="1.5"), dict(QT_SCREEN_SCALE_FACTORS="1"),
                          dict(QT_QPA_PLATFORM="wayland"), dict(XDG_SESSION_TYPE="wayland"), dict(DISPLAY="")):
             with self.subTest(override=override), patch.dict(remote.os.environ, override):
-                self.assertIsNone(zocko_os._pairing_environment(["/usr/bin/chiaki"]))
+                self.assertIsNone(zocko_os._pairing_environment(["/usr/bin/moonlight", "pair", PC["host"]]))
         self.probe.assert_not_called()
         self.probe.side_effect = subprocess.TimeoutExpired("xrandr", 2)
-        zocko_os.launch_native(["/usr/bin/chiaki"], quiet=True)
+        zocko_os.launch_native(["/usr/bin/moonlight", "pair", PC["host"]], quiet=True)
         self.assertNotIn("env", self.spawn.call_args.kwargs)
 
 
@@ -184,7 +193,7 @@ class Tests(unittest.TestCase):
             if args[3] == "21":
                 return props + b"\nWM_TRANSIENT_FOR: window id # 0x12"
             return props
-        self.send(action="remote-register")
+        self.assertTrue(self.send(**PS)["ok"])
         with patch.object(remote.stream_session, "_run", side_effect=x11), \
              patch.object(remote.stream_session, "_window_request") as message:
             self.assertTrue(self.send(action="remote-resume", client="chiaki")["ok"])

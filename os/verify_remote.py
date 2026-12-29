@@ -5,9 +5,17 @@ from xml.etree import ElementTree
 
 def verify_remote(root):
     base = root / "usr/share/zocko/linux"
-    for filename in ("remote_pc.py", "remote_ps.py", "remote_play.py", "retroarch-play.cfg"):
+    for filename in ("remote_pc.py", "remote_ps.py", "remote_play.py", "psn_lookup.py", "ps_pair.py", "retroarch-play.cfg"):
         if not (base / filename).is_file():
             raise ValueError(f"Missing OS integration: {filename}")
+    for filename in ("zocko-ps-pair", "styles/libzocko.so"):
+        binary = root / "usr/lib/zocko/remote" / filename
+        if binary.is_symlink() or not binary.is_file() or not binary.stat().st_mode & 0o111:
+            raise ValueError(f"Missing Remote Play component: {filename}")
+        header = binary.read_bytes()[:20]
+        if (header[:6] != b"\x7fELF\x02\x01" or
+                int.from_bytes(header[18:20], "little") != (183 if root.name == "aarch64" else 62)):
+            raise ValueError(f"Wrong Remote Play component architecture: {filename}")
     wm = ElementTree.parse(base / "console/openbox.xml")
     fullscreen = {rule.get("class") for rule in wm.findall(".//{*}application")
                   if rule.get("type") == "normal" and rule.findtext("{*}fullscreen") == "yes"}
