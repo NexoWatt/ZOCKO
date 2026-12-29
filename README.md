@@ -4,14 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.14 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.14)
+## Neu in [ZOCKO OS 0.12.15 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.15)
 
-- **Luna auf dem Pi 5** – Beim ersten erkannten angemeldeten Start wählt ZOCKO einmalig 720p für das Spielvideo. Die Oberfläche bleibt in ihrer bisherigen Auflösung. Mit **Home** kommst du zurück zu ZOCKO und kannst die [Bildrate prüfen](https://nexowatt.github.io/ZOCKO/#cloud-pad).
-- **Cloud-Boost** – Unter **System → Konsole → Spiele-Boost** kannst du den Cloud-Browser priorisieren. Die Grafik- und Speicheranpassungen hängen vom Gerät ab. Die Stickmessung zeigt jetzt auch, ob der rechte Stick in die Mitte zurückkehrt.
-- **Steam für ARM64** – Die Beta enthält zwei Startkorrekturen für Steam und seine Benutzeroberfläche. Eine vorhandene Steam-Installation bleibt erhalten.
-- **Retro auf dem Pi 5** – xemu und Xenia Edge sind jetzt im Update enthalten. [Eigene Systemdateien und unterstützte Formate](os/README.md#playstation-und-xbox) beachten.
+- **[Remote Play mit Controller](https://nexowatt.github.io/ZOCKO/#remote-koppeln)** – Richte PlayStation, Xbox oder Gaming-PC mit dem Controller ein. Bei der PS5 öffnet Y/Dreieck die Konsole, View/Share die Tastatur. Die PIN für den PC bestätigst du in Sunshine. Home bringt dich zurück.
+- **4K-Fernseher** – Die Kopplungsfenster von Chiaki und Moonlight starten auf einem 4K-Hauptbildschirm mit doppelter Skalierung.
+- **[Cloud-Spiele](https://nexowatt.github.io/ZOCKO/#cloud-pad)** – Auf dem Pi 5 und Steam Deck LCD/OLED ist „720p bevorzugen“ voreingestellt. Luna richtet das Spielvideo bei erkannter Anmeldung ein. Öffne bei Xbox Cloud Gaming und GeForce NOW das Auflösungsmenü. Die Ausgabe des Fernsehers bleibt unverändert.
 
-Die Praxistests mit 007 und Steam auf dem Raspberry Pi 5 stehen noch aus.
+Die Eingabe wurde mit virtuellen Controllern, Chromium und Chiaki in einer PC-Testumgebung geprüft. Die Kopplung mit echten Konsolen und die Praxistests auf dem Pi 5 stehen noch aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
