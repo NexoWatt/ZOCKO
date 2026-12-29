@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.12 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.12)
+## Neu in [ZOCKO OS 0.12.13 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.13)
 
-- **Luna und Xbox** – Auch nach der Anmeldung im selben Fenster schaltet ZOCKO beim erkannten Spielstart zurück zur [Spielsteuerung](https://nexowatt.github.io/ZOCKO/#cloud-pad). Bewegt der Stick noch den Mauszeiger, schließe die Bildschirmtastatur und drücke **R3**.
-- **Controller** – Im Spiel fragt die Browserhilfe den Controller seltener ab. Unter **System → Controller testen** siehst du den Stickausschlag vor und nach der Korrektur durch ZOCKO.
-- **Raspberry Pi 5** – Drücke im Spiel **Home** und öffne innerhalb einer Minute **Cloud → Dienste → Stream einstellen → Messwerte & Tests**. Dort siehst du bei erkannten Luna- und Xbox-Spielen die Auslastung aller vier CPU-Kerne.
+- **Zwei Pro Controller** – Kopple etwa beim GGiking-Set jedes Pad einzeln. Unter [Spielerplätze](https://nexowatt.github.io/ZOCKO/#pro-controller) helfen Kürzel, gleichnamige Pads zu unterscheiden. **System → Controller testen** zeigt, wenn sich beide ein Profil teilen.
+- **Raspberry Pi 5** – Bei Luna und Xbox zeigen die [Messwerte](https://nexowatt.github.io/ZOCKO/#cloud-pad) jetzt auch Wartezeiten und den Grafiktakt, sofern der Pi diese Daten liefert.
+- **Weniger Arbeit im Hintergrund** – Das Menü pausiert Statusabfragen, wenn ein anderes Fenster aktiv ist. Importe und Installationen erhalten nach Möglichkeit eine niedrigere CPU-Priorität.
 
-Der Praxistest auf dem Raspberry Pi 5 steht noch aus.
+Der Praxistest auf dem Raspberry Pi 5 und der Test mit zwei echten GGiking-Controllern stehen noch aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
