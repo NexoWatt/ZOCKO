@@ -10,6 +10,37 @@ from browser_bar import Keyboard, Navigation, PairWindows, external_window
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_steam_candidates_only_client_classes_without_titles(self):
+        with patch("browser_bar.subprocess.run") as run:
+            for instance, cls, role, expected in (
+                    ("steamwebhelper","steam","NORMAL","SteamClient"),
+                    ("Steam","Steam","DIALOG","SteamClient"),
+                    ("steamwebhelper","steamwebhelper","MENU",None),
+                    ("steam_app_730","steam","NORMAL",None),
+                    ("other","Steam","NORMAL",None),
+                    ("steam","steam_app_730","NORMAL","Game"),
+                    ("steam","ZockoConsole","NORMAL",None)):
+                props = ('WM_CLASS = "'+instance+'", "'+cls+'"\n_NET_WM_WINDOW_TYPE = '
+                         '_NET_WM_WINDOW_TYPE_'+role+'\n')
+                run.return_value = Mock(returncode=0, stdout=props.encode())
+                pairing = PairWindows()
+                self.assertEqual(external_window(44,pairing),expected)
+                self.assertEqual(pairing.steam, (instance.encode(),cls.encode()) if expected == "SteamClient" else None)
+                self.assertIsNone(pairing.target)
+                self.assertNotIn("WM_NAME",run.call_args.args[0])
+                self.assertNotIn("_NET_WM_NAME",run.call_args.args[0])
+        nav = Navigation(steam=(b"steamwebhelper",b"steam"))
+        nav.game = True
+        for action in ("ok","shift","toggle","next","prev","mode","enter","up"):
+            self.assertIsNone(nav.route(action,[]))
+        nav.game = False
+        self.assertEqual(nav.route("ok",[]),"click")
+        self.assertIsNone(nav.route("shift",[]))  # No double-click on a confirmation.
+        self.assertEqual(nav.route("next",[]),"Tab")
+        self.assertEqual(nav.route("prev",[]),"Shift+Tab")
+        self.assertEqual(nav.route("ok",[]),"Return")
+        self.assertEqual(nav.route("close",[]),"Escape")
+
     def test_mode_waits_only_for_automatic_hide_in_same_window(self):
         for mode in ("remote-setup", "playing"):
             for main,automatic,direct,manual in ((False,True,False,False), (True,False,False,False),

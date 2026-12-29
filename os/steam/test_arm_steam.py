@@ -181,6 +181,43 @@ class Install(unittest.TestCase):
         self.assertEqual(pipe.read_bytes(), b"untouched")
         self.assertEqual(os.read(reader, 100), b"")
 
+    def test_tv_handoff_uses_one_atomic_write_and_never_switches_a_game(self):
+        pipe = arm.local(arm.PRIVATE + "/.steam", True) / "steam.pipe"
+        os.mkfifo(pipe, 0o600)
+        reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        for action in ("install", "store", "run"):
+            uri = f"steam://{action}/42"
+            message = f"steam {uri}\n".encode()
+            if action != "run":
+                message = b"steam steam://open/bigpicture\n" + message
+            with self.subTest(action=action), patch.object(os, "write", wraps=os.write) as write:
+                self.assertTrue(arm.forward_uri(uri, installed_id="42", tv=True))
+                write.assert_called_once()
+                self.assertEqual(os.read(reader, 512), message)
+        with self.assertRaises(ValueError):
+            arm.forward_uri("steam://store/42\nsteam -exitsteam", tv=True)
+        with patch.object(os, "write", side_effect=BlockingIOError), self.assertRaises(ValueError):
+            arm.forward_uri("steam://install/42", tv=True)
+        self.assertEqual(os.read(reader, 512), b"")
+
+    def test_tv_wrapper_independent_of_fex_and_host_scale_environment(self):
+        arm.provision("install")
+        for fex in (False, True):
+            if fex:
+                arm.provision("fex")
+            with self.subTest(fex=fex), patch.dict(os.environ, GDK_SCALE="3", QT_SCALE_FACTOR="2"):
+                cmd = arm.client()
+                self.assertIn("--clearenv",cmd)
+                self.assertEqual("STEAM_COMPAT_GRAPHICS_PROVIDER" in cmd,fex)
+                self.assertNotIn("GDK_SCALE",cmd)
+                self.assertNotIn("QT_SCALE_FACTOR",cmd)
+                with patch.dict(os.environ, ZOCKO_SESSION="1",DISPLAY=":0",XDG_SESSION_TYPE="x11"), \
+                        patch.dict("sys.modules", boost=SimpleNamespace(pi5=lambda: True)):
+                    self.assertTrue(arm.tv_client(cmd))
+                    self.assertFalse(arm.tv_client(cmd+["steam://install/42"]))
+                    self.assertFalse(arm.tv_client(cmd+["-applaunch","42"]))
+
     def test_client_library_path_and_bounded_update_restart(self):
         # Only the fixed, local test stub is executed, outside the mocked
         # installer. The real client and host setup are never invoked.
@@ -197,6 +234,8 @@ class Install(unittest.TestCase):
         path = "/home/zocko/.local/share/Steam/steamrtarm64"
         for code, args, attempts in [
                 (0, [], 1), (42, [], 2), (42, ["-bigpicture"], 2), (1, ["-bigpicture"], 1),
+                (42, ["-gamepadui"], 2), (0, ["-gamepadui"], 1),
+                (42, ["-gamepadui", "steam://install/42"], 1), (42, ["-gamepadui", "steam://store/42"], 1),
                 (42, ["steam://install/42"], 1), (42, ["steam://store/42"], 1),
                 (42, ["steam://run/42"], 1), (42, ["-applaunch", "42"], 1),
                 (42, ["'$(touch sentinel)'"], 1)]:

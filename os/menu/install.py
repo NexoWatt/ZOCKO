@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.15."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.16."""
 from pathlib import Path
 import json
 import shutil
@@ -46,7 +46,13 @@ def backend(text):
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',
-                  '            if app in ("ppsspp", "retroarch"):\n                return emulator_pads.configure(installed, "", app)\n            return installed + ["-bigpicture"] if app == "app_steam" else installed\n    url = CLOUD')
+                  '''            if app in ("ppsspp", "retroarch"):
+                return emulator_pads.configure(installed, "", app)
+            if app == "app_steam":
+                import steam_game
+                return installed + [steam_game.ui_flag(installed)]
+            return installed
+    url = CLOUD''')
     text = change(text, 'model = "Linux-PC" if arch in ("x86_64", "x86") else "Linux-Gerät"',
                   'model = zocko_deck.model() if arch == "x86_64" else "ZOCKO"')
     text = change(text, 'import zocko_os', 'import zocko_os\nimport xbox\nimport zocko_cores\nimport emulator_pads')
@@ -206,8 +212,9 @@ def stock_core(name, paths):''')
                     import steam_game
                     try:
                         import game_sessions
-                        if route == "api/launch" and app == "app_steam" and argv[-1] != "-bigpicture":
+                        if route == "api/launch" and app == "app_steam" and argv[-1] != steam_game.ui_flag(argv[:-1]):
                             raise ValueError("Steam ist nicht mehr verfügbar. Prüfe die Einrichtung unter System → Spiele.")
+                        argv = steam_game.prepare_uri(argv)
                         game = app if route == "api/launch" and app.startswith("steam:") else None
                         with game_sessions.LOCK:
                             resumed = game and game_sessions.guard(game)
@@ -308,12 +315,24 @@ def frontend(text):
  if(action.startsWith('steam-account:'))return osSteam(action.slice(14));
  if(action.startsWith('book:'))return book.action(action.slice(5));""")
     text = change(text, ' updates.refresh();\n if(tab===4', ' updates.refresh();osTask.renderStatus();osSystem.sync(keep);\n if(tab===4')
+    # A library refresh can replace the launcher while a dialog is open.
+    # Keep the dialog's selection and rebind its return button separately.
+    text = change(text, ' choose(next||preferred(),false);', """ if(keep&&!modal.hidden&&returnTarget&&!returnTarget.isConnected){
+   const target=returnTarget, hero=!!target.closest('.play-hub');
+   returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled)')].find(b=>
+     b.dataset.action===target.dataset.action&&idOf(b)===idOf(target)&&
+     !!b.closest('.play-hub')===hero&&b.getClientRects().length);
+ }
+ choose(next||preferred(),false);""")
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osPlayers.refresh();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
     text = change(text, 'function close(){\n portal.clear();',
                   'function close(){\n if(osRollbackPending)return;\n osClearWifi();osInputs.end();portal.clear();')
-    text = change(text, 'function back(){\n if(!modal.hidden)', 'function back(){\n if(osInputs.back())return;\n if(!modal.hidden)')
+    text = change(text, 'function back(){\n if(!modal.hidden)', """function back(){
+ if(osInputs.back())return;
+ if(!modal.hidden&&modal.firstChild?.dataset.steamBack)return osFree(modal.firstChild.dataset.steamBack);
+ if(!modal.hidden)""")
     text = change(text, 'function move(key){\n const box=', 'function move(key){\n if(osInputs.move(key)||osSystem.move(key))return;\n const box=')
     text = change(text, "if(action.startsWith('pc:'))return pc.action(action.slice(3));",
                   "if(action.startsWith('games:'))return window.zockoGames.action(action.slice(6));\n if(action.startsWith('deck:'))return hub.profile().arch==='arm64'?window.zockoGames.action('arm'):deckAction(action.slice(5));")
@@ -328,7 +347,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.15');")
+                        "return osSystem.view(row,'0.12.16');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -343,16 +362,18 @@ def frontend(text):
                   "const allowed=()=>false;")
     text = change(text, "if(os!=='linux'||!a?.linux)return false;", "if(!native(a))return false;")
     text = text.replace("['app_steam','app_heroic','app_epic','app_gog'].includes(a.id)", "a.id==='app_steam'")
-    text = change(text, "if(a.kind==='Plattform'&&!hub.native(a))return hub.details(a);",
-                  "if(id==='app_steam'&&!hub.native(a))return osFree('home');\n if(a.kind==='Plattform'&&!hub.native(a))return hub.details(a);")
+    # Keep Steam entry points in the kiosk. Only a deliberate client action
+    # or the selected game's launch may hand control to Steam.
+    text = change(text, "async function run(id,recommended=false){",
+                  "async function run(id,recommended=false){\n if(id==='app_steam')return osFree('hub');")
+    text = change(text, "btn('games:steam',ico('steam')+'Steam','plain')",
+                  "btn('free:hub',ico('steam')+'Steam','plain')")
     text = change(text, "if(a.id==='shop_steam')options.unshift(['book:steam','Steam-Konto']);",
-                  "if(a.id==='shop_steam')options.unshift(['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
+                  "if(a.id==='shop_steam')options.unshift(['free:hub','Steam in ZOCKO'],['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
     text = change(text, "if(a.id==='app_steam')options.push(['book:steam','Steam-Konto']);",
-                  """if(a.id==='app_steam'&&native(a))return dialog('Steam',
-     'Der Client öffnet sich im Big-Picture-Modus. Mit Home kommst du zurück zu ZOCKO.',
-     [['games:steam','Steam starten'],['games:steam-library','Installierte Spiele'],['free:home','Free-to-Play'],
-      ['deck:status','Einstellungen'],['book:steam','Webkonto'],['hub:web:app_steam','Webshop'],['dismiss','Schließen']]);
-   if(a.id==='app_steam')options.unshift(['free:home','Free-to-Play'],['book:steam','Steam-Konto']);""")
+                  "if(a.id==='app_steam')return run('app_steam');")
+    text = change(text, "if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);",
+                  "options.push(['free:title:'+a.steamId,'Spiel in ZOCKO ansehen']);\n     if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);")
     text = change(text, " if(recommended||tab===0||tab===1&&filter!==5&&a.localId){",
                   """ if(tab===1&&filter===6&&a.localId?.startsWith('steam:'))return book.start(a);
  if(recommended||tab===0||tab===1&&filter!==5&&a.localId){""")
@@ -364,7 +385,7 @@ def frontend(text):
     text = change(text, "const pc=host()==='linux'&&hub().profile().arch==='x86_64';",
                   "const pc=host()==='linux'&&(hub().profile().arch==='x86_64'||hub().profile().steamArm);")
     text = change(text, "options.push(['book:store:'+a.id,'Preis bei Steam']);",
-                  "options.push(['free:title:'+a.steamId,'In Steam öffnen'],['book:store:'+a.id,'Preis bei Steam']);")
+                  "options.push(['free:title:'+a.steamId,'Spiel in ZOCKO ansehen'],['book:store:'+a.id,'Preis im Webshop']);")
     text = change(text, "btn('retro:tab:4','Game Center','link')+'<span class=\"store-context",
                   "btn('free:home','Free-to-Play','link')+btn('retro:tab:4','Game Center','link')+'<span class=\"store-context")
     text = text.replace("'pc:open'", "'deck:status'").replace("'Linux-PC einrichten'", "'Steam einrichten'")

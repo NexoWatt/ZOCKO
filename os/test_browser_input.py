@@ -3,6 +3,7 @@ import ctypes as c
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -12,6 +13,92 @@ import browser_input as keys
 
 
 class Input(unittest.TestCase):
+    def test_steam_owner_uses_xres_and_the_exact_guest_pid(self):
+        helper = Mock()
+        helper.XGetXCBConnection.return_value = 41
+        res, release = Mock(), Mock()
+        with patch.object(keys, "_res_api", return_value=(helper, res, release)):
+            reply = [1, 4, 1, 0, 0, 0, 0, 0, 123, 2, 4, 402]
+            res.xcb_res_query_client_ids_reply.return_value = reply
+            self.assertEqual(keys._client_pid(None, 123), 402)
+            self.assertEqual(list(res.xcb_res_query_client_ids.call_args.args[2]), [123, 2])
+            release.assert_called_once_with(reply)
+            for index, value in ((1, 2), (2, 0), (2, 2), (9, 1), (10, 0), (11, 0), (11, 2**32-1)):
+                invalid = reply.copy()
+                invalid[index] = value
+                res.xcb_res_query_client_ids_reply.return_value = invalid
+                self.assertIsNone(keys._client_pid(None, 123))
+            res.xcb_res_query_client_ids_reply.return_value = None
+            self.assertIsNone(keys._client_pid(None, 123))
+
+    def test_steam_process_only_from_installed_client(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(os, "uname") as platform:
+            home = Path(tmp).resolve()
+            self.enterContext(patch.object(Path, "home", return_value=home))
+            proc = home / "proc"
+            owner = proc / "402"
+            owner.mkdir(parents=True)
+            (owner / "status").write_bytes(b"Name:\tsteamwebhelper\nNSpid:\t402\t47\t8\n")
+            for arch, relative, accepted in (
+                    ("aarch64", ".local/share/Steam/steamrtarm64/steam", True),
+                    ("aarch64", ".local/share/Steam/steamrtarm64/steamwebhelper", True),
+                    ("x86_64", ".var/app/com.valvesoftware.Steam/.local/share/Steam/ubuntu12_32/steam", True),
+                    ("x86_64", ".var/app/com.valvesoftware.Steam/data/Steam/ubuntu12_64/steamwebhelper", True),
+                    ("x86_64", ".var/app/com.valvesoftware.Steam/data/Steam/steamapps/common/steam", False),
+                    ("aarch64", ".local/share/Steam/steamapps/common/steamwebhelper", False),
+                    ("aarch64", ".local/share/Steam/steamrtarm64/steam_monitor", False)):
+                platform.return_value.machine = arch
+                path = home / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(mode=0o755)
+                (owner / "exe").symlink_to(path)
+                for reported in (8, 402, 47, 98):
+                    proof = keys._steam_process(402, reported, proc=proc)
+                    self.assertEqual(bool(proof), accepted and reported in (8,402))
+                (owner / "exe").unlink()
+
+    def test_steam_rechecks_window_and_process_on_every_delivery(self):
+        x = Mock()
+        pid = os.getpid()
+        path = Path("/proc") / str(pid)
+        image = (path / "exe").stat()
+        identity = path.stat().st_ino, image.st_dev, image.st_ino
+        proof = keys.SteamTarget(12,pid,9,identity,b"steamwebhelper",b"steam")
+        x.XDisplayWidth.return_value, x.XDisplayHeight.return_value = 1280,720
+        def geometry(*argv):
+            argv[5]._obj.value,argv[6]._obj.value = 600,400
+            return True
+        x.XGetGeometry.side_effect = geometry
+        atoms = {b"_NET_WM_WINDOW_TYPE_DIALOG":1, b"_NET_WM_WINDOW_TYPE_NORMAL":2,
+                 b"_NET_WM_STATE_FULLSCREEN":3, b"_NET_WM_STATE_HIDDEN":4}
+        x.XInternAtom.side_effect = lambda d,k,f: atoms[k]
+        props = {b"_NET_WM_PID":(9,), b"_NET_WM_WINDOW_TYPE":(1,)}
+        with patch.object(keys,"_client_pid",return_value=pid) as client, \
+             patch.object(keys,"_properties",side_effect=lambda x,d,w,k,t: props.get(k,())):
+            self.assertTrue(keys._steam_window(x,None,proof))
+            with patch.dict(props, {b"STEAM_GAME":(769,)}):
+                self.assertTrue(keys._steam_window(x,None,proof))  # Explicit client dialog.
+            props[b"_NET_WM_WINDOW_TYPE"] = (2,)
+            self.assertTrue(keys._steam_window(x,None,proof))
+            with patch.dict(props, {b"STEAM_GAME":(769,), b"WM_TRANSIENT_FOR":(81,)}):
+                self.assertTrue(keys._steam_window(x,None,proof))
+                client.side_effect = lambda display, window: pid if window == 12 else pid+1
+                self.assertFalse(keys._steam_window(x,None,proof))
+                client.side_effect = None
+            for key, value in ((b"_NET_WM_PID",(10,)),(b"_NET_WM_STATE",(3,)),
+                    (b"_NET_WM_STATE",(4,)), (b"_NET_WM_STATE",None),
+                    (b"_NET_WM_WINDOW_TYPE",(3,)),(b"STEAM_GAME",(730,)),(b"STEAM_GAME",(769,)),
+                    (b"STEAM_BIGPICTURE",(1,)), (b"STEAM_OVERLAY",(1,)),
+                    (b"STEAM_STREAMING_CLIENT",(1,)),(b"STEAM_STREAMING_CLIENT_VIDEO",(1,))):
+                with patch.dict(props, {key:value}):
+                    self.assertFalse(keys._steam_window(x,None,proof))
+            self.assertFalse(keys._steam_window(x,None,proof._replace(process=(1,2,3))))
+            x.XDisplayWidth.return_value = 600
+            self.assertFalse(keys._steam_window(x,None,proof))
+            x.XDisplayWidth.return_value = 1280
+            client.return_value = pid + 1
+            self.assertFalse(keys._steam_window(x,None,proof))
+
     def test_whitelist_before_display(self):
         with patch.object(keys.c, "CDLL") as library:
             for xid in (None, True, 0, 1, -2, "1234", 2**32):
@@ -115,6 +202,56 @@ class Input(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("ZOCKO_TEST_XVFB") == "1", "requires isolated Xvfb and Openbox")
 class DisplayTest(unittest.TestCase):
+    def test_steam_client_xres(self):
+        """Real XRes and XTest on an isolated GTK window. No Steam account."""
+        import gi
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("GdkX11", "3.0")
+        from gi.repository import Gtk, GdkX11
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while Gtk.events_pending():
+                    Gtk.main_iteration()
+                time.sleep(.002)
+
+        window = Gtk.Window()
+        self.addCleanup(window.destroy)
+        window.set_wmclass("steamwebhelper", "steam")
+        window.set_default_size(360, 240)
+        window.show_all()
+        window.present()
+        pump(.3)
+        xid = GdkX11.X11Window.get_xid(window.get_window())
+        x = c.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = c.c_void_p
+        display = c.c_void_p(x.XOpenDisplay(None))
+        self.assertTrue(display)
+        self.addCleanup(x.XCloseDisplay, display)
+        self.addCleanup(keys.bind_pairing, None)
+        self.assertEqual(keys._client_pid(display, xid), os.getpid())
+        self.assertFalse(keys.steam_target(xid, b"steamwebhelper", b"steam"))  # Python, not Steam.
+        proc = Path("/proc/self")
+        image = (proc / "exe").stat()
+        # Substitute only the binary allowlist. Keep focus, class, host PID,
+        # executable and process lifetime checks on the real GTK client.
+        identity = proc.stat().st_ino, image.st_dev, image.st_ino
+        x.XSetInputFocus(display, c.c_ulong(xid), 2, 0)
+        x.XSync(display, 0)
+        with patch.object(keys, "_steam_process", return_value=identity):
+            proof = keys.steam_target(xid, b"steamwebhelper", b"steam")
+        self.assertTrue(proof)
+        self.assertEqual(proof.pid, os.getpid())
+        keys.bind_pairing(proof)
+        self.assertTrue(keys.send(xid, "Tab"))
+        # A previously allowed XID can be repurposed without a focus change.
+        atom = x.XInternAtom(display, b"STEAM_BIGPICTURE", 0)
+        x.XChangeProperty(display, c.c_ulong(xid), c.c_ulong(atom), 6, 32, 0, c.byref(c.c_ulong(1)), 1)
+        x.XSync(display, 0)
+        self.assertFalse(keys.send(xid, "Return"))
+        self.assertFalse(keys.pointer(xid, click=True))
+
     def focus_browser(self, x, display, xid, pump):
         # Wait for both Openbox and the focused X11 client to agree. Do not
         # retry any input event, only the synthetic browser focus setup.

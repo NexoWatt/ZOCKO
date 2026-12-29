@@ -68,8 +68,23 @@ def exercise(path, launcher, deck):
         for model, suffix in (("Jupiter", "LCD"), ("Galileo", "OLED")):
             (path / "product_name").write_text(model + "\n")
             assert deck.model() == "Steam Deck " + suffix
+            flatpak = [deck.FLATPAK, "run", "--user", "--arch=x86_64", "--branch=stable", deck.APP]
+            with patch.object(deck, "client", return_value=flatpak):
+                assert launcher.command("app_steam") == flatpak + ["-bigpicture"]
         (path / "sys_vendor").write_text("Other")
         assert deck.model() == "ZOCKO PC"
+    import arm_steam, boost, steam_game
+    with patch.object(os, "uname", return_value=SimpleNamespace(machine="aarch64")), \
+            patch.dict(os.environ, ZOCKO_SESSION="1", DISPLAY=":0", XDG_SESSION_TYPE="x11"), \
+            patch.object(boost, "pi5", return_value=True), \
+            patch.object(arm_steam, "status", return_value={"ready":True, "fex":False}), \
+            patch.object(arm_steam, "local", side_effect=lambda name, *args: path/name):
+        steam = deck.client()
+        assert launcher.command("app_steam") == steam + ["-gamepadui"]
+        for uri in ("steam://store/42", "steam://install/42"):
+            assert steam_game.prepare_uri(steam + [uri]) == steam + ["-gamepadui", uri]
+        assert steam_game.prepare_uri(steam + ["-applaunch", "42"]) == steam + ["-applaunch", "42"]
+    print("OK · Native Pi controller UI, unmodified game launch and Steam Deck Big Picture")
     for payload in ({}, None, "test", {"action": []}, {"action":"proton", "id":"42"}, {"action":"shell"}):
         assert not api.request(payload)["ok"]
     with patch.object(deck.os, "geteuid", return_value=0):
@@ -225,6 +240,40 @@ def browser(path, executable, launcher, deck):
                 assert ask(**dict(free,action="store"))["resumed"]
                 forward.assert_called_once_with(steam+["steam://store/1815780"])
                 assert launch.call_count==1
+        # Exercise the generated HTTP routes with the real ARM argument builder.
+        # No client is opened and the existing user profile is never consulted.
+        import arm_steam, boost, game_sessions
+        with patch.object(os, "uname", return_value=SimpleNamespace(machine="aarch64")), \
+                patch.dict(os.environ, ZOCKO_SESSION="1", DISPLAY=":0", XDG_SESSION_TYPE="x11"), \
+                patch.object(boost, "pi5", return_value=True), \
+                patch.object(arm_steam, "status", return_value={"ready":True, "fex":False}), \
+                patch.object(arm_steam, "local", side_effect=lambda name, *args: path/name), \
+                patch.object(game_sessions, "_arm_steam", None), \
+                patch.object(arm_steam, "_send", return_value=False) as send, \
+                patch.object(steam_game.steam_requirements, "read",
+                             return_value=dict(free=True,date=datetime.date.today().isoformat())):
+            steam = deck.client()
+            launch.reset_mock()
+            launch.return_value.poll.return_value = 0
+            server.next_launch = 0
+            result = page.evaluate("""async ()=>(await fetch('./api/launch',{
+                method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'app_steam'})
+            })).json()""")
+            assert result["ok"] and not result["resumed"]
+            launch.assert_called_once_with(steam+["-gamepadui"])
+            send.assert_called_once_with("steam://open/bigpicture")
+            for action in ("install", "store"):
+                uri = "steam://" + action + "/1815780"
+                launch.reset_mock()
+                send.return_value = False
+                assert ask(**dict(free,action=action))["ok"]
+                launch.assert_called_once_with(steam+["-gamepadui",uri])
+                send.return_value = True
+                send.reset_mock()
+                assert ask(**dict(free,action=action))["resumed"]
+                send.assert_called_once_with(uri,tv=True)
+                assert launch.call_count == 1
+        print("OK · Pi 5 Steam client, cold install/store and running-client TV mode handoff")
         print("OK · Steam game installation consent, numeric ID, verified free status and active client")
         assert not errors, errors
         browser.close()

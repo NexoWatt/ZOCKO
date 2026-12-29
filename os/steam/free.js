@@ -15,12 +15,71 @@ const osFree=(()=>{
  const setup=()=>arm()?['games:arm','Steam für ARM64']:['deck:status','Steam und Proton'];
  const client=()=>ready()?[arm()?'games:steam':'deck:open','Steam-Client öffnen']:setup();
  const local=id=>all().find(a=>a.id==='steam:'+id||a.localId==='steam:'+id);
+ const overview=['free:hub','Steam in ZOCKO'];
+ const title=id=>games[id]?.name||local(id)?.name||all().find(a=>a.steamId===id)?.name;
  let pending='',busy=false;
  function panel(name,note,options,extra=''){
    if($('#toast').textContent.startsWith('Bibliothek aktualisiert'))$('#toast').hidden=true;
    dialog(name,note,options,extra);
    modal.firstChild.classList.add('local-games','free-panel');
    return modal.firstChild;
+ }
+ // Only local manifests are authoritative here. Never infer ownership from
+ // the storefront, a browser session or a successful handoff to the client.
+ async function library(){
+   const have=ready();
+   const fromSettings=modal.firstChild?.dataset.steamBack==='hub';
+   let stale=false;
+   if(have){
+     const current=panel('Steam','Installierte Spiele werden gesucht …',[done]);
+     stale=!await window.zockoGames.syncSteam();
+     if(modal.hidden||modal.firstChild!==current)return;
+   }
+   const installed=new Map();
+   if(have)for(const a of all()){
+     const id=(a.localId||a.id).match(/^steam:([1-9][0-9]{0,9})$/)?.[1];
+     if(id&&valid(id))installed.set(id,a);
+   }
+   const recentIds=new Map(recent.map((id,i)=>[id,i]));
+   const rank=a=>recentIds.get(a.id)??Infinity;
+   const quick=[...installed].sort((a,b)=>rank(a[1])-rank(b[1])||a[1].name.localeCompare(b[1].name,'de'))
+     .slice(0,2).map(([id,a])=>['free:play:'+id,a.name]);
+   const message=!have?'Für lokale Spiele richtest du Steam einmal ein.':stale?'Die Liste konnte nicht aktualisiert werden. Letzter bekannter Stand.':
+     installed.size?'Wähle ein installiertes Spiel. Steam übernimmt den Start.':'Noch kein Spiel auf diesem Gerät erkannt. Melde dich zum Installieren im Steam-Client an.';
+   const el=panel('Steam',message,[
+     have?['games:steam-library','Installierte Spiele · '+installed.size]:setup(),['free:settings','Einstellungen'],
+     ...quick,['free:home','Free-to-Play'],['games:lookup','Spiel per App-ID suchen'],
+     have?client():['book:steam','Webkonto'],['hub:web:app_steam','Webshop öffnen'],done]);
+   el.classList.add('steam-hub');
+   el.querySelector('h2').insertAdjacentHTML('afterbegin',ico('steam'));
+   for(const button of el.querySelectorAll('.actions button')){
+     const key=button.dataset.action;
+     const play=key.startsWith('free:play:');
+     const icon=play?'play':({'games:steam-library':'pad','free:settings':'gear','free:home':'star','games:lookup':'cart',
+       'games:steam':'steam','deck:open':'steam','hub:web:app_steam':'shop','book:steam':'person'})[key];
+     if(!icon)continue;
+     if(play){
+       button.classList.add('steam-quick');
+       if(quick.length===1)button.classList.add('single');
+       button.title=button.textContent;
+     }
+     button.innerHTML=ico(icon)+'<span>'+esc(button.textContent)+'</span>';
+   }
+   if(fromSettings)choose(el.querySelector('[data-action="free:settings"]'));
+ }
+ function settings(){
+   const fromControls=modal.firstChild?.dataset.steamBack==='settings';
+   const el=panel('Steam-Einstellungen','Spiele und Profile verwaltest du hier. Für die Anmeldung, Käufe und Steam Input öffnest du den Client.',
+     [setup(),['quality:list','Spielprofile'],['free:controls','Controller-Hilfe'],['book:steam','Steam-Webkonto'],
+      ...(ready()?[client()]:[]),overview]);
+   el.dataset.steamBack='hub';
+   if(fromControls)choose(el.querySelector('[data-action="free:controls"]'));
+ }
+ function controls(){
+   const el=panel('Steam mit Controller','Mit dem Steuerkreuz navigierst du. A oder Kreuz bestätigt, B oder Kreis geht zurück. Mit Home oder PS kommst du aus Steam zu ZOCKO.',
+     [['free:settings','Zurück zu den Einstellungen'],done],
+     '<div class="local-note">Für die Maus im Steam-Dialog View + Menü oder Share + Options 1,2 s halten und loslassen. Stick bewegt den Zeiger, A klickt, L1/R1 wechseln das Feld. View + Y oder Share + Dreieck 0,8 s öffnet die Tastatur. Nach einem Fensterwechsel bei Bedarf erneut aktivieren.</div>');
+   el.dataset.steamBack='settings';
  }
  function list(){
    const status=ready()?'Melde dich zum Installieren im Steam-Client an.':'Richte für lokale Steam-Spiele zuerst den Client ein.';
@@ -32,7 +91,7 @@ const osFree=(()=>{
  }
  function detail(id,item,message=''){
    const source=games[id],installed=local(id),have=ready(),saved=item?.id===id?item:null;
-   const name=source?.name||installed?.name||saved?.name||'Steam-Spiel';
+   const name=title(id)||saved?.name||'Steam-Spiel';
    const choices=[];
    if(installed)choices.push(['free:play:'+id,'Lokal spielen']);
    if(source?.xbox)choices.push(['free:cloud:'+id,'Xbox Cloud öffnen']);
@@ -45,8 +104,8 @@ const osFree=(()=>{
      if(!have)choices.push(setup());
      if(low)choices.push(['os:ota-storage','Speicher prüfen']);
      if(have&&saved?.free===true&&!low&&saved?.current===true)choices.push(['free:confirm:'+id,'In Steam installieren']);
-     if(have)choices.push(['free:store:'+id,'Im Steam-Client ansehen']);
      choices.push(['free:check:'+id,saved?'Bei Steam aktualisieren':'Bei Steam prüfen']);
+     if(have)choices.push(['free:store:'+id,'Shop im Steam-Client öffnen']);
      if(saved?.free===false)note.push('Steam bestätigt kein kostenloses Spiel. Prüfe den Preis im Client.');
      else if(!have)note.push('Die Shop-Anmeldung ersetzt die Anmeldung im Steam-Client nicht.');
      if(low)note.push('Prüfe den freien Platz für die lokale Installation.');
@@ -62,7 +121,7 @@ const osFree=(()=>{
      ram&&('RAM · '+amount(ram/1024)+' GiB'+(ramLow?' benötigt, '+amount(device.ramMiB/1024)+' GiB erkannt':'')),
      mb&&('Speicher · '+amount(mb/1000)+' GB')
    ].filter(Boolean):[];
-   choices.push(['free:refresh:'+id,'Installation prüfen'],home,done);
+   choices.push(['free:refresh:'+id,'Installation prüfen'],overview,done);
    const fee=saved?.free===true?(saved.current?' · Kostenlos laut Steam':' · Angaben erneut prüfen'):'';
    panel(name,note.filter(Boolean).join(' ')||'Wähle einen Startweg.',choices,
      '<div class="steam-meta"><strong>Steam · '+esc(id)+(installed?' · Installiert':fee)+'</strong>'+
@@ -96,8 +155,12 @@ const osFree=(()=>{
      if(cmd==='play')logged(installed.id);
      if(modal.hidden||modal.firstChild!==origin)return;
      if(cmd==='store'||cmd==='install'){
-       panel(games[id]?.name||'Steam · '+id,'Anfrage an Steam gesendet. Melde dich im Client an und bestätige dort den Download. Prüfe nach Abschluss die Installation.',
-         [['free:refresh:'+id,'Installation prüfen'],client(),home,done]);
+       const store=cmd==='store';
+       panel(title(id)||'Steam · '+id,store?
+         'Shopseite im Steam-Client angefordert. Es wurde kein Download gestartet. Mit Home oder PS kommst du zurück.':
+         'Anfrage an Steam gesendet. Melde dich im Client an und bestätige dort den Download. Prüfe nach Abschluss die Installation.',
+         [store?['free:title:'+id,'Zurück zum Spiel']:['free:refresh:'+id,'Installation prüfen'],
+          ['free:controls','Controller-Hilfe'],overview,done]);
      }else close();
    }catch(err){
      if(!modal.hidden&&modal.firstChild===origin)panel('Start prüfen',err.message||'Anfrage fehlgeschlagen.',[home,done]);
@@ -105,6 +168,9 @@ const osFree=(()=>{
  }
  return action=>{
    const [cmd,id]=action.split(':');
+   if(cmd==='hub')return library();
+   if(cmd==='settings')return settings();
+   if(cmd==='controls')return controls();
    if(cmd==='home')return list();
    if(cmd==='catalog')return send(cmd);
    if(!valid(id))return;

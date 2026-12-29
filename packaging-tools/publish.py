@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.16 · Steam in ZOCKO und Controller in den Einstellungen**\n\n"
+           "- **Start → Steam** zeigt deine installierten Spiele und bis zu zwei Direktstarts in ZOCKO. Hier findest du auch Einstellungen, Free-to-Play und die Suche per App-ID. Das Öffnen einer Shopseite startet keinen Download.\n"
+           "- **Steam-Client öffnen** bleibt für Anmeldung, Lizenzen und Steam Input verfügbar. Auf dem Pi 5 fordert ZOCKO die TV-Oberfläche auch bei Shop- und Installationsanfragen an. Einzelne Startdialoge können weiterhin klein erscheinen.\n"
+           "- **Controller** · In erkannten Steam-Desktopdialogen View + Menü oder Share + Options 1,2 Sekunden für die Maus halten und loslassen. View + Y oder Share + Dreieck 0,8 Sekunden öffnet die Tastatur. Home oder PS führt zu ZOCKO zurück.\n"
+           "- **Einstellungen** · Beim Zurückgehen bleibt die Auswahl nach einer Aktualisierung erhalten. Ein einzelnes Gamepad kann das Menü auch bei abweichenden Gerätekennungen bedienen.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.16/os/README.md#steam-in-der-bibliothek). Getestet mit Chromium, simuliertem Steam und einer virtuellen X11-Sitzung. Der Praxistest auf dem Pi 5 mit echtem Steam-Client steht aus."
+           if tag == "v0.12.16" else "")
         + ("\n\n**ZOCKO OS 0.12.15 · Remote Play mit Controller und größere Kopplungsfenster**\n\n"
            "- **PlayStation** · Unter **Remote → PlayStation → Konsole koppeln** bewegt der Stick den Zeiger. A/Kreuz klickt, Y/Dreieck öffnet die Konsole per Doppelklick, View/Share öffnet die Tastatur. L1/R1 wechselt das Feld. Gib für die PS5 die PSN-Konto-ID in Base64 und den achtstelligen Code der Konsole ein. Gib kein PSN-Passwort in Chiaki ein.\n"
            "- **Xbox Remote Play** · Bei erkannter Einrichtung bedienst du die Webseite mit dem Controller. Nach bestätigten Live-Bildern wechselt ZOCKO in den Spielmodus. Halte für den manuellen Wechsel View + Menü oder Share + Options 1,2 Sekunden.\n"

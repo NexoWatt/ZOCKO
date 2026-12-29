@@ -86,6 +86,8 @@ assert 'id="file-preview"' not in menu and "data-menu-ready" in menu
 assert "os:boost-cloud" in menu and "os:pad-check" in menu
 assert "start_cover.py" in (src / "usr/lib/zocko/kiosk").read_text()
 assert (src / "usr/lib/libxcb.so.1").is_file()
+assert (src / "usr/lib/libX11-xcb.so.1").is_file()
+assert (src / "usr/lib/libxcb-res.so.0").is_file()
 for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay', 'usr/bin/pactl', 'usr/bin/pulseaudio',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency

@@ -22,18 +22,34 @@ def command(launcher, data):
     return client + ["steam://"+action+"/"+app]
 
 
+def ui_flag(client):
+    """Steam scales the TV UI itself. Don't export DPI variables to games."""
+    if os.uname().machine == "aarch64":
+        import arm_steam
+        if arm_steam.tv_client(client):
+            return "-gamepadui"
+    return "-bigpicture"
+
+
+def prepare_uri(argv):
+    """Both the library and confirmed store route can open an installation dialog."""
+    if argv[-1].startswith(("steam://install/", "steam://store/")) and ui_flag(argv[:-1]) == "-gamepadui":
+        return [*argv[:-1], "-gamepadui", argv[-1]]
+    return argv
+
+
 def forward(argv):
     """Reuse an ARM client only after validation by command() or steam_command()."""
     if os.uname().machine != "aarch64":
         return False
     import arm_steam
     import game_sessions
-    if argv[-1] == "-bigpicture":
+    if argv[-1] in ("-bigpicture", "-gamepadui"):
         sent = arm_steam.open_big_picture()
     elif argv[-2:-1]==["-applaunch"]:
         sent = arm_steam.forward_uri("steam://run/"+argv[-1],installed_id=argv[-1])
     else:
-        sent = arm_steam.forward_uri(argv[-1])
+        sent = arm_steam.forward_uri(argv[-1], tv=argv[-2:-1]==["-gamepadui"])
     if not sent and game_sessions.steam_running():
         # Also covers client updates and the interval before the FIFO opens.
         raise ValueError("Steam läuft bereits und ist noch nicht bereit. Versuche es gleich erneut.")
