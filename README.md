@@ -4,14 +4,14 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.9 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.9)
+## Neu in [ZOCKO OS 0.12.11 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.11)
 
-- **Anmelden** – Ein Klick oder Tipp ins sichtbare E-Mail-, Passwort- oder Suchfeld öffnet die Bildschirmtastatur jetzt auch im normalen Cloud-Spielmodus. Im Webmodus kannst du mit **L1 / R1** ein Feld anwählen. [Bedienung und Ausnahmen](https://nexowatt.github.io/ZOCKO/#cloud-pad)
-- **Steam auf dem Pi 5** – Der Fehler „Ungültiger Eintrag im Steam-Archiv“ ist behoben. Wähle **System → Spiele → Steam für ARM64 → Steam herunterladen**. [Einrichtung und Grenzen](os/steam/ARM64.md)
-- **Controller am 4K-Fernseher** – Unter **System → Controller & Bluetooth** passen sich Texte, Spielerplätze und Kopplungscodes der Bildschirmgröße an. Das gilt auch beim ersten Start.
-- **Cloud-Steuerung** – Bei verspäteter Reaktion kannst du **Cloud → Dienste → Stream einstellen → Direkt** testen. Bei Bildaussetzern gibt es **Ruhiges Bild**. Speichere die Partie und starte das Cloud-Fenster nach dem Wechsel neu. [Hilfe für Luna und Pi 5](os/README.md#spiele-und-bedienung)
-- **Cloud-Spiel wechseln** – Speichere im Spiel. Drücke Home, PS oder Guide und bestätige unter **Aktive Sitzung → Verbindung beenden**. Bleibt der Start bei **Aktualisieren** hängen, wähle **Start freigeben**.
-- **Grafik auf Pi 5 und Mini-PC** – Unter **Grafik für dieses Spiel** kannst du [Emulatorprofile und RetroArch-FPS](os/menu/GRAPHICS.md) auswählen. Am Pi 5 bietet **System → Grafik & Leistung → HDMI** bei passenden Bildschirmen einen Test mit 1080p und rund 60 Hz.
+- **Anmeldung mit Controller** – Anmeldefenster öffnen im Webmodus. Für die [Bildschirmtastatur](https://nexowatt.github.io/ZOCKO/#cloud-pad) halte **View + Y** oder **Share + Dreieck** mindestens **0,8 Sekunden** und lass beide Tasten los. Mit **L1 / R1** wechselst du das Feld.
+- **Steam** – Starte den eingerichteten Client direkt von der Startseite. Unter **Bibliothek → Steam** findest du installierte Spiele. [Steam auf dem Pi 5](os/steam/ARM64.md) bleibt experimentell.
+- **Cloud auf dem Pi 5** – **Cloud → Dienste → Stream einstellen → Direkt** passt den Videopuffer an die Verbindung an. Unter **System → Grafik & Leistung → HDMI** kannst du je nach Bildschirm **720p oder 1080p mit rund 60 Hz** testen. [Messwerte und Bedienung](os/README.md#spiele-und-bedienung)
+- **Nintendo 64** – Der Emulator kann seine Spieldatenbank auf einer schreibgeschützten Installation wieder laden. Unter **Retro → Optionen → N64 · Bild und Ton** prüft ZOCKO bei Mario Party 3 auch Größe und Prüfsumme.
+
+Die Beta wurde mit simulierten Anmeldeseiten und einem virtuellen Controller geprüft. Der Praxistest auf dem Raspberry Pi 5 steht noch aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 

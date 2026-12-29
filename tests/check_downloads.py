@@ -12,6 +12,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
+FALLBACK_SIZES = ['1.036 MB', '650 MB', '656 MB', '262 MB', '790 kB', '1,1 MB', '667 MB', '384 B', '1.036 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -30,7 +31,9 @@ def release(version, beta=False):
     return dict(tag_name='v'+version, prerelease=beta, draft=False, assets=assets)
 
 
-def check(page, version, beta):
+def check(page, version, beta, *, fallback=False):
+    if fallback:
+        assert page.locator(".downloads a small").all_text_contents() == FALLBACK_SIZES
     assert page.inner_text('#channel') == ('Beta' if beta else 'Stabil')
     assert page.inner_text('#version') == version
     assert page.get_attribute('#notes', 'href') == f'{REPO}/tag/v{version}'
@@ -63,7 +66,8 @@ def check(page, version, beta):
         files = page.locator(f'#usb [data-usb="{model}Update"]')
         package = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-{platform}.ota.zip'
         assert files.evaluate_all('(links)=>links.map(a=>a.href)') == [package, package+'.sig']
-        assert files.nth(1).locator('small').inner_text() == '384 B'
+        if not fallback:
+            assert files.nth(1).locator('small').inner_text() == '384 B'
         for item in files.all():
             assert item.get_attribute('href').rsplit('/', 1)[1] in item.get_attribute('aria-label')
 
@@ -73,7 +77,15 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.9', True)
+    check(nojs, '0.12.11', True, fallback=True)
+    assert nojs.locator('.intro a[href="#neu"]').is_visible()
+    assert '0.12.11 Beta' in nojs.locator('#neu summary').text_content()
+    assert 'Praxistest auf dem Raspberry Pi 5 steht noch aus' in nojs.locator('#neu').text_content()
+    assert 'Bibliothek → Steam' in nojs.locator('#local-games').text_content()
+    assert 'Steam starten' in nojs.locator('#local-games').text_content()
+    cloud = nojs.locator('#cloud-pad').text_content()
+    for term in ('View + Y', 'Share + Dreieck', '0,8 Sekunden', 'L1 / R1', '720p', '1080p', '60 Hz'):
+        assert term in cloud, term
     assert nojs.locator('#mobile [href="android-pi.html"]').count()==1
     assert nojs.locator('#pi-android [href="android-pi.html"]').count()==1
     assert nojs.locator('#graphics').count()==1
@@ -89,6 +101,9 @@ with sync_playwright() as pw:
     assert 'RetroArch-FPS anzeigen' in nojs.locator('#graphics').text_content()
     assert 'Spiel beenden' in nojs.locator('#weiterspielen').text_content()
     assert 'Ton stabilisieren' in nojs.locator('#n64-ton').text_content()
+    assert 'Mario Party 3' in nojs.locator('#n64-ton').text_content()
+    assert all(word in nojs.locator('#cloud-pad').text_content()
+               for word in ('Wiedergabe', 'Luna-Test', 'Xbox-Test', 'Tonversatz'))
     assert 'J3455' in nojs.locator('#intel-mini-pc').text_content()
     assert 'Select' in nojs.locator('#bibliothek-loeschen').text_content()
     assert 'Abbrechen' in nojs.locator('#bibliothek-loeschen').text_content()
@@ -102,8 +117,6 @@ with sync_playwright() as pw:
     assert 'Xenia Canary' in nojs.locator('#konsolen').text_content()
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
-    assert nojs.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '667 MB'
-    assert nojs.inner_text('[data-usb="pcUpdate"]:not([data-signature]) small') == '1.036 MB'
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
     assert play.is_visible() and play.get_attribute('href') == './spielen/'
     catalog = games()
@@ -158,6 +171,8 @@ with sync_playwright() as pw:
     assert page.inner_text('#usb-switch') == page.inner_text('#switch') == 'Zur stabilen Version'
     page.tap('#switch')
     check(page, '0.11.9', False)
+    page.tap('.intro a[href="#neu"]')
+    page.wait_for_selector('details#neu[open]')
     page.tap('a[href="#android"]')
     page.wait_for_selector('details#android[open]')
     visit([beta])
@@ -166,15 +181,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.12.8', True)
-    upcoming = release('0.12.9', True)
+    previous = release('0.12.10', True)
+    upcoming = release('0.12.11', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.12.8', True)
+    check(page, '0.12.10', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.9', True)
+    check(page, '0.12.11', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     assert page.inner_text('[data-card] small') == '260 MB'
     for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
@@ -188,7 +203,7 @@ with sync_playwright() as pw:
     visit([upcoming,release('0.12.0')])
     check(page,'0.12.0',False)
     page.tap('#switch')
-    check(page,'0.12.9',True)
+    check(page,'0.12.11',True)
     page.tap('#switch')
     check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
@@ -232,7 +247,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.9', True)
+    check(page, '0.12.11', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
