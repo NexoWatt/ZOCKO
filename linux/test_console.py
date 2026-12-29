@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, call, patch
 from xml.etree import ElementTree
@@ -166,7 +167,7 @@ class ExternalWindows(unittest.TestCase):
 
         def session():
             refresh = timers.call_args.args[1]
-            with patch.dict(refresh.__globals__, external_window=lambda xid: "ZockoStream",
+            with patch.dict(refresh.__globals__, external_window=lambda xid, pairing: "ZockoStream",
                             StreamState=lambda xid: watcher, pulse=Mock()):
                 refresh()
                 poll = timers.call_args.args[1]
@@ -244,6 +245,26 @@ class ExternalWindows(unittest.TestCase):
                 screen.get_window_stack.return_value = [stream]
                 refresh()
                 reader.set_game.assert_called_with(True)
+                # Remote pairing starts in Web mode. First live frames and
+                # the automatic keyboard hide may arrive in the same tick.
+                reader.poll.side_effect = [('ok',), ('ok',), ('next','ok')]
+                bridge.requested.return_value = 'remote-setup'
+                poll()
+                reader.set_game.assert_called_with(False)
+                bridge.requested.return_value = 'keyboard'
+                poll()
+                self.assertTrue(panel.get_visible())
+                def hide_with_playback(fd, since, *, target, defer_mode):
+                    self.assertEqual((fd, target), (requests, 123))
+                    self.assertTrue(defer_mode(target, "playing", time.monotonic()))
+                    return "hide"
+                bridge.requested.side_effect = hide_with_playback
+                poll()
+                bridge.requested.side_effect = None
+                self.assertFalse(panel.get_visible())
+                reader.set_game.assert_called_with(True)
+                keys.send.assert_called_once_with(123, 'q')
+                keys.pointer.assert_not_called()
                 # Login inside the main window. The first ready notification
                 # must discard the queued click, Tab and held scroll together.
                 reader.poll.side_effect = [('hold-pair',), ('ok','next'), ()]
@@ -267,6 +288,73 @@ class ExternalWindows(unittest.TestCase):
             sys.modules["web_keyboard"].requested.return_value = False
             helper["main"]()
         self.assertEqual(watcher.close.call_count, 2)  # Lost window and final shutdown.
+
+    def test_controller_setup_switches_between_pairing_and_game(self):
+        helper = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
+        repository, pads, keys = Mock(), Mock(), Mock()
+        gtk = repository.Gtk
+        bar, panel = Mock(), Mock()
+        gtk.Window.side_effect = [bar, panel]
+        bar.get_scale_factor.return_value = 1
+        panel.get_visible.return_value = False
+        panel.show.side_effect = lambda: setattr(panel.get_visible, "return_value", True)
+        panel.hide.side_effect = lambda: setattr(panel.get_visible, "return_value", False)
+        panel.get_preferred_height.return_value.natural_height = 800
+        screen = bar.get_screen.return_value
+        screen.get_width.return_value, screen.get_height.return_value = 3840, 2160
+        client = screen.get_active_window.return_value
+        get_xid = repository.GdkX11.X11Window.get_xid
+        get_xid.return_value = 123
+        reader = self.fake_input(pads, repository)
+        reader.players = {}
+        reader.motion.return_value = (0, 0, 0)
+        reader.poll.side_effect = [("shift",), ("toggle", "ok"), ("ok",), ("next",),
+                                   ("close",), ("ok",), ("ok", "shift", "enter")]
+        bridge = Mock(listen=lambda: None)
+        bridge.requested.return_value = "playing"
+        def window(xid, pairing):
+            if xid in (123, 124):
+                pairing.target = xid, b"Chiaki", 71
+                return "PairSetup"
+            return "Game"
+
+        def session():
+            timers = repository.GLib.timeout_add
+            refresh = timers.call_args.args[1]
+            with patch.dict(refresh.__globals__, external_window=window, StreamState=Mock(),
+                            game_pulse=Mock(), pulse=Mock()):
+                refresh()
+                reader.set_game.assert_called_with(False)
+                keys.bind_pairing.assert_called_with((123, b"Chiaki", 71))
+                poll = timers.call_args.args[1]
+                poll()
+                self.assertEqual(keys.pointer.call_args_list, [unittest.mock.call(123, click=True)] * 2)
+                get_xid.return_value = 124
+                refresh()
+                keys.bind_pairing.assert_called_with((124, b"Chiaki", 71))
+                poll()
+                panel.show.assert_called_once()
+                keys.send.assert_not_called()
+                poll()
+                keys.send.assert_called_once_with(124, "q")
+                poll()
+                keys.send.assert_called_with(124, "Tab")
+                poll()
+                self.assertFalse(panel.get_visible())
+                poll()
+                keys.send.assert_called_with(124, "Return")
+                get_xid.return_value = 125
+                refresh()
+                keys.bind_pairing.assert_called_with(None)
+                poll()
+                self.assertEqual(keys.send.call_count, 3)
+                self.assertEqual(keys.pointer.call_count, 2)
+                client.fullscreen.assert_not_called()
+                gtk.main_quit.assert_not_called()
+        gtk.main.side_effect = session
+        with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": repository, "web_keyboard": bridge,
+                                      "browser_pad": pads, "browser_input": keys}), patch.object(sys, 'path', sys.path[:]):
+            helper["main"]()
 
     def test_web_tools_only_offer_single_page_commands(self):
         dock = runpy.run_path(str(self.bin_dir / 'browser_bar.py'))
@@ -390,7 +478,7 @@ class ExternalWindows(unittest.TestCase):
             def session():
                 self.assertEqual([x.args[0] for x in timers.call_args_list], [180])
                 refresh = timers.call_args.args[1]
-                with patch.dict(refresh.__globals__, external_window=lambda xid: xid in (123, 789),
+                with patch.dict(refresh.__globals__, external_window=lambda xid, pairing: xid in (123, 789),
                                 StreamState=Mock(), pulse=status, time=clock):
                     refresh()
                     run.assert_not_called()

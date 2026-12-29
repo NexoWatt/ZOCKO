@@ -6,6 +6,7 @@ import re
 import time
 
 import boost
+import hardware
 import stream_bridge
 import stream_performance
 import stream_session
@@ -18,6 +19,7 @@ XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
 STARTED = {}
 EXTENSION = "/usr/share/zocko/stream-tab"
 LUNA_VIDEO = "/usr/share/zocko/luna-video"
+CLOUD_VIDEO = "/usr/share/zocko/cloud-video"
 MODES = {"buffer": "/usr/share/zocko/stream-buffer", "direct": "/usr/share/zocko/stream-direct"}
 
 
@@ -78,22 +80,45 @@ def _luna_compat(build):
             "--", base[-1]]
 
 
-def _luna_video(argv):
-    """Only add the Pi video helper to the regular Luna browser at startup."""
+def _video_extension(token, argv):
+    """Choose a video preference only for a fresh, isolated game browser."""
+    # Remote Play shares Xbox's profile. Match both the launch token and URL.
+    address = argv[-1]
+    if token == "luna" and (address == TRIALS["luna"][1] or stream_bridge.title("luna", address)):
+        name, helper = "luna", LUNA_VIDEO
+    elif token == "geforcenow" and address == "https://play.geforcenow.com/":
+        name, helper = "geforcenow", CLOUD_VIDEO
+    elif ((token == "xbox" and address == TRIALS["xbox"][1])
+          or (token == "xbox_all" and address == "https://play.xbox.com/de-de/gallery/all-games")
+          or ((token == "xbox" or token.startswith("stream_")) and stream_bridge.title("xbox", address))):
+        name, helper = "xbox", CLOUD_VIDEO
+    else:
+        return None
+
     flags = argv[1:-2]
-    loads = [s.partition("=")[2].split(",") for s in flags if s.partition("=")[0] == "--load-extension"]
-    return (os.uname().machine == "aarch64" and boost.pi5() and not os.getenv("CHROMIUM_USER_FLAGS")
-            and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
-            and stream_session._profile(argv, require_class=True) == stream_session.PROFILES / "zocko-luna"
-            and [s for s in flags if s.partition("=")[0] == "--ozone-platform"] == ["--ozone-platform=x11"]
-            and not any(s.partition("=")[0] in ("--disable-extensions", "--disable-extensions-except") for s in flags)
-            and len(loads) == 1 and "/usr/share/zocko/web-keyboard" in loads[0] and LUNA_VIDEO not in loads[0]
-            and "--" not in flags and argv[-2] == "--"
-            and (argv[-1] == TRIALS["luna"][1] or stream_bridge.title("luna", argv[-1]) is not None))
+    loads = [s.partition("=")[2] for s in flags if s.partition("=")[0] == "--load-extension"]
+    if (os.getenv("CHROMIUM_USER_FLAGS") or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+            or stream_session._profile(argv, require_class=True) != stream_session.PROFILES / ("zocko-" + name)
+            or [s for s in flags if s.partition("=")[0] == "--ozone-platform"] != ["--ozone-platform=x11"]
+            or [s for s in flags if s.partition("=")[0] == "--profile-directory"] not in ([], ["--profile-directory=Default"])
+            or any(s.partition("=")[0] in ("--disable-extensions", "--disable-extensions-except",
+                                            "--guest", "--incognito") for s in flags)
+            or loads not in (["/usr/share/zocko/web-keyboard"],
+                             ["/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard"])
+            or "--" in flags or argv[-2] != "--"):
+        return None
+    arch = os.uname().machine
+    if ((arch == "aarch64" and boost.pi5()) or
+            (arch == "x86_64" and hardware._model(arch) in ("Steam Deck LCD", "Steam Deck OLED"))):
+        return helper
+    return None
 
 
 def prepare(token, build):
     """Return None after activating an existing tab, or argv for the first window."""
+    native = token.startswith("native:")
+    if native:
+        token = token.removeprefix("native:")
     trial = token.startswith("trial:")
     if trial:
         name = token[6:]
@@ -108,6 +133,8 @@ def prepare(token, build):
     extension = MODES.get(mode) if sep else None
     if extension:
         token = title
+    if not token or ":" in token:
+        raise ValueError("Unbekanntes Streaming-Ziel.")
     deep = ""
     if token in XBOX:
         deep = XBOX[token]
@@ -174,12 +201,13 @@ def prepare(token, build):
         argv[-1] = deep
     where = next((i for i, flag in enumerate(argv) if flag.startswith("--load-extension=")), None)
     if where is not None and not compat:
+        video = None if native else _video_extension(token, argv)
         if provider:
             argv[where] += "," + EXTENSION
         if extension and (provider or token in ("geforcenow","boosteroid","shadow")):
             argv[where] += "," + extension
-        if token == provider == "luna" and _luna_video(argv):
-            argv[where] += "," + LUNA_VIDEO
+        if video:
+            argv[where] += "," + video
     STARTED[profile] = now
     # Do not keep an empty provider profile resident for background apps.
     # An explicit download helper window may still outlive the stream.

@@ -403,6 +403,33 @@ def check_update_badge(page):
         }"""), (width, height)
 
 
+def enter_remote_address(page, pad, address):
+    """Use only the D-pad and A on the six-column IPv4 keypad."""
+    assert page.locator('#popup [data-action="room:address"].sel').count()==1
+    pad("a")
+    keys = page.locator(".room-keys.numeric button").all_text_contents()
+    assert keys == list("123456789.0")
+    row = column = 0
+    for digit in address:
+        y, x = divmod(keys.index(digit), 6)
+        if y < row:
+            pad("up")
+        for _ in range(abs(x-column)):
+            pad("right" if x > column else "left")
+        if y > row:
+            pad("down")
+        assert page.locator(".room-keys .sel").inner_text() == digit
+        pad("a")
+        row, column = y, x
+    assert page.locator('#room-text').input_value() == address
+    for _ in range(column):
+        pad("left")
+    for _ in range(2-row):
+        pad("down")
+    assert page.locator('#popup [data-action="room:accept"].sel').count()==1
+    pad("a")
+
+
 def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -485,34 +512,84 @@ def browser(server, service, executable, launch):
                     tap('remote:start:'+key)
                 assert response.value.ok and launch.call_args.args[0]==[command],key
                 continue
+            server.test_remote_status = {}
             tap('remote:start:'+key)
             page.locator('#popup [data-action="room:address"]').wait_for()
-            for width,height in ((1280,720),(1920,1080),(3840,2160),(960,520)):
-                page.set_viewport_size(dict(width=width,height=height))
-                assert page.locator('#popup .dialog').evaluate('(d)=>d.scrollWidth<=d.clientWidth+1'),(key,width)
             if key=='chiaki':
-                popup('room:register')
-                assert 'Base64' in page.locator('#popup').inner_text()
-                popup("room:cancel")
+                assert page.locator('#popup [data-action="room:register"].sel').count()==1
+                pad("a")
+                text = page.locator('#popup').inner_text()
+                for hint in ("Stick", "A/Kreuz", "Y/Dreieck", "Doppelklick", "View/Share", "Bildschirmtastatur",
+                             "L1/R1", "Start/Options", "B/Kreis", "Home", "Base64", "PIN", "kein PSN-Passwort"):
+                    assert hint in text, hint
             else:
+                assert 'PIN von Moonlight am PC in Sunshine' in page.locator('#popup').inner_text()
+            for width,height in ((960,520),(1280,720),(1920,1080),(3840,2160)):
+                page.set_viewport_size(dict(width=width,height=height))
+                assert page.locator('#popup .dialog').evaluate("""d=>d.scrollWidth<=d.clientWidth+1 &&
+                    d.scrollHeight<=d.clientHeight+1 && parseFloat(getComputedStyle(d.querySelector('p')).fontSize)
+                    >=innerWidth*.012"""),(key,width)
+            address='192.168.1.23'
+            if key=='chiaki':
+                setup=dict(action='remote-register')
+            else:
+                enter_remote_address(page, pad, address)
+                assert page.locator('#popup [data-action="room:pair"].sel').count()==1
+                setup=dict(action='remote-pair',host=address)
+            pad("a")
+            page.locator('#popup').wait_for(state="hidden")
+            assert next(c.args[0] for c in reversed(service.call_args_list)
+                        if c.args[0]["action"].startswith("remote-")) == setup
+            # Simulate Home while the real client would still own its pairing window.
+            server.test_remote_status = dict(active=key, mode=setup["action"])
+            tap('remote:start:'+key)
+            page.locator('#popup [data-action="room:resume"].sel').wait_for()
+            assert 'Home' in page.locator('#popup').inner_text()
+            pad("right")
+            pad("a")
+            pad("right")
+            assert page.locator('#popup [data-action="room:confirm"].sel').count()==1
+            pad("a")
+            page.locator('#popup').wait_for(state="hidden")
+            assert next(c.args[0] for c in reversed(service.call_args_list)
+                        if c.args[0]["action"].startswith("remote-")) == dict(action='remote-close',client=key)
+            server.test_remote_status = dict(devices=['Test PS4','Test PS5'] if key=='chiaki' else [])
+            tap('remote:start:'+key)
+            page.locator('#popup [data-action="room:address"]').wait_for()
+            if key=='chiaki':
+                pad("down")
+                pad("a")
+                pad("right")
+                assert page.locator('#popup [data-action="room:choose:1"].sel').inner_text()=='Test PS5'
+                pad("a")
+                enter_remote_address(page, pad, address)
+            else:
+                assert address in page.locator('#popup [data-action="room:address"]').inner_text()
+                assert "Namen aus Sunshine" in page.locator('#popup').inner_text()
+                page.set_viewport_size(dict(width=960,height=520))
                 popup("room:program")
                 popup("room:clear")
-                popup("room:key:49")
-                assert page.locator('#room-text').input_value()=="1"
-                page.locator('#room-text').fill('Steam Big Picture')
+                upper=False
+                for ch in 'Steam Big Picture':
+                    if ch.isalpha() and ch.isupper()!=upper:
+                        popup("room:shift")
+                        upper=not upper
+                    popup("room:key:"+str(ord(ch)))
+                assert page.locator('#room-text').input_value()=='Steam Big Picture'
                 popup('room:accept')
                 popup("room:profile")
-            popup('room:address')
-            page.locator('#room-text').fill('192.168.1.23')
-            popup("room:accept")
             popup("room:save")
             page.locator('#popup [data-action="room:forget"]').wait_for()
-            popup('room:start')
+            assert page.locator('#popup [data-action="room:start"].sel').count()==1
+            pad("a")
             page.locator('#popup').wait_for(state="hidden")
             expected='remote-ps' if key=='chiaki' else 'remote-stream'
             last=next(c.args[0] for c in reversed(service.call_args_list) if c.args[0]["action"]==expected)
-            assert last['host']=='192.168.1.23'
+            assert last['host']==address
             assert last.get('name')=='Test PS5' if key=='chiaki' else last['app']=='Steam Big Picture'
+            assert next(c.args[0]["target"] for c in reversed(service.call_args_list)
+                        if c.args[0]["action"]=="remote-save")==last
+            page.set_viewport_size(dict(width=960,height=520))
         assert launch.call_count==1
         print("OK · Chiaki and Moonlight setup, profiles and direct launches in ZOCKO, Xbox full screen")
         tap("page:2")
@@ -973,7 +1050,8 @@ def browser(server, service, executable, launch):
         popup("os:off")
         page.keyboard.press("Escape")
         assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","web-action","sessions","requirements-status","players",
-                                              "remote-status","remote-save","remote-stream","remote-ps","hardware","graphics-status","graphics-set","graphics-meter") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
+                                              "remote-register","remote-pair","remote-close","remote-status","remote-save","remote-stream","remote-ps",
+                                              "hardware","graphics-status","graphics-set","graphics-meter") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
         tap("os:audio")
         page.locator('#popup [data-action="os:audio:test"].sel').wait_for()
         assert not page.locator('#popup img').count()
@@ -1439,8 +1517,8 @@ def main():
                 server.web_menu=""
                 return dict(ok=True,menu=menu)
             if req["action"]=="remote-status":
-                return dict(ok=True,devices=['Test PS5'],active='',profile={})
-            if req["action"] in ("remote-save","remote-ps","remote-stream"):
+                return dict(ok=True,profile={},**getattr(server,"test_remote_status",{}))
+            if req["action"] in ("remote-register","remote-pair","remote-close","remote-save","remote-ps","remote-stream"):
                 return dict(ok=True)
             if req["action"]=="diagnostics":
                 return dict(ok=True,dock=True,pads=2,ram=124,oom=0,cpu=53,emulator=dict(name="mednafen_snes",code=-11),controllers=2,profiles=1,generic=1,ioWait=4.5)

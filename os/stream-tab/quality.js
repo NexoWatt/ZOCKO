@@ -1,5 +1,5 @@
 'use strict';
-// Only counters and a live-video flag. No stream content or address leaves this script.
+// Only counters and controller hints. No stream content or address leaves this script.
 let prior, pendingHealth;
 // The optional buffer runs in the page world. A site can fire this event too.
 // Keep at most one short string. Parse and forward only at the normal video tick.
@@ -40,6 +40,83 @@ function readyForPad(){
   while(node?.shadowRoot?.activeElement)node=node.shadowRoot.activeElement;
   return !!node&&!node.isContentEditable&&
     !node.closest('input,textarea,select,iframe,frame,dialog,[role="dialog"],[role="textbox"],[aria-modal="true"]');
+}
+
+// Console pairing belongs to Web mode. Switch only after two snapshots
+// confirm that this foreground MediaStream actually presents new frames.
+// Queue a single short burst on playback or focus, never a game-time poll.
+const xbox=['play.xbox.com','www.xbox.com'].includes(location.hostname);
+const remotePage=()=>xbox&&/^\/(?:[a-z]{2}-[a-z]{2}\/)?(?:play\/)?remoteplay(?:\/|$)/i.test(location.pathname);
+const remoteOnly=remotePage();
+let setupSent=false,remoteTimer,locked,wakePending=false;
+function queueRemote(delay=60,old,tries=3){
+  if(locked||!remotePage())return;
+  if(remoteTimer!=null){wakePending=true;return}
+  remoteTimer=setTimeout(()=>{
+    remoteTimer=undefined;
+    // Login may finish during the last queued sample. Coalesce the event
+    // while still allowing a second frame after the field loses focus.
+    if(wakePending){tries=3;wakePending=false}
+    if(document.hidden||!document.hasFocus?.()||!remotePage())return;
+    let busy=false;
+    for(const v of document.querySelectorAll('video')){
+      // A paused or buffering connection still belongs to the game.
+      if(v.srcObject?.active||(!v.paused&&!v.ended))busy=true;
+      if(v.paused||v.ended||!v.videoWidth||!v.getVideoPlaybackQuality)continue;
+      const track=liveTrack(v);
+      if(!track||!readyForPad())continue;
+      const q=v.getVideoPlaybackQuality(),now=performance.now();
+      if(old?.v===v&&old.track===track){
+        const dt=now-old.now,n=q.totalVideoFrames-old.total,d=q.droppedVideoFrames-old.dropped;
+        if(dt>=100&&dt<=900&&n>d&&d>=0){
+          const video=[Math.round((n-d)*1000/dt),Math.round(100*d/n)];
+          if(video[0]>0&&video[0]<=240){lockRemote(v,track,video,tries);return}
+        }
+      }
+      if(tries)queueRemote(180,{v,track,now,total:q.totalVideoFrames,dropped:q.droppedVideoFrames},tries-1);
+      return;
+    }
+    if(busy){
+      if(tries)queueRemote(180,undefined,tries-1);
+    }else if(!setupSent){
+      setupSent=true;
+      const retry=()=>{
+        setupSent=false;
+        if(tries)queueRemote(350,undefined,tries-1);
+      };
+      chrome.runtime.sendMessage({remote:'setup'}).then(accepted=>{
+        if(!accepted)retry();
+      }).catch(retry);
+    }
+  },delay);
+}
+function lockRemote(v,track,video,tries){
+  setupSent=false;
+  const controller=new AbortController();
+  locked=controller;
+  const options={signal:controller.signal};
+  function release(event){
+    if(locked!==controller)return;
+    controller.abort();
+    locked=null;
+    // A disconnected extension must not turn a short burst into a loop.
+    if(event||tries)queueRemote(350,undefined,event?3:tries-1);
+  }
+  track.addEventListener('ended',release,options);
+  v.srcObject.addEventListener('inactive',release,options);
+  v.addEventListener('emptied',release,options);
+  chrome.runtime.sendMessage({remote:'playing',video,live:true,padReady:true})
+    .then(accepted=>{if(!accepted)release()}).catch(()=>release());
+}
+if(xbox){
+  if(remoteOnly)queueRemote(300);
+  window.addEventListener('focus',event=>{
+    if(event.isTrusted&&!locked&&remotePage()){setupSent=false;queueRemote(200)}
+  });
+  const wake=event=>{if(event.isTrusted)queueRemote()};
+  for(const name of ['playing','loadeddata','resize','visibilitychange','focusout','pageshow'])
+    window.addEventListener(name,wake,true);
+  window.navigation?.addEventListener('navigatesuccess',wake);
 }
 // Five valid snapshots per four seconds, only on the current live foreground player.
 // receiveTime is the last incoming packet, expectedDisplayTime is the browser's
@@ -82,10 +159,11 @@ function cancelDisplay(sample){
   if(sample?.next!=null)clearTimeout(sample.next);
   if(sample?.callback!=null)try{sample.v.cancelVideoFrameCallback(sample.callback)}catch{}
 }
-setInterval(()=>{
+if(!remoteOnly)setInterval(()=>{
   cancelDisplay(prior);
   const raw=pendingHealth;
   pendingHealth=undefined;
+  if(remotePage()){prior=null;queueRemote();return}
   if(document.hidden){prior=null;return}
   // A trailer may stay mounted behind the game. Prefer the foreground
   // MediaStream even when an adaptive player temporarily falls below 640 pixels wide.

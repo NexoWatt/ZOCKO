@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.14."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.15."""
 from pathlib import Path
 import json
 import shutil
@@ -328,7 +328,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.14');")
+                        "return osSystem.view(row,'0.12.15');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -535,9 +535,8 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
  if(id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
     text = change(text, "async function hostAPI(endpoint,body){", """async function hostAPI(endpoint,body){
-  if(endpoint==='launch'&&body?.id?.startsWith('screen:')&&!['screen:luna-compat','screen:trial:luna','screen:trial:xbox'].includes(body.id)){
-    const mode=osStreams.mode();
-    if(mode==='direct'||mode==='buffer')body={...body,id:'screen:'+mode+':'+body.id.slice(7)};
+  if(endpoint==='launch'&&body?.id?.startsWith('screen:')){
+    body={...body,id:osStreams.launchId(body.id)};
   }""")
     text = change(text, "btn('cloud:gta','GTA VI','plain')+",
                   "(cloudPage===0?btn('cloud:luna-check','Luna-Browser prüfen','plain')+btn('cloud:buffer','Stream einstellen','plain'):btn('cloud:gta','GTA VI','plain'))+")
@@ -604,8 +603,12 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "Gib die angezeigte PIN in Sunshine auf dem PC ein. Wähle danach ein Spiel oder den Desktop in Moonlight.",
                   "Gib die PIN aus Moonlight in Sunshine auf dem PC ein. Wähle danach in ZOCKO unter Programm den Desktop oder gib den exakten Spielenamen aus Sunshine ein.")
     text = change(text, "Teste zunächst 720p bei 60 Bildern pro Sekunde.", "Teste am Pi zuerst 720p mit 30 Bildern pro Sekunde.")
+    text = change(text, "Wähle deine Xbox aus. Schließe für Spiele einen kompatiblen Controller an.",
+                  "Stick bewegt den Zeiger, A/Kreuz klickt. View/Share öffnet die Tastatur. L1/R1 wechselt das Feld. Wähle deine Xbox. Bei laufendem Video geht die Steuerung ans Spiel.")
+    text = change(text, "Die Sitzung läuft beim Anbieter. Die Unterstützung hängt von Browser und Gerät ab.",
+                  "Bei Bedarf View + Menü oder Share + Options 1,2 Sekunden halten, um zwischen Web und Spiel zu wechseln. Home führt zu ZOCKO.")
     text = change(text, "Wähle die Konsole in Chiaki oder gib ihre lokale IP-Adresse ein.",
-                  "Öffne „Konsole koppeln“ in ZOCKO. Wähle die Konsole in Chiaki oder gib die lokale IP-Adresse ein.")
+                  "Öffne „Konsole koppeln“. Stick bewegt den Zeiger, Y/Dreieck öffnet die Konsole. View/Share öffnet die Tastatur. L1/R1 wechselt das Feld.")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
                   """if(preferred?.armEngine||['retroarch','ppsspp','dolphin','mednafen'].includes(preferred?.id))
    options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);

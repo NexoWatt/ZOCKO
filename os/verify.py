@@ -154,15 +154,13 @@ assert json.loads((direct/"manifest.json").read_text())["content_scripts"]==scri
 assert (src/"usr/share/zocko/linux/hdmi_test.py").is_file()
 for item in ("worker.js","manifest.json","quality.js","discovery.js"):
     assert (src/"usr/share/zocko/stream-tab"/item).read_bytes() == (Path(__file__).parent/"stream-tab"/item).read_bytes()
-luna=src/"usr/share/zocko/luna-video"
-assert not luna.is_symlink()
-if src.name=="aarch64":
-    files={"manifest.json","video.js","worker.js"}
-    assert {item.name for item in luna.iterdir()} == files
+for folder, files in (("luna-video", {"manifest.json","video.js","worker.js"}),
+                      ("cloud-video", {"manifest.json","video.js"})):
+    video=src/"usr/share/zocko"/folder
+    assert not video.is_symlink()
+    assert {item.name for item in video.iterdir()} == files
     for item in files:
-        assert not (luna/item).is_symlink()
-        assert (luna/item).read_bytes() == (Path(__file__).parent/"luna-video"/item).read_bytes()
-else:
-    assert not luna.exists()
+        assert not (video/item).is_symlink()
+        assert (video/item).read_bytes() == (Path(__file__).parent/folder/item).read_bytes()
 assert (src/"usr/share/zocko/linux/stream_bridge.py").stat().st_mode & 0o111
 assert (src/"etc/chromium/native-messaging-hosts/org.zocko.stream.json").read_bytes() == (Path(__file__).parent/"stream-tab/org.zocko.stream.json").read_bytes()

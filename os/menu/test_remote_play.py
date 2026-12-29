@@ -1,14 +1,77 @@
 """Remote Play integration with simulated paired devices and Openbox windows."""
 import json
 from pathlib import Path
+import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 import remote_play as remote
+import zocko_os
 
 PC = dict(action="remote-stream", host="192.168.1.10", app="Desktop", profile="eco")
 PS = dict(action="remote-ps", host="10.0.0.12", name="My PS5")
+
+
+class PairingDisplayTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(remote.os.environ, {
+            "XDG_SESSION_TYPE": "x11", "DISPLAY": ":0", "XAUTHORITY": "/run/user/1000/Xauthority"
+        }, clear=True))
+        self.enterContext(patch.object(remote.os, "getuid", return_value=1000))
+        self.enterContext(patch.object(remote.os, "geteuid", return_value=1000))
+        self.enterContext(patch.object(zocko_os, "OS_ID", Path(__file__)))
+        self.enterContext(patch.object(remote.remote_ps, "devices", return_value=[PS["name"]]))
+        self.enterContext(patch.object(remote.threading, "Thread",
+                                       side_effect=lambda target, daemon: SimpleNamespace(start=target)))
+        self.probe = self.enterContext(patch.object(subprocess, "run"))
+        self.probe.return_value.stdout = b"HDMI-1 connected primary 3840x2160+0+0\n"
+        self.spawn = self.enterContext(patch.object(subprocess, "Popen"))
+        self.spawn.return_value.wait.return_value = 0
+
+    def test_only_pairing_gets_child_local_scale_through_real_launch_wrappers(self):
+        for data in (dict(action="remote-register"), dict(action="remote-pair", host=PC["host"])):
+            with self.subTest(data=data):
+                _, argv = remote._target(data)
+                expected = list(argv)
+                zocko_os.launch_native(argv, quiet=True)
+                self.assertEqual(self.spawn.call_args.args[0], expected)
+                self.assertTrue(self.spawn.call_args.kwargs["start_new_session"])
+                self.assertEqual(self.spawn.call_args.kwargs["env"], dict(remote.os.environ, QT_SCALE_FACTOR="2"))
+                self.assertNotIn("QT_SCALE_FACTOR", remote.os.environ)
+                self.assertEqual(self.probe.call_args.args[0], ("/usr/bin/xrandr", "--current"))
+
+    def test_streams_and_other_commands_never_probe_or_rescale(self):
+        for argv in (remote._target(PS)[1], remote._target(PC)[1], ["/usr/bin/chiaki", "list"],
+                     ["/usr/bin/moonlight"], ["/usr/bin/moonlight", "pair", "8.8.8.8"],
+                     ["/usr/bin/moonlight", "pair", "10.0.0.5", "--help"], ["/tmp/chiaki"]):
+            with self.subTest(argv=argv):
+                expected = list(argv)
+                zocko_os.launch_native(argv, quiet=True)
+                self.assertEqual(self.spawn.call_args.args[0], expected)
+                self.assertNotIn("env", self.spawn.call_args.kwargs)
+        self.probe.assert_not_called()
+
+    def test_follow_active_output_preserving_dialog_space(self):
+        for mode, factor in (("1280x720", None), ("1920x1080", None), ("3840x1080", None),
+                             ("2560x1440", "1.25"), ("7680x4320", "2")):
+            with self.subTest(mode=mode):
+                self.probe.return_value.stdout = (
+                    f"HDMI-1 connected 3840x2160+0+0\nHDMI-2 connected primary {mode}+3840+0\n"
+                ).encode()
+                env = zocko_os._pairing_environment(["/usr/bin/chiaki"])
+                self.assertEqual((env or {}).get("QT_SCALE_FACTOR"), factor)
+
+    def test_respect_existing_settings_and_unavailable_display(self):
+        for override in (dict(QT_SCALE_FACTOR="1.5"), dict(QT_SCREEN_SCALE_FACTORS="1"),
+                         dict(QT_QPA_PLATFORM="wayland"), dict(XDG_SESSION_TYPE="wayland"), dict(DISPLAY="")):
+            with self.subTest(override=override), patch.dict(remote.os.environ, override):
+                self.assertIsNone(zocko_os._pairing_environment(["/usr/bin/chiaki"]))
+        self.probe.assert_not_called()
+        self.probe.side_effect = subprocess.TimeoutExpired("xrandr", 2)
+        zocko_os.launch_native(["/usr/bin/chiaki"], quiet=True)
+        self.assertNotIn("env", self.spawn.call_args.kwargs)
 
 
 class Tests(unittest.TestCase):

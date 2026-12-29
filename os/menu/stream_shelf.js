@@ -158,6 +158,31 @@ const osStreams=(()=>{
    return short?picture+wait:picture+network+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
  }
  const isPi5=()=>hub.profile().arch==='arm64'&&hub.profile().model==='Raspberry Pi 5';
+ function hdDevice(){
+   const {arch,model}=hub.profile();
+   return isPi5()||(arch==='x86_64'&&['Steam Deck LCD','Steam Deck OLED'].includes(model));
+ }
+ function preferHD(){
+   return hdDevice()&&read('streamVideo','hd')==='hd';
+ }
+ function launchId(id){
+   if(!id.startsWith('screen:')||id==='screen:luna-compat')return id;
+   const dest=id.slice(7),selected=mode();
+   const buffer=dest.startsWith('trial:')||selected==='default'?'':selected+':';
+   const video=hdDevice()&&!preferHD()?'native:':'';
+   return 'screen:'+video+buffer+dest;
+ }
+ function videoSettings(){
+   const hd=preferHD();
+   dialog('Spielvideo',
+     'Mit „720p bevorzugen“ richtet ZOCKO Luna beim ersten erkannten Start ein. Für Xbox öffne Cloud Gaming → Auflösung, für GeForce NOW Streaming-Qualität → Benutzerdefiniert. '+
+     'ZOCKO wählt im erkannten Menü einmalig 720p. Eine spätere eigene Wahl bleibt erhalten. Bei anderen Diensten wählst du die Qualität beim Anbieter. '+
+     'Die Anzeige bleibt unverändert. Änderungen gelten nach dem Schließen des Cloud-Fensters.',
+     [['cloud:buffer-video-hd',(hd?'✓ ':'')+'720p bevorzugen'],
+      ['cloud:buffer-video-native',(!hd?'✓ ':'')+'Anbieter steuert'],
+      ['cloud:buffer','Zurück']]);
+   modal.firstChild.classList.add('local-games');
+ }
  function resourceRows(network){
    if(!isPi5())return [];
    return ['luna','xbox'].flatMap(p=>{
@@ -243,10 +268,16 @@ const osStreams=(()=>{
         ...(resourceRows(network).length?[['cloud:buffer-resources','Pi 5 · Wartezeiten & GPU']]:[]),['cloud:buffer','Zurück']]);
    }else{
      const options=[],note=[];
-     if(pi&&loaded!=='compat'&&(!active||active.game==='screen:luna')){
-       note.push('Luna · Standard 720p · Ziel 60 FPS. Die Ausgabe des Pi bleibt unverändert.');
-       const row=network?.networkHealth?.luna;
-       if(healthLine(row))note.push('Empfangen '+row[3]+' × '+row[4]+' · '+row[5]+' FPS.');
+     if(hdDevice()&&loaded!=='compat'){
+       options.push(['cloud:buffer-video','Spielvideo · '+(preferHD()?'720p':'Anbieter')]);
+       if(preferHD())note.push('Standard 720p · Ziel 60 FPS bei unterstützten Diensten.');
+       const service=active?.game?.replace(/^screen:/,'');
+       const providers=service?[service]:['luna','xbox'];
+       for(const p of providers){
+         const row=network?.networkHealth?.[p];
+         if(!['luna','xbox'].includes(p)||!healthLine(row))continue;
+         note.push((p==='luna'?'Luna':'Xbox')+' · Empfangen '+row[3]+' × '+row[4]+' · '+row[5]+' FPS.');
+       }
      }
      if(active){
        if(Object.hasOwn(names,loaded))note.push('Fenster gestartet mit '+names[loaded]+'.');
@@ -284,7 +315,7 @@ const osStreams=(()=>{
    }
    const video=offered('video','video/h264'),audio=offered('audio','audio/opus');
    const report='Chromium '+(version||'· Version unbekannt')+' · WebRTC im Menü · H.264 '+video+' · Opus '+audio+'. '+
-     (isPi5()?'ZOCKO wählt einmalig 720p, wenn es das Luna-Videomenü erkennt. Unter Einstellungen → Audio und Video kannst du später bis zu 1080p wählen. Die Bildrate hängt vom Spiel und vom Stream ab. ':'');
+     (preferHD()?'ZOCKO wählt einmalig 720p, wenn es das Luna-Videomenü erkennt. Unter Einstellungen → Audio und Video kannst du später bis zu 1080p wählen. Die Bildrate hängt vom Spiel und vom Stream ab. ':'');
    const advice=video==='nein'||audio==='nein'?'Prüfe zuerst das ZOCKO-Systemupdate. ':
      'Ob das Gerät spielen darf, prüft Amazon. ';
    dialog('Amazon Luna · Browser prüfen', report+advice+
@@ -319,6 +350,13 @@ const osStreams=(()=>{
      return;
    }
    if(id==='buffer'||id==='buffer-details')return stability(id==='buffer-details');
+   if(hdDevice()&&id==='buffer-video')return videoSettings();
+   if(hdDevice()&&['buffer-video-hd','buffer-video-native'].includes(id)){
+     const key=id.slice('buffer-video-'.length);
+     write('streamVideo',key);
+     if(read('streamVideo',null)!==key)return show('Einstellung nicht gespeichert.');
+     return stability();
+   }
    if(id==='buffer-resources'&&isPi5())return resources();
    if(['buffer-direct','buffer-buffer','buffer-default'].includes(id)){
      const mode=id.slice(7);
@@ -354,5 +392,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {mode,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
+ return {mode,preferHD,launchId,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId};
 })();

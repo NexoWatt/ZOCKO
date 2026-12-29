@@ -20,6 +20,14 @@ def build(key):
             "--class=ZockoStream","--start-fullscreen","--load-extension=/usr/share/zocko/web-keyboard","--",row["url"]]
 
 
+def x11_window(key):
+    args = build(key)
+    return [*args[:2], "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
+            *args[2:4], "--kiosk", "--force-device-scale-factor=1",
+            "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard",
+            "--ozone-platform=x11", "--force-dark-mode", "--disable-features=Translate", *args[-2:]]
+
+
 class RouterTests(unittest.TestCase):
     def setUp(self):
         root=Path(self.enterContext(TemporaryDirectory()))
@@ -62,20 +70,19 @@ class RouterTests(unittest.TestCase):
                         router.closed("screen:"+provider)
                         self.assertFalse(router.STARTED)
 
-    def test_pi_luna_video_only_on_fresh_regular_luna_launches(self):
-        def window(key):
-            args = build(key)
-            return [*args[:2], "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
-                    *args[2:4], "--kiosk", "--force-device-scale-factor=1",
-                    "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard",
-                    "--ozone-platform=x11", "--force-dark-mode", "--disable-features=Translate", *args[-2:]]
-
+    def video_device(self):
         env = self.enterContext(patch.dict(router.os.environ, {}, clear=True))
         self.enterContext(patch.object(router.stream_session, "PROFILES", Path("/home/zocko/.local/share")))
         self.enterContext(patch.object(router.stream_session, "_running", return_value=False))
         uname = self.enterContext(patch.object(router.os, "uname"))
         uname.return_value.machine = "aarch64"
         pi = self.enterContext(patch.object(router.boost, "pi5", return_value=True))
+        model = self.enterContext(patch.object(router.hardware, "_model", return_value="ZOCKO PC"))
+        return env, uname, pi, model
+
+    def test_pi_luna_video_only_on_fresh_regular_luna_launches(self):
+        window = x11_window
+        env, uname, pi, _ = self.video_device()
         card, url = next(iter(router.LUNA.items()))
         recent = router.stream_bridge.title("luna", "https://luna.amazon.com/game/test")
         self.enterContext(patch.object(router.stream_bridge, "inventory", return_value=[recent]))
@@ -121,6 +128,84 @@ class RouterTests(unittest.TestCase):
         uname.return_value.machine = "x86_64"
         skipped(args)
 
+    def test_pi_and_deck_video_helpers_keep_provider_profiles_modes_and_manual_choice(self):
+        import game_sessions
+        _, uname, pi, model = self.video_device()
+        recent = router.stream_bridge.title("xbox", next(iter(router.XBOX.values())))
+        self.enterContext(patch.object(router.stream_bridge, "inventory", return_value=[recent]))
+        for arch, product in (("aarch64", "Raspberry Pi 5"), ("x86_64", "Steam Deck LCD"),
+                              ("x86_64", "Steam Deck OLED")):
+            uname.return_value.machine = arch
+            pi.return_value = arch == "aarch64"
+            model.return_value = product
+            for name, tokens, helper in (
+                ("luna", ["luna", next(iter(router.LUNA))], router.LUNA_VIDEO),
+                ("xbox", ["xbox", "xbox_all", "stream_fortnite", next(iter(router.XBOX)),
+                          "recent-" + recent["id"]], router.CLOUD_VIDEO),
+                ("geforcenow", ["geforcenow"], router.CLOUD_VIDEO),
+            ):
+                for token in tokens:
+                    for mode in ("", "direct:", "buffer:"):
+                        with self.subTest(product=product, token=token, mode=mode):
+                            router.STARTED.clear()
+                            args = router.prepare(mode + token, x11_window)
+                            loads = next(s for s in args if s.startswith("--load-extension=")).split(",")
+                            self.assertEqual([s for s in loads if s in (router.CLOUD_VIDEO, router.LUNA_VIDEO)], [helper])
+                            self.assertEqual(game_sessions.stream_key(args), "screen:" + name)
+                            with patch.object(router.stream_session, "_arguments", return_value=args):
+                                self.assertEqual(router.launch_mode(55, "screen:" + name), mode[:-1] or "default")
+                            router.closed("screen:" + name)
+                            native = router.prepare("native:" + mode + token, x11_window)
+                            self.assertEqual(native, [s.removesuffix("," + helper) for s in args])
+
+    def test_video_defaults_never_guess_or_reload_an_active_session(self):
+        _, uname, pi, model = self.video_device()
+        for arch, product in (("x86_64", "ZOCKO PC"), ("x86_64", "Steam Deck"),
+                              ("x86_64", "Steam Deck OLED Plus"), ("aarch64", "Steam Deck LCD"),
+                              ("arm", "Steam Deck OLED")):
+            uname.return_value.machine = arch
+            pi.return_value = False
+            model.return_value = product
+            for token in ("luna", "xbox", "geforcenow"):
+                router.STARTED.clear()
+                args = router.prepare(token, x11_window)
+                self.assertEqual(args[-1], APPS[token]["url"])
+                for helper in (router.LUNA_VIDEO, router.CLOUD_VIDEO):
+                    self.assertNotIn(helper, " ".join(args))
+        uname.return_value.machine = "aarch64"
+        pi.return_value = True
+        for token in ("xboxremote", "boosteroid", "shadow", "antstream", "luna-compat"):
+            router.STARTED.clear()
+            args = router.prepare(token, x11_window)
+            for helper in (router.LUNA_VIDEO, router.CLOUD_VIDEO):
+                self.assertNotIn(helper, " ".join(args))
+        self.resume.return_value = True
+        with patch.object(router, "_video_extension") as helper:
+            for token in ("native:luna", "direct:xbox", "buffer:geforcenow"):
+                self.assertIsNone(router.prepare(token, x11_window))
+            helper.assert_not_called()
+        for invalid in ("native:", "native:native:luna", "direct:native:xbox", "native:trial:direct:xbox"):
+            self.assertRaises(ValueError, router.prepare, invalid, x11_window)
+
+    def test_cloud_video_requires_exact_x11_profile_and_game_url(self):
+        env, _, _, _ = self.video_device()
+        for token, other, urls in (
+            ("xbox", "geforcenow", ("https://www.xbox.com/remoteplay", "https://www.xbox.com/de-DE/play?code=x",
+                                     "https://play.xbox.com/login", "https://play.xbox.com.evil.test/")),
+            ("geforcenow", "xbox", ("https://play.geforcenow.com/login", "https://play.geforcenow.com/?token=x",
+                                     "https://play.geforcenow.com.evil.test/", "http://play.geforcenow.com/")),
+        ):
+            args = x11_window(token)
+            self.assertIsNone(router._video_extension(token, [*x11_window(other)[:-1], args[-1]]))
+            for url in urls:
+                self.assertIsNone(router._video_extension(token, [*args[:-1], url]))
+            for extra in ("--ozone-platform=wayland", "--profile-directory=Other", "--incognito", "--guest",
+                          "--load-extension=/tmp/custom", "--type=renderer", "--user-data-dir=/tmp/custom"):
+                self.assertIsNone(router._video_extension(token, [*args[:-2], extra, *args[-2:]]))
+            env["CHROMIUM_USER_FLAGS"] = "--disable-extensions"
+            self.assertIsNone(router._video_extension(token, args))
+            env.clear()
+
     def test_one_process_playout_experiment_exclusively_for_a_fresh_pi_provider(self):
         def window(key):
             args=build(key)
@@ -144,6 +229,7 @@ class RouterTests(unittest.TestCase):
             self.assertIn(router.PLAYOUT_TRIAL,args[:-2])
             self.assertIn(router.MODES["direct"]," ".join(args))
             self.assertEqual(router.LUNA_VIDEO in " ".join(args),provider=="luna")
+            self.assertEqual(router.CLOUD_VIDEO in " ".join(args),provider=="xbox")
             self.assertEqual(args[-2:],["--",APPS[provider]["url"]])
             with patch.object(router.stream_session,"_arguments",return_value=args):
                 self.assertEqual(router.launch_mode(55,"screen:"+provider),"trial")
@@ -153,6 +239,10 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(router.launch_mode(55,"screen:"+provider),"trial")
             router.closed("screen:"+provider)
             self.assertFalse(router.STARTED)
+            native = router.prepare("native:" + token, window)
+            self.assertEqual(native, [s.removesuffix("," + router.LUNA_VIDEO).removesuffix("," + router.CLOUD_VIDEO)
+                                      for s in args])
+            router.closed("screen:"+provider)
             busy.return_value=True
             self.assertRaisesRegex(ValueError,"Downloads",router.prepare,token,window)
             busy.return_value=False

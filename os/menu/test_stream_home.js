@@ -28,6 +28,28 @@ const boot=()=>vm.runInNewContext(code,{...args});
 async function check(){
  let shelf=boot();
  assert.equal(shelf.mode(),'direct');
+ for(const [arch,model,automatic] of [
+   ['arm64','Raspberry Pi 5',true],['x86_64','Steam Deck LCD',true],['x86_64','Steam Deck OLED',true],
+   ['arm64','Steam Deck OLED',false],['x86_64','ZOCKO PC',false],['arm64','ARM',false],['x86_64','Steam Deck',false]
+ ]){
+   const env=vm.runInNewContext(code,{...args,hub:{profile:()=>({model,arch})}});
+   assert.equal(env.preferHD(),automatic);
+   for(const p of ['luna','xbox','geforcenow','recent-123456789012345678901234']){
+     for(const m of ['buffer','direct','default']){
+       const next=(m==='default'?'':m+':')+p;
+       state.set('streamMode',m);
+       assert.equal(env.launchId('screen:'+p),'screen:'+next);
+       state.set('streamVideo','native');
+       assert.equal(env.preferHD(),false);
+       assert.equal(env.launchId('screen:'+p),'screen:'+(automatic?'native:':'')+next);
+       assert.equal(env.launchId('screen:trial:xbox'),automatic?'screen:native:trial:xbox':'screen:trial:xbox');
+       assert.equal(env.launchId('screen:luna-compat'),'screen:luna-compat');
+       assert.equal(env.launchId('app_steam'),'app_steam');
+       state.delete('streamVideo');
+     }
+   }
+   state.delete('streamMode');
+ }
  for(const choice of ['buffer','default','direct','malformed']){
    state.set('streamMode',choice);
    assert.equal(shelf.mode(),choice==='malformed'?'default':choice);

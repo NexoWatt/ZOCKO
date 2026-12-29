@@ -783,6 +783,25 @@ def test(browser, pc):
         page.keyboard.press('Escape')
     else:
         tap('dismiss')
+    tap('cloud:buffer','main')
+    if pc:
+        expect(page.locator('#popup [data-action="cloud:buffer-video"]')).to_have_count(0)
+    else:
+        tap('cloud:buffer-video')
+        expect(page.locator('#popup')).to_contain_text('✓ 720p bevorzugen')
+        check_tv_dialog(page,'Spielvideo')
+        tap('cloud:buffer-video-native')
+        expect(page.locator('#popup')).to_contain_text('Spielvideo · Anbieter')
+        tap('dismiss')
+        tap('cloud:luna-check','main')
+        with page.expect_response('**/api/launch'):
+            tap('cloud:luna')
+        assert steam_calls[-1]==dict(id='screen:native:direct:luna')
+        tap('cloud:buffer','main')
+        tap('cloud:buffer-video')
+        tap('cloud:buffer-video-hd')
+        expect(page.locator('#popup')).to_contain_text('Spielvideo · 720p')
+    tap('dismiss')
     sessions.append(dict(id=game_id,kind='stream',game='screen:luna',streamMode='buffer'))
     live['displayDelay']=dict(luna=36)
     live['displayPeak']=dict(luna=85,xbox=200)
