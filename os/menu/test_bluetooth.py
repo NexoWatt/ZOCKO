@@ -44,6 +44,9 @@ class Pairing(unittest.TestCase):
         self.files = patch.object(bt, "inputs", return_value=[])
         self.files.start()
         self.addCleanup(self.files.stop)
+        pads = patch.object(bt.player_slots, "snapshot", return_value=[])
+        pads.start()
+        self.addCleanup(pads.stop)
 
     def send(self, cmd, **kwargs):
         return self.c.handle({"action": "bt-" + cmd, **kwargs})
@@ -199,12 +202,203 @@ class Reconnect(unittest.TestCase):
             self.addCleanup(stub.stop)
         self.io = Radio()
         self.io.device.update(Trusted=True, Paired=True, UUIDs=[bt.HID])
+        controller_list = patch.object(bt.player_slots, "snapshot", return_value=[])
+        self.players = controller_list.start()
+        self.addCleanup(controller_list.stop)
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.runtime, self.hid = Path(work.name) / "runtime", Path(work.name) / "hid"
+        self.runtime.mkdir()
+        self.hid.mkdir()
+        for stub in (patch.object(bt, "RUNTIME", self.runtime), patch.object(bt, "HID_DEVICES", self.hid)):
+            stub.start()
+            self.addCleanup(stub.stop)
         self.c = bt.Controller(self.io)
         self.c.tick()
 
     def tick(self, elapsed):
         self.now += elapsed
         self.c.tick()
+
+    def test_connected_pro_without_evdev_retries_only_missing_twin(self):
+        self.io.device.update(Name="Pro Controller", Connected=True, UUIDs=[bt.HID.upper()])
+        twin = dict(self.io.device, Address="77:22:33:44:55:66")
+        other = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[other] = {bt.DEVICE: twin}
+        self.players.return_value = [dict(bus=3, id="a"*32, slot=1),
+                                     dict(bus=5, id="b"*32, address=twin["Address"], slot=2)]
+        self.tick(1)
+        rows = self.c.state()["devices"]
+        self.assertEqual([(d["id"], d["playerId"]) for d in rows],
+                         [(MAC, None), (twin["Address"], "b"*32)])
+        self.tick(bt.HID_DELAYS[0] - 1)
+        self.assertFalse(self.io.pending)
+        self.tick(1)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "ConnectProfile")])
+        self.io.pending[0][2]()
+        self.players.return_value.append(dict(bus=3, wireless=True, proxy="ZOCKO Pro Controller 32",
+                                              id="c"*32, slot=3, address=MAC))
+        self.tick(3600)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "c"*32)
+        self.assertEqual(len(self.io.pending), 1)
+        self.assertFalse(self.io.calls)
+
+    def test_live_hid_takes_priority_over_saved_offline_pad(self):
+        self.io.device.update(Name="Pro Controller", Connected=True)
+        self.tick(1)
+        other = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[other] = {bt.DEVICE: dict(self.io.device, Address="77:22:33:44:55:66", Connected=False)}
+        self.tick(bt.HID_DELAYS[0])
+        self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+        self.io.pending[-1][2]()
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(self.io.pending[-1][:2], (other, "Connect"))
+
+    def test_pro_profile_is_bounded_and_manual_disconnect_wins(self):
+        self.io.device.update(Name="GGiking Wireless Pro Controller", Connected=True)
+        self.tick(1)
+        for delay in bt.HID_DELAYS:
+            self.tick(delay)
+            self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+            self.io.pending[-1][3](OSError())
+        self.tick(3600)
+        self.assertEqual(len(self.io.pending), len(bt.HID_DELAYS))
+        self.io.device["Connected"] = False
+        self.tick(1)
+        self.io.device["Connected"] = True
+        self.tick(1)
+        self.tick(bt.HID_DELAYS[0])
+        job = self.io.pending[-1]
+        self.assertEqual(len(self.io.pending), len(bt.HID_DELAYS)+1)
+        self.c.handle({"action":"bt-disconnect", "id":MAC})
+        self.io.pending[-1][2]()
+        job[2]()  # late profile reply
+        self.tick(600)
+        self.io.device["Connected"] = False
+        self.tick(600)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.assertEqual(self.c.message, "Getrennt.")
+
+    def test_pro_no_repair_for_le_or_ambiguous_or_untrusted_devices(self):
+        self.io.device.update(Name="Pro Controller", Connected=True)
+        for props in (dict(UUIDs=[bt.HOG]), dict(Trusted=False), dict(Paired=False),
+                      dict(Blocked=True), dict(Icon="input-keyboard")):
+            with patch.dict(self.io.device, props):
+                self.tick(60)
+                self.tick(60)
+        for pads in ([dict(bus=5, id="d"*32)], [dict(bus=5, address=MAC, id=x*32) for x in "ab"]):
+            self.players.return_value = pads
+            self.tick(60)
+            self.tick(60)
+            self.assertNotIn("playerId", self.c.state()["devices"][0])
+        self.assertFalse(self.io.pending)
+
+    def stalled(self, reason="br-connection-busy", name="org.bluez.Error.Failed"):
+        self.io.device.update(Name="Pro Controller", Connected=True, Modalias="usb:v057Ep2009d0001",
+                              Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
+        self.tick(1)
+        for delay in bt.HID_DELAYS:
+            self.tick(delay)
+            self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+            error = Mock()
+            error.get_dbus_name.return_value = name
+            error.get_dbus_message.return_value = reason
+            self.io.pending[-1][3](error)
+
+    def test_only_one_reset_per_boot_of_confirmed_half_open_link(self):
+        self.stalled()
+        self.tick(bt.RADIO_GAP - 1)
+        self.assertEqual(len(self.io.pending), 2)
+        self.tick(1)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.io.pending[-1][2]()
+        self.io.device.update(Connected=False)
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.io.pending[-1][2]()
+        self.assertFalse(self.c.paused)
+        self.assertEqual(len(list(self.runtime.iterdir())), 1)
+        self.c = bt.Controller(self.io)  # Restart the agent without a reboot.
+        self.stalled()
+        self.tick(60)
+        self.assertEqual([x[1] for x in self.io.pending].count("Disconnect"), 1)
+
+    def test_stalled_link_does_not_reset_after_other_errors_or_late_input(self):
+        self.stalled(reason="br-connection-refused")
+        self.tick(60)
+        self.c = bt.Controller(self.io)
+        self.stalled(name="org.bluez.Error.InProgress")
+        self.tick(60)
+        self.c = bt.Controller(self.io)
+        self.stalled()
+        # Input arrives between the periodic check and the final uncached check.
+        self.players.side_effect = [[], [dict(bus=5, id="f"*32, address=MAC)]]
+        self.tick(60)
+        self.assertEqual(self.players.call_args.kwargs, {"refresh":True})
+        self.assertTrue(all(x[1] == "ConnectProfile" for x in self.io.pending))
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_stalled_link_rejects_raw_hid_unknown_state_and_other_profiles(self):
+        self.stalled()
+        for changes in (dict(Trusted=False), dict(Blocked=True), dict(Bonded=False),
+                        dict(AddressType="random"), dict(Connected=False),
+                        dict(UUIDs=[bt.HID, bt.HOG]), dict(Modalias="usb:v057ep2006d0001"),
+                        dict(UUIDs=[bt.HID, "audio"]), dict(ServicesResolved=False)):
+            self.assertFalse(bt.claim_stalled_pro(dict(self.io.device, **changes)))
+        raw = self.hid / "0005:057E:2009.0004"
+        raw.mkdir()
+        self.assertFalse(bt.claim_stalled_pro(self.io.device))
+        for addr in ("", "00:00:00:00:00:00", MAC.lower()):
+            (raw / "uevent").write_text("HID_UNIQ=" + addr + "\n")
+            self.assertFalse(bt.claim_stalled_pro(self.io.device))
+        self.tick(60)
+        self.assertTrue(all(x[1] == "ConnectProfile" for x in self.io.pending))
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_stalled_link_respects_manual_disconnect(self):
+        self.stalled()
+        self.c.handle({"action":"bt-disconnect", "id":MAC})
+        self.io.pending[-1][2]()
+        self.tick(60)
+        self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile", "ConnectProfile", "Disconnect"])
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_pro_boot_with_incomplete_cache_and_late_power_on(self):
+        self.io.device.pop("UUIDs")
+        self.io.device.pop("Icon")
+        self.io.device.update(Name="Pro Controller")
+        self.tick(5)
+        self.assertFalse(self.io.pending)  # a name alone never authorizes reconnect
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode":"any"}
+        self.tick(1)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        for i, wait in enumerate((*bt.PRO_BACKOFF, bt.PRO_BACKOFF[-1]), 1):
+            self.io.pending[-1][3](OSError("asleep"))
+            self.tick(wait-1)
+            self.assertEqual(len(self.io.pending), i)
+            self.tick(1)
+            self.assertEqual(len(self.io.pending), i+1)
+        self.io.pending[-1][2]()
+        self.io.device["Connected"] = True
+        self.tick(1)
+        self.tick(bt.HID_DELAYS[0]-1)
+        self.players.return_value = [dict(bus=5, address=MAC, id="a"*32)]
+        self.tick(3600)
+        self.assertTrue(all(job[:2] == (D, "Connect") for job in self.io.pending))
+        self.assertNotIn("UUIDs", self.io.device)
+
+    def test_pro_usb_precedence_by_address(self):
+        self.io.device.update(Name="Pad", Icon="", Modalias="usb:v057Ep2009d0201", UUIDs=[])
+        self.players.return_value = [dict(bus=3, address=MAC, id="f"*32)]
+        self.tick(60)
+        self.io.device.update(UUIDs=[bt.HID], Connected=True)
+        self.tick(1)
+        self.tick(60)
+        self.assertFalse(self.io.pending)
+        self.io.device.update(Connected=False, UUIDs=[])
+        self.players.return_value = []
+        self.tick(4)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
 
     def test_idle_for_hours_then_link_loss(self):
         self.tick(3)
@@ -345,6 +539,16 @@ class Reconnect(unittest.TestCase):
 
 
 class Devices(unittest.TestCase):
+    def test_bluez_only_connect_profile_takes_the_classic_hid_uuid(self):
+        blue = bt.BlueZ(None, None)
+        ready, failed = Mock(), Mock()
+        with patch.object(blue, "interface") as interface:
+            for action, args in (("ConnectProfile", (bt.HID,)), ("Connect", ()), ("Pair", ()), ("Disconnect", ())):
+                blue.invoke(D, action, ready, failed, timeout=10)
+                interface.assert_called_with(D, bt.DEVICE)
+                getattr(interface.return_value, action).assert_called_once_with(
+                    *args, reply_handler=ready, error_handler=failed, timeout=10)
+
     def test_sysfs_cable_and_inputs(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
@@ -353,12 +557,12 @@ class Devices(unittest.TestCase):
                 node.mkdir(parents=True)
                 (node / "uevent").write_text("HID_ID=" + hid + "\n")
             self.assertEqual(list(bt.cable_nodes(root)), [(root / "hidraw0", "09cc")])
-            for i, t in enumerate(("MOUSE", "JOYSTICK", "KEYBOARD")):
+            for i, t in enumerate(("MOUSE", "JOYSTICK", "KEYBOARD", "JOYSTICK")):
                 node = root / ("event" + str(i))
                 (node / "device/id").mkdir(parents=True)
                 (node / "dev").write_text("13:" + str(i))
                 (node / "device/id/bustype").write_text("0005" if i == 1 else "0003")
-                (node / "device/name").write_text("Gerät\n")
+                (node / "device/name").write_text("ZOCKO Pro Controller 2\n" if i == 3 else "Gerät\n")
                 (root / ("c13:" + str(i))).write_text("E:ID_INPUT_" + t + "=1\n")
             self.assertEqual([(x["kind"], x["bus"]) for x in bt.inputs(root, root)],
                              [("mouse", "usb"), ("pad", "bluetooth"), ("keyboard", "usb")])

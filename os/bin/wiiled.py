@@ -1,8 +1,10 @@
-"""One-shot Wii Remote player lights for ZOCKO's existing input monitor.
+"""One-shot Wii Remote and Switch Pro player lights.
 
 Linux hid-wiimote-modules.c registers four binary LEDs named after the
 HID device, with zero-based suffixes :blue:p0 ... :blue:p3. They exist
-before hid-wiimote-core.c registers the main input device.
+before hid-wiimote-core.c registers the main input device. Likewise,
+hid-nintendo.c registers :green:player-1 ... :green:player-4 on the
+Pro Controller HID device before the main gamepad and IMU inputs.
 """
 from contextlib import ExitStack, contextmanager
 import os
@@ -15,7 +17,7 @@ import sys
 _SYS = Path("/sys")
 
 
-def _remote(event_path):
+def _controller(event_path):
     match = re.fullmatch(r"/dev/input/(event[0-9]+)", str(event_path))
     if not match:
         raise ValueError("Invalid input path")
@@ -23,49 +25,70 @@ def _remote(event_path):
     event = (_SYS / "class/input" / node).resolve(strict=True)
     source = event.parent
     hid = source.parent.parent
-    remote = re.fullmatch(r"0005:057E:(0306|0330)\.[0-9A-F]{4,8}", hid.name)
-    if (not remote or not hid.is_relative_to(_SYS / "devices")
+    device = re.fullmatch(r"(000[35]):057E:(0306|0330|2009)\.[0-9A-F]{4,8}", hid.name)
+    if (not device or not hid.is_relative_to(_SYS / "devices")
             or event.name != node or not re.fullmatch(r"input[0-9]+", source.name)
             or source.parent.name != "input"
-            or (hid / "driver").resolve(strict=True) != _SYS / "bus/hid/drivers/wiimote"
-            or (source / "name").read_text().strip() not in ("Nintendo Wii Remote", "Nintendo Wii Remote TR")
-            or (source / "id/bustype").read_text().strip() != "0005"
+            or (source / "id/bustype").read_text().strip() != device[1]
             or (source / "id/vendor").read_text().strip().lower() != "057e"
-            or (source / "id/product").read_text().strip() != remote[1]):
+            or (source / "id/product").read_text().strip() != device[2]):
+        raise ValueError("Unexpected Nintendo input")
+    pro = device[2] == "2009"
+    driver = "nintendo" if pro else "wiimote"
+    if (hid / "driver").resolve(strict=True) != _SYS / "bus/hid/drivers" / driver:
+        raise ValueError("Unexpected HID driver")
+    name = (source / "name").read_text().strip()
+    if pro:
+        # Clones can have a different name. Require the four face buttons
+        # and Home reported by hid-nintendo, never its separate IMU.
+        keys = 0
+        for word in (source / "capabilities/key").read_text().split():
+            keys = keys << 64 | int(word, 16)
+        if name.endswith(" (IMU)") or not all(keys & (1 << k) for k in (304, 305, 307, 308, 316)):
+            raise ValueError("Not the main hid-nintendo gamepad")
+    elif device[1] != "0005" or name not in ("Nintendo Wii Remote", "Nintendo Wii Remote TR"):
         raise ValueError("Not the main hid-wiimote input")
-    return hid
+    return hid, pro
 
 
 @contextmanager
 def _lights(event_path, mode):
     """Pin all four exact attributes before changing any of them."""
-    hid = _remote(event_path)
+    hid, pro = _controller(event_path)
     with ExitStack() as stack:
         fds = []
         for i in range(4):
-            name = f"{hid.name}:blue:p{i}"
+            name = f"{hid.name}:green:player-{i + 1}" if pro else f"{hid.name}:blue:p{i}"
             led = hid / "leds" / name
             if ((_SYS / "class/leds" / name).resolve(strict=True) != led
                     or (led / "max_brightness").read_text().strip() != "1"):
-                raise ValueError("Unexpected Wii LED")
+                raise ValueError("Unexpected player LED")
             fd = os.open(led / "brightness", mode | os.O_NOFOLLOW)
             stack.callback(os.close, fd)
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ValueError("Unexpected brightness attribute")
             fds.append(fd)
-        yield fds
+        yield fds, pro
 
 
-def set_player(event_path, slot):
-    """Light exactly one player LED, returning False on hot-unplug or udev lag."""
-    if type(slot) is not int or not 1 <= slot <= 4:
+def set_player(event_path, slot, *, node=None):
+    """Wii uses a single LED. Switch uses the first N LEDs, none in reserve."""
+    if type(slot) is not int or not 0 <= slot <= 4:
         return False
     try:
-        with _lights(event_path, os.O_RDWR) as fds:
+        with _lights(event_path, os.O_RDWR) as (fds, pro):
+            if not pro and slot == 0:
+                return False
+            if node is not None:
+                # The Pro worker may have been scheduled before an unplug.
+                # Revalidate after pinning all LEDs to avoid eventN reuse.
+                info = os.lstat(event_path)
+                if not pro or (info.st_dev, info.st_ino, info.st_rdev) != node:
+                    return False
             # Some kernels report LED_FULL (255) even for a binary LED.
             states = [int(os.pread(fd, 16, 0)) > 0 for fd in fds]
             for i, fd in enumerate(fds):
-                on = i == slot - 1
+                on = i < slot if pro else i == slot - 1
                 if states[i] != on and os.write(fd, b"1\n" if on else b"0\n") != 2:
                     return False
     except (OSError, ValueError, RuntimeError):
@@ -81,7 +104,7 @@ def _grant(event_path):
         return False
     try:
         group = grp.getgrnam("zocko").gr_gid
-        with _lights(event_path, os.O_RDONLY) as fds:
+        with _lights(event_path, os.O_RDONLY) as (fds, _):
             for fd in fds:
                 os.fchown(fd, 0, group)
                 os.fchmod(fd, 0o660)

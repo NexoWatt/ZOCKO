@@ -7,6 +7,7 @@ import stat
 import struct
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -37,7 +38,7 @@ class PadTests(unittest.TestCase):
         self.selector = selectors.DefaultSelector()
         self.addCleanup(self.selector.close)
         self.home = Mock()
-        self.monitor = pad.Monitor(self.selector, self.home)
+        self.monitor = pad.HomeMonitor(self.selector, self.home)
         self.addCleanup(self.monitor.close)
         self.nodes = {}
         self.state = {}
@@ -105,6 +106,90 @@ class PadTests(unittest.TestCase):
         self.plug()
         self.monitor.scan()
         self.assertEqual(len(self.masks), 2)
+
+    def scan_lights(self):
+        self.monitor.scan()
+        if self.monitor.worker:
+            self.monitor.worker.join(2)
+            self.assertFalse(self.monitor.worker.is_alive())
+
+    def test_pro_lights_on_connection_usb_priority_standby_and_replug(self):
+        self.plug()
+        first = dict(path=PATH, kind="pro", slot=1, master=True)
+        rows = [first]
+        with patch.object(pad, "player_table", return_value=rows), \
+                patch("wiiled.set_player", return_value=True) as led:
+            self.scan_lights()
+            self.scan_lights()
+            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH])
+            self.plug(self.preferred)
+            rows.append(dict(path=self.preferred, kind="gamepad", slot=1, master=True))
+            first.update(slot=2, master=False)
+            self.scan_lights()
+            led.assert_called_with(PATH, 2, node=self.nodes[PATH])
+            first.update(slot=0)
+            self.scan_lights()
+            led.assert_called_with(PATH, 0, node=self.nodes[PATH])
+            first.update(slot=3)
+            self.scan_lights()
+            led.assert_called_with(PATH, 3, node=self.nodes[PATH])
+            self.plug()  # same path and slot, new physical device
+            self.scan_lights()
+            led.assert_called_with(PATH, 3, node=self.nodes[PATH])
+            self.monitor.close()  # system resume
+            self.scan_lights()
+            self.assertEqual(led.call_count, 6)
+
+    def test_pro_proxy_keeps_home_on_virtual_pad_and_leds_on_hardware(self):
+        self.plug()
+        proxy = self.plug(self.preferred)
+        rows = [dict(path=self.preferred, source=PATH, kind="pro", slot=1, master=True)]
+        with patch.object(pad, "player_table", return_value=rows), \
+                patch("wiiled.set_player", return_value=True) as led:
+            self.scan_lights()
+            led.assert_called_once_with(PATH, 1, node=self.nodes[PATH])
+            self.assertEqual(list(self.monitor.pads), [self.preferred])
+            self.send(proxy, press(PS), press(PS, 0, 100000))
+            self.home.assert_called_once_with()
+            self.plug()
+            self.scan_lights()
+            led.assert_called_with(PATH, 1, node=self.nodes[PATH])
+            del self.nodes[PATH]
+            self.scan_lights()
+            self.assertFalse(self.monitor.lights)
+            self.assertEqual(led.call_count, 2)
+
+    def test_pro_udev_retry_is_bounded_and_home_survives_slow_leds(self):
+        writer = self.plug()
+        rows = [dict(path=PATH, kind="pro", slot=1, master=True)]
+        ready, release = threading.Event(), threading.Event()
+
+        def delayed(*args, **kwargs):
+            ready.set()
+            release.wait(2)
+            raise PermissionError
+
+        with patch.object(pad, "player_table", return_value=rows), \
+                patch("wiiled.set_player", side_effect=delayed) as led:
+            self.monitor.scan()
+            try:
+                self.assertTrue(ready.wait(1))
+                self.assertTrue(self.monitor.worker.is_alive())
+                self.monitor.scan()
+                self.send(writer, press(PS), press(PS, 0, 100000))
+                self.home.assert_called_once_with()
+                self.assertEqual(led.call_count, 1)
+            finally:
+                release.set()
+                self.monitor.worker.join(2)
+            for _ in range(8):
+                self.scan_lights()
+            self.assertEqual(led.call_count, 5)
+            led.side_effect = [False, True]
+            self.plug()
+            for _ in range(4):
+                self.scan_lights()
+            self.assertEqual(led.call_count, 7)
 
     def test_filter_only_advertised_usb_metadata_and_leave_buttons_and_sync(self):
         for bus, kinds, expected in ((3, (0, 1, 2, 3, 4), [3, 4, 2]), (3, (0, 1, 3, 4), [3, 4]),

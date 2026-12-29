@@ -62,7 +62,8 @@ def verify_bluetooth(root):
     rules = require("etc/udev/rules.d/72-zocko.rules").read_text()
     for pattern in ('KERNEL=="uinput"', 'ATTRS{id/product}=="200[67]"',
                     'ENV{LIBINPUT_IGNORE_DEVICE}="1"', 'Nintendo Wii Remote Nunchuk',
-                    'Nintendo Wii Remote Classic Controller'):
+                    'Nintendo Wii Remote Classic Controller', 'KERNELS=="000[35]:057E:2009.*"',
+                    'ENV{.ZOCKO_PRO}=="1"'):
         if pattern not in rules:
             raise ValueError(f"Missing Nintendo input rule: {pattern}")
     raw_rules = [line for line in rules.splitlines() if 'SUBSYSTEM=="hidraw"' in line]
@@ -99,10 +100,12 @@ def verify_bluetooth(root):
             match("lib/firmware/" + pattern)
     if required - modules:
         raise ValueError(f"Incomplete Bluetooth/HID modules: {sorted(required - modules)}")
-    for driver, products in (("wiimote", ("0306", "0330")), ("nintendo", ("2006", "2007"))):
+    for driver, products in (("wiimote", ("0306", "0330")), ("nintendo", ("2006", "2007", "2009"))):
         module, = (kernel / "kernel/drivers/hid").glob(f"hid-{driver}.ko*")
         raw = lzma.decompress(module.read_bytes()) if module.suffix == ".xz" else module.read_bytes()
         for product in products:
+            if product == "2009" and b"alias=hid:b0003g*v0000057Ep00002009" not in raw:
+                raise ValueError("Missing USB HID alias 057e:2009")
             if f"alias=hid:b0005g*v0000057Ep0000{product}".encode() not in raw:
                 raise ValueError(f"Missing Bluetooth HID alias 057e:{product}")
     missing = {f"CONFIG_{feature}=y" for feature in features} - flags

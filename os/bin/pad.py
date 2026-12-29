@@ -255,6 +255,70 @@ class Monitor:
                     self.read(key.data)
 
 
+class HomeMonitor(Monitor):
+    """Own Switch Pro lights independently of browser, Wii and Joy-Con readers."""
+    def __init__(self, selector, go_home, recover=None):
+        super().__init__(selector, go_home, recover)
+        self.lights = {}
+        self.worker = None
+
+    def discover(self):
+        found, rows = super().discover()
+        # A Pro controller translated to XInput reports Home through its
+        # virtual gamepad. Keep only the real node's identity for the LEDs.
+        self.sources = {}
+        for row in rows:
+            path, source = row["path"], row.get("source")
+            if row.get("kind") == "pro" and path in found and source != path and source in found:
+                self.sources[source] = found.pop(source)
+        return found, rows
+
+    @staticmethod
+    def _apply(lights):
+        # A slow HID command must never delay Home. Keep at most one worker,
+        # retry delayed udev permissions on subsequent scans, then stop.
+        for key, retries in lights.items():
+            if not retries:
+                continue
+            lights[key] -= 1
+            path, node, slot = key
+            try:
+                import wiiled
+                if wiiled.set_player(path, slot, node=node):
+                    lights[key] = 0
+            except (ImportError, OSError, ValueError):
+                pass
+
+    def scan(self):
+        super().scan()
+        if self.worker and self.worker.is_alive():
+            return
+        # Only the main input thread rebuilds the table, and only after
+        # the previous worker has finished with the old one.
+        lights = {}
+        for path, (node, _) in self.pads.items():
+            player = self.players.get(path, {})
+            if player.get("kind") != "pro" or player.get("slot") not in range(5):
+                continue
+            source = player.get("source", path)
+            if source != path and source not in self.sources:
+                continue
+            key = source, self.sources.get(source, node), player["slot"]
+            lights[key] = self.lights.get(key, 5)
+        self.lights = lights
+        if any(lights.values()):
+            self.worker = threading.Thread(target=self._apply, args=(lights,), daemon=True)
+            try:
+                self.worker.start()
+            except RuntimeError:
+                self.worker = None  # Resource pressure must not stop Home.
+
+    def close(self):
+        # On resume the hardware may have reset without changing eventN.
+        self.lights = {}
+        super().close()
+
+
 class HomeWindows:
     """One private XCB connection per Home request, shared with no GTK clients.
 
@@ -440,7 +504,7 @@ def listen(recover=None):
     from browser_bar import go_home
 
     with selectors.DefaultSelector() as selector:
-        monitor = Monitor(selector, HomeRequest(go_home), recover)
+        monitor = HomeMonitor(selector, HomeRequest(go_home), recover)
         try:
             monitor.run()
         finally:

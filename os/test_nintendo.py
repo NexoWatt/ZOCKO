@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
+sys.path.insert(0, str(Path(__file__).parent / "menu"))
 import nintendo as n
 import pad
 
@@ -28,6 +29,8 @@ def device(product, *, vendor=0x057e, keys=None, axes=None):
         if request == pad.EVIOCGKEY:
             return bytes(96)
         if request - n.EVIOCGABS in n.STICKS[kind]:
+            if request - n.EVIOCGABS in (n.HX, n.HY):
+                return struct.pack("6i", 0, -1, 1, 0, 0, 0)
             return struct.pack("6i", 0, -32767, 32767, 0, 1000, 0)
         if request == n.EVIOCGRAB:
             return 0
@@ -42,6 +45,21 @@ def source(product):
 
 
 class ProfileTests(unittest.TestCase):
+    def test_only_hid_nintendo_is_translated(self):
+        for driver in ("nintendo", "hid-generic"):
+            with patch.object(Path, "resolve", return_value=Path("/sys/bus/hid/drivers") / driver):
+                self.assertEqual(n.pro_driver(Path("/input")), driver == "nintendo")
+
+    def test_pro_dpad_independent_of_stick_at_connection(self):
+        pad = source(0x2009)
+        pad.axes.update({n.HX: 1, n.RY: 21000})
+        pad.reorient()
+        self.assertEqual(n.pro_frame(pad)[1][n.HX], 0)
+        pad.event(0, 0, n.EV_ABS, n.HX, 0)
+        pad.event(0, 0, n.EV_ABS, n.HX, -1)
+        _, axes = n.pro_frame(pad)
+        self.assertEqual((axes[n.HX], axes[n.RY]), (-1, 0))
+
     def test_strict_filter_rejects_virtual_imu_keyboard_mouse_and_extensions(self):
         for product in n.SIDES:
             with patch.object(n.fcntl, "ioctl", side_effect=device(product)):
@@ -170,9 +188,82 @@ class ProfileTests(unittest.TestCase):
                              [(1, n.SOUTH, 1), (3, n.HX, 1), (0, 0, 0)])
             output.close()
             close.assert_called_once_with(82)
+            pro = n.Virtual(19)
+            calls.assert_any_call(82, 0x4008556c, b"zocko-pro/input19\0")
+            setup = next(c.args[2] for c in reversed(calls.call_args_list) if c.args[1] == 0x405c5503)
+            self.assertEqual(struct.unpack("HHHH80sI", setup)[4].rstrip(b"\0"), b"ZOCKO Pro Controller 19")
+            pro.close()
 
 
 class AttachTests(unittest.TestCase):
+    def test_two_pro_outputs_are_independent_across_replug_and_write_failure(self):
+        a, b = "/dev/input/event4", "/dev/input/event6"
+        nodes, pipes = {}, {}
+
+        def plug(path):
+            pipes[path] = os.pipe()
+            for fd in pipes[path]:
+                self.addCleanup(os.close, fd)
+            nodes[path] = pad.identity(os.fstat(pipes[path][0]))
+
+        def report(path, keys, axes):
+            events = [(pad.EV_KEY, key, 1) for key in keys]
+            events.extend((pad.EV_ABS, code, value) for code, value in axes.items())
+            events.append((pad.EV_SYN, pad.SYN_REPORT, 0))
+            os.write(pipes[path][1], b"".join(pad.EVENT.pack(0, 0, *e) for e in events))
+            mapper.read(path)
+
+        plug(a)
+        plug(b)
+        rows = [dict(path=a, master=True), dict(path=b, master=False)]
+        mapper = n.Mapper(Mock())
+        self.addCleanup(mapper.close)
+        first, second, replacement = Mock(), Mock(), Mock()
+        with patch.object(pad, "devices", lambda: nodes.items()), \
+                patch.object(pad, "player_table", return_value=rows), \
+                patch.object(mapper, "probe", return_value=0x2009), \
+                patch.object(n.fcntl, "ioctl", side_effect=device(0x2009)) as io, \
+                patch.object(os, "open", side_effect=lambda path, _: os.dup(pipes[path][0])), \
+                patch.object(n, "input_number", side_effect=[9, 10, 11]), \
+                patch.object(n, "Virtual", side_effect=[first, second, replacement]) as create:
+            mapper.scan()
+            for path in (a, b):
+                io.assert_any_call(mapper.pads[path][1].fd, n.EVIOCGRAB, 1)
+            rows[1].update(source=b, path="/dev/input/event20")
+            mapper.scan()  # The proxy path is not a new physical controller.
+            report(a, [n.EAST, n.ZL, n.HOME, n.LS], {n.X: -21000, n.RY: 12345, n.HY: -1})
+            first.send.assert_called_once_with(({n.SOUTH, n.HOME, n.LS},
+                {0: -21000, 1: 0, 2: 255, 3: 0, 4: 12345, 5: 0, 16: 0, 17: -1}))
+            second.send.assert_not_called()
+            report(b, [n.SOUTH, n.ZR, n.PLUS], {n.Y: 9000, n.RX: -18000, n.HX: 1})
+            second.send.assert_called_once_with(({n.EAST, n.PLUS},
+                {0: 0, 1: 9000, 2: 0, 3: -18000, 4: 0, 5: 255, 16: 1, 17: 0}))
+            plug(a)
+            mapper.scan()
+            first.close.assert_called_once_with()
+            self.assertEqual(create.call_args_list, [call(9), call(10), call(11)])
+            report(a, [], {})
+            replacement.send.assert_called_once_with(n.frame({}))
+            second.send.side_effect = OSError("disconnected")
+            report(b, [], {})
+            second.close.assert_called_once_with()
+            self.assertEqual(list(mapper.pads), [a])
+            report(a, [n.HOME], {})
+            self.assertEqual(replacement.send.call_args.args[0][0], {n.HOME})
+            replacement.close.assert_not_called()
+
+    def test_pro_output_closed_if_exclusive_input_fails(self):
+        def busy(fd, request, buf):
+            if request == n.EVIOCGRAB:
+                raise OSError("busy")
+            return device(0x2009)(fd, request, buf)
+
+        with patch.object(n.fcntl, "ioctl", side_effect=busy), \
+                patch.object(n, "input_number", return_value=7), patch.object(n, "Virtual") as factory:
+            with self.assertRaisesRegex(OSError, "busy"):
+                n.Mapper(Mock()).attach(8, 0x2009)
+            factory.return_value.close.assert_called_once_with()
+
     def test_only_wii_needs_slot_scans_including_hotplug_and_reused_paths(self):
         path, other = "/dev/input/event1", "/dev/input/event2"
         nodes = {other: (1, 2, 3)}

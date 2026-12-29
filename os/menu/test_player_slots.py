@@ -65,8 +65,10 @@ class PlayerSlotsTests(unittest.TestCase):
         self.add(21, serial="AA:BB:CC:DD:EE:FF", bus=5)
         (self.sys / "event10").rename(self.sys / "event1")
         restored = ps.snapshot(refresh=True)
-        self.assertEqual([p["id"] for p in restored], [p["id"] for p in first])
-        self.assertEqual(ps.master_path(), "/dev/input/event21")
+        # Identity survives the transport change. The remaining USB pad now
+        # takes the first seat, even though its previous number was two.
+        self.assertEqual([p["id"] for p in restored], [p["id"] for p in reversed(first)])
+        self.assertEqual(ps.master_path(), "/dev/input/event1")
         data = self.file.read_text()
         for field in ("aa-bb", "aa:bb", "usb/port", "Wireless Controller", "/dev/input"):
             self.assertNotIn(field, data)
@@ -131,6 +133,90 @@ class PlayerSlotsTests(unittest.TestCase):
         (self.sys / "gone").rename(self.sys / "event9")
         restored = ps.snapshot(refresh=True)
         self.assertEqual([p["id"] for p in restored], [backup["id"], original["id"]])
+
+    def test_hotplug_usb_always_first_then_radio_by_registration_not_event_number(self):
+        def attach(event, joined):
+            device = self.add(event, bus=5, vendor=0x057e, product=0x2009,
+                              serial=f"12:34:56:78:90:{joined:02x}", name="Pro Controller")
+            real = self.root / f"input{joined}"
+            device.rename(real)
+            device.symlink_to(real)
+        attach(7, 12)
+        one, = ps.snapshot()
+        attach(1, 21)
+        ps.snapshot(refresh=True)
+        self.assertEqual(ps.by_path(),
+                         {"/dev/input/event7": 1, "/dev/input/event1": 2})
+        self.add(9, vendor=0x045e, product=0x028e)
+        usb, a, b = ps.snapshot(refresh=True)
+        self.assertEqual((usb["slot"], a["slot"], b["slot"]), (1, 2, 3))
+        self.assertEqual((one["id"], a["kind"]), (a["id"], "pro"))
+        with self.assertRaises(ValueError):
+            ps.assign(b["id"], 1)
+        with self.assertRaises(ValueError):
+            ps.assign(usb["id"], 3)
+        self.assertEqual(ps.assign(b["id"], 2)[1]["id"], b["id"])
+        self.assertTrue(ps.snapshot()[0]["manual"])
+        (self.sys / "event9").rename(self.sys / "offline")
+        self.assertEqual([(p["id"], p["slot"]) for p in ps.snapshot(refresh=True)],
+                         [(b["id"], 1), (a["id"], 2)])
+        (self.sys / "offline").rename(self.sys / "event9")
+        self.assertEqual([p["id"] for p in ps.snapshot(refresh=True)],
+                         [usb["id"], b["id"], a["id"]])
+        self.assertEqual(ps.automatic()[1]["id"], a["id"])
+        self.assertFalse(ps.snapshot()[0]["manual"])
+        (self.sys / "event9").rename(self.sys / "offline")
+        self.assertEqual(ps.snapshot(refresh=True)[0]["id"], a["id"])
+        (self.sys / "event7").rename(self.sys / "gone")
+        self.assertEqual(ps.snapshot(refresh=True)[0]["id"], b["id"])
+        attach(0, 29)
+        self.assertEqual([(p["id"] == b["id"], p["slot"]) for p in ps.snapshot(refresh=True)],
+                         [(True, 1), (False, 2)])
+
+    def test_legacy_history_does_not_reserve_radio_seats_or_duplicate_a_usb_twin(self):
+        pair = dict(vendor=0x057e, product=0x2009, name="Pro Controller")
+        self.add(21, **pair, serial="01:02:03:04:05:06", bus=5)
+        self.add(22, **pair, serial="01:02:03:04:05:07", bus=5)
+        a, b = ps.snapshot()
+        data = {"order": ["f"*32,b["id"],a["id"]], "seats": ["f"*32,None,b["id"],a["id"]]}
+        self.file.write_text(json.dumps(data))
+        self.assertEqual([p["slot"] for p in ps.snapshot(refresh=True)], [1,2])
+        self.add(23, **pair, serial="01-02-03-04-05-07")
+        usb, radio = ps.snapshot(refresh=True)
+        self.assertEqual((usb["id"],usb["bus"],radio["id"]), (b["id"],3,a["id"]))
+        self.assertEqual(usb["address"],"01:02:03:04:05:07")
+        self.assertNotIn("01:02",self.file.read_text())
+
+    def test_pro_bridge_is_one_player_even_with_real_xbox_and_bad_firmware_address(self):
+        sysfs = self.root / "sys"
+        self.sys = sysfs / "class/input"
+        with mock.patch.object(ps, "SYS", self.sys):
+            def register(n, index, **options):
+                base = self.add(n, **options)
+                target = sysfs / "devices/virtual/input" / f"input{index}"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                base.rename(target)
+                base.symlink_to(target)
+                return target
+            pro = register(1, 9, vendor=0x057e, product=0x2009, name="Pro Controller",
+                           serial="00:00:00:00:00:00", bus=5)
+            (pro / "device").mkdir()
+            (pro / "device/uevent").write_text("HID_UNIQ=01:02:03:04:AB:EF\n")
+            original, = ps.snapshot()
+            xbox = dict(vendor=0x045e, product=0x028e)
+            register(2, 10, **xbox, name="ZOCKO Pro Controller 9", phys="zocko-pro/input9")
+            register(3, 11, **xbox, name="Microsoft X-Box 360 pad")
+            # A remaining proxy whose source was unplugged is not a new player.
+            register(4, 12, **xbox, name="ZOCKO Pro Controller 8", phys="zocko-pro/input8")
+            first, radio = ps.snapshot(refresh=True)
+            self.assertEqual(first["path"], "/dev/input/event3")
+            self.assertEqual(radio["id"], original["id"])
+            self.assertEqual(radio["address"], "01:02:03:04:AB:EF")
+            self.assertTrue(radio["wireless"])
+            self.assertEqual(radio["source"], "/dev/input/event1")
+            self.assertEqual(radio["path"], "/dev/input/event2")
+            self.assertEqual(radio["proxy"], "ZOCKO Pro Controller 9")
+            self.assertNotIn("01:02", self.file.read_text())
 
     def test_swap_standby_and_remove_all(self):
         for n in range(5):

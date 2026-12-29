@@ -13,6 +13,15 @@ const osInputs=(()=>{
  const icon=type=>Object.hasOwn(icons,type)?'<svg aria-hidden="true" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+icons[type]+'</svg>':ico('pad');
  const button=(key,label,style='plain')=>btn('os:bt:'+esc(key),label,style);
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
+ const wired=p=>p.bus===3&&!p.wireless;
+ const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
+ function statusOf(d){
+   if(!d.connected)return d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
+   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe';
+   const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
+   if(!player)return 'Verbunden';
+   return 'Verbunden · <b class="bt-seat">'+(player.slot?'Spieler '+esc(player.slot):'Wartet auf freien Platz')+'</b>';
+ }
  let current=null;
  function open(first=false){
    if(current)return;
@@ -71,7 +80,7 @@ const osInputs=(()=>{
    const badges=['pad','keyboard','mouse'].map(kind=>{
      const list=inputs.filter(d=>d.kind===kind);
      const on=performance.now()<s.activity.get(kind);
-     const count=kind==='pad'?(osPlayers.players().length||Math.max(list.length,pads.length)):list.length;
+     const count=kind==='pad'?(osPlayers.known()?osPlayers.players().length:Math.max(list.length,pads.length)):list.length;
      return '<span title="'+labels[kind]+'" class="'+(on?'active':count?'present':'')+'">'+icon(kind)+
        '<span>'+labels[kind]+'</span><b>'+(on?'Aktiv':count||'–')+'</b></span>';
    }).join('');
@@ -86,8 +95,8 @@ const osInputs=(()=>{
      return '<div class="bt-columns bt-guide"><section><h3>'+icon('pad')+'Pro Controller · Switch & PC</h3>'+
        '<ol><li><span>Beim <b>GGiking</b>-Set jedes Pad einzeln in den Kopplungsmodus versetzen.</span></li>'+
        '<li><span>Suche starten und das eigene Pad koppeln. Es kann <b>Pro Controller</b> heißen.</span></li>'+
-       '<li><span>Mit Pad 2 wiederholen. Unter <b>Spielerplätze</b> beide prüfen.</span></li></ol></section>'+
-       '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Zum Test Turbo ausschalten. Falls unterstützt, den PC-Modus per USB-Datenkabel vergleichen.</p>'+
+       '<li><span>Mit Pad 2 wiederholen. Danach genügt Einschalten. USB hat Vorrang.</span></li></ol></section>'+
+       '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Zum Test Turbo ausschalten. Bei Bedarf den PC-Modus per USB-Datenkabel testen.</p>'+
        '<div class="bt-tools">'+controls.scan+button('players','Spielerplätze')+button('overview','Alle Geräte')+'</div>'+
        controls.list+'</section></div>';
    }
@@ -116,7 +125,6 @@ const osInputs=(()=>{
  function playerView(s){
    const list=osPlayers.players();
    const selected=list.find(p=>p.id===s.player);
-   if(!selected)s.player=null;
    const occupant=slot=>list.find(p=>p.slot===slot);
    const name=p=>{
      if(!p)return 'Frei';
@@ -129,48 +137,66 @@ const osInputs=(()=>{
      while(n<8&&twins.some(other=>other.id.startsWith(p.id.slice(0,n))))n++;
      return label+' · '+p.id.slice(0,n).toUpperCase();
    };
-   const transport=p=>p?.bus===5?'Bluetooth':p?.bus===3?'USB':'Gamepad';
+   const usb=list.filter(wired).length, mixed=usb>0&&usb<list.length;
+   const transport=p=>p.bus===5||p.wireless?'Bluetooth':wired(p)?'USB':'Gamepad';
    const title=n=>'Controller '+n+(n===1?' · Master':'');
    const row=n=>{
      const p=occupant(n);
      const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
        name(p)+(p?' · '+transport(p):'')+'</small></span>';
+     // Keep unavailable seats visible, but out of the focus order.
+     if(selected&&mixed&&wired(selected)!==(n<=usb))
+       return '<div class="bt-device bt-slot vacant" aria-disabled="true">'+body+'</div>';
      if(selected)return button('place:'+n,body+(p===selected?'✓':ico('arrow')),'bt-device bt-slot'+(p===selected?' current':''));
      return p?button('player:'+p.id,body+ico('arrow'),'bt-device bt-slot'+(n===1?' current':'')):'<div class="bt-device bt-slot vacant">'+body+'</div>';
    };
    const more=selected?'':list.filter(p=>!p.slot).map(p=>button('player:'+p.id,
      icon('pad')+'<span><strong>'+name(p)+'</strong><small>Wartet · '+transport(p)+'</small></span>'+ico('arrow'),'bt-device')).join('');
-   const hint=selected?'Wähle die Nummer für <b>'+name(selected)+'</b>. Ist der Platz belegt, tauschen die Controller.':
-     'Controller 1 steuert das Menü. Wähle einen verbundenen Controller, um seine Nummer zu ändern. Bei der Wii Remote zeigt die blaue LED den Platz an, wenn der Treiber sie unterstützt.';
+   const manual=list.some(p=>p.manual);
+   let hint='USB hat Vorrang. Controller 1 steuert das Menü. '+
+     (manual?'Eigene Reihenfolge aktiv. ':'Weitere Controller erhalten automatisch den nächsten Platz. ')+
+     'Pro Controller und Wii Remote zeigen die Nummer per LED, wenn der Treiber das unterstützt.';
+   if(selected){
+     hint=mixed&&usb>=4&&!wired(selected)?'Alle vier Plätze sind durch USB-Controller belegt.':
+       'Wähle die Nummer für <b>'+name(selected)+'</b>. '+(mixed?'USB hat Vorrang. Du kannst innerhalb derselben Gruppe tauschen.':
+         'Ist der Platz belegt, tauschen die Controller.');
+   }
+   const pending=(s.data?.devices||[]).filter(waiting);
    return '<div class="bt-players"><h3>'+icon('pad')+(selected?'Nummer wählen':'Spielerplätze')+'</h3><p>'+hint+'</p>'+
       '<div class="bt-grid">'+[1,2,3,4].map(row).join('')+more+'</div>'+
-      button(selected?'players':'overview',selected?'Abbrechen':'Zurück zur Geräteübersicht')+'</div>';
+      (pending.length?'<p role="status">'+pending.map(caption).join(', ')+' · Verbunden, noch keine Spieleingabe.</p>':'')+
+      '<div class="bt-tools">'+(manual&&!selected?button('players-auto','Automatisch zuordnen'):'')+
+      button(selected?'players':'overview',selected?'Abbrechen':'Zurück zur Geräteübersicht')+'</div></div>';
  }
  async function assignPlayer(s,slot){
-   if(!s.player||s.writing)return;
-   const id=s.player;
+   const auto=slot===null,id=s.player;
+   if(s.writing||(!auto&&!id))return;
    ++s.seq;s.writing=true;s.waiting=true;
    let response;
-   try{response=await hostAPI('os',{action:'assign-player',id,slot})}catch{}
+   try{response=await hostAPI('os',auto?{action:'players-auto'}:{action:'assign-player',id,slot})}catch{}
    if(s!==current||!s.root.isConnected)return;
    s.writing=false;s.waiting=false;
    if(response?.ok){
      osPlayers.set(response.players);
      s.player=null;s.error='';
-     show('Spielerplätze gespeichert');
+     show(auto?'Automatische Zuordnung aktiv':'Spielerplätze gespeichert');
    }else{
      s.error=response?.error||'Zuordnung fehlgeschlagen. Prüfe die Verbindung.';
      s.errorUntil=performance.now()+5000;
    }
-   renderPanel(s,response?.ok?'os:bt:player:'+id:null);
+   const target=auto?osPlayers.players().find(p=>p.slot===1)?.id:id;
+   renderPanel(s,response?.ok&&target?'os:bt:player:'+target:null);
  }
  function overview(s,data){
    if(s.guide==="players")return playerView(s);
    const ready=data.available&&data.powered;
    const state=!s.data?'Status wird geprüft …':!data.available?(s.error||data.message?'':'Kein Bluetooth-Adapter erkannt.'):
       !data.powered?'Bluetooth ist ausgeschaltet.':data.scanning?'Suche läuft …':'';
-   const inputs=(data.inputs||[]).filter(d=>d.bus==='usb');
-   const usb=inputs.map(d=>'<li>'+icon(d.kind)+'<span dir="auto">'+caption(d)+'</span></li>').join('');
+   // Virtual XInput pads also advertise bus 3. Use their real transport.
+   const inputs=(data.inputs||[]).filter(d=>d.bus==='usb'&&(d.kind!=='pad'||!osPlayers.known()));
+   const pads=osPlayers.players().filter(wired);
+   const usb=[...pads,...inputs].map(d=>'<li>'+icon(d.kind)+'<span dir="auto">'+caption(d)+
+     (d.slot?' · Spieler '+esc(d.slot):'')+'</span></li>').join('');
    const devices=data.devices||[];
    // Discovery results can change order on every poll. Preserve device identity.
    s.order=s.order.filter(id=>devices.some(d=>d.id===id));
@@ -180,7 +206,7 @@ const osInputs=(()=>{
      if(s.guide&&!unnamed(d)&&!(s.guide==='pro'?d.kind==='pad'||d.kind==='other':s.guide==='joy'?side:wii))return '';
      const name=unnamed(d)?'Name noch unbekannt':caption(d);
      return button('device:'+id,icon(side?'joy':wii?'wii':d.kind)+'<span><strong dir="auto">'+name+'</strong><small>'+
-       (d.connected?'Verbunden':d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen')+
+       statusOf(d)+
        ' · '+esc(id)+'</small></span>'+ico('arrow'),'bt-device');
    }).join('');
    const second=s.guide==='joy'&&devices.filter(d=>d.connected&&joySide(d)).length===1;
@@ -189,7 +215,7 @@ const osInputs=(()=>{
    const status=state?'<p class="bt-state">'+state+'</p>':'';
    if(s.guide)return guideView(s.guide,devices,{scan,list:status+list,realWii:s.realWii});
    const master=osPlayers.players().find(p=>p.slot===1);
-   const summary=master?'Controller 1 · Master · '+(master.kind==='wii'?'Wii Remote':caption(master)):'Controller 1 bis 4 zuweisen';
+   const summary=master?'Controller 1 · Master · '+(master.kind==='wii'?'Wii Remote':caption(master)):'Automatische Zuordnung · USB zuerst';
    return button('players',icon('pad')+'<span><strong>Spielerplätze</strong><small>'+summary+'</small></span>'+ico('arrow'),'bt-device bt-players-open')+
     '<div class="bt-columns"><section><h3>'+icon('usb')+' USB</h3>'+
     '<p>Schließe Gamepad, Tastatur oder Maus direkt an. Drücke eine Taste oder bewege die Maus.</p>'+
@@ -209,7 +235,8 @@ const osInputs=(()=>{
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
-     d.connected?'Das Gerät ist verbunden. Zum Trennen brauchst du eine andere Steuerung.':
+     waiting(d)?'Verbunden, aber noch keine Spieleingabe. Warte kurz und drücke eine Taste. Falls nötig, schalte den Controller aus und wieder ein.':
+     d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
  }
@@ -232,6 +259,7 @@ const osInputs=(()=>{
    const data=s.data||{},prompt=data.prompt;
    const d=(data.devices||[]).find(d=>d.id===s.device);
    if(!d||prompt){s.device=null;s.forget=false}
+   if(s.player&&!osPlayers.players().some(p=>p.id===s.player))s.player=null;
    const previous=s.screen;
    s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:(s.guide==='players'&&s.player?'select:'+s.player:s.guide)||'overview';
    const content=prompt?passkey(prompt):d?confirmation(s,d):overview(s,data);
@@ -298,6 +326,7 @@ const osInputs=(()=>{
      s.guide=cmd==='overview'?null:cmd;
      return renderPanel(s,old?'os:bt:'+old:null);
    }
+   if(s.guide==='players'&&cmd==='players-auto'&&!s.player&&osPlayers.players().some(p=>p.manual))return assignPlayer(s,null);
    if(s.guide==='players'&&cmd.startsWith('player:')){
      s.player=cmd.slice(7);
      const p=osPlayers.players().find(p=>p.id===s.player);

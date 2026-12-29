@@ -68,16 +68,28 @@ def gamepad(bits, axes=0):
             or axes & 3 == 3 or (axes >> 16) & 3 == 3)
 
 
+def _address(serial):
+    mac = re.sub("[:-]", "", serial.strip()).upper()
+    if re.fullmatch("[0-9A-F]{12}", mac) and mac not in ("0" * 12, "F" * 12):
+        return ":".join(mac[i:i+2] for i in range(0, 12, 2))
+    return None
+
+
 def _identity(device, bus, vendor, product, keys, name):
     # A DualShock can expose the same controller address on both transports.
     # Some HID drivers expose it only on the parent, including Wii hardware.
     serial, phys = _text(device / "uniq"), _text(device / "phys")
-    if not serial:
+    hid_serial = ""
+    if not serial or bus == 5:
         for line in _text(device / "device/uevent").splitlines():
             if line.startswith("HID_UNIQ="):
-                serial = line[9:]
+                hid_serial = line[9:]
             elif line.startswith("HID_PHYS=") and not phys:
                 phys = line[9:]
+    # Third-party pads can report a placeholder address from their own
+    # firmware. For a Bluetooth link prefer the actual peer known by UHID.
+    address = _address(hid_serial) or _address(serial)
+    serial = address or serial or hid_serial
     if not serial and bus == 3:
         # Some USB drivers leave input/uniq empty. Only use the immediate
         # device's serial, never that of the hub or the host controller.
@@ -96,7 +108,7 @@ def _identity(device, bus, vendor, product, keys, name):
         # No serial: prefer a stable USB socket. Do not include eventN,
         # inputN or connection order in a recognizable pad's identity.
         token = ("port", bus, vendor, product, phys, keys, _bits(device / "capabilities/abs"), name)
-    return hashlib.blake2s(json.dumps(token).encode(), digest_size=16).hexdigest()
+    return hashlib.blake2s(json.dumps(token).encode(), digest_size=16).hexdigest(), _address(serial)
 
 
 def _probe(node):
@@ -111,6 +123,8 @@ def _probe(node):
                             for key in ("bustype", "vendor", "product"))
     kind = "gamepad"
     if vendor == 0x057e:
+        if product == 0x2009 and bus in (3, 5):
+            kind = "pro"
         if product in (0x2006, 0x2007):
             return  # nintendo.py owns these halves. Keep its virtual ZOCKO Joy-Con.
         if product in (0x0306, 0x0330):
@@ -118,9 +132,24 @@ def _probe(node):
                 return  # Nunchuk, Classic Controller and other extension nodes
             kind = "wii"
     name = "".join(c for c in _text(device / "name") if c.isprintable()).strip()[:80]
-    key = _identity(device, bus, vendor, product, bits, name)
-    return dict(id=key, path=str(path), name=name or "Controller", kind=kind,
-                bus=bus, vendor=vendor, product=product)
+    key, address = _identity(device, bus, vendor, product, bits, name)
+    # inputN increases at registration. eventN alone may be reused by a
+    # later controller while an older one is still playing.
+    input_node = device.resolve()
+    index = re.fullmatch(r"input([0-9]+)", input_node.name)
+    row = dict(id=key, path=str(path), name=name or "Controller", kind=kind,
+               bus=bus, vendor=vendor, product=product, address=address,
+               joined=int(index[1]) if index else int(node.name[5:]))
+    if (bus, vendor, product) == (3, 0x045e, 0x028e):
+        if name == "ZOCKO Joy-Con":
+            row["wireless"] = True
+        # Only a virtual input node can claim a Pro controller. Never take
+        # a physical controller's identity or path from a peripheral name.
+        if input_node.parent == SYS.parent.parent / "devices/virtual/input":
+            match = re.fullmatch(r"ZOCKO Pro Controller ([0-9]+)", name)
+            if match and _text(device / "phys") == "zocko-pro/input" + match[1]:
+                row["mirrors"] = int(match[1])
+    return row
 
 
 def _readable(path):
@@ -128,7 +157,7 @@ def _readable(path):
 
 
 def _scan():
-    seen = set()
+    seen, physical, proxies = set(), [], {}
     nodes = (p for p in SYS.glob("event[0-9]*") if re.fullmatch(r"event[0-9]+", p.name))
     for node in sorted(nodes, key=lambda p: int(p.name[5:])):
         try:
@@ -137,6 +166,22 @@ def _scan():
             continue  # unplug during discovery
         if not pad:
             continue
+        if "mirrors" in pad:
+            proxies[pad["mirrors"]] = pad
+        else:
+            physical.append(pad)
+    # Do not let a single pad occupy both a physical and a translated
+    # seat. Preserve its identity even when the translator restarts.
+    physical.sort(key=lambda p: p["joined"])
+    wired = {(p["id"], p["address"]) for p in physical if p["bus"] == 3 and p["address"]}
+    for pad in physical:
+        if pad["bus"] == 5 and (pad["id"], pad["address"]) in wired:
+            continue
+        if pad["kind"] == "pro" and pad["joined"] in proxies:
+            proxy = proxies[pad["joined"]]
+            pad.update(source=pad["path"], proxy=proxy["name"], wireless=pad["bus"] == 5,
+                       path=proxy["path"], bus=proxy["bus"],
+                       vendor=proxy["vendor"], product=proxy["product"])
         # Even two clones with no distinct serial or physical address must
         # remain playable. Only their relative discovery order is knowable.
         while pad["id"] in seen:
@@ -181,7 +226,7 @@ def _directory():
 
 
 def _load(directory):
-    empty = ([None] * SEATS, [])
+    empty = ([None] * SEATS, [], False)
     try:
         fd = os.open(FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     except FileNotFoundError:
@@ -199,18 +244,18 @@ def _load(directory):
                     all(isinstance(key, str) and ID.fullmatch(key) for key in order) and
                     len(order) == len(set(order)) and len(assigned) == len(set(assigned))
                     and set(assigned) <= set(order)):
-                return seats, order
+                return seats, order, data.get("manual") is True
         except (ValueError, KeyError, TypeError, RecursionError):
             pass
     return empty
 
 
-def _save(directory, seats, order):
+def _save(directory, seats, order, manual):
     name = ".players-" + os.urandom(8).hex()
     fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
     try:
         with os.fdopen(fd, "w") as stream:
-            json.dump(dict(seats=seats, order=order), stream)
+            json.dump(dict(seats=seats, order=order, manual=manual), stream)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(name, FILE, src_dir_fd=directory, dst_dir_fd=directory)
@@ -222,38 +267,65 @@ def _save(directory, seats, order):
             pass
 
 
-def _resolve(pads, seats, order, choice):
+def _resolve(pads, seats, order, choice, manual=False):
+    """Use physical connection order for radio pads, with USB always first.
+
+    Remember manual swaps separately from automatic discovery. An offline
+    controller never reserves a place in front of a newly connected one.
+    """
     connected = {pad["id"] for pad in pads}
+    wired = {pad["id"] for pad in pads if pad.get("bus") == 3 and not pad.get("wireless")}
     for pad in pads:
         key = pad["id"]
         if key not in order:
             order.append(key)
-            if None in seats:
+            if not manual and None in seats:
                 seats[seats.index(None)] = key
+
+    # Stable wired sockets retain their relative order on a cold boot.
+    # Wireless controllers follow the actual order of registration.
+    online = [key for key in order if key in wired]
+    online.extend(pad["id"] for pad in pads if pad["id"] not in wired)
+    active = [None] * SEATS
+
+    def allowed(key, index):
+        return not wired or wired == connected or (key in wired) == (index < len(wired))
+
+    if manual:
+        preferred = [key for key in seats if key in connected]
+        if all(key is None or (key in connected and allowed(key, index))
+               for index, key in enumerate(seats)):
+            active[:] = seats  # Preserve deliberately chosen vacant seats.
+        else:
+            # Move the radio group together when USB arrives or leaves.
+            # Retain saved swaps without reserving holes for offline pads.
+            online = sorted(preferred + [key for key in online if key not in preferred],
+                            key=lambda key: key not in wired)
+    for key in online:
+        if None not in active:
+            break
+        if key not in active:
+            active[active.index(None)] = key
+    if connected and active[0] is None:
+        first = next(key for key in order if key in connected and allowed(key, 0))
+        active[active.index(first)] = None
+        active[0] = first
     if choice:
         key, index = choice
         if key not in connected:
             raise ValueError("Dieser Controller ist nicht mehr verbunden.")
-        if key in seats:
-            seats[seats.index(key)] = seats[index]
-        seats[index] = key
-        # Demoting the acting master should give another controller priority.
+        if not allowed(key, index):
+            raise ValueError("USB-Controller haben Vorrang.")
+        if key in active:
+            active[active.index(key)] = active[index]
+        active[index] = key
         order.remove(key)
         order.insert(0 if index == 0 else len(order), key)
-
-    # Keep preferred seats even when their controllers are offline. Fill holes
-    # temporarily and always make one connected pad the acting master.
-    active = [key if key in connected else None for key in seats]
-    if connected and active[0] is None:
-        first = next(key for key in order if key in connected)
-        if first in active:
+        if active[0] is None:
+            first = next(k for k in order if k in connected and allowed(k, 0))
             active[active.index(first)] = None
-        active[0] = first
-    for key in order:
-        if None not in active:
-            break
-        if key in connected and key not in active:
-            active[active.index(None)] = key
+            active[0] = first
+        seats[:] = active
     for pad in pads:
         key = pad["id"]
         pad.update(preferred=seats.index(key) + 1 if key in seats else 0,
@@ -262,15 +334,20 @@ def _resolve(pads, seats, order, choice):
     return sorted(pads, key=lambda pad: pad["slot"] or SEATS + 1)
 
 
-def _update(choice=None):
+def _update(choice=None, automatic=False):
     pads = list(_scan())
-    if not pads and not choice:
+    if not pads and not choice and not automatic:
         return []
     try:
         with _directory() as directory:
-            seats, order = _load(directory)
-            before = seats.copy(), order.copy()
-            result = _resolve(pads, seats, order, choice)
+            seats, order, manual = _load(directory)
+            before = seats.copy(), order.copy(), manual
+            if automatic:
+                seats, order, manual = [None] * SEATS, [], False
+            result = _resolve(pads, seats, order, choice, manual)
+            manual = manual or bool(choice)
+            for pad in result:
+                pad["manual"] = manual
             # Bound on-disk history, retaining seats ahead of standby pads.
             if len(order) > HISTORY:
                 online = {pad["id"] for pad in pads}
@@ -280,15 +357,15 @@ def _update(choice=None):
                 others += [key for key in reversed(order) if key not in seats and key in online]
                 discard = set(others[:len(order) - HISTORY])
                 order = [key for key in order if key not in discard]
-            if before != (seats, order):
+            if before != (seats, order, manual):
                 try:
-                    _save(directory, seats, order)
+                    _save(directory, seats, order, manual)
                 except OSError:
-                    if choice:
+                    if choice or automatic:
                         raise  # Never report success after a failed manual change.
             return result
     except OSError as exc:
-        if choice:
+        if choice or automatic:
             raise ValueError("Spielerplätze konnten nicht gespeichert werden.") from exc
         # A temporarily busy or unavailable directory must not transfer
         # master privileges to another controller simply due to event order.
@@ -296,12 +373,15 @@ def _update(choice=None):
         for pad in _cache:
             if pad["slot"]:
                 seats[pad["slot"] - 1] = pad["id"]
-        return _resolve(pads, seats, [pad["id"] for pad in _cache], None)
+        result = _resolve(pads, seats, [pad["id"] for pad in _cache], None, True)
+        for pad in result:
+            pad["manual"] = any(old.get("manual") for old in _cache)
+        return result
 
 
-def _refresh(choice=None):
+def _refresh(choice=None, automatic=False):
     global _cache, _expires
-    _cache = _update(choice)
+    _cache = _update(choice, automatic)
     _expires = time.monotonic() + .3
 
 
@@ -319,6 +399,13 @@ def assign(id, slot):
         raise ValueError("Ungültiger Controller oder Spielerplatz.")
     with _lock:
         _refresh((id, slot - 1))
+        return [pad.copy() for pad in _cache]
+
+
+def automatic():
+    """Clear only the player order. Preserve pairings and controller profiles."""
+    with _lock:
+        _refresh(automatic=True)
         return [pad.copy() for pad in _cache]
 
 

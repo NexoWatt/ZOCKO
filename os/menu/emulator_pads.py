@@ -232,8 +232,11 @@ def _player_order(pads):
     seats = {p['path']: p for p in player_slots.snapshot(refresh=True)}
     if not seats or not pads:
         return pads
+    sources = {p["source"] for p in seats.values() if p.get("source")}
     ordered = []
     for pad in pads:
+        if pad["path"] in sources:
+            continue  # The exclusive Pro bridge already supplies these controls.
         seat = seats.get(pad['path'])
         # A late extra device, or an event path reused during discovery,
         # cannot invalidate other players' choices or take the master's seat.
