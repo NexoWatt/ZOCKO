@@ -1,6 +1,6 @@
 // Isolated content script. Never read field contents or labels.
 (() => {
-  let gesture, checking, pressed, expiry, hideTimer, shown = false;
+  let gesture, checking, pressed, expiry, hideTimer, shown;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message === 'confirmField') {
@@ -74,14 +74,15 @@
   function hide() {
     clearTimeout(hideTimer);
     if (!shown) return;
-    shown = false;
+    shown = undefined;
     chrome.runtime.sendMessage('hide').catch(() => {});
   }
   function leave() {
     if (!shown) return;
     clearTimeout(hideTimer);
     // Let a tap finish transferring focus, even for an async click handler.
-    const switching = pressed || (gesture && !gesture.sent && !gesture.tab);
+    const switching = pressed || (gesture && !gesture.sent && !gesture.tab) ||
+      (signIn && document.hasFocus());
     hideTimer = setTimeout(() => {
       if (!activeField()) hide();
     }, switching ? 650 : 100);
@@ -97,7 +98,28 @@
   window.addEventListener('focusout', leave, true);
   window.addEventListener('blur', () => { cancel(); leave(); });
   window.addEventListener('pagehide', suspend);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
+  document.addEventListener('visibilitychange', event => {
+    if (document.hidden) suspend();
+    else if (event.isTrusted) signInFocus();
+  });
+
+  // Sign-in steps can focus an input before its transition makes it visible.
+  // Retry visibility only briefly, and a rejected popup handoff at most once.
+  // Never move focus or carry work to a different field, tab or frame.
+  function retry(request, rejected = false) {
+    if (!request.login || request !== gesture || !document.hasFocus() ||
+        document.hidden || focused() !== request.login) return;
+    const delay = rejected ? (request.retried ? 0 : 200) : [80,160,320,480][request.attempt || 0];
+    if (!delay) return;
+    if (rejected) request.retried = true;
+    else request.attempt = (request.attempt || 0) + 1;
+    request.sent = false;
+    request.queued = true;
+    setTimeout(() => {
+      request.queued = false;
+      if (focused() === request.login) check(request);
+    }, delay);
+  }
 
   function check(request) {
     if (!request || request !== gesture || request.sent || request.queued || checking) return;
@@ -106,17 +128,18 @@
       request.queued = false;
       if (request !== gesture || request.sent || checking) return;
       const field = activeField();
-      if (!field || !request.related(field)) return;
+      if (!field || !request.related(field)) return retry(request);
       request.sent = true;
       request.field = field;
       checking = request;
       try {
         if (await chrome.runtime.sendMessage('show') === true) {
-          shown = true;
-          if (field === activeField()) reveal(field);
+          shown = field;
+          if (document.hidden) hide();
+          else if (field === activeField()) reveal(field);
           else leave();
-        }
-      } catch {} finally {
+        } else retry(request, true);
+      } catch { retry(request, true); } finally {
         checking = undefined;
         check(gesture);
       }
@@ -126,9 +149,11 @@
     if (!request) return;
     gesture = request;
     clearTimeout(expiry);
-    // Focus can arrive after a delayed click handler. No polling, mutation
-    // observer or general reaction to scripted autofocus outside a gesture.
-    expiry = setTimeout(() => { gesture = undefined; }, 650);
+    if (signIn) {
+      const field = focused();
+      if (credential(field) && request.related(field)) request.login = field;
+    }
+    expiry = setTimeout(() => { gesture = undefined; }, request.login ? 1700 : 650);
     check(request);
   }
   // Only on these HTTPS sign-in origins may a preselected account field or
@@ -140,13 +165,20 @@
     'https://login.microsoftonline.com', 'https://account.xbox.com',
     'https://connect.ubisoft.com', 'https://account.ubisoft.com',
     'https://login.ubisoft.com']).has(location.origin));
+  function credential(field) {
+    return field instanceof HTMLInputElement && (field.type === 'email' || field.type === 'password' ||
+      (field.type === 'text' && field.inputMode === 'email') ||
+      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete));
+  }
   function signInFocus() {
-    if (!signIn || pressed) return;
-    const field = activeField();
-    if (!(field instanceof HTMLInputElement) || field === gesture?.field ||
-        (gesture && !gesture.sent && gesture.related(field)) ||
-        !(field.type === 'email' || field.type === 'password' ||
-          /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete))) return;
+    if (!signIn || pressed || !document.hasFocus() || document.hidden) return;
+    const field = focused();
+    // A framework may briefly blur and refocus the same control long after
+    // the initial gesture. A fresh click or Tab still arms a new request.
+    if (!credential(field) || field === shown || (checking && gesture === checking && field === checking.field) ||
+        (gesture && !gesture.sent && gesture.login === field)) return;
+    // A Tab or delayed click may have armed a broad gesture before the
+    // destination existed. Bind retries to the actual sign-in field now.
     arm({related:next => next === field});
   }
   window.addEventListener('focusin', event => {
@@ -173,7 +205,7 @@
       el.childElementCount > 0 && el.childElementCount <= 6);
     if (!direct && !containers.length) return;
     const before = focused();
-    return {id:event.pointerId, x:event.clientX, y:event.clientY, related(field) {
+    return {id:event.pointerId, x:event.clientX, y:event.clientY, before, related(field) {
       if (direct) return direct === field || (!direct.isConnected && parent === field.parentNode);
       return containers.some(el => (el === target || field !== before) &&
         el.contains(field) && el.getBoundingClientRect().height <= 160);
@@ -191,7 +223,11 @@
     if (!event.isTrusted || !pressed || event.pointerId !== pressed.id) return;
     const down = pressed;
     pressed = undefined;
-    if (event.button === 0 && Math.hypot(event.clientX-down.x,event.clientY-down.y) <= 12) arm(down);
+    if (event.button === 0 && Math.hypot(event.clientX-down.x,event.clientY-down.y) <= 12) {
+      arm(down);
+      // Some Next buttons move focus on mousedown, before pointerup.
+      if (signIn && down.before !== focused()) signInFocus();
+    }
   }, true);
   window.addEventListener('click', event => {
     if (!event.isTrusted || event.button !== 0) return;

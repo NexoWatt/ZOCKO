@@ -253,6 +253,94 @@ class KeyboardBridge(unittest.TestCase):
             browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_xbox_login_steps_and_frame_handoff(self):
+        """Only local empty controls. No form submission, network or credentials."""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(3500)
+            self._mock_keyboard(page)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+            def fixture(route):
+                if route.request.url == "https://www.xbox.com/play":
+                    return route.fulfill(content_type="text/html", body="""
+                        <button id=outside>Back</button>
+                        <iframe src="https://login.microsoftonline.com/step"></iframe>""")
+                route.fulfill(content_type="text/html", body="""
+                    <script>
+                      window.reads=0;
+                      Object.defineProperty(HTMLInputElement.prototype,'value',{
+                        get(){++window.reads;return '';}
+                      });
+                    </script>
+                    <input id=mail type=email>
+                    <div style="height:300px">
+                      <button id=next onmousedown="event.preventDefault();secret.focus()">Next</button>
+                      <input type=password id=secret style="opacity:0">
+                      <input id=other inputmode=email>
+                    </div>""")
+            page.route("**/*", fixture)
+            page.goto("https://login.live.com/step")
+            page.evaluate("mail.focus()")
+            page.wait_for_function("calls.length===1")
+            # A transient refocus after the original gesture expires must
+            # not reset the controller keyboard. A deliberate click still can.
+            page.wait_for_timeout(720)
+            page.evaluate("mail.blur(); mail.focus()")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("[calls,hides]"), [["show"], 0])
+            page.locator("#mail").click()
+            page.wait_for_function("calls.length===2")
+            # The next step gets focus before its entrance animation finishes.
+            page.locator("#next").click()
+            page.wait_for_function("document.activeElement===secret")
+            page.wait_for_timeout(180)
+            self.assertEqual(page.evaluate("[calls.length,hides]"), [2, 0])
+            page.evaluate("secret.style.opacity='1'")
+            page.wait_for_function("calls.length===3")
+            self.assertEqual(page.evaluate("[confirmations,reads,hides]"), [[[None, True]]*3, 0, 0])
+            # A real blur followed by a fresh visit to that same control
+            # must work even before the previous transition timer expires.
+            page.evaluate("secret.blur()")
+            page.wait_for_function("hides===1")
+            page.evaluate("secret.focus()")
+            page.wait_for_function("calls.length===4")
+            page.evaluate("other.style.opacity='0'")
+            page.keyboard.press("Tab")
+            page.wait_for_function("document.activeElement===other")
+            page.wait_for_timeout(160)
+            self.assertEqual(page.evaluate("calls.length"), 4)
+            page.evaluate("other.style.opacity='1'")
+            page.wait_for_function("calls.length===5")
+            self.assertEqual(page.evaluate("reads"), 0)
+            page.goto("https://www.xbox.com/play")
+            frame = page.frames[1]
+            # An active popup can miss the first foreground check. Retry
+            # only the still-focused field, once, in the same live document.
+            frame.evaluate("window.beforeConfirm=()=>{window.accept=calls.length>1}; mail.focus()")
+            frame.wait_for_function("calls.length===2")
+            frame.evaluate("secret.focus()")
+            page.locator("#outside").click()
+            frame.evaluate("secret.style.opacity='1'")
+            frame.wait_for_function("hides===1")
+            page.wait_for_timeout(320)
+            self.assertEqual(frame.evaluate("[calls,reads]"), [["show"]*2, 0])
+            self.assertEqual(page.evaluate("calls"), [])
+            frame.evaluate("other.focus()")
+            frame.wait_for_function("calls.length===3")
+            self.assertEqual(frame.evaluate("[confirmations,reads]"), [[[None, True]]*3, 0])
+            self.assertFalse(frame.evaluate("ask('confirmField')"))
+            frame.evaluate("window.beforeConfirm=null;window.accept=false;mail.focus()")
+            frame.wait_for_function("calls.length===5")
+            page.wait_for_timeout(480)
+            self.assertEqual(frame.evaluate("[calls.length,reads]"), [5, 0])
+            self.assertFalse(errors, errors)
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
     def test_dom(self):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:

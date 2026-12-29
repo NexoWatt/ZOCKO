@@ -158,7 +158,8 @@ class ExternalWindows(unittest.TestCase):
         reader.players = {}
         reader.motion.return_value = (0, 0, 0)
         reader.poll.side_effect = [('ok', 'toggle', 'delete', 'up', 'mode', 'hold-start', 'close'),
-                                   ('hold-pair','ok','delete'), ('toggle',), ('mode','ok'), ('toggle','hold-start','ok')]
+                                   ('hold-pair','ok','delete'), ('toggle',), ('mode','ok'), ('close',),
+                                   ('mode','ok'), ('toggle','hold-start','ok')]
         timers = repository.GLib.timeout_add
         watcher = Mock()
         watcher.changed.side_effect = [True, None, False, True, False, True, None]
@@ -192,11 +193,21 @@ class ExternalWindows(unittest.TestCase):
                 sys.modules["web_keyboard"].requested.return_value = None
                 bar.set_visible.assert_called_with(True)
                 refresh()
+                panel.show.side_effect = lambda: setattr(panel.get_visible, 'return_value', True)
+                panel.hide.side_effect = lambda: setattr(panel.get_visible, 'return_value', False)
                 poll()  # Share / Select can now open the keyboard.
                 panel.show.assert_called_once()
-                panel.get_visible.return_value = True
-                poll()  # R3 to resume the stream.
-                panel.get_visible.return_value = False
+                reader.set_keyboard.assert_called_with(True)
+                panel.move.assert_called_with(0, 520)
+                poll()  # Stick click must not send a key or return to the game.
+                self.assertTrue(panel.get_visible())
+                panel.move.assert_called_with(0, 0)
+                reader.set_game.assert_called_with(False)
+                keys.send.assert_not_called()
+                poll()  # B closes without submitting, then R3 restores the stream.
+                reader.set_keyboard.assert_called_with(False)
+                self.assertFalse(panel.get_visible())
+                poll()
                 bar.set_visible.assert_called_with(False)
                 refresh()
                 refresh()  # Provider drops fullscreen. Game controls stay isolated.
@@ -211,8 +222,6 @@ class ExternalWindows(unittest.TestCase):
                 self.assertEqual(stream.fullscreen.call_count, 3)
                 # Login field click with queued game actions. Only subsequent
                 # controller events may type. Leaving the field restores the lock.
-                panel.show.side_effect = lambda: setattr(panel.get_visible, 'return_value', True)
-                panel.hide.side_effect = lambda: setattr(panel.get_visible, 'return_value', False)
                 reader.poll.side_effect = [('ok','enter'), (), ('ok',), ('ok',), ('toggle','ok'), ()]
                 bridge = sys.modules['web_keyboard']
                 bridge.requested.return_value = 'keyboard'
@@ -514,7 +523,7 @@ class ExternalWindows(unittest.TestCase):
                 kb.action('right')
                 self.assertTrue(kb.label(kb.row, kb.column))
             kb.action('down')
-        self.assertEqual(set(vars(kb)), {'row','column','upper','symbols'})
+        self.assertEqual(set(vars(kb)), {'row','column','upper','symbols','caps','top'})
         self.assertTrue(set(chr(i) for i in range(33,127)) <=
                         set(''.join(helper['ROWS'][:4] + helper['SYMBOLS'][:4]) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
 

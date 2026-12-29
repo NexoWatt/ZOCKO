@@ -409,6 +409,146 @@ class PollTests(unittest.TestCase):
                                    event(314, 0), event(304, 0), axis(bp.X, 240)), ())
         self.assertEqual(self.send(w, tap(314)), ('toggle',))
 
+    def test_only_keyboard_repeats_a_direction_and_never_catches_up(self):
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.HX, 1)), ("right",))
+        self.now += .7
+        self.assertEqual(self.pads.poll(), ())
+        self.pads.set_keyboard(True)
+        self.now += .7
+        self.assertEqual(self.pads.poll(), ())  # Never inherit a held hat.
+        self.assertEqual(self.send(w, axis(bp.HX, 0), axis(bp.HX, 1)), ("right",))
+        for delay, expected in ((.42, ()), (.04, ("right",)), (.1, ()), (.05, ("right",)),
+                                (.8, ("right",)), (0, ())):
+            self.pads.set_keyboard(True)  # Repaint without resetting the repeat.
+            self.now += delay
+            self.assertEqual(self.pads.poll(), expected)
+        self.pads.set_keyboard(False)
+        self.now += .6
+        self.assertEqual(self.pads.poll(), ())
+        self.assertEqual(self.send(w, axis(bp.HX, 0), axis(bp.HX, -1)), ("left",))
+        self.now += .6
+        self.assertEqual(self.pads.poll(), ())
+
+    def test_keyboard_digital_direction_allows_confirmation_and_stops_repeat(self):
+        self.buttons.update(bp.DPAD)
+        self.pads.set_keyboard(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, event(bp.RIGHT), axis(bp.HX, 1)), ("right",))
+        self.now += .5
+        self.assertEqual(self.send(w, event(bp.SOUTH)), ())
+        self.now += .5
+        self.assertEqual(self.send(w, event(bp.SOUTH, 2)), ())
+        self.assertEqual(self.send(w, event(bp.SOUTH, 0), tap(bp.SOUTH)), ("ok", "ok"))
+        self.now += .5
+        self.assertEqual(self.pads.poll(), ())
+        self.assertEqual(self.send(w, tap(bp.WEST), tap(bp.NORTH)), ("delete", "shift"))
+        self.assertEqual(self.send(w, tap(bp.PLUS), tap(bp.MINUS)), ())
+        self.assertEqual(self.send(w, event(bp.RIGHT, 0), axis(bp.HX, 0)), ())
+        self.assertEqual(self.send(w, axis(bp.HX, -1), event(bp.SOUTH), event(bp.LEFT),
+                                   event(bp.SOUTH, 0)), ("left", "ok"))
+
+    def test_keyboard_stick_diagonal_one_move_and_release_drift(self):
+        self.pads.set_keyboard(True)
+        w = self.plug()
+        report = event(pad.SYN_REPORT, 0, kind=pad.EV_SYN)
+        self.assertEqual(self.send(w, axis(bp.X, 210), axis(bp.Y, 0), report), ("up",))
+        self.assertEqual(self.send(w, axis(bp.X, 247), axis(bp.Y, 51), report), ())
+        self.assertEqual(self.send(w, axis(bp.Y, 128), report, axis(bp.X, 244)), ())
+        self.assertEqual(self.send(w, axis(bp.X, 156), axis(bp.X, 0), report, tap(bp.SOUTH)), ("left", "ok"))
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.RY, 19000), axis(bp.RX, -30000),
+                                   report, axis(bp.RY, 0), axis(bp.RX, 0)), ("left",))
+        self.now += .7
+        self.assertEqual(self.pads.poll(), ())
+
+    def test_keyboard_dpad_takes_priority_over_drift_and_mirrored_stick(self):
+        self.pads.set_pointer(True)
+        self.pads.set_virtual_pointer(True)
+        self.pads.set_keyboard(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.X, 223)), ("right",))
+        self.assertEqual(self.send(w, axis(bp.HY, 1), axis(bp.X, 242)), ("down",))
+        self.assertEqual(self.pads.motion(), bp.IDLE)
+        self.now += .5
+        self.assertEqual(self.pads.poll(), ("down",))
+        self.assertEqual(self.send(w, axis(bp.HY, 0), axis(bp.X, 255), tap(bp.SOUTH)), ("ok",))
+        self.assertEqual(self.send(w, axis(bp.X, 128), axis(bp.X, 255), axis(bp.HX, 1)), ("right",))
+        self.now += .5
+        self.assertEqual(self.pads.poll(), ("right",))
+        self.assertEqual(self.send(w, axis(bp.HX, 0), axis(bp.X, 128)), ())
+        self.now += .5
+        self.assertEqual(self.pads.poll(), ())
+
+    def test_keyboard_sony_mirrored_triggers_only_once_and_only_on_release(self):
+        self.buttons.update((bp.ZL, bp.ZR))
+        self.axes.update({bp.LT: (0, 0, 255), bp.RT: (0, 0, 255)})
+        w = self.plug()
+        self.assertEqual(self.send(w, tap(bp.ZL), tap(bp.ZR)), ())
+        self.pads.set_keyboard(True)
+        for key, code, name in ((bp.ZL, bp.LT, "at"), (bp.ZR, bp.RT, "symbols")):
+            self.assertEqual(self.send(w, event(key), axis(code, 255), event(key, 2)), ())
+            self.now += .9
+            self.assertEqual(self.pads.poll(), ())
+            self.assertEqual(self.send(w, event(key, 0), axis(code, 0), event(key, 0)), (name,))
+            self.assertEqual(self.send(w, event(bp.L), tap(key), event(bp.L, 0)), ())
+        self.pads.set_game(True)
+        self.assertEqual(self.send(w, tap(bp.ZL), tap(bp.ZR), axis(bp.HY, 1)), ())
+        self.now += .9
+        self.assertEqual(self.pads.poll(), ())
+
+    def test_keyboard_xbox_usb_pro_proxy_and_bluetooth_pressure_thresholds(self):
+        self.vendor = 0x045e
+        self.pads.set_keyboard(True)
+        self.axes.update({bp.LT: (0, 0, 255), bp.RT: (0, 0, 255)})
+        for self.bus, left, right in ((3, bp.LT, bp.RT), (5, 10, 9)):
+            if self.bus == 5:
+                # ABS_Z/RZ can be the right stick. Prefer brake/gas.
+                self.axes.pop(bp.RX)
+                self.axes.pop(bp.RY)
+                self.axes.update({10: (0, 0, 255), 9: (0, 0, 255)})
+            w = self.plug()
+            if self.bus == 5:
+                self.assertEqual(self.send(w, axis(bp.LT, 255), axis(bp.LT, 0)), ())
+            for code, name in ((left, "at"), (right, "symbols")):
+                self.assertEqual(self.send(w, axis(code, 135), axis(code, 0), axis(code, 230)), ())
+                self.now += .7
+                self.assertEqual(self.send(w, axis(code, 145), axis(code, 235), axis(code, 65)), ())
+                self.assertEqual(self.send(w, axis(code, 15), axis(code, 0)), (name,))
+            self.assertEqual(self.send(w, axis(left, 255), axis(right, 255), axis(left, 0), axis(right, 0)), ())
+
+    def test_keyboard_trigger_held_across_mode_switch_sync_or_game(self):
+        self.vendor = 0x045e
+        self.axes.update({bp.LT: (255, 0, 255), bp.RT: (0, 0, 255)})
+        self.pads.set_keyboard(True)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.LT, 236), axis(bp.LT, 0)), ())
+        self.assertEqual(self.send(w, axis(bp.LT, 255)), ())
+        self.pads.set_keyboard(False)
+        self.pads.set_keyboard(True)
+        self.assertEqual(self.send(w, axis(bp.LT, 248), axis(bp.LT, 0)), ())
+        self.assertEqual(self.send(w, axis(bp.LT, 255), event(pad.SYN_DROPPED, kind=pad.EV_SYN),
+                                   event(pad.SYN_REPORT, kind=pad.EV_SYN), axis(bp.LT, 0)), ())
+        self.assertEqual(self.send(w, axis(bp.LT, 255), axis(bp.LT, 0)), ("at",))
+        self.pads.set_game(True)
+        self.assertEqual(self.send(w, axis(bp.LT, 255), axis(bp.LT, 0), axis(bp.RT, 255), axis(bp.RT, 0)), ())
+
+    def test_keyboard_never_guesses_ambiguous_trigger_axes(self):
+        self.pads.set_keyboard(True)
+        self.axes.update({bp.LT: (0, 0, 255), bp.RT: (0, 0, 255)})
+        self.vendor = 1
+        with patch.object(bp, "_xpad_driver", return_value=False):
+            w = self.plug()
+            self.assertEqual(self.send(w, axis(bp.LT, 255), axis(bp.LT, 0)), ())
+        self.vendor = 0x045e
+        self.axes[bp.RT] = (0, -32768, 32767)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.LT, 255), axis(bp.LT, 0)), ())
+        self.axes.pop(bp.RX)
+        self.axes.pop(bp.RY)
+        self.axes[bp.RT] = (0, 0, 255)
+        w = self.plug()
+        self.assertEqual(self.send(w, axis(bp.RT, 255), axis(bp.RT, 0)), ())
+
     def test_refocus_after_game_discards_old_queue_and_held_inputs(self):
         path = "/dev/input/event3"
         w = self.plug(path)

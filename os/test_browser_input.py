@@ -241,6 +241,77 @@ class Input(unittest.TestCase):
         self.assertEqual([call.args[1:3] for call in xt.XTestFakeKeyEvent.call_args_list],
                          [(37, 1), (25, 1), (37, 0)])
 
+    def german_keys(self):
+        x, xt = Mock(), Mock()
+        # Codes from the German pc105 layout, including native XK_EuroSign.
+        mapped = {(92, 0): 0xfe03, (50, 0): 0xffe1, (24, 2): ord("@"), (26, 2): 0x20ac,
+                  (17, 2): ord("["), (20, 2): ord("\\"), (12, 3): ord("£"), (39, 3): 0x1001e9e}
+        choices = {symbol: code for (code, level), symbol in mapped.items()}
+
+        def limits(display, low, high):
+            low._obj.value, high._obj.value = 8, 110
+
+        def translate(display, code, mods, used, result):
+            result._obj.value = mapped.get((code, {128: 2, 129: 3}[mods]), 0)
+            return bool(result._obj.value)
+
+        x.XDisplayKeycodes.side_effect = limits
+        x.XStringToKeysym.side_effect = {b"Shift_L": 0xffe1}.__getitem__
+        x.XKeysymToKeycode.side_effect = lambda d, symbol: choices.get(symbol.value, 0)
+        x.XkbKeycodeToKeysym.side_effect = lambda d, code, group, level: mapped.get((code, level), 0)
+        x.XkbKeysymToModifiers.return_value = 128
+        x.XkbLookupKeySym.side_effect = translate
+        self.enterContext(patch.object(keys, "_active", return_value=True))
+        return x, xt, choices, mapped
+
+    def test_native_german_altgr_and_shift_altgr(self):
+        x, xt, choices, mapped = self.german_keys()
+        with patch.object(keys, "_spare", side_effect=AssertionError("unexpected remap")):
+            for char, codes in (("@", [92, 24]), ("€", [92, 26]), ("[", [92, 17]),
+                                ("\\", [92, 20]), ("£", [92, 50, 12]), ("ẞ", [92, 50, 39])):
+                with self.subTest(char=char):
+                    xt.reset_mock()
+                    self.assertTrue(keys._deliver(x, xt, None, 123, char))
+                    self.assertEqual([call.args[1:3] for call in xt.XTestFakeKeyEvent.call_args_list],
+                                     [(k, 1) for k in codes] + [(k, 0) for k in reversed(codes)])
+        x.XChangeKeyboardMapping.assert_not_called()
+
+    def test_altgr_duplicate_keycodes_and_unicode_euro(self):
+        x, xt, choices, mapped = self.german_keys()
+        # Xlib's first choice may belong to another group or require a modifier.
+        choices[ord("@")] = 110
+        choices[0xfe03] = 108
+        mapped[108, 0], mapped[108, 1] = 0xffea, 0xfe03
+        self.assertTrue(keys._deliver(x, xt, None, 123, "@"))
+        self.assertEqual([c.args[1] for c in xt.XTestFakeKeyEvent.call_args_list if c.args[2]], [92, 24])
+        xt.reset_mock()
+        del choices[0x20ac]
+        choices[0x10020ac], mapped[26, 2] = 26, 0x10020ac
+        self.assertTrue(keys._deliver(x, xt, None, 123, "€"))
+        self.assertEqual([c.args[1] for c in xt.XTestFakeKeyEvent.call_args_list if c.args[2]], [92, 26])
+        x.XChangeKeyboardMapping.assert_not_called()
+
+    def test_altgr_must_be_unshifted_unambiguous_and_verified(self):
+        x, xt, choices, mapped = self.german_keys()
+        for mask, sym, translated in ((0, 0xfe03, True), (136, 0xfe03, True),
+                                      (128, 0xffea, True), (128, 0xfe03, False)):
+            with self.subTest(mask=mask, sym=sym, translated=translated):
+                mapped[92, 0] = sym
+                x.XkbKeysymToModifiers.return_value = mask
+                if not translated:
+                    x.XkbLookupKeySym.side_effect = lambda *args: False
+                with patch.object(keys, "_spare", return_value=0):
+                    self.assertFalse(keys._deliver(x, xt, None, 123, "@"))
+        xt.XTestFakeKeyEvent.assert_not_called()
+
+    def test_failed_level3_key_releases_both_modifiers_without_retry(self):
+        x, xt, _, _ = self.german_keys()
+        xt.XTestFakeKeyEvent.side_effect = [1, 1, 0, 1, 1]
+        self.assertFalse(keys._deliver(x, xt, None, 123, "£"))
+        self.assertEqual([call.args[1:3] for call in xt.XTestFakeKeyEvent.call_args_list],
+                         [(92, 1), (50, 1), (12, 1), (50, 0), (92, 0)])
+        x.XChangeKeyboardMapping.assert_not_called()
+
     def test_commands_use_real_modifiers(self):
         x, xt = Mock(), Mock()
         table = {name: index for index, name in enumerate(
