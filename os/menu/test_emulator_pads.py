@@ -117,6 +117,13 @@ class Profiles(unittest.TestCase):
         with patch.object(ep,'inventory',side_effect=OSError()):
             self.assertEqual(ep.configure(self.command,'nes','retroarch'),self.command)
 
+    def test_summary_does_not_count_fixed_outputs_or_mirrored_sources(self):
+        pads = [device(), device('ZOCKO Pro Controller 8', 0x045e, 0x028e, path='/dev/input/event4'),
+                device('ZOCKO Player 1', 0x045e, 0x028e, path='/dev/input/event5')]
+        with patch.object(ep, 'inventory', return_value=pads), \
+                patch.object(ep.player_slots, 'snapshot', return_value=[dict(source=pads[0]['path'])]):
+            self.assertEqual(ep.summary()['controllers'], 1)
+
     def test_mix_and_no_repeat_writes(self):
         pads = [device(),device('Wireless Controller',1356,2508),device()]
         with patch.object(ep, 'inventory', return_value=pads):

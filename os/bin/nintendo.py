@@ -11,9 +11,9 @@ from pathlib import Path
 import re
 import selectors
 import struct
-import time
 
 import pad
+from virtual_pad import AXES, BUTTONS, Virtual
 
 EV_ABS = 3
 EVIOCGID, EVIOCGRAB = 0x80084502, 0x40044590
@@ -37,9 +37,6 @@ REQUIRED = {
 }
 # Output uses the standard Linux Xbox 360 button/axis order, so Chromium, SDL
 # and RetroArch can use their built-in mappings. Keep the device name distinct.
-BUTTONS = (SOUTH, EAST, NORTH, WEST, L, R, MINUS, PLUS, HOME, LS, RS)
-AXES = {X: (-32767, 32767), Y: (-32767, 32767), RX: (-32767, 32767),
-        RY: (-32767, 32767), LT: (0, 255), RT: (0, 255), HX: (-1, 1), HY: (-1, 1)}
 PAIR_LEFT = {L: L, MINUS: MINUS, LS: LS, R: L, ZR: R}
 PAIR_RIGHT = {R: R, PLUS: PLUS, HOME: HOME, RS: RS, ZL: R, L: L,
               EAST: SOUTH, SOUTH: EAST, NORTH: NORTH, WEST: WEST}
@@ -270,58 +267,6 @@ def input_number(fd):
     if not match:
         raise ValueError("Invalid source input")
     return int(match[1])
-
-
-class Virtual:
-    def __init__(self, pro=None):
-        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-        self.previous = frame({})
-        try:
-            # Constants from linux/uinput.h, identical on x86_64 and aarch64.
-            for kind in (pad.EV_KEY, EV_ABS):
-                fcntl.ioctl(self.fd, 0x40045564, kind)  # UI_SET_EVBIT
-            for key in BUTTONS:
-                fcntl.ioctl(self.fd, 0x40045565, key)  # UI_SET_KEYBIT
-            for code, (low, high) in AXES.items():
-                axis = struct.pack("H2x6i", code, 0, low, high, 0, 0, 0)
-                fcntl.ioctl(self.fd, 0x401c5504, axis)  # UI_ABS_SETUP
-            label = b"ZOCKO Joy-Con"
-            if pro is not None:
-                # UI_SET_PHYS. The generated pair is verified in player_slots.
-                fcntl.ioctl(self.fd, 0x4008556c, f"zocko-pro/input{pro}".encode() + b"\0")
-                label = f"ZOCKO Pro Controller {pro}".encode()
-            setup = struct.pack("HHHH80sI", 3, 0x045e, 0x028e, 0x0114, label, 0)
-            fcntl.ioctl(self.fd, 0x405c5503, setup)  # UI_DEV_SETUP
-            fcntl.ioctl(self.fd, 0x5501)  # UI_DEV_CREATE
-            name = fcntl.ioctl(self.fd, 0x8040552c, bytes(64)).split(b"\0")[0]
-            if not re.fullmatch(rb"input\d+", name):
-                raise OSError("Unexpected virtual input name")
-            directory = Path("/sys/class/input") / name.decode()
-            for _ in range(40):
-                if any(os.access("/dev/input/" + p.name, os.R_OK) for p in directory.glob("event[0-9]*")):
-                    break
-                time.sleep(.025)
-            else:
-                raise OSError("Virtual controller was not made readable")
-        except Exception:
-            self.close()
-            raise
-
-    def send(self, state):
-        old_keys, old_axes = self.previous
-        keys, axes = state
-        changes = [(pad.EV_KEY, k, int(k in keys)) for k in sorted(old_keys ^ keys)]
-        changes += [(EV_ABS, k, v) for k, v in axes.items() if old_axes[k] != v]
-        if changes:
-            changes.append((pad.EV_SYN, pad.SYN_REPORT, 0))
-            data = b"".join(pad.EVENT.pack(0, 0, *event) for event in changes)
-            if os.write(self.fd, data) != len(data):
-                raise OSError("Short uinput write")
-            self.previous = state
-
-    def close(self):
-        # Closing the descriptor destroys the uinput device, including on exit.
-        os.close(self.fd)
 
 
 class Mapper(pad.Monitor):

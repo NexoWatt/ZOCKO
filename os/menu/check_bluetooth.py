@@ -353,6 +353,16 @@ def check(browser, source):
     first.tap()
     assert "Warte kurz" in panel.inner_text()
     gamepad("b")
+    pro[0].update(inputStatus="driver",connectedOrder=1)
+    pro[1].update(inputStatus="missing",connectedOrder=2)
+    state["devices"]=list(reversed(pro))
+    first.get_by_text("Controller-Treiber",exact=False).wait_for()
+    button("players").tap()
+    pending=panel.locator(".bt-slot")
+    assert "Controller-Treiber" in pending.nth(1).inner_text()
+    assert "Bluetooth-Eingabeprofil" in pending.nth(2).inner_text()
+    assert panel.locator("#bt-live").inner_text().split()[1]=="1"
+    gamepad("b")
     first.focus()
     for i,number in enumerate((1,10)):
         key='deaf'+str(i)*28
@@ -370,6 +380,8 @@ def check(browser, source):
         const one={id:"ZOCKO Pro Controller 1 (STANDARD GAMEPAD Vendor: 045e Product: 028e)"};
         const two={id:"ZOCKO Pro Controller 10 (Vendor: 045e Product: 028e)"};
         const list=[two,null,xbox,one];
+        const output={id:"ZOCKO Player 1 (STANDARD GAMEPAD Vendor: 045e Product: 028e)"};
+        if(zockoMenuPad(output,[output,xbox])||!zockoMenuPad(xbox,[output,xbox]))return false;
         return zockoMenuPad(xbox,list)&&!zockoMenuPad(one,list)&&!zockoMenuPad(two,list)
              && !zockoMenuPad(one,[one,two]) && zockoMenuPad(xbox,[xbox]);
     }""")

@@ -1,4 +1,5 @@
-"""Non-exclusive controller discovery at ROM launch. No daemon or key logging."""
+"""Session-local controller mapping for the native ZOCKO OS emulators."""
+import contextlib
 import fcntl
 import functools
 import hashlib
@@ -10,6 +11,7 @@ import shutil
 import stat
 import struct
 import tempfile
+import time
 
 if __package__:
     from . import player_slots
@@ -123,7 +125,7 @@ def _stock(pad):
     vid, pid = pad['vendor'], pad['product']
     # nintendo.py emulates an Xbox pad. Several incompatible profiles
     # (including HandyGCCS) use these IDs. Prefer the exact virtual layout.
-    if (vid, pid, pad['name']) == (0x045e, 0x028e, 'ZOCKO Joy-Con'):
+    if pad.get('live') or (vid, pid, pad['name']) == (0x045e, 0x028e, 'ZOCKO Joy-Con'):
         return False
     if vid and pid and (vid, pid) in ids:
         return True
@@ -146,7 +148,10 @@ def _managed(options):
 
 def summary():
     """Only numeric counts for the local diagnostics dialog."""
-    pads = inventory()
+    sources = {p["source"] for p in player_slots.snapshot() if p.get("source")}
+    pads = [p for p in inventory() if p["path"] not in sources
+            and not (p["vendor"] == 0x045e and p["product"] == 0x028e
+                     and re.fullmatch(r"ZOCKO Player [1-4]", p["name"]))]
     stock = fallback = 0
     if _managed(_options()):
         for pad in pads:
@@ -333,6 +338,8 @@ def _ports(pads, options, system=''):
         devices = [p['path'] for p in sorted(pads,key=lambda p:p['index'])]
     ports = {p['slot']:devices.index(p['path']) for p in pads
              if 1 <= p['slot'] <= 4 and p['path'] in devices}
+    if any(p.get('live') for p in pads) and (len(ports) != 4 or len(set(ports.values())) != 4 or max(ports.values()) >= 16):
+        raise ValueError('Missing fixed controller ports')
     if not ports:
         return ''
     # Sparse layouts need a different unoccupied index for every empty port.
@@ -364,10 +371,11 @@ def _ports(pads, options, system=''):
         elif system == 'n64' and not stick:
             lines.extend(_digital_stick(pad, prefix, options))
     # RetroArch's successful "Port N" notice refers to detection order.
-    # Only skip those when the logical player differs. Both OS runtimes
+    # A newly joined source is never a fifth player. Both OS runtimes
     # still report failures. Never disable notification_show_autoconfig_fails.
     if ('notification_show_autoconfig' not in options
-            and any(number != player - 1 for player, number in ports.items())):
+            and (any(p.get('live') for p in pads)
+                 or any(number != player - 1 for player, number in ports.items()))):
         lines.append('notification_show_autoconfig = "false"\n')
     return ''.join(lines)
 
@@ -429,3 +437,82 @@ def configure(argv, system, emulator):
         return [argv[0], *dolphin_pads.configure(system, pads), *argv[1:]]
     except (OSError, ValueError, struct.error):
         return argv  # loss of a controller must not prevent keyboard play
+
+
+def _supported(argv, system, emulator):
+    if not argv or Path(argv[0]).name == 'flatpak':
+        return False
+    if emulator == 'retroarch':
+        options = _options()
+        return (Path(argv[0]).name in ('retroarch', 'zocko-retro') and '-L' in argv
+                and not any(arg == '--appendconfig' or str(arg).startswith('--appendconfig=') for arg in argv)
+                and _managed(options) and options.get('input_max_users', '4').isdigit()
+                and int(options.get('input_max_users', '4')) >= 4
+                and not any(re.fullmatch(r'input_player[1-4]_(joypad_index|reserved_device)', k)
+                            for k in options))
+    if emulator == 'mednafen':
+        import native_pads
+        return native_pads.live_supported(argv, system)
+    if emulator == 'dolphin':
+        import dolphin_pads
+        return dolphin_pads.live_supported(argv, system)
+    return False
+
+
+def start_session(argv, system, emulator, resources):
+    """Prepare controllers only after the game guard, and release on any exit."""
+    try:
+        if _supported(argv, system, emulator):
+            import live_pads
+            with contextlib.ExitStack() as pending:
+                pads = live_pads.connect(pending, system)
+                if emulator == 'retroarch':
+                    args = _retroarch(argv, pads, system)
+                elif emulator == 'dolphin':
+                    import dolphin_pads
+                    args = [argv[0], *dolphin_pads.configure(system, pads), *argv[1:]]
+                else:
+                    import native_pads
+                    for attempt in range(10):
+                        try:
+                            args = native_pads.configure(argv, pads)
+                            break
+                        except ValueError:
+                            if attempt == 9:
+                                raise
+                            time.sleep(.025)  # jsN can become readable after eventN.
+                if args == argv:
+                    raise ValueError('No controller configuration')
+                resources.enter_context(pending.pop_all())
+                return args
+    except (OSError, ValueError, RuntimeError, struct.error):
+        pass  # The entry path also works if the kernel lacks uinput.
+    return configure(argv, system, emulator)
+
+
+class Launch(list):
+    """Trusted native ROM command with delayed, per-process setup."""
+    def __init__(self, argv, system, emulator, extra):
+        super().__init__(argv)
+        self.system, self.emulator, self.extra = system, emulator, extra
+
+    def prepare(self, resources):
+        args = start_session(list(self), self.system, self.emulator, resources)
+        return _extra(args, self.extra)
+
+
+def _extra(argv, config):
+    if not config:
+        return argv
+    if argv[1] == '--appendconfig':
+        return [argv[0], argv[1], argv[2] + '|' + config, *argv[3:]]
+    return [argv[0], '--appendconfig', config, *argv[1:]]
+
+
+def plan(argv, system, emulator, *, extra=None):
+    if isinstance(argv, Launch):
+        return argv  # ARM Xbox routes already selected the libretro frontend.
+    if (emulator in ('retroarch', 'dolphin', 'mednafen') and Path(argv[0]).name != 'flatpak'
+            and os.access('/dev/uinput', os.W_OK)):
+        return Launch(argv, system, emulator, extra)
+    return _extra(configure(argv, system, emulator), extra)

@@ -57,6 +57,7 @@
 const osPlayers=(()=>{
  let players=[],ticket=0,rescan=0,retry=0,singlePad=false,known=false;
  const connected=p=>p&&p.connected!==false;
+ const output=p=>/^ZOCKO Player [1-4](?: \((?:STANDARD GAMEPAD )?Vendor: 045e Product: 028e\))?$/i.test(p?.id||'');
  function set(list,notify=false){
    if(!Array.isArray(list))return;
    const previous=players;
@@ -121,7 +122,10 @@ const osPlayers=(()=>{
    const rank=players.filter(p=>native(p)&&p.order<master.order).length;
    return pad===list.filter(eligible)[rank];
  }
+ window.zockoSeatOutput=output;
  window.zockoMenuPad=(pad,list)=>{
+   if(output(pad))return false;
+   if(list.some(output))list=list.filter(p=>!output(p));
    if(allowed(pad,list))return true;
    // Some Remotes emit no browser disconnect. Recheck on attempted
    // control, without polling either sysfs or the launcher when idle.
@@ -132,5 +136,5 @@ const osPlayers=(()=>{
    }
    return false;
  };
- return {set,refresh,players:()=>players,known:()=>known};
+ return {set,refresh,players:()=>players,known:()=>known,output};
 })();

@@ -188,6 +188,8 @@ class ProfileTests(unittest.TestCase):
                              [(1, n.SOUTH, 1), (3, n.HX, 1), (0, 0, 0)])
             output.close()
             close.assert_called_once_with(82)
+            self.assertEqual([e[2:] for e in pad.EVENT.iter_unpack(write.call_args.args[1])],
+                             [(1, n.SOUTH, 0), (3, n.HX, 0), (0, 0, 0)])
             pro = n.Virtual(19)
             calls.assert_any_call(82, 0x4008556c, b"zocko-pro/input19\0")
             setup = next(c.args[2] for c in reversed(calls.call_args_list) if c.args[1] == 0x405c5503)

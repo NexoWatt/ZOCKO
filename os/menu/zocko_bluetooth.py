@@ -34,6 +34,7 @@ BACKOFF = (16, 30, 45, 60)
 # at most two requests per connection, after allowing for driver startup.
 PRO_BACKOFF = (8, 12, 16, 24)
 HID_DELAYS = (6, 16)
+DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 CONNECT_TIMEOUT = 12
 RADIO_GAP = 8
 ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
@@ -63,7 +64,7 @@ def inputs(base=Path("/sys/class/input"), udev=Path("/run/udev/data")):
             if kind:
                 bus = (node / "device/id/bustype").read_text().strip()
                 name = label((node / "device/name").read_text(errors="replace"))
-                if kind == "pad" and re.fullmatch(r"ZOCKO Pro Controller [0-9]+", name):
+                if kind == "pad" and re.fullmatch(r"ZOCKO (?:Pro Controller [0-9]+|Player [1-4])", name):
                     continue  # Chromium proxy. The physical player slot reports the actual bus.
                 result.append(dict(name=name,
                                    bus={"0003": "usb", "0005": "bluetooth"}.get(bus, "other"), kind=kind))
@@ -118,23 +119,77 @@ def reconnectable(p):
             or bool(p.get("CablePairing")))
 
 
+@dataclass(frozen=True)
+class InputStatus:
+    state: str
+    unbound: tuple | None = None  # Verified unbound Switch Pro only, never sent to the UI.
+
+
+def input_status(address):
+    """Distinguish a missing Bluetooth HID link from an incomplete Linux probe.
+
+    BlueZ sets HID_UNIQ to the remote peer and HID_PHYS to the local adapter.
+    Never infer a peer from a controller name, probe order or input node number.
+    """
+    try:
+        found = None
+        for node in HID_DEVICES.iterdir():
+            if not node.name.startswith("0005:"):
+                continue
+            info = (node / "uevent").read_text()
+            peers = re.findall(r"^HID_UNIQ=(.*)$", info, re.M)
+            peer = player_slots._address(peers[0]) if len(peers) == 1 else None
+            if not peer:
+                return InputStatus("initializing")
+            if peer == address:
+                if found is not None:
+                    return InputStatus("initializing")
+                found = node, info
+        if not found:
+            return InputStatus("missing")
+        node, info = found
+        entries = {item.name for item in node.iterdir()}
+        if "input" in entries:
+            for source in (node / "input").iterdir():
+                if not re.fullmatch(r"input[0-9]+", source.name):
+                    continue
+                keys = player_slots._bits(source / "capabilities/key")
+                axes = player_slots._bits(source / "capabilities/abs")
+                if not player_slots.gamepad(keys, axes):
+                    continue
+                for event in source.iterdir():
+                    if re.fullmatch(r"event[0-9]+", event.name):
+                        if not player_slots._readable(player_slots.DEV / event.name):
+                            return InputStatus("permission")
+                        return InputStatus("initializing")  # Newer than our player snapshot.
+            return InputStatus("unsupported")
+        if entries.intersection(("driver", "hidraw", "leds", "power_supply")) or re.search(r"^DRIVER=", info, re.M):
+            return InputStatus("initializing")
+        if (re.fullmatch(r"0005:057E:2009\.[0-9A-F]+", node.name)
+                and re.findall(r"^HID_ID=(.*)$", info, re.M) == ["0005:0000057E:00002009"]):
+            return InputStatus("driver", (node.name, node.stat().st_ino))
+        return InputStatus("driver")
+    except (OSError, ValueError):
+        return InputStatus("initializing")
+
+
 def player_links(devices, *, refresh=False):
     """Match physical controllers by address, never by name, count or index.
 
-    A missing key means unknown, None means a Pro link without a player.
+    A missing key means unknown, None means a pad link without a player.
     Never redial a working controller whose driver omits its address.
     """
     try:
         pads = player_slots.snapshot(refresh=refresh)
     except (OSError, ValueError):
-        return {}, set()
+        return {}, set(), {}
     # The Pro proxy presents XInput on a virtual USB bus. Match the physical
     # Bluetooth source, keeping it distinct from a genuinely wired player.
     wired = {pad["address"] for pad in pads
              if pad["bus"] == 3 and not pad.get("wireless") and pad.get("address")}
     wireless = [pad for pad in pads if pad["bus"] == 5 or (pad.get("wireless") and pad.get("proxy"))]
     unknown = any(not pad.get("address") for pad in wireless)
-    links = {}
+    links, waiting = {}, {}
     for p in devices:
         address = p["Address"]
         if not p.get("Connected") or kind_of(p) != "pad" or address in wired:
@@ -142,9 +197,10 @@ def player_links(devices, *, refresh=False):
         matching = [pad["id"] for pad in wireless if pad.get("address") == address]
         if len(matching) == 1:
             links[address] = matching[0]
-        elif not matching and not unknown and pro_controller(p):
+        elif not matching and not unknown and not nintendo_pad(p):
             links[address] = None
-    return links, wired
+            waiting[address] = input_status(address)
+    return links, wired, waiting
 
 
 @dataclass
@@ -152,32 +208,29 @@ class MissingInput:
     due: float
     attempts: int = 0
     busy: int = 0
+    unbound: tuple | None = None
+    reconnect: bool = False
 
 
-def claim_stalled_pro(p):
-    """Only for repeated BlueZ br-connection-busy on a half-open classic link.
+def claim_stalled_pro(p, unbound=None):
+    """Recheck either a half-open classic link or the same unbound HID node.
 
-    The control channel can be open without the interrupt channel (BlueZ
-    #3082). Never disturb other profiles or a HID device in use by a raw
-    client, even if it did not create an evdev player. Fail closed on races.
+    Require the Pro Modalias for the BlueZ #3082 case (two busy replies and
+    no HID device). A kernel-confirmed 057e:2009 may lack a cached Modalias.
+    Never disturb a raw client, another profile or a newly registered pad.
     """
     address = p["Address"]
     services = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
-    if (not reconnectable(p) or not pro_model(p) or not p.get("Connected")
+    if (not reconnectable(p) or not p.get("Connected")
+            or (not pro_model(p) and (not unbound or p.get("Modalias")))
             or not p.get("ServicesResolved") or not p.get("Bonded")
             or p.get("AddressType") != "public" or HID not in services or services - {HID, PNP}):
         return False
-    links, _ = player_links((p,), refresh=True)
-    if links != {address: None}:
+    links, _, waiting = player_links((p,), refresh=True)
+    expected = InputStatus("driver", unbound) if unbound else InputStatus("missing")
+    if links != {address: None} or waiting.get(address) != expected:
         return False
     try:
-        for node in HID_DEVICES.iterdir():
-            if not node.name.startswith("0005:"):
-                continue
-            info = (node / "uevent").read_text()
-            peer = re.search(r"^HID_UNIQ=(.+)$", info, re.M)
-            if not peer or player_slots._address(peer[1]) in (None, address):
-                return False
         # /run is fresh at boot and survives kiosk and bluetoothd restarts.
         token = hashlib.blake2s(address.encode(), digest_size=16).hexdigest()
         (RUNTIME / ("zocko-bt-reset-" + token)).touch(mode=0o600, exist_ok=False)
@@ -227,6 +280,7 @@ class Controller:
         self.io = transport
         self.adapter = self.pending = self.challenge = None
         self.devices = {}
+        self.connected_pads = {}
         self.scan_end = self.usb_end = 0
         self.message = ""
         self.powered = False
@@ -290,6 +344,7 @@ class Controller:
             self.adapter, self.pending = current, None
             self.retries.clear()
             self.profiles.clear()
+            self.connected_pads.clear()
             self.background = None
             self.started = now
         props = tree.get(current, {}).get(ADAPTER, {})
@@ -297,6 +352,7 @@ class Controller:
         if powered != self.powered:
             self.retries.clear()
             self.profiles.clear()
+            self.connected_pads.clear()
             self.background = None
             self.started = now
         self.powered = powered
@@ -309,6 +365,12 @@ class Controller:
                         else row[DEVICE]) for path, row in tree.items()
             if current and DEVICE in row and path.startswith(current + "/dev_")
             and ADDRESS.fullmatch(str(row[DEVICE].get("Address", "")))}
+        # Keep arrival order across refreshes even if BlueZ reorders its object tree.
+        connected = {p["Address"]: None for p in self.devices.values()
+                     if powered and p.get("Connected") and not p.get("Blocked") and kind_of(p) == "pad"}
+        self.connected_pads = {a: None for a in self.connected_pads if a in connected}
+        self.connected_pads.update(connected)
+        self.profiles = {a: profile for a, profile in self.profiles.items() if a in connected}
         if not current:
             return
         # A default agent can set Pairable back to true. Only initiate outbound
@@ -355,14 +417,28 @@ class Controller:
             self.retries[address] = (0, now + 4)
         known = {path: p for path, p in self.devices.items()
                  if p["Address"] not in self.paused and reconnectable(p)}
-        links, wired = player_links(known.values()) if known else ({}, set())
+        _, wired, waiting = player_links(known.values()) if known else ({}, set(), {})
         # Connected reflects the radio link, not an actual evdev device.
         # BlueZ 5.88 ConnectProfile uses BR/EDR. LE HID (HOG) is handled
         # internally by BlueZ and must not be forced onto another bearer.
-        self.profiles = {
-            address: self.profiles.get(address) or MissingInput(now + HID_DELAYS[0])
-            for address, player in links.items() if player is None
-        }
+        profiles = {}
+        for path, p in known.items():
+            address = p["Address"]
+            status = waiting.get(address)
+            if not status:
+                continue
+            old = self.profiles.get(address)
+            # The HID node can disappear before DisconnectProfile replies.
+            # Keep its request token only while this exact link is pending.
+            pending = self.background and self.background[0] == path
+            if old and old.unbound and (old.reconnect or pending) and status.state == "missing":
+                profiles[address] = old
+            elif status.unbound:
+                profiles[address] = (old if old and old.unbound == status.unbound else
+                                     MissingInput(now + DRIVER_GRACE, unbound=status.unbound))
+            elif status.state == "missing" and pro_controller(p):
+                profiles[address] = old if old and not old.unbound else MissingInput(now + HID_DELAYS[0])
+        self.profiles = profiles
         if (self.pending or self.challenge or self.scan_end or self.usb_end or self.discovering
                 or self.background or now < self.next_attempt or now - self.started < 4):
             return
@@ -390,7 +466,14 @@ class Controller:
         profile = self.profiles.get(address)
         if profile:
             profile.due = float("inf")
-            if profile.attempts < len(HID_DELAYS):
+            if profile.reconnect:
+                profile.reconnect = False
+                method = "ConnectProfile"
+            elif profile.unbound:
+                if not claim_stalled_pro(known[path], profile.unbound):
+                    return
+                method = "DisconnectProfile"
+            elif profile.attempts < len(HID_DELAYS):
                 method = "ConnectProfile"
                 profile.attempts += 1
                 if profile.attempts < len(HID_DELAYS):
@@ -413,6 +496,10 @@ class Controller:
             # trust or overwrite the user's foreground message.
             if self.background is job:
                 self.background = None
+                if method == "DisconnectProfile" and error is None and self.profiles.get(address) is profile:
+                    # If the ACL also drops, regular trusted reconnect takes over.
+                    profile.reconnect = True
+                    profile.due = time.monotonic()
                 if (method == "ConnectProfile" and self.profiles.get(address) is profile
                         and getattr(error, "get_dbus_name", lambda: None)() == "org.bluez.Error.Failed"
                         and getattr(error, "get_dbus_message", lambda: None)() == "br-connection-busy"):
@@ -430,15 +517,21 @@ class Controller:
         if not self.adapter:
             return offline()
         rows = []
-        links, _ = player_links(self.devices.values())
+        order = {a: i for i, a in enumerate(self.connected_pads, 1)}
+        links, _, waiting = player_links(self.devices.values())
         for path, p in self.devices.items():
             kind = kind_of(p)
             if not kind or p.get("Blocked") or not (saved(p) or self.scan_end or p.get("Connected")):
                 continue
             rows.append(dict(id=str(p["Address"]), name=label(p.get("Name") or p.get("Alias") or p["Address"]),
                              kind=kind, paired=saved(p), connected=bool(p.get("Connected"))))
-            if p["Address"] in links:
-                rows[-1]["playerId"] = links[p["Address"]]
+            address = p["Address"]
+            if address in order:
+                rows[-1]["connectedOrder"] = order[address]
+            if address in links:
+                rows[-1]["playerId"] = links[address]
+            if address in waiting:
+                rows[-1]["inputStatus"] = waiting[address].state
         rows.sort(key=lambda row: (not row["connected"], not row["paired"], row["name"], row["id"]))
         return dict(ok=True, available=True, powered=self.powered, scanning=bool(self.scan_end),
                     usbReady=bool(self.usb_end), busy=bool(self.pending), inputs=inputs(),
@@ -693,7 +786,7 @@ class BlueZ:
 
     def invoke(self, path, action, success, error, timeout):
         method = getattr(self.interface(path, DEVICE), action)
-        args = (HID,) if action == "ConnectProfile" else ()
+        args = (HID,) if action in ("ConnectProfile", "DisconnectProfile") else ()
         method(*args, reply_handler=success, error_handler=error, timeout=timeout)
 
 

@@ -368,6 +368,23 @@ class PadTests(unittest.TestCase):
         self.assertIn(PATH, self.monitor.pads)
         self.home.assert_not_called()
 
+    def test_slow_hotplug_does_not_unplug_player_one(self):
+        self.plug()
+        clock = [5.0]
+        def delayed_scan():
+            scan()
+            clock[0] += 2.5
+        scan = self.monitor.scan
+        with patch.object(pad.time, "clock_gettime", side_effect=lambda _: clock[0]), \
+             patch.object(pad.time, "monotonic", side_effect=lambda: clock[0]), \
+             patch.object(self.monitor, "scan", side_effect=delayed_scan), \
+             patch.object(self.selector, "select", side_effect=[[], KeyboardInterrupt()]), \
+             patch.object(self.monitor, "close", wraps=self.monitor.close) as close:
+            with self.assertRaises(KeyboardInterrupt):
+                self.monitor.run()
+            close.assert_not_called()
+        self.assertIn(PATH, self.monitor.pads)
+
 
 class HomeTests(unittest.TestCase):
     def setUp(self):

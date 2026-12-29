@@ -293,6 +293,135 @@ class Reconnect(unittest.TestCase):
             self.assertNotIn("playerId", self.c.state()["devices"][0])
         self.assertFalse(self.io.pending)
 
+    def test_controller_order_survives_reordered_refresh_but_not_disconnect(self):
+        twin = dict(self.io.device, Address="77:22:33:44:55:66", Connected=True)
+        other = A + "/dev_77_22_33_44_55_66"
+        self.io.tree[other] = {bt.DEVICE: twin}
+        self.io.tree[A + "/dev_55_22_33_44_55_66"] = {bt.DEVICE: dict(
+            Address="55:22:33:44:55:66", Connected=True, Icon="input-keyboard")}
+        def order():
+            self.c.refresh()
+            return {d["id"]: d["connectedOrder"] for d in self.c.state()["devices"] if "connectedOrder" in d}
+        self.assertEqual(order(), {twin["Address"]: 1})
+        self.io.device.update(Connected=True)
+        self.assertEqual(order(), {twin["Address"]: 1, MAC: 2})
+        self.io.tree = dict(reversed(self.io.tree.items()))
+        self.assertEqual(order(), {twin["Address"]: 1, MAC: 2})
+        twin.update(Connected=False)
+        self.assertEqual(order(), {MAC: 1})
+        twin.update(Connected=True)
+        self.assertEqual(order(), {MAC: 1, twin["Address"]: 2})
+
+    def unbound_pro(self):
+        self.io.device.update(Name="GGiking Wireless Pro Controller", Connected=True, Bonded=True,
+                              ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
+        node = self.hid / "0005:057E:2009.0004"
+        node.mkdir()
+        (node / "uevent").write_text("HID_ID=0005:0000057E:00002009\nHID_UNIQ=" + MAC.lower() + "\n")
+        self.tick(1)
+        return node
+
+    def test_unbound_pro_without_bluez_modalias_resets_only_its_profile_once(self):
+        node = self.unbound_pro()
+        twin = dict(self.io.device, Address="77:22:33:44:55:66")
+        self.io.tree[A + "/dev_77_22_33_44_55_66"] = {bt.DEVICE: twin}
+        self.players.return_value = [dict(bus=5, id="a"*32, address=twin["Address"])]
+        self.tick(bt.DRIVER_GRACE - 1)
+        rows = self.c.state()["devices"]
+        self.assertEqual(rows[0]["inputStatus"], "driver")
+        self.assertNotIn("inputStatus", rows[1])
+        self.assertFalse(self.io.pending)
+        self.tick(1)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "DisconnectProfile")])
+        self.io.pending[-1][2]()
+        (node / "uevent").unlink()
+        node.rmdir()
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+        self.io.pending[-1][2]()
+        self.c = bt.Controller(self.io)
+        self.unbound_pro()
+        self.tick(3600)
+        self.assertEqual(len(self.io.pending), 2)
+        self.assertEqual(len(list(self.runtime.iterdir())), 1)
+
+    def test_unbound_pro_does_not_interrupt_late_input_or_bound_driver(self):
+        node = self.unbound_pro()
+        for subdir in ("driver", "hidraw", "input"):
+            (node / subdir).mkdir()
+            self.tick(bt.DRIVER_GRACE)
+            (node / subdir).rmdir()
+            self.tick(1)
+        self.players.side_effect = [[], [dict(bus=5, id="a"*32, address=MAC)]]
+        self.tick(bt.DRIVER_GRACE)
+        self.assertEqual(self.players.call_args.kwargs, {"refresh":True})
+        self.assertFalse(self.io.pending)
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_unbound_pro_rechecks_identity_and_services(self):
+        node = self.unbound_pro()
+        identity = bt.input_status(MAC).unbound
+        self.assertIsNotNone(identity)
+        for changes in (dict(Modalias="usb:v057ep2006d0001"), dict(UUIDs=[bt.HID, bt.HOG]),
+                        dict(UUIDs=[bt.HID, "audio"]), dict(Bonded=False), dict(Trusted=False)):
+            self.assertFalse(bt.claim_stalled_pro(dict(self.io.device, **changes), identity))
+        other = self.hid / "0005:057E:2009.0005"
+        other.mkdir()
+        (other / "uevent").write_text((node / "uevent").read_text())
+        self.assertIsNone(bt.input_status(MAC).unbound)  # Two nodes claim the same peer.
+        self.tick(bt.DRIVER_GRACE)
+        (node / "uevent").unlink()
+        node.rmdir()
+        self.assertFalse(bt.claim_stalled_pro(self.io.device, identity))
+        self.tick(1)
+        self.tick(bt.DRIVER_GRACE - 1)
+        self.assertFalse(self.io.pending)
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_unbound_pro_does_not_override_manual_disconnect(self):
+        self.unbound_pro()
+        self.tick(bt.DRIVER_GRACE)
+        job = self.io.pending[-1]
+        self.c.handle({"action":"bt-disconnect", "id":MAC})
+        self.io.pending[-1][2]()
+        job[2]()
+        self.tick(60)
+        self.assertEqual([x[1] for x in self.io.pending], ["DisconnectProfile", "Disconnect"])
+
+    def test_kernel_identity_without_a_pro_name_and_delayed_profile_reply(self):
+        node = self.unbound_pro()
+        self.io.device.update(Name="Third-party gamepad")
+        self.tick(bt.DRIVER_GRACE)
+        (node / "uevent").unlink()
+        node.rmdir()
+        self.tick(2)
+        self.io.pending[-1][2]()
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual([x[1] for x in self.io.pending], ["DisconnectProfile", "ConnectProfile"])
+
+    def test_other_gamepad_diagnostics_without_profile_changes(self):
+        self.io.device.update(Connected=True, Bonded=True, ServicesResolved=True, AddressType="public")
+        def status():
+            self.tick(60)
+            return self.c.state()["devices"][0]["inputStatus"]
+        self.assertEqual(status(), "missing")
+        node = self.hid / "0005:1234:5678.0001"
+        node.mkdir()
+        (node / "uevent").write_text("HID_ID=0005:00001234:00005678\nHID_UNIQ=" + MAC + "\n")
+        self.assertEqual(status(), "driver")
+        self.assertEqual(status(), "driver")
+        source = node / "input/input12"
+        (source / "capabilities").mkdir(parents=True)
+        (source / "event12").mkdir()
+        (source / "capabilities/key").write_text("1")
+        self.assertEqual(status(), "unsupported")
+        (source / "capabilities/key").write_text("f000000000000 0 0 0 0")
+        with patch.object(bt.player_slots, "_readable", return_value=False):
+            self.assertEqual(status(), "permission")
+        with patch.object(bt.player_slots, "_readable", return_value=True):
+            self.assertEqual(status(), "initializing")
+        self.assertFalse(self.io.pending)
+
     def stalled(self, reason="br-connection-busy", name="org.bluez.Error.Failed"):
         self.io.device.update(Name="Pro Controller", Connected=True, Modalias="usb:v057Ep2009d0001",
                               Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
@@ -539,11 +668,12 @@ class Reconnect(unittest.TestCase):
 
 
 class Devices(unittest.TestCase):
-    def test_bluez_only_connect_profile_takes_the_classic_hid_uuid(self):
+    def test_bluez_only_profile_calls_take_the_classic_hid_uuid(self):
         blue = bt.BlueZ(None, None)
         ready, failed = Mock(), Mock()
         with patch.object(blue, "interface") as interface:
-            for action, args in (("ConnectProfile", (bt.HID,)), ("Connect", ()), ("Pair", ()), ("Disconnect", ())):
+            for action, args in (("ConnectProfile", (bt.HID,)), ("DisconnectProfile", (bt.HID,)),
+                                 ("Connect", ()), ("Pair", ()), ("Disconnect", ())):
                 blue.invoke(D, action, ready, failed, timeout=10)
                 interface.assert_called_with(D, bt.DEVICE)
                 getattr(interface.return_value, action).assert_called_once_with(
