@@ -32,6 +32,15 @@ function liveTrack(v,checkLayout=true){
   }
   return source.getVideoTracks().find(t=>t.enabled&&!t.muted&&t.readyState==='live');
 }
+// A sign-in dialog can overlap live playback. Never inspect input values
+// or enter nested frames. Let the player finish using the web controls.
+function readyForPad(){
+  if(document.hidden||!document.hasFocus?.())return false;
+  let node=document.activeElement;
+  while(node?.shadowRoot?.activeElement)node=node.shadowRoot.activeElement;
+  return !!node&&!node.isContentEditable&&
+    !node.closest('input,textarea,select,iframe,frame,dialog,[role="dialog"],[role="textbox"],[aria-modal="true"]');
+}
 // Five valid snapshots per four seconds, only on the current live foreground player.
 // receiveTime is the last incoming packet, expectedDisplayTime is the browser's
 // prediction. The result excludes the TV and is not controller-to-screen time.
@@ -92,6 +101,7 @@ setInterval(()=>{
   const video=[Math.round((n-d)*1000/dt),Math.round(100*d/n)];
   const live=prior.track&&prior.track===old.track&&video[0]>0;
   const message=live?{video,live:true}:{video};
+  if(live&&readyForPad())message.padReady=true;
   const health=live&&healthSample(raw,v);
   if(health)message.networkHealth=health;
   if(live&&old.delay!=null)message.displayDelay=old.delay;

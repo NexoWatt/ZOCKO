@@ -67,6 +67,32 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.focus, "502")
         self.assertIsNone(session._profile(self.argv("luna-compat-other")))
 
+    def test_one_way_pad_hint_never_activates_or_targets_another_window(self):
+        self.window(501, 201, "luna")
+        self.window(502, 202, "luna-compat")
+        self.window(503, 201, "luna", kind="DIALOG")
+        self.window(504, 201, "luna", state="_NET_WM_STATE_HIDDEN")
+        self.window(505, 203, "xbox")
+        self.window(506, 201, "luna")
+        self.clients["506"] += b'WM_WINDOW_ROLE = "pop-up"\n'
+        keyboard = Mock()
+        for xid in (None,502,503,504,505,506):
+            keyboard._active_window.return_value = xid
+            self.assertFalse(session.game_ready("luna", keyboard))
+        keyboard._active_window.side_effect = [501, 505]
+        self.assertFalse(session.game_ready("luna", keyboard))
+        keyboard._post.assert_not_called()
+        keyboard._active_window.side_effect = None
+        for provider,xid in (("luna",501), ("xbox",505)):
+            keyboard._active_window.return_value = xid
+            keyboard._post.return_value = True
+            self.assertTrue(session.game_ready(provider, keyboard))
+            keyboard._post.assert_called_with(b"g", xid)
+        self.assertTrue(all(c[0] == "xprop" for c in self.commands))
+        self.assertIsNone(self.focus)
+        with patch.object(session,"_window",side_effect=subprocess.TimeoutExpired("xprop",1)):
+            self.assertFalse(session.game_ready("xbox", keyboard))
+
     def test_select_provider_not_last_window_or_login_popup(self):
         self.window(4097, 101, "luna")
         self.window(4098, 102, "geforcenow")

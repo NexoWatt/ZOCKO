@@ -22,6 +22,23 @@ def message(text=b'{"show":true}'):
 
 
 class KeyboardBridge(unittest.TestCase):
+    def test_live_hint_is_local_window_bound_and_keyboard_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"fifo"
+            fd = keyboard.listen(path)
+            self.addCleanup(os.close, fd)
+            since = time.monotonic()
+            self.assertFalse(keyboard.notify(keyboard.ORIGIN, message(b'{"game":true}'), path, target=8))
+            for target, expected in ((None,None), (7,None), (8,"playing")):
+                self.assertTrue(keyboard._post(b"g", 8, path))
+                self.assertEqual(keyboard.requested(fd, since, target=target), expected)
+            keyboard._post(b"g", 8, path, stamp=since-2)
+            self.assertIsNone(keyboard.requested(fd, since, target=8))
+            for order in ((b"k",b"g"), (b"g",b"k")):
+                for kind in order:
+                    keyboard._post(kind, 8, path)
+                self.assertEqual(keyboard.requested(fd, since, target=8), "keyboard")
+
     def test_only_our_extension(self):
         manifest = json.loads((EXT / 'manifest.json').read_text())
         host = json.loads((EXT / 'org.zocko.keyboard.json').read_text())

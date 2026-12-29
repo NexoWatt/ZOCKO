@@ -96,6 +96,23 @@ def _window(xid):
     return owner, int(pid[1]), set(state[1].replace(b",", b" ").split()) if state else set()
 
 
+def game_ready(provider, keyboard):
+    """Notify the controller helper once, only for this provider in the foreground."""
+    if provider not in ("luna", "xbox"):
+        return False
+    try:
+        xid = keyboard._active_window()
+        if not xid:
+            return False
+        info = _window(str(xid))
+        if (not info or info == "helper" or info[0] != PROFILES / ("zocko-" + provider)
+                or b"_NET_WM_STATE_HIDDEN" in info[2] or keyboard._active_window() != xid):
+            return False
+        return keyboard._post(b"g", xid)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False  # No change to focus, game or session on X11 failures.
+
+
 class _Message(c.Structure):
     # XClientMessageEvent. Xlib uses native long even for format-32 data.
     _fields_ = [("type", c.c_int), ("serial", c.c_ulong), ("synthetic", c.c_int),

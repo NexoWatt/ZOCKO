@@ -5,6 +5,8 @@
  background:radial-gradient(circle,#ffffff0a 40%,transparent 42%),linear-gradient(to right,transparent 49%,#ffffff20 49% 51%,transparent 51%),linear-gradient(to bottom,transparent 49%,#ffffff20 49% 51%,transparent 51%)}
 .pad-disc i{position:absolute;background:var(--acid);border-radius:50%;width:17%;aspect-ratio:1;transform:translate(-50%,-50%)}
 .pad-values{flex:1;font-size:.92em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pad-reading{display:flex;align-items:baseline;justify-content:space-between;gap:.45em;flex-wrap:wrap}
+.pad-reading small{font-size:.92em;color:var(--muted)}
 .pad-values span,.pad-label{display:block;color:var(--muted)}
 .pad-values label{display:flex;justify-content:space-between;margin-top:.4em;font-size:.92em}
 .pad-track{margin-top:.16em;background:#384257;height:.4em;border-radius:1em;overflow:hidden}

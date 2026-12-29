@@ -104,6 +104,20 @@ async function test(){
  sample();assert.equal(events.at(-1).live,undefined);
  sample();assert.deepEqual(events.at(-1),{video:[57,5],live:true});
  const confirmed=events.at(-1);
+ // A ready signal needs actual playback, foreground focus and no text entry.
+ document.hasFocus=()=>true;
+ const body={closest:()=>null},field={closest:s=>s.includes('input')?{}:null};
+ for(const node of [null,field,{...body,isContentEditable:true},
+                   {shadowRoot:{activeElement:field}},{closest:s=>s.includes('iframe')?{}:null}]){
+   document.activeElement=node;
+   sample();assert.deepEqual(events.at(-1),confirmed);
+ }
+ document.activeElement=body;
+ sample();const ready=events.at(-1);
+ assert.deepEqual(ready,{...confirmed,padReady:true});
+ document.hasFocus=()=>false;
+ sample();assert.deepEqual(events.at(-1),{video:[57,5]});
+ delete document.hasFocus;delete document.activeElement;sample();sample();
  const trailer={...video,srcObject:null,clientWidth:1280};
  document.querySelectorAll=()=>[trailer,video];
  video.videoWidth=480;video.videoHeight=270;
@@ -191,6 +205,9 @@ async function test(){
  const before=events.length;
  report(confirmed,{...tab,id:83});assert.equal(events.length,before);
  report();assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+ report(ready);assert.deepEqual(events.at(-1),{video:[57,5],playing:original,padReady:true});
+ report({...ready,padReady:1});assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+ report({...ready,live:false});assert.deepEqual(events.at(-1),{video:[57,5]});
  for(const source of [{id:'foreign',tab,frameId:0},{id:'local',tab,frameId:1},
       {id:'local',tab:{...tab,active:false},frameId:0},{id:'local',tab:{...tab,url:'https://evil.example/'},frameId:0}]){
     const n=events.length;chrome.runtime.onMessage.send(measured,source);assert.equal(events.length,n);
@@ -224,6 +241,7 @@ async function test(){
  await new Promise(resolve=>setImmediate(resolve));
  visit('https://www.xbox.com/de-de/play/launch/testspiel/9PH9X0760B0T');
  report();assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox});
+ report(ready);assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox,padReady:true});
  report(measured);assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox,networkHealth:values});
  visit('https://www.xbox.com/de-de/play/launch/testspiel/BT5P2X999VH2');
  report();assert.deepEqual(events.at(-1),{video:[57,5]});

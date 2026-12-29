@@ -764,9 +764,11 @@ def test(browser, pc):
     sessions.clear()
     live['networkHealth']=dict(luna=[4,5,7,1920,1080,60,13,1,37],xbox=[6,0,9,1280,720,60,-1,2])
     live['playback']=dict(luna=[54,10],xbox=[60,0])
+    live['coreLoad']=dict(luna=[0,25,100,98],xbox=[100,100,100,100])
     for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
         tap('cloud:buffer','main')
         expect(page.locator('#popup')).to_contain_text('RTT 37 ms · Browser ca. 36 ms')
+        expect(page.locator('#popup')).not_to_contain_text('CPU je Kern')
         check_tv_dialog(page,'Stream einstellen')
         tap('cloud:buffer-details')
         expect(page.locator('#popup')).to_contain_text('H.264 · RTT 37 ms · Puffer 13 ms')
@@ -776,7 +778,14 @@ def test(browser, pc):
         expect(page.locator('#popup')).to_contain_text('Verlust 0,5 %')
         expect(page.locator('#popup')).to_contain_text('Wiedergabe 54 FPS · 10 % verworfen')
         expect(page.locator('#popup')).to_contain_text('Xbox · 1280')
+        if pc or key=='default':
+            expect(page.locator('#popup')).not_to_contain_text('CPU je Kern')
+        else:
+            expect(page.locator('#popup')).to_contain_text('CPU je Kern 0 / 25 / 100 / 98 %')
+            expect(page.locator('#popup')).to_contain_text('CPU je Kern 100 / 100 / 100 / 100 %')
         check_tv_dialog(page,'Messwerte & Tests')
+        if key=='buffer':
+            live['coreLoad']=dict(luna=[0,25,101,98],xbox=[False,1,2,3])
         tap('cloud:buffer')
         tap('cloud:buffer-'+key)
         for profile in ('luna','luna-compat'):

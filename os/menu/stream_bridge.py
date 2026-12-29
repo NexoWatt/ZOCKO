@@ -27,6 +27,7 @@ LIVE_SECONDS = 10
 # lifetime is independent of the current-play hint and cannot extend it.
 HEALTH_SECONDS = 60
 HEALTH_MAX = (4000, 1000, 2000, 8192, 8192, 240, 4000, 5, 10000)
+CPU_STAT = Path("/proc/stat")
 
 
 def title(provider, address):
@@ -71,8 +72,47 @@ def valid_delay(value):
     return type(value) is int and 0 <= value <= 4000
 
 
+def valid_cores(value):
+    return (type(value) is list and len(value) == 4 and
+            all(type(n) is int and 0 <= n <= 100 for n in value))
+
+
+def core_ticks():
+    """System-wide busy and idle ticks on the Pi 5. Only read the CPU rows."""
+    try:
+        rows = []
+        with CPU_STAT.open("rb") as stream:
+            if stream.readline(512).split()[:1] != [b"cpu"]:
+                return None
+            for core in range(4):
+                row = stream.readline(512).split()
+                if len(row) < 9 or row[0] != f"cpu{core}".encode():
+                    return None
+                # Guest time is already counted in user and nice. As in the
+                # system menu, iowait does not indicate a busy processor.
+                counters = list(map(int, row[1:9]))
+                if min(counters) < 0 or max(counters) >= 1 << 64:
+                    return None
+                idle = counters[3] + counters[4]
+                rows.append((sum(counters) - idle, idle))
+        return rows
+    except (OSError, ValueError):
+        return None
+
+
+def core_load(before, after):
+    loads = []
+    for (busy0, idle0), (busy1, idle1) in zip(before, after):
+        busy, idle = busy1 - busy0, idle1 - idle0
+        if busy < 0 or idle < 0 or busy + idle == 0:
+            return None
+        loads.append(round(100 * busy / (busy + idle)))
+    return loads
+
+
 # Independent expiry so a fresh screen measurement cannot revive old network data.
-MEASUREMENTS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
+VIDEO_METRICS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
+MEASUREMENTS = {**VIDEO_METRICS, "coreLoad": valid_cores}
 
 
 def visit(games, item):
@@ -119,11 +159,14 @@ def receive():
     return data
 
 
-def serve():
+def serve(handoff=None):
     # Unbuffered reads keep select() and the two consecutive greeting messages in sync.
     hello = receive()
     provider=hello["provider"]
     path=endpoint(provider)
+    import boost
+    sample_cpu = boost.pi5()
+    baseline = None
     with socket.socket(socket.AF_UNIX) as server:
         if os.path.lexists(path):
             if not stat.S_ISSOCK(os.lstat(path).st_mode):
@@ -142,6 +185,7 @@ def serve():
         stats={}
         games=[]
         started=False
+        pad_pending=False
         playing_until=0
         readings={}
         pending=None
@@ -159,6 +203,7 @@ def serve():
                     if item:
                         if not games or games[0]["id"]!=item["id"]:
                             readings.clear()
+                            pad_pending=True
                         games=visit(games,item)
                         started=False
                     elif msg=={"clear":True}:
@@ -176,7 +221,23 @@ def serve():
                         if games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:
                             now=time.monotonic()
                             playing_until=now+LIVE_SECONDS
-                            for key, valid in MEASUREMENTS.items():
+                            # Same-window sign-in can leave web controls on. Only
+                            # hand off once per game so a later manual switch to
+                            # the web keyboard survives pauses and reconnections.
+                            if pad_pending and msg.get("padReady") is True and handoff:
+                                pad_pending=False
+                                handoff(provider)
+                            # Use only consecutive live video ticks. Never trust a CPU
+                            # reading from Chromium, nor mix a pause into the average.
+                            if sample_cpu and (baseline is None or now >= baseline[0]+2):
+                                ticks = core_ticks()
+                                readings.pop("coreLoad", None)
+                                if ticks and baseline and now-baseline[0] < LIVE_SECONDS:
+                                    loads = core_load(baseline[1], ticks)
+                                    if valid_cores(loads):
+                                        readings["coreLoad"] = dict(at=now,game=games[0]["id"],values=loads)
+                                baseline = (now, ticks) if ticks else None
+                            for key, valid in VIDEO_METRICS.items():
                                 # Bind playback to the verified live sample. Ordinary video
                                 # updates can describe trailers on the provider's game page.
                                 value=msg.get("video" if key=="playback" else key)
@@ -198,6 +259,8 @@ def serve():
                             pass
                         pending.close()
                         pending=None
+                    if not playing_until:
+                        baseline = None
                 if server not in ready:
                     continue
                 client,_=server.accept()
@@ -220,6 +283,7 @@ def serve():
                         stats={}
                         readings.clear()
                         playing_until=0
+                        baseline=None
                         client.sendall(b'{"ok":true}')
                     elif type(req) is dict and set(req)=={"open"} and not pending:
                         dest=req["open"]
@@ -328,6 +392,9 @@ if __name__=="__main__":
         try:
             sys.path.insert(0,str(Path(__file__).resolve().parent))
             import stream_library
-            serve()
+            import stream_session
+            sys.path.insert(0,"/usr/lib/zocko")
+            import web_keyboard
+            serve(lambda provider: stream_session.game_ready(provider, web_keyboard))
         except (ValueError,OSError,EOFError,KeyError,struct.error,TypeError):
             pass

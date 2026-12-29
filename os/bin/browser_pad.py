@@ -361,3 +361,66 @@ class BrowserPads(pad.Monitor):
             super().close()
             self.selector.close()
             self.selector = None
+
+
+class InputWatch:
+    """Wake the locked helper on input. The browser has its own gamepad reader."""
+
+    def __init__(self, glib, pads, requests, poll):
+        self.glib, self.pads, self.requests, self.poll = glib, pads, requests, poll
+        self.sources = []
+        self.period = 0
+        self.failed = False
+        self.last = self.retry = 0
+
+    def close(self):
+        for source in self.sources:
+            self.glib.source_remove(source)
+        self.sources.clear()
+        self.period = 0
+
+    def _tick(self):
+        if self.poll():
+            return True
+        self.close()
+        return False
+
+    def _ready(self, _fd, condition):
+        now = time.monotonic()
+        if condition != self.glib.IOCondition.IN:
+            self.failed = True
+        elif now - self.last >= .030:
+            self.last = now
+            return self._tick()
+        # A request for a new window must stay queued until focus catches
+        # up. Avoid spinning on that pipe or on a noisy pad. The next
+        # regular focus refresh can restore the watches after the cooldown.
+        self.retry = now + .5
+        self.update(True)
+        return False
+
+    def update(self, active):
+        """Call on mode changes and the existing periodic focus refresh."""
+        period = 30 if active else 0
+        if (active and self.pads.game and not self.failed and time.monotonic() >= self.retry
+                and all(ctrl.axes_masked for _, ctrl in self.pads.pads.values())):
+            period = 500  # Still scan for hotplug, refresh the boost lease and heartbeat.
+        if period == self.period:
+            return
+        self.close()
+        if period == 500:
+            try:
+                # epoll's descriptor stays valid when gamepads come and go.
+                # Keep all key events: a third button must cancel a shortcut.
+                io = self.glib.IOCondition
+                for fd in (self.pads.selector.fileno(), self.requests):
+                    if fd is not None:
+                        self.sources.append(self.glib.io_add_watch(
+                            fd, self.glib.PRIORITY_DEFAULT, io.IN | io.ERR | io.HUP | io.NVAL, self._ready))
+            except (AttributeError, OSError, TypeError, ValueError, RuntimeError):
+                self.close()
+                self.failed = True
+                period = 30
+        if period:
+            self.sources.append(self.glib.timeout_add(period, self._tick))
+        self.period = period
