@@ -189,6 +189,8 @@ class BoostTest(unittest.TestCase):
         gpu.mkdir(parents=True)
         (gpu.parent/'uevent').write_text('DRIVER=v3d\n')
         (gpu/'runtime_status').write_text('active')
+        self.delay=gpu/'autosuspend_delay_ms'
+        self.delay.write_text('50\n')
         self.control=gpu/'control'
         self.control.write_text('auto')
         # Real procfs shows the group number even after writing a bare nice value.
@@ -232,7 +234,8 @@ class BoostTest(unittest.TestCase):
             self.assertTrue(status['cloudActive'],fault)
             self.assertEqual(status['lastCloud'],{'priority':True,'gpu':True,'mhz':826})
             self.assertEqual(cloud.group(self.proc),('27',-3))
-            self.assertEqual(cloud.read(self.control),'on')
+            self.assertEqual(cloud.read(self.control),'auto')
+            self.assertEqual(cloud.read(self.delay),'100')
             self.service.event.clear()
             if fault=='home':
                 api.dispatch({'action':'boost-stop'})
@@ -249,6 +252,7 @@ class BoostTest(unittest.TestCase):
                 self.assertTrue(self.service.restore())
             self.service.tick()
             self.assertEqual(cloud.read(self.control),'auto',fault)
+            self.assertEqual(cloud.read(self.delay),'50',fault)
             self.assertEqual(cloud.group(self.proc),('27',0),fault)
             self.assertFalse(cloud.GPU_RECORD.exists() or cloud.GROUP_RECORD.exists())
             self.assertEqual(boost.read(boost.GOV),'performance' if fault=='cpu' else 'schedutil')
@@ -302,6 +306,33 @@ class BoostTest(unittest.TestCase):
         self.assertEqual(cloud.read(self.control),'auto')
         self.measure.assert_not_called()
 
+    def test_autosuspend_preserves_other_settings_and_missing_interfaces(self):
+        self.stream_fixture()
+        for value in ('0','-1','250','','bad','100',None):
+            if value is None:
+                self.delay.unlink()
+            else:
+                self.delay.write_text(value)
+            self.cloud_play()
+            self.assertFalse(self.service.cloud.last['gpu'])
+            self.assertTrue(self.service.cloud.last['priority'])
+            self.service.restore()
+            self.assertEqual(cloud.read(self.control),'auto')
+            self.assertFalse(cloud.GPU_RECORD.exists())
+            self.assertEqual(self.delay.read_text() if self.delay.exists() else None,value)
+        self.delay.write_text('50')
+        self.cloud_play()
+        self.delay.write_text('30')
+        self.service.restore()
+        self.assertEqual(cloud.read(self.delay),'30')
+        self.delay.write_text('50')
+        self.cloud_play()
+        self.delay.rename(self.power_dir/'old')
+        self.delay.write_text('100')
+        self.service.restore()
+        self.assertEqual(cloud.read(self.delay),'100')
+        self.assertFalse(cloud.GPU_RECORD.exists())
+
     def test_external_settings_and_reused_pid(self):
         self.stream_fixture()
         self.cloud_play()
@@ -327,7 +358,8 @@ class BoostTest(unittest.TestCase):
         uevent.write_text('DRIVER=vc4')
         api.dispatch({'action':'boost-stop'})
         self.service.tick()
-        self.assertEqual(cloud.read(self.control),'on')
+        self.assertEqual(cloud.read(self.control),'auto')
+        self.assertEqual(cloud.read(self.delay),'100')
         self.assertTrue(self.service.recovery)
         self.assertEqual(cloud.group(self.proc),('27',0))
         self.assertEqual(boost.read(boost.GOV),'schedutil')
