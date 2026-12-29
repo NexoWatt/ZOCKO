@@ -4,13 +4,14 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.17 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.17)
+## Neu in [ZOCKO OS 0.12.18 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.18)
 
-- **[Pro Controller](https://nexowatt.github.io/ZOCKO/#spielerplaetze)** – Schalte die gekoppelten Pads nacheinander ein. ZOCKO verbindet bekannte Geräte erneut und vergibt die Plätze 1 bis 4, sobald die Spieleingabe bereit ist.
-- **USB hat Vorrang.** Ein USB-Pad übernimmt Platz 1. Zwei Funkcontroller rücken auf 2 und 3 und nach dem Abziehen wieder auf 1 und 2. Die Anzahl der leuchtenden Spieler-LEDs zeigt bei unterstützten Pro Controllern die Nummer an.
-- **System → Controller & Bluetooth → Spielerplätze** zeigt die Reihenfolge. Über **Automatisch zuordnen** kannst du einen manuellen Tausch aufheben. Die Kopplung bleibt erhalten.
+- **Einmal koppeln, danach einschalten.** Ohne USB-Gamepad steuert der erste einsatzbereite Funkcontroller das Menü. Weitere Pads bekommen automatisch Platz 2, 3 und 4. Das gilt unabhängig vom Hersteller, sobald Linux das Pad als Gamepad erkennt.
+- **[Zu zweit spielen](https://nexowatt.github.io/ZOCKO/#spielerplaetze)** · Schalte das zweite gekoppelte Pad auch nach dem Spielstart ein. Bei Standardbelegung in RetroArch, Dolphin und unterstützten Mednafen-Systemen erhält es automatisch den nächsten freien Platz. Die Spielerzahl wählst du im Spiel.
+- **USB hat Vorrang.** Für zwei Funkpads auf Platz 1 und 2 ziehe weitere USB-Gamepads ab. Bei unterstützten Pro Controllern zeigen die LEDs den Spielerplatz.
+- **Bluetooth verbunden, aber keine Eingabe?** Unter **System → Controller & Bluetooth → Spielerplätze** siehst du, ob ZOCKO noch auf den Treiber wartet. Bei erkannten Pro Controllern versucht ZOCKO, eine fehlgeschlagene Anmeldung selbst zu beheben.
 
-Mit virtuellen Linux-Gamepads, Chromium und simulierten Bluetooth-Verbindungen und LEDs getestet. Der Praxistest mit GGiking am Pi 5 steht aus.
+Mit RetroArch, einem Testkern und simulierten Controllern unter Linux geprüft. Der Praxistest mit zwei GGiking-Pads auf dem Pi 5 steht aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
