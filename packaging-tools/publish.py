@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.20 · Premium im Testbetrieb**\n\n"
+           "- **Store → Premium** zeigt die Funktionen aus [Entwurf #43](https://github.com/NexoWatt/ZOCKO/pull/43), darunter Spielerprofile, Controller Pro, Grafik Pro, Spielstände, Family und Party-Stream. Die [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.20/commerce/README.md) nennt die unterstützten Spiele und Geräte.\n"
+           "- **Entwicklercode → Test starten** aktiviert die Vorschau mit deinem privaten Testcode bis zum Beenden oder Neustart des Launchers. Die Beta enthält keine aktive Kasse. Es fließt kein Geld.\n"
+           "- **Party-Stream** im Heimnetz mit Neonpass oder Orbit-Duell starten. Bis zu drei Gäste können ohne Premium mitspielen oder zuschauen. Bestätige jeden Gast einzeln. Für Fernverbindungen ist ein eigener Dienst nötig.\n"
+           "- **Bluetooth** · Bei verbundenen klassischen Gamepads ohne Tastenreaktion fordert ZOCKO das fehlende Eingabeprofil automatisch an. Unterstützte Pro Controller erhalten die Spieler-LEDs zweimal bestätigt. Nur der erste einsatzbereite Controller steuert das Menü. USB hat Vorrang.\n"
+           "- Apps, Konsolenauswahl und automatische Controller-Zuordnung bleiben erhalten. Premium ist Teil der OS-Abbilder für Pi 5 und PC. Party-Stream wurde mit vier Browsern getestet, die LED-Befehle mit simulierten Controllern am Linux-Treiber. Der Praxistest mit GGiking am Pi 5 steht aus.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen**"
+           if tag == "v0.12.20" else "")
         + ("\n\n**ZOCKO 0.12.19 · Apps, Streaming und Konsolen**\n\n"
            "- **Apps → Google Play** öffnet unter Android den vorhandenen Play Store. Die Installation bestätigst du dort. **Apps → Installiert** zeigt nach Freigabe die lokalen Apps. Sortiere nach Name oder Kategorie und starte mit A.\n"
            "- **Apps → Streaming** verbindet YouTube, Netflix, Prime Video und Disney+. App-Verfügbarkeit, Wiedergabe und Bedienung beim Anbieter hängen vom Gerät ab.\n"

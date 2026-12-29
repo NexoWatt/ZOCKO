@@ -286,11 +286,14 @@ class HomeMonitor(Monitor):
             if not retries:
                 continue
             lights[key] -= 1
-            path, node, slot = key
+            path, node, slot, wireless, joined = key
             try:
                 import wiiled
-                if wiiled.set_player(path, slot, node=node):
-                    lights[key] = 0
+                if wiiled.set_player(path, slot, node=node, joined=joined):
+                    # The LED class can queue a write before the Bluetooth
+                    # link has settled. Repeat once on the next scan, within
+                    # the original attempt budget and only for the same seat.
+                    lights[key] = 1 if wireless and slot and retries > 1 else 0
             except (ImportError, OSError, ValueError):
                 pass
 
@@ -308,7 +311,10 @@ class HomeMonitor(Monitor):
             source = player.get("source", path)
             if source != path and source not in self.sources:
                 continue
-            key = source, self.sources.get(source, node), player["slot"]
+            # A Pro proxy itself reports USB, regardless of its source.
+            wireless = player.get("wireless", player.get("bus") == 5)
+            # inputN changes even if the kernel immediately reuses eventN.
+            key = source, self.sources.get(source, node), player["slot"], wireless, player.get("joined")
             lights[key] = self.lights.get(key, 5)
         self.lights = lights
         if any(lights.values()):

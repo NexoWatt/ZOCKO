@@ -11,6 +11,6 @@ libretro-stella2014 libretro-tgbdual libretro-vba-next libretro-vbam libretro-ve
 mednafen mednaffe ppsspp dolphin-emu
 chiaki moonlight-qt qt5-qtbase-x11 qt6-qtbase-x11 qt6-qtdeclarative sdl2-compat
 feh xdotool unclutter-xfixes gtk+3.0 py3-gobject3 librsvg xprop
-openssl sfdisk partx
+openssl sfdisk partx libqrencode-tools
 mesa-utils vulkan-tools vulkan-loader
-apk-tools alpine-keys libarchive
+apk-tools alpine-keys libarchive libseccomp

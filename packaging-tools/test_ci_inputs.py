@@ -59,6 +59,25 @@ class RecipeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 get_recipe(folder/'sources', ('iw', 'community', revision, ""))
 
+    def test_premium_recipes_offline(self):
+        helpers = runpy.run_path(str(HERE.parent / 'os/sources.py'))
+        get_recipe = helpers['get_recipe']
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            with patch.dict(get_recipe.__globals__, urlopen=lambda *_a, **_kw: self.fail("unexpected download")):
+                for package, section, revision, version in (
+                    ('libqrencode', 'community', '8a658ab8b9cce9bb9194a558afa19bed43df0118', '4.1.1'),
+                    ('libseccomp', 'main', '1873f25f664d77b27f5fec97e36e735d41821b31', '2.6.2'),
+                ):
+                    _, items = get_recipe(folder/'sources', (package, section, revision, ""))
+                    self.assertEqual([row[2] for row in items], [f'{package}-{version}.tar.gz'])
+                    self.assertIn(package, helpers['BUNDLED_SOURCES'])
+
     def test_pinned_base_overlaps_game_recipes(self):
         games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())
         with ZipFile(io.BytesIO(games)) as archive:

@@ -1,4 +1,4 @@
-"""One-shot Wii Remote and Switch Pro player lights.
+"""Wii Remote and Switch Pro player lights.
 
 Linux hid-wiimote-modules.c registers four binary LEDs named after the
 HID device, with zero-based suffixes :blue:p0 ... :blue:p3. They exist
@@ -17,7 +17,7 @@ import sys
 _SYS = Path("/sys")
 
 
-def _controller(event_path):
+def _controller(event_path, joined=None):
     match = re.fullmatch(r"/dev/input/(event[0-9]+)", str(event_path))
     if not match:
         raise ValueError("Invalid input path")
@@ -28,6 +28,7 @@ def _controller(event_path):
     device = re.fullmatch(r"(000[35]):057E:(0306|0330|2009)\.[0-9A-F]{4,8}", hid.name)
     if (not device or not hid.is_relative_to(_SYS / "devices")
             or event.name != node or not re.fullmatch(r"input[0-9]+", source.name)
+            or (joined is not None and source.name != f"input{joined}")
             or source.parent.name != "input"
             or (source / "id/bustype").read_text().strip() != device[1]
             or (source / "id/vendor").read_text().strip().lower() != "057e"
@@ -52,9 +53,9 @@ def _controller(event_path):
 
 
 @contextmanager
-def _lights(event_path, mode):
+def _lights(event_path, mode, joined=None):
     """Pin all four exact attributes before changing any of them."""
-    hid, pro = _controller(event_path)
+    hid, pro = _controller(event_path, joined)
     with ExitStack() as stack:
         fds = []
         for i in range(4):
@@ -68,15 +69,15 @@ def _lights(event_path, mode):
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ValueError("Unexpected brightness attribute")
             fds.append(fd)
-        yield fds, pro
+        yield fds, pro, hid.name.startswith("0005:")
 
 
-def set_player(event_path, slot, *, node=None):
+def set_player(event_path, slot, *, node=None, joined=None):
     """Wii uses a single LED. Switch uses the first N LEDs, none in reserve."""
     if type(slot) is not int or not 0 <= slot <= 4:
         return False
     try:
-        with _lights(event_path, os.O_RDWR) as (fds, pro):
+        with _lights(event_path, os.O_RDWR, joined) as (fds, pro, bluetooth):
             if not pro and slot == 0:
                 return False
             if node is not None:
@@ -87,9 +88,15 @@ def set_player(event_path, slot, *, node=None):
                     return False
             # Some kernels report LED_FULL (255) even for a binary LED.
             states = [int(os.pread(fd, 16, 0)) > 0 for fd in fds]
-            for i, fd in enumerate(fds):
-                on = i < slot if pro else i == slot - 1
-                if states[i] != on and os.write(fd, b"1\n" if on else b"0\n") != 2:
+            target = [i < slot if pro else i == slot - 1 for i in range(4)]
+            changed = [i for i in range(4) if states[i] != target[i]]
+            if not changed and node is not None and pro and bluetooth and slot:
+                # The kernel caches its initial pattern. This is not a
+                # receipt from the pad. hid-nintendo applies all four bits
+                # on any player LED write, so reassert one without blinking.
+                changed = [slot - 1]
+            for i in changed:
+                if os.write(fds[i], b"1\n" if target[i] else b"0\n") != 2:
                     return False
     except (OSError, ValueError, RuntimeError):
         return False
@@ -104,7 +111,7 @@ def _grant(event_path):
         return False
     try:
         group = grp.getgrnam("zocko").gr_gid
-        with _lights(event_path, os.O_RDONLY) as (fds, _):
+        with _lights(event_path, os.O_RDONLY) as (fds, _, _):
             for fd in fds:
                 os.fchown(fd, 0, group)
                 os.fchmod(fd, 0o660)

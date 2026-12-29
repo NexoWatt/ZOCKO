@@ -1,0 +1,51 @@
+#popup .dialog.zp.pcup{width:min(94vw,54em);max-height:94vh}
+#popup .pcup .actions{gap:.7em}
+#popup .pcup .actions button{padding-inline:.95em}
+.pcup-board,.pcup-count,.pcup-roster,.pcup-keys,.pcup-pairs{display:grid;gap:.8em}
+.pcup-board{grid-template-columns:1fr 1.94fr;gap:1em;font-variant-numeric:tabular-nums}
+.pcup-next,.pcup-board table{min-width:0;border:1px solid var(--line);border-radius:1em;overflow:hidden}
+.pcup-next{
+ display:flex;flex-direction:column;justify-content:space-between;gap:1em;
+ background:radial-gradient(ellipse at 87% -10%,#7255e2a8,transparent 80%),#171f3b;
+ padding:1.15em;text-align:center
+}
+.pcup-next>div{display:grid;gap:.18em}
+.pcup-next>b,.pcup-next span,.pcup-next small{font-size:.87em;color:#d9def3}
+.pcup-next strong{font-size:1.35em;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
+.pcup-next progress{width:100%;height:.55em;accent-color:var(--acid);margin-bottom:.28em}
+.pcup-board table{width:100%;border-spacing:0;background:#0d1421;text-align:right;font-size:.95em}
+.pcup-board th,.pcup-board td{padding:.49em .46em}
+.pcup-board thead th{color:#c6cfe2;background:#222d43;font-size:.9em}
+.pcup-board tr>*:nth-child(2){text-align:left}
+.pcup-board tr>*:first-child{padding-left:1em}
+.pcup-board tr>*:last-child{padding-right:1em;font-weight:700}
+.pcup-board tbody tr+tr>*{border-top:1px solid #ffffff0f}
+.pcup-board .pcup-first{background:#dfff5410;color:var(--acid)}
+.pcup-count{grid-template-columns:repeat(7,1fr)}
+.pcup-roster{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pcup-entry{font-size:1.36em;color:var(--acid);font-weight:bold;letter-spacing:.1em;margin-block:.6em}
+.pcup-keys{grid-template-columns:repeat(10,minmax(0,1fr));gap:.64em}
+#popup .pcup-keys button,#popup .pcup-count button{padding:0;height:2.55em;min-width:0}
+#popup .pcup-roster button,#popup .pcup-pairs button{
+ display:flex;align-items:center;gap:1em;justify-content:flex-start;padding:0 1.1em;height:3.1em
+}
+#popup .pcup-roster span{opacity:.68}
+#popup .pcup-pairs button{justify-content:space-between}
+#popup .pcup-pairs b{color:var(--acid);font-size:.94em}
+@media(max-height:500px){
+ #popup .dialog.zp.pcup{padding:1em}
+ .pcup-board th,.pcup-board td{padding-block:.24em}
+ .pcup-next{gap:.4em;padding:.6em}
+ .pcup-keys,.pcup-roster,.pcup-pairs{gap:.5em}
+ #popup .pcup-keys button,#popup .pcup-roster button,#popup .pcup-pairs button{height:2.35em}
+}
+@media(max-width:680px){
+ .pcup-board{grid-template-columns:1fr}
+ .pcup-next{gap:.55em;padding:.75em}
+ .pcup-next>div:first-of-type{display:flex;justify-content:center;align-items:center;gap:.55em;flex-wrap:wrap}
+ .pcup-next strong{font-size:1.1em}
+ .pcup-board table{font-size:.83em}
+ .pcup-board th,.pcup-board td{padding-inline:.22em}
+ .pcup-count,.pcup-roster,.pcup-keys{gap:.55em}
+ #popup .pcup-roster button,#popup .pcup-pairs button{gap:.4em;padding-inline:.6em;font-size:.85em}
+}

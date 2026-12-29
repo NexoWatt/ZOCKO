@@ -1,0 +1,7 @@
+#popup .zrp-rows button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:.28em;padding:.8em 1em}
+.zrp-rows b,.zrp-rows span,.zrp-entry{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.zrp-rows span{font-size:.87em;color:#bdc9dc}
+.zrp-entry,.zrp-clock{padding:.68em .9em;margin:.75em 0;border-radius:.68em;background:#0d1523;font-weight:700;color:var(--acid);font-variant-numeric:tabular-nums}
+.zrp-clock{font-size:1.75em;text-align:center}
+.zrp-host,.zrp-mac{grid-template-columns:repeat(4,1fr);margin:auto;max-width:20em}
+.zrp-app{max-height:42vh;overflow:auto}

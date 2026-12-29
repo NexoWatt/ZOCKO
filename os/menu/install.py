@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.19."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.20."""
 from pathlib import Path
 import json
 import shutil
@@ -21,6 +21,9 @@ def replace_part(source, start, end, value):
 
 
 def backend(text):
+    text = change(text, "img-src 'self' data: blob:", "media-src 'self' blob:; img-src 'self' data: blob:")
+    text = change(text, 'limit = 4096 if route == "api/browser" else 512',
+                  'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 24576 if route in ("api/premium-link", "api/premium-online") else 4096 if route == "api/browser" else 512')
     # Only the private, local menu. Gamepad events are not DOM activation events.
     text = change(text, '"--class=ZockoConsole", "--ozone-platform=x11"',
                   '"--class=ZockoConsole", "--ozone-platform=x11", "--start-fullscreen", "--force-dark-mode", "--autoplay-policy=no-user-gesture-required"')
@@ -124,7 +127,54 @@ def stock_core(name, paths):''')
             return self.reply(200, self.server.deck.request(data))
         if route == "api/steam-account":
             return self.reply(200, zocko_deck.account_request(self.server.steam_link, data))
+        if route == "api/premium":
+            # The launcher, never the privileged OS service, owns checkout.
+            import premium_service
+            return self.reply(200, premium_service.handle(data))
+        if route in ("api/premium-remote-pro", "api/premium-monitor", "api/premium-lan", "api/premium-pass", "api/premium-link", "api/premium-online", "api/premium-core"):
+            import premium_service
+            # A running game presents its random short-lived session capability.
+            # Do not spawn a receipt-verification process for every video frame.
+            if route == "api/premium-core" and isinstance(data, dict) and data.get("action") in ("frame", "stop"):
+                import premium_core
+                return self.reply(200, premium_core.handle(data, self.server, sys.modules[__name__]))
+            active = premium_service.handle({"action":"premium-status"}).get("active") is True
+            if route == "api/premium-online":
+                import premium_online
+                return self.reply(200, premium_online.handle(data, active))
+            if route in ("api/premium-lan", "api/premium-link"):
+                guest_ops = ("join", "leave", "poll", "answer", "on", "off")
+                if not active and (not isinstance(data, dict) or data.get("action") not in guest_ops):
+                    return self.error(403, "Nur der Gastgeber benötigt Premium.")
+                import premium_link, premium_lan
+                rooms = premium_link if route == "api/premium-link" else premium_lan
+                return self.reply(200, rooms.handle(data, active=active))
+            if not active:
+                return self.error(403, "Premium ist nicht aktiv.")
+            if route == "api/premium-core":
+                import premium_core
+                return self.reply(200, premium_core.handle(data, self.server, sys.modules[__name__]))
+            if route == "api/premium-pass":
+                return self.reply(200, premium_service.player_pass(data))
+            if route == "api/premium-monitor":
+                import premium_monitor
+                return self.reply(200, premium_monitor.handle(data))
+            import premium_remote_pro
+            return self.reply(200, premium_remote_pro.handle(data))
+        if route == "api/premium-backup":
+            # Safe removal must remain available if a test receipt has expired.
+            if data == {"action":"backup-usb-eject"}:
+                return self.reply(200, zocko_os.request(data))
+            import premium_service
+            if not premium_service.handle({"action":"premium-status"}).get("active"):
+                return self.error(403, "Premium ist nicht aktiv.")
+            if data == {"action":"backup-usb-open","confirm":"yes"}:
+                return self.reply(200, zocko_os.request(data))
+            import premium_backup
+            return self.reply(200, premium_backup.handle(data))
         if route == "api/os":
+            if isinstance(data, dict) and str(data.get("action", "")).startswith("backup-"):
+                return self.error(403, "Bitte über ZOCKO Backup öffnen.")
             if isinstance(data, dict) and str(data.get("action", "")).startswith("xbox-"):
                 return self.reply(200, xbox.request(data))
             if isinstance(data, dict) and str(data.get("action", "")).startswith("cores-"):
@@ -347,7 +397,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.19');")
+                        "return osSystem.view(row,'0.12.20');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -648,12 +698,13 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
       resume(){canvas.hidden=false;window.jetInput=input;canvas.focus({preventScroll:true});if(mode==='pause')play()},
       end:close
     };""")
-    text = change(text, "async function startCart(a){", """async function startCart(a){
- if(!a||!await osSessions.guard(a.id))return;
+    text = change(text, "async function startCart(a){", """async function startCart(a,checkpoint){
+ if(!a||!premiumFamily.allowed(a)||!await osSessions.guard(a.id)||!premiumFamily.allowed(a))return;
+ if(checkpoint&&!checkpoint.form.isConnected)return;
  osSessions.setLoading(true);
- try{return await openCart(a)}finally{osSessions.setLoading(false)}
+ try{return await openCart(a,checkpoint)}finally{osSessions.setLoading(false)}
 }
-async function openCart(a){""")
+async function openCart(a,checkpoint){""")
     text = change(text, "   quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(", """   if(!await osSessions.guard(id))return;
    quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(""")
     text = change(text, " if(!em)return romMenu(a);\n let why=", " if(!em)return romMenu(a);\n if(!await osSessions.guard(a.id))return;\n let why=")
@@ -667,6 +718,141 @@ async function openCart(a){""")
     text = change(text, "if(selection&&!selection.closest('footer'))selection.click()", "if(selection&&(!selection.closest('footer')||selection.id==='os-playing'))selection.click()")
     text = change(text, "const steam=/^steam:", "if(!r?.menu){await osSessions.refresh(true);return}\n   const steam=/^steam:")
     text = change(text, "transfers.boot();", "transfers.boot();osSessions.refresh();")
+    # Store only in the OS. Leave the existing catalogue and standalone apps unchanged.
+    extra = ("premium_stats", "premium_cup", "premium_saves", "premium_profiles", "premium_graphics",
+             "premium_rewind", "premium_capture", "premium_family", "premium_backup",
+             "premium_multi", "premium_quick", "premium_achievements", "premium_pad_pro",
+             "premium_monitor", "premium_remote_pro", "premium_race", "premium_lan",
+             "premium_smart", "premium_pass", "premium_timeline", "premium_friends", "premium_peer", "premium_core",
+             "premium_arena", "premium_pcparty", "premium_share", "premium")
+    styles = "\n".join((HERE / (name + ".css")).read_text() for name in
+                       ("premium_stats", "premium_cup", "premium", "premium_capture", "premium_family",
+                        "premium_monitor", "premium_remote_pro", "premium_share"))
+    import base64
+    import premium_duel
+    scripts = "\n".join((HERE / (name + ".js")).read_text() for name in extra)
+    scripts = change(scripts, "__ZOCKO_ORBIT_DUEL__", base64.b64encode(premium_duel.cartridge()).decode("ascii"))
+    text = change(text, "img-src data: https://shared.fastly.steamstatic.com",
+                  "media-src blob:; img-src data: blob: https://shared.fastly.steamstatic.com")
+    text = change(text, 'async function exportFile(bytes,system,state){', 'async function premiumFile(bytes,system,state){')
+    text = change(text, 'requireState(text.length<=limit);', '''requireState(text.length<=limit);
+   return text;
+ }
+ async function exportFile(bytes,system,state){
+   const text=await premiumFile(bytes,system,state);''')
+    text = change(text, 'window.Retro={preview,cover,',
+                  'window.Retro={premiumDB:db,premiumFile,premiumImport:importFile,preview,cover,')
+    text = change(text, "const id=item.saveId||item.id;",
+                  "const id=window.zockoSaveOwner(item.saveId||item.id);")
+    text = change(text, "function start(item,bytes,exit){", "function start(item,bytes,exit,checkpoint){")
+    text = change(text, "if(error)dialog('Emulation gestoppt',error);\n   });",
+                  "if(error)dialog('Emulation gestoppt',error);\n   },checkpoint?.state);")
+    text = change(text, "   if(!modal.hidden)close();\n   if(Retro.active||window.jetInput)return;",
+                  """   if(checkpoint&&(!checkpoint.form.isConnected||!premium.active()||premiumFamily.locked()))return;
+   if(!modal.hidden)close();
+   if(Retro.active||window.jetInput)return;""")
+    text = change(text, "let running=true,paused=false,sound=false,last=null,request,slot=0,busy=false,switching=false;",
+                  """if(checkpoint!==undefined){
+     try{
+       engine.load(checkpoint);
+       for(const key of activeKeys)engine.input(key,false);
+     }catch(error){engine.destroy?.();throw error}
+   }
+   let running=true,paused=false,sound=false,last=null,request,slot=0,busy=false,switching=false;""")
+    text = change(text, 'await saveWithBackup(id,engine.save());', '''const saved=engine.save();
+         await saveWithBackup(id,saved);
+         if(running){
+           window.zockoPremiumBackup?.(item,bytes,()=>saved);
+           window.zockoTimeline?.(item,saved,bytes);
+         }''')
+    text = change(text, "const controls=Array.from(panel.querySelectorAll('button'));",
+                  """const familyClock=window.zockoFamily?.attach(panel,notice,()=>pause(true));
+   const perfHud=familyClock?null:window.zockoPerf?.attach(root,panel,notice);
+   const tv=ownChip||familyClock?null:window.zockoPremiumTV?.(root,screen,panel,()=>pause(true),notice);
+   const rewind=window.zockoRewind?.(item,engine,panel,notice,state=>restore(state,true));
+   const capture=window.zockoFamily?.locked()?null:window.ZCapture?.attach({root,screen,item,notice,resume:()=>pause(false)});
+   const controls=Array.from(panel.querySelectorAll('button'));""")
+    text = change(text, "engine.frame(present);last+=period;count++;",
+                  "engine.frame(present);last+=period;count++;rewind?.frame(period);")
+    text = change(text, "find('small').textContent='';", "find('small').textContent='';rewind?.pause();capture?.stop();")
+    text = change(text, "if(fn==='cover'&&own){", """if(fn==='rewind5'||fn==='rewind10')return rewind?.jump(fn);
+     if(fn==='capture-shot'||fn==='capture-clip')return capture?.action(fn);
+     if(fn==='cover'&&own){""")
+    text = change(text, "function restore(state){\n     engine.load(state);",
+                  "function restore(state,rewinding=false){\n     engine.load(state);\n     if(!rewinding)rewind?.reset();")
+    text = change(text, "engine.destroy?.();active=null;root.remove();exit(error);",
+                  """if(!error&&engine.save){
+       let state;
+       const snapshot=()=>state??=engine.save();
+       window.zockoPremiumBackup?.(item,bytes,snapshot);
+       window.zockoQuick?.finish(item,bytes,snapshot);
+     }
+     perfHud?.dispose();familyClock?.dispose();rewind?.dispose();capture?.dispose();engine.destroy?.();active=null;root.remove();exit(error);
+     window.zockoFamily?.returned(error);""")
+    text = change(text, "if(!running||paused===value)return;", """if(!running||paused===value)return;
+     if(!value&&familyClock?.expired())return notice('Tageszeit verbraucht. Bitte zum Menü zurückkehren.');
+     familyClock?.tick();""")
+    text = change(text, "const stat=frames.sample(now);", "const stat=frames.sample(now);if(stat)perfHud?.record(stat);")
+    text = change(text, "if(fn==='metrics'){", """if(fn==='perf-hud'&&paused)return perfHud?.toggle();
+     if(fn==='tv'&&paused&&tv)return tv();
+     if(fn==='metrics'){""")
+    # Keep the original local keys for the shared library, including before receipt verification.
+    text = change(text, "const read=(key,d)=>", """let premiumSlot=0;
+const playerKey=key=>'zocko.'+(premiumSlot&&['favorites','recent','playedAt','premiumLayout','tvPicture'].includes(key)?'player.'+premiumSlot+'.':'')+key;
+const read=(key,d)=>""")
+    text = change(text, "localStorage.getItem('zocko.'+key)", "localStorage.getItem(playerKey(key))")
+    text = change(text, "localStorage.setItem('zocko.'+key,JSON.stringify(v))", "localStorage.setItem(playerKey(key),JSON.stringify(v))")
+    text = change(text, '</head>', '<style>' + styles + '</style>\n</head>')
+    text = change(text, "const osSystem=(()=>{", scripts + "\nconst osSystem=(()=>{")
+    text = change(text, "const keyDown=key=>{", "const keyDown=key=>{\n if(premiumFamily.control(key))return;")
+    text = change(text, "async function act(action,el){", """async function act(action,el){
+ if(premiumFamily.locked()&&!premiumFamily.childAction(action,el))return;""")
+    text = change(text, "function previewRoute(){", "function previewRoute(){\n if(premiumFamily.locked())return;")
+    text = change(text, "if(osInputs.back())return;", "if(osInputs.back()||premium.back())return;")
+    text = change(text, "if(osInputs.move(key)||osSystem.move(key))return;",
+                  "if(osInputs.move(key)||osSystem.move(key)||premium.move(key))return;")
+    text = change(text, "if(action.startsWith('session:'))", """if(action.startsWith('premium:'))return premium.action(action.slice(8));
+ if(action.startsWith('pstats:'))return premium.stats(action.slice(7));
+ if(action.startsWith('session:'))""")
+    text = change(text, "transfers.boot();osSessions.refresh();",
+                  "transfers.boot();osSessions.refresh();premium.boot();")
+    text = change(text, "<h2>Retro Store</h2>", """<h2>ZOCKO Store</h2>'+btn('premium:home',ico('star')+' Premium','zp-entry')+'""")
+    text = change(text, ":'Spiel auswählen')+'</div>'+",
+                  ":streams().player()||'Spiel auswählen')+'</div>'+")
+    text = change(text, "window.ZConsole({streams:()=>osStreams,", """window.ZConsole({streams:()=>({
+   homeTitles:osStreams.homeTitles,
+   player:()=>premiumProfiles.badge(),
+   resume:()=>premiumQuick.latest(),
+   shortcuts:(fast,quick)=>premium.shortcuts(quick)||osStreams.shortcuts(fast,quick),
+   heading:()=>premium.heading()||osStreams.heading()
+ }),""")
+    text = change(text, "function banner(s){\n   const poster=s?.item", """function banner(s){
+   s=s||streams().resume();
+   const poster=s?.item""")
+    # Record actual completed events, never frames from detached previews.
+    text = change(text, "function logged(id){osStreams.stamp(id);",
+                  "function logged(id){premiumAwards.launched(id);osStreams.stamp(id);")
+    for marker, event in (("times[index]=ticks;best[index]=Math.min(best[index]??Infinity,ticks);",
+                           "'race',index,ticks<=track.target*60"),
+                          ("scores[index]=shots.length;wait=20;state='sunk';", "'golf',index,shots.length===1"),
+                          ("phase=index===stages.length-1?'won':'clear';", "'jump',index,phase==='won'")):
+        text = change(text, marker, marker + "if(canvas.isConnected)window.zockoAwards?.event(" + event + ");")
+    import premium_pad_pro
+    import premium_race
+    text = premium_race.install(text, change)
+    text = premium_pad_pro.install(text, change)
+    import premium_link_player
+    text = premium_link_player.install(text, change)
+    text = change(text, "if(window.zockoFamily?.locked()){Retro.active?.key('menu',true);return}",
+                  "if(premiumShare.homeKey())return;\n   if(window.zockoFamily?.locked()){Retro.active?.key('menu',true);return}")
+    text = change(text, "if(premiumFamily.control(key))return;",
+                  "if(premiumFamily.control(key)||premiumShare.down(key))return;")
+    text = change(text, "const keyUp=key=>{heldGameKeys.delete(key);",
+                  "const keyUp=key=>{if(premiumShare.up(key))return;heldGameKeys.delete(key);")
+    text = change(text, "window.padBack=()=>Retro.active?",
+                  "window.padBack=()=>premiumShare.back()?true:Retro.active?")
+    text = change(text, "isGame:()=>!!Retro.active||",
+                  "isGame:()=>premiumShare.playing()||!!Retro.active||")
     return text
 
 
@@ -687,6 +873,11 @@ def install(target):
     server.with_name("web_navigation.py").chmod(0o755)
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
+    # Keep the optional Store modules independent of the OS controller list.
+    for helper in ("premium_service", "premium_graphics", "premium_backup", "premium_usb",
+                   "premium_monitor", "premium_remote_pro", "premium_lan", "premium_link",
+                   "premium_online", "premium_core", "premium_retro_worker"):
+        shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     source = backend(server.read_text())
     page = frontend(ui.read_text())
     # Match the actual filenames supplied by Alpine's Beetle builds.

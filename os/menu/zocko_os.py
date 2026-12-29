@@ -455,6 +455,9 @@ def dispatch(request):
     if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play",
                                           "boost-stop", "boost-stream", "boost-cloud-on", "boost-cloud-off"):
         return booster.handle(request)
+    if updates is not None and action in ("backup-usb-open", "backup-usb-eject"):
+        import premium_usb
+        return premium_usb.handle(request, updates)
     if updates is not None and action in ("rom-usb-status", "rom-usb-open", "rom-usb-eject",
                                          "rom-usb-remember", "rom-usb-forget"):
         import rom_usb

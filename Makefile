@@ -15,6 +15,55 @@ web-player: ui
 preview: ui
 	python3 linux/launcher.py --windowed
 
+.PHONY: test-store
+test-store: ui
+	node os/menu/test_premium_stats.js
+	node os/menu/test_premium_cup.js
+	node os/menu/test_premium_saves.js
+	node os/menu/test_premium_rewind.js
+	node os/menu/test_premium_pad_pro.js
+	python3 -B os/menu/test_premium_monitor.py
+	python3 -B os/menu/test_premium_remote_pro.py
+	python3 -B os/menu/test_premium_lan.py
+	python3 -B os/menu/test_premium_link.py
+	python3 -B os/menu/test_premium_online.py
+	node --test commerce/party.test.mjs
+	python3 -B os/menu/test_premium_core.py
+	python3 -B os/menu/test_premium_retro_worker.py
+	node os/menu/test_premium_capture.js
+	python3 -B os/menu/test_premium_backup.py
+	python3 -B os/menu/test_premium_usb.py
+	python3 -B os/menu/test_premium_api.py
+	python3 -B os/menu/test_premium_graphics.py
+	python3 -B os/menu/test_game_graphics.py
+	python3 -B os/menu/test_premium_service.py
+	ZOCKO_TEST_OS=1 node --test commerce/test.mjs
+	python3 -B os/menu/check_premium.py
+	python3 -B os/menu/check_premium_family.py
+	python3 -B os/menu/check_premium_remote_pro.py
+	python3 -B os/menu/check_premium_pad_pro.py
+	python3 -B os/menu/check_premium_monitor.py
+	python3 -B os/menu/check_premium_achievements.py
+	python3 -B os/menu/check_premium_progress.py
+	python3 -B os/menu/check_premium_race.py
+	python3 -B os/menu/check_premium_timeline.py
+	python3 -B os/menu/check_premium_pass.py
+	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_link_player.py
+	python3 -B os/menu/check_premium_peer.py
+	python3 -B os/menu/check_premium_share.py
+	python3 -B os/menu/check_premium_arena.py
+	python3 -B os/menu/check_premium_pcparty.py
+	python3 -B os/menu/check_premium_developer.py
+	python3 -B os/menu/check_premium_group.py
+	python3 -B os/menu/check_premium_core.py
+	python3 -B os/menu/check_premium_smart.py
+	python3 -B os/menu/check_premium_friends.py
+	python3 -B os/menu/check_premium_rewind.py
+	python3 -B os/menu/check_premium_capture.py
+	python3 -B os/menu/check_premium_backup.py
+	python3 -B tests/check_store.py
+
 test: ui
 	python3 -B -m unittest discover -s linux -v
 	cmp web/index.html android/assets/index.html
@@ -75,6 +124,25 @@ test: ui
 	node os/menu/test_stream_buffer.js
 	python3 -B os/menu/test_hdmi_test.py
 	node os/menu/test_stream_home.js
+	node os/menu/test_premium_stats.js
+	node os/menu/test_premium_cup.js
+	node os/menu/test_premium_saves.js
+	node os/menu/test_premium_rewind.js
+	node os/menu/test_premium_pad_pro.js
+	python3 -B os/menu/test_premium_monitor.py
+	python3 -B os/menu/test_premium_remote_pro.py
+	python3 -B os/menu/test_premium_lan.py
+	python3 -B os/menu/test_premium_link.py
+	python3 -B os/menu/test_premium_online.py
+	node --test commerce/party.test.mjs
+	python3 -B os/menu/test_premium_core.py
+	python3 -B os/menu/test_premium_retro_worker.py
+	node os/menu/test_premium_capture.js
+	python3 -B os/menu/test_premium_backup.py
+	python3 -B os/menu/test_premium_usb.py
+	python3 -B os/menu/test_premium_api.py
+	python3 -B os/menu/test_premium_graphics.py
+	python3 -B os/menu/test_premium_service.py
 	python3 -B os/menu/test_link_speed.py
 	python3 -B os/menu/test_net_probe.py
 	python3 -B os/menu/test_hardware.py
@@ -137,6 +205,30 @@ test-ui: ui
 	python3 -B tests/check_quality.py
 	python3 -B tests/check_readiness.py
 	python3 -B os/menu/check_system.py
+	python3 -B os/menu/check_premium.py
+	python3 -B os/menu/check_premium_family.py
+	python3 -B os/menu/check_premium_remote_pro.py
+	python3 -B os/menu/check_premium_pad_pro.py
+	python3 -B os/menu/check_premium_monitor.py
+	python3 -B os/menu/check_premium_achievements.py
+	python3 -B os/menu/check_premium_progress.py
+	python3 -B os/menu/check_premium_race.py
+	python3 -B os/menu/check_premium_timeline.py
+	python3 -B os/menu/check_premium_pass.py
+	python3 -B os/menu/check_premium_lan.py
+	python3 -B os/menu/check_premium_link_player.py
+	python3 -B os/menu/check_premium_peer.py
+	python3 -B os/menu/check_premium_share.py
+	python3 -B os/menu/check_premium_arena.py
+	python3 -B os/menu/check_premium_pcparty.py
+	python3 -B os/menu/check_premium_developer.py
+	python3 -B os/menu/check_premium_group.py
+	python3 -B os/menu/check_premium_core.py
+	python3 -B os/menu/check_premium_smart.py
+	python3 -B os/menu/check_premium_friends.py
+	python3 -B os/menu/check_premium_rewind.py
+	python3 -B os/menu/check_premium_capture.py
+	python3 -B os/menu/check_premium_backup.py
 	python3 -B os/menu/check_bluetooth.py
 	python3 -B os/menu/check_gaming.py
 	python3 -B os/test_luna_video.py --shell
@@ -150,14 +242,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.19.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.20.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.19_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.20_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.19.zip --verify
+	python3 dist/ZOCKO-0.12.20.zip --verify

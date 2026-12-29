@@ -33,10 +33,11 @@ GRUB = {
 SPDX = "https://codeload.github.com/spdx/license-list-data/tar.gz/refs/tags/v3.26.0"
 SPDX_HASH = "71eb720dffab6a8fd7a0d61f38bf6e8b4ce72cf05e6d21e7be34b8a47a16cd62"
 REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
+BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
 linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
-intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | REMOTE_SOURCES
+intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | BUNDLED_SOURCES
 
 
 def grub_from_apt():
@@ -265,7 +266,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.19 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.20 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -294,6 +295,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Binärdatei veröffentlichen.
 * distfiles/ enthält die geprüften Originalarchive von Chiaki, Moonlight Qt
   mit den im Rezept genannten Unterprojekten und der verwendeten OpenSSL-Version.
+  Für Premium liegen die Originalarchive von libqrencode und libseccomp bei.
   Die dazugehörigen Build-Rezepte und Patches stehen unter aports/.
   Für Chiaki 2.2.0 gilt laut Originaldatei Lizenzen/chiaki/chiaki/COPYING
   die GNU AGPL Version 3 mit zusätzlicher OpenSSL-Erlaubnis. Der Eintrag
@@ -310,7 +312,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.19 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.20 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 * RetroArch/Xbox-aarch64/ enthält die Quellen für die mitgelieferten Pi-Kerne
   xemu und Xenia Edge. Herkunft.tsv nennt die Originaladressen, die SHA-256-Werte
@@ -403,7 +405,7 @@ def build(args):
         if not name or (origin not in NOTICES and not (origin.startswith("libretro-") and origin!="libretro-database")):
             continue
         path = obtain(cache/"upstream"/name,url,expected,"sha512")
-        if origin in REMOTE_SOURCES:
+        if origin in BUNDLED_SOURCES:
             entries["distfiles/"+name] = path.read_bytes()
         if name.startswith("linux-firmware-") and (cache/"fw-notices.zip").exists() and digest(
                 cache/"fw-notices.zip") == "5eb0e9950d1112b70c9ec8dc140661def935d11325bd96167b4f1efe4a2fc9eb":
@@ -427,6 +429,8 @@ def build(args):
                  "linux/console/openbox.xml","linux/secureupdate.py","main.js","game.js","updates.js"]:
         entries["ZOCKO/"+name] = (HERE.parent/name).read_bytes()
     for path in sorted(HERE.rglob("*")):
+        if path.name.casefold() in {"zocko-store.json", "zocko-party.json", "premium.json", "zocko-premium.json"}:
+            continue
         if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts and path.suffix not in (
                 ".p12", ".pem", ".key", ".img", ".xz", ".zst", ".pyc") and not path.name.startswith("."):
             entries["ZOCKO/os/"+path.relative_to(HERE).as_posix()] = path.read_bytes()

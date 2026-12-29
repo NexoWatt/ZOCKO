@@ -314,6 +314,7 @@ def check(browser, source):
         dict(keyboard,id='12:34:56:78:90:AA')]
     button("pro").tap()
     button("device:"+KEYS).wait_for()
+    assert "Home 3 Sekunden" in panel.inner_text() and "erste LED" in panel.inner_text()
     assert button("device:"+PAD).is_visible() and panel.locator('.bt-device').count()==2
     button("device:"+KEYS).tap()
     assert KEYS in panel.inner_text() and PAD not in panel.inner_text()
@@ -362,7 +363,21 @@ def check(browser, source):
     assert "Controller-Treiber" in pending.nth(1).inner_text()
     assert "Bluetooth-Eingabeprofil" in pending.nth(2).inner_text()
     assert panel.locator("#bt-live").inner_text().split()[1]=="1"
+    # A reserved seat must never show a ready player while the controller blinks.
+    before=[p for p in calls if p["action"] in ("bt-connect","bt-disconnect","bt-pair","bt-forget")]
+    for action, phrase in (("request","verbindet die Tasten"), ("retry","erneut an"),
+                           ("reset","Verbindung neu"), ("failed","Keine Eingabe erkannt")):
+        pro[1]["inputAction"]=action
+        pending.nth(2).get_by_text(phrase,exact=False).wait_for()
+        assert "Eingabe ausstehend" in pending.nth(2).inner_text()
+        assert panel.locator("#bt-live").inner_text().split()[1]=="1"
+    assert before==[p for p in calls if p["action"] in ("bt-connect","bt-disconnect","bt-pair","bt-forget")]
     gamepad("b")
+    second.tap()
+    assert button("connect").inner_text()=="Eingabe verbinden"
+    assert not button("pair").count()
+    gamepad("b")
+    pro[1].pop("inputAction")
     first.focus()
     for i,number in enumerate((1,10)):
         key='deaf'+str(i)*28
