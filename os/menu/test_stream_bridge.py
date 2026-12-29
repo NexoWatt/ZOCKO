@@ -104,13 +104,14 @@ class Native(unittest.TestCase):
         native = SimpleNamespace(stdin=self.input, stdout=SimpleNamespace(buffer=self.output))
         self.enterContext(patch.object(bridge, "sys", native))
         self.errors = []
+        self.handoffs = []
         self.thread = threading.Thread(target=self.worker, daemon=True)
         self.thread.start()
         self.addCleanup(self.finish)
 
     def worker(self):
         try:
-            bridge.serve()
+            bridge.serve(self.handoffs.append)
         except EOFError:
             pass
         except Exception as exc:
@@ -149,6 +150,30 @@ class Native(unittest.TestCase):
         size, = struct.unpack("=I", self.reply.read(4))
         self.assertTrue(0 < size <= bridge.MAX)
         return json.loads(self.reply.read(size))
+
+    def test_pad_handoff_requires_live_game_and_never_relocks_during_play(self):
+        self.start("luna", {"game":LUNA})
+        live = {"video":[60,0], "playing":LUNA, "padReady":True}
+        def exchange(**msg):
+            os.write(self.write, frame(msg))
+            self.assertNotIn("padReady", self.listing())
+        for wrong in ({"playing":XBOX}, {"video":[0,0]}, {"playing":""}, {"padReady":1},
+                      {"padReady":False}):
+            exchange(**{**live, **wrong})
+        self.assertEqual(self.handoffs, [])
+        exchange(**live)
+        self.assertEqual(self.handoffs, ["luna"])
+        exchange(video=[0,0])
+        exchange(**live)
+        exchange(game=LUNA)
+        exchange(**live)
+        self.assertEqual(self.handoffs, ["luna"])
+        other = LUNA.replace("forest","another")
+        exchange(game=other)
+        exchange(**live)
+        self.assertEqual(self.handoffs, ["luna"])
+        exchange(**{**live, "playing":other})
+        self.assertEqual(self.handoffs, ["luna","luna"])
 
     def test_roundtrip_confirmation_and_isolation(self):
         self.start("luna", {"game":LUNA}, {"game":XBOX})
@@ -372,6 +397,45 @@ class Native(unittest.TestCase):
         self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
         self.assertNotIn("networkHealth",self.listing())
 
+    def test_core_load_is_local_and_needs_two_fresh_live_samples_on_pi(self):
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        first = [(10, 20)] * 4
+        second = [(10, 420), (110, 320), (210, 220), (410, 20)]
+        live = dict(video=[60,0], playing=LUNA, coreLoad=[11,11,11,11])
+        def snapshot(at, msg=None):
+            clock.monotonic.return_value = at
+            if msg:
+                os.write(self.write, frame(msg))
+            return bridge.request({"action":"stream-library"}).get("coreLoad")
+
+        with patch("boost.pi5",return_value=True), patch.object(bridge,"time",clock), \
+                patch.object(bridge,"core_ticks",side_effect=[first,second,first,second,first,second,None]) as ticks:
+            self.start("luna", {"game":LUNA})
+            self.assertIsNone(snapshot(90,dict(video=[60,0])))  # Trailer
+            self.assertIsNone(snapshot(95,{**live,"playing":XBOX}))
+            self.assertIsNone(snapshot(100,live))
+            self.assertIsNone(snapshot(101,live))
+            self.assertEqual(ticks.call_count,1)
+            self.assertEqual(snapshot(104,live), {"luna":[0,25,50,100]})
+            self.assertEqual(snapshot(163), {"luna":[0,25,50,100]})
+            self.assertIsNone(snapshot(164))
+            self.assertIsNone(snapshot(170,live))
+            self.assertEqual(snapshot(174,live), {"luna":[0,25,50,100]})
+            other = LUNA.replace("forest","another")
+            self.assertIsNone(snapshot(175,dict(game=other)))
+            self.assertIsNone(snapshot(178,{**live,"playing":other}))
+            snapshot(179,dict(video=[30,1]))
+            self.assertIsNone(snapshot(182,{**live,"playing":other}))
+            self.assertIsNone(snapshot(186,{**live,"playing":other}))
+            self.assertEqual(ticks.call_count,7)
+
+    def test_no_cpu_sampling_or_browser_cpu_metrics_on_pc(self):
+        with patch("boost.pi5",return_value=False), patch.object(bridge,"core_ticks") as ticks:
+            self.start("xbox", {"game":XBOX})
+            os.write(self.write,frame(dict(video=[60,0],playing=XBOX,coreLoad=[1,2,3,4])))
+            self.assertNotIn("coreLoad", self.listing())
+            ticks.assert_not_called()
+
     def test_invalid_messages_never_reach_provider(self):
         self.start("luna")
         for value in (None, 0, False, [], {"x":"y"}, XBOX, LUNA+"?", LUNA+"#account", LUNA+"/..",
@@ -392,6 +456,31 @@ class Native(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
+    def test_core_counters_use_four_ordered_cores_without_double_counting(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge, "CPU_STAT", Path(root)/"stat"):
+            self.assertIsNone(bridge.core_ticks())
+            rows = "cpu 0 0 0 0 0 0 0 0\n" + "".join(
+                f"cpu{i} {i} 1 2 3 4 5 6 7 11 12\n" for i in range(4))
+            bridge.CPU_STAT.write_text(rows)
+            self.assertEqual(bridge.core_ticks(), [(i+21,7) for i in range(4)])
+            for bad in ("", "cpu2 1", "cpu3 -1", "cpu3 NaN"):
+                bridge.CPU_STAT.write_text(rows.split("cpu3")[0]+bad+" 1 2 3 4 5 6 7\n")
+                self.assertIsNone(bridge.core_ticks())
+        for invalid in [(0,2), (2,0), (1,1)]:
+            self.assertIsNone(bridge.core_load([(1,1)]*4,[invalid]*4))
+
+    def test_core_load_is_revalidated_from_socket(self):
+        current=bridge.title("xbox",XBOX)
+        reading=dict(at=99, game=current["id"], values=[0,10,26,100])
+        live=dict(ok=True, video=[60,0], games=[current], coreLoad=reading)
+        with patch.object(bridge,"contact",side_effect=lambda p,q: live if p=="xbox" else {}), \
+             patch.object(bridge.time,"monotonic",return_value=100):
+            self.assertEqual(bridge.request({"action":"stream-library"})["coreLoad"], {"xbox":reading["values"]})
+            for change in ({"game":"other"}, {"at":40}, {"at":101}, {"values":[1,2,3]},
+                           {"values":[True,2,3,4]}, {"values":[1.1,2,3,4]}, {"values":[101,0,0,0]}):
+                with patch.dict(reading,change):
+                    self.assertNotIn("coreLoad",bridge.request({"action":"stream-library"}))
+
     def test_health_ranges_reject_floats_booleans_and_invalid_dimensions(self):
         lower = [0,0,0,1,1,0,-1,0,0]
         upper = [4000,1000,2000,8192,8192,240,4000,5,10000]

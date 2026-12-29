@@ -17,6 +17,18 @@ from console import session
 class ExternalWindows(unittest.TestCase):
     bin_dir = Path(__file__).resolve().parents[1] / "os/bin"
 
+    def fake_input(self, pads, repository):
+        # Exercise the actual GLib scheduling code around the fake evdev reader.
+        with patch.object(sys, "path", [str(self.bin_dir), *sys.path]):
+            from browser_pad import InputWatch
+        pads.InputWatch = InputWatch
+        reader = pads.BrowserPads.return_value
+        reader.pads = {}
+        reader.game = False
+        reader.set_game.side_effect = lambda value: setattr(reader, "game", value)
+        repository.GLib.IOCondition = type("IO", (), dict(IN=1, ERR=8, HUP=16, NVAL=32))
+        return reader
+
     def test_os_opener_preserves_navigation_and_argument_boundaries(self):
         with tempfile.TemporaryDirectory(prefix="browser test ") as work:
             browser = Path(work) / "chromium"
@@ -138,7 +150,7 @@ class ExternalWindows(unittest.TestCase):
         screen.get_width.return_value, screen.get_height.return_value = 1280, 720
         stream = screen.get_active_window.return_value
         repository.GdkX11.X11Window.get_xid.return_value = 123
-        reader = pads.BrowserPads.return_value
+        reader = self.fake_input(pads, repository)
         reader.players = {}
         reader.motion.return_value = (0, 0, 0)
         reader.poll.side_effect = [('ok', 'toggle', 'delete', 'up', 'mode', 'hold-start', 'close'),
@@ -156,6 +168,7 @@ class ExternalWindows(unittest.TestCase):
                             StreamState=lambda xid: watcher, pulse=Mock()):
                 refresh()
                 poll = timers.call_args.args[1]
+                self.assertEqual(timers.call_args.args[0], 500)
                 refresh()
                 stream.fullscreen.assert_called_once()
                 stream.unfullscreen.assert_not_called()
@@ -170,6 +183,7 @@ class ExternalWindows(unittest.TestCase):
                 reader.motion.assert_not_called()
                 poll()  # Only the deliberate two-button hold enters web mode.
                 reader.set_game.assert_called_with(False)
+                self.assertEqual(timers.call_args.args[0], 30)
                 keys.pointer.assert_not_called()
                 sys.modules["web_keyboard"].requested.return_value = None
                 bar.set_visible.assert_called_with(True)
@@ -228,6 +242,20 @@ class ExternalWindows(unittest.TestCase):
                 screen.get_window_stack.return_value = [stream]
                 refresh()
                 reader.set_game.assert_called_with(True)
+                # Login inside the main window. The first ready notification
+                # must discard the queued click, Tab and held scroll together.
+                reader.poll.side_effect = [('hold-pair',), ('ok','next'), ()]
+                bridge.requested.return_value = None
+                poll()
+                reader.set_game.assert_called_with(False)
+                bridge.requested.return_value = 'playing'
+                poll()
+                reader.set_game.assert_called_with(True)
+                self.assertEqual(timers.call_args.args[0], 500)
+                bridge.requested.return_value = None
+                poll()
+                keys.send.assert_called_once_with(123, 'q')
+                keys.pointer.assert_not_called()
                 stream.unfullscreen.assert_not_called()
                 gtk.main_quit.assert_not_called()
 
@@ -339,7 +367,7 @@ class ExternalWindows(unittest.TestCase):
         panel.get_visible.return_value = False
         repository.GdkX11.X11Window.get_xid.side_effect = lambda value: {web: 123, shell: 456, other: 789}.get(value, 42)
         pads, keyinput = Mock(), Mock()
-        reader = pads.BrowserPads.return_value
+        reader = self.fake_input(pads, repository)
         reader.players = {}
         reader.poll.side_effect = [('toggle',), ('ok',), ('next',), ('ok',), ('next',), (),
                                    (), ('close',), ('up',), (), ('up',)]

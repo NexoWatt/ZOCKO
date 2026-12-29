@@ -301,7 +301,7 @@
    function monitor(){
      return '<div class="pad-meter">'+['L','R'].map(name=>
        '<div><div class="pad-disc"><i></i></div><div class="pad-values">'+
-       '<b>'+name+' · Stick</b><span></span><label>'+name+'T <output></output></label>'+
+       '<div class="pad-reading"><b>'+name+' · Stick</b><small></small></div><span></span><label>'+name+'T <output></output></label>'+
        '<div class="pad-track"><i></i></div></div></div>').join('')+
        '</div><small class="pad-label"><span></span><span></span></small>';
    }
@@ -312,7 +312,7 @@
        if(e.target.matches('button')&&(e.key==='Enter'||e.key===' '))e.stopPropagation();
      });
      wizard.meters=[...root.querySelectorAll('.pad-meter>div')].map(box=>({
-       stick:box.querySelector('.pad-disc i'),value:box.querySelector('span'),
+       stick:box.querySelector('.pad-disc i'),value:box.querySelector('span'),raw:box.querySelector('.pad-reading small'),
        bar:box.querySelector('.pad-track i'),trigger:box.querySelector('output')
      }));
      [wizard.name,wizard.caption]=root.querySelectorAll('.pad-label span');
@@ -329,6 +329,10 @@
      if(wizard.caption.textContent!==caption)wizard.caption.textContent=caption;
      for(const [i,m] of wizard.meters.entries()){
        const x=i?v.rx:v.lx,y=i?v.ry:v.ly,t=i?v.rt:v.lt;
+       // Only the open diagnostic panel needs raw stick displacement.
+       // Keep the game and calibration preview on the adjusted coordinates.
+       const raw=d?'Roh '+percent(Math.min(1,Math.hypot(d.raw[2*i],d.raw[2*i+1]))):'';
+       if(m.raw.textContent!==raw)m.raw.textContent=raw;
        m.stick.style.left=(50+x*42)+'%';m.stick.style.top=(50+y*42)+'%';
        m.bar.style.transform='scaleX('+t+')';
        const text='X '+Math.round(x*100)+' · Y '+Math.round(y*100);

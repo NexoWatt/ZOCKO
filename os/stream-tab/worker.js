@@ -104,6 +104,7 @@ chrome.runtime.onMessage.addListener((message,sender)=>{
   if(Array.isArray(video)&&video.length===2&&[240,100].every((max,i)=>Number.isInteger(video[i])&&video[i]>=0&&video[i]<=max)){
     const playing=message.live===true&&video[0]>0&&playingPage(sender.tab.url);
     const report=playing?{video,playing}:{video};
+    if(playing&&message.padReady===true)report.padReady=true;
     const health=message.networkHealth;
     if(playing&&Array.isArray(health)&&health.length>=6&&health.length<=9){
       const min=[0,0,0,1,1,0,health.length>=8?-1:0,health.length===9?0:1,0];

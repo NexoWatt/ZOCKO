@@ -115,8 +115,19 @@ def main():
           v.getVideoPlaybackQuality=()=>{reads++;return quality()};
         }""")
         page.add_script_tag(path=OS / "stream-tab/quality.js")
+        # A same-window login can remain focused while video frames arrive.
+        # The extension must send no handoff signal until that field is gone.
+        page.evaluate("""() => {
+            const field=document.createElement('input');
+            field.type='password';
+            document.body.prepend(field);
+            field.focus();
+        }""")
         page.evaluate(START)
         page.wait_for_function("messages.some(m=>m.live&&m.networkHealth?.[7]===1)", timeout=25000)
+        assert page.evaluate("document.activeElement.type==='password' && !messages.some(m=>m.padReady)")
+        page.evaluate("document.querySelector('input').remove()")
+        page.wait_for_function("messages.some(m=>m.live&&m.padReady===true&&m.networkHealth?.[7]===1)", timeout=16000)
         data = page.evaluate("finish()")
         assert not errors, errors
         assert data["audio"] > 0 and data["audioTarget"] is None

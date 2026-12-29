@@ -260,7 +260,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.11 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.12 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -305,7 +305,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.11 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.12 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der

@@ -217,7 +217,8 @@ class Overlay:
 class Navigation:
     """Controller routing outside the keyboard. Never inspect a web page."""
 
-    def __init__(self):
+    def __init__(self, *, main_stream=False):
+        self.main_stream = main_stream
         self.game = False
         self.virtual = False
         self.tools = None
@@ -225,6 +226,12 @@ class Navigation:
         self.link = False
         self.automatic = False
         self.direct = False
+
+    def handoff(self, request, visible):
+        # A same-window login never changed the XID. Disable only ZOCKO's
+        # mouse/key translation. No click, synthetic key or forced DOM focus.
+        return (request == "playing" and self.main_stream and not self.game
+                and not visible and self.tools is None and self.index is None)
 
     def field(self, request, visible):
         # Manual keyboards are controlled exclusively by the user. Repeated
@@ -361,7 +368,7 @@ def main(heartbeat=None):
     # In isolated mode only add the immutable directory of the OS helpers.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import web_keyboard
-    from browser_pad import BrowserPads
+    from browser_pad import BrowserPads, InputWatch
     from browser_input import pointer, send
 
     def dock(title):
@@ -405,6 +412,7 @@ def main(heartbeat=None):
         panel_up = panel.get_visible()
         tools = nav.tools
         pads.set_game(nav.locked(panel_up))
+        watch.update(bool(target))
         pads.set_virtual_pointer(nav.virtual)
         pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
         grid.set_visible(tools is not None)
@@ -649,7 +657,6 @@ def main(heartbeat=None):
 
     lease = GameLease()
     next_pulse = 0
-    input_timer = None
 
     def report():
         nonlocal next_pulse
@@ -666,7 +673,7 @@ def main(heartbeat=None):
             next_pulse = now + 3
 
     def refresh():
-        nonlocal active, target, nav, input_timer, focused_since, stream, game, watcher, overlay
+        nonlocal active, target, nav, focused_since, stream, game, watcher, overlay
         focused = screen.get_active_window()
         xid = xid_for(focused)
         # When its last client closes, Openbox may briefly retain the old
@@ -678,11 +685,11 @@ def main(heartbeat=None):
                 xid = None
         if active != xid:
             pads.set_pointer(False)
-            nav = Navigation()
             overlay = Overlay()
             active = xid
             focused_since = time.monotonic()
             kind = external_window(xid) if xid else None
+            nav = Navigation(main_stream=kind == "ZockoStream")
             game = kind == "Game"
             target = xid if kind and not game else None
             if watcher:
@@ -691,11 +698,6 @@ def main(heartbeat=None):
             watcher = StreamState(xid) if target else None
             if target:
                 pads.refocus()
-                if input_timer is None:
-                    input_timer = GLib.timeout_add(30, supervise(poll))
-            elif input_timer is not None:
-                GLib.source_remove(input_timer)
-                input_timer = None
             # A second launch may reuse an existing provider profile and
             # Chromium can ignore startup flags then. Request fullscreen once.
             # A sign-in popup needs a pointer and field navigation. The
@@ -715,6 +717,7 @@ def main(heartbeat=None):
             if visible != bool(overlay.until):
                 nav.index = nav.tools = None
                 paint()
+        watch.update(bool(target))
         return True
 
     def poll():
@@ -734,6 +737,12 @@ def main(heartbeat=None):
                 return True
             if "hold-keyboard" in actions:
                 toggle(direct=True)
+                return True
+            if nav.handoff(request, panel.get_visible()):
+                # Drop the pending batch, including any scroll/navigation
+                # generated just as the first live frames became visible.
+                set_mode(True)
+                report()
                 return True
             event = nav.field(request, panel.get_visible())
             if event:
@@ -779,8 +788,6 @@ def main(heartbeat=None):
             paint()
         return True
 
-    layout()
-    screen.connect("size-changed", layout)
     def supervise(callback):
         def tick():
             try:
@@ -791,10 +798,14 @@ def main(heartbeat=None):
                 Gtk.main_quit()
                 return False
         return tick
+    watch = InputWatch(GLib, pads, requests, supervise(poll))
+    layout()
+    screen.connect("size-changed", layout)
     GLib.timeout_add(180, supervise(refresh))
     try:
         Gtk.main()
     finally:
+        watch.close()
         if watcher:
             watcher.close()
         if requests is not None:

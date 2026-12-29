@@ -84,13 +84,18 @@ def requested(fd, since, now=None, *, target=None):
             return None
         since -= 0.180
     request = None
+    live = False
     if len(data) % STAMP.size == 0:
         for kind, stamp, xid in STAMP.iter_unpack(data):
             if target is not None and xid != target:
                 continue
             if since <= stamp <= now and now - stamp < 1:
-                request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
-    return request
+                # A stream hint must never supersede a keyboard/menu request.
+                if kind == b"g":
+                    live = target is not None
+                else:
+                    request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
+    return request or ("playing" if live else None)
 
 
 def notify(origin, stream, path=PIPE, *, target=0):
@@ -98,8 +103,13 @@ def notify(origin, stream, path=PIPE, *, target=0):
     if origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW)):
         return False
     kind = {SHOW: b"k", MENU: b"m", HIDE: b"h"}.get(stream.read(len(SHOW)))
-    if not kind:
-        return False
+    return bool(kind and _post(kind, target, path, stamp=stamp))
+
+
+def _post(kind, target, path=PIPE, *, stamp=None):
+    """Local only. The keyboard's native messaging protocol cannot post game hints."""
+    if stamp is None:
+        stamp = time.monotonic()
     try:
         fd = _open(path, os.O_WRONLY)
         try:

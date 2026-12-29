@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.12 · Controller und Cloud-Spiele auf dem Pi 5**\n\n"
+           "- **Luna und Xbox** · Nach einer Anmeldung im Hauptfenster beendet ZOCKO die Websteuerung beim ersten erkannten Live-Spiel automatisch. Die Erkennung braucht einige Sekunden. Anmeldefenster, Textfelder und Bildschirmtastatur bleiben geschützt. Bei Bedarf alle Tasten loslassen und **R3** drücken.\n"
+           "- **Weniger Hintergrundarbeit** · Die Browserhilfe wartet im Spielmodus auf Tasten und Tastaturanfragen, sofern Linux die getrennte Eingabefilterung unterstützt. Ein manueller Wechsel in den Webmodus bleibt möglich.\n"
+           "- **Pi 5** · Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** siehst du nach zwei Spielmessungen die Last auf allen vier CPU-Kernen. Drücke im Spiel Home und öffne das Menü innerhalb einer Minute.\n"
+           "- **System → Controller testen** · Der Wert **Roh** zeigt den Stickausschlag vor der ZOCKO-Totzone. Die Einstellungen externer Spiele bleiben unverändert.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Bedienung und Messwerte](https://github.com/NexoWatt/ZOCKO/blob/v0.12.12/os/README.md#spiele-und-bedienung). Getestet mit Chromium, simulierten Controllern und einer Linux-Testumgebung. Die Reaktionszeit bei 007 auf einem echten Pi 5 bleibt zu messen."
+           if tag == "v0.12.12" else "")
         + ("\n\n**ZOCKO OS 0.12.11 · Anmelden, Cloud-Spiele und Steam**\n\n"
            "- **Xbox und Ubisoft** · Anmeldefenster öffnen mit Websteuerung. Wähle das Textfeld mit R1 oder mit linkem Stick und A. Für die Tastatur im Spielmodus **View + Y** oder **Share + Dreieck** 0,8 Sekunden halten und loslassen. **B** schließt die Tastatur. **R3** schaltet von der Websteuerung ins Spiel.\n"
            "- **Luna und Xbox** · Im Profil **Direkt** reagiert der Videopuffer auch auf Standbilder und gehäufte Bildausfälle. Hilfsdienste prüfen im Spiel weniger Eingaben und Fenster. **Cloud → Dienste → Stream einstellen → Messwerte & Tests** zeigt bei erkannten Spielen die Wiedergabe in FPS und den Anteil verworfener Bilder.\n"

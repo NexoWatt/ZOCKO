@@ -189,6 +189,11 @@ const osStreams=(()=>{
         playback[0]>0&&playback[0]<=240&&playback[1]>=0&&playback[1]<=100){
        parts.push('Wiedergabe '+playback[0]+' FPS · '+playback[1]+' % verworfen');
      }
+     const cores=network?.coreLoad?.[p];
+     if(details&&pi&&Array.isArray(cores)&&cores.length===4&&
+        cores.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100)){
+       parts.push('CPU je Kern '+cores.join(' / ')+' %');
+     }
      return parts.length?(p==='luna'?'Luna':'Xbox')+' · '+parts.join(' · '):'';
    }).filter(Boolean);
    const detail=samples.length?samples.join(' / ')+'. ':'';

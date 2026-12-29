@@ -10,6 +10,24 @@ from browser_bar import Keyboard, Navigation, external_window
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_confirmed_playback_after_same_window_login(self):
+        nav = Navigation(main_stream=True)
+        self.assertTrue(nav.handoff("playing", False))
+        self.assertFalse(Navigation().handoff("playing", False))  # Login popup or ordinary web.
+        self.assertFalse(nav.handoff("playing", True))  # Visible keyboard.
+        for request in ("keyboard", "hide", "menu", None):
+            self.assertFalse(nav.handoff(request, False))
+        nav.index = 0
+        self.assertFalse(nav.handoff("playing", False))
+        nav.index = None
+        nav.tools = object()
+        self.assertFalse(nav.handoff("playing", False))
+        nav.tools = None
+        nav.game = True
+        self.assertFalse(nav.handoff("playing", False))
+        self.assertIsNone(nav.route("next", []))
+        self.assertEqual(nav.route("hold-pair", []), "switch")
+
     def test_only_stream_popups_start_in_web_mode(self):
         with patch("browser_bar.subprocess.run") as run:
             for name, role, expected in (

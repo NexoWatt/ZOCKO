@@ -2,10 +2,11 @@
 import itertools
 import os
 from pathlib import Path
+import select
 import struct
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parent / "bin"))
 sys.path.insert(0, str(Path(__file__).parent / "menu"))
@@ -97,6 +98,119 @@ class PollTests(unittest.TestCase):
     def send(self, writer, *events):
         os.write(writer, b''.join(events))
         return self.pads.poll()
+
+    def watch(self, poll, requests=None):
+        self.glib = Mock()
+        self.glib.IOCondition = type("IO", (), dict(IN=1, ERR=8, HUP=16, NVAL=32))
+        self.sources = {}
+        self.fds = {}
+        sequence = itertools.count(1)
+
+        def watch_fd(fd, priority, flags, callback):
+            source = next(sequence)
+            self.fds[fd] = source
+            self.sources[source] = lambda: callback(fd, 1)
+            return source
+
+        def timer(period, callback):
+            source = next(sequence)
+            self.sources[source] = callback
+            return source
+
+        self.glib.io_add_watch.side_effect = watch_fd
+        self.glib.timeout_add.side_effect = timer
+        self.glib.source_remove.side_effect = self.sources.pop
+        self.stub(bp.time, "monotonic", lambda: self.now)
+        watch = bp.InputWatch(self.glib, self.pads, requests, poll)
+        self.addCleanup(watch.close)
+        return watch
+
+    def test_idle_wake_on_epoll_and_request_pipe_and_stop_on_blur(self):
+        q, push = os.pipe2(os.O_NONBLOCK)
+        self.addCleanup(os.close, q)
+        self.addCleanup(os.close, push)
+        actions = []
+
+        def poll():
+            actions.extend(self.pads.poll())
+            if select.select([q], [], [], 0)[0]:
+                actions.append(os.read(q, 1))
+            return True
+
+        watch = self.watch(poll, q)
+        self.pads.set_game(True)
+        watch.update(True)
+        self.glib.timeout_add.assert_called_once_with(500, watch._tick)
+        ep = self.pads.selector.fileno()
+        self.assertEqual(set(self.fds), {ep, q})
+        # A device added after watch setup wakes the existing epoll fd.
+        w = self.plug()
+        watch.update(True)
+        self.assertEqual(len(self.sources), 3)
+        self.assertFalse(select.select([ep, q], [], [], 0)[0])
+        os.write(w, event(314) + tap(315, 1_300_000) + event(314, 0))
+        self.assertEqual(select.select([ep, q], [], [], 0)[0], [ep])
+        self.sources[self.fds[ep]]()
+        self.assertEqual(actions, ["hold-pair"])
+        self.now += .100
+        os.write(push, b'k')
+        self.assertEqual(select.select([ep, q], [], [], 0)[0], [q])
+        self.sources[self.fds[q]]()
+        self.assertEqual(actions, ["hold-pair", b'k'])
+        self.assertFalse(select.select([ep, q], [], [], 0)[0])
+        self.pads.set_game(False)
+        watch.update(True)
+        self.glib.timeout_add.assert_called_with(30, watch._tick)
+        self.assertEqual(len(self.sources), 1)
+        watch.update(False)
+        watch.update(False)
+        self.assertFalse(self.sources)
+        self.assertEqual(self.send(w, tap(304)), ('ok',))
+
+    def test_idle_backoff_undrained_request_and_retry(self):
+        q, push = os.pipe2(os.O_NONBLOCK)
+        self.addCleanup(os.close, q)
+        self.addCleanup(os.close, push)
+        poll = Mock(return_value=True)
+        watch = self.watch(poll, q)
+        self.pads.set_game(True)
+        watch.update(True)
+        os.write(push, b'k')  # New popup. Previous target must not consume this.
+        self.assertTrue(self.sources[self.fds[q]]())
+        self.assertFalse(self.sources[self.fds[q]]())
+        poll.assert_called_once_with()
+        self.assertEqual(len(self.sources), 1)
+        self.assertEqual(os.read(q, 1), b'k')
+        self.now += .18
+        watch.update(True)
+        self.glib.timeout_add.assert_called_with(30, watch._tick)
+        self.now += .4
+        watch.update(True)
+        self.assertEqual(len(self.sources), 3)
+        poll.return_value = False
+        self.assertFalse(self.sources[self.fds[q]]())
+        self.assertFalse(self.sources)
+
+    def test_idle_watch_fallback_after_partial_setup(self):
+        watch = self.watch(Mock(return_value=True), 42)
+        self.pads.set_game(True)
+        self.glib.io_add_watch.side_effect = [10, OSError()]
+        self.sources[10] = None
+        watch.update(True)
+        self.assertNotIn(10, self.sources)
+        self.assertEqual(len(self.sources), 1)
+        self.glib.timeout_add.assert_called_once_with(30, watch._tick)
+        watch.update(False)
+        self.assertFalse(self.sources)
+
+    def test_unsupported_axis_mask_keeps_timer(self):
+        self.mask_supported = False
+        self.pads.set_game(True)
+        self.plug()
+        watch = self.watch(Mock(return_value=True))
+        watch.update(True)
+        self.glib.io_add_watch.assert_not_called()
+        self.glib.timeout_add.assert_called_once_with(30, watch._tick)
 
     def test_only_mask_game_reader_and_resync_on_return_to_web(self):
         self.pads.set_pointer(True)

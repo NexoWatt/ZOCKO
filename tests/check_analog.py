@@ -103,6 +103,7 @@ def run():
         p.evaluate("padAxes('android:abcd#3',[.1,0,-.56,0,.25,.71])")
         state = p.evaluate('ZPad.read()')
         assert state['lx']==0 and abs(state['rx']+.5)<1e-6 and state['lt']==.25 and state['rt']==.71
+        assert p.locator('.pad-reading small').all_inner_texts()==['Roh 10 %','Roh 56 %']
         assert p.locator('.pad-values output').all_inner_texts()==['25 %','71 %']
         key('start');key('r');key('y')
         assert '14 %' in p.inner_text('.pad-label') and '105 %' in p.inner_text('.pad-label')
@@ -175,8 +176,12 @@ def run():
 
         p = page(WEB_MOCK)
         tap('page:3');tap('test')
+        p.evaluate("pads[0].axes=[.06,.08,0,0]")
+        until(p,"document.querySelector('.pad-reading small').textContent==='Roh 10 %'")
+        assert p.evaluate("ZPad.read().lx===0 && ZPad.read().ly===0")
         p.evaluate("pads[0].axes=[.44,0,1,-1];pads[0].buttons[6].value=.42;pads[0].buttons[7].value=.92")
         until(p,'ZPad.read().rt===.92')
+        assert p.locator('.pad-reading small').all_inner_texts()==['Roh 44 %','Roh 100 %']
         state = p.evaluate('ZPad.read()')
         assert state['lt']==.42 and .35<state['lx']<.38 and .70<state['rx']<.71 and -.71<state['ry']<-.70
         p.evaluate('pads[0].connected=false')
