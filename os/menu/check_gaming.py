@@ -765,6 +765,7 @@ def test(browser, pc):
     live['networkHealth']=dict(luna=[4,5,7,1920,1080,60,13,1,37],xbox=[6,0,9,1280,720,60,-1,2])
     live['playback']=dict(luna=[54,10],xbox=[60,0])
     live['coreLoad']=dict(luna=[0,25,100,98],xbox=[100,100,100,100])
+    live['resourceLoad']=dict(luna=[26,0,9,500,960],xbox=[-1,4,0,-1,-1])
     for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
         tap('cloud:buffer','main')
         expect(page.locator('#popup')).to_contain_text('RTT 37 ms · Browser ca. 36 ms')
@@ -784,8 +785,26 @@ def test(browser, pc):
             expect(page.locator('#popup')).to_contain_text('CPU je Kern 0 / 25 / 100 / 98 %')
             expect(page.locator('#popup')).to_contain_text('CPU je Kern 100 / 100 / 100 / 100 %')
         check_tv_dialog(page,'Messwerte & Tests')
+        resources=page.locator('#popup [data-action="cloud:buffer-resources"]')
+        if pc or key=='default':
+            expect(resources).to_have_count(0)
+        else:
+            if key=='buffer':
+                live.pop('resourceLoad')  # The samples expire before the next request.
+            tap('cloud:buffer-resources')
+            if key=='direct':
+                table=page.locator('.stream-load')
+                expect(table.locator('thead th')).to_have_text(['Messwert','Luna','Xbox'])
+                expect(table.locator('td')).to_have_text(['26 %','–','0 %','4 %','9 %','0 %','500 MHz','–','960 MHz','–'])
+            else:
+                expect(page.locator('#popup')).to_contain_text('Keine aktuelle Messung')
+                expect(page.locator('.stream-load')).to_have_count(0)
+            check_tv_dialog(page,'Pi 5 · Wartezeiten & GPU')
+            tap('cloud:buffer-details')
+            expect(page.locator('#popup')).to_contain_text('CPU je Kern')
         if key=='buffer':
             live['coreLoad']=dict(luna=[0,25,101,98],xbox=[False,1,2,3])
+            live['resourceLoad']=dict(luna=[101,0,0,500,960],xbox=[True,0,0,500,960])
         tap('cloud:buffer')
         tap('cloud:buffer-'+key)
         for profile in ('luna','luna-compat'):

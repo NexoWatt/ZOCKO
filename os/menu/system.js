@@ -1,5 +1,8 @@
 // OS-only menu. Settings stay in a single list so every action remains directly
 // reachable by touch, gamepad and keyboard, including while an update is active.
+// On X11 an external fullscreen game can cover a still-visible launcher.
+function osFocused(){return !document.hidden&&document.hasFocus()}
+
 const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
@@ -93,12 +96,14 @@ const osSystem=(()=>{
  function watch(root){
    async function tick(){
      if(!root.isConnected)return;
-     if(!document.hidden){
+     if(osFocused()){
        let next;
        try{next=await hostAPI('os',{action:'performance'})}catch{}
        if(!root.isConnected)return;
-       stats(root,next?.ok?next:{});
-       root.querySelector('.os-live').textContent=next?.ok?'Live':'Messung unterbrochen';
+       if(osFocused()){
+         stats(root,next?.ok?next:{});
+         root.querySelector('.os-live').textContent=next?.ok?'Live':'Messung unterbrochen';
+       }
      }
      setTimeout(tick,2000);
    }

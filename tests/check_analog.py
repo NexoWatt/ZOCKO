@@ -15,6 +15,71 @@ window.pads=[{index:2,id:'Gamepad',mapping:'standard',connected:true,
   buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]}];
 Object.defineProperty(navigator,'getGamepads',{value:()=>[null,null,...pads]});
 """
+PAIR_MOCK = """
+window.pads=[0,1].map(index=>({index,id:'Pro Controller',mapping:'standard',connected:true,
+  buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]}));
+Object.defineProperty(navigator,'getGamepads',{value:()=>pads});
+"""
+
+
+def check_pair(p):
+    def tap(key):
+        p.locator('[data-action="'+key+'"]').first.tap()
+
+    def frames():
+        p.evaluate("()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+
+    def press(index):
+        for value in (True,False):
+            p.evaluate('([index,value])=>pads[index].buttons[1].pressed=value',[index,value])
+            frames()
+
+    shared = "2 Pads teilen dieses Profil."
+    label = p.locator('.pad-label span').first
+    tap('page:3');tap('test')
+    for i,axis in enumerate((.13,-.13)):
+        p.evaluate('([i,x])=>pads[i].axes[0]=x',[i,axis])
+        frames()
+        assert label.inner_text()==f'Browser-Pad {i+1} · Pro Controller'
+    assert p.evaluate('ZPad.read(0).lx>0 && ZPad.read(1).lx<0')
+    assert shared in p.inner_text('#popup')
+    tap('pad:tune')
+    p.evaluate('pads[0].axes[0]=.6')
+    frames()
+    assert label.inner_text().startswith('Browser-Pad 2')
+    assert shared in p.inner_text('#popup')
+    for w,h in [(640,360),(800,360),(390,844),(1280,720)]:
+        p.set_viewport_size(dict(width=w,height=h))
+        assert p.locator('#popup .dialog').evaluate(
+            'b=>b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1'),(w,h)
+    p.evaluate('pads[0].connected=false')
+    frames()
+    assert shared not in p.inner_text('#popup')
+    p.evaluate("pads[0].axes[0]=.13;pads[0].connected=true;pads[0].mapping=''")
+    frames()
+    assert shared not in p.inner_text('#popup')  # Same name, different profile.
+    p.evaluate("pads[0].mapping='standard'")
+    frames()
+    assert shared in p.inner_text('#popup')
+    tap('pad:dead+');tap('pad:keep')
+    assert p.evaluate('ZPad.read(0).lx===0 && ZPad.read(1).lx===0')
+    tap('mapping')
+    assert shared in p.inner_text('#popup')
+    tap('pad:start');press(1);press(0)
+    assert 'Browser-Pad 2' in p.inner_text('#modal-title')
+    tap('pad:finish')
+    assert 'Browser-Pad 2' in p.inner_text('#popup') and shared in p.inner_text('#popup')
+    tap('pad:save')
+    assert p.evaluate("""() => ['sticks','pad'].every(k=>{
+        const prefix='zocko.'+k+'.v1.';
+        const keys=Object.keys(localStorage).filter(key=>key.startsWith(prefix));
+        return keys.length===1 && keys[0]===prefix+'web/Pro Controller/standard/17/4';
+    })""")
+    tap('test')
+    for i in (0,1):
+        press(i)
+        assert p.inner_text('.testkey')=='A' and label.inner_text().startswith(f'Browser-Pad {i+1}')
+    print('OK · Two identical browser pads, live labels, shared calibration and button profile')
 
 
 def check_polling(browser):
@@ -186,6 +251,9 @@ def run():
         assert state['lt']==.42 and .35<state['lx']<.38 and .70<state['rx']<.71 and -.71<state['ry']<-.70
         p.evaluate('pads[0].connected=false')
         until(p,'Object.values(ZPad.read()).every(n=>n===0)')
+        p.close()
+        p = page(PAIR_MOCK)
+        check_pair(p)
         p.close()
         browser.close()
         assert not errors,errors

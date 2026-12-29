@@ -3,6 +3,7 @@ from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import re
+import select
 import stat
 import struct
 import sys
@@ -27,6 +28,52 @@ DIR = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW
 READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 NUMBER = re.compile(r' \([0-9]+\)(?=\.[^.]+$)')
 END = struct.Struct('<4s4H2IH')
+
+
+class InboxWatch:
+    """Skip repeat directory walks only while Linux confirms an idle inbox."""
+    # MODIFY, ATTRIB, CLOSE_WRITE, MOVED_FROM/TO, CREATE, DELETE, DELETE_SELF,
+    # MOVE_SELF. Never use event names to choose a file to open or import.
+    CHANGES = 0x002 | 0x004 | 0x008 | 0x040 | 0x080 | 0x100 | 0x200 | 0x400 | 0x800
+
+    def __init__(self):
+        self.fd = None
+        self.retry = 0
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def quiet(self, folder):
+        now = time.monotonic()
+        if sys.platform != 'linux' or now < self.retry:
+            return False
+        try:
+            info = os.fstat(folder)
+            key = info.st_dev, info.st_ino, info.st_mtime_ns
+            if self.fd is not None:
+                # Any event, overflow or invalidation requires a fresh scan.
+                if key == self.key and now < self.deadline and not self.events.poll(0):
+                    return True
+                self.close()
+            # Watch the verified directory before walking it. Writes during
+            # the scan then invalidate the result at the next worker tick.
+            import ctypes
+            libc = ctypes.CDLL(None)
+            fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+            if fd < 0:
+                raise OSError
+            self.fd = fd
+            if libc.inotify_add_watch(fd, f'/proc/self/fd/{folder}'.encode(), self.CHANGES) < 0:
+                raise OSError
+            self.events = select.poll()
+            self.events.register(fd, select.POLLIN)
+            self.key, self.deadline = key, now + 30
+        except (AttributeError, ImportError, OSError, ValueError):
+            self.close()
+            self.retry = now + 60
+        return False
 
 
 @contextmanager
@@ -175,6 +222,8 @@ class Downloads:
         self.revision = 0
         self.status = dict(free=0, total=0, revision=0, items=[])
         self.stop = threading.Event()
+        self.watch = InboxWatch()
+        self.settled = False
         self.thread = threading.Thread(target=self._run, name='ZOCKO downloads', daemon=True)
 
     def start(self):
@@ -200,9 +249,13 @@ class Downloads:
                     os.setpriority(os.PRIO_PROCESS, tid, IMPORT_NICE)
             except (AttributeError, OSError):
                 pass  # The importer still works where priority changes are denied.
-        while not self.stop.is_set():
-            self.scan()
-            self.stop.wait(1.25)
+        try:
+            while not self.stop.is_set():
+                self.scan()
+                self.stop.wait(1.25)
+        finally:
+            with self.guard:
+                self.watch.close()
 
     def _import(self, inbox, name, info):
         if not safe(name) or not info.st_size or info.st_mode & 0o111:
@@ -271,6 +324,15 @@ class Downloads:
         try:
             with directory(self.inbox) as inbox:
                 free, total = space(inbox)
+                # Keep the regular tick for active transfers, pending imports
+                # and small folders. Explicit scans always see current files.
+                if (threading.current_thread() is self.thread and self.settled
+                        and self.revision == self.status['revision']):
+                    if self.watch.quiet(inbox):
+                        self.status = dict(self.status, free=free, total=total)
+                        return
+                else:
+                    self.watch.close()
                 records = []
                 with os.scandir(inbox) as entries:
                     for i, entry in enumerate(entries):
@@ -285,7 +347,7 @@ class Downloads:
                         if stat.S_ISREG(info.st_mode):
                             records.append((entry.name, info))
                 records.sort(key=lambda pair: pair[1].st_mtime_ns, reverse=True)
-                items, cache = {}, {}
+                cache = {}
                 budget = 6
                 # Process Chromium's first copy before its numbered duplicates
                 # even if both completed while the launcher was closed.
@@ -313,17 +375,30 @@ class Downloads:
                         if result[0] == 'library':
                             self.revision += 1
                     cache[name] = identity(info), result
+                # Only allocate display records for the bounded visible list.
+                # A download in progress still outranks newer finished files.
+                running, recent = [], []
+                for name, info in records:
+                    result = cache[name][1]
+                    queue = running if result and result[0] == 'running' else recent
+                    if len(queue) < MAX_ITEMS:
+                        queue.append((name, info, result))
+                    if len(running) == MAX_ITEMS:
+                        break
+                items = []
+                for name, info, result in (running + recent)[:MAX_ITEMS]:
                     state, system, detail = result or ('complete', '', 'Datei wird geprüft.')
-                    items[name] = dict(name=name, time=int(info.st_mtime), received=info.st_size,
-                                       total=0 if partial else info.st_size, state=state,
-                                       system=system, detail=detail)
-                # Keep long transfers visible while a batch of short ones
-                # finishes. Their mtimes can lag behind between network writes.
-                ordered = [items[name] for name, _ in records]
-                ordered.sort(key=lambda item: item['state'] != 'running')
-                items = ordered[:MAX_ITEMS]
+                    items.append(dict(name=name, time=int(info.st_mtime), received=info.st_size,
+                                      total=0 if state in ('running','partial') else info.st_size,
+                                      state=state, system=system, detail=detail))
                 self.cache = cache
+                self.settled = (len(cache) >= MAX_ITEMS and
+                                all(result and result[0] != 'running' for _, result in cache.values()))
+                if not self.settled:
+                    self.watch.close()
         except (OSError, ValueError):
+            self.settled = False
+            self.watch.close()
             free, total = 0, 0
             items = [dict(name='Downloads', time=0, received=0, total=0, state='error', system='',
                           detail='Downloadordner nicht verfügbar.')]

@@ -28,6 +28,8 @@ LIVE_SECONDS = 10
 HEALTH_SECONDS = 60
 HEALTH_MAX = (4000, 1000, 2000, 8192, 8192, 240, 4000, 5, 10000)
 CPU_STAT = Path("/proc/stat")
+PRESSURE = Path("/proc/pressure")
+DEVFREQ = Path("/sys/class/devfreq")
 
 
 def title(provider, address):
@@ -77,6 +79,65 @@ def valid_cores(value):
             all(type(n) is int and 0 <= n <= 100 for n in value))
 
 
+def valid_resources(value):
+    """CPU, memory and I/O pressure in percent, current and maximum V3D MHz."""
+    return (type(value) is list and len(value) == 5 and all(type(n) is int for n in value)
+            and all(-1 <= n <= 100 for n in value[:3])
+            and all(n == -1 or 1 <= n <= 10000 for n in value[3:])
+            and any(n != -1 for n in value))
+
+
+def pressure_us(resource):
+    # PSI's "some" total is cumulative microseconds. The avg10 values
+    # include time outside this game interval, so do not substitute them.
+    try:
+        with (PRESSURE / resource).open("rb") as stream:
+            row = stream.readline(512).strip()
+        match = re.fullmatch(rb"some(?:\s+avg(?:10|60|300)=\d+(?:\.\d+)?)*\s+total=(\d{1,20})", row)
+        if match and (total := int(match[1])) < 1 << 64:
+            return total
+    except OSError:
+        pass
+    return None
+
+
+def v3d_clocks():
+    """Use only a unique V3D device. Never substitute a display or CPU clock."""
+    def is_v3d(node):
+        # A platform device can be named e.g. 1002000000.gpu. In that
+        # case only the bound driver identifies it as V3D.
+        try:
+            return (node / "device/driver").readlink().name == "v3d"
+        except OSError:
+            return re.fullmatch(r"(?:[a-fA-F0-9]+\.)?v3d", node.name)
+
+    def mhz(path):
+        try:
+            raw = path.read_bytes().strip()
+            if raw.isdigit() and len(raw) <= 11 and 1_000_000 <= (hz := int(raw)) <= 10_000_000_000:
+                return round(hz / 1_000_000)
+        except OSError:
+            pass
+        return -1
+
+    try:
+        devices = [node for node in DEVFREQ.iterdir() if is_v3d(node)]
+        if len(devices) == 1:
+            return [mhz(devices[0] / key) for key in ("cur_freq", "max_freq")]
+    except OSError:
+        pass
+    return [-1, -1]
+
+
+def resource_load(before, after, elapsed):
+    interval = round(elapsed * 1_000_000)
+    waits = []
+    for previous, current in zip(before, after):
+        delta = current - previous if current is not None and previous is not None else -1
+        waits.append(round(100 * delta / interval) if interval > 0 and 0 <= delta <= interval else -1)
+    return waits + v3d_clocks()
+
+
 def core_ticks():
     """System-wide busy and idle ticks on the Pi 5. Only read the CPU rows."""
     try:
@@ -112,7 +173,7 @@ def core_load(before, after):
 
 # Independent expiry so a fresh screen measurement cannot revive old network data.
 VIDEO_METRICS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
-MEASUREMENTS = {**VIDEO_METRICS, "coreLoad": valid_cores}
+MEASUREMENTS = {**VIDEO_METRICS, "coreLoad": valid_cores, "resourceLoad": valid_resources}
 
 
 def visit(games, item):
@@ -165,7 +226,7 @@ def serve(handoff=None):
     provider=hello["provider"]
     path=endpoint(provider)
     import boost
-    sample_cpu = boost.pi5()
+    sample_pi = boost.pi5()
     baseline = None
     with socket.socket(socket.AF_UNIX) as server:
         if os.path.lexists(path):
@@ -227,16 +288,21 @@ def serve(handoff=None):
                             if pad_pending and msg.get("padReady") is True and handoff:
                                 pad_pending=False
                                 handoff(provider)
-                            # Use only consecutive live video ticks. Never trust a CPU
-                            # reading from Chromium, nor mix a pause into the average.
-                            if sample_cpu and (baseline is None or now >= baseline[0]+2):
+                            # Only consecutive live intervals count. Never accept
+                            # kernel measurements from Chromium or include a pause.
+                            if sample_pi and (baseline is None or now >= baseline[0]+2):
                                 ticks = core_ticks()
+                                pressure = [pressure_us(name) for name in ("cpu", "memory", "io")]
                                 readings.pop("coreLoad", None)
-                                if ticks and baseline and now-baseline[0] < LIVE_SECONDS:
-                                    loads = core_load(baseline[1], ticks)
+                                readings.pop("resourceLoad", None)
+                                if baseline and now-baseline[0] < LIVE_SECONDS:
+                                    loads = core_load(baseline[1], ticks) if ticks and baseline[1] else None
                                     if valid_cores(loads):
                                         readings["coreLoad"] = dict(at=now,game=games[0]["id"],values=loads)
-                                baseline = (now, ticks) if ticks else None
+                                    resources = resource_load(baseline[2], pressure, now-baseline[0])
+                                    if valid_resources(resources):
+                                        readings["resourceLoad"] = dict(at=now,game=games[0]["id"],values=resources)
+                                baseline = (now, ticks, pressure)
                             for key, valid in VIDEO_METRICS.items():
                                 # Bind playback to the verified live sample. Ordinary video
                                 # updates can describe trailers on the provider's game page.

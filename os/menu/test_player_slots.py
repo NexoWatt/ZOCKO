@@ -99,6 +99,23 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual(pads[0]["id"], before)
         self.assertEqual(len({p["id"] for p in pads}), 3)
 
+    def test_two_same_name_pro_pads_with_motion_nodes_and_reversed_reconnect(self):
+        # Synthetic HID identities, not an assumed vendor or product ID.
+        pair = dict(vendor=0x1234, product=0x5678, name='Pro Controller', bus=5)
+        for n in (2, 4):
+            serial = f'01:02:03:04:05:0{n}'
+            self.add(n, **pair, serial=serial)
+            self.add(n+1, **pair, serial=serial, keys=(), axes=(0, 1, 2, 3, 4, 5))
+        one, two = ps.snapshot()
+        self.assertNotEqual(one["id"],two["id"])
+        ps.assign(two["id"],1)
+        (self.sys / "event4").rename(self.sys / "gone")
+        self.assertEqual(ps.snapshot(refresh=True)[0]["id"],one["id"])
+        self.add(1, **dict(pair,bus=3),serial='01-02-03-04-05-04')
+        restored=ps.snapshot(refresh=True)
+        self.assertEqual([(p["id"],p["slot"]) for p in restored],[(two["id"],1),(one["id"],2)])
+        self.assertNotIn("01:02:03",self.file.read_text())
+
     def test_temporary_master_does_not_replace_preference(self):
         self.add(1)
         self.add(2)

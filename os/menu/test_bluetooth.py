@@ -65,6 +65,29 @@ class Pairing(unittest.TestCase):
         self.io.pending[1][3](error)
         self.assertEqual(self.c.message, "Verbunden.")
 
+    def test_two_pro_pads_connect_input_only_for_the_selected_device(self):
+        self.assertIsNone(bt.kind_of(dict(Name='GGiking')))
+        self.assertIsNone(bt.kind_of(dict(Name='GGiking', UUIDs=['audio'])))
+        self.assertEqual(bt.kind_of(dict(Name='GGiking', UUIDs=[bt.HOG])), 'pad')
+        for label in ('Pro Controller', 'GGiking Wireless Pro Controller', 'Nintendo Switch Pro Controller'):
+            self.assertEqual(bt.kind_of(dict(Alias=label)), 'pad')
+            self.assertFalse(bt.reconnectable(dict(Name=label, Trusted=True, Bonded=True)))
+            self.assertTrue(bt.reconnectable(dict(Name=label, Trusted=True, Bonded=True, UUIDs=[bt.HID])))
+            self.assertEqual(bt.kind_of(dict(Name=label, Icon='input-keyboard')), 'keyboard')
+        self.io.device.update(Name="Pro Controller")
+        other = dict(self.io.device, Address="11:22:33:44:55:88")
+        path = A + "/dev_" + other["Address"].replace(":", "_")
+        self.io.tree[path] = {bt.DEVICE: other}
+        self.assertEqual(len(self.send("scan")["devices"]), 2)
+        self.assertTrue(self.send("pair", id=other["Address"])["busy"])
+        other.update(Paired=True, Connected=True)
+        self.io.pending[0][2]()
+        self.assertEqual([x[:2] for x in self.io.pending], [(path,"Pair"),(path,"Connect")])
+        self.assertTrue(other["Trusted"])
+        self.assertNotIn("Trusted", self.io.device)
+        self.io.pending[1][2]()
+        self.assertFalse(self.send("status")["busy"])
+
     def test_idle_hidden_and_disconnect(self):
         self.assertEqual(self.send("status")["devices"], [])
         self.assertEqual(self.io.radio, dict(Powered=True, Pairable=False, Discoverable=False))

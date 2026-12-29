@@ -158,6 +158,35 @@ class Profiles(unittest.TestCase):
             self.assertEqual([ports[f'input_player{x}_joypad_index'] for x in range(1,5)],
                              ['0','2','3','1'])
 
+    def test_two_matching_pads_share_mapping_but_have_independent_ports(self):
+        # Standard position codes, digital lower triggers and a capture button.
+        keys = (304, 305, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318)
+        for hat in (True, False):
+            with self.subTest(hat=hat):
+                limits = {axis: (-32767, 32767) for axis in (0, 1, 3, 4)}
+                if hat:
+                    limits.update({16: (-1, 1), 17: (-1, 1)})
+                sample = device('Fixture Pad', bus=5, keys=keys if hat else keys+(544, 545, 546, 547),
+                                axes=tuple(limits), axis_ranges=limits)
+                pads = [dict(sample, path=f'/dev/input/event{n}', index=i) for i, n in enumerate((3, 8))]
+                seats = [dict(p, kind='gamepad', slot=i+1) for i, p in enumerate(pads)]
+                with patch.object(ep, 'inventory', return_value=pads), \
+                        patch.object(ep.player_slots, 'snapshot', return_value=seats), \
+                        patch.object(ep, '_udev_paths', return_value=[pads[1]['path'], pads[0]['path']]):
+                    args = ep.configure(self.command, 'n64', 'retroarch')
+                config = Path(args[2])
+                active = ep._settings(config.read_text())
+                self.assertEqual([active[f'input_player{i}_joypad_index'] for i in (1, 2)], ['1', '0'])
+                profile, = (config.parent / 'udev').glob('zocko-*.cfg')
+                bindings = ep._settings(profile.read_text())
+                self.assertEqual([bindings[f'input_{b}_btn'] for b in
+                                  ('b', 'a', 'x', 'y', 'l', 'r', 'l2', 'r2', 'select', 'start', 'l3', 'r3')],
+                                 ['0', '1', '2', '3', '5', '6', '7', '8', '9', '10', '12', '13'])
+                directions = ('up', 'down', 'left', 'right')
+                self.assertEqual([bindings[f'input_{d}_btn'] for d in directions],
+                                 ['h0'+d for d in directions] if hat else ['14', '15', '16', '17'])
+                self.assertEqual(bindings['input_r_y_plus_axis'], '+3')
+
     def test_single_unmatched_or_reused_node_keeps_other_assignments(self):
         pads = [device(path='/dev/input/event'+str(i), index=i) for i in range(4)]
         players = [dict(pads[0],slot=4,kind='gamepad'), dict(pads[2],slot=1,kind='gamepad'),

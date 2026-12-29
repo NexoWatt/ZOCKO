@@ -5,6 +5,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -40,6 +41,69 @@ class DownloadsTests(unittest.TestCase):
         for _ in range(count):
             self.monitor.scan()
         return {i['name']: i for i in self.monitor.snapshot()['items']}
+
+    def idle_worker(self):
+        # Exercise individual worker ticks without sleeps or a second thread.
+        self.enterContext(mock.patch.object(self.monitor, 'thread', threading.current_thread()))
+        self.addCleanup(self.monitor.watch.close)
+        for i in range(d.MAX_ITEMS):
+            path = self.inbox / f'{i}.part'
+            path.touch()
+            os.utime(path, (1, 1))
+        self.poll()
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux inotify')
+    def test_idle_worker_notices_new_download_and_in_place_write(self):
+        self.idle_worker()
+        self.assertIsNotNone(self.monitor.watch.fd)
+        with mock.patch.object(os, 'scandir', wraps=os.scandir) as walks:
+            with mock.patch.object(d, 'space', return_value=(17, 200)):
+                self.poll(5)
+                self.assertEqual(self.monitor.snapshot()['free'], 17)
+                walks.assert_not_called()
+            temp = self.inbox / 'New.nes.crdownload'
+            temp.write_bytes(NES)
+            self.assertEqual(self.poll(1)[temp.name]['state'], 'running')
+            self.poll(1)
+            self.assertEqual(walks.call_count, 2)
+            done = temp.rename(self.inbox / 'New.nes')
+            self.assertEqual(self.poll(1)[done.name]['state'], 'complete')
+            self.assertEqual(self.poll(1)[done.name]['state'], 'library')
+            self.assertEqual((self.library / 'nes' / done.name).read_bytes(), NES)
+            self.poll(2)
+            walks.reset_mock()
+            self.poll(1)
+            walks.assert_not_called()
+            # Directory mtime does not change on writes to existing files.
+            (self.inbox / '0.part').write_bytes(b'changed')
+            self.assertEqual(self.poll(1)['0.part']['received'], 7)
+            self.assertEqual(walks.call_count, 1)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux inotify')
+    def test_idle_worker_rechecks_and_reopens_replaced_inbox(self):
+        self.idle_worker()
+        with mock.patch.object(os, 'scandir', wraps=os.scandir) as walks:
+            self.poll(1)
+            walks.assert_not_called()
+            self.monitor.watch.deadline = 0
+            self.poll(1)
+            self.monitor.revision += 1
+            self.poll(1)
+            self.assertEqual(walks.call_count, 2)
+            self.assertEqual(self.monitor.snapshot()['revision'], 1)
+            self.poll()
+            self.inbox.rename(self.root / 'old')
+            self.inbox.mkdir()
+            self.assertFalse(self.poll(1))
+            self.assertIsNone(self.monitor.watch.fd)
+
+    def test_idle_worker_falls_back_when_watch_is_denied(self):
+        with mock.patch('ctypes.CDLL', side_effect=OSError):
+            self.idle_worker()
+            self.assertIsNone(self.monitor.watch.fd)
+            with mock.patch.object(os, 'scandir', wraps=os.scandir) as walks:
+                self.poll(3)
+                self.assertEqual(walks.call_count, 3)
 
     def games(self):
         return [p for p in self.library.rglob('*') if p.is_file()]
