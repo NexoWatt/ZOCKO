@@ -11,7 +11,7 @@ def verify_remote(root):
     wm = ElementTree.parse(base / "console/openbox.xml")
     fullscreen = {rule.get("class") for rule in wm.findall(".//{*}application")
                   if rule.get("type") == "normal" and rule.findtext("{*}fullscreen") == "yes"}
-    if not {"Chiaki", "Moonlight", "com.moonlight_stream.Moonlight"} <= fullscreen:
+    if not {"ZockoConsole", "Chiaki", "Moonlight", "com.moonlight_stream.Moonlight"} <= fullscreen:
         raise ValueError("Missing kiosk fullscreen rules for Remote Play")
     apps = json.loads((root / "usr/share/zocko/linux/catalog.json").read_text())["apps"]
     commands = {app["id"]: app["linux"]["commands"] for app in apps

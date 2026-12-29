@@ -69,6 +69,25 @@ def launch_native(argv, game_id=None, n64="auto", *, quiet=False, session_id=Non
         return proc
 
 
+def _launch_steam(spawn, resources):
+    """Keep the thread that started bubblewrap alive until Steam exits."""
+    from concurrent.futures import Future
+    started = Future()
+
+    def owner():
+        try:
+            proc = spawn()
+        except BaseException as exc:
+            started.set_exception(exc)  # The caller releases its update lock.
+            return
+        with resources:
+            started.set_result(proc)
+            proc.wait()
+
+    threading.Thread(target=owner, daemon=True).start()
+    return started.result()
+
+
 def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
@@ -87,9 +106,24 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             argv = n64_session.command(argv, n64, resources, game_id=game_id)
         elif n64 != "auto":
             raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
-        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
-                                pass_fds=(session.fileno(),),
-                                **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
+        env = None
+        if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
+            import stream_performance
+            env = stream_performance.mesa_environment(argv)
+
+        def spawn():
+            return subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
+                                    pass_fds=(session.fileno(),),
+                                    **({"env": env} if env is not None else {}),
+                                    **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
+
+        # Linux delivers bubblewrap's parent-death signal when the spawning
+        # thread exits, even if the HTTP server and process session live on.
+        if (argv and argv[0] == "/usr/bin/bwrap" and "--die-with-parent" in argv
+                and "/home/zocko/.local/share/Steam/steamrtarm64/steam" in argv
+                and os.uname().machine == "aarch64"):
+            return _launch_steam(spawn, resources)
+        proc = spawn()
     except BaseException:
         resources.close()
         raise
@@ -375,7 +409,8 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
-    if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play"):
+    if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play",
+                                          "boost-stop", "boost-stream", "boost-cloud-on", "boost-cloud-off"):
         return booster.handle(request)
     if updates is not None and action in ("rom-usb-status", "rom-usb-open", "rom-usb-eject",
                                          "rom-usb-remember", "rom-usb-forget"):
@@ -620,6 +655,9 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("boost-stop", "boost-stream"):
+        # Native X11 helper only. The launcher UI never supplies a process ID.
+        return {"ok":False}
     if action in ("sessions", "session-resume", "session-end"):
         import game_sessions
         return game_sessions.request(data)
@@ -656,6 +694,12 @@ def request(data):
         return net_probe.request(data)
     if action in ("players", "assign-player"):
         return player_request(data)
+    if action == "pad-measure":
+        if (os.getuid() != USER or os.geteuid() != USER
+                or data not in ({"action":"pad-measure"}, {"action":"pad-measure", "stick":"right"})):
+            return {"ok": False}
+        import pad_measure
+        return pad_measure.measure(right=data.get("stick") == "right")
     if action in ("hdmi-status", "hdmi-test", "hdmi-keep", "hdmi-restore"):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok":False}
@@ -666,7 +710,7 @@ def request(data):
                 return {"ok":False,"error":"Speichere und beende zuerst das laufende Spiel."}
         import hdmi_test
         return hdmi_test.request(data)
-    if action in ("hardware", "performance"):
+    if action in ("hardware", "performance", "display-mode"):
         import hardware
         return hardware.request(data)
     if isinstance(action, str) and action.startswith("audio-"):

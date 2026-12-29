@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.13."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.14."""
 from pathlib import Path
 import json
 import shutil
@@ -23,7 +23,7 @@ def replace_part(source, start, end, value):
 def backend(text):
     # Only the private, local menu. Gamepad events are not DOM activation events.
     text = change(text, '"--class=ZockoConsole", "--ozone-platform=x11"',
-                  '"--class=ZockoConsole", "--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required"')
+                  '"--class=ZockoConsole", "--ozone-platform=x11", "--start-fullscreen", "--force-dark-mode", "--autoplay-policy=no-user-gesture-required"')
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
                          "def launch(argv, game_id=None, n64='auto', *, session_id=None):\n    return zocko_os.launch_native(argv, game_id, n64, session_id=session_id)\n\n\n")
@@ -267,6 +267,18 @@ def stock_core(name, paths):''')
 
 
 def frontend(text):
+    # The standalone file preview has its own layout. Never paint it between
+    # the OS splash and the actual TV menu, even while parsing embedded assets.
+    text = replace_part(text, '<section id="file-preview"', '<div id="frame">', '')
+    text = change(text, "$('#file-preview')?.remove();", "")
+    text = change(text, '<meta name="theme-color" content="#090c13"><title>ZOCKO</title>',
+                  """<meta name="theme-color" content="#070b13"><meta name="color-scheme" content="dark">
+<title>ZOCKO · Start</title>
+<style>html{background:#070b13;color-scheme:dark}html:not([data-menu-ready]) body{visibility:hidden}</style>""")
+    text = change(text, " if(previewsPaused)return;\n updates.poll();",
+                  """ if(previewsPaused&&document.documentElement.hasAttribute('data-menu-ready'))return;
+ osShowMenu();
+ updates.poll();""")
     text = change(text, "const image=false; // replaced only in the OS staging copy",
                   "const image=true; // ZOCKO OS")
     text = change(text, "  jet:'<path", '  download:\'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>\',\n  jet:\'<path')
@@ -316,7 +328,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.13');")
+                        "return osSystem.view(row,'0.12.14');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -396,7 +408,7 @@ function emulators(s,game){""")
     text = change(text, "info+=' Je nach Spiel kann eigene Firmware nötig sein.';", """if(s.id==='psx'){
      if(found.includes('pcsx_rearmed'))info+=' PCSX ReARMed kann ohne BIOS starten. Ein eigenes BIOS kann die Kompatibilität verbessern.';
      info+=' Beetle PSX braucht ein eigenes BIOS unter BIOS/. Für CDs CUE mit allen Tonspuren oder CHD wählen.';
-   }else if(s.id==='ps2')info+=' Play! ist experimentell. Nicht jedes Spiel läuft.';
+   }else if(s.id==='ps2')info+=' Play! ist integriert. Einzelne Titel können langsam laufen oder scheitern.';
    else info+=' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';""")
     text = change(text, "if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);", """if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);
  for(const game of playStationTitles())if(game.system===s.id&&emulatorChoice(game))
@@ -405,7 +417,7 @@ function emulators(s,game){""")
     text = replace_part(text, "const playStationTitles=", "const retroList=",
                         "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&['pcsx_rearmed','mednafen_psx','mednafen_psx_hw'].some(c=>installedCores.has(c))||a.system==='ps2'&&installedCores.has('play'));\n")
     text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
-                  "(a.system==='psx'?(emulatorChoice(a)?.core==='pcsx_rearmed'?' · PCSX ReARMed':' · BIOS nötig'):' · Play! · Test')")
+                  "(a.system==='psx'?(emulatorChoice(a)?.core==='pcsx_rearmed'?' · PCSX ReARMed':' · BIOS nötig'):' · Play!')")
     text = change(text, "&&!(game?.ext==='elf'&&a.id==='retroarch')", "")
     text = change(text, " return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||options[0];",
                   """ const variant=s.id==='snes'&&a?.ext==='fig'?'mednafen_snes':s.id==='lynx'&&a?.ext==='lyx'?'mednafen_lynx':'';
@@ -482,9 +494,9 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
  if(osConsoles.isXbox(s?.id))return osConsoles.show(s.id);""")
     text = change(text, "if(!s||game?.available===false)return [];", """if(!s||game?.available===false)return [];
  if(osConsoles.isXbox(s.id))return osConsoles.choice(s.id);""")
-    text = change(text, "for(const em of romApps(s,a)){", """if(osConsoles.isXbox(s.id))options.push(['os:consoles:'+s.id,'Einrichtung prüfen']);
+    text = change(text, "for(const em of romApps(s,a)){", """if(osConsoles.isXbox(s.id))options.push(['os:consoles:'+s.id,'Konsole und Dateien prüfen']);
  for(const em of romApps(s,a)){""")
-    text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Einrichtung prüfen'],['dismiss','Zurück']]);
+    text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Konsole und Dateien prüfen'],['dismiss','Zurück']]);
  dialog(em.name,why,[""")
     text = change(text, "const scan=host==='linux'?btn('retro:scan'", "const scan=host==='linux'?btn('os:consoles','PlayStation und Xbox','plain')+btn('retro:scan'")
     # OS boots into the same mixed shelf that the Start button selects.
@@ -644,7 +656,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "downloads", "download_progress", "transfers", "emulator_pads", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))

@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.14 · Luna, Steam und Spiele-Boost auf dem Pi 5**\n\n"
+           "- **Luna** · Beim ersten erkannten angemeldeten Start wählt ZOCKO einmalig 720p für das Spielvideo. Die Oberfläche bleibt in ihrer bisherigen Auflösung. 60 FPS sind ein Ziel. Luna und das Spiel bestimmen die tatsächliche Bildrate. Eine spätere manuelle Wahl von 1080p bleibt erhalten.\n"
+           "- **Home** holt ZOCKO zurück. Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** lassen sich Bildrate und Verzögerung vergleichen. Der Startbildschirm überbrückt den Wechsel ins Vollbild.\n"
+           "- **System → Konsole → Spiele-Boost → Cloud-Boost** · Optionaler Vorrang für die Cloud-Sitzung, angepasste V3D-Regelung bei Treiberunterstützung und private temporäre Caches. Die Stickmessung zeigt bei passenden USB-Pads das Geräteintervall und den Endwert des rechten Sticks.\n"
+           "- **Steam auf ARM64** · Korrekturen für Startabbrüche und die lokale Verbindung zum WebHelper bei 0x3008. Steam vollständig beenden und nach dem Update erneut öffnen. Die vorhandene Installation bleibt erhalten.\n"
+           "- **Retro** · xemu und Xenia Edge sind auf dem Pi im System enthalten. Spielekompatibilität und Geschwindigkeit variieren.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.14/os/README.md#spiele-und-bedienung). 007, Steam und die Grafikleistung auf echter Pi-5-Hardware stehen noch zur Praxisprüfung aus."
+           if tag == "v0.12.14" else "")
         + ("\n\n**ZOCKO OS 0.12.13 · Zwei Pro Controller und Cloud-Spiele auf dem Pi 5**\n\n"
            "- **System → Controller & Bluetooth → Pro Controller** · Bei Zweiersets wie GGiking die Pads einzeln koppeln. Gleiche Namen erhalten unter **Spielerplätze** lokale Kürzel. Der Controller-Test zeigt die Browser-Nummer und weist auf gemeinsam genutzte Einstellungen hin. Die Browser-Nummer kann vom Spielerplatz abweichen.\n"
            "- **Websteuerung** · Bei weiteren USB-Controllern mit dem Linux-Treiber xpad erkennt die Tastaturhilfe die obere Aktionstaste.\n"

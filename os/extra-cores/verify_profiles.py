@@ -20,14 +20,15 @@ def verify_profiles(root):
     extra = root / z.BUNDLED.relative_to("/")
     manifest = z.bundled_specs(extra)
     pi = root.name == "aarch64"
-    assert set(manifest) == (z.PUBLIC if pi else z.PUBLIC - {"mupen64plus_next"})
+    assert set(manifest) == (z.PUBLIC | set(z.XBOX_PINS) if pi else z.PUBLIC - {"mupen64plus_next"})
     for key, spec in z.XBOX_PINS.items():
-        assert not (extra / z.filename(key)).exists()
+        assert (extra / z.filename(key)).exists() == pi
         license_file = Path("licenses") / spec["license"]
         assert (extra.parent / license_file).read_bytes() == (z.BASE / license_file).read_bytes()
         if pi:
-            target = z.target(key, "aarch64", Path("/home/zocko/.local/share/zocko/retro"))
-            assert str(target) in (root / "usr/local/bin/zocko-retro").read_text()
+            assert z.verified(extra / z.filename(key), spec), key
+            assert manifest[key] == {k:spec[k] for k in ("size", "so_sha256")}
+            assert f'"$root/cores/{z.filename(key)}"' in (root / "usr/local/bin/zocko-retro").read_text()
             for lib in spec["needed"]:
                 assert (extra.parent / "lib" / lib).is_file(), lib
     if pi:
@@ -56,4 +57,5 @@ def verify_profiles(root):
     assert len(active) == 40 and remaining == {k for k, v in z.SYSTEMS.items() if v not in z.PUBLIC}, remaining
     for key in remaining:
         assert z.SYSTEMS[key] in rows[key]["cores"] and "retroarch" in rows[key]["emulators"]
-    print(root.name, "40 profiles installed, 16 via 12 user-supplied cores, 2 optional Xbox profiles.")
+    print(root.name, "40 retro profiles installed, 16 via 12 user-supplied cores.",
+          "2 bundled Xbox cores." if pi else "2 optional Xbox profiles.")

@@ -7,7 +7,6 @@ from pathlib import Path
 import tempfile
 import threading
 import time
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -109,69 +108,60 @@ class Installer(unittest.TestCase):
         context = ExitStack()
         self.addCleanup(context.close)
         context.enter_context(patch.multiple(z, ARCH=self.arch, WRAPPER="/bin/sh",
-                                             HOME=self.root / "private", SD=self.root / "Retro"))
+                                             HOME=self.root / "private", SD=self.root / "Retro",
+                                             BUNDLED=self.root / "image/cores"))
         context.enter_context(patch.multiple(z.os, getuid=lambda: 1000, geteuid=lambda: 1000))
-        context.enter_context(patch.object(z.shutil, "disk_usage", return_value=SimpleNamespace(free=2**30)))
         for spec in z.XBOX_PINS.values():
             context.enter_context(patch.dict(spec, size=len(self.payload),
                                               so_sha256=hashlib.sha256(self.payload).hexdigest()))
 
-    def test_xbox_sd_individual_opt_in_and_tamper(self):
+    def test_xbox_immutable_system_only_offline(self):
         self.xbox_session()
+        z.BUNDLED.mkdir(parents=True)
         sd = z.SD / self.arch
         sd.mkdir(parents=True)
+        manifest = {n:{k:spec[k] for k in ("size","so_sha256")} for n,spec in z.XBOX_PINS.items()}
         for name in z.XBOX_PINS:
             self.assertNotIn(name, z.PINS)
             self.assertNotIn(name, z.required(self.arch))
-            filename = z.filename(name)
-            (sd / (filename + ".zip")).write_bytes(self.archive(self.payload, filename).read())
             z.check_format(name, ".ISO")
             self.assertRaises(ValueError, z.check_format, name, ".exe")
+            old = z.target(name, self.arch, z.HOME)
+            old.parent.mkdir(parents=True, exist_ok=True)
+            old.write_bytes(self.payload)
+            (sd / (old.name + ".zip")).write_bytes(self.archive(self.payload, old.name).read())
         with patch.object(z, "download", side_effect=AssertionError):
             manager = z.Manager()
             manager.start(False, wait=True)
             self.assertEqual(manager.state()["onCard"], 0)
-            for name, setup in (("xemu", z.install_xemu), ("xenia_edge", z.install_xenia_edge)):
-                self.assertIsNone(z.installed(name))
-                path = setup()
-                self.assertEqual(path, z.target(name, self.arch, z.HOME))
+            for name in z.XBOX_PINS:
+                path = z.BUNDLED / z.filename(name)
+                path.write_bytes(self.payload)
+                self.assertIsNone(z.installed(name))  # manifest absent
+            (z.BUNDLED / "bundled.json").write_text(json.dumps(manifest))
+            z.bundled_specs.cache_clear()
+            for name in z.XBOX_PINS:
+                path = z.BUNDLED / z.filename(name)
                 self.assertEqual(z.installed(name), path)
-                self.assertEqual(path.read_bytes(), self.payload)
-                path.write_bytes(self.payload[:-1] + b"X")
-                self.assertIsNone(z.installed(name))
-                self.assertEqual(setup(), path)
-                outside = sd / path.name
-                path.rename(outside)
-                path.symlink_to(outside)
-                self.assertIsNone(z.installed(name))
-                self.assertRaisesRegex(ValueError, "Verknüpfung", setup)
-
-    def test_xbox_install_gates_and_changed_download(self):
-        self.xbox_session()
-        with patch.object(z, "download", side_effect=AssertionError):
-            for setup in (z.install_xemu, z.install_xenia_edge):
-                with patch.object(z, "ARCH", "x86_64"):
-                    self.assertRaises(ValueError, setup)
-                with patch.object(z.os, "geteuid", return_value=0):
-                    self.assertRaises(ValueError, setup)
-                with patch.object(z.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
-                    self.assertRaisesRegex(ValueError, "128 MiB", setup)
-        def download(name, arch, stream, cancel):
-            stream.write(self.archive(data, z.filename(name)).read())
-            stream.seek(0)
-        with patch.object(z, "download", side_effect=download):
-            for name, setup in (("xemu", z.install_xemu), ("xenia_edge", z.install_xenia_edge)):
-                for data in (self.payload[:-1] + b"x", self.payload.replace(b"\xb7", b"\x3e")):
-                    self.assertRaises(ValueError, setup)
-                    self.assertIsNone(z.installed(name))
-                    self.assertFalse(z.target(name, self.arch, z.HOME).exists())
-                data = self.payload
-                self.assertEqual(setup(), z.installed(name))
                 with patch.object(z, "ARCH", "x86_64"):
                     self.assertIsNone(z.installed(name))
                     self.assertRaises(ValueError, z.target, name, z.ARCH, z.HOME)
+                path.write_bytes(self.payload[:-1] + b"X")
+                self.assertIsNone(z.installed(name))
+                path.unlink()
+                self.assertIsNone(z.installed(name))  # no fallback to older private files
+                path.symlink_to(z.target(name, self.arch, z.HOME))
+                self.assertIsNone(z.installed(name))
 
-    def test_xbox_build_inspects_both_arm_binaries_outside_image(self):
+    def test_xbox_reject_bad_core_even_at_build(self):
+        self.xbox_session()
+        for name in z.XBOX_PINS:
+            for data in (self.payload[:-1] + b"x", self.payload.replace(b"\xb7", b"\x3e")):
+                archive = self.archive(data, z.filename(name))
+                self.assertRaises(ValueError, z.extract, archive, name, self.arch, z.BUNDLED, threading.Event())
+                self.assertFalse((z.BUNDLED / z.filename(name)).exists())
+
+    def test_xbox_build_both_arm_binaries_and_check_cache(self):
         self.xbox_session()
         dest = self.root / "image" / "cores"
         dest.mkdir(parents=True)
@@ -188,20 +178,25 @@ class Installer(unittest.TestCase):
             return z.XBOX_PINS[binary.name.removesuffix("_libretro.so")]["needed"]
         with (patch.object(z, "download", side_effect=download) as get,
               patch.object(stage, "check_binary", side_effect=needed) as check):
-            stage.verify_xbox("x86_64", dest)
-            stage.verify_xbox(self.arch, dest)
+            self.assertEqual(stage.install_xbox("x86_64", dest, cache), {})
             get.assert_not_called()
             check.assert_not_called()
-            stage.verify_xbox(self.arch, dest, audit_cache=cache)
+            stage.install_xbox(self.arch, dest, cache, audit=True)
             self.assertEqual(get.call_count, 2)
             self.assertEqual(check.call_count, 2)
             for name in ("xemu", "xenia_edge"):
                 check.assert_any_call(z.target(name, self.arch, cache / name), self.arch, dest)
             self.assertFalse(list(dest.iterdir()))
+            manifest = stage.install_xbox(self.arch, dest, cache)
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(set(manifest), set(z.XBOX_PINS))
+            for k, spec in manifest.items():
+                self.assertTrue(z.verified(dest / z.filename(k), spec))
+            with patch.object(stage, "check_binary", return_value=("libbad.so",)):
+                self.assertRaisesRegex(ValueError, "Abhängigkeiten", stage.install_xbox, self.arch, dest, cache)
             (libs / "liblz4.so.1").unlink()
-            self.assertRaisesRegex(ValueError, "liblz4", stage.verify_xbox, self.arch, dest)
-            (dest / z.filename("xemu")).touch()
-            self.assertRaisesRegex(ValueError, "Systemkopie", stage.verify_xbox, self.arch, dest)
+            self.assertRaisesRegex(ValueError, "liblz4", stage.install_xbox, self.arch, dest, cache)
+            self.assertRaisesRegex(ValueError, "Systemkopie", stage.install_xbox, "x86_64", dest, cache)
 
     def test_xbox_reference_pins(self):
         wrapper = (z.BASE.parent / "retro-runtime/zocko-retro").read_text()
@@ -213,7 +208,8 @@ class Installer(unittest.TestCase):
             self.assertRegex(spec["commit"], "^[a-f0-9]{40}$")
             self.assertTrue(0 < spec["zip_size"] < spec["size"] < 100 * 1024**2)
             pin = z.target(name, self.arch, Path("/home/zocko/.local/share/zocko/retro"))
-            self.assertIn(str(pin), wrapper)
+            self.assertNotIn(str(pin), wrapper)
+            self.assertIn(f'"$root/cores/{z.filename(name)}"', wrapper)
 
     def test_allowlist_and_confirmation(self):
         with patch.object(z.manager, "start", side_effect=AssertionError):

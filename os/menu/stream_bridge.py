@@ -173,7 +173,7 @@ def core_load(before, after):
 
 # Independent expiry so a fresh screen measurement cannot revive old network data.
 VIDEO_METRICS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
-MEASUREMENTS = {**VIDEO_METRICS, "coreLoad": valid_cores, "resourceLoad": valid_resources}
+MEASUREMENTS = {**VIDEO_METRICS, "displayPeak": valid_delay, "coreLoad": valid_cores, "resourceLoad": valid_resources}
 
 
 def visit(games, item):
@@ -309,6 +309,12 @@ def serve(handoff=None):
                                 value=msg.get("video" if key=="playback" else key)
                                 if valid(value):
                                     readings[key]=dict(at=now,game=games[0]["id"],values=value)
+                                    if key=="displayDelay":
+                                        # An older extension may send only the median.
+                                        readings.pop("displayPeak",None)
+                                        peak=msg.get("displayPeak")
+                                        if valid_delay(peak) and peak>=value:
+                                            readings["displayPeak"]=dict(at=now,game=games[0]["id"],values=peak)
                             if not started:
                                 games[0]["played"]=time.time_ns()//1_000_000
                                 started=True
@@ -419,6 +425,7 @@ def inventory(stats=None):
                             stats.setdefault("playing",{})[provider]=item["id"]
                         # The socket is local but still untrusted. Never pass
                         # through timestamps, URLs, other games or extra fields.
+                        accepted={}
                         for key, valid in MEASUREMENTS.items():
                             reading=state.get(key)
                             if (type(reading) is dict and reading.get("game")==item["id"] and
@@ -426,7 +433,12 @@ def inventory(stats=None):
                                     type(reading.get("at")) in (int,float) and reading["at"]>=0 and
                                     sampled-HEALTH_SECONDS < reading["at"] <= sampled and
                                     valid(reading.get("values"))):
-                                stats.setdefault(key,{})[provider]=reading["values"]
+                                accepted[key]=reading
+                        delay,peak=accepted.get("displayDelay"),accepted.get("displayPeak")
+                        if peak and (not delay or peak["at"]!=delay["at"] or peak["values"]<delay["values"]):
+                            del accepted["displayPeak"]
+                        for key,reading in accepted.items():
+                            stats.setdefault(key,{})[provider]=reading["values"]
                     stamp=raw.get("played")
                     if type(stamp) is int and 1_577_836_800_000<=stamp<=now:
                         item["played"]=stamp

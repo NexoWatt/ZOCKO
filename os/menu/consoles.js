@@ -1,4 +1,4 @@
-// ZOCKO OS only. Installation and actual disc starts are always rechecked by the host.
+// ZOCKO OS only. The host rechecks each disc and its emulator on launch.
 const osConsoles=(()=>{
  let devices={};
  const names={xbox:'Xbox',xbox360:'Xbox 360'};
@@ -14,13 +14,15 @@ const osConsoles=(()=>{
    const d=devices[id];
    if(!d)return 'Prüfen';
    if(!d.available)return 'Auf diesem Gerät gesperrt';
-   if(d.ready)return engine(id)+' · Test';
+   if(d.ready)return engine(id)+' · Bereit';
+   if(d.arm)return d.installed?'Startdateien prüfen':'Systemupdate prüfen';
    return d.installed?'Einrichtung prüfen':'Einrichten';
  }
  function list(){
    const ps1=installedCores.has('pcsx_rearmed'),ps2=installedCores.has('play');
-   const labels=['PS1 · '+(ps1?'PCSX-ReARMed':'Kern prüfen'),'PS2 · '+(ps2?'Play!':'Kern prüfen')];
-   return dialog('PlayStation und Xbox','Für lokale Spiele wählst du einen Emulator. Bei Store-Käufen prüfst du zuerst, auf welchem Gerät die gekaufte Version läuft.',[
+   const labels=['PS1 · '+(ps1?'Direkt spielen':'Kern prüfen'),'PS2 · '+(ps2?'Direkt spielen':'Kern prüfen')];
+   return dialog('PlayStation und Xbox','Wähle die Konsole, um deine Spiele zu starten. '+(ps1&&ps2?'PCSX ReARMed für PS1 und Play! für PS2 sind integriert. ':'')+
+     'Je nach Spiel können eigene Systemdateien nötig sein.',[
      ['retro:system:psx',labels[0]],['retro:system:ps2',labels[1]],
      ['os:consoles:xbox','Xbox · '+status('xbox')],['os:consoles:xbox360','Xbox 360 · '+status('xbox360')],
      ['os:consoles:sony','PS4 / PS5 · Store und Bibliothek'],
@@ -79,11 +81,13 @@ const osConsoles=(()=>{
      if(games.length>4)actions.push(['retro:select:'+id,'Alle Spiele']);
      if(original)actions.push(['os:consoles:dashboard','Xbox ohne Disc starten']);
    }
-   if(d.available)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Emulator einrichten']);
-   const files=original?'Eigene XISO-Datei (.iso) in ROMs/xbox/. '+(d.ready?'':d.arm?
-     'Lege mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne eigene xbox_hdd.qcow2 erstellt xemu eine Festplatte mit freiem Dashboard.':
-     'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
-   const message=[data.message,d.detail,d.available?files:'',d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
+   if(d.available&&!d.arm)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Emulator einrichten']);
+   if(d.arm&&d.available&&!d.installed)actions.push(['os:ota-status','Softwareupdate prüfen']);
+   const files=original?'Eigene XISO-Datei (.iso) in ROMs/xbox/. '+(d.arm?
+     'Für den ersten Start brauchst du deine eigenen Dateien mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne xbox_hdd.qcow2 legt xemu eine Festplatte mit freiem Dashboard an.':
+     d.ready?'':'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
+   const message=[data.message,d.arm&&d.installed?engine(id)+' ist integriert.':'',d.detail,d.available?files:'',
+                  d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
    if(d.ready&&games.length&&d.arm)actions.push(['room:games:'+id,'Grafik und Spieloptionen']);
    if(d.available)actions.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
    actions.push(['os:consoles:microsoft','Xbox Store und Cloud'],['os:consoles:'+id,'Neu prüfen'],...back);
@@ -95,15 +99,15 @@ const osConsoles=(()=>{
    if(['web','dashboard','cloud'].includes(step))return startSite(step,subject);
    const start=step==='install', ask=step==='confirm';
    const id=(ask||start)?subject:step;
-   if(id&&!isXbox(id))return;
+   if((id||start||ask)&&!isXbox(id))return;
+   if((start||ask)&&(!devices[id]?.available||devices[id].arm))return show(id);
    if(ask){
-     const pi=devices[id]?.arm;
-     const what=pi?'ZOCKO prüft den ARM64-Kern auf der Karte oder lädt ihn von Libretro. Er wird privat auf diesem Gerät gespeichert.':id==='xbox'?'ZOCKO lädt xemu von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und Xenia Canary von GitHub.';
+     const what=id==='xbox'?'ZOCKO lädt xemu von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und Xenia Canary von GitHub.';
      return dialog(title(id)+' einrichten?',what+' Spiele und Firmware sind nicht enthalten. Die Emulation ist experimentell.',
        [['dismiss','Abbrechen'],['os:consoles:install:'+id,'Herunterladen und einrichten']]);
    }
    const req=start?{action:'xbox-install',system:id,confirm:'yes'}:{action:'xbox-status'};
-   return osRequest(req,names[id]||'PlayStation und Xbox','Einrichtung wird geprüft …',async data=>{
+   return osRequest(req,names[id]||'PlayStation und Xbox','Konsolen und Dateien werden geprüft …',async data=>{
      if(data.busy){
        dialog('Emulator einrichten',data.message||'Installation läuft …',[['dismiss','Im Hintergrund']]);
        const pending=modal.firstChild;

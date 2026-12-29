@@ -2,7 +2,6 @@
 import argparse
 import functools
 import hashlib
-from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -38,8 +37,8 @@ SYSTEMS = {
 PUBLIC = {"mupen64plus_next", "a5200", "dosbox_pure", "gearcoleco", "pcsx_rearmed", "play"}
 assert set(PINS) == set(SYSTEMS.values())
 
-# Separate, opt-in providers. Never add these to the bulk SD installer, the
-# 56 retro profiles, the x86-64 installation or either public image.
+# Pi-only system cores. Keep them out of the 56 retro profiles, the optional
+# SD/download installer and the PC image. No private binary fallback.
 XEMU = {
     "name": "xemu",
     "source": "https://github.com/WizzardSK/xemu-libretro",
@@ -127,7 +126,8 @@ def verified(path, spec):
 @functools.lru_cache(maxsize=1)
 def bundled_specs(path):
     try:
-        return json.loads((path / "bundled.json").read_text(encoding="utf-8"))
+        data = json.loads((path / "bundled.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -136,13 +136,10 @@ def installed(name):
     if name in XBOX_PINS:
         if ARCH != "aarch64" or not os.access(WRAPPER, os.X_OK):
             return None
-        path = target(name, ARCH, HOME)
-        try:
-            if path.resolve() == path and path.lstat().st_nlink == 1 and verified(path, XBOX_PINS[name]):
-                return path
-        except (OSError, RuntimeError):
-            pass
-        return None
+        spec = XBOX_PINS[name]
+        expected = {key:spec[key] for key in ("size", "so_sha256")}
+        path = BUNDLED / filename(name)
+        return path if bundled_specs(BUNDLED).get(name) == expected and verified(path, spec) else None
     if name not in PINS or ARCH not in ("aarch64", "x86_64") or not os.access(WRAPPER, os.X_OK):
         return None
     if name in PUBLIC:
@@ -245,39 +242,6 @@ def obtain(name, arch, directory, sd, online, cancel, *, prepare=False):
             os.replace(path, archive)
     finally:
         path.unlink(missing_ok=True)
-
-
-def _install_xbox(name):
-    """Blocking. Called only by the Xbox worker after explicit confirmation."""
-    title = XBOX_PINS[name]["name"]
-    if (ARCH != "aarch64" or os.getuid() != 1000 or os.geteuid() != 1000
-            or not os.access(WRAPPER, os.X_OK)):
-        raise ValueError(f"{title} benötigt die ZOCKO-Sitzung auf dem Pi 5.")
-    path = target(name, ARCH, HOME)
-    if installed(name):
-        return path
-    try:
-        if path.resolve() != path:
-            raise ValueError(f"Verknüpfung im Ordner für {title}. Prüfe den Datenbereich.")
-        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        if shutil.disk_usage(path.parent).free < 128 * 1024**2:
-            raise ValueError(f"Für die Einrichtung von {title} werden 128 MiB freier Platz benötigt.")
-        obtain(name, ARCH, path.parent, SD, True, threading.Event())
-    except (OSError, HTTPException, RuntimeError) as error:
-        raise ValueError(f"{title} konnte nicht geladen werden. Prüfe die Verbindung und den Datenbereich.") from error
-    except (zipfile.BadZipFile, zlib.error, EOFError) as error:
-        raise ValueError(f"Archiv für {title} unvollständig. Bitte erneut versuchen.") from error
-    if installed(name) != path:
-        raise ValueError(f"{title} wurde nach der Einrichtung nicht erkannt.")
-    return path
-
-
-def install_xemu():
-    return _install_xbox("xemu")
-
-
-def install_xenia_edge():
-    return _install_xbox("xenia_edge")
 
 
 class Manager:

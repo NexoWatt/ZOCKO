@@ -29,5 +29,8 @@ timeout -s KILL 4 /usr/bin/python3 -I -B /usr/share/zocko/linux/audio_output.py 
 /usr/bin/python3 -B /usr/lib/zocko/pad.py --supervise "$$" &
 # Only local, digest-pinned SD archives. No network request at boot.
 /usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_cores.py --import-sd --show-progress
+# Start only after any SD import dialog. Never block or grab input for
+# the launcher. The external deadline also covers a stalled X connection.
+timeout -s KILL 14 /usr/bin/python3 -B /usr/lib/zocko/start_cover.py &
 echo 'ZOCKO OS - kiosk'
 exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py

@@ -165,10 +165,19 @@ def _graphics():
         return _snapshot
 
 
+def _display():
+    # One read-only X11 query on demand. No mode setting or driver probes.
+    from game_graphics import _screen
+    mode = _screen(_probe("/usr/bin/xrandr", "--current"), default_refresh=None)
+    return dict(width=mode[0], height=mode[1], hz=mode[2]) if mode else None
+
+
 def request(data):
     if data not in ({"action": "hardware"}, {"action": "hardware", "display": "current"},
-                    {"action": "performance"}) or os.getuid() != 1000 or os.geteuid() != 1000:
+                    {"action": "display-mode"}, {"action": "performance"}) or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
+    if data["action"] == "display-mode":
+        return {"ok": True, "display": _display()}
     result = {"ok": True}
     if data["action"] == "hardware":
         arch = os.uname().machine
@@ -178,9 +187,7 @@ def request(data):
         if "display" in data:
             # Only on opening the panel. Game launches probe their own mode
             # and the periodic CPU/RAM samples must not spawn X11 clients.
-            from game_graphics import _screen
-            mode = _screen(_probe("/usr/bin/xrandr", "--current"), default_refresh=None)
-            result["display"] = dict(width=mode[0], height=mode[1], hz=mode[2]) if mode else None
+            result["display"] = _display()
     total, available = _memory()
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
     return result

@@ -106,6 +106,33 @@ class PadTests(unittest.TestCase):
         self.monitor.scan()
         self.assertEqual(len(self.masks), 2)
 
+    def test_filter_only_advertised_usb_metadata_and_leave_buttons_and_sync(self):
+        for bus, kinds, expected in ((3, (0, 1, 2, 3, 4), [3, 4, 2]), (3, (0, 1, 3, 4), [3, 4]),
+                                     (3, (0, 1, 3), [3]), (5, (0, 1, 2, 3, 4), [3])):
+            calls = []
+            def ioctl(fd, request, buf):
+                self.assertEqual(fd, 71)
+                if request == 0x80084502:
+                    return struct.pack("4H", bus, 1, 2, 3)
+                if request == 0x80084520:
+                    self.assertEqual(bus, 3)
+                    return bits(kinds).to_bytes(8, "little")
+                self.assertEqual(request, pad.EVIOCSMASK)
+                event, size, ptr = struct.unpack("IIQ", buf)
+                self.assertEqual((size, ptr), (0, 0))
+                calls.append(event)
+            with self.subTest(bus=bus, kinds=kinds), patch.object(pad.fcntl, "ioctl", ioctl), \
+                    patch.object(os, "fstat", return_value=Mock(st_mode=stat.S_IFCHR)):
+                self.assertTrue(pad.ignore_axes(71))
+                self.assertEqual(calls, expected)
+
+    def test_optional_usb_failure_preserves_successful_axis_filter(self):
+        for failure in (1, 2, 3):
+            answers = [b"", struct.pack("4H", 3, 0, 0, 0), bits((4,)).to_bytes(8, "little")]
+            with patch.object(pad.fcntl, "ioctl", side_effect=answers[:failure]+[OSError()]), \
+                    patch.object(os, "fstat", return_value=Mock(st_mode=stat.S_IFCHR)):
+                self.assertTrue(pad.ignore_axes(71))  # The browser must still reopen on leaving a game.
+
     def test_home_when_kernel_rejects_filter(self):
         def unsupported(fd, request, buf):
             if request == pad.EVIOCSMASK:
@@ -255,6 +282,154 @@ class PadTests(unittest.TestCase):
         self.assertEqual(scan.call_count, 2)
         self.assertIn(PATH, self.monitor.pads)
         self.home.assert_not_called()
+
+
+class HomeTests(unittest.TestCase):
+    def setUp(self):
+        self.windows = self.enterContext(patch.object(pad, 'HomeWindows', autospec=True)).return_value
+        self.windows.console.return_value = 31
+        self.run = self.enterContext(patch.object(pad.subprocess, 'run'))
+        self.enterContext(patch.object(pad.time, 'sleep'))
+
+    def test_external_or_popup_activates_without_shortcuts(self):
+        self.windows.active.side_effect = [18, 18, 31]
+        self.assertEqual(pad.activate_console(), 18)
+        self.windows.activate.assert_called_once_with(31)
+        self.windows.close.assert_called_once()
+        self.run.assert_not_called()
+
+    def test_internal_game_gets_only_targeted_f9(self):
+        self.windows.active.side_effect = [31, 31]
+        self.assertIsNone(pad.activate_console())
+        self.run.assert_called_once_with(["xdotool", "key", "--window", "31", "F9"], timeout=.6)
+        self.windows.activate.assert_not_called()
+
+    def test_openbox_unminimizes_through_no_active_window(self):
+        self.windows.active.side_effect = [18, 18, 18, 0, 0, 31]
+        self.assertEqual(pad.activate_console(), 18)
+        self.windows.activate.assert_called_once_with(31)
+        self.run.assert_not_called()
+
+    def test_slow_fullscreen_focus_retries_only_verified_console(self):
+        self.windows.active.side_effect = [18] * 8 + [31]
+        self.assertEqual(pad.activate_console(), 18)
+        self.windows.activate.assert_called_once_with(31)
+        self.run.assert_called_once_with(["xdotool", "windowactivate", "--sync", "31"],
+                                         timeout=1.5, stderr=pad.subprocess.DEVNULL)
+
+    def test_transient_focus_and_stale_target_never_trigger_keys_or_retry(self):
+        for active, target in [([31, 18], [31]), ([18], [None]), ([18, 18, 90], [31]),
+                               ([18] * 7, [31, 65]), ([18] * 7 + [90], [31, 31])]:
+            self.windows.active.side_effect = active
+            self.windows.console.side_effect = target
+            self.assertIsNone(pad.activate_console())
+        self.run.assert_not_called()
+
+    def test_stalled_x11_request_does_not_send_late_f9(self):
+        self.windows.active.side_effect = [31, 31]
+        with patch.object(pad.time, 'clock_gettime', side_effect=[10, 20]):
+            self.assertIsNone(pad.activate_console())
+        self.run.assert_not_called()
+        self.windows.activate.assert_not_called()
+
+    def test_one_outstanding_request_rearms_without_replaying(self):
+        entered, release = pad.threading.Event(), pad.threading.Event()
+        def blocked():
+            entered.set()
+            release.wait(2)
+        callback = Mock(side_effect=blocked)
+        dispatch = pad.HomeRequest(callback)
+        dispatch()
+        try:
+            self.assertTrue(entered.wait(1))
+            dispatch()
+            callback.assert_called_once_with()
+        finally:
+            release.set()
+            dispatch.worker.join(1)
+        dispatch()
+        dispatch.worker.join(1)
+        self.assertEqual(callback.call_count, 2)
+
+
+class HomeWindowTests(unittest.TestCase):
+    def test_exact_main_window_only_including_minimized_clients(self):
+        # The Openbox client list includes minimized clients. No visibility,
+        # title or stacking assumptions, even when a popup has the same class.
+        x = object.__new__(pad.HomeWindows)
+        x.root, x.list_atom, x.role, x.kind, x.normal = 1, 101, 102, 103, 104
+        x.state, x.fullscreen = 105, 106
+        x.query = lambda xid, atom: (xid, atom)
+        cls = b'chromium\0ZockoConsole\0'
+        props = {(1, 101): struct.pack('=5I', 20, 21, 22, 23, 24),
+                 (20, 67): b'chromium\0ZockoConsoleX\0',
+                 (21, 67): cls, (21, 102): b'pop-up',
+                 (22, 67): cls, (22, 68): struct.pack('=I', 19),
+                 (23, 67): cls, (23, 103): struct.pack('=I', 501),
+                 (24, 67): cls, (24, 103): struct.pack('=I', 104)}
+        x.value = lambda query, kind, width: props.get(query, b'')
+        self.assertEqual(x.console(), 24)
+        props[20, 67] = cls
+        self.assertIsNone(x.console())
+        props[20, 67] = props[24, 67] = None  # Two windows closed during the query.
+        self.assertIsNone(x.console())
+        props[21, 103] = struct.pack('=I', 104)
+        props[21, 105] = struct.pack('=I', 99)
+        self.assertIsNone(x.console())
+        props[21, 105] = struct.pack('=2I', 99, 106)  # Chromium --app --kiosk
+        self.assertEqual(x.console(), 21)
+        props[21, 68] = struct.pack('=I', 19)
+        self.assertIsNone(x.console())
+
+    def test_unavailable_display_is_not_a_global_shortcut(self):
+        with patch.dict(os.environ, {"DISPLAY": ""}), patch.object(pad.subprocess, 'run') as command:
+            self.assertIsNone(pad.activate_console())
+            command.assert_not_called()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_TEST_XVFB") == "1", "requires isolated Xvfb and Openbox")
+    def test_openbox_fullscreen_popup_and_minimized_console(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import time
+        import gi
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("GdkX11", "3.0")
+        from gi.repository import GdkX11, Gtk
+        import web_keyboard
+
+        def wait(predicate):
+            deadline = time.monotonic() + 4
+            while not predicate():
+                self.assertLess(time.monotonic(), deadline)
+                while Gtk.events_pending():
+                    Gtk.main_iteration_do(False)
+                time.sleep(.01)
+
+        def create(name, role):
+            w = Gtk.Window()
+            self.addCleanup(w.destroy)
+            w.set_wmclass("fixture", name)
+            w.set_role(role)
+            w.show_all()
+            w.present()
+            xid = GdkX11.X11Window.get_xid(w.get_window())
+            wait(lambda: web_keyboard._active_window() == xid)
+            return w, xid
+
+        console, home = create("ZockoConsole", "browser")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            game, xid = create("ZockoStream", "browser")
+            game.fullscreen()
+            console.iconify()
+            for popup in (False, True):
+                if popup:
+                    _, xid = create("ZockoStream", "pop-up")
+                with patch.object(pad.subprocess, "run", wraps=pad.subprocess.run) as commands:
+                    result = pool.submit(pad.activate_console)
+                    wait(result.done)
+                    self.assertEqual(result.result(), xid)
+                    self.assertEqual(web_keyboard._active_window(), home)
+                    for args in commands.call_args_list:
+                        self.assertEqual(args.args[0], ["xdotool", "windowactivate", "--sync", str(home)])
 
 
 class DiscoveryTests(unittest.TestCase):

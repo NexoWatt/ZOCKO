@@ -1,4 +1,4 @@
-"""Compile public cores, stage Play! and check optional ARM64 dependencies."""
+"""Compile public cores, stage Play! and bundle the Pi-only Xbox cores."""
 import hashlib
 import json
 from pathlib import Path
@@ -33,8 +33,10 @@ def check_binary(binary, arch, dest):
     return tuple(needed)
 
 
-def install(binary, arch, dest):
-    check_binary(binary, arch, dest)
+def install(binary, arch, dest, *, expected_libs=None):
+    needed = check_binary(binary, arch, dest)
+    if expected_libs is not None and needed != expected_libs:
+        raise ValueError(f"{binary.name}: Liste der Abhängigkeiten prüfen")
     path = dest / binary.name
     if binary != path:
         shutil.copyfile(binary, path)
@@ -77,22 +79,30 @@ def install_play(arch, dest, cache):
     return result
 
 
-def verify_xbox(arch, dest, *, audit_cache=None):
-    # Do not let the rolling nightly service affect release builds. The explicit
-    # audit downloads both files outside the image and never executes them.
+def install_xbox(arch, dest, cache, *, audit=False):
+    """Fetch only at image build time. An audit never writes to the image."""
+    manifest = {}
     for name, spec in z.XBOX_PINS.items():
-        if (dest / z.filename(name)).exists() or not (z.BASE / "licenses" / spec["license"]).is_file():
-            raise ValueError(f"{name}: unerwartete Systemkopie oder fehlende Lizenzhinweise")
+        if not (z.BASE / "licenses" / spec["license"]).is_file():
+            raise ValueError(f"{name}: Lizenzhinweise fehlen")
         if arch != "aarch64":
+            if (dest / z.filename(name)).exists():
+                raise ValueError(f"{name}: unerwartete Systemkopie")
             continue
         for lib in spec["needed"]:
             if not (dest.parent / "lib" / lib).is_file():
                 raise ValueError(f"{name}: fehlende Laufzeitbibliothek {lib}")
-        if audit_cache is not None:
-            binary = pinned_binary(name, arch, audit_cache / name)
+        binary = pinned_binary(name, arch, cache / name)
+        if audit:
             if check_binary(binary, arch, dest) != spec["needed"]:
                 raise ValueError(f"{name}: Liste der Abhängigkeiten prüfen")
-            print(f"{spec['name']} {arch} · externe Laufzeit geprüft · {spec['so_sha256']}", flush=True)
+        else:
+            result = install(binary, arch, dest, expected_libs=spec["needed"])
+            if result != {key:spec[key] for key in ("size", "so_sha256")}:
+                raise ValueError(f"{name}: Kopie stimmt nicht mit der freigegebenen Version überein")
+            manifest[name] = result
+        print(f"{spec['name']} {arch} · {spec['so_sha256']}", flush=True)
+    return manifest
 
 
 def stage(root, cache):
@@ -120,17 +130,17 @@ def stage(root, cache):
     if arch == "aarch64":
         name = "mupen64plus_next"
         manifest[name] = install(dest / z.filename(name), arch, dest)
-    verify_xbox(arch, dest)
+    manifest.update(install_xbox(arch, dest, cache / "xbox"))
     (dest / "bundled.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for file in ("NOTICE.md", "provenance.json"):
         shutil.copyfile(z.BASE / file, dest.parent / file)
     shutil.copytree(z.BASE / "licenses", dest.parent / "licenses", dirs_exist_ok=True)
-    print("ZOCKO Retro", arch, sorted(z.PUBLIC), flush=True)
+    print("ZOCKO Retro", arch, sorted(manifest), flush=True)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--audit-xbox":
         with tempfile.TemporaryDirectory() as tmp:
-            verify_xbox("aarch64", Path(sys.argv[2]).resolve() / "cores", audit_cache=Path(tmp))
+            install_xbox("aarch64", Path(sys.argv[2]).resolve() / "cores", Path(tmp), audit=True)
     else:
         stage(*(Path(p).resolve() for p in sys.argv[1:]))

@@ -21,6 +21,11 @@ PLATFORMS = {
 }
 XBOX_LIBS = {"liblz4.so.1", "libfontconfig.so.1", "libepoxy.so.0",
              "libusb-1.0.so.0", "libsamplerate.so.0"}
+# The Steam client checks both ends of a local connection with lsof. Ship
+# the tool as part of the read-only OS so existing user runtimes also get it.
+STEAM_IPC = {"lsof", "liblsof0", "libtirpc3t64", "libselinux1", "libpcre2-8-0",
+             "libgssapi-krb5-2", "libk5crypto3", "libkrb5-3", "libkrb5support0",
+             "libkeyutils1", "libcom-err2"}
 
 
 def valid(file, sha, size):
@@ -96,6 +101,7 @@ def inputs(cache, work, arch):
     if arch == "amd64":
         wanted.update(("libdrm-intel1", "libpciaccess0"))
     if arch == "arm64":
+        wanted.update(STEAM_IPC)
         wanted.update(("libvulkan1", "libvulkan-dev", "mesa-vulkan-drivers",
                        "liblz4-1", "libxxhash0", "libfontconfig1", "libfreetype6",
                        "libbrotli1", "libpng16-16t64", "libepoxy0",
@@ -162,6 +168,37 @@ def check_elf(file, host):
     if (header[:6] != b"\x7fELF\x02\x01" or
             int.from_bytes(header[18:20], "little") != (183 if host.startswith("aarch64") else 62)):
         raise ValueError(f"Wrong ELF target: {file}")
+
+
+def steam_ipc(sysroot, dest):
+    """Keep lsof and its ELF dependencies out of both clients' library paths."""
+    host = "aarch64-linux-gnu"
+    lib = dest / "lib"
+    lib.mkdir(parents=True)
+    binary = sysroot / "usr/bin/lsof"
+    binary.resolve(strict=True).relative_to(sysroot)
+    check_elf(binary, host)
+    shutil.copyfile(binary, lib / "lsof")
+    (lib / "lsof").chmod(0o755)
+    todo = dependencies(binary) | {"ld-linux-aarch64.so.1", "liblsof.so.0"}
+    while todo:
+        name = todo.pop()
+        if not re.fullmatch(r"[a-zA-Z0-9._+-]+[.]so[.0-9]*", name):
+            raise ValueError(f"Unexpected lsof dependency: {name}")
+        if (lib / name).is_file():
+            continue
+        path = sysroot / "usr/lib" / host / name
+        path.resolve(strict=True).relative_to(sysroot)
+        check_elf(path, host)
+        shutil.copyfile(path, lib / name)
+        todo.update(dependencies(path))
+    (lib / "ld-linux-aarch64.so.1").chmod(0o755)
+    wrapper = dest / "bin/lsof"
+    wrapper.parent.mkdir()
+    wrapper.write_text('#!/bin/sh\nunset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT\n'
+                       'lib=/opt/zocko-steam-ipc/lib\n'
+                       'exec "$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib" "$lib/lsof" "$@"\n')
+    wrapper.chmod(0o755)
 
 
 def play_vulkan(sysroot, dest):
@@ -263,6 +300,7 @@ def build(root, cache):
         # verified source inputs, cross-compiler, and installed runtime libs.
         gles_src = None
         if arch == "arm64":
+            steam_ipc(sysroot, root / "opt/zocko-steam-ipc")
             gles_src = shutil.copytree(src, work / "src-gles3", symlinks=True)
             sp.run(["sh", HERE / "compile.sh", host, sysroot, "gles3"], cwd=gles_src, check=True)
         sp.run(["sh", HERE / "compile.sh", host, sysroot], cwd=src, check=True)

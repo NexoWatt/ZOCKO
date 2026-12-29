@@ -191,6 +191,12 @@ const osStreams=(()=>{
    if(selected===null&&(isPi5()||hub.profile().arch==='x86_64'))return 'direct';
    return ['direct','buffer'].includes(selected)?selected:'default';
  }
+ function displayLine(screen){
+   const {width:w,height:h,hz}=screen?.display||{};
+   if(!screen?.ok||![w,h,hz].every(Number.isSafeInteger)||w<320||h<240||w>16384||h>16384||hz<24||hz>500)return '';
+   const hint=hz<50?' Nach dem Spiel 60 Hz prüfen.':'';
+   return 'Ausgabe '+w+' × '+h+' · ca. '+hz+' Hz ('+Math.round(1000/hz)+' ms/Bild).'+hint+' ';
+ }
  async function stability(details=false){
    const selected=mode(),pi=isPi5(),title=details?'Messwerte & Tests':'Stream einstellen';
    dialog(title,'Lokale Messwerte werden geprüft …');
@@ -198,7 +204,7 @@ const osStreams=(()=>{
    const request=action=>hostAPI('os',{action}).catch(()=>null);
    const [network,downloads,current,screen]=await Promise.all([
      request('stream-library'),hostAPI('download-status').catch(()=>null),
-     request('sessions'),pi&&!details?request('hdmi-status'):null]);
+     request('sessions'),pi?request(details?'display-mode':'hdmi-status'):null]);
    if(root!==modal.firstChild||modal.hidden)return;
    const sessions=current?.ok&&Array.isArray(current.sessions)?current.sessions:null;
    const active=sessions?.find(s=>s.kind==='stream');
@@ -210,7 +216,11 @@ const osStreams=(()=>{
      const parts=[];
      if(details&&healthLine(row))parts.push(healthLine(row));
      if(!details&&Number.isSafeInteger(row?.[8]))parts.push('RTT '+row[8]+' ms');
-     if(Number.isSafeInteger(delay)&&delay>=0&&delay<=4000)parts.push('Browser ca. '+delay+' ms');
+     if(Number.isSafeInteger(delay)&&delay>=0&&delay<=4000){
+       const peak=network?.displayPeak?.[p];
+       const extra=details&&Number.isSafeInteger(peak)&&peak>=delay&&peak<=4000?' · Spitze '+peak+' ms':'';
+       parts.push('Browser ca. '+delay+' ms'+extra);
+     }
      const playback=network?.playback?.[p];
      if(details&&Array.isArray(playback)&&playback.length===2&&playback.every(Number.isSafeInteger)&&
         playback[0]>0&&playback[0]<=240&&playback[1]>=0&&playback[1]<=100){
@@ -225,14 +235,19 @@ const osStreams=(()=>{
    }).filter(Boolean);
    const detail=samples.length?samples.join(' / ')+'. ':'';
    if(details){
-     dialog(title,(detail||'Keine aktuelle Messung. Öffne während eines Spiels über Home dieses Menü. ')+
-       'Browser misst vom Empfang bis zur geplanten Anzeige. RTT ist die Netzlaufzeit hin und zurück. Die Reaktionszeit des Fernsehers kommt hinzu.',
+     dialog(title,displayLine(screen)+(detail||'Keine aktuelle Messung. Öffne während eines Spiels über Home dieses Menü. ')+
+       'Browser und Spitze schätzen die Zeit vom Empfang bis zur geplanten Anzeige aus fünf Bildern. RTT misst den Hin- und Rückweg. Der TV kommt hinzu.',
        [...(pi&&sessions&&!sessions.some(s=>s.kind!=='web')&&downloads?.ok&&downloads.running===0?
           [['cloud:buffer-trial','Luna-Test'],['cloud:buffer-trial-xbox','Xbox-Test']]:[]),
         ['test','Controller testen'],['os:boost',pi?'Spiele-Boost & Netzwerk':'Netzwerk prüfen'],
         ...(resourceRows(network).length?[['cloud:buffer-resources','Pi 5 · Wartezeiten & GPU']]:[]),['cloud:buffer','Zurück']]);
    }else{
      const options=[],note=[];
+     if(pi&&loaded!=='compat'&&(!active||active.game==='screen:luna')){
+       note.push('Luna · Standard 720p · Ziel 60 FPS. Die Ausgabe des Pi bleibt unverändert.');
+       const row=network?.networkHealth?.luna;
+       if(healthLine(row))note.push('Empfangen '+row[3]+' × '+row[4]+' · '+row[5]+' FPS.');
+     }
      if(active){
        if(Object.hasOwn(names,loaded))note.push('Fenster gestartet mit '+names[loaded]+'.');
        if(loaded==='trial')note.push('Zum Beenden des Tests das Cloud-Fenster schließen.');
@@ -268,7 +283,8 @@ const osStreams=(()=>{
      return 'unbekannt';
    }
    const video=offered('video','video/h264'),audio=offered('audio','audio/opus');
-   const report='Chromium '+(version||'· Version unbekannt')+' · WebRTC im Menü · H.264 '+video+' · Opus '+audio+'. ';
+   const report='Chromium '+(version||'· Version unbekannt')+' · WebRTC im Menü · H.264 '+video+' · Opus '+audio+'. '+
+     (isPi5()?'ZOCKO wählt einmalig 720p, wenn es das Luna-Videomenü erkennt. Unter Einstellungen → Audio und Video kannst du später bis zu 1080p wählen. Die Bildrate hängt vom Spiel und vom Stream ab. ':'');
    const advice=video==='nein'||audio==='nein'?'Prüfe zuerst das ZOCKO-Systemupdate. ':
      'Ob das Gerät spielen darf, prüft Amazon. ';
    dialog('Amazon Luna · Browser prüfen', report+advice+

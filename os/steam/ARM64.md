@@ -25,6 +25,7 @@ Unter **Store → Free-to-Play** lässt sich der lokale Steam-Client getrennt vo
 
 ## Wenn die Einrichtung stoppt
 
+- **„Unexpected Transport Error (0x3008)“** betrifft die Verbindung von Steam zu seiner Oberfläche. Speichere laufende Spiele und beende Steam vollständig über **Exit Steam**. Nach dem Systemupdate starte Steam erneut über die ZOCKO-Startseite. Eine Neuinstallation ist für diese Korrektur nicht erforderlich. Falls die Meldung wieder erscheint, notiere den Fehlercode und den Zeitpunkt. Lösche keine Profil- oder Spieldaten.
 - **„Ungültiger Eintrag im Steam-Archiv“** – Aktualisiere ZOCKO OS auf 0.12.9 oder neuer und wähle erneut **Steam herunterladen**. Die korrigierte Version erkennt die internen Bibliotheksverweise des ARM64-Pakets. Du musst dafür keine Ordner löschen.
 - **Im Hintergrund laden** – Öffne **System → Spiele → Steam für ARM64** erneut. Bis zum Beenden der ZOCKO-Sitzung bleibt dort der letzte Fehler sichtbar. Ist ein weiterer Versuch möglich, wähle **Erneut herunterladen**. Nach erfolgreicher Einrichtung erscheint **Steam starten**.
 - **FEX oder Proton fehlen** – Beides ist für die Anmeldung im Client optional. Die Zusatzfunktionen findest du unter **Details**.
@@ -35,6 +36,10 @@ Unter **Store → Free-to-Play** lässt sich der lokale Steam-Client getrennt vo
 - **FEX erkannt** bezieht sich auf das entpackte x86-Linux-Gastsystem. **Proton erkannt** bezieht sich auf ein lokal gefundenes ARM64-Kompatibilitätswerkzeug. Keines davon bestätigt einen erfolgreich gestarteten Titel.
 
 ## Technische Hinweise und Prüfstand
+
+Steam und `steamwebhelper` kommunizieren lokal. [Valve beschreibt die Fehlerfamilie 0x3000](https://github.com/ValveSoftware/steam-for-linux/issues/11921) und [die Prüfung der Verbindungsenden mit lsof](https://github.com/ValveSoftware/steam-for-linux/issues/11822). Der Pi-Systembau liefert ein eigenes ARM64-`lsof` mit passendem Lader und Bibliotheken unter `/opt/zocko-steam-ipc`. Der Starter bindet dieses Verzeichnis nur für den Client schreibgeschützt ein. Der Suchpfad stellt das Werkzeug auch bereits eingerichteten Profilen zur Verfügung. Die Debian-Laufzeit im Benutzerverzeichnis bleibt unverändert. Ein eigener Thread startet und überwacht Bubblewrap bis zum Ende der Sitzung, damit der Abschluss der Startanfrage Steam nicht mit beendet.
+
+Im ARM64-Test mit zwei lokalen Prozessen zeigte das Werkzeug beide Enden einer Loopback-Verbindung. Der Lebensdauertest mit Bubblewrap und einem Testprozess prüfte die Rückkehr aus der Startanfrage. Beide Tests ersetzen keinen vollständigen Steam-Start auf dem Pi.
 
 Der Systembau erzeugt mit `arm_index.py` aus dem bereits durch `os/retro-runtime/build.py` authentifizierten Debian-Trixie-Index eine Liste von Paketpfaden, Größen und SHA-256-Prüfsummen. Der Installer entpackt die Dateien als Konsolenbenutzer ohne Debian-Installationsskripte. Die Laufzeit liegt unter `~/.local/share/zocko/steam-arm64`. Wie beim [Armbian-Verfahren](https://docs.armbian.com/software/steam/) wird innerhalb dieser Laufzeit der ältere Bibliotheksname `libvpx.so.6` auf `libvpx.so.9` abgebildet. Das garantiert keine vollständige ABI-Kompatibilität.
 

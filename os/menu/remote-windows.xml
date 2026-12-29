@@ -1,5 +1,8 @@
   <applications>
     <!-- Main windows only. Do not cover registration, error or permission dialogs. -->
+    <application class="ZockoConsole" type="normal">
+      <decor>no</decor><fullscreen>yes</fullscreen>
+    </application>
     <application class="Chiaki" type="normal">
       <decor>no</decor><fullscreen>yes</fullscreen>
     </application>

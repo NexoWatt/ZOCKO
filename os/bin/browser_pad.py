@@ -77,6 +77,11 @@ class Controls:
             # Linux legacy joystick buttons for common USB DirectInput pads.
             self.buttons.update({288: "ok", 289: "close", 290: "delete", 291: "shift",
                                  292: "prev", 293: "next", 296: "toggle", 297: "enter"})
+            # Use the same stick positions as native_pads. On mixed layouts
+            # the explicit stick clicks take precedence over spare buttons.
+            for legacy, stick in ((298, LS), (299, RS)):
+                if caps & (1 << legacy) and not caps & (1 << stick):
+                    self.buttons[legacy] = self.buttons[stick]
         elif caps & (1 << 306) and not caps & (1 << WEST):
             # Some USB controllers report four consecutive BTN_A/B/C/X codes.
             self.buttons[306] = "delete"

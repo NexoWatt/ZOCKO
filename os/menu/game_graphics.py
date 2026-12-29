@@ -312,6 +312,7 @@ def _profile(key, emulator, mode, client=None):
         summary = "Unveränderter Spielstart."
         note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
     elif backend == "xenia_edge":
+        scale = 1  # Display mode is independent of Xenia's draw resolution multiplier.
         summary = "Xenia Edge · Vulkan · 1× · " + ("848 × 480" if not level else "1280 × 720")
         note = "Die Auflösung gilt für Spiele mit wählbarem Videomodus. Das Spiel kann sie ignorieren."
     elif backend == "xemu":
@@ -323,7 +324,7 @@ def _profile(key, emulator, mode, client=None):
         # gives a 3x budget, so request 2x and show that same value in ZOCKO.
         scale = max(multiplier for multiplier in (1, 2, 4, 8) if multiplier <= scale)
         summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
-        note = "PS2 im Originalformat. Eigene Spieleinstellungen können Vorrang haben."
+        note = "PS2 im Originalformat. Mit „Spielvorgabe“ gelten die eigenen Kerneinstellungen."
     elif backend in retro.CORES:
         summary, note = retro.describe(backend, level, native_pc=native_pc,
                                        packed=key.startswith("pack:"), pi=arm)
@@ -419,11 +420,6 @@ def _identify(args, game_id):
                 core = retro.identify(program, args[-2])
                 if core != "retroarch":
                     return key, core
-            if program == "zocko-retro" and len(args) >= 4 and args[-3] == "-L":
-                for name in ("xemu", "xenia_edge"):
-                    if re.fullmatch(r"/home/zocko/[.]local/share/zocko/retro/aarch64/[0-9a-f]{64}/" +
-                                    name + "_libretro[.]so", args[-2]):
-                        return key, name
             return key, EMULATORS[program]
     elif program in ("flatpak", "bwrap") and len(args) >= 4 and args[-2] == "-applaunch":
         if ((program == "flatpak" and args[-3] == "com.valvesoftware.Steam") or
@@ -440,7 +436,19 @@ def _identify(args, game_id):
     return None, ""
 
 
-def xbox_options(engine, level=None, scale=1):
+def _core_options(values, session):
+    text = "".join(f'{key} = "{value}"\n' for key, value in values.items())
+    if session is None:
+        return _fragment(text, ".opt")
+    # RetroArch writes the .opt file back on exit. Never let a background
+    # game rewrite another game's current settings or leave options behind.
+    private = session.enter_context(tempfile.TemporaryDirectory(prefix="zocko-core-", dir=_runtime()))
+    target = Path(private) / "graphics.opt"
+    _write(target, text.encode())
+    return str(target)
+
+
+def xbox_options(engine, level=None, scale=1, *, session=None):
     # Fixed local-only settings also apply when automatic graphics is off.
     # This version of Xenia defaults to a license override. Explicitly disable it.
     if engine == "xemu":
@@ -455,7 +463,7 @@ def xbox_options(engine, level=None, scale=1):
                         xenia_unlock_framerate="disabled", xenia_async_shader_compilation="enabled")
     else:
         raise ValueError
-    return _fragment("".join(f'{key} = "{value}"\n' for key, value in opts.items()), ".opt")
+    return _core_options(opts, session)
 
 
 def _append_retroarch(args, fragment):
@@ -538,7 +546,7 @@ def with_meter(argv, key):
         return argv
 
 
-def _retroarch(args, level, ps2_scale=None, core_opt=None, *, sharp=False, private=False):
+def _retroarch(args, level, *, engine="retroarch", core_opt=None, private=False):
     if "-L" not in args:
         return args
     options = ""
@@ -546,17 +554,20 @@ def _retroarch(args, level, ps2_scale=None, core_opt=None, *, sharp=False, priva
         if not re.fullmatch(r"/[A-Za-z0-9._/-]+", core_opt):
             return args
         options = f'core_options_path = "{core_opt}"\nglobal_core_options = "true"\n'
-    if ps2_scale is not None:
-        # Keep PS2 core settings session-local and independent of controller cfg.
-        path = _fragment(f'play_res_multi = "{ps2_scale}x"\nplay_presentation_mode = "Fit Screen"\n'
-                         f'play_bilinear_filtering = "{str(level == 2).lower()}"\n', ".opt")
-        if not re.fullmatch(r"/[A-Za-z0-9._/-]+", path):
-            return args
-        options = f'core_options_path = "{path}"\nglobal_core_options = "true"\n'
+        # RetroArch checks title and folder .opt files before core_options_path.
+        # Play! exposes just the three graphics options managed by this profile.
+        # Xbox also needs this for the dashboard and unmanaged graphics, so its
+        # wrapper applies the setting at the end of the config chain.
+        if engine == "play":
+            options += 'game_specific_options = "false"\n'
+    if engine == "pcsx_rearmed" and level == 0:
+        # Keep the core's own renderer and BIOS choice. Performance mode
+        # needs neither a second presentation queue nor a frontend shader.
+        options += 'video_threaded = "false"\nvideo_shader_enable = "false"\n'
     # PS2 and Xbox use 1x internally on the Pi. Integer scaling here would
     # shrink a 480-line frame to just 480 of 720 lines despite Fit Screen.
-    integer = level == 0 and ps2_scale is None and core_opt is None
-    smooth = level == 2 and not sharp
+    integer = level == 0 and core_opt is None
+    smooth = level == 2 and engine not in retro.LIBRARIES
     config = (options + 'config_save_on_exit = "false"\nvideo_force_aspect = "true"\n'
               f'video_scale_integer = "{str(integer).lower()}"\n'
               f'video_smooth = "{str(smooth).lower()}"\n')
@@ -624,11 +635,14 @@ def prepare(argv, game_id=None, *, session=None):
         if target in retro.LIBRARIES:
             values = retro.options(target, level, key, args[-1])
             opt = retro.session_file(target, values, _runtime(), session, _read)
-            return _retroarch(args, level, core_opt=opt, sharp=True, private=True)
-        if target in ("xemu", "xenia_edge"):
-            return _retroarch(args, level, core_opt=xbox_options(target, level, scale))
-        if target == "play":
-            return _retroarch(args, level, scale)
+            return _retroarch(args, level, engine=target, core_opt=opt, private=True)
+        if target in retro.XBOX or target == "play":
+            if target == "play":
+                opt = _core_options({"play_res_multi": f"{scale}x", "play_presentation_mode": "Fit Screen",
+                                     "play_bilinear_filtering": str(level == 2).lower()}, session)
+            else:
+                opt = xbox_options(target, level, scale, session=session)
+            return _retroarch(args, level, engine=target, core_opt=opt, private=session is not None)
         if target == "retroarch":
             return _retroarch(args, level)
         if target == "mednafen":

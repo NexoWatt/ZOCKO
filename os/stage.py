@@ -168,7 +168,7 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','bluetooth','display','kiosk','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','web_keyboard.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','start_cover.py','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','web_keyboard.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
 for item in ['manifest.json','buffer.js']:
     write('usr/share/zocko/stream-buffer/'+item,(src/'stream-buffer'/item).read_text())
@@ -181,6 +181,9 @@ for item in ['direct.js','buffer.js']:
     write('usr/share/zocko/stream-direct/'+item,(src/'stream-buffer'/item).read_text())
 for item in ['manifest.json','worker.js','quality.js','discovery.js']:
     write('usr/share/zocko/stream-tab/'+item,(src/'stream-tab'/item).read_text())
+if arch=='aarch64':
+    for item in ['manifest.json','video.js','worker.js']:
+        write('usr/share/zocko/luna-video/'+item,(src/'luna-video'/item).read_text())
 write('etc/chromium/native-messaging-hosts/org.zocko.stream.json',
       (src/'stream-tab/org.zocko.stream.json').read_text())
 write('usr/lib/zocko/web_actions.py',(src/'menu/web_actions.py').read_text(),0o755)

@@ -1,4 +1,5 @@
 """OS graphics profiles with real launch recipes and synthetic hardware. No X server required."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -145,6 +146,7 @@ class Profiles(unittest.TestCase):
                 content = Path(out[2].split("|")[1]).read_text()
                 self.assertIn('video_force_aspect = "true"', content)
                 self.assertIn('video_scale_integer = "false"', content)
+                self.assertIn('game_specific_options = "false"', content)
                 opts = Path(content.split('"')[1])
                 self.assertEqual(opts.parent, self.runtime)
                 self.assertIn(f'play_res_multi = "{scale}x"', opts.read_text())
@@ -160,11 +162,16 @@ class Profiles(unittest.TestCase):
         self.assertEqual(out[-3:], args[-3:])
         content = Path(out[2]).read_text()
         self.assertIn('video_scale_integer = "true"', content)
+        self.assertIn('video_threaded = "false"', content)
+        self.assertIn('video_shader_enable = "false"', content)
         self.assertNotIn("core_options_path", content)
+        self.assertNotIn("input_", content)
+        self.profile(ROM, "off", emulator="pcsx_rearmed")
+        self.assertEqual(graphics.prepare(args, ROM), args)
 
     def test_arm_xbox_profiles_keep_system_and_license_policy(self):
         for name in ("xemu", "xenia_edge"):
-            core = "/home/zocko/.local/share/zocko/retro/aarch64/" + "a"*64 + "/" + name + "_libretro.so"
+            core = "/opt/zocko-retro/cores/" + name + "_libretro.so"
             args = ["/usr/local/bin/zocko-retro","--appendconfig","pads.cfg|system.cfg","-L",core,"/roms/file.iso"]
             for mode in ("auto","quality"):
                 state = self.profile(ROM,mode,emulator=name)
@@ -180,11 +187,68 @@ class Profiles(unittest.TestCase):
                     self.assertIn('xemu_surface_scale = "1"' if mode=="auto" else 'xemu_surface_scale = "2"',opts)
                     self.assertIn('xemu_network_backend = "disabled"',opts)
                 else:
+                    self.assertEqual(state["scale"], 1)
+                    self.assertIn('xenia_draw_resolution_scale = "1"',opts)
                     self.assertIn('xenia_license_mask = "0"',opts)
                     self.assertIn('xenia_internal_display_resolution = "5"' if mode=="auto"
                                   else 'xenia_internal_display_resolution = "8"',opts)
             self.profile(ROM,"off",emulator=name)
             self.assertEqual(graphics.prepare(args,ROM),args)
+
+    def test_xbox_graphics_only_for_bundled_arm_cores(self):
+        for name in ("xemu", "xenia_edge"):
+            file = name + "_libretro.so"
+            bundled = "/opt/zocko-retro/cores/" + file
+            def detect(core, exe="zocko-retro"):
+                return graphics._identify([exe, "-L", core, "/games/Disc.iso"], ROM)[1]
+            self.assertEqual(detect(bundled), name)
+            self.assertEqual(detect(bundled, "retroarch"), "retroarch")
+            for path in ("/tmp/" + file, bundled + ".bak", "/usr/lib/libretro/" + file,
+                         "/home/zocko/.local/share/zocko/retro/aarch64/" + "a"*64 + "/" + file):
+                self.assertEqual(detect(path), "retroarch")
+            with patch.object(self.arch.return_value, "machine", "x86_64"):
+                self.assertEqual(detect(bundled), "retroarch")
+
+    def test_play_and_xbox_private_settings_survive_only_their_own_session(self):
+        for name in ("play", "xemu", "xenia_edge"):
+            args = ["zocko-retro", "--appendconfig", "pads.cfg|bios.cfg", "-L",
+                    f"/opt/zocko-retro/cores/{name}_libretro.so", "/games/Disc.iso"]
+            def paths(session):
+                cmd = graphics.prepare(args, ROM, session=session)
+                pads, bios, fragment = cmd[2].split("|")
+                self.assertEqual((pads, bios), ("pads.cfg", "bios.cfg"))
+                cfg = Path(fragment)
+                text = cfg.read_text()
+                self.assertNotIn("input_", text)
+                self.assertNotIn("savefile", text)
+                self.assertNotIn("system_directory", text)
+                opt = Path(text.split('"')[1])
+                self.assertEqual(cfg.parent, opt.parent)
+                self.assertEqual(opt.parent.stat().st_mode & 0o777, 0o700)
+                return cfg, opt
+            with ExitStack() as first:
+                cfg, opt = paths(first)
+                with ExitStack() as second:
+                    other, copy = paths(second)
+                    self.assertNotEqual(opt, copy)
+                    self.assertEqual(opt.read_text(), copy.read_text())
+                    copy.write_text("changed on exit")
+                    self.assertNotEqual(opt.read_text(), copy.read_text())
+                self.assertFalse(other.exists() or copy.exists())
+                self.assertTrue(cfg.is_file() and opt.is_file())
+            self.assertFalse(cfg.exists() or opt.exists())
+            self.assertEqual(list(self.runtime.iterdir()), [])
+
+    def test_play_and_xbox_runtime_video_contexts_do_not_override_inputs_or_hdmi(self):
+        for name, driver, context in (("play", "glcore", "x"), ("xbox-vulkan", "vulkan", "vk_x")):
+            cfg = (ROOT / "os/retro-runtime" / (name + ".cfg")).read_text()
+            self.assertIn(f'video_driver = "{driver}"', cfg)
+            self.assertIn(f'video_context_driver = "{context}"', cfg)
+            self.assertIn('video_window_show_decorations = "false"', cfg)
+            self.assertIn('video_threaded = "false"', cfg)
+            for setting in ("input_", "audio_", "video_fullscreen_x", "video_fullscreen_y", "video_refresh_rate"):
+                self.assertNotIn(setting, cfg)
+            self.assertEqual('game_specific_options = "false"' in cfg, name == "xbox-vulkan")
 
     def test_device_policy_and_primary_output(self):
         self.assertEqual(graphics._screen(TV), (3840, 2160, 120))

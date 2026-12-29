@@ -20,6 +20,38 @@ class RuntimeTests(TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
+    def test_steam_lsof_bundle_is_private_and_uses_matching_arm_libraries(self):
+        sysroot = self.root / "sys"
+        binary = sysroot / "usr/bin/lsof"
+        binary.parent.mkdir(parents=True)
+        libs = sysroot / "usr/lib/aarch64-linux-gnu"
+        libs.mkdir(parents=True)
+        dest = self.root / "opt/zocko-steam-ipc"
+        loader = "ld-linux-aarch64.so.1"
+        header = b"\x7fELF\x02\x01" + bytes(12) + b"\xb7\x00"
+        binary.write_bytes(header)
+        for soname in (loader, "liblsof.so.0", "libtirpc.so.3", "libc.so.6", "libunrelated.so.1"):
+            (libs / soname).write_bytes(header)
+        deps = {"lsof":{"libtirpc.so.3"}, "libtirpc.so.3":{"libc.so.6"}, "libc.so.6":{loader}}
+        with mock.patch.object(build,"dependencies",side_effect=lambda f: deps.get(f.name,set())):
+            build.steam_ipc(sysroot, dest)
+            (libs/"libtirpc.so.3").write_bytes(b"not an ARM ELF")
+            with self.assertRaises(ValueError):
+                build.steam_ipc(sysroot, self.root/"bad")
+        lib = dest/"lib"
+        self.assertEqual({p.name for p in lib.iterdir()},
+                         {"lsof", loader, "liblsof.so.0", "libtirpc.so.3", "libc.so.6"})
+        self.assertTrue({"libtirpc3t64","liblsof0","lsof"} <= build.STEAM_IPC)
+        for f in (lib/"lsof",lib/loader,dest/"bin/lsof"):
+            self.assertEqual(f.stat().st_mode & 0o7777,0o755)
+        wrapper = dest/"bin/lsof"
+        wrapper.write_text(wrapper.read_text().replace("/opt/zocko-steam-ipc",str(dest)))
+        (lib/loader).write_text('#!/bin/sh\nprintf "%s\\n" "${LD_LIBRARY_PATH:-empty}" "$@"\n')
+        flags = ["-P","-F","upnR","-i","TCP@127.0.0.1:12345"]
+        actual = subprocess.check_output([wrapper,*flags], env={"LD_LIBRARY_PATH":"/steam"},text=True)
+        self.assertEqual(actual.splitlines(),["empty","--inhibit-cache","--library-path",str(lib),
+                                             str(lib/"lsof"),*flags])
+
     def test_bad_cache_and_mirror_never_replace_verified_data(self):
         target = self.root / "file.deb"
         target.write_bytes(b"old")
@@ -117,16 +149,16 @@ class RuntimeTests(TestCase):
         stub.mkdir()
         wrapper = self.root / "wrapper"
         directory = Path("/home/zocko/.local/share/zocko/retro")
-        xemu = str(zocko_cores.target("xemu", "aarch64", directory))
-        edge = str(zocko_cores.target("xenia_edge", "aarch64", directory))
+        xemu = str(self.root / "cores" / zocko_cores.filename("xemu"))
+        edge = str(self.root / "cores" / zocko_cores.filename("xenia_edge"))
         cores = (xemu, edge)
         self.assertTrue({"liblz4.so.1", "libfontconfig.so.1", "libepoxy.so.0",
                          "libusb-1.0.so.0", "libsamplerate.so.0"} <= build.XBOX_LIBS)
         paths = [*cores, "/other.so"]
         for core in cores:
             name = Path(core).name
-            paths.extend([f"/home/user/{name}", core.replace("aarch64/", "aarch64/0"),
-                          str(self.root / "cores" / name)])
+            paths.extend([f"/home/user/{name}", core.replace("/cores/", "/cores-old/"),
+                          str(zocko_cores.target(name.removesuffix("_libretro.so"), "aarch64", directory))])
         for arch, (_, _, loader) in build.PLATFORMS.items():
             script = (build.HERE / "zocko-retro").read_text()
             wrapper.write_text(script.replace("/opt/zocko-retro", str(self.root)).replace("@LOADER@", loader))

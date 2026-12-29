@@ -109,14 +109,20 @@
         // a freeze or a burst of dropped frames as an unstable interval.
         const dropped=video.framesDropped-previous?.framesDropped;
         const decoded=video.framesDecoded-previous?.framesDecoded;
-        const stable=!missed&&previous&&ms<8&&video.packetsReceived>previous.packetsReceived&&
+        const healthy=!missed&&previous&&video.packetsReceived>previous.packetsReceived&&
           video.timestamp-previous.timestamp>=500&&video.timestamp-previous.timestamp<=2500&&
           Number.isSafeInteger(video.packetsLost)&&video.packetsLost===previous.packetsLost&&
           Number.isSafeInteger(video.framesDecoded)&&Number.isSafeInteger(previous.framesDecoded)&&
           decoded>0&&!(video.freezeCount>previous.freezeCount)&&
           !(dropped>=2&&dropped*20>=decoded+dropped);
-        good=stable?good+1:0;
-        return good>=2?0:null;
+        // Avoid toggling the minimum off for a single borderline sample.
+        // This grace requires two clean intervals beforehand, an already
+        // active request and explicit evidence of zero drops and freezes.
+        const hold=healthy&&own===0&&good>=2&&ms>=8&&ms<12&&
+          Number.isSafeInteger(video.framesDropped)&&video.framesDropped===previous.framesDropped&&
+          Number.isSafeInteger(video.freezeCount)&&video.freezeCount===previous.freezeCount;
+        good=healthy&&ms<8?Math.min(2,good+1):0;
+        return hold||good===2||(good===1&&own===0)?0:null;
       }
       bad=ms>=12?bad+1:0;
       good=ms<8?good+1:0;
@@ -128,6 +134,11 @@
       if(high>=2)return 48;
       if((own===null&&bad>=2)||(own===48&&lower>=2))return 32;
       return own;
+    }
+    function schedule(){
+      // Only a live, adjustable direct target needs a fast feedback loop.
+      // Once the provider takes over, keep just the normal health reports.
+      timer=setTimeout(sample,direct&&managed&&missed<3?750:2000);
     }
     async function sample(){
       const current=generation;
@@ -167,7 +178,7 @@
             framesDropped:video.framesDropped,freezeCount:video.freezeCount,
             jitterBufferDelay:video.jitterBufferDelay,jitterBufferEmittedCount:video.jitterBufferEmittedCount};
         }
-        if(valid())timer=setTimeout(sample,direct&&missed<3?750:2000);
+        if(valid())schedule();
         else stop();
       }catch{if(current===generation)stop()}
     }
@@ -175,7 +186,7 @@
     source.addEventListener('mute',changed);
     source.addEventListener('unmute',changed);
     peer?.addEventListener('connectionstatechange',changed);
-    timer=setTimeout(sample,direct?750:2000);
+    schedule();
     changed();
   }
   // The track event does not bubble to the document. Register a passive

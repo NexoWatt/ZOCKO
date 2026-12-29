@@ -17,6 +17,7 @@ XBOX = {"pick-"+row[0]:"https://play.xbox.com/de-de/products/"+row[2]
         for row in json.loads(Path(__file__).with_name("xbox_picks.json").read_text())}
 STARTED = {}
 EXTENSION = "/usr/share/zocko/stream-tab"
+LUNA_VIDEO = "/usr/share/zocko/luna-video"
 MODES = {"buffer": "/usr/share/zocko/stream-buffer", "direct": "/usr/share/zocko/stream-direct"}
 
 
@@ -75,6 +76,20 @@ def _luna_compat(build):
             "--no-first-run", "--no-default-browser-check", "--class=ZockoStream",
             "--ozone-platform=x11", "--start-fullscreen", "--disable-extensions",
             "--", base[-1]]
+
+
+def _luna_video(argv):
+    """Only add the Pi video helper to the regular Luna browser at startup."""
+    flags = argv[1:-2]
+    loads = [s.partition("=")[2].split(",") for s in flags if s.partition("=")[0] == "--load-extension"]
+    return (os.uname().machine == "aarch64" and boost.pi5() and not os.getenv("CHROMIUM_USER_FLAGS")
+            and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+            and stream_session._profile(argv, require_class=True) == stream_session.PROFILES / "zocko-luna"
+            and [s for s in flags if s.partition("=")[0] == "--ozone-platform"] == ["--ozone-platform=x11"]
+            and not any(s.partition("=")[0] in ("--disable-extensions", "--disable-extensions-except") for s in flags)
+            and len(loads) == 1 and "/usr/share/zocko/web-keyboard" in loads[0] and LUNA_VIDEO not in loads[0]
+            and "--" not in flags and argv[-2] == "--"
+            and (argv[-1] == TRIALS["luna"][1] or stream_bridge.title("luna", argv[-1]) is not None))
 
 
 def prepare(token, build):
@@ -155,15 +170,16 @@ def prepare(token, build):
                 raise ValueError(f"Der {TRIALS[provider][0]}-Test wird noch beendet. Warte offene Downloads ab und versuche es erneut.")
         except OSError:
             pass
-    if provider:
-        index = next(i for i, flag in enumerate(argv) if flag.startswith("--load-extension="))
-        argv[index] += "," + EXTENSION
-        if deep:
-            argv[-1] = deep
-    if extension and not compat and (provider or token in ("geforcenow","boosteroid","shadow")):
-        where = next((i for i, flag in enumerate(argv) if flag.startswith("--load-extension=")), None)
-        if where is not None:
+    if provider and deep:
+        argv[-1] = deep
+    where = next((i for i, flag in enumerate(argv) if flag.startswith("--load-extension=")), None)
+    if where is not None and not compat:
+        if provider:
+            argv[where] += "," + EXTENSION
+        if extension and (provider or token in ("geforcenow","boosteroid","shadow")):
             argv[where] += "," + extension
+        if token == provider == "luna" and _luna_video(argv):
+            argv[where] += "," + LUNA_VIDEO
     STARTED[profile] = now
     # Do not keep an empty provider profile resident for background apps.
     # An explicit download helper window may still outlive the stream.

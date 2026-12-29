@@ -1,5 +1,6 @@
 """OS overlay with synthetic hardware responses in Chromium. No device or network access."""
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 import os
 
 from playwright.sync_api import sync_playwright
@@ -10,10 +11,60 @@ PAGE = frontend(SOURCE.read_text())
 URL = 'http://127.0.0.1/' + 'a' * 30 + '/'
 
 
+def check_startup(browser):
+    """The OS opens a small window before X11 maps it to the TV."""
+    assert 'id="file-preview"' in SOURCE.read_text() and 'file-preview' not in PAGE
+    tv=dict(width=1280,height=720)
+    for stalled in (False,True):
+        page=browser.new_page(viewport=dict(width=640,height=360),screen=tv)
+        errors=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        start=datetime(2026,1,1,tzinfo=timezone.utc)
+        page.clock.install(time=start)
+        page.clock.pause_at(start+timedelta(seconds=1))
+        page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
+        if stalled:
+            page.add_init_script("window.fetch=()=>new Promise(()=>{});window.requestAnimationFrame=()=>1")
+        def fake(route):
+            url=route.request.url
+            if url==URL:
+                return route.fulfill(content_type='text/html',body=PAGE)
+            if url==URL+'api/apps':
+                return route.fulfill(json=dict(platform='linux',apps=[],games=[],
+                                               hardware=dict(model='Raspberry Pi 5',arch='arm64')))
+            if url.startswith(URL+'api/'):
+                return route.fulfill(json=dict(ok=True,ready=True,sessions=[]))
+            return route.abort()
+        page.route('**/*',fake)
+        page.goto(URL)
+        if stalled:
+            page.clock.run_for(250)
+        else:
+            with page.expect_response('**/api/apps',timeout=4000) as response:
+                page.clock.run_for(150)
+            assert response.value.json()['platform']=='linux'
+            page.clock.run_for(100)
+        assert page.title()=='ZOCKO · Start'
+        assert page.evaluate("""() => getComputedStyle(document.documentElement).backgroundColor==='rgb(7, 11, 19)'
+            && getComputedStyle(document.body).visibility==='hidden'""")
+        page.set_viewport_size(tv)
+        page.evaluate("document.fonts.ready.then(()=>true)")
+        page.clock.run_for(1600 if stalled else 300)
+        assert page.title()=='ZOCKO' and page.locator('html[data-menu-ready] .play-hub').is_visible()
+        assert page.evaluate("""() => {
+            const box=document.getElementById('frame').getBoundingClientRect();
+            const font=parseFloat(getComputedStyle(document.querySelector('header nav button')).fontSize);
+            return box.width===1280 && box.height===720 && Math.abs(font-1.4*12.8)<.1;
+        }""")
+        assert not errors,errors
+        page.close()
+    print('OK · Dark OS startup, full-screen TV layout and fallback without frames or platform response')
+
+
 def exercise(browser, arch, model):
     page = browser.new_page(viewport=dict(width=960, height=540), has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
-    errors, requests = [], []
+    errors, requests, pending = [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     pi = model.startswith('Raspberry Pi 5')
     mini = model == 'ZOCKO PC'
@@ -24,6 +75,7 @@ def exercise(browser, arch, model):
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
+    games=[]
     def fake(route):
         req = route.request
         if req.url == URL:
@@ -31,12 +83,24 @@ def exercise(browser, arch, model):
         if not req.url.startswith(URL + 'api/'):
             return route.abort()
         if req.url == URL + 'api/apps':
-            return route.fulfill(json=dict(platform='linux', hardware=dict(model=model, arch=arch), apps=[], games=[]))
+            return route.fulfill(json=dict(platform='linux', hardware=dict(model=model, arch=arch), apps=[], games=games))
+        if req.url in (URL+'api/rom-cover',URL+'api/download-status'):
+            requests.append(req.url.rsplit('/',1)[1])
+            return route.fulfill(json=dict(ok=True,image='',revision=0,running=0))
         if req.url == URL + 'api/os':
             action = req.post_data_json['action']
             requests.append(action)
             if action=='sessions':
                 return route.fulfill(json=dict(ok=True,sessions=[]))
+            if action=='diagnostics':
+                return route.fulfill(json=dict(ok=True,dock=True,pads=2))
+            if action=='pad-measure':
+                if requests.count(action)==1:
+                    assert req.post_data_json==dict(action=action)
+                    return route.fulfill(json=dict(ok=True,link='Bluetooth',rate=121,medianMs=8.24,maxMs=60))
+                assert req.post_data_json==dict(action=action,stick='right')
+                pending.append(route)
+                return
             if action == 'hardware':
                 assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
@@ -75,6 +139,40 @@ def exercise(browser, arch, model):
     assert page.locator('#popup [data-action="games:android"]').count()==(arch=='arm64')
     assert page.locator('#popup [data-action="games:lookup"]').count()==1
     pad('b')
+    if pi:
+        tap('os:section:3')
+        pad('a')
+        page.locator('#popup [data-action="os:pad-check"]').wait_for()
+        pad('right')
+        pad('a')
+        assert 'linken Stick' in page.inner_text('#popup') and 'pad-measure' not in requests
+        pad('a')
+        page.locator('#popup',has_text='Erneut messen').wait_for()
+        info=page.inner_text('#popup')
+        assert all(text in info for text in ('Bluetooth','121 Stickmeldungen/s','8,24 ms','60 ms')),info
+        tap('os:pad-check')
+        pad('right')
+        with page.expect_request(lambda r:r.url==URL+'api/os' and r.post_data_json['action']=='pad-measure'):
+            pad('a')
+        page.locator('#popup',has_text='Jetzt nur den rechten Stick').wait_for()
+        page.locator('#popup',has_text='Jetzt loslassen').wait_for()
+        pending.pop().fulfill(json=dict(ok=True,link='USB',rate=107,medianMs=8,maxMs=60,restX=-1.2,restY=0,usbIntervalMs=0.125))
+        page.locator('#popup',has_text='Erneut messen').wait_for()
+        info=page.inner_text('#popup')
+        assert all(text in info for text in ('USB','Geräteintervall 0,125 ms','Endwert','X -1,2 %','Y 0 %','107 Stickmeldungen/s')),info
+        pad('right')
+        with page.expect_request(lambda r:r.url==URL+'api/os' and r.post_data_json['action']=='pad-measure'):
+            pad('a')
+        page.locator('#popup',has_text='Ausblenden').wait_for()
+        page.keyboard.press('F9')  # Home in the foreground launcher
+        page.locator('#popup').wait_for(state='hidden')
+        assert len(pending)==1
+        with page.expect_response(lambda r:r.url==URL+'api/os' and r.request.post_data_json['action']=='pad-measure') as done:
+            pending.pop().fulfill(json=dict(ok=False,error='Controller getrennt'))
+        assert done.value.json()['error']=='Controller getrennt'
+        page.evaluate('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+        assert page.locator('#popup').is_hidden()
+        print('OK · Passive stick measurement, controller navigation and Home during test')
     tap('os:section:0')
     pad('down')
     assert page.locator('.sel[data-action="os:hardware"]').count()
@@ -162,6 +260,7 @@ def exercise(browser, arch, model):
         assert before==requests.count('performance')
     if pi:
         # Keep the real browser clock for the benchmark and HDMI tests above.
+        games.append(dict(id='rom:abcd',name='Test',system='snes',ext='sfc'))
         page.clock.install()
         page.reload()
         tap('page:3')
@@ -184,6 +283,41 @@ def exercise(browser, arch, model):
         assert page.text_content('time')!='paused'
         assert requests.count('performance')>before
         print('OK · Visible unfocused OS pauses clock and performance checks, then resumes')
+        pad('b')
+        # Cover the window in the same task as the navigation. Even the first
+        # preview must wait. A repeated focus should not start a second loop.
+        page.evaluate("""() => {
+            window.coverMenu=()=>{
+                document.hasFocus=()=>false;
+                window.dispatchEvent(new Event('blur'));
+            };
+            window.resumeMenu=()=>{
+                delete document.hasFocus;
+                window.dispatchEvent(new Event('focus'));
+                document.dispatchEvent(new Event('visibilitychange'));
+            };
+            document.querySelector('[data-action="page:4"]').click();
+            coverMenu();
+        }""")
+        before=(requests.count('rom-cover'),requests.count('download-status'))
+        page.clock.run_for(3000)
+        assert page.locator('[data-cover]').count()>0 and not page.locator('[data-cover] canvas').count()
+        assert before==(requests.count('rom-cover'),requests.count('download-status'))
+        page.evaluate("resumeMenu()")
+        page.locator('.c8-games canvas').nth(10).wait_for(state='attached')
+        assert requests.count('rom-cover')>before[0]
+        assert requests.count('download-status')>before[1]
+        assert page.evaluate("""() => {
+            const canvases=[...document.querySelectorAll('[data-cover] canvas')];
+            const complete=canvases.every(c=>c.width*c.height>0);
+            document.querySelector('[data-action="page:2"]').click();
+            coverMenu();
+            return complete && canvases.every(c=>!c.isConnected && c.width*c.height===0);
+        }""")
+        page.evaluate("resumeMenu()")
+        tap('page:4')
+        page.locator('.c8-games canvas').nth(10).wait_for(state='attached')
+        print('OK · Covered OS suspends previews and status reads, frees detached canvases and redraws')
     assert not errors,errors
     page.close()
     print('OK ·',model,'· OS menus, hardware, sampler, controls and responsive layout')
@@ -192,6 +326,7 @@ def exercise(browser, arch, model):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('ZOCKO_CHROMIUM'))
+        check_startup(browser)
         exercise(browser,'arm64','Raspberry Pi 5')
         exercise(browser,'x86_64','ZOCKO PC')
         exercise(browser,'x86_64','Steam Deck OLED')

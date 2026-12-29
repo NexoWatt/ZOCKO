@@ -6,6 +6,10 @@ Der Raspberry Pi 5 verwendet für Mupen64Plus-Next den zusätzlichen Build `retr
 
 Für den Pi übersetzt `os/n64.py` [Mupen64Plus-Next, Stand 222acbd](https://github.com/libretro/mupen64plus-libretro-nx/tree/222acbd3f98391458a047874d0372fe78e14fe94) mit den beiden Alpine-Patches und derselben Debian-Bauumgebung wie das GLES3-Programm. Nach dem Bau der Laufzeit ist der passende Aufruf `python3 -B os/n64.py /work/aarch64 /work/n64`. Im vollständigen OS-Bau übernimmt `os/build.sh` diesen Schritt und erstellt danach die Prüfsummenliste `bundled.json`.
 
+## Separates Steam-Werkzeug auf dem Pi 5
+
+Der ARM64-Bau verwendet denselben signierten Debian-Index für das Hilfsprogramm `lsof` und seine Bibliotheken. Sie liegen getrennt unter `/opt/zocko-steam-ipc`. Nur der Steam-Client bindet diese Kopie ein. Die Paket- und Quellnachweise sowie Lizenztexte liegen zusammen mit den anderen Debian-Nachweisen unter `/opt/zocko-retro/licenses`. Details zum Start findest du in der [Steam-Anleitung](../steam/ARM64.md).
+
 ## Play! für PS2
 
 Play! liegt auf beiden Geräten als geprüfter Linux-Kern unter `/opt/zocko-retro/cores/play_libretro.so`. Die vorhandenen Downloads auf der Datenpartition bleiben für die Vorversion erhalten. Eine zusätzliche Installation und ein PS2-BIOS sind für diesen Kern entbehrlich. Der Spielstart bleibt experimentell. Kompatibilität, Grafik und Geschwindigkeit hängen vom jeweiligen Spiel und Gerät ab.
@@ -28,7 +32,7 @@ Der Test prüft SHA-256 und Dateigröße des Kerns, fordert einen OpenGL-Core-Ko
 
 ## Xbox und Xbox 360 auf ARM64
 
-Der Desktop-Build von RetroArch für den Pi enthält neben OpenGL den Vulkan-Treiber für X11. Für die separat installierten und geprüften ARM64-Kerne xemu und Xenia Edge wählt das Startskript den Broadcom-Treiber über `VK_DRIVER_FILES`. Das Profil `xbox-vulkan.cfg` aktiviert Vulkan mit dem X11-Kontext `vk_x`. Die vorhandenen Konfigurationsdateien für Controller, Systemverzeichnis, Spieloptionen und Speicherstände bleiben Teil des Aufrufs. Die GLES3-Laufzeit für N64 und der PC-Build bleiben unverändert.
+Der Desktop-Build von RetroArch für den Pi enthält neben OpenGL den Vulkan-Treiber für X11. Für die mitgelieferten und geprüften ARM64-Kerne xemu und Xenia Edge wählt das Startskript den Broadcom-Treiber über `VK_DRIVER_FILES`. Das Profil `xbox-vulkan.cfg` aktiviert Vulkan mit dem X11-Kontext `vk_x`. Die vorhandenen Konfigurationsdateien für Controller, Systemverzeichnis, Spieloptionen und Speicherstände bleiben Teil des Aufrufs. Die GLES3-Laufzeit für N64 und der PC-Build bleiben unverändert.
 
 Das Xbox-Profil schaltet Fensterrahmen und Titelleiste bereits vor der ersten Vulkan-Bildausgabe ab. Andernfalls kann Openbox bei 1280 × 720 zunächst nur 1278 × 697 Bildpunkte für das Spiel melden. Das Vollbild folgt der in ZOCKO gewählten Ausgabeauflösung. Die Einstellung 1× im Spielprofil betrifft die interne Auflösung des Emulators und lässt die HDMI-Auflösung unverändert.
 

@@ -47,7 +47,9 @@ function readyForPad(){
 function measureDisplay(sample){
   const {v,track}=sample;
   if(!track||typeof v.requestVideoFrameCallback!=='function')return;
-  const samples=[];
+  // Space the same five callbacks across the interval. A same-document game
+  // change can reuse both the video element and its track.
+  const samples=[],path=location.pathname;
   let attempts=0;
   function next(){
     if(prior!==sample||document.hidden||document.hasFocus?.()===false)return;
@@ -56,16 +58,21 @@ function measureDisplay(sample){
         sample.callback=null;
         // Check geometry at both ends of the interval. Avoid forcing style
         // or layout updates in the path that presents a new video frame.
-        if(prior!==sample||document.hidden||liveTrack(v,false)!==track)return;
+        if(prior!==sample||document.hidden||location.pathname!==path||liveTrack(v,false)!==track)return;
         const {receiveTime,expectedDisplayTime}=meta;
         const ms=expectedDisplayTime-receiveTime;
         // A very short playout target sometimes yields an already-past
         // prediction. Never clamp it to zero or discard four good readings.
         if(!Number.isFinite(receiveTime)||!Number.isFinite(expectedDisplayTime))return;
-        if(receiveTime>=sample.now-1000&&ms>=0&&ms<=4000)samples.push(ms);
+        const valid=receiveTime>=sample.now-1000&&ms>=0&&ms<=4000;
+        if(valid)samples.push(ms);
         attempts++;
-        if(samples.length===5)sample.delay=Math.round(samples.sort((a,b)=>a-b)[2]);
-        else if(attempts<8)sample.next=setTimeout(next,250);
+        if(samples.length===5){
+          samples.sort((a,b)=>a-b);
+          sample.delay=Math.round(samples[2]);
+          sample.peak=Math.round(samples[4]);
+          sample.path=path;
+        }else if(attempts<8)sample.next=setTimeout(next,valid?800:100);
       });
     }catch{} // Frame timing is optional, even on a working stream.
   }
@@ -104,7 +111,10 @@ setInterval(()=>{
   if(live&&readyForPad())message.padReady=true;
   const health=live&&healthSample(raw,v);
   if(health)message.networkHealth=health;
-  if(live&&old.delay!=null)message.displayDelay=old.delay;
+  if(live&&old.delay!=null&&old.path===location.pathname){
+    message.displayDelay=old.delay;
+    message.displayPeak=old.peak;
+  }
   if(video[0]<=240)chrome.runtime.sendMessage(message).catch(()=>{});
 },4000);
 // Look only for a visible sign-out affordance. A hint for arranging tiles,
