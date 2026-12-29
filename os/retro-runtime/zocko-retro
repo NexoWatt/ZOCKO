@@ -8,9 +8,9 @@ export __GLX_VENDOR_LIBRARY_NAME=mesa
 export __EGL_VENDOR_LIBRARY_FILENAMES="$root/50_mesa.json"
 frontend="$root/retroarch"
 profile=
-# zocko_cores verifies these user-installed binaries before launch.
-edge=/home/zocko/.local/share/zocko/retro/aarch64/45d110bd02c2a0a88b3ca5279f5d1a964c7f82b6b242cef2a123455b2327e1df/xenia_edge_libretro.so
-xemu=/home/zocko/.local/share/zocko/retro/aarch64/b61f80404d89affcc788ab83948ce953eedbc50fef9eb72451914dd43fe837cc/xemu_libretro.so
+# Only the two verified, immutable system paths get the Pi Vulkan settings.
+edge="$root/cores/xenia_edge_libretro.so"
+xemu="$root/cores/xemu_libretro.so"
 # The launcher may insert --appendconfig before -L. Never select a driver
 # from a game name, directory prefix or the value of an option.
 previous=

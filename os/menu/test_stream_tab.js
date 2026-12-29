@@ -84,8 +84,9 @@ async function test(){
  class CustomEvent{constructor(detail,target=document){this.detail=detail;this.target=target}}
  const values=[9,2,7,1280,720,60],raw=JSON.stringify(values);
  let callback,timeout;
+ const waits=[],location={hostname:'play.xbox.com',pathname:'/play/games/first'};
  vm.runInNewContext(read('quality.js'),{document,CustomEvent,
-   setTimeout:(cb,ms)=>{assert.equal(ms,250);timeout=cb;return 1},clearTimeout:()=>{timeout=null},innerWidth:1280,innerHeight:720,location:{hostname:'play.xbox.com'},
+   setTimeout:(cb,ms)=>{waits.push(ms);timeout=cb;return 1},clearTimeout:()=>{timeout=null},innerWidth:1280,innerHeight:720,location,
    performance:{now:()=>now},setInterval:(cb,ms)=>{assert.equal(ms,4000);tick=cb},
    chrome:{runtime:{sendMessage:async msg=>events.push(JSON.parse(JSON.stringify(msg)))}}});
  tick();now=4000;tick();
@@ -160,27 +161,31 @@ async function test(){
  track.muted=false;video.getBoundingClientRect=()=>({left:0,top:0,right:480,bottom:280});
  sample();sample();assert.equal(events.at(-1).live,undefined);
 
- // The browser timing API is optional. Only the median for the same
+ // The browser timing API is optional. Only a median/peak pair for the same
  // foreground track may be forwarded. Omit partial, invalid or stale data.
  let layouts=0;
  video.getBoundingClientRect=()=>{layouts++;return {left:0,top:0,right:1190,bottom:690}};
  video.requestVideoFrameCallback=fn=>{callback=fn;return 1};
  video.cancelVideoFrameCallback=()=>{callback=null};
- function measure(rows){
+ function measure(rows,changePath=false){
    const before=layouts;
+   waits.length=0;
    for(const ms of rows){
      callback(now,{receiveTime:now,expectedDisplayTime:now+ms,rtpTimestamp:12345});
      const again=timeout;timeout=null;again?.();
    }
    assert.equal(layouts,before,'no layout reads in video callbacks');
+   if(changePath)location.pathname='/play/games/second';
    sample();
  }
  sample();
  video.srcObject.getVideoTracks=()=>[{...track,enabled:false},track];
  measure([2000,29,30,31,16]);
- assert.deepEqual(events.at(-1),{...confirmed,displayDelay:30});
+ assert.deepEqual(waits,[800,800,800,800]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:30,displayPeak:2000});
  measure([-1,11,12,-2,13,14,4001,10]);
- assert.deepEqual(events.at(-1),{...confirmed,displayDelay:12});
+ assert.deepEqual(waits,[100,800,800,100,800,800,100]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:12,displayPeak:14});
  measure(Array(8).fill(-1));
  assert.equal(timeout,null);
  assert.deepEqual(events.at(-1),confirmed);
@@ -192,7 +197,11 @@ async function test(){
  stale(now,{receiveTime:now,expectedDisplayTime:now+100});
  assert.equal(timeout,null);
  measure([0,0,0,0,0]);
- assert.deepEqual(events.at(-1),{...confirmed,displayDelay:0});
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:0,displayPeak:0});
+ measure([10,14,13,4000,18],true);
+ assert.deepEqual(events.at(-1),confirmed);
+ measure([10.1,14.4,13.8,4000,18.3]);
+ assert.deepEqual(events.at(-1),{...confirmed,displayDelay:14,displayPeak:4000});
  video.srcObject.getVideoTracks=()=>[{...track}];
  sample();
  assert.equal(events.at(-1).live,undefined);
@@ -224,12 +233,18 @@ async function test(){
  for(const displayDelay of [0,20,4000]){
    report({...confirmed,displayDelay});
    assert.deepEqual(events.at(-1),{video:[57,5],playing:original,displayDelay});
+   report({...confirmed,displayDelay,displayPeak:4000});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original,displayDelay,displayPeak:4000});
  }
  for(const displayDelay of [undefined,true,'12',-1,4001,4.2,Infinity]){
-   report({...confirmed,displayDelay});
+   report({...confirmed,displayDelay,displayPeak:40});
    assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
  }
- report({video:[57,5],displayDelay:12});
+ for(const displayPeak of [undefined,true,'12',-1,4001,4.2,Infinity,11]){
+   report({...confirmed,displayDelay:12,displayPeak});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original,displayDelay:12});
+ }
+ report({video:[57,5],displayDelay:12,displayPeak:34});
  assert.deepEqual(events.at(-1),{video:[57,5]});
  visit('https://luna.amazon.de/launch/B0ABC00000');
  report(measured);assert.deepEqual(events.at(-1),{video:[57,5]});

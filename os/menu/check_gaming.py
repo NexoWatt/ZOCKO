@@ -20,6 +20,7 @@ def check_tv_dialog(page, title):
         issues=dialog.evaluate("""async d=>{
             await document.fonts.ready;
             const issues=[], buttons=[...d.querySelectorAll('.actions button')];
+            if(innerWidth>=2400 && getComputedStyle(d.closest('#popup')).backdropFilter!=='none')issues.push('UHD blur');
             if(d.clientWidth<innerWidth*.44)issues.push('narrow dialog: '+d.clientWidth);
             if(!buttons.length)issues.push('missing actions');
             for(const e of [d,...buttons]){
@@ -53,6 +54,7 @@ def check_boost(page, tap, pc, calls, state):
     assert not any(c['action'].startswith('net-') for c in calls)
     if pc:
         assert not popup.locator('[data-boost-toggle]').count()
+        assert not popup.locator('[data-boost-cloud]').count()
         assert calls==[dict(action='link-speed')]
     else:
         expect(popup).to_contain_text('2400 MHz')
@@ -66,6 +68,30 @@ def check_boost(page, tap, pc, calls, state):
         page.set_viewport_size(dict(width=w,height=h))
         assert page.evaluate("""() => [...document.querySelectorAll('#popup button,#popup .dialog')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     if not pc:
+        tap('os:boost-cloud')
+        expect(popup).to_contain_text('Cloud-Boost einschalten?')
+        expect(popup).to_contain_text('Home')
+        expect(popup).to_contain_text('Anmeldungen')
+        tap('os:boost')
+        assert not any(c['action']=='boost-cloud-on' for c in calls)
+        tap('os:boost-cloud')
+        tap('os:boost-cloud-on')
+        expect(popup).to_contain_text('Cloud-Boost · An')
+        assert calls.count(dict(action='boost-cloud-on',confirm='yes'))==1
+        tap('os:boost-cloud')
+        expect(popup).to_contain_text('Letzter Stream')
+        expect(popup).to_contain_text('CPU priorisiert')
+        expect(popup).to_contain_text('V3D wach')
+        expect(popup).to_contain_text('806 MHz')
+        expect(popup).to_contain_text('Taktprüfung alle 16 ms')
+        expect(popup).to_contain_text('Cache-Freigabe angefordert')
+        tap('os:boost-cloud-off')
+        expect(popup).to_contain_text('Cloud-Boost · Aus')
+        assert calls.count(dict(action='boost-cloud-off',confirm='yes'))==1
+        tap('os:boost-off')
+        tap('os:boost-confirm-off')
+        expect(popup).to_contain_text('Boost einschalten')
+        assert calls.count(dict(action='boost-off',confirm='yes'))==1
         tap('os:boost-on')
         expect(popup).to_contain_text('nicht übertaktet')
         expect(popup).to_contain_text('Stromversorgung')
@@ -78,10 +104,10 @@ def check_boost(page, tap, pc, calls, state):
         # A previously enabled mode must remain switchable even if unavailable now.
         assert not state['available']
         tap('os:boost-off')
-        assert not any(c['action']=='boost-off' for c in calls)
+        assert calls.count(dict(action='boost-off',confirm='yes'))==1
         tap('os:boost-confirm-off')
         expect(popup).to_contain_text('Nicht verfügbar')
-        assert calls.count(dict(action='boost-off',confirm='yes'))==1
+        assert calls.count(dict(action='boost-off',confirm='yes'))==2
         assert not popup.locator('[data-boost-toggle]').is_visible()
     tap('os:boost-test')
     for notice in ('10 MB','HTTPS','speed.cloudflare.com','IP-Adresse','keinen Upload'):
@@ -313,6 +339,9 @@ def test(browser, pc):
                     target='1280 × 720 · 59,94 Hz' if body.get('preset')=='720p' else '1920 × 1080 · 60 Hz'
                     return route.fulfill(json=dict(ok=True,state='testing',seconds=12,id='abc',previous='3840 × 2160 · 30 Hz',target=target))
                 return route.fulfill(json=dict(ok=True,state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94}))
+            if action=='display-mode':
+                assert not pc and body==dict(action='display-mode')
+                return route.fulfill(json=dict(ok=True,display=dict(width=3840,height=2160,hz=30)))
             if action=='stream-library':return route.fulfill(json=dict(ok=True,**live))
             if action=='sessions':
                 polls.append(True)
@@ -340,8 +369,11 @@ def test(browser, pc):
                 if action=='net-result':
                     return route.fulfill(json=dict(ok=True,busy=False,message='121 Mbit/s'))
                 if action=='boost-on':boost.update(enabled=True,available=False)
-                if action=='boost-off':boost.update(enabled=False)
+                if action=='boost-cloud-on':boost.update(enabled=True,cloud=True)
+                if action=='boost-cloud-off':boost.update(cloud=False)
+                if action=='boost-off':boost.update(enabled=False,cloud=False)
                 return route.fulfill(json=dict(ok=True,enabled=boost['enabled'],active=boost['enabled'],
+                                   cloud=boost.get('cloud',False),lastCloud=dict(priority=True,gpu=True,mhz=806,gpuPollMs=16,memoryHint=True),
                                    available=boost['available'],mhz=2400,temp=54,message='Temperatur prüfen'))
             if action.startswith(('games-','native-')):requests.append(body)
             if action.startswith(('rom-', 'share-')):
@@ -753,11 +785,23 @@ def test(browser, pc):
         tap('dismiss')
     sessions.append(dict(id=game_id,kind='stream',game='screen:luna',streamMode='buffer'))
     live['displayDelay']=dict(luna=36)
+    live['displayPeak']=dict(luna=85,xbox=200)
     tap('cloud:buffer','main')
     expect(page.locator('#popup')).to_contain_text('Fenster gestartet mit Ruhiges Bild')
     expect(page.locator('#popup')).to_contain_text('Browser ca. 36 ms')
     expect(page.locator('#popup [data-action="os:hdmi-test"]')).to_have_count(0)
     expect(page.locator('#popup [data-action="os:hdmi-test-720"]')).to_have_count(0)
+    tap('cloud:buffer-details')
+    expect(page.locator('#popup')).to_contain_text('Browser ca. 36 ms · Spitze 85 ms')
+    expect(page.locator('#popup')).not_to_contain_text('Spitze 200 ms')
+    if pc:
+        expect(page.locator('#popup')).not_to_contain_text('Ausgabe')
+    else:
+        expect(page.locator('#popup')).to_contain_text('Ausgabe 3840 × 2160 · ca. 30 Hz (33 ms/Bild)')
+        expect(page.locator('#popup')).to_contain_text('Nach dem Spiel 60 Hz prüfen')
+    expect(page.locator('#popup [data-action^="os:hdmi-"]')).to_have_count(0)
+    expect(page.locator('#popup [data-action="cloud:buffer-trial"]')).to_have_count(0)
+    tap('cloud:buffer')
     tap('session:show')
     expect(page.locator('#popup')).to_contain_text('Verbindung beenden')
     tap('dismiss')
@@ -769,6 +813,11 @@ def test(browser, pc):
     for key,prefix in [('direct','direct:'),('buffer','buffer:'),('default','')]:
         tap('cloud:buffer','main')
         expect(page.locator('#popup')).to_contain_text('RTT 37 ms · Browser ca. 36 ms')
+        if pc:
+            expect(page.locator('#popup')).not_to_contain_text('Standard 720p')
+        else:
+            expect(page.locator('#popup')).to_contain_text('Standard 720p · Ziel 60 FPS')
+            expect(page.locator('#popup')).to_contain_text('Empfangen 1920 × 1080 · 60 FPS')
         expect(page.locator('#popup')).not_to_contain_text('CPU je Kern')
         check_tv_dialog(page,'Stream einstellen')
         tap('cloud:buffer-details')

@@ -399,6 +399,36 @@ class Native(unittest.TestCase):
         self.assertTrue(bridge.request({"action":"stream-clear"})["ok"])
         self.assertNotIn("networkHealth",self.listing())
 
+    def test_display_peak_is_bound_to_the_same_live_median(self):
+        self.start("luna", {"game":LUNA})
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        def snapshot(**data):
+            os.write(self.write, frame({"playing":LUNA,"video":[60,0],**data}))
+            return bridge.request({"action":"stream-library"})
+
+        with patch.object(bridge,"time",clock):
+            for delay in (None, True, 2.5, "12", -1, 4001):
+                self.assertNotIn("displayPeak",snapshot(displayDelay=delay,displayPeak=40))
+            for peak in (0,4000):
+                self.assertEqual(snapshot(displayDelay=peak,displayPeak=peak)["displayPeak"],{"luna":peak})
+            for peak in (None, True, 12.5, "12", 11, 4001):
+                snapshot(displayDelay=12,displayPeak=34)
+                result=snapshot(displayDelay=12,displayPeak=peak)
+                self.assertEqual(result["displayDelay"],{"luna":12})
+                self.assertNotIn("displayPeak",result)
+            snapshot(displayDelay=20,displayPeak=77)
+            self.assertNotIn("displayPeak",snapshot(displayDelay=19))
+            snapshot(displayDelay=20,displayPeak=77)
+            clock.monotonic.return_value=159
+            self.assertEqual(snapshot(displayPeak=25)["displayPeak"],{"luna":77})
+            clock.monotonic.return_value=160
+            result=snapshot(displayPeak=25)
+            self.assertNotIn("displayDelay",result)
+            self.assertNotIn("displayPeak",result)
+            snapshot(displayDelay=20,displayPeak=77)
+            os.write(self.write,frame({"game":LUNA.replace("forest","another")}))
+            self.assertNotIn("displayPeak",self.listing())
+
     def test_core_load_is_local_and_needs_two_fresh_live_samples_on_pi(self):
         clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
         first = [(10, 20)] * 4
@@ -592,6 +622,26 @@ class Validation(unittest.TestCase):
                 value = [*HEALTH, 37, 2, 99]
                 value[i] = bad
                 self.assertFalse(bridge.valid_health(value))
+
+    def test_socket_requires_matching_display_measurements(self):
+        current=bridge.title("xbox",XBOX)
+        delay=dict(at=99.5,game=current["id"],values=12)
+        peak=dict(delay,values=20)
+        state=dict(ok=True,video=[60,0],games=[current],displayDelay=delay,displayPeak=peak)
+        with patch.object(bridge,"contact",side_effect=lambda p,q: state if p=="xbox" else {}), \
+             patch.object(bridge.time,"monotonic",return_value=100):
+            def read():
+                return bridge.request({"action":"stream-library"}).get("displayPeak")
+            self.assertEqual(read(),{"xbox":20})
+            for row in (delay,peak):
+                for bad in ({"at":99.6},{"at":40},{"at":101},{"at":True},{"game":"other"},
+                            {"values":True},{"values":4001},{"values":None}):
+                    with patch.dict(row,bad):
+                        self.assertIsNone(read())
+            with patch.dict(delay,{"values":21}):
+                self.assertIsNone(read())
+            del state["displayDelay"]
+            self.assertIsNone(read())
 
     def test_revalidate_health_time_game_and_video_on_local_socket(self):
         current=bridge.title("luna",LUNA)

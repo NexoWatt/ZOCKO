@@ -1,9 +1,12 @@
 """Private Home switcher, simulated procfs, Openbox and real launcher entry."""
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -12,6 +15,9 @@ import stream_session
 import stream_router
 import web_navigation
 import zocko_os
+
+sys.path.append(str(Path(__file__).resolve().parents[1]/'steam'))
+import arm_steam
 
 A = 'rom:' + 'a' * 32
 B = 'rom:' + 'b' * 32
@@ -103,6 +109,19 @@ class Games(unittest.TestCase):
         self.assertTrue(self.resume(first['id'])['ok'])
         self.fullscreen.assert_called_once_with('11')
         self.assertEqual(self.focused,[12,11])
+
+    def test_home_hint_after_activation_never_uses_launcher_or_a_popup(self):
+        self.start()
+        self.window(11, 40)
+        self.window(12, 40, flags=b'WM_WINDOW_ROLE = "pop-up"')
+        self.active = 13
+        self.window(13, 40, app='ZockoConsole')
+        with patch.object(games, '_active', side_effect=AssertionError('already switched')):
+            for invalid in [True, -1, 0, '11', 2**32, 12, 13]:
+                games.remember(invalid)
+                self.assertFalse(games._hint())
+            games.remember(11)
+            self.assertEqual(games._hint(), (11, 40, 40 * 41))
 
     def test_stale_id_wrong_window_and_untrusted_input(self):
         self.start()
@@ -383,6 +402,75 @@ class Games(unittest.TestCase):
         (self.proc/'315/status').unlink()
         client.poll.return_value = 0
         self.assertEqual(self.rows(), [])
+
+
+class SteamLifetime(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.marker = root/'os-id'
+        self.marker.touch()
+        self.enterContext(patch.object(zocko_os, 'OS_ID', self.marker))
+        self.enterContext(patch('game_graphics._mode', return_value='off'))
+        self.enterContext(patch.object(os, 'uname')).return_value.machine = 'aarch64'
+        with patch.object(arm_steam, 'status', return_value={'ready': True, 'fex': False}), \
+                patch.object(arm_steam, 'local', side_effect=lambda name, *args: root/name):
+            self.client = arm_steam.client()
+        self.assertIn('--die-with-parent', self.client)
+
+    def test_request_can_end_while_steam_owner_waits_and_keeps_update_lock(self):
+        for suffix in (['-bigpicture'], ['steam://store/42'], ['-applaunch', '42']):
+            with self.subTest(suffix=suffix):
+                started, waited = [], []
+                waiting, finish = threading.Event(), threading.Event()
+                proc = Mock()
+
+                def wait():
+                    waited.append(threading.current_thread())
+                    waiting.set()
+                    finish.wait(5)
+                    return 0
+
+                def spawn(argv, **kwargs):
+                    started.append(threading.current_thread())
+                    self.assertTrue(kwargs['start_new_session'])
+                    self.assertIn('--die-with-parent', argv)
+                    self.assertIn('/home/zocko/.local/share/Steam/steamrtarm64/steam', argv)
+                    return proc
+
+                proc.wait.side_effect = wait
+                with patch.object(subprocess, 'Popen', side_effect=spawn), self.marker.open('rb') as update:
+                    try:
+                        with ThreadPoolExecutor(max_workers=1) as requests:
+                            handler = requests.submit(threading.current_thread).result()
+                            launched = requests.submit(zocko_os.launch_native, self.client + suffix).result(timeout=2)
+                        self.assertIs(launched, proc)
+                        self.assertTrue(waiting.wait(2))
+                        self.assertEqual(started, waited)
+                        self.assertIsNot(started[0], handler)
+                        self.assertTrue(started[0].is_alive())
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(update, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    finally:
+                        finish.set()
+                        for owner in set(started + waited):
+                            owner.join(2)
+                    fcntl.flock(update, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_spawn_error_propagates_and_unlocks_without_changing_other_launches(self):
+        caller = threading.current_thread()
+        started = []
+
+        def fail(*args, **kwargs):
+            started.append(threading.current_thread())
+            raise OSError('spawn failed')
+
+        with patch.object(subprocess, 'Popen', side_effect=fail):
+            for args in (self.client, ['/usr/bin/bwrap', '--die-with-parent', '--', '/bin/true'], ['chromium']):
+                with self.assertRaisesRegex(OSError, 'spawn failed'):
+                    zocko_os.launch_native(args)
+                self.assertEqual(started[-1] is caller, args is not self.client)
+                with self.marker.open('rb') as update:
+                    fcntl.flock(update, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 if __name__ == '__main__':

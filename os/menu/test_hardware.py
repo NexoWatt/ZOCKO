@@ -73,6 +73,18 @@ class HardwareTests(unittest.TestCase):
     def sample(self, action="performance"):
         return zocko_os.request({"action": action})
 
+    def test_stream_display_reads_primary_only_without_gpu_probes_or_mode_changes(self):
+        self.assertEqual(self.sample("display-mode"),
+                         dict(ok=True, display=dict(width=3840, height=2160, hz=30)))
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_args.args[0], ("/usr/bin/xrandr", "--current"))
+        with patch.object(hardware.os, "geteuid", return_value=0):
+            self.assertFalse(self.sample("display-mode")["ok"])
+        self.assertFalse(zocko_os.request({"action":"display-mode", "output":"HDMI-1"})["ok"])
+        self.assertEqual(self.run.call_count, 1)
+        self.run.side_effect = OSError
+        self.assertIsNone(self.sample("display-mode")["display"])
+
     def test_pi_hardware_and_private_fields(self):
         self.write("proc/device-tree/model", "Raspberry Pi 5 Model B Rev 1.0\0")
         self.write("proc/cpuinfo", "processor : 0\nSerial : private\nCPU part : 0xd0b")

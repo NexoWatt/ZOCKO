@@ -9,10 +9,11 @@ import stat
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 EVENT = struct.Struct("llHHi")  # Linux input_event on x86_64 and aarch64
-EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+EV_SYN, EV_KEY, EV_REL, EV_ABS, EV_MSC = 0, 1, 2, 3, 4
 SYN_REPORT, SYN_DROPPED = 0, 3
 CHORD = {310, 311, 315}  # BTN_TL, BTN_TR, BTN_START
 GUIDE = {316, 102, 172}  # BTN_MODE, KEY_HOME, KEY_HOMEPAGE on gamepads only
@@ -21,6 +22,8 @@ RECOVER_US = 2_000_000
 # _IOC(_IOC_READ, 'E', nr, KEY_CNT/8) from linux/input.h on both OS targets.
 KEY_BYTES = 0x300 // 8
 EVIOCGBIT_KEY = 0x80004521 | (KEY_BYTES << 16)
+EVIOCGBIT_TYPES = 0x80084520
+EVIOCGID = 0x80084502
 EVIOCGBIT_ABS = 0x80084523
 EVIOCGKEY = 0x80004518 | (KEY_BYTES << 16)
 EVIOCSMASK = 0x40104593  # _IOW('E', 0x93, struct input_mask)
@@ -32,9 +35,20 @@ def ignore_axes(fd):
         # Empty EV_ABS allowlist. Other clients, including the actual game,
         # still receive every axis. Closing this fd discards its filter.
         fcntl.ioctl(fd, EVIOCSMASK, struct.pack("IIQ", EV_ABS, 0, 0))
-        return True
     except OSError:
         return False  # Older kernels can still filter in userspace.
+    # USB pads may also emit scan codes, timestamps or relative motion.
+    # A standalone report of these would still wake both shortcut readers
+    # after EV_ABS is filtered. Probe the actual fd once, never per report.
+    try:
+        if stat.S_ISCHR(os.fstat(fd).st_mode) and struct.unpack("4H", fcntl.ioctl(fd, EVIOCGID, bytes(8)))[0] == 3:
+            kinds = int.from_bytes(fcntl.ioctl(fd, EVIOCGBIT_TYPES, bytes(8)), "little")
+            for kind in (EV_MSC, EV_REL):
+                if kinds & (1 << kind):
+                    fcntl.ioctl(fd, EVIOCSMASK, struct.pack("IIQ", kind, 0, 0))
+    except OSError:
+        pass  # The axis mask is still active. Reopen on return to web mode.
+    return True
 
 
 def bitmap(fd, request):
@@ -241,11 +255,192 @@ class Monitor:
                     self.read(key.data)
 
 
+class HomeWindows:
+    """One private XCB connection per Home request, shared with no GTK clients.
+
+    Openbox advertises managed clients, including minimized windows. XCB
+    reports a vanished client to that request only, without an Xlib error
+    handler, a server grab or a new process per window.
+    """
+    def __init__(self):
+        import ctypes as c
+        self.x = x = c.CDLL("libxcb.so.1")
+        self.free = c.CDLL(None).free
+        self.free.argtypes = [c.c_void_p]
+        self.free.restype = None
+        x.xcb_connect.restype = x.xcb_get_setup.restype = c.c_void_p
+        x.xcb_disconnect.restype = x.xcb_screen_next.restype = None
+        x.xcb_intern_atom_reply.restype = x.xcb_get_property_reply.restype = c.c_void_p
+
+        class Screens(c.Structure):
+            _fields_ = [("data", c.POINTER(c.c_uint32)), ("remaining", c.c_int), ("index", c.c_int)]
+
+        x.xcb_setup_roots_iterator.restype = Screens
+        index = c.c_int()
+        self.conn = c.c_void_p(x.xcb_connect(None, c.byref(index)))
+        if not self.conn:
+            raise OSError("No X11 connection")
+        try:
+            if x.xcb_connection_has_error(self.conn):
+                raise OSError("No X11 display")
+            setup = c.c_void_p(x.xcb_get_setup(self.conn))
+            if not setup:
+                raise OSError("No X11 setup")
+            screens = x.xcb_setup_roots_iterator(setup)
+            if not 0 <= index.value < screens.remaining:
+                raise OSError("No X11 screen")
+            for _ in range(index.value):
+                x.xcb_screen_next(c.byref(screens))
+            self.root = screens.data[0]
+            names = (b"_NET_ACTIVE_WINDOW", b"_NET_CLIENT_LIST", b"WM_WINDOW_ROLE",
+                     b"_NET_WM_WINDOW_TYPE", b"_NET_WM_WINDOW_TYPE_NORMAL",
+                     b"_NET_WM_STATE", b"_NET_WM_STATE_FULLSCREEN")
+            (self.active_atom, self.list_atom, self.role, self.kind, self.normal,
+             self.state, self.fullscreen) = self.atoms(names)
+        except BaseException:
+            self.close()
+            raise
+
+    def atoms(self, names):
+        import ctypes as c
+        x = self.x
+        queries = [x.xcb_intern_atom(self.conn, 0, len(name), name) for name in names]
+        atoms = []
+        for query in queries:
+            reply = x.xcb_intern_atom_reply(self.conn, query, None)
+            if not reply:
+                raise OSError("No X11 atom")
+            try:
+                atoms.append(c.c_uint32.from_address(reply + 8).value)
+            finally:
+                self.free(reply)
+        return atoms
+
+    def close(self):
+        self.x.xcb_disconnect(self.conn)
+
+    def query(self, xid, atom):
+        return self.x.xcb_get_property(self.conn, 0, xid, atom, 0, 0, 1024)
+
+    def value(self, query, kind, width):
+        import ctypes as c
+        reply = self.x.xcb_get_property_reply(self.conn, query, None)
+        if not reply:
+            return None
+        try:
+            # XCB property replies have a 32-byte header, followed by
+            # packed wire data even on a 64-bit machine.
+            _, fmt, _, length, actual, tail, items = struct.unpack("=BBHIIII", c.string_at(reply, 20))
+            if not actual:
+                return b""
+            size = items * (width // 8)
+            if actual != kind or fmt != width or tail or size > 4096 or size > length * 4:
+                return None
+            return c.string_at(reply + 32, size)
+        finally:
+            self.free(reply)
+
+    def active(self):
+        data = self.value(self.query(self.root, self.active_atom), 33, 32)  # WINDOW
+        return int.from_bytes(data, "little") if data and len(data) == 4 else 0
+
+    def console(self):
+        data = self.value(self.query(self.root, self.list_atom), 33, 32)
+        if not data:
+            return
+        # Pipeline WM_CLASS queries. Never inspect a window title or URL.
+        queries = [(xid, self.query(xid, 67)) for xid, in struct.iter_unpack("=I", data)]
+        matches = []
+        for xid, query in queries:
+            wm_class = self.value(query, 31, 8)  # STRING
+            if not wm_class or wm_class.removesuffix(b"\0").split(b"\0")[1:] != [b"ZockoConsole"]:
+                continue
+            if self.value(self.query(xid, 68), 33, 32) != b"":  # WM_TRANSIENT_FOR
+                continue
+            role = self.value(self.query(xid, self.role), 31, 8)
+            kind = self.value(self.query(xid, self.kind), 4, 32)  # ATOM
+            if role is None or kind not in (b"", struct.pack("=I", self.normal)):
+                continue
+            role = role.rstrip(b"\0")
+            if role == b"bubble":
+                continue
+            if role in (b"pop-up", b"popup"):
+                # The launcher is a Chromium --app --kiosk window. Accept
+                # a popup role only on a full-screen, normal top-level app.
+                state = self.value(self.query(xid, self.state), 4, 32)
+                if not kind or not state or (self.fullscreen,) not in struct.iter_unpack("=I", state):
+                    continue
+            matches.append(xid)
+        if len(matches) == 1:
+            return matches[0]
+
+    def activate(self, xid):
+        # EWMH pager request. Let Openbox raise and unminimize the client.
+        message = struct.pack("=BBH7I", 33, 32, 0, xid, self.active_atom, 2, 0, 0, 0, 0)
+        self.x.xcb_send_event(self.conn, 0, self.root, (1 << 19) | (1 << 20), message)
+        self.x.xcb_flush(self.conn)
+
+
+def activate_console():
+    """Return the previous foreground XID only for a successful external switch."""
+    try:
+        deadline = time.clock_gettime(time.CLOCK_BOOTTIME) + 1
+        display = HomeWindows()
+        try:
+            source = display.active()
+            target = display.console()
+            if (not target or display.active() != source or
+                    time.clock_gettime(time.CLOCK_BOOTTIME) > deadline):
+                return
+            if source == target:
+                # A built-in game runs inside the launcher. Only this branch
+                # may send a key, explicitly addressed to the verified XID.
+                subprocess.run(["xdotool", "key", "--window", str(target), "F9"], timeout=.6)
+                return
+            display.activate(target)
+            # Openbox can briefly clear the active XID when unminimizing.
+            # Allow the WM to finish before retrying. Never steal the focus
+            # back from a different game or a newly opened sign-in window.
+            for _ in range(5):
+                time.sleep(.025)
+                active = display.active()
+                if active == target:
+                    return source
+                if active and active != source:
+                    return
+            if source and display.console() == target:
+                active = display.active()
+                if active == source and time.clock_gettime(time.CLOCK_BOOTTIME) <= deadline:
+                    subprocess.run(["xdotool", "windowactivate", "--sync", str(target)],
+                                   timeout=1.5, stderr=subprocess.DEVNULL)
+                    active = display.active()
+                if active == target:
+                    return source
+        finally:
+            display.close()
+    except (AttributeError, OSError, subprocess.SubprocessError):
+        return
+
+
+class HomeRequest:
+    """Keep reading evdev, including the independent recovery hold, if X11 stalls."""
+    def __init__(self, home):
+        self.home = home
+        self.worker = None
+
+    def __call__(self):
+        # The monitor is the only producer. Never queue another tap that
+        # would become an F9 press after the launcher gained focus.
+        if self.worker is None or not self.worker.is_alive():
+            self.worker = threading.Thread(target=self.home, daemon=True)
+            self.worker.start()
+
+
 def listen(recover=None):
     from browser_bar import go_home
 
     with selectors.DefaultSelector() as selector:
-        monitor = Monitor(selector, go_home, recover)
+        monitor = Monitor(selector, HomeRequest(go_home), recover)
         try:
             monitor.run()
         finally:

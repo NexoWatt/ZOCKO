@@ -24,6 +24,7 @@ test: ui
 	python3 -B android/tests/check_webscreen.py
 	python3 -B os/test_usb_update.py
 	python3 -B os/test_pad.py
+	python3 -B os/test_start_cover.py
 	python3 -B os/test_browser_pad.py
 	python3 -B os/test_controller_xorg.py
 	python3 -B os/test_browser_input.py
@@ -46,8 +47,10 @@ test: ui
 	python3 -B os/test_wiiled.py
 	python3 -B os/menu/check.py .
 	python3 -B os/menu/test_player_slots.py
+	python3 -B os/menu/test_pad_measure.py
 	python3 -B os/menu/test_audio_output.py
 	python3 -B os/extra-cores/test_cores.py
+	python3 -B os/extra-cores/test_xbox_sources.py
 	python3 -B os/extra-cores/test_prepare_image.py
 	python3 -B os/menu/test_bluetooth.py
 	python3 -B os/menu/test_emulator_pads.py
@@ -55,6 +58,8 @@ test: ui
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
 	python3 -B os/menu/test_boost.py
+	python3 -B os/menu/test_cloud_gpu.py
+	python3 -B os/menu/test_cloud_memory.py
 	python3 -B os/menu/test_stream_performance.py
 	python3 -B os/menu/test_stream_session.py
 	python3 -B os/menu/test_remote_pc.py
@@ -64,6 +69,7 @@ test: ui
 	python3 -B os/menu/test_stream_router.py
 	python3 -B os/menu/test_stream_library.py
 	node os/menu/test_stream_tab.js
+	node os/menu/test_luna_video.js
 	node os/menu/test_stream_buffer.js
 	python3 -B os/menu/test_hdmi_test.py
 	node os/menu/test_stream_home.js
@@ -130,6 +136,7 @@ test-ui: ui
 	python3 -B os/menu/check_system.py
 	python3 -B os/menu/check_bluetooth.py
 	python3 -B os/menu/check_gaming.py
+	python3 -B os/test_luna_video.py --shell
 	python3 -B tests/check_emulators.py
 	python3 -B tests/check_retro.py
 	python3 -B tests/check_store.py
@@ -139,14 +146,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.13.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.14.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.13_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.14_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.13.zip --verify
+	python3 dist/ZOCKO-0.12.14.zip --verify

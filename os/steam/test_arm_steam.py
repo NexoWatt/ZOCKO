@@ -272,6 +272,23 @@ class Install(unittest.TestCase):
     def test_native_client_libraries_in_runtime(self):
         self.assertTrue({"libpipewire-0.3-0t64", "libnm0", "libssh2-1t64"}.issubset(arm_index.SEEDS))
 
+    def test_existing_runtime_gets_read_only_ipc_tools_without_download(self):
+        arm.provision("install")
+        runtime = self.home / arm.RUNTIME
+        self.assertFalse((runtime / "usr/bin/lsof").exists())
+        self.opener.reset_mock()
+        before = sorted(runtime.rglob("*"))
+        args = arm.client()
+        self.opener.assert_not_called()
+        self.assertEqual(sorted(runtime.rglob("*")), before)
+        mount = args.index(arm.IPC_TOOLS)
+        self.assertEqual(args[mount-1:mount+2], ["--ro-bind", arm.IPC_TOOLS, arm.IPC_TOOLS])
+        self.assertEqual(args[args.index("PATH")+1], "/opt/zocko-steam-ipc/bin:/usr/bin:/usr/sbin")
+        self.assertNotIn(arm.IPC_TOOLS, arm.sandbox(runtime))
+        self.assertNotIn(arm.IPC_TOOLS, args[-2])
+        for flag in ("--unshare-pid", "--unshare-user", "--clearenv", "--proc", "--die-with-parent"):
+            self.assertIn(flag, args)
+
     def test_valve_library_aliases_and_helpers(self):
         # The ARM64 ZIP uses a mix of separators. Aliases precede their files
         # and even the web helper and graphics probes lack execute bits.

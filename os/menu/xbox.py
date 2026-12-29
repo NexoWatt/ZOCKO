@@ -1,6 +1,6 @@
 """Experimental Xbox emulation in the unprivileged OS session.
 
-ARM64 uses pinned Libretro cores and the immutable glibc/Vulkan runtime.
+ARM64 uses the system image's Libretro cores and glibc/Vulkan runtime.
 The x86-64 build uses xemu on Flathub or Xenia Canary in Freedesktop.
 No browser-supplied paths, firmware downloads or host executable imports.
 """
@@ -42,8 +42,10 @@ ARM_ROOT = ".local/share/zocko/console-system"
 ARM_FILES = {**FILES, "flashrom_path": "Complex_4627v1.03.bin"}
 ARM_CORES = {"xbox": "xemu", "xbox360": "xenia_edge"}
 SYSTEMS = ("xbox", "xbox360")
+CORE_MISSING = "Der Xbox-Systemkern fehlt oder ist beschädigt. Prüfe unter System → Softwareupdate, ob ein Update verfügbar ist."
 MIB = 1024**2
 _lock = threading.Lock()
+_profile_lock = threading.Lock()
 _task = dict(busy=False, message="")
 
 
@@ -85,7 +87,10 @@ def engine(system, arch):
 
 def arm_core(system):
     import zocko_cores
-    return zocko_cores.installed(ARM_CORES[system])
+    try:
+        return zocko_cores.installed(ARM_CORES[system])
+    except (OSError, ValueError, RuntimeError):
+        return None
 
 
 @lru_cache(maxsize=8)
@@ -96,8 +101,8 @@ def capability(system, arch, period):
         # The ARM64 runtime contains the Broadcom ICD only. Never count lavapipe.
         if (not name or not re.search(r"v3d\s+7[.]1\b", name, re.I)
                 or tuple(map(int, version.split(".")[:2])) < (1, 1)):
-            return False, "Für diesen Pi-Test fehlt die Pi-5-Grafik V3D 7.1 mit Vulkan 1.1 oder neuer."
-        return True, f"{engine(system, arch)} für ARM64 · Vulkan {version}. Experimentell, Spiele können langsam laufen oder scheitern."
+            return False, "Für die Xbox-Emulation auf dem Pi 5 brauchst du V3D 7.1 mit Vulkan 1.1 oder neuer."
+        return True, f"Vulkan {version}. Die Emulation ist experimentell. Manche Spiele laufen langsam oder starten nicht."
     if arch != "x86_64" or not pcsetup.system_tool(zocko_deck.FLATPAK):
         return False, "Passendes ZOCKO-OS-Abbild mit Flatpak erforderlich."
     if system == "xbox360":
@@ -184,6 +189,11 @@ def profile(arm):
     return HOME / ARM_ROOT / "xemu" if arm else HOME / PROFILE
 
 
+def check_space(total):
+    check(shutil.disk_usage(HOME).free > total + 1536 * MIB,
+          "Zu wenig Platz für die Xbox-Festplatte und 1,5 GiB Reserve.")
+
+
 def profile_ok(arm=False):
     directory = profile(arm)
     inputs(directory, arm)
@@ -204,13 +214,18 @@ def profile_ok(arm=False):
 
 
 def prepare(arm=False):
+    # Concurrent requests must never publish over an existing user profile.
+    with _profile_lock:
+        _prepare(arm)
+
+
+def _prepare(arm):
     directory = profile(arm)
     check(directory.resolve() == directory, "Ungültiger Xbox-Profilordner.")
-    if directory.exists():
+    if os.path.lexists(directory):
         profile_ok(arm)
         return
-    total = inputs(BIOS, arm)
-    check(shutil.disk_usage(HOME).free > total + 1536 * MIB, "Zu wenig Platz für die Xbox-Festplatte und 1,5 GiB Reserve.")
+    check_space(inputs(BIOS, arm))
     directory.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     # Publish a complete new profile in one step. Updates never overwrite saves.
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
@@ -226,6 +241,7 @@ def prepare(arm=False):
             for key, path in paths().items():
                 config += f'{key} = "{path}"\n'
             (target / "xemu.toml").write_text(config)
+        check(not os.path.lexists(directory), "Xbox-Profil wurde geändert. Bitte erneut starten.")
         target.rename(directory)
 
 
@@ -282,8 +298,9 @@ def get_xenia():
 
 
 def device(system, arch):
-    available, message = capability(system, arch, int(time.monotonic() // 60))
     arm = arch == "aarch64"
+    # Both ARM cores use the same V3D gate. Launch vulkaninfo only once per interval.
+    available, message = capability("xbox" if arm else system, arch, int(time.monotonic() // 60))
     result = dict(available=available, installed=False, ready=False, detail=message,
                   arm=arm, engine=engine(system, arch))
     if not available:
@@ -292,13 +309,19 @@ def device(system, arch):
         installed = bool(arm_core(system)) if arm else (
             deployed(ref(system, arch)) and (system == "xbox" or verified(binary(), cached=True)))
         result["installed"] = installed
+        if arm and not installed:
+            result["detail"] = CORE_MISSING
+            return result
         if system == "xbox":
-            if profile(arm).exists():
+            if os.path.lexists(profile(arm)):
                 profile_ok(arm)
             else:
-                inputs(BIOS, arm)
-                result["detail"] += " Eigene Dateien gefunden. Bitte die Einrichtung bestätigen."
-                return result
+                total = inputs(BIOS, arm)
+                if not arm:
+                    result["detail"] += " Eigene Dateien gefunden. Bitte die Einrichtung bestätigen."
+                    return result
+                check_space(total)
+                result["detail"] += " Beim ersten Start kopiert ZOCKO deine Xbox-Dateien in ein privates Profil."
         result["ready"] = installed
     except ValueError as exc:
         result["detail"] += " " + str(exc)
@@ -310,27 +333,21 @@ def device(system, arch):
 def worker(system, arch):
     message = "Einrichtung fehlgeschlagen. Prüfe den Speicherplatz, die Verbindung und die Paketquelle."
     try:
-        arm = arch == "aarch64"
+        check(arch == "x86_64", "Die Xbox-Kerne sind im Pi-System enthalten.")
         if system == "xbox":
-            if profile(arm).exists():
-                profile_ok(arm)
+            if profile(False).exists():
+                profile_ok()
             else:
-                inputs(BIOS, arm)
-        if arm:
-            import zocko_cores
-            installer = zocko_cores.install_xemu if system == "xbox" else zocko_cores.install_xenia_edge
-            installer()
-            check(arm_core(system), "Prüfung des ARM64-Kerns fehlgeschlagen.")
-        else:
-            package = ref(system, arch)
-            update = deployed(package)
-            zocko_deck.install_flatpak("update" if update else "install", package, 4,
-                                      "xemu" if system == "xbox" else "Freedesktop", lambda: deployed(package))
-            check(trusted(package), "Die installierte Laufzeit stammt nicht von Flathub.")
-            if system == "xbox360":
-                get_xenia()
+                inputs(BIOS)
+        package = ref(system, arch)
+        update = deployed(package)
+        zocko_deck.install_flatpak("update" if update else "install", package, 4,
+                                  "xemu" if system == "xbox" else "Freedesktop", lambda: deployed(package))
+        check(trusted(package), "Die installierte Laufzeit stammt nicht von Flathub.")
+        if system == "xbox360":
+            get_xenia()
         if system == "xbox":
-            prepare(arm)
+            prepare()
         message = engine(system, arch) + " eingerichtet."
     except ValueError as exc:
         message = str(exc)[:240]
@@ -351,7 +368,7 @@ def request(data):
             response = dict(_task)
         return dict(ok=True, devices={key: device(key, arch) for key in SYSTEMS}, **response)
     system = data.get("system")
-    if system not in SYSTEMS or data != {"action": "xbox-install", "system": system, "confirm": "yes"}:
+    if arch != "x86_64" or system not in SYSTEMS or data != {"action": "xbox-install", "system": system, "confirm": "yes"}:
         return invalid
     available, detail = capability(system, arch, int(time.monotonic() // 60))
     if not available:
@@ -382,12 +399,16 @@ def arm_command(system, game):
     import zocko_cores
 
     core = arm_core(system)
-    check(core, "Prüfung des ARM64-Kerns fehlgeschlagen. Bitte erneut einrichten.")
+    check(core, CORE_MISSING)
     root = HOME / ARM_ROOT
     work = root / ("xemu" if system == "xbox" else "Xenia-Edge")
     check(work.resolve() == work and re.fullmatch(r"/[A-Za-z0-9._/-]+", str(root)),
           "Ungültiger Xbox-Spielstandordner.")
-    work.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if system == "xbox":
+        # command() has checked the disc or the explicit dashboard action.
+        prepare(True)
+    else:
+        work.mkdir(parents=True, mode=0o700, exist_ok=True)
     opt = game_graphics.xbox_options(ARM_CORES[system])
     check(re.fullmatch(r"/[A-Za-z0-9._/-]+", opt), "Ungültiger Laufzeitordner.")
     cfg = game_graphics._fragment(f'system_directory = "{root}"\ncore_options_path = "{opt}"\n'
@@ -407,7 +428,7 @@ def command(system, game_path: Path | None):
     check(os.getuid() == os.geteuid() == 1000 and system in SYSTEMS, "Xbox-Start nicht verfügbar.")
     arch = os.uname().machine
     state = device(system, arch)
-    check(state["ready"], state["detail"] + " Öffne die Einrichtung unter PlayStation und Xbox.")
+    check(state["ready"], state["detail"] + ("" if state["arm"] else " Öffne die Einrichtung unter PlayStation und Xbox."))
     if game_path is not None:
         disc(system, game_path)
     else:

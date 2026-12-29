@@ -897,21 +897,37 @@ def browser(server, service, executable, launch):
                 with page.expect_response(server.origin+server.session+'api/launch') as response:
                     popup("os:consoles:cloud")
                 assert response.value.ok and external.call_args.args[0] == ["screen:xbox"]
-                devices["xbox360"].update(available=True,arm=True,engine="Xenia Edge",detail="Vulkan")
+                devices["xbox360"].update(available=True,arm=True,engine="Xenia Edge",detail=xbox.CORE_MISSING)
                 devices["xbox"].update(arm=True,installed=True,ready=True,detail="Vulkan",engine="xemu")
+                arm_start = actions.call_count
                 popup("os:consoles")
+                for key in ("psx", "ps2"):
+                    page.locator('#popup [data-action="retro:system:'+key+'"]',has_text="Direkt spielen").wait_for()
                 popup("os:consoles:xbox360")
-                page.locator('#popup [data-action="os:consoles:confirm:xbox360"]').wait_for()
+                page.locator('#popup [data-action="os:ota-status"]').wait_for()
+                assert "Softwareupdate" in page.locator("#popup").inner_text()
+                assert not page.locator('#popup [data-action^="os:consoles:confirm"]').count()
+                devices["xbox360"].update(installed=True,ready=True,detail="Vulkan")
+                popup("os:consoles:xbox360")
+                page.locator("#popup",has_text="Xenia Edge ist integriert").wait_for()
                 for action in ('os:bt','os:audio','os:rom-drive'):
                     assert page.locator(f'#popup [data-action="{action}"]').count()==1
-                popup("os:consoles:confirm:xbox360")
-                assert "Xenia Edge" in page.locator("#popup").inner_text() and "Libretro" in page.locator("#popup").inner_text()
+                assert not page.locator('#popup [data-action^="os:consoles:confirm"],#popup [data-action="os:ota-status"]').count()
                 popup("dismiss")
                 disc = launcher.ROM_HOME/'xbox'/'Test Disc.iso'
                 disc.parent.mkdir(parents=True,exist_ok=True)
                 disc.write_bytes(b'UI fixture, never executed')
                 tap("os:consoles")
                 popup("os:consoles:xbox")
+                page.locator('#popup [data-action="room:games:xbox"]').wait_for()
+                assert not page.locator('#popup [data-action^="os:consoles:confirm"]').count()
+                assert "mcpx_1.0.bin" in page.locator("#popup").inner_text()
+                assert all(c.args[0]=={"action":"xbox-status"} for c in actions.call_args_list[arm_start:])
+                previous = page.viewport_size
+                page.set_viewport_size(dict(width=3840,height=2160))
+                assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')]
+                    .every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth)""")
+                page.set_viewport_size(previous)
                 popup('room:games:xbox')
                 page.locator('#popup [data-action^="retro:options:"]').first.tap()
                 assert page.locator('#popup [data-action^="games:graphics:"]').count()==1
@@ -925,9 +941,9 @@ def browser(server, service, executable, launch):
                         popup("os:consoles:dashboard")
                     assert response.value.ok and external.call_args.args[0] == ["xemu"]
                     dashboard.assert_called_once_with("xbox",None)
-            print("OK · official stores, PS library, Xbox cloud, ARM setup and disc-free Xbox boot")
+            print("OK · official stores, PS library, Xbox cloud, bundled ARM cores, 4K layout and disc-free Xbox boot")
             tap("page:3")
-        print("OK · PlayStation and Xbox from system and retro, hardware gate, explicit setup")
+        print("OK · PlayStation and Xbox from system and retro, hardware gate, explicit PC setup")
         tap("os:cores-status")
         page.locator('#popup [data-action="os:cores-confirm"]').wait_for()
         assert "Citra" in page.locator("#popup").inner_text() and "Play!" not in page.locator("#popup").inner_text()

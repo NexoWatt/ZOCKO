@@ -17,6 +17,9 @@ class StreamTests(unittest.TestCase):
         self.enterContext(patch.object(stream.boost, "DT", root / "compatible"))
         self.enterContext(patch.object(stream, "DRM", root / "drm"))
         self.enterContext(patch.object(stream, "RENDER", root / "dri"))
+        self.enterContext(patch.multiple(stream, RUN=root/"run", MOUNTS=root/"mounts", MEMINFO=root/"meminfo"))
+        self.enterContext(patch.object(stream.boost, "ENABLED",root/"cpu"))
+        self.enterContext(patch.multiple(stream.cloud_boost, ENABLED=root/"extended",USER=os.geteuid()))
         stream.boost.DT.write_bytes(b"raspberrypi,5-model-b\0brcm,bcm2712\0")
         stream.RENDER.mkdir()
         self.device = stream.RENDER / "renderD129"
@@ -56,6 +59,77 @@ class StreamTests(unittest.TestCase):
                      [*self.argv[:-2], "--ozone-platform=wayland", *self.argv[-2:]],
                      [*self.argv, "--", "https://example.org"]):
             self.assertEqual(stream.tune(argv), argv)
+
+    def test_temporary_cache_only_with_consent_private_tmpfs_and_headroom(self):
+        user = stream.RUN/"user/1000"
+        user.mkdir(mode=0o700,parents=True)
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
+        flags = self.argv[1:-2]
+        stream.MEMINFO.write_text("MemAvailable: 6000000 kB\n")
+        stream.boost.ENABLED.touch()
+        self.assertFalse(stream.cache_flags(flags))
+        stream.cloud_boost.ENABLED.touch()
+        with patch.object(stream.shutil,"disk_usage",return_value=SimpleNamespace(free=2**30)):
+            tuned = stream.tune(self.argv)
+            self.assertIn("--disk-cache-size=33554432",tuned)
+            self.assertIn("--disk-cache-dir="+str(user/"zocko-cache-luna"),tuned)
+            self.assertEqual(tuned[1],self.argv[1])
+            self.assertEqual(stream.tune(tuned),tuned)
+            stream.MEMINFO.write_text("MemAvailable: 2900000 kB\n")
+            self.assertIn("--disk-cache-size=16777216",stream.tune(self.argv))
+            for flag in ("--disk-cache-size=9","--disk-cache-dir=/data","--user-data-dir=/other"):
+                self.assertFalse(stream.cache_flags([*flags,flag]))
+            self.assertFalse(stream.cache_flags([flags[0]+"-compat",*flags[1:]]))
+            self.assertIn("--disk-cache-dir="+str(user/"zocko-cache-xbox"),
+                          stream.cache_flags([flags[0].replace('luna','xbox'),*flags[1:]]))
+            (user/"zocko-cache-luna").rmdir()
+            (user/"zocko-cache-luna").symlink_to(user/"zocko-cache-xbox")
+            self.assertFalse(stream.cache_flags(flags))
+            (user/"zocko-cache-luna").unlink()
+            user.chmod(0o755)
+            self.assertFalse(stream.cache_flags(flags))
+            user.chmod(0o700)
+            for text in ("","MemAvailable: 123 kB","MemAvailable: 9000000 bytes"):
+                stream.MEMINFO.write_text(text)
+                self.assertFalse(stream.cache_flags(flags))
+            stream.MEMINFO.write_text("MemAvailable: 6000000 kB\n")
+            stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - ext4 ext4 rw\n")
+            self.assertFalse(stream.cache_flags(flags))
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
+        with patch.object(stream.shutil,"disk_usage",return_value=SimpleNamespace(free=2**20)):
+            self.assertFalse(stream.cache_flags(flags))
+
+    def test_mesa_driver_cache_only_for_verified_cloud_boost_in_private_tmpfs(self):
+        user = stream.RUN/"user/1000"
+        user.mkdir(mode=0o700,parents=True)
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
+        stream.MEMINFO.write_text("MemAvailable: 6000000 kB\n")
+        stream.boost.ENABLED.touch()
+        stream.cloud_boost.ENABLED.touch()
+        with patch.object(stream.shutil,"disk_usage",return_value=SimpleNamespace(free=2**30)):
+            args = stream.tune(self.argv)
+            dest = user/"zocko-shaders-luna"
+            env = stream.mesa_environment(args)
+            self.assertEqual(env["MESA_SHADER_CACHE_DIR"], str(dest))
+            self.assertEqual(env["MESA_SHADER_CACHE_MAX_SIZE"], "16M")
+            self.assertTrue(dest.is_dir() and not dest.stat().st_mode & 0o077)
+            self.assertNotIn("MESA_SHADER_CACHE_DIR", os.environ)
+            for flag in ("--disable-gpu","--use-gl=egl","--disk-cache-dir=/data","--class=ZockoConsole"):
+                self.assertIsNone(stream.mesa_environment([args[0],flag,*args[1:]]))
+            for setting in ("MESA_SHADER_CACHE_DIR","MESA_DISK_CACHE_SINGLE_FILE","LIBGL_ALWAYS_SOFTWARE"):
+                with patch.dict(os.environ,{setting:"1"}):
+                    self.assertIsNone(stream.mesa_environment(args))
+            stream.MEMINFO.write_text("MemAvailable: 3000000 kB\n")
+            self.assertIsNone(stream.mesa_environment(args))
+            self.assertIsNone(stream.mesa_environment(stream.tune(self.argv)))
+            stream.MEMINFO.write_text("MemAvailable: 6000000 kB\n")
+            dest.rmdir()
+            dest.symlink_to(user)
+            self.assertIsNone(stream.mesa_environment(args))
+            dest.unlink()
+            stream.cloud_boost.ENABLED.unlink()
+            self.assertIsNone(stream.mesa_environment(args))
+            self.assertFalse(dest.exists())
 
     def test_missing_or_unusable_hardware_falls_back_to_stock(self):
         self.machine.return_value.machine = "x86_64"

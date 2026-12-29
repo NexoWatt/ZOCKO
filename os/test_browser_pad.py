@@ -442,6 +442,24 @@ class PollTests(unittest.TestCase):
         self.assertEqual(self.send(w, *(tap(k) for k in (288,289,290,291,292,293,296,297))),
                          ('ok','close','delete','shift','prev','next','toggle','enter'))
 
+    def test_directinput_stick_clicks_switch_on_release_only_in_web_mode(self):
+        self.buttons = set(range(288, 300))
+        w = self.plug()
+        for key in (298, 299):
+            self.assertEqual(self.send(w, event(key), event(key, 2)), ())
+            self.assertEqual(self.send(w, event(key, 0), event(key, 0)), ("mode",))
+        self.assertEqual(self.send(w, tap(294), tap(295), tap(296), tap(297)), ("toggle", "enter"))
+        self.pads.set_game(True)
+        for key in (298, 299):
+            self.assertEqual(self.send(w, tap(key), tap(key, 2_000_000)), ())
+        self.assertEqual(self.send(w, event(296), tap(297, 1_200_000), event(296, 0)), ("hold-pair",))
+
+    def test_explicit_stick_buttons_keep_legacy_spares_unbound(self):
+        self.buttons = set(range(288, 300)) | {bp.LS, bp.RS}
+        w = self.plug()
+        self.assertEqual(self.send(w, tap(298), tap(299)), ())
+        self.assertEqual(self.send(w, tap(bp.LS), tap(bp.RS)), ("mode", "mode"))
+
     def test_two_button_pad_with_xy_only(self):
         self.buttons = {288,289}
         self.axes = {bp.X:(128,0,255), bp.Y:(128,0,255)}

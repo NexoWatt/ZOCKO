@@ -148,22 +148,37 @@ class ProviderTest(unittest.TestCase):
         self.assertIn('video_fullscreen = "true"', config)
         return Path(config.split('core_options_path = "')[1].split('"')[0]).read_text()
 
-    def test_arm_360_install_and_launch(self):
+    def test_arm_has_no_download_or_install_path(self):
         self.arm()
-        state = x.request(STATUS)["devices"]["xbox360"]
-        self.assertTrue(state["available"])
-        self.assertFalse(state["ready"])
-        self.assertEqual(state["engine"], "Xenia Edge")
-        self.assertRaises(ValueError, x.command, "xbox360", self.game360)
-        core = self.home / "xenia_edge_libretro.so"
-        with patch.object(zocko_cores,"install_xenia_edge",
-                          side_effect=lambda: setattr(self.core,"return_value",core)) as get:
-            x.worker("xbox360", ARM)
-            get.assert_called_once_with()
+        with patch.object(x.threading, "Thread") as thread:
+            for key in x.SYSTEMS:
+                self.assertFalse(x.request(dict(INSTALL, system=key))["ok"])
+                x.worker(key, ARM)
+            thread.assert_not_called()
         self.install.assert_not_called()
-        self.assertIn("Xenia Edge", x._task["message"])
+        self.download.assert_not_called()
+        self.assertFalse((self.home / x.ARM_ROOT).exists())
+        self.assertFalse(x._task["busy"])
+
+    def test_arm_360_bundled_core_and_launch(self):
+        self.arm()
+        self.patch(x.time, "monotonic", return_value=625)
+        for state in x.request(STATUS)["devices"].values():
+            self.assertTrue(state["available"])
+            self.assertFalse(state["installed"])
+            self.assertFalse(state["ready"])
+            self.assertIn("Softwareupdate", state["detail"])
+        with self.assertRaisesRegex(ValueError, "Softwareupdate"):
+            x.command("xbox360", self.game360)
+        core = self.home / "xenia_edge_libretro.so"
+        self.core.return_value = core
+        state = x.request(STATUS)["devices"]["xbox360"]
+        self.vk.assert_called_once_with("/usr/bin/vulkaninfo", "--summary")
+        self.assertTrue(state["ready"] and state["installed"])
+        self.assertEqual(state["engine"], "Xenia Edge")
         self.assertRaises(ValueError, x.command, "xbox360", None)
         self.assertRaises(ValueError, x.command, "xbox360", disc(self.game360))
+        self.assertFalse((self.home / x.ARM_ROOT).exists())
         argv = x.command("xbox360", disc(self.game360, b"XEX", 0x20600))
         self.assertEqual(argv[-3:], ["-L",str(core),str(self.game360)])
         self.assertTrue((self.home / x.ARM_ROOT / "Xenia-Edge").is_dir())
@@ -173,31 +188,90 @@ class ProviderTest(unittest.TestCase):
         self.assertNotIn('xemu_renderer', options)
         self.assertEqual(self.pads.call_args.args[1:], ("xbox360", "retroarch"))
         self.core.side_effect = [core, None]
-        self.assertRaises(ValueError, x.command, "xbox360", self.game360)
+        with self.assertRaisesRegex(ValueError, "Softwareupdate"):
+            x.command("xbox360", self.game360)
+        self.install.assert_not_called()
+        self.download.assert_not_called()
+
+    def test_arm_profile_requires_space_only_for_first_copy(self):
+        self.arm()
+        self.core.return_value = self.home / "xemu_libretro.so"
+        self.inputs()
+        disc(self.rom)
+        with patch.object(x.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            state = x.request(STATUS)["devices"]["xbox"]
+            self.assertFalse(state["ready"])
+            self.assertIn("Zu wenig Platz", state["detail"])
+            self.assertRaises(ValueError, x.command, "xbox", self.rom)
+            self.assertFalse(x.profile(True).exists())
+        x.command("xbox", self.rom)
+        with patch.object(x.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            self.assertTrue(x.request(STATUS)["devices"]["xbox"]["ready"])
+
+    def test_arm_disc_checked_before_automatic_profile(self):
+        self.arm()
+        self.core.return_value = self.home / "xemu_libretro.so"
+        self.inputs()
+        folder = x.profile(True)
+        self.assertTrue(x.request(STATUS)["devices"]["xbox"]["ready"])
+        self.assertFalse(folder.exists())
+        with self.assertRaisesRegex(ValueError, "default.xbe"):
+            x.command("xbox", disc(self.rom, b"XEX"))
+        self.assertFalse(folder.exists())
+        self.core.side_effect = [self.core.return_value, OSError()]
+        with self.assertRaisesRegex(ValueError, "Softwareupdate"):
+            x.command("xbox", disc(self.rom))
+        self.assertFalse(folder.exists())
+        self.core.side_effect = None
+        argv = x.command("xbox", self.rom)
+        self.assertEqual(argv[-3:], ["-L",str(self.core.return_value),str(self.rom)])
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        for key, name in x.FILES.items():
+            self.assertEqual((self.source/name).read_bytes(), (folder/x.ARM_FILES[key]).read_bytes())
+            self.assertFalse((self.source/name).samefile(folder/x.ARM_FILES[key]))
+        x.shutil.rmtree(self.source)
+        self.assertTrue(x.request(STATUS)["devices"]["xbox"]["ready"])
+        self.assertEqual(x.command("xbox", self.rom)[-3:], argv[-3:])
+        self.install.assert_not_called()
+        self.download.assert_not_called()
+
+    def test_arm_failed_copy_or_existing_invalid_profile_never_overwritten(self):
+        self.arm()
+        self.core.return_value = self.home / "xemu_libretro.so"
+        self.inputs()
+        folder = x.profile(True)
+        with patch.object(x.shutil, "copyfile", side_effect=OSError("disk full")):
+            self.assertRaises(OSError, x.command, "xbox", disc(self.rom))
+        self.assertFalse(folder.exists())
+        folder.mkdir()
+        save = folder/"xbox_hdd.qcow2"
+        save.write_bytes(b"existing save")
+        self.assertFalse(x.request(STATUS)["devices"]["xbox"]["ready"])
+        self.assertRaises(ValueError, x.command, "xbox", self.rom)
+        self.assertEqual(list(folder.iterdir()), [save])
+        self.assertEqual(save.read_bytes(), b"existing save")
 
     def test_arm_original_open_dashboard_and_saves(self):
         self.arm()
         core = self.home / "xemu_libretro.so"
-        with patch.object(zocko_cores,"install_xemu",
-                          side_effect=lambda: setattr(self.core,"return_value",core)) as get:
-            x.worker("xbox", ARM)
-            get.assert_not_called()
-            self.inputs()
-            (self.source / "xbox_hdd.qcow2").unlink()
-            (self.source / "bios.bin").write_bytes(bytes(512*1024))
-            x.worker("xbox", ARM)
-            get.assert_not_called()
-            self.inputs()
-            (self.source / "xbox_hdd.qcow2").unlink()
-            x.worker("xbox", ARM)
-            get.assert_called_once_with()
-        self.install.assert_not_called()
+        self.core.return_value = core
+        state = x.request(STATUS)["devices"]["xbox"]
+        self.assertIn("mcpx_1.0.bin", state["detail"])
+        self.assertFalse(state["ready"])
+        self.inputs()
+        (self.source / "bios.bin").write_bytes(bytes(512*1024))
+        self.assertRaises(ValueError, x.command, "xbox", None)
+        self.inputs()
+        (self.source / "xbox_hdd.qcow2").unlink()
         self.assertTrue(x.request(STATUS)["devices"]["xbox"]["ready"])
         folder = self.home / x.ARM_ROOT / "xemu"
+        self.assertFalse(folder.exists())
+        argv = x.command("xbox", None)
+        self.install.assert_not_called()
+        self.download.assert_not_called()
         self.assertTrue((folder / "Complex_4627v1.03.bin").is_file())
         hdd = folder / "xbox_hdd.qcow2"
         self.assertFalse(hdd.exists())
-        argv = x.command("xbox", None)
         self.assertEqual(argv[-2:], ["-L",str(core)])
         self.assertIn('xemu_network_backend = "disabled"', self.arm_options(argv))
         hdd.write_bytes(disk()+b"save")

@@ -1,4 +1,38 @@
 // ZOCKO OS controls. Request data stays on this console.
+// Chromium may map a small window before X11 applies fullscreen. Let CSS lay
+// out the real menu behind the splash. Never wait for focus or remote images.
+const osShowMenu=(()=>{
+ let started=false,shown=false,frame,width,height;
+ let timer=setTimeout(reveal,1500); // also works when /apps or rAF stalls
+ function ready(){
+   clearTimeout(timer);
+   cancelAnimationFrame(frame);
+   document.title='ZOCKO';
+ }
+ function reveal(){
+   if(shown)return;
+   shown=true;
+   clearTimeout(timer);
+   cancelAnimationFrame(frame);
+   document.documentElement.setAttribute('data-menu-ready','');
+   // Signal the X11 cover only after the visible menu had a frame to paint.
+   frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(ready)});
+   timer=setTimeout(ready,120);
+ }
+ function measure(){
+   if(shown)return;
+   const w=innerWidth,h=innerHeight;
+   if(w>0&&h>0&&w===width&&h===height&&w>=screen.availWidth-2&&h>=screen.availHeight-2)return reveal();
+   width=w;height=h;
+   frame=requestAnimationFrame(measure);
+ }
+ return ()=>{
+   if(started||shown)return;
+   started=true;
+   document.fonts.ready.then(()=>{if(!shown)frame=requestAnimationFrame(measure)});
+ };
+})();
+
 let wifiChoices=[], keyboardPage=0;
 const osPower=()=>dialog('Energie','Beende zuerst laufende Spiele und speichere deinen Fortschritt.',[
  ['dismiss','Abbrechen'],['os:reboot','Neu starten'],['os:off','Ausschalten']]);
@@ -168,6 +202,30 @@ function osAction(cmd){
  if(cmd.startsWith('downloads'))return transfers.action(cmd);
  if(cmd==='update')return osUpdate('ota-status');
  if(cmd==='power')return osPower();
+ if(cmd==='pad-check')return dialog('Stickmessung · Spieler 1',
+   'Kreise den linken Stick 3 Sekunden lang. Für die Kamera kreise nur den rechten Stick 2 Sekunden lang weit und lasse ihn auf das Signal hin 1 Sekunde los.',
+   [['os:pad-start','Linker Stick'],['os:pad-right','Rechter Stick'],['dismiss','Abbrechen']]);
+ if(cmd==='pad-start'||cmd==='pad-right'){
+   const right=cmd==='pad-right',title=(right?'Rechter Stick':'Linker Stick')+' · Spieler 1';
+   const request=osRequest(right?{action:'pad-measure',stick:'right'}:{action:'pad-measure'},title,
+     right?'Jetzt nur den rechten Stick 2 Sekunden lang weit kreisen …':'Jetzt den linken Stick 3 Sekunden lang gleichmäßig kreisen …',data=>{
+       const ms=value=>value.toLocaleString('de-DE',{maximumFractionDigits:2})+' ms';
+       const pct=value=>value.toLocaleString('de-DE',{maximumFractionDigits:1})+' %';
+       const rest=right?'Endwert nach dem Loslassen · X '+pct(data.restX)+' · Y '+pct(data.restY)+
+         '. 0 % entspricht der Mitte. Wiederhole die Messung zum Vergleich. ':'';
+       const interval=data.link==='USB'&&Number.isFinite(data.usbIntervalMs)&&data.usbIntervalMs>0?
+         ' · Geräteintervall '+data.usbIntervalMs.toLocaleString('de-DE',{maximumFractionDigits:3})+' ms':'';
+       dialog(title,rest+data.link+interval+' · '+data.rate+' Stickmeldungen/s · Median '+ms(data.medianMs)+
+         ' · Längste Pause '+ms(data.maxMs)+'. Nur Änderungen beim Kreisen zählen. Die Eingabelatenz im Spiel wird hier nicht gemessen.',
+         [['dismiss','Schließen'],['os:'+cmd,'Erneut messen'],['os:pad-check','Stick wählen']]);
+     });
+   if(!right)return request;
+   const pending=modal.firstChild;
+   const cue=setTimeout(()=>{
+     if(pending===modal.firstChild)pending.querySelector('p').textContent='Jetzt loslassen und den rechten Stick 1 Sekunde ruhen lassen.';
+   },2000);
+   return request.finally(()=>clearTimeout(cue));
+ }
  if(cmd==='diagnostics')return osRequest({action:'diagnostics'},'Systemdiagnose','Prüfe die Steuerung …',data=>{
    const info=[data.dock?'Browserleiste aktiv · Erkannte Gamepads '+data.pads:'Die Browserleiste meldet sich gerade nicht.'];
    if(Number.isFinite(data.controllers)){
@@ -187,7 +245,7 @@ function osAction(cmd){
    if(wait.length)info.push('Wartezeiten der letzten 10 s ('+wait.join(', ')+')');
    if(Number.isFinite(data.oom))info.push('Seit dem Start wegen Speichermangel beendete Prozesse '+data.oom);
    dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
-          [['dismiss','Schließen'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
+          [['dismiss','Schließen'],['os:pad-check','Stickmessung'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
  });
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
@@ -273,7 +331,7 @@ async function osUsbWatch(){
    if(typeof state?.usbPresent!=='boolean')return;
    if(state.usbPresent&&!osUsbPresent)show('USB-Speicher erkannt · System → Softwareupdate');
    osUsbPresent=state.usbPresent;
- }catch{}finally{setTimeout(osUsbWatch,4500)}
+ }catch{}
 }
 // The service owns the transfer. Display its status without taking focus,
 // restarting an interrupted operation or ever sending an apply command.
@@ -434,7 +492,7 @@ async function osBoot(){
   if(!healthy?.ok)throw Error();
   if(healthy.usbRestored){await refresh();render(true)}
   osTask.recover();
-  osUsbWatch();
+  osMenuPoll(osUsbWatch,4500,0);
   const poll=async()=>{
     try{
      if(document.hidden||!document.hasFocus())return;
@@ -495,8 +553,8 @@ function osCores(action){
 }
 
 // A focused built-in game can renew the same short CPU lease as an external window.
-setInterval(()=>{
- if(!document.hidden&&document.hasFocus()&&(window.Retro?.active||window.jetInput||portal.game())&&hub.profile()?.arch==='arm64'){
+osMenuPoll(()=>{
+ if((window.Retro?.active||window.jetInput||portal.game())&&hub.profile()?.arch==='arm64'){
    hostAPI('os',{action:'boost-play'}).catch(()=>{});
  }
 },3000);

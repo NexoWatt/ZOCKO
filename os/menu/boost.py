@@ -5,8 +5,10 @@ frequency limits, voltage, clocks, firmware configuration or fan controls.
 """
 from pathlib import Path
 import contextlib
+import re
 import threading
 import time
+import cloud_boost
 
 POLICY = Path("/sys/devices/system/cpu/cpufreq/policy0")
 GOV = POLICY / "scaling_governor"
@@ -72,11 +74,17 @@ class Controller:
         if self.previous not in NORMAL:
             self.previous = ""
         self.enabled = pi5() and ENABLED.is_file()
+        self.cloud_enabled = self.enabled and cloud_boost.ENABLED.is_file()
+        self.cloud = cloud_boost.Cloud()
+        self.stream = None
+        self.recovery = False
         self.active = False
         self.worker = None
         self.event = threading.Event()
 
     def restore(self):
+        self.recovery = not self.cloud.stop()
+        self.active = False
         if self.previous:
             # Respect a policy changed by another system component.
             now = read(GOV)
@@ -85,8 +93,12 @@ class Controller:
             self.previous = ""
             with contextlib.suppress(OSError):
                 RESTORE.unlink(missing_ok=True)
-        self.active = False
         return True
+
+    def activate(self, now):
+        self.active = True
+        self.last = ""
+        self.recovery = not self.cloud.apply(self.stream if self.cloud_enabled else None, now)
 
     def support(self):
         return (pi5() and read(GOV) in NORMAL | {"performance"}
@@ -123,16 +135,13 @@ class Controller:
                     self.until = 0
                     cause = "Leistungsprofil wurde extern geändert."
                 elif current == "performance":
-                    self.active = True
-                    return
+                    return self.activate(now)
                 elif current in NORMAL:
                     # Root-owned tmpfs survives a system-daemon restart.
                     RESTORE.write_text(current)
                     self.previous = current
                     if set_policy("performance"):
-                        self.active = True
-                        self.last = ""
-                        return
+                        return self.activate(now)
                     cause = "Leistungsprofil konnte nicht aktiviert werden."
         if cause:
             self.last = cause
@@ -162,35 +171,68 @@ class Controller:
 
     def handle(self, request):
         with self.lock:
-            if request == {"action":"boost-play"}:
+            setting = request.get("action")
+            if request == {"action":"boost-stop"}:
+                self.stream = None
+                self.until = 0
+                self.event.set()
+                return {"ok": True}
+            if request == {"action":"boost-play"} or setting == "boost-stream":
+                pid = None
+                if setting == "boost-stream":
+                    if (set(request) != {"action","pid","at"} or
+                            not re.fullmatch(r"[1-9][0-9]{0,6}", request["pid"]) or
+                            not 1 < int(request["pid"]) <= 4194304 or
+                            not re.fullmatch(r"[1-9][0-9]{0,18}", request["at"]) or
+                            not 0 <= time.monotonic_ns() - int(request["at"]) <= 3_000_000_000):
+                        return {"ok": False}
+                    pid = int(request["pid"])
                 if self.enabled:
                     now = time.monotonic()
-                    first = now >= self.until
+                    first = now >= self.until or pid != self.stream
+                    self.stream = pid
                     self.until = now + LEASE
                     if first:
                         self.event.set()
                 return {"ok": True}
-            setting = request.get("action")
             if request not in ({"action":"boost-status"}, {"action":"boost-on","confirm":"yes"},
+                               {"action":"boost-cloud-on","confirm":"yes"},
+                               {"action":"boost-cloud-off","confirm":"yes"},
                                {"action":"boost-off","confirm":"yes"}):
                 return {"ok":False, "error":"Unbekannte Boost-Einstellung."}
             available = self.support()
-            if setting == "boost-on":
+            if setting in ("boost-on", "boost-cloud-on"):
                 if not available:
                     return {"ok":False, "error":"Dieses Gerät bietet keinen Pi-5-Boost."}
                 # A boolean, root-owned marker only. No user-provided filenames.
+                if setting == "boost-cloud-on":
+                    cloud_boost.ENABLED.touch(mode=0o600)
+                    self.cloud_enabled = True
+                elif not self.enabled:
+                    cloud_boost.ENABLED.unlink(missing_ok=True)
                 ENABLED.touch(mode=0o600)
                 self.enabled = True
                 self.last = ""
+                self.event.set()
+            elif setting == "boost-cloud-off":
+                cloud_boost.ENABLED.unlink(missing_ok=True)
+                self.cloud_enabled = False
+                self.recovery = not self.cloud.stop()
+                self.event.set()
             elif setting == "boost-off":
                 self.enabled = False
+                self.cloud_enabled = False
+                self.stream = None
                 self.until = 0
                 self.last = ""
                 self.event.set()
                 self.restore()
                 ENABLED.unlink(missing_ok=True)
+                cloud_boost.ENABLED.unlink(missing_ok=True)
             temp = temperature() if pi5() else None
-            if self.previous and not self.enabled:
+            if self.recovery:
+                message = "Cloud-Profil konnte nicht zurückgesetzt werden. Starte den Pi neu."
+            elif self.previous and not self.enabled:
                 message = "Das CPU-Profil wird zurückgesetzt. Falls das fehlschlägt, starte den Pi neu."
             elif not available:
                 message = "CPU-Boost ist auf diesem Gerät nicht verfügbar."
@@ -203,4 +245,6 @@ class Controller:
                 if self.last and time.monotonic() >= self.until:
                     message += " Zuletzt · " + self.last
             return dict(ok=True, enabled=self.enabled, available=available, active=self.active,
+                        cloud=self.cloud_enabled, cloudActive=self.cloud.pid is not None,
+                        lastCloud=self.cloud.last.copy() if self.cloud.last else None,
                         mhz=frequency() if pi5() else None, temp=temp, message=message)

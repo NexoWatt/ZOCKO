@@ -10,9 +10,9 @@ verify_bluetooth(src)
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
 for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
-for module in ("browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
+for module in ("start_cover.py", "browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
+for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()
@@ -30,9 +30,21 @@ for driver in drivers:
 assert (src / "sbin/apk").stat().st_mode & 0o111
 assert any((src / "etc/apk/keys").glob("*.pub"))
 assert (src / "usr/share/zocko/linux/arm_steam.py").read_bytes() == (Path(__file__).parent / "steam/arm_steam.py").read_bytes()
+ipc = src / "opt/zocko-steam-ipc"
 if src.name == "aarch64":
     assert (src / "usr/bin/bwrap").stat().st_mode & 0o111
     assert "libc6" in json.loads((src / "usr/share/zocko/arm-runtime.json").read_bytes())
+    for path in ("bin/lsof", "lib/lsof", "lib/ld-linux-aarch64.so.1"):
+        assert (ipc / path).is_file() and (ipc / path).stat().st_mode & 0o7777 == 0o755, path
+    assert {"libc.so.6", "liblsof.so.0", "libselinux.so.1", "libtirpc.so.3"} <= {p.name for p in (ipc / "lib").iterdir()}
+    for file in (ipc / "lib").iterdir():
+        assert not file.is_symlink() and file.is_file()
+        with file.open("rb") as stream:
+            header = stream.read(20)
+        assert header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\xb7\x00", file
+    assert (src / "opt/zocko-retro/licenses/copyright/lsof").is_file()
+else:
+    assert not ipc.exists()
 for tool in ("glxinfo", "vulkaninfo"):
     assert (src / "usr/bin" / tool).stat().st_mode & 0o111, tool
 kernel, = (src / "lib/modules").glob("*-*-*")
@@ -70,6 +82,10 @@ menu = (src/"usr/share/zocko/web/index.html").read_text()
 assert all(mark in menu for mark in ("os:audio", "audio-test", "audio-select", "osPlayers", "Spielerplätze", "zocko.cartridge.audio.v1"))
 assert all(mark in menu for mark in ("os:hardware", "os:benchmark", "os-system", "game-gpu", "data-readiness"))
 assert "os:downloads" in menu and "os:ota-usb" in menu and "os:power" in menu
+assert 'id="file-preview"' not in menu and "data-menu-ready" in menu
+assert "os:boost-cloud" in menu and "os:pad-check" in menu
+assert "start_cover.py" in (src / "usr/lib/zocko/kiosk").read_text()
+assert (src / "usr/lib/libxcb.so.1").is_file()
 for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop', 'usr/lib/girepository-1.0/Rsvg-2.0.typelib', 'usr/bin/paplay', 'usr/bin/pactl', 'usr/bin/pulseaudio',
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency
@@ -138,5 +154,15 @@ assert json.loads((direct/"manifest.json").read_text())["content_scripts"]==scri
 assert (src/"usr/share/zocko/linux/hdmi_test.py").is_file()
 for item in ("worker.js","manifest.json","quality.js","discovery.js"):
     assert (src/"usr/share/zocko/stream-tab"/item).read_bytes() == (Path(__file__).parent/"stream-tab"/item).read_bytes()
+luna=src/"usr/share/zocko/luna-video"
+assert not luna.is_symlink()
+if src.name=="aarch64":
+    files={"manifest.json","video.js","worker.js"}
+    assert {item.name for item in luna.iterdir()} == files
+    for item in files:
+        assert not (luna/item).is_symlink()
+        assert (luna/item).read_bytes() == (Path(__file__).parent/"luna-video"/item).read_bytes()
+else:
+    assert not luna.exists()
 assert (src/"usr/share/zocko/linux/stream_bridge.py").stat().st_mode & 0o111
 assert (src/"etc/chromium/native-messaging-hosts/org.zocko.stream.json").read_bytes() == (Path(__file__).parent/"stream-tab/org.zocko.stream.json").read_bytes()

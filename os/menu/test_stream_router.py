@@ -62,6 +62,65 @@ class RouterTests(unittest.TestCase):
                         router.closed("screen:"+provider)
                         self.assertFalse(router.STARTED)
 
+    def test_pi_luna_video_only_on_fresh_regular_luna_launches(self):
+        def window(key):
+            args = build(key)
+            return [*args[:2], "--profile-directory=Default", "--no-first-run", "--no-default-browser-check",
+                    *args[2:4], "--kiosk", "--force-device-scale-factor=1",
+                    "--load-extension=/usr/share/zocko/download-keeper,/usr/share/zocko/web-keyboard",
+                    "--ozone-platform=x11", "--force-dark-mode", "--disable-features=Translate", *args[-2:]]
+
+        env = self.enterContext(patch.dict(router.os.environ, {}, clear=True))
+        self.enterContext(patch.object(router.stream_session, "PROFILES", Path("/home/zocko/.local/share")))
+        self.enterContext(patch.object(router.stream_session, "_running", return_value=False))
+        uname = self.enterContext(patch.object(router.os, "uname"))
+        uname.return_value.machine = "aarch64"
+        pi = self.enterContext(patch.object(router.boost, "pi5", return_value=True))
+        card, url = next(iter(router.LUNA.items()))
+        recent = router.stream_bridge.title("luna", "https://luna.amazon.com/game/test")
+        self.enterContext(patch.object(router.stream_bridge, "inventory", return_value=[recent]))
+        for token, address in (("luna", APPS["luna"]["url"]), (card, url), ("recent-"+recent["id"], recent["url"])):
+            for mode in ("default", "direct", "buffer"):
+                with self.subTest(token=token, mode=mode):
+                    router.STARTED.clear()
+                    args = router.prepare(token if mode=="default" else mode+":"+token, window)
+                    self.assertEqual(args[-2:], ["--", address])
+                    loads = [s.split("=", 1)[1] for s in args if s.startswith("--load-extension=")]
+                    self.assertEqual(len(loads), 1)
+                    self.assertEqual(loads[0].split(","), [
+                        "/usr/share/zocko/download-keeper", "/usr/share/zocko/web-keyboard", router.EXTENSION,
+                        *([router.MODES[mode]] if mode!="default" else []), "/usr/share/zocko/luna-video"])
+                    with patch.object(router.stream_session, "_arguments", return_value=args):
+                        self.assertEqual(router.launch_mode(55, "screen:luna"), mode)
+        for token in ("luna-compat", "direct:luna-compat", "xbox", "trial:xbox", "buffer:geforcenow"):
+            router.STARTED.clear()
+            self.assertNotIn(router.LUNA_VIDEO, " ".join(router.prepare(token, window)))
+        self.resume.return_value = True
+        self.assertIsNone(router.prepare("direct:luna", window))
+        self.assertNotIn(router.LUNA_VIDEO, " ".join(self.resume.call_args.args[0]))
+        self.resume.return_value = False
+
+        def skipped(args):
+            router.STARTED.clear()
+            self.assertNotIn(router.LUNA_VIDEO, " ".join(router.prepare("luna", lambda _: args.copy())))
+        args = window("luna")
+        for extra in ("--disable-extensions", "--disable-extensions-except=/tmp/custom", "--load-extension=/tmp/custom",
+                      "--type=renderer", "--user-data-dir=/tmp/zocko-luna", "--class=ZockoBrowser",
+                      "--ozone-platform=wayland", "--"):
+            skipped([*args[:-2], extra, *args[-2:]])
+        skipped([s for s in args if not s.startswith("--load-extension=")])
+        skipped(["/tmp/chromium", *args[1:]])
+        skipped([args[0], "--user-data-dir=/tmp/zocko-luna", *args[2:]])
+        skipped([*args[:-1], "https://luna.amazon.de.evil.test/game/test"])
+        env["CHROMIUM_USER_FLAGS"] = "--disable-extensions"
+        skipped(args)
+        env.clear()
+        pi.return_value = False
+        skipped(args)
+        pi.return_value = True
+        uname.return_value.machine = "x86_64"
+        skipped(args)
+
     def test_one_process_playout_experiment_exclusively_for_a_fresh_pi_provider(self):
         def window(key):
             args=build(key)
@@ -84,6 +143,7 @@ class RouterTests(unittest.TestCase):
             busy.assert_called_with(router.stream_session.PROFILES/("zocko-"+provider))
             self.assertIn(router.PLAYOUT_TRIAL,args[:-2])
             self.assertIn(router.MODES["direct"]," ".join(args))
+            self.assertEqual(router.LUNA_VIDEO in " ".join(args),provider=="luna")
             self.assertEqual(args[-2:],["--",APPS[provider]["url"]])
             with patch.object(router.stream_session,"_arguments",return_value=args):
                 self.assertEqual(router.launch_mode(55,"screen:"+provider),"trial")

@@ -207,12 +207,16 @@ def _save(window):
             Path(tmp.name).unlink(missing_ok=True)
 
 
-def remember():
+def remember(xid=None):
     """Best-effort Home hint. Never prevent the controller from returning."""
     if not _user():
         return
     try:
-        current = _window(_active())
+        if xid is None:
+            xid = _active()
+        if type(xid) is not int or not 1 <= xid <= 0xffffffff:
+            return
+        current = _window(xid)
         if current:
             _save(current)
     except (OSError, subprocess.SubprocessError):

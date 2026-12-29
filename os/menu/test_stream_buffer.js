@@ -100,6 +100,29 @@ function unsupported(){
 async function check(){
   unsupported();
   {
+    // A brief rise at the 8 ms boundary should not restart buffering.
+    // A second rise needs two fresh low-jitter intervals to qualify.
+    const {sample,writes}=fixture(null,true);
+    const read=ms=>sample(ms,{framesDropped:2,freezeCount:1});
+    for(const ms of [3,3,9,3])await read(ms);
+    assert.deepEqual(writes,[]);
+    for(const ms of [3,8,3,3,11.9,3])await read(ms);
+    assert.deepEqual(writes,[0]);
+    await read(9);
+    assert.deepEqual(writes,[0,null]);
+    for(const ms of [2,3,9,9])await read(ms);
+    assert.deepEqual(writes,[0,null,0,null]);
+  }
+  for(const [ms,change] of [[12,{}],[9,{packetsLost:1}],[8,{framesDropped:3}],
+        [10,{freezeCount:2}],[10,{freezeCount:undefined}],[8,{framesDropped:undefined}],
+        [9,{framesDecoded:180}],[9,{ssrc:2}],[9,{timestamp:10000}]]){
+    const {sample,writes}=fixture(null,true);
+    const stats={framesDropped:2,freezeCount:1};
+    for(let i=0;i<3;i++)await sample(2,stats);
+    await sample(ms,{...stats,...change});
+    assert.deepEqual(writes,[0,null]);
+  }
+  {
     // Lack of network loss does not guarantee smooth video. A single
     // dropped frame is tolerated. A burst (at least 5%) or freeze is not.
     const {sample,writes}=fixture(null,true);
@@ -189,11 +212,12 @@ async function check(){
   }
   for(const direct of [true,false]){
     for(const hint of [0,.08]){
-      const {series,rx,writes,end}=fixture(null,direct);
+      const {series,rx,writes,delays,end}=fixture(null,direct);
       rx.playoutDelayHint=hint;
       await series(23,24,24,1,1,1);
       end();
       assert.deepEqual(writes,[]);
+      assert.deepEqual(delays,[direct?750:2000,...Array(6).fill(2000)]);
       const active=fixture(null,direct);
       await active.series(...(direct?[1,1,1]:[31,31]));
       active.rx.playoutDelayHint=hint;
@@ -301,13 +325,15 @@ async function check(){
     assert.deepEqual(writes,[0,null,0,null]);
   }
   {
-    const {series,writes,sample,rx,end}=fixture(null,true);
+    const {series,writes,sample,rx,delays,end}=fixture(null,true);
     for(let i=0;i<4;i++)await sample(2,{packetsLost:undefined});
     assert.deepEqual(writes,[]);
     await series(2,2,2);
+    assert.equal(delays.at(-1),750);
     rx.target=60;
     await series(40,40,2,2,2);
     end();
+    assert.deepEqual(delays.slice(-5),Array(5).fill(2000));
     assert.deepEqual(writes,[0]);
     assert.equal(rx.target,60);
   }
@@ -371,11 +397,12 @@ async function check(){
     assert.equal(timers.size,0);
   }
   for(const direct of [false,true])for(const initial of [0,75]){
-    const {series,writes,reports,end}=fixture(initial,direct);
+    const {series,writes,reports,delays,end}=fixture(initial,direct);
     await series(40,40,1,1,1);
     end();
     assert.deepEqual(writes,[]);
     assert.equal(reports.length,4);
+    assert.deepEqual(delays,Array(6).fill(2000));
   }
   {
     const {rx,series,writes,end}=fixture();

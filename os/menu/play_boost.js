@@ -31,22 +31,29 @@ const playBoost=(()=>{
  }
  function cpu(root,data){
    const info=root.querySelector('#boost-cpu'),button=root.querySelector('[data-boost-toggle]');
+   const cloud=root.querySelector('[data-boost-cloud]');
    if(!data?.ok){
      info.textContent=data?.error||'CPU-Status nicht verfügbar.';
+     if(cloud.classList.contains('sel'))choose(root.querySelector('[data-action="os:boost-test"]'),false);
+     cloud.hidden=true;
      // A failed refresh must not offer to enable a mode we cannot verify.
      if(button.dataset.action==='os:boost-off')return;
    }else{
      const state=data.active?'Aktiv':data.enabled?'Eingeschaltet':data.available?'Aus':'Nicht verfügbar';
-     info.innerHTML='<div class="os-board"><b>Pi 5 · CPU-Boost</b><strong>'+state+'</strong></div>'+
+     info.innerHTML='<div class="os-board"><b>Pi 5 · '+(data.cloud?'Cloud-Boost':'CPU-Boost')+'</b><strong>'+state+'</strong></div>'+
        '<div class="local-note" style="margin:.25em 0 .45em">'+esc([
          Number.isFinite(data.mhz)?Math.round(data.mhz)+' MHz':'',
          Number.isFinite(data.temp)?Math.round(data.temp)+' °C':'',data.message
        ].filter(Boolean).join(' · '))+'</div>';
      button.dataset.action=data.enabled?'os:boost-off':'os:boost-on';
      button.textContent=data.enabled?'Boost ausschalten':'Boost einschalten';
+     cloud.hidden=!data.available&&!data.cloud;
+     cloud.textContent=data.cloud?'Cloud-Boost · An':'Cloud-Boost · Aus';
+     cloud.dataset.action='os:boost-cloud';
+     root.cloudState=data;
    }
    button.hidden=!data?.ok||(!data.enabled&&!data.available);
-   if(button.hidden&&button.classList.contains('sel'))choose(root.querySelector('[data-action="os:boost-test"]'),false);
+   if([cloud,button].some(b=>b.hidden&&b.classList.contains('sel')))choose(root.querySelector('[data-action="os:boost-test"]'),false);
  }
  function overview(saved){
    const onPi=pi();
@@ -63,27 +70,42 @@ const playBoost=(()=>{
      toggle.hidden=true;
      toggle.className='plain';
      toggle.dataset.boostToggle='';
-     root.querySelector('.actions').prepend(toggle);
+     const cloud=document.createElement('button');
+     cloud.hidden=true;
+     cloud.className='plain';
+     cloud.dataset.boostCloud='';
+     root.querySelector('.actions').prepend(toggle,cloud);
      if(saved)cpu(root,saved);
    }
-   async function refresh(){
+   osMenuPoll(async()=>{
+     const [network,status]=await Promise.all([request('link-speed'),onPi?request('boost-status'):null]);
      if(!root.isConnected)return;
-     if(!document.hidden){
-       const [network,status]=await Promise.all([request('link-speed'),onPi?request('boost-status'):null]);
-       if(!root.isConnected)return;
-       links(root,network);
-       if(onPi)cpu(root,status);
-     }
-     setTimeout(refresh,4000);
-   }
-   refresh();
+     links(root,network);
+     if(onPi)cpu(root,status);
+   },4000,0,root);
  }
- async function change(enable){
-   const root=panel('CPU-Boost','Einstellung wird gespeichert …',[['dismiss','Ausblenden']]);
-   const data=await request(enable?'boost-on':'boost-off',true);
+ async function change(action){
+   const root=panel('Spiele-Boost','Einstellung wird gespeichert …',[['dismiss','Ausblenden']]);
+   const data=await request(action,true);
    if(!root.isConnected)return;
    if(!data?.ok)return panel('CPU-Boost',data?.error||'Änderung fehlgeschlagen.',[back,['dismiss','Schließen']]);
    overview(data);
+ }
+ function cloudPanel(){
+   const data=modal.firstChild?.cloudState;
+   if(!data?.ok)return overview();
+   const last=data.lastCloud;
+   const result=last?[last.priority?'CPU priorisiert':'CPU-Standardpriorität',
+      last.gpu?'V3D wach':'V3D automatisch',Number.isFinite(last.mhz)?last.mhz+' MHz':'',
+      Number.isFinite(last.gpuPollMs)?'Taktprüfung alle '+last.gpuPollMs+' ms':'',
+      last.memoryHint?'Cache-Freigabe angefordert':''].filter(Boolean).join(' · '):'';
+   const note=result?'<div class="local-note">'+(data.cloudActive?'Im Stream':'Letzter Stream')+' · '+esc(result)+'</div>':'';
+   if(data.cloud)return panel('Cloud-Boost ausschalten?',
+     'Der normale CPU-Boost bleibt an. Der temporäre Browser-Cache gilt bis zum Schließen des Cloud-Browsers.',
+     [back,['os:boost-cloud-off','Nur CPU-Boost']],note);
+   return panel('Cloud-Boost einschalten?',
+     'Aktiviert den CPU-Boost. Im Spiel priorisiert Linux den Cloud-Browser und passt die Grafikleistung an, soweit unterstützt. Das kann Wärme und Stromverbrauch erhöhen. Home setzt die Priorität und Taktregelung zurück. Der Cache nutzt freien RAM. Anmeldungen bleiben im Profil.',
+     [back,['os:boost-cloud-on','Einschalten']],note);
  }
  async function measure(start){
    const root=panel('Internettest','Download wird geprüft …',[['dismiss','Ausblenden'],back],
@@ -113,12 +135,14 @@ const playBoost=(()=>{
    }
    if(cmd==='boost-download')return measure(true);
    if(!pi())return;
+   if(cmd==='boost-cloud')return cloudPanel();
+   if(cmd==='boost-cloud-on'||cmd==='boost-cloud-off')return change(cmd);
    if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
      'Bei Spielen und Cloud Gaming fordert ZOCKO den höchsten vom System erlaubten CPU-Takt an. Es wird nicht übertaktet. Der Pi kann mehr Strom verbrauchen und heißer werden. Achte auf Temperatur, Kühlung und Stromversorgung.',
      [back,['os:boost-confirm-on','Einschalten']]);
-   if(cmd==='boost-off')return panel('CPU-Boost ausschalten?',
-     'Das System regelt den CPU-Takt wieder selbst.',[back,['os:boost-confirm-off','Ausschalten']]);
-   if(cmd==='boost-confirm-on'||cmd==='boost-confirm-off')return change(cmd==='boost-confirm-on');
+   if(cmd==='boost-off')return panel('Spiele-Boost ausschalten?',
+     'CPU- und Cloud-Boost werden ausgeschaltet. Die Cache-Einstellung wechselt beim nächsten Browserstart.',[back,['os:boost-confirm-off','Ausschalten']]);
+   if(cmd==='boost-confirm-on'||cmd==='boost-confirm-off')return change(cmd==='boost-confirm-on'?'boost-on':'boost-off');
  }
  return {action};
 })();

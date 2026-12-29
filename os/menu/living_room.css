@@ -23,3 +23,9 @@
    box-shadow:inset .23em 0 var(--acid)
  }
 }
+
+/* Skip a full-resolution blur pass on large TV surfaces. */
+@media(min-width:2400px),(min-height:1350px){
+ #popup{backdrop-filter:none;background:#030610eb}
+ #popup .plain{backdrop-filter:none}
+}

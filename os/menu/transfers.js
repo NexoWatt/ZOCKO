@@ -63,6 +63,7 @@ const transfers=(()=>{
    const root=modal.querySelector('#os-downloads');
    try{
      const data=await hostAPI(root?'downloads':'download-status');
+     if(!osFocused())return;
      if(!data.ok)throw Error();
      if(root&&root.isConnected)fill(data,root);
      const count=root?data.items.filter(i=>i.state==='running').length:data.running;
@@ -72,7 +73,7 @@ const transfers=(()=>{
      if(data.revision!==revision){
        await refresh();revision=data.revision;dirty=true
      }
-     if(dirty&&modal.hidden&&!window.jetInput&&!Retro.active&&!document.activeElement?.matches('input,textarea')){
+     if(dirty&&osFocused()&&modal.hidden&&!window.jetInput&&!Retro.active&&!document.activeElement?.matches('input,textarea')){
        render(true);dirty=false
      }
    }catch{
@@ -97,9 +98,7 @@ const transfers=(()=>{
    osTask.renderStatus();poll()
  }
  function boot(){
-   setInterval(poll,1600);
-   window.addEventListener('focus',poll);
-   document.addEventListener('visibilitychange',poll)
+   osMenuPoll(poll,1600);
  }
  return {action,boot}
 })();

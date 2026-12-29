@@ -11,7 +11,8 @@ LIBRARIES = {
     "desmume": "DeSmuME", "melonds": "melonDS", "bsnes": "bsnes",
 }
 CORES = (*LIBRARIES, N64)
-RETRO = (*CORES, "retroarch", "play", "xemu", "xenia_edge")
+XBOX = ("xemu", "xenia_edge")
+RETRO = (*CORES, "retroarch", "play", *XBOX)
 N64_SIZES = ("320x240", "640x480", "960x720")
 FLYCAST_SIZES = ("640x480", "800x600", "960x720")
 
@@ -22,8 +23,10 @@ def identify(program, core):
             if core == f"/usr/lib/libretro/{name}_libretro.so":
                 return name
     if program == "zocko-retro":
-        for name in (N64, "pcsx_rearmed", "play"):
+        for name in (N64, "pcsx_rearmed", "play", *XBOX):
             if core == f"/opt/zocko-retro/cores/{name}_libretro.so":
+                if name in XBOX and os.uname().machine != "aarch64":
+                    return "retroarch"
                 return name
         if re.fullmatch(r"/home/zocko/\.local/share/zocko/retro/(aarch64|x86_64)/[0-9a-f]{64}/flycast_libretro\.so", core):
             return "flycast"
@@ -41,7 +44,7 @@ def describe(core, level, *, native_pc=False, packed=False, pi=False):
         # Old external PS-X EXEs can share a drawing region across pages.
         # The enhanced renderer then displays a stale page every other frame.
         upscale = level == 2 or (level == 1 and not packed)
-        return ("PS1 · 2× bei niedriger Auflösung" if upscale else "PS1 · Kerneinstellung",
+        return ("PS1 · 2× bei geeigneten Spielen" if upscale else "PS1 · Kerneinstellung",
                 "ZOCKO erhöht die Auflösung externer EXE-Dateien nicht. Bei Bildfehlern „Leistung“ wählen.")
     if core == "flycast":
         size = FLYCAST_SIZES[level].replace("x", " × ")

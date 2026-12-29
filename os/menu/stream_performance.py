@@ -1,12 +1,90 @@
 """Use the Pi 5's V3D compositor for ZOCKO's isolated streaming window."""
 import os
 from pathlib import Path
+import shutil
+import stat
 
 import boost
+import cloud_boost
 
 
 DRM = Path("/sys/class/drm")
 RENDER = Path("/dev/dri")
+RUN = Path("/run")
+MOUNTS = Path("/proc/self/mountinfo")
+MEMINFO = Path("/proc/meminfo")
+
+
+def _private(path):
+    info = path.lstat()
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+            and not info.st_mode & 0o077)
+
+
+def cache_flags(flags):
+    """Keep only disposable browser cache in private tmpfs. Never move a login."""
+    if not (boost.ENABLED.is_file() and cloud_boost.ENABLED.is_file()):
+        return []
+    if any(arg.partition("=")[0] in ("--disk-cache-dir", "--disk-cache-size",
+                                     "--disable-cache", "--type") for arg in flags):
+        return []
+    import stream_session
+    dirs = [s for s in flags if s.partition("=")[0] == "--user-data-dir"]
+    profile = next((name for name in stream_session.PROVIDERS if name != "luna-compat"
+                    and dirs == ["--user-data-dir=" + str(cloud_boost.PROFILES/("zocko-" + name))]), None)
+    if not profile or os.geteuid() != cloud_boost.USER:
+        return []
+
+    try:
+        runtime = RUN / "user/1000"
+        if not _private(runtime):
+            return []
+        with MOUNTS.open() as mounts:
+            if not any(row.split()[4] == str(RUN) and " - tmpfs " in row for row in mounts):
+                return []
+        if RUN.stat().st_dev != runtime.stat().st_dev or shutil.disk_usage(runtime).free < 256*1024**2:
+            return []
+        kb = next((line.split()[1:] for line in MEMINFO.read_text().splitlines()
+                   if line.startswith("MemAvailable:")), [])
+        if len(kb) != 2 or kb[1] != "kB" or not kb[0].isdigit() or int(kb[0]) < 2*1024**2:
+            return []
+        size = 32 if int(kb[0]) >= 4*1024**2 else 16
+        folder = runtime/("zocko-cache-" + profile)
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if _private(folder) and folder.stat().st_dev == RUN.stat().st_dev:
+            return ["--disk-cache-dir=" + str(folder), "--disk-cache-size=" + str(size*1024**2)]
+    except (OSError, ValueError, IndexError):
+        pass
+    return []
+
+
+def mesa_environment(argv):
+    """Keep transient V3D shaders off the SD card in a private per-service cache."""
+    if (not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+            or len(argv) < 6 or argv[-2] != "--" or not argv[-1].startswith("https://")
+            or any(key.startswith(("MESA_SHADER_CACHE_", "MESA_DISK_CACHE_"))
+                   for key in os.environ)):
+        return None
+    flags = argv[1:-2]
+    cached = [s for s in flags if s.partition("=")[0] in ("--disk-cache-dir", "--disk-cache-size")]
+    if len(cached) != 2 or "--disk-cache-size=33554432" not in cached:
+        return None
+    # Re-check all launch, driver, memory and tmpfs guards immediately before
+    # spawning Chromium. Do not trust a --disk-cache-dir path supplied alone.
+    original = [arg for arg in argv[:-2] if arg not in cached] + argv[-2:]
+    if tune(original) != list(argv):
+        return None
+    if not cached[0].startswith("--disk-cache-dir="):
+        return None
+    root = Path(cached[0].partition("=")[2])
+    target = root.with_name(root.name.replace("zocko-cache-", "zocko-shaders-", 1))
+    try:
+        target.mkdir(mode=0o700, exist_ok=True)
+        if _private(target) and target.stat().st_dev == RUN.stat().st_dev:
+            return dict(os.environ, MESA_SHADER_CACHE_DIR=str(target), MESA_SHADER_CACHE_MAX_SIZE="16M")
+    except OSError:
+        pass
+    return None
 
 
 def _v3d_available():
@@ -67,4 +145,4 @@ def tune(argv):
     for switch in ("--enable-gpu-memory-buffer-compositor-resources", "--enable-zero-copy"):
         if switch not in flags:
             flags.append(switch)
-    return [args[0], *flags, *args[-2:]]
+    return [args[0], *flags, *cache_flags(flags), *args[-2:]]

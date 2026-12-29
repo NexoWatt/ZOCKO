@@ -62,25 +62,27 @@ class ExternalWindows(unittest.TestCase):
         for name in ("ZockoStream", "ZockoCatalog", "ZockoBrowser", "ZockoConsole", "Firefox", "ZockoStreamX"):
             run.return_value.stdout = f'WM_CLASS = "chromium", "{name}"\n'.encode()
             self.assertEqual(bar["external_window"](123), name if name in {"ZockoBrowser", "ZockoCatalog", "ZockoStream"} else None)
-            self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS", "WM_WINDOW_ROLE"])
-        activate = call(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$", "windowactivate"], timeout=3)
-        with patch.object(subprocess, "check_output") as check:
-            run.reset_mock()
-            check.side_effect=[b"6288",b'WM_CLASS = "chromium", "ZockoStream"']
-            bar["go_home"]()
-            self.assertEqual(run.call_args_list, [activate])
-            run.reset_mock()
-            check.side_effect=[b"6288",b'WM_CLASS = "chromium", "ZockoConsole"']
-            bar["go_home"]()
-            run.assert_called_once_with(["xdotool","key","--window","6288","F9"],timeout=.6)
-            run.reset_mock()
-            check.side_effect=[b"6288 --invalid"]
-            run.return_value.returncode = 1
-            bar["go_home"]()
-            self.assertEqual(run.call_args_list, [activate, call(["xdotool", "key", "--clearmodifiers", "super+z"], timeout=3)])
+            self.assertEqual(run.call_args.args[0], ["xprop", "-notype", "-id", "123", "WM_CLASS", "WM_WINDOW_ROLE",
+                                                     "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"])
+        for field in ('WM_TRANSIENT_FOR: window id # 0x1234',
+                      '_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG'):
+            run.return_value.stdout = ('WM_CLASS = "app", "ZockoStream"\n' + field).encode()
+            self.assertEqual(bar["external_window"](123), "StreamPopup")
+        with patch.object(sys, "path", [str(self.bin_dir), *sys.path]):
+            import pad
+            sessions = Mock()
+            with patch.dict(sys.modules, {"game_sessions": sessions}), \
+                    patch.object(pad, "activate_console", side_effect=[6288, None, 93]):
+                run.reset_mock()
+                bar["go_home"]()
+                bar["go_home"]()
+                sessions.remember.assert_called_once_with(6288)
+                sessions.remember.side_effect = subprocess.TimeoutExpired("xprop", 1)
+                bar["go_home"]()
+                self.assertEqual(sessions.remember.call_args_list, [call(6288), call(93)])
+                run.assert_not_called()
         run.side_effect = subprocess.TimeoutExpired("xprop", 1)
         self.assertFalse(bar["external_window"](123))
-        bar["go_home"]()
 
     def test_browser_controller_routes_page_bar_keyboard_and_game(self):
         dock = runpy.run_path(str(self.bin_dir / "browser_bar.py"))
@@ -128,7 +130,7 @@ class ExternalWindows(unittest.TestCase):
                     b"_NET_WM_STATE = _NET_WM_STATE_FULLSCREEN\n",
                     b"_NET_WM_STATE = _NET_WM_STATE_FOCUSED\n", b""]):
             watcher = helper["StreamState"](123)
-            self.assertEqual(spawn.call_args.args[0][-3:], ["123", "-spy", "_NET_WM_STATE"])
+            self.assertEqual(spawn.call_args.args[0][-4:], ["123", "-spy", "_NET_WM_STATE", "_NET_WM_PID"])
             self.assertEqual([watcher.changed() for _ in range(6)], [None, True, None, None, False, None])
             watcher.close()
             spawn.return_value.wait.assert_called_once()

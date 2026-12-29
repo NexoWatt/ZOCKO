@@ -3,6 +3,37 @@
 // On X11 an external fullscreen game can cover a still-visible launcher.
 function osFocused(){return !document.hidden&&document.hasFocus()}
 
+// Only passive launcher work belongs here. Pairing, transfers, session control
+// and the HDMI rollback must continue independently of the visible menu.
+const osMenuPoll=(()=>{
+ const jobs=new Set();
+ function sync(){
+   const active=osFocused();
+   pausePreviews(!active);
+   for(const schedule of jobs)schedule(active,0);
+ }
+ window.addEventListener('blur',sync);
+ window.addEventListener('focus',sync);
+ document.addEventListener('visibilitychange',sync);
+ sync();
+ return (poll,delay,initial=delay,root)=>{
+   let timer=null,busy=false;
+   function schedule(active,wait=delay){
+     if(root&&!root.isConnected){jobs.delete(schedule);active=false}
+     if(!active){clearTimeout(timer);timer=null}
+     else if(!busy&&timer===null)timer=setTimeout(run,wait);
+   }
+   async function run(){
+     timer=null;
+     busy=true;
+     try{if(osFocused()&&(!root||root.isConnected))await poll()}
+     finally{busy=false;schedule(osFocused())}
+   }
+   jobs.add(schedule);
+   schedule(osFocused(),initial);
+ };
+})();
+
 const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
@@ -94,20 +125,13 @@ const osSystem=(()=>{
    ram.hidden=used==null;ram.value=used==null?0:used/s.ramTotal*100;
  }
  function watch(root){
-   async function tick(){
-     if(!root.isConnected)return;
-     if(osFocused()){
-       let next;
-       try{next=await hostAPI('os',{action:'performance'})}catch{}
-       if(!root.isConnected)return;
-       if(osFocused()){
-         stats(root,next?.ok?next:{});
-         root.querySelector('.os-live').textContent=next?.ok?'Live':'Messung unterbrochen';
-       }
-     }
-     setTimeout(tick,2000);
-   }
-   setTimeout(tick,1200);
+   osMenuPoll(async()=>{
+     let next;
+     try{next=await hostAPI('os',{action:'performance'})}catch{}
+     if(!root.isConnected||!osFocused())return;
+     stats(root,next?.ok?next:{});
+     root.querySelector('.os-live').textContent=next?.ok?'Live':'Messung unterbrochen';
+   },2000,1200,root);
  }
  // The launch check already knows the game and emulator inventory.
  // Resolve graphics independently without replacing an open game dialog.
@@ -178,7 +202,7 @@ const osSystem=(()=>{
    bg.addColorStop(0,'#1c3559');bg.addColorStop(1,'#080e20');
    function draw(now){
      if(!box.isConnected){document.removeEventListener('visibilitychange',hidden);return}
-     if(document.hidden||ctx.isContextLost?.())return finish('Messung unterbrochen. Bitte erneut versuchen.');
+     if(!osFocused()||ctx.isContextLost?.())return finish('Messung unterbrochen. Bitte erneut versuchen.');
      first??=now;
      const t=now-first;
      if(t>=1000){
@@ -245,7 +269,8 @@ const osSystem=(()=>{
          if(!counter?.isConnected)return;
          const seconds=Math.ceil((until-performance.now())/1000);
          if(seconds<=0)return hdmi('hdmi-status');
-         counter.textContent='Noch '+seconds+' s · Bisher '+data.previous;
+         const label='Noch '+seconds+' s · Bisher '+data.previous;
+         if(counter.textContent!==label)counter.textContent=label;
          setTimeout(tick,250);
        };
        tick();

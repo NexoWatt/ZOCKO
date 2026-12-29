@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "ZOCKO · Luna auf dem Pi 5",
+  "description": "Wählt auf diesem Gerät einmalig die 720p-Option des Luna-Videomenüs.",
+  "version": "1.0",
+  "permissions": ["storage"],
+  "background": {"service_worker": "worker.js"},
+  "content_scripts": [{
+    "matches": ["https://luna.amazon.de/*", "https://luna.amazon.com/*"],
+    "js": ["video.js"],
+    "run_at": "document_start"
+  }]
+}

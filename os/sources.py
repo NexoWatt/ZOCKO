@@ -12,6 +12,7 @@ import io
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -70,7 +71,7 @@ def digest(path, algorithm="sha256"):
     return h.hexdigest()
 
 
-def obtain(path, url, expected=None, algorithm="sha256"):
+def obtain(path, url, expected=None, algorithm="sha256", *, limit=None):
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=path.parent) as temp:
@@ -81,6 +82,8 @@ def obtain(path, url, expected=None, algorithm="sha256"):
                         if not stream.url.startswith("https://"):
                             raise ValueError(url)
                         for data in iter(lambda: stream.read(1024 * 1024), b""):
+                            if limit is not None and target.tell() + len(data) > limit:
+                                raise ValueError(f"Source too large: {url}")
                             target.write(data)
                     break
                 except OSError:
@@ -90,6 +93,8 @@ def obtain(path, url, expected=None, algorithm="sha256"):
             if expected and digest(out, algorithm) != expected:
                 raise ValueError(f"Checksum mismatch: {url}")
             out.rename(path)
+    elif limit is not None and path.stat().st_size > limit:
+        raise ValueError(f"Cached source too large: {path}")
     elif expected and digest(path, algorithm) != expected:
         raise ValueError(f"Cache mismatch: {path}")
     return path
@@ -260,7 +265,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.13 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.14 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -305,8 +310,12 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.13 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.14 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
+* RetroArch/Xbox-aarch64/ enthält die Quellen für die mitgelieferten Pi-Kerne
+  xemu und Xenia Edge. Herkunft.tsv nennt die Originaladressen, die SHA-256-Werte
+  vor und nach dem Verpacken und die Zuordnung zur geprüften Kernbibliothek.
+  Siehe ZOCKO/os/extra-cores/NOTICE.md für die Bauanleitung und Grenzen der Zuordnung.
 
 Dieses Begleitpaket enthält einen Abrufweg für die externen Quellen. Der
 vollständige externe Bestand liegt auf dem Alpine-Mirror. Die Verfügbarkeit
@@ -357,6 +366,9 @@ def build(args):
             if file.is_file() and not file.is_symlink():
                 entries["RetroArch/" + file.relative_to(runtime).as_posix()] = file.read_bytes()
     entries["RetroArch/Libretro-Quellen.zip"] = (args.pc.parent / "retro-archive/Quellen.zip").read_bytes()
+    sys.path.insert(0, str(HERE / "extra-cores"))
+    import xbox_sources
+    entries.update(xbox_sources.source_entries(args.pi / "opt/zocko-retro/cores", cache / "xbox", obtain))
     records = sorted([*packages(args.pc,args.repo,"x86_64"), *packages(args.pi,args.repo,"aarch64")])
     by_source = sorted({(row[5],row[6],row[7],row[9]) for row in records})
     if len(records) < 700 or len(by_source) < 250:

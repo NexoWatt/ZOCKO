@@ -59,7 +59,7 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
 };
  const owns=id=>/^(?:cart:[a-f0-9]{64}|rom:[a-f0-9-]{1,48})$/.test(id);
  const MB=1024*1024, key='romArtwork.online.v1';
- let enabled=read(key,false)===true, generation=0, view=0, active=0, observer, opening;
+ let enabled=read(key,false)===true, paused=false, generation=0, view=0, active=0, observer, opening;
  const live=new Set(), recent=new Map(), misses=new Map(), queue=[];
  const remember=(map,id,value,max)=>{
    map.delete(id);map.set(id,value);
@@ -87,7 +87,11 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    recent.clear();
    for(const c of live)c.abort();
    queue.length=0;
-   observer?.disconnect();
+   observer?.disconnect();observer=null;
+ }
+ function pause(value){
+   paused=value;
+   if(paused)reset();
  }
  async function forget(id){
    if(!owns(id))return;
@@ -203,6 +207,7 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
      try{
        const sidecar=host()==='linux'?(await api('rom-cover',{id:a.id})).image:
          a.hasRomCover&&android?.romCover?.(a.id);
+       if(token!==generation)return '';
        if(sidecar)return await shrink(unpack(sidecar));
      }catch{} // Missing or unreadable local art cannot prevent launching a game.
    }
@@ -222,7 +227,7 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    const img=new Image();
    img.alt='';img.className='game-photo rom-art';img.decoding='async';
    img.onload=()=>{
-     if(!box.isConnected)return;
+     if(paused||!box.isConnected)return;
      box.querySelectorAll(':scope > .game-photo,:scope > .ico').forEach(child=>child.remove());
      box.prepend(img);
      if(node===box)node.classList.add('photo','has-rom-art');
@@ -245,7 +250,8 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    }
  }
  function scan(root){
-   observer?.disconnect();
+   if(paused)return;
+   observer?.disconnect();observer=null;
    const screen=++view,token=generation;
    queue.length=0;
    const cards=root.querySelectorAll('[data-item^="rom:"],[data-item^="cart:"]');
@@ -322,5 +328,5 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
  window.addEventListener('online',()=>{
    if(enabled){reset();misses.clear();scan(document.querySelector('#stage'))}
  });
- return {action,scan,forget,reset};
+ return {action,scan,forget,reset,pause};
 };

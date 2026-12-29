@@ -32,14 +32,15 @@ class KeyboardMode(unittest.TestCase):
         with patch("browser_bar.subprocess.run") as run:
             for name, role, expected in (
                 ("ZockoStream", "pop-up", "StreamPopup"), ("ZockoStream", "popup", "StreamPopup"),
-                ("ZockoStream", "browser", "ZockoStream"), ("ZockoStream", "bubble", "ZockoStream"),
+                ("ZockoStream", "browser", "ZockoStream"), ("ZockoStream", "bubble", None),
                 ("ZockoBrowser", "pop-up", "ZockoBrowser"), ("Chrome", "pop-up", None),
                 ("ZockoStreamX", "popup", None), ("ZockoConsole", "pop-up", None),
             ):
                 props = f'WM_CLASS = "app", "{name}"\nWM_WINDOW_ROLE = "{role}"\n'
                 run.return_value = Mock(returncode=0, stdout=props.encode())
                 self.assertEqual(external_window(20), expected)
-                self.assertEqual(run.call_args.args[0][-2:], ["WM_CLASS", "WM_WINDOW_ROLE"])
+                self.assertEqual(run.call_args.args[0][-4:], ["WM_CLASS", "WM_WINDOW_ROLE",
+                                                              "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"])
 
     def test_skip_idle_focus_queries_without_draining_popup_request(self):
         nav = Navigation()

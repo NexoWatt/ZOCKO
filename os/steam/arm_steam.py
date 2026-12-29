@@ -22,6 +22,7 @@ import zipfile
 
 UID = 1000
 BWRAP = "/usr/bin/bwrap"
+IPC_TOOLS = "/opt/zocko-steam-ipc"
 PINS = Path("/usr/share/zocko/arm-runtime.json")
 STEAM = ".local/share/Steam"
 PRIVATE = ".local/share/zocko/steam-home"
@@ -126,9 +127,17 @@ def status():
     return info
 
 
-def sandbox(runtime):
+def sandbox(runtime, *, client_tools=False):
+    # Steam looks up lsof on PATH to validate the local WebHelper connection.
+    # Bind the OS copy even for old Debian installations. Do not copy tools
+    # into the user's game library or extend the client's LD_LIBRARY_PATH.
+    path = "/usr/bin:/usr/sbin"
+    extra = []
+    if client_tools:
+        path = IPC_TOOLS + "/bin:" + path
+        extra = ["--ro-bind", IPC_TOOLS, IPC_TOOLS]
     return [BWRAP, "--die-with-parent", "--unshare-user", "--unshare-pid", "--clearenv",
-            "--setenv", "PATH", "/usr/bin:/usr/sbin", "--setenv", "LANG", "C.UTF-8",
+            "--setenv", "PATH", path, "--setenv", "LANG", "C.UTF-8", *extra,
             "--ro-bind", str(runtime / "usr"), "/usr", "--ro-bind", str(runtime / "etc"), "/etc",
             "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
             "--symlink", "usr/lib", "/lib", "--dev", "/dev", "--proc", "/proc",
@@ -162,7 +171,7 @@ def client():
         return None
     home = "/home/zocko"
     session = "/run/user/1000"
-    args = sandbox(local(RUNTIME))
+    args = sandbox(local(RUNTIME), client_tools=True)
     for key, value in dict(USER="zocko", LOGNAME="zocko", HOME=home, DISPLAY=":0",
                            XDG_RUNTIME_DIR=session, XDG_SESSION_TYPE="x11",
                            XAUTHORITY=session + "/Xauthority", PULSE_SERVER="unix:" + session + "/pulse/native",

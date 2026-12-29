@@ -12,7 +12,8 @@ import sys
 def external_window(xid):
     """Classify external browsers or selected game windows without reading titles."""
     try:
-        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE"],
+        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE",
+                                 "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"],
                                 capture_output=True, timeout=1)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -20,22 +21,35 @@ def external_window(xid):
         wm_class, *roles = result.stdout.splitlines()
         match = re.fullmatch(rb'WM_CLASS = "[^"]*", "(Zocko(?:Browser|Stream|Catalog))"', wm_class)
         if match:
-            if match[1] == b"ZockoStream" and roles in ([b'WM_WINDOW_ROLE = "pop-up"'],
-                                                        [b'WM_WINDOW_ROLE = "popup"']):
+            if match[1] == b"ZockoStream" and b'WM_WINDOW_ROLE = "bubble"' in roles:
+                # Browser chrome is neither a page nor a game. No fullscreen
+                # request, synthetic keys, or stream boost for this window.
+                return None
+            if match[1] == b"ZockoStream" and any(
+                    re.fullmatch(rb'WM_WINDOW_ROLE = "(?:pop-up|popup)"', line)
+                    or line.startswith((b"WM_TRANSIENT_FOR = ", b"WM_TRANSIENT_FOR: window id # ",
+                                        b"_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG"))
+                    for line in roles):
                 return "StreamPopup"
             return match[1].decode("ascii")
         if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|steam_app_[0-9]{1,10})"', wm_class, re.I):
             return "Game"
 
 
-def game_pulse():
-    # Fixed, nonblocking request. A stalled or closed session loses its lease.
+def game_pulse(pid=0, *, stop=False):
+    # Never wait for the OS daemon. Even a lost stop message has a lease.
     try:
         if os.path.isfile("/data/zocko-game-boost"):
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
                 channel.setblocking(False)
                 channel.connect("/run/zocko-os.sock")
-                channel.send(b'{"action":"boost-play"}')
+                if stop:
+                    channel.send(b'{"action":"boost-stop"}')
+                elif type(pid) is int and 1 < pid <= 4194304:
+                    channel.send(('{"action":"boost-stream","pid":"%d","at":"%d"}' %
+                                  (pid, time.monotonic_ns())).encode("ascii"))
+                else:
+                    channel.send(b'{"action":"boost-play"}')
     except OSError:
         pass
 
@@ -44,12 +58,17 @@ class GameLease:
     """Request the existing opt-in profile immediately on entry, then renew it."""
     def __init__(self):
         self.renew_at = 0
+        self.pid = None
 
-    def update(self, playing, now):
+    def update(self, playing, now, pid=0):
         if not playing:
+            if self.pid is not None:
+                game_pulse(stop=True)
+            self.pid = None
             self.renew_at = 0
-        elif now >= self.renew_at:
-            game_pulse()
+        elif now >= self.renew_at or pid != self.pid:
+            self.pid = pid
+            game_pulse(pid)
             self.renew_at = now + 3
 
 
@@ -57,17 +76,19 @@ class StreamState:
     """Observe the active browser’s fullscreen state without polling X11 in a subprocess per frame."""
     def __init__(self, xid):
         self.process = None
+        self.pid = 0
         self.fullscreen = False
         self.pending = b""
         try:
             self.process = subprocess.Popen(
-                ["xprop", "-notype", "-id", str(xid), "-spy", "_NET_WM_STATE"],
+                ["xprop", "-notype", "-id", str(xid), "-spy", "_NET_WM_STATE", "_NET_WM_PID"],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             os.set_blocking(self.process.stdout.fileno(), False)
         except OSError:
             self.close()
 
     def close(self):
+        self.pid = 0
         if self.process:
             self.process.stdout.close()
             self.process.kill()
@@ -90,6 +111,9 @@ class StreamState:
         self.pending = self.pending[:4096]
         changed = None
         for line in lines:
+            if line.startswith(b"_NET_WM_PID"):
+                pid = re.fullmatch(rb"_NET_WM_PID = ([1-9][0-9]{0,6})", line)
+                self.pid = int(pid[1]) if pid else 0
             if line.startswith(b"_NET_WM_STATE"):
                 fullscreen = b"_NET_WM_STATE_FULLSCREEN" in line.replace(b",", b" ").split()
                 if self.fullscreen != fullscreen:
@@ -98,32 +122,18 @@ class StreamState:
 
 
 def go_home(*_):
-    """Activate the shell through Openbox. Do not close active games or downloads."""
-    # When an internal game owns the console, focusing it again has no effect.
-    # Target the console only. Never send a function key to an external game.
-    try:
-        active = subprocess.check_output(["xdotool", "getactivewindow"], timeout=.4).strip()
-        if re.fullmatch(rb"[1-9][0-9]{0,9}", active):
-            props = subprocess.check_output(["xprop", "-notype", "-id", active.decode(), "WM_CLASS"], timeout=.4)
-            if re.fullmatch(rb'WM_CLASS = "[^"]*", "ZockoConsole"', props.strip()):
-                subprocess.run(["xdotool", "key", "--window", active.decode(), "F9"], timeout=.6)
-                return
-    except (OSError, subprocess.SubprocessError):
-        pass
+    """Raise the launcher first. Session sorting must never delay Home."""
+    from pad import activate_console
+    source = activate_console()
+    if not source:
+        return
     try:
         folder = "/usr/share/zocko/linux"
         if folder not in sys.path:
             sys.path.insert(0, folder)
         import game_sessions
-        game_sessions.remember()
+        game_sessions.remember(source)
     except (ImportError, OSError, subprocess.SubprocessError):
-        pass
-    try:
-        activated = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "^ZockoConsole$",
-                                    "windowactivate"], timeout=3)
-        if activated.returncode:
-            subprocess.run(["xdotool", "key", "--clearmodifiers", "super+z"], timeout=3)
-    except (OSError, subprocess.TimeoutExpired):
         pass
 
 
@@ -661,7 +671,8 @@ def main(heartbeat=None):
     def report():
         nonlocal next_pulse
         now = time.monotonic()
-        lease.update(game or (target and nav.game), now)
+        playing = game or (target and nav.game and not panel.get_visible())
+        lease.update(playing, now, watcher.pid if watcher and nav.main_stream else 0)
         if now >= next_pulse:
             if not target:
                 # Keep the controller count current in System diagnostics.
@@ -705,10 +716,9 @@ def main(heartbeat=None):
             set_mode(kind == "ZockoStream", announce=kind == "StreamPopup")
             if target:
                 focused.fullscreen()
-        if not target:
-            report()
-        elif watcher and watcher.changed() is False:
+        if target and watcher and watcher.changed() is False:
             focused.fullscreen()
+        report()
         if target and not nav.game and not panel.get_visible():
             mouse = bar.get_display().get_default_seat().get_pointer()
             position = mouse.get_position()[1:] if mouse else None
@@ -805,6 +815,7 @@ def main(heartbeat=None):
     try:
         Gtk.main()
     finally:
+        lease.update(False, time.monotonic())
         watch.close()
         if watcher:
             watcher.close()
