@@ -2,7 +2,10 @@
 from dataclasses import replace
 import hashlib
 import io
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -84,6 +87,50 @@ class NativeTests(unittest.TestCase):
         result = self.request(action, id=key, confirm="yes")
         self.assertTrue(result["ok"], result)
         return self.finish()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux per-thread priorities")
+    def test_priority_isolated_to_installer_and_its_child(self):
+        before = os.getpriority(os.PRIO_PROCESS, 0)
+        seen = []
+
+        def capture(*args, **kwargs):
+            child = subprocess.check_output([sys.executable, "-I", "-B", "-c",
+                                             "import os; print(os.getpriority(os.PRIO_PROCESS, 0))"])
+            seen.append((os.getpriority(os.PRIO_PROCESS, 0), int(child)))
+
+        def install(*args):
+            capture()
+            self.provision(*args)
+
+        self.packages.side_effect = install
+        self.launch.side_effect = capture
+        self.assertEqual(self.change("supertux")["progress"], 100)
+        self.assertTrue(self.request("play", id="supertux")["ok"])
+        lowered = max(before, 5)
+        self.assertEqual(seen, [(lowered, lowered), (before, before)])
+        self.assertEqual(os.getpriority(os.PRIO_PROCESS, 0), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux per-thread priorities")
+    def test_installer_priority_optional_and_never_raised(self):
+        for key, inherited in (("supertux", 0), ("openttd", 5), ("luanti", 9)):
+            with self.subTest(inherited=inherited), \
+                    patch.object(os, "getpriority", return_value=inherited), \
+                    patch.object(os, "setpriority", side_effect=PermissionError) as adjust:
+                self.assertEqual(self.change(key)["progress"], 100)
+                if inherited < 5:
+                    adjust.assert_called_once_with(os.PRIO_PROCESS, 0, 5)
+                else:
+                    adjust.assert_not_called()
+                adjust.reset_mock()
+                self.assertEqual(self.change(key, "remove")["progress"], 100)
+                adjust.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux per-thread priorities")
+    def test_synchronous_install_leaves_main_thread_alone(self):
+        with patch.object(os, "getpriority", return_value=0), patch.object(os, "setpriority") as adjust:
+            games._worker("supertux", games.GAMES["supertux"], self.home / "supertux", "aarch64", False)
+            self.packages.assert_called_once()
+            adjust.assert_not_called()
 
     def test_strict_requests_and_user(self):
         for data in ({"action": "native-install", "id": "supertux"},

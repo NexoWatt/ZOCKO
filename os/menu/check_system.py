@@ -160,6 +160,30 @@ def exercise(browser, arch, model):
         before=requests.count('performance')
         page.wait_for_timeout(2400)
         assert before==requests.count('performance')
+    if pi:
+        # Keep the real browser clock for the benchmark and HDMI tests above.
+        page.clock.install()
+        page.reload()
+        tap('page:3')
+        page.locator('.os-title', has_text=model).wait_for()
+        tap('os:hardware')
+        page.locator('#os-hardware').wait_for()
+        # A fullscreen stream on X11 need not change visibilityState.
+        assert page.evaluate("""() => {
+            document.hasFocus=()=>false;
+            window.dispatchEvent(new Event('blur'));
+            document.querySelector('time').textContent='paused';
+            return !document.hidden;
+        }""")
+        before=requests.count('performance')
+        page.clock.fast_forward(21000)
+        assert page.text_content('time')=='paused'
+        assert before==requests.count('performance')
+        page.evaluate("delete document.hasFocus; window.dispatchEvent(new Event('focus'))")
+        page.locator('.os-cpu',has_text='17 %').wait_for()
+        assert page.text_content('time')!='paused'
+        assert requests.count('performance')>before
+        print('OK · Visible unfocused OS pauses clock and performance checks, then resumes')
     assert not errors,errors
     page.close()
     print('OK ·',model,'· OS menus, hardware, sampler, controls and responsive layout')

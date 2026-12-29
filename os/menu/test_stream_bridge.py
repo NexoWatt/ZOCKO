@@ -88,6 +88,8 @@ class Native(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(bridge, "RUNTIME", self.root))
+        self.enterContext(patch.object(bridge, "PRESSURE", self.root / "pressure"))
+        self.enterContext(patch.object(bridge, "DEVFREQ", self.root / "devfreq"))
         # CI may run as a different uid. Exercise the real guards separately.
         if os.getuid() != 1000 or os.geteuid() != 1000:
             self.enterContext(patch.object(bridge, "endpoint", side_effect=lambda p: str(self.root / (p + ".sock"))))
@@ -429,12 +431,58 @@ class Native(unittest.TestCase):
             self.assertIsNone(snapshot(186,{**live,"playing":other}))
             self.assertEqual(ticks.call_count,7)
 
-    def test_no_cpu_sampling_or_browser_cpu_metrics_on_pc(self):
-        with patch("boost.pi5",return_value=False), patch.object(bridge,"core_ticks") as ticks:
+    def test_local_resources_need_fresh_play_but_not_proc_stat(self):
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        live = dict(video=[60,0], playing=XBOX, resourceLoad=[1,2,3,4,5])
+        def sample(at, msg=None):
+            clock.monotonic.return_value = at
+            if msg:
+                os.write(self.write, frame(msg))
+            result = bridge.request({"action":"stream-library"})
+            self.assertNotIn("coreLoad",result)
+            return result.get("resourceLoad")
+
+        with patch("boost.pi5",return_value=True), patch.object(bridge,"time",clock), \
+                patch.object(bridge,"core_ticks",return_value=None), \
+                patch.object(bridge,"pressure_us",return_value=None) as pressure, \
+                patch.object(bridge,"v3d_clocks",return_value=[-1,-1]) as clocks:
             self.start("xbox", {"game":XBOX})
-            os.write(self.write,frame(dict(video=[60,0],playing=XBOX,coreLoad=[1,2,3,4])))
-            self.assertNotIn("coreLoad", self.listing())
+            self.assertIsNone(sample(90,dict(video=[60,0])))
+            pressure.assert_not_called()
+            counts = dict(cpu=100,memory=0,io=700)
+            pressure.side_effect = counts.get
+            self.assertIsNone(sample(100,live))
+            self.assertIsNone(sample(101,live))
+            self.assertEqual(pressure.call_count,3)
+            clocks.assert_not_called()
+            counts.update(cpu=1_000_100,io=4_000_700)
+            expected = {"xbox":[25,0,100,-1,-1]}
+            self.assertEqual(sample(104,live),expected)
+            self.assertEqual(sample(163),expected)
+            self.assertIsNone(sample(164))
+            self.assertIsNone(sample(165,live))
+            counts.clear()
+            clocks.return_value = [850,1000]
+            self.assertEqual(sample(169,live),{"xbox":[-1,-1,-1,850,1000]})
+            clocks.return_value = [-1,-1]
+            self.assertIsNone(sample(173,live))  # Nothing known, including previous clock.
+            counts.update(cpu=0)
+            self.assertIsNone(sample(177,live))
+            self.assertEqual(sample(181,live),{"xbox":[0,-1,-1,-1,-1]})
+            other=XBOX.replace("star","other")
+            self.assertIsNone(sample(182,dict(game=other)))
+            self.assertIsNone(sample(185,{**live,"playing":other}))
+
+    def test_no_cpu_sampling_or_browser_cpu_metrics_on_pc(self):
+        with patch("boost.pi5",return_value=False), patch.object(bridge,"core_ticks") as ticks, \
+                patch.object(bridge,"pressure_us") as pressure:
+            self.start("xbox", {"game":XBOX})
+            os.write(self.write,frame(dict(video=[60,0],playing=XBOX,coreLoad=[1,2,3,4],resourceLoad=[1]*5)))
+            result=self.listing()
+            self.assertNotIn("coreLoad",result)
+            self.assertNotIn("resourceLoad",result)
             ticks.assert_not_called()
+            pressure.assert_not_called()
 
     def test_invalid_messages_never_reach_provider(self):
         self.start("luna")
@@ -456,6 +504,50 @@ class Native(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
+    def test_pressure_uses_only_some_totals_in_microseconds(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge,"PRESSURE",Path(root)), \
+                patch.object(bridge,"DEVFREQ",Path(root)/"absent"):
+            self.assertIsNone(bridge.pressure_us("cpu"))
+            field=Path(root)/"cpu"
+            field.write_text("some avg10=9.00 avg60=2.00 avg300=0.10 total=42\nfull total=500\n")
+            self.assertEqual(bridge.pressure_us("cpu"),42)
+            for invalid in ("", "full total=0", "some total=-10", "some total=1.5",
+                            "some total=1 total=2", f"some total={1<<64}"):
+                field.write_text(invalid)
+                self.assertIsNone(bridge.pressure_us("cpu"))
+            self.assertEqual(bridge.resource_load([1,100,0],[0,2_000_100,3_000_001],3),[-1,67,-1,-1,-1])
+
+    def test_v3d_only_unambiguous_driver_in_hz(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(bridge,"DEVFREQ",Path(root)):
+            node=Path(root)/"1002000000.gpu"
+            (node/"device").mkdir(parents=True)
+            (node/"cur_freq").write_text("799999999\n")
+            self.assertEqual(bridge.v3d_clocks(),[-1,-1])
+            (node/"device/driver").symlink_to("/sys/bus/platform/drivers/v3d")
+            self.assertEqual(bridge.v3d_clocks(),[800,-1])
+            (node/"max_freq").write_text("960000000\n")
+            for bad in ("0", "850", "10000000001", "-800000000", "unknown"):
+                (node/"cur_freq").write_text(bad)
+                self.assertEqual(bridge.v3d_clocks(),[-1,960])
+            other=Path(root)/"fec00000.v3d"
+            other.mkdir()
+            (other/"cur_freq").write_text("500000000")
+            self.assertEqual(bridge.v3d_clocks(),[-1,-1])
+            (node/"device/driver").unlink()
+            self.assertEqual(bridge.v3d_clocks(),[500,-1])
+
+    def test_resource_values_revalidated_on_socket(self):
+        current=bridge.title("luna",LUNA)
+        reading=dict(at=99, game=current["id"], values=[-1,0,100,1,10000])
+        live=dict(ok=True, video=[60,0], games=[current], resourceLoad=reading)
+        with patch.object(bridge,"contact",side_effect=lambda p,q: live if p=="luna" else {}), \
+             patch.object(bridge.time,"monotonic",return_value=100):
+            self.assertEqual(bridge.request({"action":"stream-library"})["resourceLoad"],{"luna":reading["values"]})
+            for bad in (None, [-1]*5, [1]*6, [1]*4, [101,0,0,1,1], [-2,0,0,1,1], [1,2,3,0,900],
+                        [1,2,3,900,10001], [True,2,3,4,5], [1,2,3,4.0,5]):
+                with patch.dict(reading,{"values":bad}):
+                    self.assertNotIn("resourceLoad",bridge.request({"action":"stream-library"}))
+
     def test_core_counters_use_four_ordered_cores_without_double_counting(self):
         with tempfile.TemporaryDirectory() as root, patch.object(bridge, "CPU_STAT", Path(root)/"stat"):
             self.assertIsNone(bridge.core_ticks())

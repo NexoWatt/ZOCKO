@@ -67,14 +67,19 @@
    const slots=new Map();
    const webPads=!android&&typeof navigator.getGamepads==='function';
    let last=null,wizard=null,repeat=null,frame=null,asleep=true;
-   function device(slot,id,label,web){
+   function device(slot,id,label,web,number){
      let d=slots.get(slot);
      if(d&&d.id!==id){disconnect(slot);d=null}
      if(!d){
        const choices=load(id);
-       d={id,label,web,choices,map:bindings(web,choices),held:new Map(),rest:[],first:true,
+       // Browser indices distinguish connected pads only for this session.
+       // Keep both saved settings keyed by the original device profile.
+       const tag=web?'Browser-Pad '+number:'';
+       d={id,label:web?tag+' · '+label:label,tag,web,choices,map:bindings(web,choices),held:new Map(),rest:[],first:true,
          tune:calibration(id),raw:[0,0,0,0,0,0],axes:neutral,triggerSeen:[false,false]};
        slots.set(slot,d);
+       if(wizard?.step==='test')drawTest();
+       profileHint();
      }
      return d;
    }
@@ -212,6 +217,7 @@
      if(last===d)last=null;
      if(wizard?.pad===d){cancel();close();show('Controller getrennt. Einstellungen bleiben unverändert.')}
      if(wizard?.step==='test')drawTest();
+     profileHint();
    }
    function release(profile){
      if(typeof profile==='string')return disconnect('native/'+profile.slice(0,160));
@@ -256,11 +262,11 @@
      const present=new Set();
      list.forEach((pad,i)=>{
        if(!pad||pad.connected===false)return;
-       const slot='web/'+(pad.index??i);
+       const index=pad.index??i,slot='web/'+index;
        present.add(slot);
        const label=String(pad.id||'Gamepad').slice(0,200);
        const id=['web',label,pad.mapping||'',pad.buttons?.length||0,pad.axes?.length||0].join('/');
-       const d=device(slot,id,label.slice(0,48),true);
+       const d=device(slot,id,label.slice(0,48),true,index+1);
        readPad(d,pad);
      });
      for(const [slot,d] of slots)if(d.web&&!present.has(slot))disconnect(slot);
@@ -290,10 +296,23 @@
      if(wizard)stopRepeat();
      wizard=null;
    }
+   function panel(title,text,actions,extra=''){
+     dialog(title,text,actions,extra);
+     wizard.message=document.querySelector('#popup .dialog>p');
+     wizard.text=text;
+     profileHint();
+   }
+   function profileHint(){
+     if(!wizard?.message)return;
+     const d=wizard.pad||current();
+     const count=d?.web?[...slots.values()].filter(p=>p.id===d.id).length:0;
+     const text=wizard.text+(count>1?' '+count+' Pads teilen dieses Profil.':'');
+     if(wizard.message.textContent!==text)wizard.message.textContent=text;
+   }
    function test(){
      stopRepeat();
      wizard={step:'test'};
-     dialog('Controller testen','Bewege beide Sticks und drücke die Auslöser. Start öffnet die Einstellungen.',
+     panel('Controller testen','Bewege beide Sticks und drücke die Auslöser. Start öffnet die Einstellungen.',
        [['pad:tune','Sticks anpassen'],['dismiss','Schließen · B']],
        monitor()+'<div class="testkey" aria-live="polite">Drücke eine Taste …</div>');
      connectTest();
@@ -324,7 +343,10 @@
      const v=!d?neutral:wizard.preview?calibrated(d.raw,settings):d.axes;
      const percent=x=>Math.round(x*100)+' %';
      const name=d?.label||'Noch kein Controller verbunden';
-     if(wizard.name.textContent!==name)wizard.name.textContent=name;
+     if(wizard.name.textContent!==name){
+       wizard.name.textContent=name;
+       profileHint();
+     }
      const caption=d?'Totzone '+settings.dead+' % · Empfindlichkeit '+settings.sens+' %':'';
      if(wizard.caption.textContent!==caption)wizard.caption.textContent=caption;
      for(const [i,m] of wizard.meters.entries()){
@@ -347,7 +369,7 @@
      const row=(title,key,minus,plus)=>
        '<div><button class="plain" data-action="pad:'+key+'-" aria-label="'+title+' senken">'+minus+' −</button>'+
        '<span>'+title+'</span><button class="plain" data-action="pad:'+key+'+" aria-label="'+title+' erhöhen">+ '+plus+'</button></div>';
-     dialog('Sticks anpassen','Vorschau für beide Sticks in ZOCKO. Eine größere Totzone gleicht leichtes Abdriften aus.',
+     panel('Sticks anpassen','Eine größere Totzone gleicht leichtes Abdriften in ZOCKO aus.',
        [['pad:keep','Speichern · A'],['pad:defaults','Standard'],['pad:abort','Abbrechen · B']],
        monitor()+'<div class="pad-tune">'+row('Totzone','dead','L','R')+row('Empfindlichkeit','sens','X','Y')+
        '</div><div class="testkey" hidden></div>');
@@ -378,7 +400,7 @@
      wizard={step:'home',pad:d};
      const intro=d?d.label+' · '+(d.choices.length?'Eigene Belegung':'Standardbelegung'):
        'Verbinde deinen Controller und drücke eine Taste.';
-     dialog('Tasten belegen',intro+' Die Belegung gilt für ZOCKO und die eingebauten Spiele. Externe Apps haben eigene Einstellungen.',
+     panel('Tasten belegen',intro+' Die Belegung gilt für ZOCKO und die eingebauten Spiele. Externe Apps haben eigene Einstellungen.',
        [['pad:start','Einrichten'],['pad:reset','Standard'],abort],'');
    }
    function listen(){
@@ -391,7 +413,8 @@
      if(wizard.index)actions.push(['pad:undo','Zurück']);
      if(wizard.rows.length)actions.push(['pad:finish','Fertig']);
      actions.push(abort);
-     dialog('Taste '+(wizard.index+1)+' von '+order.length,prompt,actions,
+     const tag=wizard.pad?.tag;
+     panel((tag?tag+' · ':'')+'Taste '+(wizard.index+1)+' von '+order.length,prompt,actions,
        '<div class="testkey" aria-live="polite">'+label+'</div>');
    }
    function next(){wizard.index++;listen()}
@@ -406,7 +429,7 @@
        const label=raw.startsWith('btn')?'Taste '+raw.slice(3):raw.replace('axis','Achse ').toUpperCase();
        return label+' → '+key.toUpperCase();
      });
-     dialog('Belegung prüfen',wizard.pad.label+' · '+summary.join('   ·   '),actions,'');
+     panel('Belegung prüfen',wizard.pad.label+' · '+summary.join('   ·   '),actions);
    }
    function apply(rows){
      const d=wizard.pad;
@@ -444,7 +467,7 @@
          wizard.pad=current();
          if(!wizard.pad)return show('Drücke zuerst eine Taste am Controller.');
          wizard.step='confirm';
-         return dialog('Standard wiederherstellen?',wizard.pad.label+' erhält wieder die ursprüngliche Belegung.',
+         return panel('Standard wiederherstellen?',wizard.pad.label+' erhält wieder die ursprüngliche Belegung.',
            [abort,['pad:restore','Zurücksetzen']],'');
        case 'pad:restore':return apply([]);
        case 'pad:abort':cancel();return close();

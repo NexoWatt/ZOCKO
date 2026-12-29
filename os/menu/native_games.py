@@ -13,6 +13,7 @@ import re
 import select
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -25,6 +26,7 @@ KEYS = Path("/etc/apk/keys")
 ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.25"
 PORTS = "https://github.com/PortsMaster/PortMaster-New/releases/download"
 MIB = 1024 ** 2
+INSTALL_NICE = 5
 MACHINES = {"aarch64": 183, "x86_64": 62}
 
 
@@ -310,6 +312,14 @@ def _worker(key, game, target, arch, remove):
             message = f"{game.name} entfernt. Spielstände bleiben erhalten."
         else:
             stage.mkdir(mode=0o700)
+            # On Linux only this short-lived installer and its apk child
+            # inherit the lower priority. Games launch on a separate path.
+            if sys.platform == "linux" and threading.current_thread() is not threading.main_thread():
+                try:
+                    if os.getpriority(os.PRIO_PROCESS, 0) < INSTALL_NICE:
+                        os.setpriority(os.PRIO_PROCESS, 0, INSTALL_NICE)
+                except (AttributeError, OSError):
+                    pass  # Scheduling is optional even on restricted systems.
             _packages(game, stage, arch)
             _check()
             if game.digest:

@@ -37,13 +37,31 @@ const osInputs=(()=>{
      if(s.body.contains(selection))selection.scrollIntoView({block:'nearest',inline:'nearest'});
    },options);
    renderPanel(s,'os:bt:done');
-   live(s);
-   s.monitor=setInterval(()=>live(s),150);
-   s.timer=setInterval(()=>{if(!s.waiting&&!document.hidden)request(s,'status')},1500);
-   request(s,'status');
+   function monitor(){
+     if(!osFocused()){
+       clearInterval(s.monitor);
+       s.monitor=null;
+     }else if(s.monitor==null){
+       s.monitor=setInterval(()=>live(s),150);
+       live(s);
+       if(!s.waiting)request(s,'status');
+     }
+   }
+   const listener={signal:s.events.signal};
+   window.addEventListener('blur',monitor,listener);
+   window.addEventListener('focus',monitor,listener);
+   document.addEventListener('visibilitychange',monitor,listener);
+   s.timer=setInterval(()=>{
+     if(!s.root.isConnected)return end();
+     // Keep an explicit scan or pairing attempt and its confirmation alive.
+     const data=s.data;
+     if(!s.waiting&&(osFocused()||data?.scanning||data?.busy||data?.prompt||data?.usbReady))request(s,'status');
+   },1500);
+   monitor();
  }
  function live(s){
    if(!s.root.isConnected)return end();
+   if(!osFocused())return;
    let pads=[];
    try{pads=Array.from(navigator.getGamepads?.()||[]).filter(p=>p?.connected)}catch{}
    if(pads.some(p=>p.buttons.some(b=>b.pressed)||p.axes.some(x=>Math.abs(x)>.3))){
@@ -64,6 +82,15 @@ const osInputs=(()=>{
  const isRemote=d=>/^(?:Nintendo )?RVL-CNT-01(?:-TR)?$|^Wii Remote(?: Plus)?$/i.test(d.name||'');
  const unnamed=d=>!d.name||d.name==='Eingabegerät'||/^(?:[\da-f]{2}[:-]){5}[\da-f]{2}$/i.test(d.name);
  function guideView(guide,devices,controls){
+   if(guide==='pro'){
+     return '<div class="bt-columns bt-guide"><section><h3>'+icon('pad')+'Pro Controller · Switch & PC</h3>'+
+       '<ol><li><span>Beim <b>GGiking</b>-Set jedes Pad einzeln in den Kopplungsmodus versetzen.</span></li>'+
+       '<li><span>Suche starten und das eigene Pad koppeln. Es kann <b>Pro Controller</b> heißen.</span></li>'+
+       '<li><span>Mit Pad 2 wiederholen. Unter <b>Spielerplätze</b> beide prüfen.</span></li></ol></section>'+
+       '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Zum Test Turbo ausschalten. Falls unterstützt, den PC-Modus per USB-Datenkabel vergleichen.</p>'+
+       '<div class="bt-tools">'+controls.scan+button('players','Spielerplätze')+button('overview','Alle Geräte')+'</div>'+
+       controls.list+'</section></div>';
+   }
    const joy=guide==='joy';
    const sides=new Set(devices.filter(d=>d.connected).map(joySide));
    const steps=joy?[
@@ -91,7 +118,17 @@ const osInputs=(()=>{
    const selected=list.find(p=>p.id===s.player);
    if(!selected)s.player=null;
    const occupant=slot=>list.find(p=>p.slot===slot);
-   const name=p=>p?.kind==='wii'?'Wii Remote':p?caption(p):'Frei';
+   const name=p=>{
+     if(!p)return 'Frei';
+     const label=p.kind==='wii'?'Wii Remote':caption(p);
+     // Keep the same short local identifier when seats are exchanged. This
+     // uses the existing local token, never a serial or Bluetooth address.
+     const twins=list.filter(other=>other!==p&&other.kind===p.kind&&other.name===p.name);
+     if(!twins.length||!/^[a-f0-9]{32}$/.test(p.id))return label;
+     let n=4;
+     while(n<8&&twins.some(other=>other.id.startsWith(p.id.slice(0,n))))n++;
+     return label+' · '+p.id.slice(0,n).toUpperCase();
+   };
    const transport=p=>p?.bus===5?'Bluetooth':p?.bus===3?'USB':'Gamepad';
    const title=n=>'Controller '+n+(n===1?' · Master':'');
    const row=n=>{
@@ -140,7 +177,7 @@ const osInputs=(()=>{
    for(const d of devices)if(!s.order.includes(d.id))s.order.push(d.id);
    const list=s.order.map(id=>{
      const d=devices.find(item=>item.id===id),side=joySide(d),wii=isRemote(d);
-     if(s.guide&&!unnamed(d)&&!(s.guide==='joy'?side:wii))return '';
+     if(s.guide&&!unnamed(d)&&!(s.guide==='pro'?d.kind==='pad'||d.kind==='other':s.guide==='joy'?side:wii))return '';
      const name=unnamed(d)?'Name noch unbekannt':caption(d);
      return button('device:'+id,icon(side?'joy':wii?'wii':d.kind)+'<span><strong dir="auto">'+name+'</strong><small>'+
        (d.connected?'Verbunden':d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen')+
@@ -163,7 +200,8 @@ const osInputs=(()=>{
     '</section><section><h3>'+icon('radio')+' Bluetooth</h3>'+
     '<p>Aktiviere den Kopplungsmodus und starte die Suche. Halte beim DualSense Create + PS bis zum Blinken gedrückt. Nutze bei Xbox die Kopplungstaste.</p>'+
     status+scan+'<div class="bt-guides">'+button('joy',icon('joy')+'Joy-Con','bt-help')+
-    button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+'</div>'+list+'</section></div>';
+    button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+
+    button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
  }
  function confirmation(s,d){
    const actions=s.forget?button('forget','Kopplung entfernen'):
@@ -254,7 +292,7 @@ const osInputs=(()=>{
      return;
    }
    if(cmd==='real-wii'&&s.guide==='wii')return request(s,cmd,{enabled:!s.realWii});
-   if(cmd==='players'||cmd==='joy'||cmd==='wii'||cmd==='overview'){
+   if(cmd==='players'||cmd==='joy'||cmd==='wii'||cmd==='pro'||cmd==='overview'){
      s.player=null;
      const old=s.guide;
      s.guide=cmd==='overview'?null:cmd;

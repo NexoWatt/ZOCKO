@@ -158,6 +158,33 @@ const osStreams=(()=>{
    return short?picture+wait:picture+network+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
  }
  const isPi5=()=>hub.profile().arch==='arm64'&&hub.profile().model==='Raspberry Pi 5';
+ function resourceRows(network){
+   if(!isPi5())return [];
+   return ['luna','xbox'].flatMap(p=>{
+     const v=network?.resourceLoad?.[p];
+     if(!Array.isArray(v)||v.length!==5||!v.every((n,i)=>Number.isSafeInteger(n)&&
+        (n===-1||(i<3?n>=0&&n<=100:n>0&&n<=10000)))||v.every(n=>n<0))return [];
+     return [[p==='luna'?'Luna':'Xbox',v]];
+   });
+ }
+ async function resources(){
+   const title='Pi 5 · Wartezeiten & GPU';
+   dialog(title,'Messwerte werden geprüft …');
+   const root=modal.firstChild;
+   const data=await hostAPI('os',{action:'stream-library'}).catch(()=>null);
+   if(root!==modal.firstChild||modal.hidden)return;
+   const rows=resourceRows(data);
+   const labels=['CPU','Arbeitsspeicher','Datenträger','V3D-Takt','V3D-Obergrenze'];
+   const table='<table class="stream-load"><thead><tr><th>Messwert</th>'+
+     rows.map(([name])=>'<th scope="col">'+name+'</th>').join('')+'</tr></thead><tbody>'+
+     labels.map((label,i)=>'<tr><th scope="row">'+label+'</th>'+rows.map(([,v])=>
+       '<td>'+(v[i]<0?'–':v[i]+(i<3?' %':' MHz'))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   dialog(title,rows.length?
+     'Zeitanteil, in dem mindestens ein Prozess warten musste. Die Werte gelten für den ganzen Pi im letzten Spielintervall. Der Grafiktakt ist eine Momentaufnahme. Ein Strich bedeutet, dass der Messwert fehlt.':
+     'Keine aktuelle Messung. Öffne das Menü über Home während eines Spiels.',
+     [['cloud:buffer-details','Zurück']],rows.length?table:'');
+   modal.firstChild.classList.add('local-games');
+ }
  function mode(){
    // An explicit choice (including browser defaults) always wins after an update.
    const selected=read('streamMode',null);
@@ -202,7 +229,8 @@ const osStreams=(()=>{
        'Browser misst vom Empfang bis zur geplanten Anzeige. RTT ist die Netzlaufzeit hin und zurück. Die Reaktionszeit des Fernsehers kommt hinzu.',
        [...(pi&&sessions&&!sessions.some(s=>s.kind!=='web')&&downloads?.ok&&downloads.running===0?
           [['cloud:buffer-trial','Luna-Test'],['cloud:buffer-trial-xbox','Xbox-Test']]:[]),
-        ['test','Controller testen'],['os:boost',pi?'Spiele-Boost & Netzwerk':'Netzwerk prüfen'],['cloud:buffer','Zurück']]);
+        ['test','Controller testen'],['os:boost',pi?'Spiele-Boost & Netzwerk':'Netzwerk prüfen'],
+        ...(resourceRows(network).length?[['cloud:buffer-resources','Pi 5 · Wartezeiten & GPU']]:[]),['cloud:buffer','Zurück']]);
    }else{
      const options=[],note=[];
      if(active){
@@ -275,6 +303,7 @@ const osStreams=(()=>{
      return;
    }
    if(id==='buffer'||id==='buffer-details')return stability(id==='buffer-details');
+   if(id==='buffer-resources'&&isPi5())return resources();
    if(['buffer-direct','buffer-buffer','buffer-default'].includes(id)){
      const mode=id.slice(7);
      write('streamMode',mode);

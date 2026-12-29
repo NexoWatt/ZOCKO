@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.13 · Zwei Pro Controller und Cloud-Spiele auf dem Pi 5**\n\n"
+           "- **System → Controller & Bluetooth → Pro Controller** · Bei Zweiersets wie GGiking die Pads einzeln koppeln. Gleiche Namen erhalten unter **Spielerplätze** lokale Kürzel. Der Controller-Test zeigt die Browser-Nummer und weist auf gemeinsam genutzte Einstellungen hin. Die Browser-Nummer kann vom Spielerplatz abweichen.\n"
+           "- **Websteuerung** · Bei weiteren USB-Controllern mit dem Linux-Treiber xpad erkennt die Tastaturhilfe die obere Aktionstaste.\n"
+           "- **Hintergrundarbeit** · Das verdeckte Menü pausiert passive Abfragen. Große, unveränderte Downloadordner werden seltener durchsucht. Lokale Spieleinstallationen laufen unter Linux nach Möglichkeit mit niedrigerer CPU-Priorität.\n"
+           "- **Pi 5** · Drücke während einer erkannten Luna- oder Xbox-Partie Home und öffne innerhalb einer Minute **Cloud → Dienste → Stream einstellen → Messwerte & Tests**. Wenn verfügbar, zeigt **Pi 5 · Wartezeiten & GPU** Systemwartezeiten und den V3D-Takt. Die Taktgrenzen bleiben unverändert.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.13/os/README.md#spielerplätze). Die Tests mit simulierten Controllern ersetzen den ausstehenden Praxistest mit den beiden GGiking-Pads und 007 auf einem echten Pi 5 nicht."
+           if tag == "v0.12.13" else "")
         + ("\n\n**ZOCKO OS 0.12.12 · Controller und Cloud-Spiele auf dem Pi 5**\n\n"
            "- **Luna und Xbox** · Nach einer Anmeldung im Hauptfenster beendet ZOCKO die Websteuerung beim ersten erkannten Live-Spiel automatisch. Die Erkennung braucht einige Sekunden. Anmeldefenster, Textfelder und Bildschirmtastatur bleiben geschützt. Bei Bedarf alle Tasten loslassen und **R3** drücken.\n"
            "- **Weniger Hintergrundarbeit** · Die Browserhilfe wartet im Spielmodus auf Tasten und Tastaturanfragen, sofern Linux die getrennte Eingabefilterung unterstützt. Ein manueller Wechsel in den Webmodus bleibt möglich.\n"

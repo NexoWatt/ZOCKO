@@ -147,6 +147,8 @@ def check(browser, source):
             return route.fulfill(json={"ok":True,"played":[],"fresh":[],"games":[],"video":{}})
         if action == "sessions":
             return route.fulfill(json={"ok": True, "sessions": []})
+        if action == "web-action":
+            return route.fulfill(json={"ok": True})
         if action.startswith("ota-"):
             return route.fulfill(json={"ok": True})
         if action in ("players","assign-player"):
@@ -212,10 +214,37 @@ def check(browser, source):
     def gamepad(key):
         page.evaluate("k=>{padKey(k,'test');padKeyUp(k,'test')}", key)
 
+    def cover():
+        assert page.evaluate("""() => {
+            document.hasFocus=()=>false;
+            window.dispatchEvent(new Event('blur'));
+            window.padReads=0;
+            navigator.getGamepads=()=>{padReads++;return []};
+            return !document.hidden;
+        }""")
+
+    def uncover():
+        page.evaluate("""() => {
+            delete document.hasFocus;
+            window.dispatchEvent(new Event('focus'));
+        }""")
+        page.wait_for_function('() => padReads>0')
+        page.evaluate("delete navigator.getGamepads")
+
     button("usb").wait_for()
     assert "DualShock 4" in panel.inner_text()
     assert button("done").evaluate("b=>b.classList.contains('sel')")
     assert calls and all(p["action"] == "bt-status" for p in calls)
+    cover()
+    before=len(calls)
+    state["message"]="Zurück im Menü"
+    page.wait_for_timeout(1750)
+    assert len(calls)==before and page.evaluate("padReads")==0
+    uncover()
+    page.get_by_text(state["message"], exact=True).wait_for()
+    state["message"]=""
+    panel.locator(".bt-message").wait_for(state="detached")
+    print("OK · Visible unfocused Bluetooth panel stops pad and status reads, then resumes")
     for width, height in ((320, 568), (390, 844), (640, 320), (854, 390),
                           (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (960, 540)):
         page.set_viewport_size(dict(width=width, height=height))
@@ -242,7 +271,7 @@ def check(browser, source):
     gamepad("b")
     assert button("players").is_visible()
     print("OK · Four player slots, Wii Remote as master, gamepad filtering, preserved escaping and back navigation")
-    for guide in ("joy", "wii"):
+    for guide in ("joy", "wii", "pro"):
         for width, height in ((320, 568), (640, 360), (1920, 1080), (3840, 2160)):
             page.set_viewport_size(dict(width=width, height=height))
             button(guide).tap()
@@ -251,11 +280,38 @@ def check(browser, source):
             assert panel.locator("#bt-body").evaluate("""el=>el.scrollTop===0&&el.scrollWidth<=el.clientWidth+1&&
               (innerWidth<640||el.scrollHeight<=el.clientHeight+1)"""), (guide, width)
             expected = (("SYNC", "SL", "SR", "Joy-Con 2") if guide == "joy" else
+                        ("GGiking", "einzeln", "Spielerplätze", "PC-Modus", "Turbo") if guide == "pro" else
                         ("SYNC", "Batteriefach", "Nunchuk", "keine PIN", "Real Wii Remote", "Sensorleiste"))
             assert all(word in panel.inner_text() for word in expected)
             gamepad("b")
             assert button(guide).evaluate("b=>b.classList.contains('sel')")
     assert all(p["action"] == "bt-status" for p in calls)
+    original=players[:]
+    players[:]=[dict(id='abcd'+str(i)*28, name='Pro Controller', kind='gamepad', bus=5,
+                    vendor=0x1234, product=0x5678, order=i-1, slot=i) for i in (1,2)]
+    state["devices"]=[dict(pad,name='Pro Controller',id=key) for key in (PAD,KEYS)]+[
+        dict(keyboard,id='12:34:56:78:90:AA')]
+    button("pro").tap()
+    button("device:"+KEYS).wait_for()
+    assert button("device:"+PAD).is_visible() and panel.locator('.bt-device').count()==2
+    button("device:"+KEYS).tap()
+    assert KEYS in panel.inner_text() and PAD not in panel.inner_text()
+    button("cancel").tap()
+    button("players").tap()
+    one,two=[button("player:"+p["id"]) for p in players]
+    assert 'ABCD1' in one.inner_text() and 'ABCD2' in two.inner_text()
+    two.tap()
+    button("place:1").tap()
+    panel.locator('.bt-slot.current:has-text("Controller 1 · Master"):has-text("ABCD2")').wait_for()
+    assert [p['slot'] for p in players]==[2,1]
+    assert page.evaluate("""()=>{
+        const a={id:'Pro Controller (Vendor: 1234 Product: 5678)'}, b={...a};
+        return !window.zockoMenuPad(a,[a,b])&&window.zockoMenuPad(b,[a,b])
+    }""")
+    gamepad("b")
+    players[:]=original
+    state["devices"]=[]
+    print("OK · Two same-name Pro Controllers, separate pairing targets, seat change and master input")
     page.set_viewport_size(dict(width=960, height=540))
     gamepad("b")
     panel.wait_for(state="detached")
@@ -310,6 +366,13 @@ def check(browser, source):
     gamepad("a")
     button("pair").tap()
     page.get_by_text("012345", exact=True).wait_for()
+    cover()
+    state["message"]="Kopplung läuft"
+    page.get_by_text(state["message"], exact=True).wait_for()
+    assert page.evaluate("padReads")==0 and button("accept").is_visible()
+    assert calls[-1]=={"action":"bt-status"} and state["prompt"]["token"]=="number"
+    state["message"]=""
+    uncover()
     assert not panel.locator("img").count()
     page.set_viewport_size(dict(width=3840, height=2160))
     check_panel(panel)

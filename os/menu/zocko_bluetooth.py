@@ -64,6 +64,19 @@ def nintendo_pad(p):
                for key in ("Name", "Alias"))
 
 
+def pro_controller(p):
+    # Presentation and the last step of an explicit pairing only. Neither
+    # trust nor automatic reconnect nor a button layout follows from a name.
+    names = [str(p.get(key, "")).strip() for key in ("Name", "Alias")]
+    hid = any(str(uuid).lower() in (HID, HOG) for uuid in p.get("UUIDs", ()))
+    if p.get("UUIDs") and not hid:
+        return False
+    return any((name.lower() == "ggiking" and (hid or gamepad_class(p))) or
+               re.fullmatch(r"(?:(?:Nintendo|GGiking) )?(?:Wireless )?(?:Switch )?Pro Controller"
+                            r"|GGiking (?:Wireless )?(?:Controller|Gamepad)", name, re.I)
+               for name in names)
+
+
 def gamepad_class(p):
     cls = int(p.get("Class", 0))
     return (p.get("Icon") in ("input-gaming", "input-joystick")
@@ -99,7 +112,7 @@ def kind_of(p):
         return "keyboard"
     if icon == "input-mouse" or appearance == 962 or minor & 128:
         return "mouse"
-    if p.get("CablePairing") or re.search(r"controller|gamepad|joystick|dualshock|dualsense|joy.con|xbox|8bitdo",
+    if pro_controller(p) or p.get("CablePairing") or re.search(r"controller|gamepad|joystick|dualshock|dualsense|joy.con|xbox|8bitdo",
                                          str(p.get("Name", "")), re.I):
         return "pad"
     if {HID, HOG}.intersection(p.get("UUIDs", ())) or appearance == 960 or cls & 0x1f00 == 0x0500:
@@ -364,7 +377,8 @@ class Controller:
                     self.io.set(path, DEVICE, "Trusted", True)
                     self.paused.discard(device["Address"])
                     # An ACL link during bonding doesn't imply a live HID profile.
-                    if nintendo_pad(device) or not device.get("Connected"):
+                    if (nintendo_pad(device) or not device.get("Connected")
+                            or (kind_of(device) == "pad" and pro_controller(device))):
                         self.operation("connect", path)
                         return
                 except Exception:

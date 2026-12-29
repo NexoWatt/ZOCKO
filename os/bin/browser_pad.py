@@ -1,7 +1,10 @@
 """Non-exclusive gamepad controls for the browser, pointer and on-screen keyboard."""
 import fcntl
 import math
+import os
+from pathlib import Path
 import selectors
+import stat
 import struct
 import time
 
@@ -23,6 +26,21 @@ MODE_US = 800_000
 PAIR_US = 1_200_000
 DEAD_ZONE = 7000
 IDLE = (0, 0, 0)
+_SYS = Path("/sys")
+
+
+def _xpad_driver(fd):
+    """Check the kernel binding of this open device once, independent of its name."""
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISCHR(info.st_mode):
+            return False
+        number = f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}"
+        event = (_SYS / "dev/char" / number).resolve(strict=True)
+        return (event.is_relative_to(_SYS / "devices") and
+                (event / "device/device/driver").resolve(strict=True) == _SYS / "bus/usb/drivers/xpad")
+    except (OSError, RuntimeError):
+        return False  # Missing sysfs or unplug during discovery.
 
 
 def speed(value):
@@ -45,8 +63,8 @@ class Controls:
         if caps & (1 << WEST) and caps & (1 << NORTH):
             # xpad exposes Xbox X as BTN_NORTH, Y as BTN_WEST. Keep the
             # keyboard, scrolling and L1+top shortcut in the same positions.
-            _, vendor, _, _ = struct.unpack("4H", fcntl.ioctl(fd, EVIOCGID, bytes(8)))
-            if vendor == 0x045e:
+            bus, vendor, _, _ = struct.unpack("4H", fcntl.ioctl(fd, EVIOCGID, bytes(8)))
+            if vendor == 0x045e or (bus == 3 and _xpad_driver(fd)):
                 self.buttons[NORTH], self.buttons[WEST] = "delete", "shift"
                 self.top = WEST
         self.dpad = DPAD.copy()

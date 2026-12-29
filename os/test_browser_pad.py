@@ -3,8 +3,10 @@ import itertools
 import os
 from pathlib import Path
 import select
+import stat
 import struct
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -28,6 +30,31 @@ def axis(key, value):
 
 def tap(key, duration=100000):
     return event(key) + event(key, 0, duration)
+
+
+class DriverTests(unittest.TestCase):
+    def test_only_exact_xpad_binding_on_open_character_device(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(bp, "_SYS", Path(tmp).resolve()):
+            interface = bp._SYS / "devices/usb1/1-2:1.0"
+            node = interface / "input/input3/event3"
+            node.mkdir(parents=True)
+            (node / "device").symlink_to(node.parent)
+            (node.parent / "device").symlink_to(interface)
+            link = bp._SYS / "dev/char/13:67"
+            link.parent.mkdir(parents=True)
+            link.symlink_to(node)
+            driver = interface / "driver"
+            info = Mock(st_mode=stat.S_IFCHR, st_rdev=os.makedev(13, 67))
+            with patch.object(os, "fstat", return_value=info):
+                self.assertFalse(bp._xpad_driver(42))
+                for path in ("bus/hid/drivers/nintendo", "bus/hid/drivers/xpad", "bus/usb/drivers/xpad"):
+                    binding = bp._SYS / path
+                    binding.mkdir(parents=True)
+                    driver.symlink_to(binding)
+                    self.assertEqual(bp._xpad_driver(42), path == "bus/usb/drivers/xpad")
+                    driver.unlink()
+                driver.symlink_to(driver)
+                self.assertFalse(bp._xpad_driver(42))
 
 
 class PollTests(unittest.TestCase):
@@ -73,7 +100,7 @@ class PollTests(unittest.TestCase):
                 raise OSError("unsupported")
             return buf
         if request == bp.EVIOCGID:
-            return struct.pack('4H',3,getattr(self,'vendor',0x054c),0,1)
+            return struct.pack('4H',getattr(self,'bus',3),getattr(self,'vendor',0x054c),0,1)
         if request == pad.EVIOCGBIT_KEY:
             return bitmap(self.buttons, 96)
         if request == pad.EVIOCGKEY:
@@ -502,6 +529,42 @@ class PollTests(unittest.TestCase):
         self.pads.set_virtual_pointer(True)
         self.assertEqual(self.send(w, event(307), axis(bp.HY, -1)), ())
         self.assertEqual(self.pads.motion(), (0, 0, -1))
+
+    def test_third_party_usb_xpad_uses_top_button_only_while_driver_matches(self):
+        self.vendor = 1  # Synthetic USB device, no manufacturer-specific rule.
+        with patch.object(bp, "_xpad_driver", return_value=True) as driver:
+            w = self.plug()
+            self.assertEqual(self.send(w, tap(304), tap(305), tap(307), tap(308)),
+                             ("ok", "close", "delete", "shift"))
+            self.assertEqual(self.send(w, event(310), tap(308), event(310, 0)), ("toggle",))
+            self.pads.set_game(True)
+            self.assertEqual(self.send(w, event(314), tap(307, 800_000), event(314, 0)), ())
+            self.assertEqual(self.send(w, event(314), tap(308, 800_000), event(314, 0)), ("hold-keyboard",))
+            driver.assert_called_once()
+            driver.return_value = False
+            w = self.plug()  # A new device on the same event path uses the default layout.
+            self.assertEqual(self.send(w, event(314), tap(307, 800_000), event(314, 0)), ("hold-keyboard",))
+
+    def test_two_matching_bluetooth_pads_keep_keyboard_chords_on_one_master(self):
+        self.bus, self.vendor = 5, 1
+        self.buttons.update((309, 312, 313, 544, 545, 546, 547))
+        with patch.object(bp, "_xpad_driver", side_effect=AssertionError):
+            first = self.plug()
+            other = "/dev/input/event8"
+            second = self.plug(other)
+            self.assertEqual(self.send(first, tap(304), tap(305), tap(307), tap(308)),
+                             ("ok", "close", "shift", "delete"))
+            self.assertEqual(self.send(first, tap(309), tap(312), tap(313), tap(316)), ())
+            self.assertEqual(self.send(first, axis(bp.HX, 1), tap(bp.RIGHT), axis(bp.HX, 0)), ("right",))
+            self.pads.set_game(True)
+            self.assertEqual(self.send(first, event(314)), ())
+            self.assertEqual(self.send(second, tap(307, 800_000)), ())
+            self.assertEqual(os.read(self.readers[other], 1024), tap(307, 800_000))
+            self.preferred = other
+            self.now += 1
+            self.assertEqual(self.send(second, tap(307, 800_000)), ())
+            self.assertEqual(self.send(second, event(314), tap(307, 800_000), event(314, 0)), ("hold-keyboard",))
+            self.assertEqual(self.send(second, event(314), tap(315, 1_200_000), event(314, 0)), ("hold-pair",))
 
     def test_virtual_pointer_ps4_keyboard_and_stale_hat(self):
         self.axes[bp.RX] = self.axes[bp.RY] = (127, 0, 255)
