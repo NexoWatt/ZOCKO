@@ -69,7 +69,7 @@ class StageRuntime(unittest.TestCase):
         release = "6.18.68-0-rpi"
         features = ("ARM64_4K_PAGES ANDROID_BINDER_IPC ANDROID_BINDERFS MEMFD_CREATE "
                     "CGROUPS NAMESPACES USER_NS NET_NS SECCOMP_FILTER EXT4_FS_POSIX_ACL "
-                    "BLK_DEV_LOOP NF_TABLES_INET OVERLAY_FS BRIDGE NF_TABLES NFT_CT "
+                    "BLK_DEV_LOOP NF_TABLES_INET OVERLAY_FS FUSE_FS BRIDGE NF_TABLES NFT_CT "
                     "NFT_MASQ NF_NAT NF_CONNTRACK")
         flags = "".join(f"CONFIG_{key}=y\n" for key in features.split())
         config = self.write("boot/config-" + release, flags)
@@ -79,6 +79,9 @@ class StageRuntime(unittest.TestCase):
         runtime.verify_kernel(self.root)
         config.write_text(flags.replace("CONFIG_ANDROID_BINDER_IPC=y", ""))
         with self.assertRaisesRegex(ValueError, "BINDER_IPC"):
+            runtime.verify_kernel(self.root)
+        config.write_text(flags.replace("CONFIG_FUSE_FS=y", "CONFIG_FUSE_FS=m"))
+        with self.assertRaisesRegex(ValueError, "fuse"):
             runtime.verify_kernel(self.root)
         config.write_text(flags)
         module.unlink()

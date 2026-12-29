@@ -292,9 +292,11 @@ def prepare():
     require(Path("/run/dbus/system_bus_socket").is_socket()
             and Path("/sys/fs/cgroup/cgroup.controllers").is_file(),
             "Systembus oder Prozessverwaltung fehlt. Starte ZOCKO neu.")
-    for module in ("loop", "overlay", "bridge", "veth", "nf_tables"):
+    for module in ("loop", "overlay", "bridge", "veth", "nf_tables", "fuse"):
         if not (Path("/sys/module") / module).is_dir():
             run(["/sbin/modprobe", module], "Ein erforderliches Android-Kernelmodul fehlt.")
+    # Waydroid records the available device nodes during the first init.
+    require(Path("/dev/fuse").is_char_device(), "Android-Speichermodul ist nicht bereit.")
     require(all((Path("/dev") / name).is_char_device()
                 for name in ("binder", "hwbinder", "vndbinder"))
             or "binder" in Path("/proc/filesystems").read_text().split(),

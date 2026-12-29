@@ -117,7 +117,7 @@ def verify_kernel(root):
             raise ValueError(f"Missing Pi kernel feature: {key}")
     modules = {Path(line.partition(":")[0]).name.split(".ko")[0] for line in
                (kernel / "modules.dep").read_text().splitlines() if (kernel / line.partition(":")[0]).is_file()}
-    for key, module in (("VETH", "veth"), ("BRIDGE", "bridge"), ("OVERLAY_FS", "overlay"),
+    for key, module in (("VETH", "veth"), ("BRIDGE", "bridge"), ("OVERLAY_FS", "overlay"), ("FUSE_FS", "fuse"),
                         ("NF_TABLES", "nf_tables"), ("NFT_CT", "nft_ct"), ("NFT_MASQ", "nft_masq"),
                         ("NF_NAT", "nf_nat"), ("NF_CONNTRACK", "nf_conntrack")):
         if f"CONFIG_{key}=y" not in flags and module not in modules:
