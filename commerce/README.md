@@ -8,6 +8,10 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 
 | Funktion | So nutzt du sie |
 | --- | --- |
+| Rewind | Springe im integrierten NES- oder Game-Boy-Spieler um etwa fünf oder zehn Spielsekunden zurück. |
+| Family | Lege je Zusatzprofil eine Auswahl an Spielen und eine tägliche Spielzeit fest. Die Eltern-PIN führt aus der Kinderansicht. |
+| Capture | Nimm im eingebauten Spieler einen Screenshot oder einen kurzen Clip ohne Ton auf und öffne die Galerie. |
+| Backup | Sichere pro Spiel bis zu fünf Versionen auf einem selbst gewählten Ziel und stelle einen Stand wieder her. |
 | Grafik Pro | Wähle im Store oder im Spielprofil die gewünschte Startauflösung für ein unterstütztes lokales Spiel. Das TV-Bild im eingebauten Spieler lässt sich separat einstellen. |
 | Spielstandverlauf | Sichere vor einer schwierigen Stelle einen Stand auf einem von fünf Zusatzplätzen. Beim Wiederherstellen lässt sich der Wechsel rückgängig machen. |
 | Spielerprofile | Neben dem gemeinsamen Profil gibt es vier persönliche Startseiten. Wähle auf der Startseite den Profilnamen zum Wechseln. Beende vorher das laufende Spiel. |
@@ -15,6 +19,38 @@ Die bisherigen Funktionen einschließlich aller bisherigen [Grafikprofile](../os
 | Designs | Wähle eine von drei Farbwelten. Bewegung ist optional. |
 | Schnellstart | Lege drei Leisten mit je drei Plätzen an. Eine davon ersetzt auf Wunsch die automatische Auswahl. |
 | Spieltagebuch | Nur nach Zustimmung des jeweiligen Profils. Sieh die letzten beiden Wochen und deine meistgespielten Titel, pausiere oder lösche die Aufzeichnung. Externe Pausen können in den geschätzten Spielzeiten enthalten sein. |
+
+### Mit dem Controller spielen
+
+Mit dem Steuerkreuz zwischen den Einträgen wechseln, mit **A** bestätigen und mit **B** zurückgehen. Links und rechts durchlaufen auch mehrzeilige Listen. Im internen Spiel öffnet die linke Schultertaste das Pausenmenü. Die vier neuen Funktionen sind auf diesen Spieler und seine lokal verfügbaren Titel zugeschnitten. Sie greifen weder in Steam, Cloud-Dienste oder Remote Play noch in externe Emulatoren ein.
+
+**Rewind** unter **Store → Premium → Rewind** einschalten, dann ein Spiel starten. Nach einigen Sekunden über **Pause → 5 s zurück** oder **10 s zurück** eine Stelle wiederholen. Der Puffer nutzt bis zu 9 MiB für Schnappschüsse, hält nur den aktuellen Spielverlauf und bleibt beim Pausieren erhalten. Laden, Beenden oder Ausschalten löscht ihn. Auf langsamen Geräten kann die Erfassung Rechenzeit kosten. Die Funktion ist anfangs ausgeschaltet.
+
+**Capture** zeichnet nur das Spielbild auf. Wähle **Pause → Screenshot** für ein PNG oder **Clip · 15 s** für die nächsten maximal 15 Sekunden als stummes WebM. Pause beendet die Aufnahme früher. Ohne passenden Video-Encoder bleibt die Bildfunktion. Unter **Store → Premium → Capture** lassen sich die Aufnahmen ansehen, abspielen und nach Bestätigung löschen. Die gemeinsame lokale Galerie fasst bis zu 24 Aufnahmen und 48 MiB. Bei voller Galerie wählt der Spieler selbst, was er entfernen möchte. Bereits erstellte Aufnahmen bleiben ohne Testlizenz zugänglich.
+
+### Family einrichten
+
+1. Optional unter **Spielerprofile** zuerst die vier Zusatzprofile benennen. Unter **Family → Eltern-PIN anlegen** sechs Ziffern am Bildschirm auswählen und wiederholen. PIN sicher aufbewahren. Im Menü gibt es keine Wiederherstellung ohne PIN.
+2. Im Elternbereich ein Profil auswählen. Tageslimit zwischen 15 und 120 Minuten festlegen und unter **Spiele auswählen** einzelne Titel freigeben. Änderungen werden sofort lokal gespeichert. Das Gerät zählt pro Profil bis Mitternacht nach seiner Uhr.
+3. **Kinderansicht starten** wählen und den Controller übergeben. Die Home-Taste öffnet im Spiel die Pause. Zeit im ZOCKO-Pausenmenü zählt nicht mit. Ist das Tageslimit erreicht, bleibt das Spiel pausiert. Je nach Titel lässt es sich noch speichern und beenden.
+4. Zum Verlassen im Kindermenü **Eltern-PIN** wählen. Nach fünf Fehlversuchen gilt eine Minute Wartezeit. Im Elternbereich lassen sich PIN und Regeln ändern oder löschen.
+
+Die Kinderansicht bleibt nach erneutem Laden gesperrt. Sie begrenzt die Bedienung innerhalb von ZOCKO. Wer das Betriebssystem, die lokale Uhr oder den Browser-Speicher ändern kann, kann die Regeln beeinflussen. Die Spiele nutzen weiterhin gemeinsame Spielstände. Dateiimport, Export, Capture und zusätzliche automatische Backups sind in der Kinderansicht aus.
+
+### Spielstände sichern
+
+Unter **Backup → Ziel → Spiel → Automatik ein** die Auswahl bestätigen. Beim Speichern und regulären Beenden legt ZOCKO für diesen Titel eine Kopie an. **Gespeicherten Stand sichern** kopiert nur einmal. Die Einstellungen gelten geräteweit. Bei einem Fehler wechselt ZOCKO das Ziel nicht selbstständig. Warte vor dem Ausschalten oder Auswerfen auf die Bestätigung. Der lokale Spielstand lässt sich unabhängig von der Sicherung weiter verwenden.
+
+| Ziel | Vorbereitung |
+| --- | --- |
+| Dieses Gerät | Im Benutzerverzeichnis unter `~/.local/share/zocko/Backups`. Bei einem Defekt des Datenträgers kann auch diese Kopie verloren gehen. |
+| USB | Einen separaten FAT32- oder exFAT-Stick mit dem Ordner `ZOCKO-BACKUP` und ohne weitere Nutzdaten vorbereiten. Nur diesen Stick anschließen. Unter **USB einbinden** bestätigen und vor dem Abziehen **USB auswerfen** wählen. ZOCKO formatiert keine Datenträger. Ein über ZOCKO eingebundener Stick lässt sich auch aus der Vorschau auswerfen. |
+| NAS | Eine beschreibbare SMB- oder NFS-Freigabe vorab unter `/run/zocko-backup/nas` mit `rw,nodev,nosuid,noexec` einhängen. Das Menü verwaltet keine Zugangsdaten. |
+| Sync-Ordner | Einen eigenen Synchronisierungsdienst für `~/ZOCKO/Cloud` einrichten. Darin die Datei `.zocko-sync` mit dem Inhalt `ZOCKO-SYNC-1` anlegen. Die Bestätigung gilt für die lokale Kopie. Ob die private Cloud sie erhalten hat, lässt sich im eigenen Dienst prüfen. |
+
+Unterstützt werden **Lichtspur** sowie kompatible lokal importierte GB-, GBC-, GBA-, Master-System-, Game-Gear- und SG-1000-Module. Bei NES kann ein Schnappschuss auch Programmdaten enthalten. Deshalb nimmt Backup diese Stände nicht an. Jede Sicherung liegt unverschlüsselt als `.zsave` unter `ZOCKO-Saves-v1` im Ziel. Nur eigene vertrauenswürdige Ziele nutzen. Je Ziel sind bis zu 128 Spiele und je Spiel fünf verschiedene Versionen mit maximal 2 MiB pro Datei vorgesehen.
+
+Zum Wiederherstellen laufende und geparkte Spiele beenden. Im Ziel das Spiel und den Zeitpunkt wählen und bestätigen. ZOCKO prüft den Stand gegen die Spieldatei und legt den bisherigen lokalen Stand für **Rückgängig** im Spielstandverlauf ab. Öffne anschließend das Spiel und wähle **Pause → Laden**. Das Abschalten der Automatik behält alle vorhandenen Kopien. Die separate Sicherung der Testlizenz enthält keine Spieldaten.
 
 ### Grafik und TV-Bild
 
@@ -26,9 +62,9 @@ Wähle für den eingebauten Spieler **Grafik Pro → TV-Bild für Retro-Spiele**
 
 ### Gemeinsame und persönliche Daten
 
-Jedes Profil hat eigene Favoriten, einen lokalen Verlauf, sein Design, die TV-Bild-Einstellung, Schnellstarts und ein eigenes optionales Tagebuch. Profile sind frei wechselbar. Sie bieten keine Zugriffssperre. Spiele, Spielstände, lokale Startparameter, externe Konten, Cloud-Daten und das aktuelle Turnier teilen sich alle. Zurücksetzen eines Zusatzprofils löscht nur dessen Einstellungen und Verlauf.
+Jedes Profil hat eigene Favoriten, einen lokalen Verlauf, sein Design, die TV-Bild-Einstellung, Schnellstarts und ein eigenes optionales Tagebuch. Außerhalb der Kinderansicht sind Profile frei wechselbar. Spiele, Spielstände, lokale Startparameter, externe Konten, Cloud-Daten und das aktuelle Turnier teilen sich alle. Zurücksetzen eines Zusatzprofils löscht nur dessen Einstellungen und Verlauf.
 
-Für den **Spielstandverlauf** im eingebauten Spieler zuerst **Pause → Speichern** wählen und das Spiel vollständig beenden. Im Store oder über das Spielprofil den Titel und dann einen Platz auswählen. Nach dem Wiederherstellen das Spiel starten und **Pause → Laden** wählen. Das funktioniert bei eingebauten NES- und Game-Boy-Titeln mit Speicherfunktion sowie passenden lokal importierten Modulen. Der zuletzt ersetzte Archivplatz und die Sicherung vor der letzten Wiederherstellung bleiben getrennt verfügbar. Die bisherige Funktion **Vorheriger** bleibt bestehen. Alle Kopien liegen auf demselben Gerät. Ein Export auf einen anderen Datenträger schützt zusätzlich vor einem Kartenausfall. Die Lizenzsicherung enthält keine Spielstände.
+Für den **Spielstandverlauf** im eingebauten Spieler zuerst **Pause → Speichern** wählen und das Spiel vollständig beenden. Im Store oder über das Spielprofil den Titel und dann einen Platz auswählen. Nach dem Wiederherstellen das Spiel starten und **Pause → Laden** wählen. Das funktioniert bei eingebauten NES- und Game-Boy-Titeln mit Speicherfunktion sowie passenden lokal importierten Modulen. Der zuletzt ersetzte Archivplatz und die Sicherung vor der letzten Wiederherstellung bleiben getrennt verfügbar. Die bisherige Funktion **Vorheriger** bleibt bestehen. Die fünf Zusatzplätze liegen auf demselben Gerät. Ein Export auf einen anderen Datenträger schützt zusätzlich vor einem Kartenausfall. Die Lizenzsicherung enthält keine Spielstände.
 
 ## Quellcode und Testbeleg
 

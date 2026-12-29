@@ -85,8 +85,9 @@ const premium=(()=>{
  function accept(data){
    const was=active();
    current=data;
+   if(was&&!active())premiumRewind.clear();
    if(was===active())return appearance();
-   switchPlayer(active()?premiumProfiles.saved():0);
+   switchPlayer(active()?premiumFamily.slot():0);
    if(!pcOpen&&[0,1,6].includes(tab))render(true);
  }
  async function call(op){
@@ -97,6 +98,7 @@ const premium=(()=>{
    document.body.classList.toggle('zp-paused',!osFocused());
  }
  async function boot(){
+   premiumFamily.boot();
    for(const event of ['focus','blur'])window.addEventListener(event,pauseMotion);
    document.addEventListener('visibilitychange',pauseMotion);
    pauseMotion();
@@ -112,6 +114,10 @@ const premium=(()=>{
  const trophy=glyph('M8 4h16v6q0 9-8 9t-8-9zM8 7H3v2q0 6 6 6m15-8h5v2q0 6-6 6m-7 4v6m-6 2h12M16 8v6m-2-4 2-2');
  const rewind=glyph('M4 13a12 12 0 1 1 1 9M3 6v8h8M16 9v8l5 3');
  const group=glyph('M11 5a5 5 0 1 1 0 10 5 5 0 1 1 0-10M2 26c0-11 18-11 18 0M21 6a4 4 0 1 1 0 8M22 18q7 1 7 8');
+ const camera=glyph('M4 10h5l3-4h8l3 4h5v16H4zM16 12a5.5 5.5 0 1 1 0 11 5.5 5.5 0 1 1 0-11M24 13h1');
+ const reverse=glyph('M15 7 3 16l12 9zM28 7 16 16l12 9z');
+ const shield=glyph('M16 3 27 7v7c0 8-6 12-11 15C11 26 5 22 5 14V7zM11 15l4 4 7-8');
+ const drive=glyph('M4 20 8 6h16l4 14v6H4zM4 20h24M22 23h2M16 3v12m-5-5 5 5 5-5');
  function landing(message=''){
    const owned=active();
    const title=owned?'Premium · Testlizenz':current.enabled?'Premium · Testmodus':'Premium · Vorschau';
@@ -120,10 +126,15 @@ const premium=(()=>{
    const intro='<div class="zp-price"><div><b>'+price+'</b> einmalig · kein Abo</div><small>'+
      (current.pending?'Testzahlung offen':current.enabled?'Testbetrieb · keine Abbuchung':'Verkauf noch nicht gestartet')+'</small></div>';
    const cards='<div class="zp-grid zp-featured">'+
-     card('graphics','<b>4K</b>','Grafik Pro','Bis zu 4K für lokale Titel und TV-Bild für Retro.','zp-grid-art')+
-     card('saves',rewind,'Spielstandverlauf','Fünf Zusatzplätze je kompatiblem Retro-Spiel.','zp-orbit')+
-     card('profiles',group,'Spielerprofile','Vier eigene Startseiten für deine Familie.','zp-wave')+
-     card('cup',trophy,'Sofa-Turnier','Spielplan und Tabelle für 2 bis 8 Personen.','zp-cup-art')+'</div>'+
+     card('rewind',reverse,'Rewind','5 oder 10 Sekunden zurückspringen.','zp-orbit')+
+     card('family',shield,'Family','Spielzeit und Spiele pro Kind festlegen.','zp-grid-art')+
+     card('capture',camera,'Capture','Bilder und kurze Clips im Retro-Spieler.','zp-wave')+
+     card('vault',drive,'Backup','Lokale Spielstände automatisch sichern.','zp-cup-art')+'</div>'+
+     '<div class="zp-grid zp-small zp-featured">'+
+     card('graphics','<b>4K</b>','Grafik Pro','Bis 4K · TV-Bild','zp-grid-art')+
+     card('saves',rewind,'Spielstände','5 Zusatzplätze','zp-orbit')+
+     card('profiles',group,'Spielerprofile','4 Startseiten','zp-wave')+
+     card('cup',trophy,'Sofa-Turnier','2 bis 8 Personen','zp-cup-art')+'</div>'+
      '<div class="zp-grid zp-small">'+
      card('style',ico('proton'),'Designs','Drei Farbwelten','zp-orbit')+
      card('bars',ico('pad'),'Schnellstart','Drei eigene Leisten','zp-grid-art')+
@@ -248,6 +259,10 @@ const premium=(()=>{
    const [op,a,b,c]=key.split(':'),i=Number(a),j=Number(b),n=Number(c);
    const valid=x=>Number.isInteger(x)&&x>=0&&x<3;
    if(key==='home')return request('status');
+   if(op==='rewind')return premiumRewind.action(key);
+   if(op==='capture')return premiumCapture.action(key.slice(8)||'open');
+   if(op==='family')return premiumFamily.action(key);
+   if(op==='vault')return premiumBackup.action(key);
    if(op==='graphics')return premiumGraphics.action(key);
    if(op==='profiles')return premiumProfiles.action(key);
    if(op==='cup')return premiumCup.action(key.slice(4)||'open');

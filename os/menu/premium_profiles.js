@@ -38,14 +38,14 @@ const premiumProfiles=(()=>{
    const tiles=defaults.map((_,i)=>{
      const selected=owned&&premiumSlot===i;
      const content='<b>'+ico(icons[i])+'</b><strong>'+esc(owned?name(i):fallback[i])+'</strong><span>'+
-       (selected?'Aktiv':i===0?'Standard':'Profil '+i)+'</span>';
+     (owned&&premiumFamily.configured(i)?'Kinderansicht':selected?'Aktiv':i===0?'Standard':'Profil '+i)+'</span>';
      return owned?btn('premium:profiles:pick:'+i,content,'zp-user'):'<div class="zp-user">'+content+'</div>';
    }).join('');
    const options=[home];
    if(!owned&&hasData())options.push(['premium:profiles:erase','Zusatzprofile löschen']);
    premium.panel(owned?'Wer spielt?':'Spielerprofile · Vorschau',
      'Vier persönliche Startseiten und ein gemeinsames Profil. Jeder hat eigene Favoriten, zuletzt gespielte Titel, Designs, Schnellstarts und ein optionales Spieltagebuch.',
-     options,'<div class="zp-users">'+tiles+'</div><p>Alle können zwischen Profilen wechseln. Spielstände, Grafik, Turnier, Konten und Cloud-Daten bleiben gemeinsam.</p>');
+     options,'<div class="zp-users">'+tiles+'</div><p>Family-Profile öffnen die Kinderansicht. Spielstände, Grafik, Turnier, Konten und Cloud-Daten bleiben gemeinsam.</p>');
    if(owned)premium.focus('premium:profiles:pick:'+premiumSlot);
  }
  function chooseSlot(i){
@@ -91,6 +91,7 @@ const premiumProfiles=(()=>{
  }
  let editor;
  function erase(slots){
+   if(slots.some(premiumFamily.configured))return show('Bitte zuerst die Kinderansicht in Family entfernen.');
    if(slots.includes(premiumSlot))return show('Wechsle vor dem Löschen zum gemeinsamen Profil.');
    try{
      for(const i of slots){
@@ -114,7 +115,9 @@ const premiumProfiles=(()=>{
    }
    if(['letter','save','space','remove'].includes(op))return editor?.(key);
    if(!valid(i))return;
+   if(op==='pick'&&premiumFamily.configured(i))return premiumFamily.offer(i);
    if(op==='pick')return chooseSlot(i);
+   if(premiumFamily.configured(i))return;
    if(op==='use'){
      if(osSessions.playing())return show('Beende vor dem Profilwechsel das laufende Spiel.');
      write('premiumPlayer',i);

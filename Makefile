@@ -20,11 +20,20 @@ test-store: ui
 	node os/menu/test_premium_stats.js
 	node os/menu/test_premium_cup.js
 	node os/menu/test_premium_saves.js
+	node os/menu/test_premium_rewind.js
+	node os/menu/test_premium_capture.js
+	python3 -B os/menu/test_premium_backup.py
+	python3 -B os/menu/test_premium_usb.py
+	python3 -B os/menu/test_premium_api.py
 	python3 -B os/menu/test_premium_graphics.py
 	python3 -B os/menu/test_game_graphics.py
 	python3 -B os/menu/test_premium_service.py
 	ZOCKO_TEST_OS=1 node --test commerce/test.mjs
 	python3 -B os/menu/check_premium.py
+	python3 -B os/menu/check_premium_family.py
+	python3 -B os/menu/check_premium_rewind.py
+	python3 -B os/menu/check_premium_capture.py
+	python3 -B os/menu/check_premium_backup.py
 	python3 -B tests/check_store.py
 
 test: ui
@@ -88,6 +97,11 @@ test: ui
 	node os/menu/test_premium_stats.js
 	node os/menu/test_premium_cup.js
 	node os/menu/test_premium_saves.js
+	node os/menu/test_premium_rewind.js
+	node os/menu/test_premium_capture.js
+	python3 -B os/menu/test_premium_backup.py
+	python3 -B os/menu/test_premium_usb.py
+	python3 -B os/menu/test_premium_api.py
 	python3 -B os/menu/test_premium_graphics.py
 	python3 -B os/menu/test_premium_service.py
 	python3 -B os/menu/test_link_speed.py
@@ -152,6 +166,10 @@ test-ui: ui
 	python3 -B tests/check_readiness.py
 	python3 -B os/menu/check_system.py
 	python3 -B os/menu/check_premium.py
+	python3 -B os/menu/check_premium_family.py
+	python3 -B os/menu/check_premium_rewind.py
+	python3 -B os/menu/check_premium_capture.py
+	python3 -B os/menu/check_premium_backup.py
 	python3 -B os/menu/check_bluetooth.py
 	python3 -B os/menu/check_gaming.py
 	python3 -B os/test_luna_video.py --shell

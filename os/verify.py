@@ -15,6 +15,8 @@ for module in ("start_cover.py", "browser_bar.py", "web_keyboard.py", "browser_i
 assert (src / "usr/bin/qrencode").is_file()
 assert (src / "usr/share/zocko/linux/premium_service.py").read_bytes() == (Path(__file__).parent / "menu/premium_service.py").read_bytes()
 assert (src / "usr/share/zocko/linux/premium_graphics.py").read_bytes() == (Path(__file__).parent / "menu/premium_graphics.py").read_bytes()
+for helper in ("premium_backup.py", "premium_usb.py"):
+    assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / "menu" / helper).read_bytes()
 for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()

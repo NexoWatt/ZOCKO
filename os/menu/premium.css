@@ -142,3 +142,12 @@ body[data-zp-style="wave"] .hub-art,.zp-wave{
  background-size:var(--step) var(--step)
 }
 .zp-tv-demo[data-zp-tv]::after{--step:clamp(2px,.4vh,8px)}
+#popup .dialog.zp-landing{width:min(92vw,67em);padding:1.28em 1.65em}
+.zp-landing .zp-price{margin:.5em 0 .85em}
+.zp-landing .zp-featured:not(.zp-small) .zp-art{height:min(11.5vh,4.6em)}
+.zp-landing .zp-featured:not(.zp-small) .zp-art .ico{width:3.25em;height:3.25em}
+.zp-small .zp-grid-art b{font-size:1.48em}
+.zp-landing .zp-small{margin-top:.88em}
+.zp-landing .actions{margin-top:.95em}
+.zp-landing .zp-small strong{font-size:1em}
+.zp-landing .zp-small .zp-card span:last-child{font-size:.87em}

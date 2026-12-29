@@ -39,9 +39,9 @@ const premiumSaves=(()=>{
  }
  // Never await a hash inside an IndexedDB transaction. Instead compare the
  // confirmed values inside the write lock before committing both writes.
- async function access(a,keys,owner,expected,updates){
+ async function access(a,keys,owner,expected,updates,allowed=canUse){
    const database=await Retro.premiumDB();
-   check(owner.isConnected&&canUse());
+   check(owner.isConnected&&allowed());
    return new Promise((resolve,reject)=>{
      const tx=database.transaction(['states'],updates?'readwrite':'readonly');
      const store=tx.objectStore('states'),rows={};
@@ -54,13 +54,29 @@ const premiumSaves=(()=>{
          rows[n]=req.result;
          if(--remaining||!updates)return;
          try{
-           check(owner.isConnected&&canUse());
+           check(owner.isConnected&&allowed());
            for(const k of keys)check(JSON.stringify(rows[k])===JSON.stringify(expected[k]));
            for(const [k,v] of updates)store.put(v,key(a,k));
          }catch{tx.abort()}
        };
      }
    });
+ }
+ // Take the before-image before asking the player. A later load of a verified
+ // .zsave must never overwrite a save that changed during the confirmation.
+ async function prepareBackup(a,owner){
+   check(supports(a)&&a.system!=='nes');
+   const allowed=()=>canUse()&&!window.zockoFamily?.locked();
+   const keys=['current','undo'],rows=await access(a,keys,owner,null,null,allowed);
+   return {current:rows.current,hasUndo:rows.undo!==undefined,async restore(state,form){
+     check(validState(a,state)&&allowed());
+     const updates=[['current',state]];
+     if(rows.current!==undefined){
+       await verify(a,rows.undo);
+       updates.unshift(['undo',await wrap(a,rows.current)]);
+     }
+     await access(a,keys,form,rows,updates,allowed);
+   }};
  }
  function panel(title,summary,choices,back='home',html=''){
    confirmation=null;
@@ -184,5 +200,5 @@ const premiumSaves=(()=>{
    if(['save','load','undo','backup'].includes(key))return ask(key);
    if(key==='confirm')return commit();
  }
- return {action,supports};
+ return {action,supports,prepareBackup};
 })();
