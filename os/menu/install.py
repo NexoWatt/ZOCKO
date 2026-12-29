@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.18."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.19."""
 from pathlib import Path
 import json
 import shutil
@@ -87,7 +87,7 @@ def _rom_command(entry, emulator, root=None, selected_core=None):
     console = system_key(entry.parts[0])
     if console in ("xbox", "xbox360"):
         if selected_core is not None or emulator != {"xbox":"xemu","xbox360":"xenia"}[console]:
-            raise ValueError("Der Emulator passt nicht zu dieser Konsole.")
+            raise ValueError("Die gewählte Variante passt nicht zu dieser Konsole.")
         return xbox.command(console, (root or ROM_HOME) / entry)''')
     text = change(text, 'def installed_core(name, paths):', '''def installed_core(name, paths):
     # The glibc runtime only receives SHA-256 verified cores. Never mix with musl.
@@ -347,7 +347,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.18');")
+                        "return osSystem.view(row,'0.12.19');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -418,18 +418,13 @@ function showStarter(){showSD()}
     text = text.replace("if(isIntegrated(s))options.push(['retro:import:'+s.id,'Intern importieren']);", "")
     text = change(text, "if(host==='linux')options.push(['retro:pick:'+s.id,'Spieleordner öffnen']);",
                   "options.push(['retro:card','Spielespeicher']);")
-    text = text.replace("if(!found.length&&get('retroarch')?.native)info+=' Nach der Einrichtung unter Emulatoren neu prüfen.';",
-                        "if(!preferred){info+=' Unter Retro-Emulatoren kannst du verfügbare Kerne ergänzen.';options.unshift(['os:cores-status','Retro-Emulatoren']);}")
-    text = change(text, "function emulators(s,game){", """const osCoreName=core=>({
- mupen64plus_next:'Mupen64Plus-Next',pcsx_rearmed:'PCSX ReARMed',mednafen_psx:'Beetle PSX',mednafen_psx_hw:'Beetle PSX HW',play:'Play!'
-})[core]||core;
-function emulators(s,game){""")
-    text = change(text, "name:'RetroArch · '+core,key:", "name:'RetroArch · '+osCoreName(core),key:")
-    text = change(text, "Erkannte Cores für RetroArch sind '+found.join", "Installiert · '+found.map(osCoreName).join")
+    text = change(text, "if(!preferred&&get('retroarch')?.native)info+=' Prüfe die Einrichtung der Konsole.';",
+                  "if(!preferred){info+=' Unter Retro-Konsolen kannst du weitere Systeme einrichten.';options.unshift(['os:cores-status','Retro-Konsolen']);}")
     text = change(text, "info+=' Je nach Spiel kann eigene Firmware nötig sein.';", """if(s.id==='psx'){
-     if(found.includes('pcsx_rearmed'))info+=' PCSX ReARMed kann ohne BIOS starten. Ein eigenes BIOS kann die Kompatibilität verbessern.';
-     info+=' Beetle PSX braucht ein eigenes BIOS unter BIOS/. Für CDs CUE mit allen Tonspuren oder CHD wählen.';
-   }else if(s.id==='ps2')info+=' Play! ist integriert. Einzelne Titel können langsam laufen oder scheitern.';
+     if(preferred?.core==='pcsx_rearmed')info+=' Viele Spiele starten ohne BIOS. Ein eigenes BIOS kann die Kompatibilität verbessern.';
+     else info+=' Ein eigenes PlayStation-BIOS kann erforderlich sein.';
+     info+=' Lege dein BIOS in BIOS/ ab. Wähle für CDs eine CUE-Datei mit allen Tonspuren oder CHD.';
+   }else if(s.id==='ps2')info+=' Einzelne Titel können langsam laufen oder scheitern.';
    else info+=' Je nach Spiel wird eigene Firmware in BIOS/ benötigt.';""")
     text = change(text, "if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);", """if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);
  for(const game of playStationTitles())if(game.system===s.id&&emulatorChoice(game))
@@ -437,8 +432,6 @@ function emulators(s,game){""")
  if(['psx','ps2'].includes(s.id))options.push(['os:consoles:sony','PlayStation Store · PS4 und PS5']);""")
     text = replace_part(text, "const playStationTitles=", "const retroList=",
                         "const playStationTitles=()=>pack.filter(a=>a.system==='psx'&&['pcsx_rearmed','mednafen_psx','mednafen_psx_hw'].some(c=>installedCores.has(c))||a.system==='ps2'&&installedCores.has('play'));\n")
-    text = change(text, "(webplay.uses(a.system)?' · Browser':nativeSystem(a.system)?' · '+(android?'Intern':'APK'):' · Emulator')",
-                  "(a.system==='psx'?(emulatorChoice(a)?.core==='pcsx_rearmed'?' · PCSX ReARMed':' · BIOS nötig'):' · Play!')")
     text = change(text, "&&!(game?.ext==='elf'&&a.id==='retroarch')", "")
     text = change(text, " return (a&&lookup(read(defaultKey(s,a),'')))||lookup(read(defaultKey(s),''))||options[0];",
                   """ const variant=s.id==='snes'&&a?.ext==='fig'?'mednafen_snes':s.id==='lynx'&&a?.ext==='lyx'?'mednafen_lynx':'';
@@ -446,7 +439,7 @@ function emulators(s,game){""")
     text = change(text, "else for(const core of s.cores)if(installedCores.has(core))",
                   "else for(const core of s.cores)if(installedCores.has(core)&&(game?.ext!=='elf'||s.id==='ps2'&&core==='play'))")
     text = change(text, "if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))", """if(a.system==='psx'&&selected.core==='pcsx_rearmed')
-       return state('installed','PCSX ReARMed','Bei fehlendem BIOS emuliert PCSX ReARMed die Systemfunktionen. Einzelne Spiele benötigen eigene Firmware.',true);
+       return state('installed','PlayStation','Viele Spiele starten ohne BIOS. Einzelne Spiele benötigen eigene Firmware.',true);
      if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))""")
     text = change(text, "dialog(a.name,s.name+' · '+where+' '+hint.trim(),options);",
                   "dialog(a.name,s.name+' · '+where+' '+hint.trim()+(a.system==='psx'&&preferred?.core?.startsWith('mednafen_psx')?' Eigenes PlayStation-BIOS im Ordner BIOS/ erforderlich.':''),options);")
@@ -459,8 +452,8 @@ function emulators(s,game){""")
     text = text.replace("['retro:card','SD-Karte']", "['retro:card','Spielespeicher']")
     text = text.replace("Hinweise in der Linux-Anleitung.", "Prüfe die Anzahl der Dateien und Ordner.")
     text = text.replace("[['psx','PS1 / PSX'],['ps2','PS2'],['n64','Nintendo 64']]", "[['psx','PS1 / PSX'],['snes','Super Nintendo'],['gba','GBA'],...(installedCores.has('play')?[['ps2','PS2']]:[]),...(installedCores.has('mupen64plus_next')?[['n64','Nintendo 64']]:[])]")
-    text = change(text, "for(const a of romApps(s))options.push(['retro:launch:'+a.id,a.name+(a.native?' öffnen':' einrichten')]);",
-                  "osRoom.consoleOptions(s,options);")
+    text = replace_part(text, "for(const a of romApps(s))options.push(['retro:launch:'+a.id,", "\n options.push(['dismiss','Zurück']);",
+                        "osRoom.consoleOptions(s,options);")
     text = change(text, "Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.",
                   "Weiter surfen bringt dich zur offenen Seite zurück. ↑ oder F10 zeigt die Leiste mit Zoom. Share oder View öffnet die Tastatur. R3 wechselt ins Spiel. Zurück zum Web mit Share + Options oder View + Menü (1,2 s halten).")
     text = change(text, 'setInterval(clock,20000);', """window.addEventListener('focus',async()=>{
@@ -510,13 +503,18 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "btn('retro:rescan',ico('refresh')+' Neu laden','plain')",
                   """btn('os:downloads','Downloads<span class="dl-count"></span>','plain')+btn('retro:rescan',ico('refresh')+' Neu laden','plain')""")
     text = change(text, "const client=response.platform", "osConsoles.sync(response.consoles);\n    const client=response.platform")
+    text = change(text, "=>ready||(!webplay.active()&&!insideOnly()&&romApps(s).length>0)",
+                  "=>ready||osConsoles.isXbox(s.id)||(!webplay.active()&&!insideOnly()&&romApps(s).length>0)")
     text = change(text, "const state=webplay.uses(s.id)?", "const state=osConsoles.isXbox(s.id)?osConsoles.status(s.id):webplay.uses(s.id)?")
     text = change(text, "function inspectSystem(s){", """function inspectSystem(s){
  if(osConsoles.isXbox(s?.id))return osConsoles.show(s.id);""")
     text = change(text, "if(!s||game?.available===false)return [];", """if(!s||game?.available===false)return [];
  if(osConsoles.isXbox(s.id))return osConsoles.choice(s.id);""")
-    text = change(text, "for(const em of romApps(s,a)){", """if(osConsoles.isXbox(s.id))options.push(['os:consoles:'+s.id,'Konsole und Dateien prüfen']);
- for(const em of romApps(s,a)){""")
+    # The OS manages console support centrally, not through desktop app launches.
+    # A missing alternative must not duplicate setup for an already playable game.
+    text = replace_part(text, "for(const em of romApps(s,a)){", "\n if(!packed)options.push(['art:game:'",
+                        """if(osConsoles.isXbox(s.id))options.push(['os:consoles:'+s.id,'Konsole und Dateien prüfen']);
+ else if(!preferred)options.push(['retro:system:'+s.id,'Einrichtung prüfen']);""")
     text = change(text, "dialog(em.name,why,[", """if(osConsoles.isXbox(a.system))return dialog(em.name,why,[['os:consoles:'+a.system,'Konsole und Dateien prüfen'],['dismiss','Zurück']]);
  dialog(em.name,why,[""")
     text = change(text, "const scan=host==='linux'?btn('retro:scan'", "const scan=host==='linux'?btn('os:consoles','PlayStation und Xbox','plain')+btn('retro:scan'")
@@ -612,7 +610,6 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "async function openExternal(id,url){",
                   "async function openExternal(id,url){\n if(osRoom.manages(id)){await osRoom.load(id);return false}")
     text = change(text, "let displayName=a.name;", "let displayName=osRoom.label(a);")
-    text = change(text, "esc(app?.name||'Emulator')+' · Spiele", "esc(app?osRoom.label(app):'Konsole')+' · Spiele")
     text = change(text, "btn('retro:configure:'+group,'Einstellungen','plain')",
                   "btn('retro:configure:'+group,'Spieloptionen','plain')")
     text = replace_part(text, "  case 'configure':", "  case 'emulator':",

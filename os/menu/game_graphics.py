@@ -313,36 +313,36 @@ def _profile(key, emulator, mode, client=None):
         note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
     elif backend == "xenia_edge":
         scale = 1  # Display mode is independent of Xenia's draw resolution multiplier.
-        summary = "Xenia Edge · Vulkan · 1× · " + ("848 × 480" if not level else "1280 × 720")
+        summary = "Xbox 360 · Vulkan · 1× · " + ("848 × 480" if not level else "1280 × 720")
         note = "Die Auflösung gilt für Spiele mit wählbarem Videomodus. Das Spiel kann sie ignorieren."
     elif backend == "xemu":
         scale = min(2, scale) if level == 2 else 1
-        summary = f"xemu · Vulkan · {scale}× interne Auflösung"
+        summary = f"Xbox · Vulkan · {scale}× interne Auflösung"
         note = "Auf dem Pi 5 ist 1× empfohlen. Wähle bei Bildfehlern oder Ruckeln Leistung."
     elif backend == "play":
         # Play! accepts 1x, 2x, 4x and 8x. For example, a 1440p display
         # gives a 3x budget, so request 2x and show that same value in ZOCKO.
         scale = max(multiplier for multiplier in (1, 2, 4, 8) if multiplier <= scale)
-        summary = f"Play! · interne Auflösung {scale}× · Bildfilter {filter_name}"
-        note = "PS2 im Originalformat. Mit „Spielvorgabe“ gelten die eigenen Kerneinstellungen."
+        summary = f"PlayStation 2 · interne Auflösung {scale}× · Bildfilter {filter_name}"
+        note = "PS2 im Originalformat. Mit „Spielvorgabe“ gelten die ursprünglichen Einstellungen."
     elif backend in retro.CORES:
         summary, note = retro.describe(backend, level, native_pc=native_pc,
                                        packed=key.startswith("pack:"), pi=arm)
         if backend in retro.LIBRARIES:
-            note += " Eigene Kern- oder Spieleinstellungen können Vorrang haben."
+            note += " Eigene Einstellungen können Vorrang haben."
     elif backend in ("retroarch", "mednafen"):
         summary = f"Bildfilter {filter_name} · " + ("ganzzahlige Skalierung" if not level else "Seitenverhältnis erhalten")
-        note = "Originaltempo der Konsole. Die interne 3D-Auflösung bestimmt der Emulator."
+        note = "Originaltempo der Konsole. Die interne 3D-Auflösung bleibt erhalten."
     elif backend in ("dolphin", "ppsspp"):
         summary = f"{scale}× interne Auflösung · " + ("ohne MSAA" if backend == "dolphin" else "Vollbild")
         note = "Das Spiel behält sein Originaltempo. Ein höherer Faktor benötigt mehr Grafikleistung."
         if backend == "ppsspp":
-            note += " PPSSPP speichert in dieser Sitzung keine Änderungen an den Einstellungen."
+            note += " Einstellungen werden nur für diese Sitzung übernommen."
         else:
             note += " Bekannte Shader werden vorab geladen. Der Start kann länger dauern."
     elif backend == "retro":
-        summary = "Je nach Emulator werden Bildfilter oder interne Auflösung angepasst."
-        note = "Nur bei lokalem Emulatorstart. Das Spiel behält sein Originaltempo."
+        summary = "Je nach Konsole werden Bildfilter oder interne Auflösung angepasst."
+        note = "Nur bei lokalem Spielstart. Das Spiel behält sein Originaltempo."
     elif backend in ("love", "luanti"):
         summary = "Mesa · " + sync
         note = "Nur bei kompatiblen OpenGL-Treibern. Die Auflösung wählt das Spiel."

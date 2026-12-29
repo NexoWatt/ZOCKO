@@ -98,7 +98,7 @@ window.zockoGames=(()=>{
  function selection(){
    menu(title,'Was möchtest du einrichten?',[
      pc()?['deck:status','Steam und Proton']:['games:arm','Steam für ARM64'],
-     ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],['os:cores-status','Retro-Emulatoren'],
+     ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],['os:cores-status','Retro-Konsolen'],
      ...(pc()?[['games:windows','Windows mit Wine']]:[]),['games:more','Weitere Optionen'],done]);
  }
  function more(){
@@ -215,11 +215,11 @@ window.zockoGames=(()=>{
      if(mode&&n64)osN64.reset(id);
      const custom=n64&&osN64.mode(id)!=='auto';
      const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(m===r.mode?'✓ ':'')+name]);
-     if(typeof r.meter==='boolean')buttons.push(['games:meter:'+(r.meter?'off':'on')+':'+id,'RetroArch-FPS '+(r.meter?'ausblenden':'anzeigen')]);
+     if(typeof r.meter==='boolean')buttons.push(['games:meter:'+(r.meter?'off':'on')+':'+id,'FPS '+(r.meter?'ausblenden':'anzeigen')]);
      menu(a.name,custom?'N64 · Spezialprofil aktiv':r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
        facts([['Auswahl',profiles[r.mode]],['Beim Start',custom?'N64 · Bild und Ton':r.label]])+
        '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(custom?'Eine neue Grafikauswahl ersetzt das N64-Spezialprofil.':r.note)+'</div>'+
-       (r.meter?'<div class="local-note">Ab dem nächsten Start für dieses Spiel bis zum Neustart. Die Anzeige zählt die Ausgabe von RetroArch, auch bei wiederholten Spielbildern.</div>':''));
+       (r.meter?'<div class="local-note">Ab dem nächsten Start für dieses Spiel bis zum Neustart. Die Anzeige zählt auch wiederholt ausgegebene Spielbilder.</div>':''));
    });
  }
  let androidToken='';
@@ -244,7 +244,7 @@ window.zockoGames=(()=>{
      '<div class="local-note">3. Starte ZOCKO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Die Anleitung und das Prüfprogramm findest du unter github.com/NexoWatt/ZOCKO im Ordner os/android.</div>');
    menu('Android auf dem Pi 5','Android läuft als eigenes Betriebssystem direkt auf dem Pi 5. Du brauchst ein vorbereitetes Android-USB-Laufwerk und ZOCKO auf der microSD.',
      [['games:android:check','Android-Laufwerk prüfen'],['games:android:guide','Vorbereitung und erster Start'],home,done],
-     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK bei Bedarf unter Android. Dein USB-Stick für Softwareupdates dient nur zum Aktualisieren.</div>');
+     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK unter Android. Google Play und die Wiedergabe geschützter Videos sind dort nicht garantiert. Verwende ein eigenes Laufwerk für Android.</div>');
  }
  function lookup(){
    menu('Steam-Spiel prüfen','Gib die App-ID aus der Steam-Adresse ein. Für store.steampowered.com/app/730/ ist das 730.',

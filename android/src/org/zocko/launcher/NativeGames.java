@@ -15,6 +15,15 @@ final class NativeGames {
     private static final AtomicBoolean running=new AtomicBoolean();
     private NativeGames() {}
 
+    static String consoleName(String system) {
+        switch(system) {
+            case "psx": return "PlayStation";
+            case "ps2": return "PlayStation 2";
+            case "n64": return "Nintendo 64";
+            default: return "ZOCKO";
+        }
+    }
+
     static String core(String system) {
         switch(system) {
             case "psx": return "pcsx_rearmed";
@@ -75,7 +84,8 @@ final class NativeGames {
                 if(starter==null&&saved==null)throw new FileNotFoundException();
                 String system=starter==null?saved.optString("system"):starter.substring(0,3);
                 String ext=starter==null?saved.optString("ext"):GameLibrary.extension(starter);
-                if(GameIO.limit(system,ext)==0||!ready(host,system))throw new IOException("Dieses Format ist im internen Emulator nicht verfügbar.");
+                if(GameIO.limit(system,ext)==0)throw new IOException(consoleName(system)+" unterstützt dieses Dateiformat hier nicht.");
+                if(!ready(host,system))throw new IOException("Spiele für "+consoleName(system)+" sind auf diesem Gerät nicht verfügbar.");
                 String title=starter==null?saved.optString("name"):starter.substring(4,starter.lastIndexOf('.'));
                 File root=new File(host.getFilesDir().getCanonicalFile(),"retro/games");
                 // Keep one staged game. Saves live outside this cache. Never touch original documents.

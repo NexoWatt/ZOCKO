@@ -46,13 +46,13 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      if(a.available===false)return state('missing','Datei fehlt','Wähle die Spieldatei erneut aus.');
      const {selected,missingCore}=emulatorState(a);
      if(!selected)return missingCore
-       ?state('missing','Core fehlt','RetroArch braucht einen passenden Core. Prüfe die verfügbaren Emulatoren.')
-       :state('missing','Emulator fehlt','Für dieses Dateiformat wurde kein passender Emulator gefunden.');
+       ?state('missing','Einrichtung fehlt','Prüfe die Einrichtung dieser Konsole.')
+       :state('missing','Nicht verfügbar','Dieses Dateiformat ist hier nicht spielbar.');
      if(selected.id==='internal')return internal();
      if(a.system==='psx'&&selected.core?.startsWith('mednafen_psx'))
        return state('check','BIOS prüfen',selected.name+' benötigt ein eigenes PlayStation-BIOS.',true);
-     if(selected.core==='play')return state('check','Experimentell','Die PS2-Emulation mit Play! ist experimentell.',true);
-     return state('installed','Emulator erkannt','Start über '+selected.name+'. Je nach Spiel kann Firmware erforderlich sein.',true);
+     if(selected.core==='play')return state('check','Experimentell','PlayStation 2 ist experimentell.',true);
+     return state('installed','Bereit','Start über '+selected.name+'. Je nach Spiel kann Firmware erforderlich sein.',true);
    }
    if(a.localId||a.isGame){
      const client=a.localId?.startsWith('waydroid:')?'Android · Waydroid':a.localId?'Steam':a.kind;

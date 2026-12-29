@@ -27,7 +27,7 @@ window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ic
  function view(group,query){
    const groups=['Alle','Module','Inklusive'].map(x=>btn('retro:group:'+x,x,group===x?'active':'')).join('');
    return '<div class="section center-heading"><h2>Game Center</h2><div class="filters">'+
-     btn('retro:add','Eigene Spiele')+btn('retro:tab:2','Emulatoren')+btn('retro:tab:3','Store')+'</div></div>'+
+     btn('retro:add','Eigene Spiele')+btn('retro:tab:2','Konsolen')+btn('retro:tab:3','Store')+'</div></div>'+
      '<div class="tools store-tools"><div class="filters categories">'+groups+'</div>'+searchBox()+'</div>'+
      '<div class="store-grid discover center-grid" id="rom-grid">'+grid(group,query)+'</div>'+
      '<p class="hint">Kostenlos · Die Module liegen ZOCKO bei. Du kannst sie auch offline in deiner Bibliothek installieren.</p>';

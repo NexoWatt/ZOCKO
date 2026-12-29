@@ -7,6 +7,14 @@ src = root / 'src/org/zocko/launcher'
 android = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root / 'AndroidManifest.xml')
 activities = {node.get(android+'name'): node for node in manifest.findall('.//activity')}
+launcher_categories = {node.get(android+'name') for node in activities['.MainActivity'].findall('intent-filter/category')}
+assert {'android.intent.category.LAUNCHER', 'android.intent.category.LEANBACK_LAUNCHER'} <= launcher_categories
+assert manifest.find('application').get(android+'banner') == '@drawable/tv_banner'
+banner = ET.parse(root / 'res/drawable/tv_banner.xml').getroot()
+assert (banner.get(android+'width'), banner.get(android+'height')) == ('160dp', '90dp')
+assert len(banner.findall('group/path')) == 2
+assert all(tag.get(android+'required') == 'false' for tag in manifest.findall('uses-feature')
+           if tag.get(android+'name') in ('android.software.leanback', 'android.hardware.touchscreen'))
 theme = ET.parse(root / 'res/values/styles.xml').find(".//style[@name='WebScreenTheme']")
 assert theme.find("item[@name='android:windowFullscreen']").text == 'false'
 for name in ('.BrowserActivity', '.BrowserActivity$Legacy', '.StreamActivity'):
@@ -30,6 +38,9 @@ for name in ('BrowserActivity', 'StreamActivity', 'WinActivity'):
                       'WindowInsetsController'):
         assert forbidden not in screen and (name == 'StreamActivity' or forbidden not in code), (name, forbidden)
 pad = (src / 'Pad.java').read_text()
+for method in ('playStoreAvailable', 'openPlayStore', 'androidApps', 'showAndroidApps', 'launchAndroidApp'):
+    bridge = pad.split(' ' + method + '(', 1)[1].split('\n    }', 1)[0]
+    assert 'host.foregroundLauncher()' in bridge, method
 assert 'StreamActivity.open(host, app.optString("url"), false, app.optString("kind"))' in pad
 assert 'StreamActivity.open(host, origin, true, "")' in pad
 stream = (src / 'StreamActivity.java').read_text()

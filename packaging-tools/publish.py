@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.19 · Apps, Streaming und Konsolen**\n\n"
+           "- **Apps → Google Play** öffnet unter Android den vorhandenen Play Store. Die Installation bestätigst du dort. **Apps → Installiert** zeigt nach Freigabe die lokalen Apps. Sortiere nach Name oder Kategorie und starte mit A.\n"
+           "- **Apps → Streaming** verbindet YouTube, Netflix, Prime Video und Disney+. App-Verfügbarkeit, Wiedergabe und Bedienung beim Anbieter hängen vom Gerät ab.\n"
+           "- **Pi 5 mit X11** nutzt die Webzugänge. Play im Web installiert auf kompatiblen Android-Geräten. Das Pi-Abbild enthält keine Android-Laufzeit. Der separate Android-USB-Start bleibt experimentell. Auf Linux-Desktops unterstützt ZOCKO bereits laufende Waydroid-Sitzungen.\n"
+           "- **Retro → Konsolen** zeigt die Systeme beim Namen. Bestehende Spielprofile bleiben erhalten. Die Lizenzangaben stehen weiter unter System.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen** · Hardwaretests für Android TV, Pi 5 und geschützte Videos stehen aus."
+           if tag == "v0.12.19" else "")
         + ("\n\n**ZOCKO OS 0.12.18 · Zweiten Controller im laufenden Spiel einschalten**\n\n"
            "- ZOCKO vergibt freie Plätze automatisch in der Reihenfolge der erkannten Eingabegeräte. **USB hat Vorrang.** Für zwei Funkcontroller auf Platz 1 und 2 ziehe weitere USB-Gamepads ab.\n"
            "- **System → Controller & Bluetooth → Spielerplätze** zeigt auch, wenn Bluetooth verbunden ist und die Spieleingabe noch fehlt. Bei erkannten Pro Controllern versucht ZOCKO, eine fehlgeschlagene Treiberanmeldung selbst zu beheben.\n"

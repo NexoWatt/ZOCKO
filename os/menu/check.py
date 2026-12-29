@@ -456,6 +456,15 @@ def browser(server, service, executable, launch):
         def pad(key):
             page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
 
+        # Labels in the kiosk must be independent of the selected backend.
+        # Action identifiers and technical notices are intentionally unchanged.
+        def console_text(selector="#popup"):
+            content = page.locator(selector).inner_text()
+            for backend in ("RetroArch", "Mupen64", "PCSX", "Beetle", "Play!", "Xenia", "xemu",
+                            "Citra", "Mednafen", "PPSSPP", "Dolphin", "bsnes", "pcsx_rearmed"):
+                assert backend.lower() not in content.lower(), (backend, content)
+            return content
+
         check_power_button(page, tap, pad)
         check_tv_home(page)
         tap("page:7")
@@ -913,10 +922,15 @@ def browser(server, service, executable, launch):
         popup("retro:systems")
         tap("retro:system:psx")
         assert "BIOS/" in page.locator("#popup").inner_text()
-        assert "PCSX ReARMed kann ohne BIOS starten" in page.locator("#popup").inner_text()
+        assert "Viele Spiele starten ohne BIOS" in console_text()
         popup('room:games:psx')
         popup('retro:options:pack:sternwache')
         assert page.locator('#popup [data-action="games:graphics:pack:sternwache"]').count()==1
+        assert "einrichten" not in console_text().lower()
+        assert page.locator('#popup [data-action^="retro:via:"]').count()==2
+        popup('games:graphics:pack:sternwache')
+        page.locator('#popup [data-action="quality:title:pack:sternwache"]').wait_for()
+        assert "PS1" in console_text()
         popup('dismiss')
         tap("retro:system:psx")
         for key in ("sternwache", "schaltwerk"):
@@ -946,17 +960,19 @@ def browser(server, service, executable, launch):
             tap("page:4")
             tap("retro:tab:2")
             before = launch.call_count
-            page.locator('main [data-item="dolphin"]').first.tap()
-            tap("retro:configure:dolphin")
-            assert "Nutzungsstatistik" in page.locator('#popup').inner_text()
+            assert "GameCube" in console_text("main")
+            for key in ("psx", "ps2", "gc", "wii", "xbox", "xbox360"):
+                assert page.locator(f'main [data-action="retro:system:{key}"]').count()==1
+            tap("retro:system:gc")
+            assert "GameCube" in console_text()
+            popup("retro:configure:dolphin")
+            assert "Nutzungsstatistik" in console_text()
             assert page.locator('#popup [data-action="retro:system:gc"]').count()==1
             popup("dismiss")
             assert launch.call_count == before
-            page.keyboard.press("Escape")
-            tap("retro:tab:2")
             tap("os:consoles")
             popup("retro:system:ps2")
-            assert "Play!" in page.locator("#popup").inner_text()
+            assert "Einzelne Titel können langsam laufen" in console_text()
             popup("os:consoles:sony")
             assert "keine PS1- oder PS2-Datei" in page.locator("#popup").inner_text()
             import launcher
@@ -1005,7 +1021,8 @@ def browser(server, service, executable, launch):
                 assert not page.locator('#popup [data-action^="os:consoles:confirm"]').count()
                 devices["xbox360"].update(installed=True,ready=True,detail="Vulkan")
                 popup("os:consoles:xbox360")
-                page.locator("#popup",has_text="Xenia Edge ist integriert").wait_for()
+                page.locator("#popup",has_text="In ZOCKO integriert").wait_for()
+                assert "Xbox 360" in console_text()
                 for action in ('os:bt','os:audio','os:rom-drive'):
                     assert page.locator(f'#popup [data-action="{action}"]').count()==1
                 assert not page.locator('#popup [data-action^="os:consoles:confirm"],#popup [data-action="os:ota-status"]').count()
@@ -1042,19 +1059,19 @@ def browser(server, service, executable, launch):
         print("OK · PlayStation and Xbox from system and retro, hardware gate, explicit PC setup")
         tap("os:cores-status")
         page.locator('#popup [data-action="os:cores-confirm"]').wait_for()
-        assert "Citra" in page.locator("#popup").inner_text() and "Play!" not in page.locator("#popup").inner_text()
+        assert "Nintendo 3DS" in console_text()
         popup("os:cores-confirm")
         assert "Libretro" in page.locator("#popup").inner_text()
         popup("dismiss")
         import zocko_cores
-        local = dict(ok=True, busy=False, failed=[], missing=["Citra"], total=12, onCard=1)
+        local = dict(ok=True, busy=False, failed=[], missing=["Nintendo 3DS"], total=12, onCard=1)
         done = dict(local, missing=[], onCard=0)
         with patch.object(zocko_cores.manager, "request", side_effect=[local, done]) as cores:
             tap("os:cores-status")
             popup("os:cores-repair-confirm")
             assert "Internetverbindung" in page.locator("#popup").inner_text()
             popup("os:cores-repair")
-            page.locator("#popup").get_by_text("12 von 12 Zusatzkernen", exact=False).wait_for()
+            page.locator("#popup").get_by_text("12 von 12 Zusatzpaketen", exact=False).wait_for()
             assert "offline verfügbar" in page.locator("#popup").inner_text()
             assert not page.locator('#popup [data-action^="os:cores-"]').count()
             assert [c.args[0] for c in cores.call_args_list] == [
@@ -1252,7 +1269,7 @@ def browser(server, service, executable, launch):
         tap("page:3")
         tap("os:diagnostics")
         page.locator('#popup [data-action="os:diagnostics"]').wait_for()
-        assert "Signal 11" in page.locator("#popup").inner_text() and "bsnes" in page.locator("#popup").inner_text()
+        assert "Signal 11" in console_text() and "Super Nintendo" in console_text()
         assert "Erkannte Gamepads 2" in page.locator("#popup").inner_text()
         assert "2 Gamepads (1 mit Profil, 1 mit Standardbelegung)" in page.locator("#popup").inner_text()
         assert "Datenträger 4,5 %" in page.locator("#popup").inner_text()

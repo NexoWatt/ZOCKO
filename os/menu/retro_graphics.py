@@ -36,7 +36,7 @@ def identify(program, core):
 def describe(core, level, *, native_pc=False, packed=False, pi=False):
     if core == N64:
         if native_pc:
-            return "N64 · Kerneinstellung", "Die vorhandenen N64-Einstellungen bleiben erhalten."
+            return "N64 · Standard", "Die vorhandenen N64-Einstellungen bleiben erhalten."
         size = N64_SIZES[level].replace("x", " × ")
         hint = "Bei Tonaussetzern „N64 · Bild und Ton → Ton stabilisieren“ wählen." if pi else "Bei Tonaussetzern „Leistung“ wählen."
         return f"N64 · {size} · 4:3", hint
@@ -44,16 +44,16 @@ def describe(core, level, *, native_pc=False, packed=False, pi=False):
         # Old external PS-X EXEs can share a drawing region across pages.
         # The enhanced renderer then displays a stale page every other frame.
         upscale = level == 2 or (level == 1 and not packed)
-        return ("PS1 · 2× bei geeigneten Spielen" if upscale else "PS1 · Kerneinstellung",
+        return ("PS1 · 2× bei geeigneten Spielen" if upscale else "PS1 · Standard",
                 "ZOCKO erhöht die Auflösung externer EXE-Dateien nicht. Bei Bildfehlern „Leistung“ wählen.")
     if core == "flycast":
         size = FLYCAST_SIZES[level].replace("x", " × ")
-        return f"Flycast · {size}", "Originaltempo ohne automatisches Überspringen von Bildern."
+        return f"Dreamcast / NAOMI / Atomiswave · {size}", "Originaltempo ohne automatisches Überspringen von Bildern."
     if core == "desmume":
         size = "512 × 384" if level == 2 else "256 × 192"
-        return f"DeSmuME · {size}", "Die Anordnung der beiden DS-Bildschirme bleibt erhalten."
+        return f"Nintendo DS · {size}", "Die Anordnung der beiden DS-Bildschirme bleibt erhalten."
     if core == "melonds":
-        return ("melonDS · separater Renderthread" if level else "melonDS · Kerneinstellung",
+        return ("Nintendo DS · separater Renderthread" if level else "Nintendo DS · Standard",
                 "Die interne Auflösung bleibt unverändert.")
     if core == "bsnes":
         return ("SNES · Mode 7 in 2×" if level == 2 else "SNES · scharfe Pixel",

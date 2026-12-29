@@ -59,8 +59,9 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private boolean multiple;
     private boolean returningToPlayer;
     private WebView ui;
-    private boolean ready;
-    private boolean resumed;
+    // The local app bridge reads these flags from WebView's bridge thread.
+    private volatile boolean ready;
+    private volatile boolean resumed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -124,8 +125,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                         null, new ByteArrayInputStream(new byte[0]));
             }
 
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                ready = false;
+            }
+
             @Override public void onPageFinished(WebView v, String url) {
-                ready = INDEX.equals(url); // Only the app-supplied offline document is allowed.
+                ready = v == ui && INDEX.equals(url) && INDEX.equals(v.getUrl());
                 if (ready && resumed) { notifyResume(); refreshDownloads(); }
             }
 
@@ -259,7 +264,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.12.18.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.12.19.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -442,6 +447,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     private void notifyResume() {
         if (ready && ui != null) ui.evaluateJavascript("window.padResume && window.padResume()", null);
+    }
+
+    // Never call WebView.getUrl() from the bridge thread. The UI thread
+    // checks the single offline document before publishing ready.
+    boolean foregroundLauncher() {
+        return ready && resumed && !isFinishing() && !isDestroyed();
     }
 
     // Called on the UI thread. Only the local, foreground document may request an update.

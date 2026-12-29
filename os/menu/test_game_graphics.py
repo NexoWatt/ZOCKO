@@ -169,6 +169,18 @@ class Profiles(unittest.TestCase):
         self.profile(ROM, "off", emulator="pcsx_rearmed")
         self.assertEqual(graphics.prepare(args, ROM), args)
 
+    def test_console_labels_hide_implementation_without_changing_routes(self):
+        for backend, label in (("xemu", "Xbox"), ("xenia_edge", "Xbox 360"), ("play", "PlayStation 2"),
+                               ("pcsx_rearmed", "PS1"), ("mupen64plus_next", "N64"), ("bsnes", "SNES"),
+                               ("desmume", "Nintendo DS"), ("melonds", "Nintendo DS"), ("flycast", "Dreamcast"),
+                               ("ppsspp", ""), ("retroarch", ""), ("mednafen", ""), ("dolphin", "")):
+            with self.subTest(backend=backend):
+                state = self.profile(ROM, emulator=backend)
+                self.assertEqual(state["backend"], backend)
+                self.assertIn(label, state["summary"])
+                self.assertNotRegex(state["summary"] + state["note"],
+                                    r"(?i)xemu|xenia|play!|pcsx|mupen64|bsnes|desmume|melonds|flycast|ppsspp|retroarch|mednafen|dolphin")
+
     def test_arm_xbox_profiles_keep_system_and_license_policy(self):
         for name in ("xemu", "xenia_edge"):
             core = "/opt/zocko-retro/cores/" + name + "_libretro.so"

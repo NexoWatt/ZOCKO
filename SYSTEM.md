@@ -4,6 +4,17 @@
 
 Installiere die einzelne ARM64-APK. Öffne **System → Handheld-Modus**. Prüfe den freien Speicher und die gemeldete Windows-Unterstützung. Wähle **Als Start-App wählen** und bestätige den Android-Dialog. Wenn dein Gerät eine eigene Auswahl für die Start-App anbietet, kannst du sie dort ändern. Die Home-Taste öffnet danach ZOCKO. Zur Rückkehr zum ursprünglichen Launcher wählst du unter **System → Handheld-Modus → Startbildschirm ändern** deine bisherige Start-App.
 
+## Google Play und installierte Apps
+
+1. Wähle **Apps → Google Play → Google Play Store**. ZOCKO öffnet die vorhandene Store-App. Auf der Produktseite kannst du die Installation für dieses Gerät bestätigen. Der Store entscheidet über Verfügbarkeit, Kauf und Kompatibilität.
+2. Kehre zu ZOCKO zurück. Öffne **Apps → Installiert → Installierte Apps anzeigen → Lokal anzeigen**. Die Liste enthält startbare Android-Apps im aktuellen Profil, auch Spiele und TV-Apps. ZOCKO fragt beim Zurückkehren erneut ab. Mit **Neu suchen** kannst du die Liste jederzeit aktualisieren.
+3. **Sortierung** wechselt zwischen A–Z, Z–A und Kategorie. Wähle die Kachel und drücke **A**. Bedienung und Zurück-Taste in externen Apps hängen vom Anbieter ab. Android leitet Home zur gewählten Start-App.
+4. Über **Android-Apps ausblenden** beendest du die Freigabe. Die Apps bleiben installiert. ZOCKO speichert die Sortierung und einen lokalen Schlüssel für die App-Zuordnung. Die Liste wird weder hochgeladen noch in den Favoriten oder im Verlauf gespeichert.
+
+**Apps → Streaming** enthält YouTube, Netflix, Prime Video und Disney+. Bei erkannten Installationen steht „App starten“ zur Verfügung. Die Website und Google Play sind getrennte Ziele. Wiedergabe, Kopierschutz, Konto, Region und Eingabegeräte müssen zum Dienst passen. Die Android-TV-Variante benötigt ein kompatibles ARM64-Gerät mit System-WebView.
+
+Fehlt der Store auf dem Gerät, kennzeichnet ZOCKO den [Webkatalog für kompatible Android-Geräte](https://support.google.com/googleplay/answer/113409). ZOCKO liefert keine Google-Dienste mit. Siehe [Play Protect-Zertifizierung](https://support.google.com/googleplay/answer/7165974).
+
 Unter **Bibliothek → Android-Spiele** kannst du die Suche nach installierten Spielen einschalten. Dazu musst du ZOCKO nicht als Startbildschirm festlegen. ZOCKO prüft die Startmenü-Einträge des aktuellen Profils und zeigt nur aktivierte Apps mit Spielkategorie unter **Lokal** an. Die Liste bleibt auf dem Gerät. Bestätige den Start der gewünschten App und wechsle über die Android-App-Übersicht zurück zu ZOCKO. Über **Android-Spiele** kannst du die Suche ausschalten. Deine Spiele bleiben installiert.
 
 Interne Spiele, Windows und Cloud verwenden verschiedene Ansichten derselben App. Die Anmeldeseite des Cloud-Dienstes erhält keinen Zugriff auf die native ZOCKO-Schnittstelle. Prüfe vor dem Anmelden die sichtbare Anbieter-Domain. Die Schaltfläche **Zurück zu ZOCKO** bleibt sichtbar. Auch Android-Zurück, L1 + R1 + Start oder F10 beenden diese Cloud-Ansicht. Login und Stream müssen vom Dienst in Android WebView unterstützt werden.
@@ -13,6 +24,8 @@ Interne Spiele, Windows und Cloud verwenden verschiedene Ansichten derselben App
 In der gehosteten Webfassung haben eigene HTTPS-Seiten eine feste Rückkehrleiste. **Im Tab öffnen** eignet sich für gesperrte Einbettungen. Cloud-Dienste und Anmeldeseiten lassen sich über einen eigenen Tab aufrufen. Schließe ihn, um wieder zu ZOCKO zu wechseln. Die Web-Emulatoren starten auf der ZOCKO-Website. Mit der Rückkehrtaste im Spieler gelangst du wieder zur Auswahl.
 
 ## Linux heute
+
+Unter **Apps → Installiert** kannst du die Liste einer laufenden Android-Sitzung für die aktuelle ZOCKO-Sitzung freigeben. Ein in Waydroid verfügbarer Store lässt sich direkt öffnen. Eine App wird vor dem Start erneut geprüft. ZOCKO installiert oder startet keinen Container.
 
 Auf einem Linux-Desktop mit Wayland erkennt ZOCKO Android-Spiele aus dem Katalog in einer bereits laufenden Waydroid-Sitzung. Öffne **Bibliothek → Neu suchen → Lokal**. ZOCKO prüft vor dem Start erneut, ob Waydroid und der Spieleintrag verfügbar sind. Die Gerätearchitektur und die Anforderungen des Spiels entscheiden, ob es läuft. ZOCKO OS verwendet X11. Auf dem Pi 5 kannst du mit microSD und einem eigenen Android-Laufwerk [direkt in Android starten](os/android/README.md). Dafür startet der Pi neu.
 

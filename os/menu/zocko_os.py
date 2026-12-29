@@ -147,7 +147,7 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                     index = argv.index("--appendconfig") + 1
                     argv[index] = configured[2] + "|" + argv[index]
         elif n64 != "auto":
-            raise ValueError("Für die N64-Bildhilfe bitte Mupen64Plus-Next auswählen.")
+            raise ValueError("Die N64-Bildhilfe ist für die gewählte Variante nicht verfügbar.")
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)

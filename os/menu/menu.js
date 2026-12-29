@@ -230,14 +230,18 @@ function osAction(cmd){
    const info=[data.dock?'Browserleiste aktiv · Erkannte Gamepads '+data.pads:'Die Browserleiste meldet sich gerade nicht.'];
    if(Number.isFinite(data.controllers)){
      const other=data.controllers-data.profiles-data.generic;
-     info.push('Für RetroArch gefunden · '+data.controllers+' Gamepads ('+data.profiles+' mit Profil, '+data.generic+' mit Standardbelegung'+(other?', '+other+' ungeklärt':'')+')');
+     info.push('Für Retro-Spiele gefunden · '+data.controllers+' Gamepads ('+data.profiles+' mit Profil, '+data.generic+' mit Standardbelegung'+(other?', '+other+' ungeklärt':'')+')');
    }
    if(data.emulator){
      const {name,code}=data.emulator;
      const status=code==null?'läuft':code===0?'normal beendet':code<0?'beendet durch Signal '+(-code):'Fehlercode '+code;
-     info.unshift('Letzter Emulator · '+name+' · '+status);
+     // Several consoles can share a backend. Do not guess which one was played.
+     const matching=systems.filter(s=>s.cores?.includes(name));
+     const platform=({xemu:'Xbox',xenia_edge:'Xbox 360','Xenia Canary':'Xbox 360',PPSSPP:'PSP',Dolphin:'GameCube / Wii'})[name]||
+       (matching.length===1?matching[0].name:'Retro');
+     info.unshift('Letzter Spielstart · '+platform+' · '+status);
      if(name==='mupen64plus_next')info.push('Bei schwarzem Bild Spiel beenden und in Retro unter den Spieloptionen „N64 · Bild und Ton“ öffnen');
-     if(name==='mednafen_snes'&&code!==null&&code!==0)info.unshift('Für Super Nintendo unter Retro → Systeme den Kern bsnes wählen');
+     if(name==='mednafen_snes'&&code!==null&&code!==0)info.unshift('Für Super Nintendo unter Retro → Systeme die automatische Auswahl prüfen');
    }
    if(Number.isFinite(data.ram))info.push(data.ram+' MiB RAM verfügbar');
    if(Number.isFinite(data.cpu))info.push('CPU '+data.cpu+' °C');
@@ -516,15 +520,15 @@ function osCores(action){
  const args={action};
  if(action==='cores-install'||action==='cores-repair')args.confirm='yes';
  if(action==='cores-repair-confirm')return dialog('Von SD-Karte reparieren?',
-   'ZOCKO prüft die Archive auf der Startkarte und ersetzt nur fehlende oder beschädigte Kerne. Deine Spiele und Spielstände bleiben erhalten. Es wird keine Internetverbindung benötigt.',
+   'ZOCKO prüft die Archive auf der Startkarte und ersetzt nur fehlende oder beschädigte Dateien. Deine Spiele und Spielstände bleiben erhalten. Es wird keine Internetverbindung benötigt.',
    [['dismiss','Abbrechen'],['os:cores-repair','Offline reparieren']]);
- if(action==='cores-confirm')return dialog('Zusätzliche Kerne installieren?',
+ if(action==='cores-confirm')return dialog('Weitere Konsolen einrichten?',
    'Direktbezug von Libretro für den privaten Gebrauch. Einige Lizenzen beschränken die kommerzielle Nutzung. Hinweise auf der Startpartition unter Retro/NOTICE.md. Es werden keine Spiele oder BIOS-Dateien geladen.',
    [['dismiss','Abbrechen'],['os:cores-install','Herunterladen und prüfen']]);
- osRequest(args,'Retro-Emulatoren','Lokale Kerne werden geprüft …',async data=>{
-   const title='Retro-Emulatoren · '+(data.total-data.missing.length)+' von '+data.total+' Zusatzkernen';
+ osRequest(args,'Retro-Konsolen','Lokale Dateien werden geprüft …',async data=>{
+   const title='Retro-Konsolen · '+(data.total-data.missing.length)+' von '+data.total+' Zusatzpaketen';
    if(data.busy){
-     dialog(title,(data.offline?'Prüfe von der SD-Karte · ':'Lade und prüfe ')+(data.current||'Dateien')+' … Bereits geprüfte Kerne bleiben gespeichert.',
+     dialog(title,(data.offline?'Prüfe von der SD-Karte · ':'Lade und prüfe ')+(data.current||'Dateien')+' … Bereits geprüfte Pakete bleiben gespeichert.',
        [['dismiss','Im Hintergrund'],['os:cores-cancel','Abbrechen']]);
      const busy=modal.firstChild;
      setTimeout(()=>{if(!modal.hidden&&busy===modal.firstChild)osCores('cores-status')},1700);
@@ -535,7 +539,7 @@ function osCores(action){
    if(current!==modal.firstChild||modal.hidden)return;
    const missing=data.missing.length;
    const options=[];
-   let info='Alle Zusatzkerne sind geprüft und offline verfügbar. Wähle dein Spiel unter Retro. Einige Systeme benötigen eigene Firmware. Leistung und Kompatibilität hängen vom Spiel und der Hardware ab.';
+   let info='Alle Zusatzpakete sind geprüft und offline verfügbar. Wähle dein Spiel unter Retro. Einige Systeme benötigen eigene Firmware. Leistung und Kompatibilität hängen vom Spiel und der Hardware ab.';
    if(missing){
      info='Fehlend oder beschädigt · '+data.missing.join(', ')+'.';
      if(data.onCard){

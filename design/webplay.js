@@ -5,10 +5,7 @@ window.ZWebPlay=({portal,system,pack,dialog,close,btn,esc,show,logged})=>{
  const cores=new Map(Object.entries(config.cores||{}));
  const active=()=>portal.hosted()&&cores.size>0;
  const uses=id=>active()&&(cores.has(id)||id==='ps2'&&!!config.ps2);
- const names={snes9x:'Snes9x',mupen64plus_next:'Mupen64Plus-Next',melonds:'melonDS',
-   pcsx_rearmed:'PCSX-ReARMed',picodrive:'PicoDrive',beetle_vb:'Beetle VB',vice_x64sc:'VICE',
-   fceumm:'FCEUmm',stella2014:'Stella 2014',prosystem:'ProSystem',gearcoleco:'Gearcoleco'};
- const engine=id=>id==='ps2'?'Play! · experimentell':names[cores.get(id)?.[0]]||cores.get(id)?.[0]||'';
+ const engine=id=>id==='ps2'?'PlayStation 2 · experimentell':'Im Browser spielen';
  const formats=id=>cores.get(id)?.[1].split(' ')||[];
  const accept=id=>formats(id).map(x=>'.'+x).join(',');
  const firmware=new Map();
@@ -18,7 +15,7 @@ window.ZWebPlay=({portal,system,pack,dialog,close,btn,esc,show,logged})=>{
    const games=pack.filter(a=>a.system===id).map(a=>['retro:launch:'+a.id,a.name+' spielen']);
    const actions=[...games,['webplay:file:'+id,'Eigene Datei öffnen']];
    if(id==='n64')actions.push(['webplay:test:n64','Farbtest ohne eigene Datei']);
-   if(id==='ps2')return dialog(s.name,'Play! im Browser ist experimentell. Auf schwächeren Geräten kann es ruckeln. ZOCKO öffnet eine eigene Spielansicht mit Rückkehrtaste.',[...actions,['dismiss','Zurück']]);
+   if(id==='ps2')return dialog(s.name,'PlayStation 2 im Browser ist experimentell. Auf schwächeren Geräten kann es ruckeln. ZOCKO öffnet eine eigene Spielansicht mit Rückkehrtaste.',[...actions,['dismiss','Zurück']]);
    const bios=firmware.get(id);
    const required=['a5200','fds','coleco','segacd','pcecd'].includes(id);
    const limit=['snes9x','picodrive'].includes(cores.get(id)[0]);
@@ -68,7 +65,7 @@ window.ZWebPlay=({portal,system,pack,dialog,close,btn,esc,show,logged})=>{
  }
  function list(profiles){
    const cards=profiles.map(s=>'<button class="system-card" data-action="retro:system:'+s.id+'">'+
-     '<small>'+(uses(s.id)?'Web · '+(s.id==='ps2'?'Testversion':'Emulator'):'Offline')+
+     '<small>'+(uses(s.id)?s.id==='ps2'?'Web · Testversion':'Web':'Offline')+
      '</small><strong>'+esc(s.name)+'</strong><span>'+esc(uses(s.id)?engine(s.id):'.'+s.ext[0]+' · Spiel öffnen')+'</span></button>').join('');
    return '<div class="tools core-tools"><strong>'+profiles.length+' Systeme im Browser</strong>'+
     btn('retro:system:psx','PS1','plain')+(uses('ps2')?btn('retro:system:ps2','PS2','plain'):'')+btn('retro:system:n64','N64','plain')+btn('retro:system:snes','SNES','plain')+

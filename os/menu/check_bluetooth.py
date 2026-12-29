@@ -628,7 +628,7 @@ def check(browser, source):
     button("overview").click()
     button("wii").tap()
     toggle = button("real-wii")
-    assert "Aus" in toggle.inner_text() and "DolphinBar" in panel.inner_text()
+    assert "Aus" in toggle.inner_text() and "Sensorleiste mit Bluetooth-Adapter" in panel.inner_text()
     toggle.tap()
     page.get_by_text("Real Wii Remote · Ein", exact=True).wait_for()
     button("overview").click()
