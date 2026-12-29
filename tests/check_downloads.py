@@ -12,7 +12,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-FALLBACK_SIZES = ['1.036 MB', '669 MB', '675 MB', '262 MB', '791 kB', '1,1 MB', '686 MB', '384 B', '1.036 MB', '384 B']
+FALLBACK_SIZES = ['1.036 MB', '669 MB', '675 MB', '262 MB', '795 kB', '1,1 MB', '686 MB', '384 B', '1.036 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -77,11 +77,15 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.18', True, fallback=True)
+    check(nojs, '0.12.19', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
-    assert '0.12.18 Beta' in nojs.locator('#neu summary').text_content()
+    assert '0.12.19 Beta' in nojs.locator('#neu summary').text_content()
     news = nojs.locator('#neu').text_content()
-    assert all(word in news for word in ('Pro Controller','Bluetooth','USB hat Vorrang','2 und 3','LEDs','Pi 5','Praxistests','im laufenden Spiel','RetroArch','Dolphin','Mednafen'))
+    assert all(word in news for word in ('Google Play','Apps → Installiert','Streaming','Kategorie','Pi 5','Praxistests','Retro → Konsolen','X11'))
+    assert nojs.locator('#neu a[href="#google-play"]').count()==1
+    apps = nojs.locator('#google-play').text_content()
+    assert all(word in apps for word in ('Play Store','Android-Gerät','Neustart','A–Z','Z–A','Waydroid','Android-Apps ausblenden'))
+    assert all(name not in nojs.locator('#konsolen').text_content() for name in ('PCSX','Play!','Xenia','xemu'))
     assert nojs.locator('#neu a[href="#remote-koppeln"]').count() == 1
     assert nojs.locator('#neu a[href="#spielerplaetze"]').count() == 1
     slots = nojs.locator('#spielerplaetze').text_content()
@@ -106,7 +110,7 @@ with sync_playwright() as pw:
     assert '60 FPS' in nojs.locator('#cloud-pad').text_content()
     assert 'Stickmessung' in nojs.locator('#cloud-pad').text_content()
     assert 'Cloud-Boost · Aus' in nojs.locator('#boost').text_content()
-    assert 'Xenia Edge' in nojs.locator('#konsolen').text_content()
+    assert 'Auf dem Pi 5 ist der Start mit Vulkan experimentell' in nojs.locator('#konsolen').text_content()
     cloud = nojs.locator('#cloud-pad').text_content()
     for term in ('View + Y', 'Share + Dreieck', '0,8 Sekunden', 'L1 / R1', '720p', '1080p', '60 Hz'):
         assert term in cloud, term
@@ -122,7 +126,7 @@ with sync_playwright() as pw:
     assert 'Steam herunterladen' in nojs.locator('#local-games').text_content()
     assert 'Kopplungscode' in nojs.locator('#tv-ansicht').text_content()
     assert 'Start freigeben' in nojs.locator('#weiterspielen').text_content()
-    assert 'RetroArch-FPS anzeigen' in nojs.locator('#graphics').text_content()
+    assert 'FPS anzeigen' in nojs.locator('#graphics').text_content()
     assert 'Spiel beenden' in nojs.locator('#weiterspielen').text_content()
     assert 'Ton stabilisieren' in nojs.locator('#n64-ton').text_content()
     assert 'Mario Party 3' in nojs.locator('#n64-ton').text_content()
@@ -137,10 +141,10 @@ with sync_playwright() as pw:
     assert '4K' in nojs.locator('#tv-ansicht').text_content()
     assert 'Vollbild starten' in nojs.locator('#remote-koppeln').text_content()
     assert 'Guide' in nojs.locator('#retroarch').text_content()
-    assert 'RetroArch-Menü' in nojs.locator('#retroarch').text_content()
+    assert 'grüne Menü' in nojs.locator('#retroarch').text_content()
     assert 'USB-Spielespeicher' in nojs.locator('#usb-spiele').text_content()
     assert 'Spiele löschen' in nojs.locator('#usb-spiele').text_content()
-    assert 'Xenia Canary' in nojs.locator('#konsolen').text_content()
+    assert 'x86-64 mit AVX und Vulkan' in nojs.locator('#konsolen').text_content()
     nojs.click('nav [href="#usb"]')
     assert nojs.url.endswith('#usb') and nojs.is_visible('#usb-files')
     play = nojs.get_by_role('link', name='Jetzt im Browser spielen')
@@ -215,15 +219,15 @@ with sync_playwright() as pw:
     assert page.is_hidden('#usb-switch')
     # Publishing the next beta must switch both USB pairs at the same time.
     # An unfinished upload must leave the last complete release available.
-    previous = release('0.12.17', True)
-    upcoming = release('0.12.18', True)
+    previous = release('0.12.18', True)
+    upcoming = release('0.12.19', True)
     missing = next(a for a in upcoming['assets'] if a['name'].endswith('RPi5-arm64.ota.zip.sig'))
     missing['state'] = 'starter'
     visit([upcoming, previous])
-    check(page, '0.12.17', True)
+    check(page, '0.12.18', True)
     missing['state'] = 'uploaded'
     visit([previous, upcoming])
-    check(page, '0.12.18', True)
+    check(page, '0.12.19', True)
     assert page.inner_text('[data-usb="piUpdate"]:not([data-signature]) small') == '260 MB'
     assert page.inner_text('[data-card] small') == '260 MB'
     for width in (320,390,580,600,760,761,768,901,921,1024,1280,1536):
@@ -237,7 +241,7 @@ with sync_playwright() as pw:
     visit([upcoming,release('0.12.0')])
     check(page,'0.12.0',False)
     page.tap('#switch')
-    check(page,'0.12.18',True)
+    check(page,'0.12.19',True)
     page.tap('#switch')
     check(page,'0.12.0',False)
     visit([release('0.11.5',True), release('0.11.4')])
@@ -281,7 +285,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.18', True, fallback=True)
+    check(page, '0.12.19', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
