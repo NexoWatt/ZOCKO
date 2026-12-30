@@ -65,7 +65,25 @@ const romImport=(()=>{
       ...(page>0?[['os:rom-list-'+(page-1),'Vorige Seite']]:[]),
       ...(page<last?[['os:rom-list-'+(page+1),'Nächste Seite']]:[]),drive,['dismiss','Schließen']]);
  }
- async function storage(action){
+ // Every page change re-checks both the mounted device and the signed catalogue.
+ // Button actions contain a validated catalogue ID, never a path from USB.
+ const packagePage=(games,page,free,errors)=>{
+   const last=Math.max(0,Math.ceil(games.length/6)-1);
+   page=Math.min(Math.max(0,page|0),last);
+   const options=games.slice(page*6,page*6+6).map(g=>{
+     const title=window.zockoGames.packageTitle(g);
+     const state=title?window.zockoGames.packageState(g):window.zockoGames.usbState(g);
+     return ['games:native:'+g.id,g.name+' · '+state];
+   });
+   const info=games.length+' Spiele · '+free+' MiB auf dem Gerät frei'+(last?' · Seite '+(page+1)+' von '+(last+1):'');
+   const view=panel('ZOCKO-Spiele auf USB',info,
+     [...options,...(page>0?[['os:rom-packages-'+(page-1),'Vorige Seite']]:[]),
+       ...(page<last?[['os:rom-packages-'+(page+1),'Nächste Seite']]:[]),
+       ...(errors.length?[['os:rom-package-errors','Hinweise prüfen']]:[]),drive,['dismiss','Schließen']]);
+   view.classList.add('zs-list');
+   window.zockoGames.coverList();
+ };
+ async function storage(action,page=null){
    const current=panel(drive[1],'Laufwerk wird geprüft …',[['dismiss','Schließen']]);
    let state;
    try{state=await hostAPI('os',{action:'rom-usb-'+action})}catch{}
@@ -79,14 +97,51 @@ const romImport=(()=>{
      (action==='eject'?'Ausgeworfen. Du kannst das Laufwerk jetzt abziehen. ':state.remembered?'Gespeichertes Laufwerk ist getrennt. ':'')+
      'Schließe einen USB-Stick oder eine externe Festplatte mit einer exFAT- oder FAT32-Partition an. Verwende exFAT für Dateien ab 4 GiB.',
      [['os:rom-use','Als Spielespeicher nutzen'],...(state.remembered?[memory]:[]),back,['dismiss','Schließen']],
-     '<div class="local-note">Lege zum Beispiel ROMs/snes/Spiel.sfc oder ROMs/ps2/Spiel.iso an. Verwende nur eigene, vertrauenswürdige Spiele und ein separates Laufwerk ohne Startsystem oder Update. ZOCKO liest die Spiele direkt und formatiert nichts.</div>');
+     '<div class="local-note">Lege .zgame-Pakete in ROMs/ZOCKO-Spiele ab. Für Retro-Spiele nutze z. B. ROMs/snes/Spiel.sfc. Verwende einen eigenen Spielestick ohne Startsystem oder Update. ZOCKO formatiert nichts.</div>');
    const info=facts?.total?amount(facts.free)+' frei von '+amount(facts.total):'Speicherplatz unbekannt';
-   return panel(drive[1],info+' · '+count+' Spiele · '+(state.remembered?'Verbindet beim Start':'Für diese Sitzung verbunden'),
-     [...(count?[['os:rom-list-0','USB-Spiele öffnen']]:[]),memory,['os:rom-eject','Sicher auswerfen'],['dismiss','Schließen']],
-     '<div class="local-note">'+(count?'Spiele erscheinen auch in der Bibliothek und in Retro. ':'Lege unterstützte Einzeldateien in ROMs im jeweiligen Systemordner ab. ')+
-     'ZOCKO liest direkt von USB. Spielstände bleiben auf der Systemkarte. Vor dem Abziehen Spiele beenden und auswerfen. Auswerfen schaltet die Automatik aus.</div>');
+   let status;
+   try{status=await hostAPI('os',{action:'native-status'})}catch{}
+   if(modal.hidden||modal.firstChild!==current)return;
+   const ui=window.zockoGames;
+   const ok=status?.ok&&Array.isArray(status.games);
+   if(ok)ui.learnCovers(status.games);
+   const packages=ok?status.games.filter(g=>g?.packageAvailable===true&&
+     (ui.packageTitle(g)||ui.usbTitle(g)&&g.usbPlayable===true)):[];
+   const errors=Array.isArray(status?.usbErrors)?status.usbErrors.filter(s=>typeof s==='string'&&s.trim()).slice(0,6):[];
+   if(!ok)errors.unshift('Die ZOCKO-Spielpakete konnten nicht geprüft werden.');
+   if(page==='errors'&&errors.length)return panel('Hinweise zum Spielestick','Bitte die markierten Pakete prüfen.',
+     [drive,['dismiss','Schließen']],errors.map(s=>'<div class="local-note">'+esc(s.slice(0,250))+'</div>').join(''));
+   if(packages.length>1&&(action==='open'||Number.isInteger(page)))
+     return packagePage(packages,page??0,status.free,errors);
+   const quick=[];
+   const total=count+packages.length;
+   let note=count?'Deine Retro-Spiele erscheinen in der Bibliothek. ':
+     'Lege .zgame-Pakete in ROMs/ZOCKO-Spiele oder Retro-Spiele im jeweiligen Systemordner ab. ';
+   if(packages.length===1){
+     const g=packages[0];
+     const ready=ui.packageTitle(g)?ui.packageReady(g):g.available&&g.installSpace!==false;
+     const text=ui.packageTitle(g)?ui.packageState(g):g.entitled?'Details':'Freischaltung prüfen';
+     quick.push([ready?'games:install:'+g.id:'games:native:'+g.id,
+       ready?g.name+(g.updateAvailable?' aktualisieren':' installieren'):g.name+' · '+text]);
+     if(ready)quick.push(['games:native:'+g.id,'Weitere Spieloptionen']);
+     else if(g.developerRequired&&g.entitled!==true)quick.push(['premium:home','Entwicklertest aktivieren']);
+     note=ready?'Nach der Installation kannst du auch ohne Stick spielen. ':g.installed?'Das Spiel ist auf dem Gerät installiert. ':'';
+   }else if(packages.length>1){
+     quick.push(['os:rom-packages-0','ZOCKO-Spiele öffnen · '+packages.length]);
+     note='Wähle ein Spiel zum Installieren oder Aktualisieren. ';
+   }
+   if(errors.length){
+     note=errors[0].slice(0,170)+' ';
+     if(errors.length>1||errors[0].length>170)quick.push(['os:rom-package-errors','Hinweise prüfen']);
+   }
+   if(errors.length||!packages.length)quick.push(['os:rom-drive','Erneut prüfen']);
+   return panel(drive[1],info+' · '+total+(total===1?' Spiel':' Spiele')+' · '+(state.remembered?'Verbindet beim Start':'Für diese Sitzung verbunden'),
+     [...quick,...(count?[['os:rom-list-0','USB-Spiele öffnen']]:[]),memory,['os:rom-eject','Sicher auswerfen'],['dismiss','Schließen']],
+     '<div class="local-note">'+esc(note)+'Spielstände bleiben auf dem Gerät. Vor dem Abziehen Spiele beenden und sicher auswerfen. Auswerfen schaltet die Automatik aus.</div>');
  }
  function action(cmd){
+   if(cmd==='rom-package-errors')return storage('status','errors');
+   if(/^rom-packages-[0-9]+$/.test(cmd))return storage('status',Number(cmd.slice(13)));
    if(cmd.startsWith('rom-list-'))return usbList(Number(cmd.slice(9)));
    const action={'rom-drive':'status','rom-use':'open','rom-eject':'eject','rom-remember':'remember','rom-forget':'forget'}[cmd];
    if(action)return storage(action);

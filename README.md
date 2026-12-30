@@ -4,13 +4,15 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.28 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.28)
+## Neu in ZOCKO OS 0.12.29 (Beta)
 
-Der Raspberry Pi 5 startet mit dem Werkstreiber und Werkstakt. Unter **System → Konsole** kannst du beide Einstellungen getrennt testen.
+Auf Raspberry Pi 5 und PC lassen sich signierte ZOCKO-Spiele vom USB-Stick installieren und aktualisieren. Eine vorhandene Karte kannst du über **System → Softwareupdate → Beta → Jetzt prüfen** aktualisieren.
 
-- **Videotreiber** bietet die ZOCKO Graphics Engine 0.2.0 für unterstützte lokale Spiele. Wähle für den ersten Versuch **Einmal**. Bei Bildfehlern das Spiel schließen und **Werkstreiber** wählen.
-- **3D-Test** vergleicht die Bildzeiten in 720p oder 1080p. Jeder Durchlauf speichert die Ergebnisse lokal.
-- **Übertaktung** bietet 2.800 MHz CPU und 1.050 MHz V3D für einen Teststart. Der nächste normale Neustart stellt den Werkstakt wieder her. Erst nach einem normalen Neustart im Anschluss an das Update ausprobieren. Wegen möglicher Abstürze und Datenverluste nur mit Backup, aktiver Kühlung und geeigneter Versorgung testen. [Anleitung für den Pi 5](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+1. Lege passende `.zgame`-Dateien unter `ROMs/ZOCKO-Spiele/` ab. Verwende einen eigenen Spielestick mit exFAT oder FAT32.
+2. Wähle **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen** und öffne das gewünschte Spiel.
+3. Bestätige **Installieren** oder **Aktualisieren**. Nach der Prüfung kannst du den Stick sicher auswerfen. Spielen kannst du unter **Bibliothek → Lokal**.
+
+Die Entwicklerfassungen werden separat verteilt. [Spielepakete und Testbetrieb](os/README.md#testspiele-per-usb-installieren-und-aktualisieren) · [Grafik und Takt am Pi 5](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 

@@ -154,6 +154,11 @@ test: ui
 	python3 -B os/menu/test_net_probe.py
 	python3 -B os/menu/test_hardware.py
 	python3 -B os/menu/test_native_games.py
+	python3 -B os/menu/test_aschorbit_usb.py
+	python3 -B os/menu/test_game_package.py
+	python3 -B os/menu/test_studio_games.py
+	python3 -B os/menu/test_zocko_stick.py
+	python3 -B os/menu/test_preview_pass.py
 	python3 -B os/menu/check_kipu_install.py
 	python3 -B os/menu/test_game_store.py
 	python3 -B os/menu/test_staging_kipu.py
@@ -212,6 +217,7 @@ test-ui: ui
 	python3 -B tests/check_media_apps.py
 	python3 -B os/menu/check_openttd.py
 	python3 -B os/menu/check_kipu_ui.py
+	python3 -B os/menu/check_packages_ui.py
 	python3 -B os/menu/check_ps_input.py
 	python3 -B tests/check_analog.py
 	python3 -B tests/check_gameplay.py
@@ -256,14 +262,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.28.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.29.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.28_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.29_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.28.zip --verify
+	python3 dist/ZOCKO-0.12.29.zip --verify

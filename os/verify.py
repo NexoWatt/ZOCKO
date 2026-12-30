@@ -6,6 +6,7 @@ from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
 sys.path.insert(0, str(Path(__file__).resolve().parent / "menu"))
 import zocko_games
+import aschorbit
 
 
 def verify_kipu(src, work):
@@ -54,6 +55,14 @@ if os.environ.get("ZOCKO_CI_TRIM") == "1":
 verify_remote(src)
 verify_bluetooth(src)
 verify_kipu(src, work)
+runtime = src / "opt/zocko-retro"
+loader = "ld-linux-aarch64.so.1" if src.name == "aarch64" else "ld-linux-x86-64.so.2"
+assert os.readlink(runtime / "ld-app") == "lib/" + loader
+assert (runtime / "ld-app").resolve(strict=True) == runtime.resolve() / "lib" / loader
+for name in aschorbit.REQUIRED:
+    assert (runtime / "lib" / name).is_file(), name
+subprocess.run([sys.executable, "-B", Path(__file__).parent / "retro-runtime/check_graphics.py",
+                runtime, src.name, "--squashfs", work / "rootfs"], check=True)
 if src.name == "aarch64":
     from zge import driver as zge_driver
     zge_driver.verify(src/"usr/share/zocko/linux")
@@ -70,6 +79,14 @@ for module in ("start_cover.py", "browser_bar.py", "web_keyboard.py", "browser_i
 for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "live_pads.py", "pro_recovery.py", "pad_translation.py", "virtual_pad.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "video_driver.py", "zocko_os.py", "gaming.py", "native_games.py", "zocko_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
+for file in ("aschorbit.py", "studio_games.py", "game_package.py", "game-publisher.pub"):
+    original = Path(__file__).parent / "menu" / file
+    staged = src / "usr/share/zocko/linux" / file
+    if file == "game-publisher.pub" and not original.exists():
+        assert os.environ.get("ZOCKO_CI_TRIM") != "1", "Öffentlicher Spieleschlüssel fehlt"
+        assert not staged.exists()
+    else:
+        assert staged.read_bytes() == original.read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()
 assert (src/"usr/lib/libseccomp.so.2").exists()
 assert (src/"usr/share/zocko/linux/android_boot.py").read_bytes() == (Path(__file__).parent/"android/android_boot.py").read_bytes()

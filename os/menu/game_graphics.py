@@ -43,7 +43,8 @@ def _key(value):
         return value if re.fullmatch(r"steam:[1-9][0-9]{0,9}", value) and int(value[6:]) < 0xffffffff else None
     if re.fullmatch(r"(?:rom|exe):[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}", value):
         return value
-    if value.startswith("native:") and value[7:] in native_games.GAMES:
+    if value.startswith("native:") and (value[7:] in native_games.GAMES or
+                                         native_games.studio_games.SLUG.fullmatch(value[7:])):
         return value
 
 
@@ -230,6 +231,8 @@ def _backend(key, emulator, client=None):
     if key.startswith("exe:"):
         return "wine"
     if key.startswith("native:"):
+        if key.startswith("native:zg-"):
+            return "studio"
         return native_games.GAMES[key[7:]].executable
     return emulator or "retro"
 
@@ -368,7 +371,13 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
                                       f"{ram} MiB RAM" if ram else None, display)))
     profile = dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
                    fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend, nativePC=native_pc)
-    if key == "native:kipu":
+    if key == "native:aschorbit":
+        profile.update(summary="Grafik im Spiel einstellen",
+                       note="Wähle die Bildqualität direkt in ASCHORBIT.")
+    elif key.startswith("native:zg-"):
+        profile.update(summary="Grafik im Spiel einstellen",
+                       note="Das Spiel verwaltet seine Grafikqualität selbst.")
+    elif key == "native:kipu":
         profile.update(summary="Automatische Bildqualität im Spiel",
                        note="Im Pausenmenü unter Bildqualität kannst du die Auflösung ändern.")
     elif key.startswith(("steam:", "exe:", "native:")):
@@ -423,6 +432,13 @@ def request(data):
 def _identify(args, game_id):
     """Match only known ZOCKO launch recipes. Never infer a title from a ROM's basename."""
     program = Path(args[0]).name
+    if str(args[0]).startswith(str(native_games.STORE) + "/"):
+        try:
+            local = native_games.studio_games.resolve_command(args)
+            if local:
+                return "native:" + local[0].name, ""
+        except (OSError, ValueError, RuntimeError):
+            return None, ""
     if program in EMULATORS:
         key = _key(game_id)
         if key and key.startswith(("rom:", "pack:")) and len(args) > 1 and Path(args[-1]).is_absolute():
@@ -438,7 +454,11 @@ def _identify(args, game_id):
     elif (program == "flatpak" and len(args) >= 4 and args[-2] == "org.winehq.Wine" and
           args[-3].startswith("--env=WINEPREFIX=") and args[-1].lower().endswith(".exe")):
         return _key("exe:" + Path(args[-3]).name), ""
-    elif args[:2] == ["/bin/busybox", "env"] or program == "Spielen.sh":
+    elif args[:2] == ["/bin/busybox", "env"] or program in ("Spielen.sh", "ASCHORBIT"):
+        if program == "ASCHORBIT":
+            from aschorbit import PORTABLE, command
+            if args == command(PORTABLE, os.uname().machine):
+                return "native:aschorbit", ""
         for slug, game in native_games.GAMES.items():
             root = native_games.STORE / os.uname().machine / slug
             if args == native_games._argv(game, root):
@@ -630,7 +650,7 @@ def prepare(argv, game_id=None, *, session=None):
     try:
         args = [os.fsdecode(arg) for arg in argv]
         key, emulator = _identify(args, game_id)
-        if not key or key == "native:kipu" or emulator == retro.N64:
+        if not key or key.startswith("native:zg-") or key in ("native:kipu", "native:aschorbit") or emulator == retro.N64:
             # n64_session applies its own user choice after checking the cartridge.
             return argv
         mode = _mode(key)

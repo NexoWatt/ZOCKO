@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.29 · Spiele per USB installieren und aktualisieren**\n\n"
+           "- Auf einer vorhandenen Karte unter **System → Softwareupdate → Beta → Jetzt prüfen** aktualisieren.\n"
+           "- Signierte `.zgame`-Pakete für Pi 5 oder PC in `ROMs/ZOCKO-Spiele/` ablegen. Unter **Retro → Spiel hinzufügen → USB-Spielespeicher** verbinden und die Installation oder das Update bestätigen.\n"
+           "- Eigene Spielstände bleiben bei Updates erhalten. Neue Testspiele und persönliche Testpässe werden separat verteilt. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.29/os/README.md#testspiele-per-usb-installieren-und-aktualisieren)\n"
+           "- Beim Wechsel von 0.12.22 oder 0.12.23 zuerst [Hinweise zu Android auf dem Pi](https://github.com/NexoWatt/ZOCKO/blob/v0.12.29/os/android/README.md) beachten.\n"
+           if tag == "v0.12.29" else "")
         + ("\n\n**ZOCKO 0.12.28 · Grafiktests für Raspberry Pi 5**\n\n"
            "- **Update** · System → Softwareupdate → Beta → Jetzt prüfen. Nach Installation und Teststart für den Taktversuch einmal normal neu starten. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.28/os/README.md#grafik-und-takt-am-raspberry-pi-5)\n"
            "- **System → Konsole → Videotreiber** · Der Werkstreiber bleibt voreingestellt. ZOCKO Graphics Engine 0.2.0 lässt sich für unterstützte lokale Spiele einmal oder dauerhaft wählen. Bei Problemen Werkstreiber wählen und das Spiel neu starten.\n"

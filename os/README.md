@@ -1,4 +1,4 @@
-# ZOCKO OS 0.12.28 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.12.29 · Testabbilder mit A/B-Updates
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Wer Android im Hintergrund genutzt hat, sollte dort zuerst Spielstände sichern und sich abmelden. Die bisherige Umgebung lässt sich nach dem Update nicht mehr öffnen. Die Daten bleiben auf der Karte. [Hinweise zum Wechsel](android/README.md)
 
@@ -6,22 +6,22 @@ Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zw
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.28-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.28-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.28-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.29-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.29-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.29-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
 ## Quellstand und Lizenzen
 
-Für ZOCKO OS 0.12.28 gilt [dieser Quellstand](https://github.com/NexoWatt/ZOCKO/tree/v0.12.28). Kipu & Taro ist ein eigenständiges Spiel mit eigenen Nutzungsbedingungen. Sein Quellcode ist nicht Teil dieses Archivs.
+Für ZOCKO OS 0.12.29 gilt [dieser Quellstand](https://github.com/NexoWatt/ZOCKO/tree/v0.12.29). Kipu & Taro ist ein eigenständiges Spiel mit eigenen Nutzungsbedingungen. Sein Quellcode ist nicht Teil dieses Archivs.
 
 ## Grafik und Takt am Raspberry Pi 5
 
 Die Beta startet mit dem Werkstreiber und den bisherigen Taktgrenzen. Beide Einstellungen sind unabhängig voneinander. Verwende für den ersten Test eine gesicherte Karte und beende laufende Spiele und Übertragungen.
 
 1. Unter **System → Konsole → Videotreiber → 3D-Test** zuerst 720p bei Werkstakt ausprobieren. Der Test vergleicht den Werkstreiber, die ZGE-Basis und die optimierte Fassung. Die Ergebnisse stehen im Dialog. Eine kleinere P95-Bildzeit ist bei gleicher Auflösung besser. [Details zu den Messwerten](zge/3D-Test.md)
-2. Für den ersten Spielstart **ZOCKO Graphics Engine · Test → Einmal** wählen. Das Menü behält seine eigenen Bibliotheken. Bei einem Bildfehler das Spiel beenden, **Werkstreiber** wählen und neu starten. Die Dauerwahl wird nach einem erkannten Absturz zurückgesetzt. Unterstützt wird der integrierte ARM64-Startweg über zocko-retro. Andere lokale Programme können je nach Startweg nur den Shadercache nutzen. Für Cloud-Spiele bleibt der Server zuständig.
+2. Für den ersten Spielstart **ZOCKO Graphics Engine · Test → Einmal** wählen. Das Menü behält seine eigenen Bibliotheken. Bei einem Bildfehler das Spiel beenden, **Werkstreiber** wählen und neu starten. Die Dauerwahl wird nach einem erkannten Absturz zurückgesetzt. Unterstützt werden der integrierte ARM64-Startweg über zocko-retro sowie beide Startwege von ASCHORBIT auf dem Pi 5. Andere lokale Programme können je nach Startweg nur den Shadercache nutzen. Für Cloud-Spiele bleibt der Server zuständig.
 3. **System → Konsole → Übertaktung** zeigt die Zielwerte 2800 MHz für die CPU und 1050 MHz für den 3D-Block V3D. **Einschalten & neu starten** startet einen Versuch im selben Systemslot. War der letzte Start ein Update-Test, zuerst einmal normal neu starten. Während eines Updates oder bei einer Temperatur- oder Stromwarnung den Versuch verschieben.
 4. Zum Beenden **Ausschalten & neu starten** wählen. Auch der nächste normale Neustart verwendet wieder die Werkseinstellungen. Bleibt der Pi beim Teststart hängen, einen normalen Neustart durchführen. Das System ändert ausschließlich die einmalige Testkonfiguration und lässt config.txt unverändert. Während des Versuchs sind Systeminstallation, Slotwechsel und Speichererweiterung gesperrt.
 
@@ -33,7 +33,7 @@ Die Beta startet mit dem Werkstreiber und den bisherigen Taktgrenzen. Beide Eins
 
 Öffne **Store → Kostenlose Spiele → Kipu & Taro – Die Windinseln**.
 
-**Auf 1.7.0 wechseln** · Beende das Spiel, installiere das Systemupdate auf ZOCKO OS 0.12.28 und wähle nach dem Neustart im Store **Aktualisieren**. Bestätige den Vorgang. Bis dahin bleibt deine bisherige Version über die Bibliothek spielbar. Die drei Speicherplätze, Sterne und Medaillen bleiben erhalten. Die Strecken und Kontrollpunkte aus 1.6.0 ändern sich nicht. Bei einem direkten Wechsel von 1.5.0 beginnen die Bestzeiten für die verlängerten Strecken neu.
+**Auf 1.7.0 wechseln** · Beende das Spiel, installiere das Systemupdate auf ZOCKO OS 0.12.29 und wähle nach dem Neustart im Store **Aktualisieren**. Bestätige den Vorgang. Bis dahin bleibt deine bisherige Version über die Bibliothek spielbar. Die drei Speicherplätze, Sterne und Medaillen bleiben erhalten. Die Strecken und Kontrollpunkte aus 1.6.0 ändern sich nicht. Bei einem direkten Wechsel von 1.5.0 beginnen die Bestzeiten für die verlängerten Strecken neu.
 
 **Goldhelme und Rotoren** · Der farbige Ring zeigt, wo ein Wurf landet. Springe aus der Flugbahn oder sprinte mit **B** in das Geschoss, um es zurückzuschicken. Blaue Perlen springen einmal weiter. Rote Beeren platzen mit Verzögerung. An drehenden und schwingenden Armen sind nur die roten Spitzen gefährlich. Ein Sprint gegen eine Spitze hält den Arm kurz an. Solange er blau leuchtet, kannst du vorbeilaufen.
 
@@ -56,7 +56,31 @@ ZOCKO OS bleibt Open Source. Für das mit ZOCKO OS bereitgestellte Spiel gelten 
 
 ## Premium auf dem Pi 5 und PC testen
 
-Unter **Store → Premium-Spiele** sind in dieser Beta noch keine Titel veröffentlicht.
+### Testspiele per USB installieren und aktualisieren
+
+Diese Funktion braucht einmalig ein signiertes Systemupdate mit dem öffentlichen Spieleschlüssel. Anschließend lassen sich kompatible Spiele für Pi 5 und PC unabhängig von der ZOCKO-Version aktualisieren. Der Bereich **Softwareupdate** ist weiterhin für das Betriebssystem zuständig.
+
+1. Kopiere die signierten Dateien mit der Endung `.zgame` in `ROMs/ZOCKO-Spiele/` auf einen Spielestick. Für große Pakete ab 4 GiB verwende exFAT. Du kannst mehrere Spiele und beide Prozessorvarianten auf demselben Stick mitnehmen.
+2. Wenn du einen privaten Testpass hast, verbinde zuerst den Spielestick wie in Schritt 3 und wähle **Store → Premium → USB-Testpass aktivieren**. Alternativ kannst du **Entwicklercode → Test starten** verwenden. Ein Neustart beendet die Freischaltung. Deine Spiele bleiben installiert.
+3. Öffne **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen**. Bei mehreren Treffern führt **ZOCKO-Spiele öffnen** zur Auswahl. Wähle das Spiel und bestätige **Installieren** oder **Aktualisieren**. Die Versionsnummern und der freie Speicher stehen vor dem Start im Menü.
+4. Warte die Erfolgsmeldung ab und wähle **Sicher auswerfen**. Starte das Spiel unter **Bibliothek → Lokal**. Für ein Update beende zuerst das Spiel und stecke den Stick mit der neueren Fassung ein. Die bisherige Fassung bleibt bis zum erfolgreichen Wechsel erhalten.
+5. Lege Testpakete und Systemupdates getrennt ab. Bei Fehlern nutze die Hinweise im USB-Menü. Für eine geänderte Fassung muss die Versionsnummer steigen. Eine neue Spiel-ID erzeugt einen eigenen Eintrag.
+
+Für das Entwicklerteam erzeugt `packaging-tools/zocko-game.py` signierte Spiele. Mit `--cover Titel.webp` reist das lokale Titelbild im signierten Paket mit. `packaging-tools/zocko-stick.py` kopiert und prüft Testpakete. Nur der öffentliche RSA-Spieleschlüssel steht in `os/menu/game-publisher.pub`. Ohne ihn bleiben die allgemeinen Pakete gesperrt. Der private Schlüssel gehört ausschließlich auf den Entwicklungsrechner. Der Installationsordner ist für geprüfte Programmdateien reserviert. Spielstände in neuen Spielen gehören nach `ZOCKO_SAVE_DIR`. Testpakete werden nicht ins Netz übertragen.
+
+Ein persönlicher Testpass liegt separat als `ROMs/ZOCKO-Spiele/ZOCKO-Entwicklertest.zpass` auf dem privaten Stick. Er gilt für die ausgewiesene Systemversion ohne eingerichtete Kasse. ZOCKO prüft den Pass erst auf ausdrückliche Auswahl. Die Freischaltung endet über **Entwicklertest beenden** oder beim Launcher-Neustart. Wer eine Kopie des Passes hat, kann den Test in dieser Version ebenfalls aktivieren. Gib ihn nicht weiter.
+
+### ASCHORBIT vom USB-Stick installieren
+
+Für aktuelle `.zgame`-Pakete gilt der Ablauf oben. Der folgende separate Weg ist für den privaten Test mit dem ursprünglichen ZIP vorgesehen. Die Spieledateien werden separat verteilt. Das normale signierte Systemupdate auf der vorhandenen ZOCKO-Karte ergänzt die Unterstützung. Wer das System selbst per USB aktualisiert, entfernt nach dem erfolgreichen Neustart die beiden Update-Dateien aus dem Hauptverzeichnis, bevor derselbe Stick als Spielespeicher verwendet wird.
+
+1. Aktiviere die Testfreischaltung für diese Launcher-Sitzung unter **Store → Premium → Entwicklercode → Test starten**. Halte mindestens 224 MiB auf der Datenpartition frei.
+2. Kopiere das unveränderte ZIP nach `ROMs/ZOCKO-Spiele/` auf einen separaten FAT32- oder exFAT-Stick. Auf dem Pi 5 heißt es `ASCHORBIT-USB-0.3.1-ARM64.zip`, auf dem PC `ASCHORBIT-USB-0.3.1-x86_64.zip`.
+3. Wähle **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen → ASCHORBIT installieren** und bestätige mit **Installieren**. Nach Abschluss kannst du den Stick sicher auswerfen. Starte das Spiel unter **Bibliothek → Lokal**.
+4. Zum Ausprobieren vor der Installation findest du unter **Store → Premium-Spiele → ASCHORBIT** auch **Vom USB-Stick spielen**. Lass den Stick während der Sitzung angeschlossen. Beide Wege verwenden denselben lokalen Spielstand.
+5. Im Spiel startet **Einstellungen → Boss-Stresstest** die Messung. Die letzte Auswertung steht nach dem Beenden im Store. Die vollständigen Berichte bleiben im lokalen Spielprofil unter `~/.local/share/ZOCKO/Aschorbit/Messungen/`. Bei der Deinstallation bleiben Spielstände und Messungen erhalten.
+
+### Premium aktivieren
 
 Unter **Store → Premium** kannst du dir die Funktionen ansehen. Mit **Entwicklercode → Test starten** und deinem persönlichen Code schaltest du sie für diese Launcher-Sitzung frei. **Entwicklertest beenden** oder ein Neustart des Launchers beendet den Test. In der Beta ist keine Kasse eingerichtet.
 
@@ -120,7 +144,7 @@ Das Systemmenü hat vier Bereiche. **Konsole** enthält Softwareupdate, Grafik, 
 
 | Auswahl | Funktion |
 | --- | --- |
-| ZOCKO-Spiele | [Kipu & Taro installieren](#kipu-und-taro-installieren), starten oder vom Gerät entfernen. |
+| ZOCKO-Spiele | [Kipu & Taro installieren](#kipu-und-taro-installieren) oder [ASCHORBIT vom USB-Stick installieren](#aschorbit-vom-usb-stick-installieren). |
 | Linux-Spiele | SuperTux, SuperTuxKart, OpenTTD, Pingus, The Battle for Wesnoth und Luanti mit passenden Paketen für ARM64 oder x86-64. Bei Luanti wählst du nach dem Start unter **Inhalte** ein Spiel aus. |
 | PortMaster | Durchsuche den [Katalog vom 19.12.2026](https://github.com/PortsMaster/PortMaster-New/releases/tag/2026-12-19_2234) nach Name oder Genre. Falls er im Abbild fehlt, wähle **Gesamtkatalog laden**. Der [Filter **Mit ZOCKO-Startweg**](menu/PORTMASTER.md) zeigt geprüfte Installationswege für 25 LÖVE-Titel sowie zugeordnete Linux-Alternativen. Der CPU-Filter zeigt nur die Architekturangaben des Anbieters. Die Katalogsuche läuft lokal. ZOCKO führt keine fremden Startskripte aus. |
 | Weitere Optionen → Android auf dem Pi 5 | Experimenteller [Einmalstart von USB](android/README.md) mit einem eigenen Android-Laufwerk und ZOCKO auf microSD. Der Pi startet neu. Android benötigt ein separates Abbild. |
@@ -253,7 +277,7 @@ Der interne Spieler startet Spiele mit Ton und merkt sich die letzte manuelle Wa
 
 **Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.28. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.29. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
 
 Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
@@ -463,8 +487,8 @@ Der aktuelle Abbildhelfer im Hauptzweig installiert die 12 Kerne beim Erstellen 
 **Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 12 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 12 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.28-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.28-Pi5-56.img.xz
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.28-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.28-PC-56.img.zst
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.29-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.29-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.29-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.29-PC-56.img.zst
 ```
 
 Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
@@ -577,9 +601,9 @@ Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
 Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
 Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
 
-Auf neu geschriebenen 0.12.28-Karten zeigen beide Startdateien zuerst auf A.
+Auf neu geschriebenen 0.12.29-Karten zeigen beide Startdateien zuerst auf A.
 Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
-Der installierte 0.12.28-Updater prüft die Pi-Dateien nach der Installation
+Der installierte 0.12.29-Updater prüft die Pi-Dateien nach der Installation
 und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
 das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
 ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
@@ -599,7 +623,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 **Die erste Aktualisierung** schreibt von A nach B. Während der Vorbereitung bleibt A das Startsystem. Erst nach **Neustart zum Testen** und erfolgreicher Bestätigung der Oberfläche wird B zum Standard. Die nächste Aktualisierung schreibt von B nach A. Bei normalen Neustarts bleibt das zuletzt bestätigte System aktiv.
 
-**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.28 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
+**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.11.7 auf 0.12.29 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Für eine Rückkehr von 0.11.7 auf die neuere Version verwende erneut das signierte Update.
 
 **Grenzen** · Auf einer frisch geschriebenen SD-Karte ist B noch leer. Es gibt nur einen Vorgänger. Bei der nächsten Installation wird der inaktive Systembereich überschrieben und die dortige Version geht verloren. Während ein Update vorbereitet ist, steht die Rückkehr nicht zur Verfügung. Beliebige ältere Pakete über USB bleiben gesperrt. Die erste Version mit manueller Rückkehr erkennt den geprüften Vorgänger 0.11.7. Eine vorhandene 0.11.4 wird dadurch nicht zum auswählbaren Vorgänger.
 
@@ -648,7 +672,7 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.28 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.29 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für die Zwischenkopie und die neuen Startdateien gelten die [Speicheranforderungen](#update-bei-wenig-speicher).
@@ -656,11 +680,11 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.28 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.29 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.12.28. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.12.29. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Die [Bauanleitung für Remote Play](ps-pair/README.md) beschreibt den zusätzlichen Kopplungshelfer, den ZOCKO-Stil und die Lizenzhinweise.
 
@@ -677,7 +701,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.28-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.29-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

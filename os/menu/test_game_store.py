@@ -58,7 +58,10 @@ class GameStore(unittest.TestCase):
         import tempfile
         catalogue = {k: g for k, g in games.GAMES.items() if g.distribution is not None}
         self.assertIn("kipu", catalogue)
-        self.assertEqual(set(install.game_covers(games.GAMES)), set(catalogue))
+        builtins = install.game_covers(games.GAMES)
+        self.assertEqual(set(builtins), set(catalogue))
+        self.assertEqual(builtins["aschorbit"], "")
+        self.assertFalse((install.HERE / "covers/aschorbit.webp").exists())
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             extra = dict(kipu=games.KIPU, nextgame=replace(games.KIPU, premium_required=True))

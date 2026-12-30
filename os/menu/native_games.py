@@ -1,4 +1,4 @@
-"""Install a fixed catalogue into the user's ext4 partition, never the OS.
+"""Install OS titles and signed studio games into the user's ext4 partition, never the OS.
 
 Alpine verifies both repositories and packages. PortMaster games use a pinned
 release archive and the Alpine LÖVE runtime, never an upstream shell launcher.
@@ -22,6 +22,8 @@ import zipfile
 
 from types import ModuleType
 import zocko_games
+import aschorbit
+import studio_games
 
 HOME = Path.home()
 STORE = HOME / ".local/share/zocko-native"
@@ -48,7 +50,7 @@ class Game:
     payload: str = ""
     archive: str = ""
     # Only signed OS code can register a native package reader and access tier.
-    distribution: ModuleType | None = None
+    distribution: ModuleType | studio_games.Product | None = None
     premium_required: bool = False
 
 
@@ -65,6 +67,8 @@ KIPU = Game("Kipu & Taro – Die Windinseln", "Jump ’n’ Run · 1–2 Spieler
 # self-contained LÖVE 11.5 ports have a matching launch recipe here.
 GAMES = {
     "kipu": KIPU,
+    "aschorbit": Game("ASCHORBIT", "3D-Shooter · USB-Test · 1–2 Spieler",
+                      224, (), aschorbit.LAUNCHER, "ASCHORBIT.pck", distribution=aschorbit, premium_required=True),
     "supertux": Game("SuperTux", "Jump ’n’ Run · Gamepad oder Tastatur", 640,
                      ("supertux",), "supertux2", "usr/share/games/supertux2"),
     "supertuxkart": Game("SuperTuxKart", "Kartrennen · Gamepad oder Tastatur", 1600,
@@ -315,6 +319,10 @@ def _valid(game, root, arch):
 
 
 def _argv(game, root):
+    if isinstance(game.distribution, studio_games.Product):
+        return game.distribution.argv(root)
+    if game.distribution is aschorbit:
+        return aschorbit.command(root, root.parent.name)
     if game.distribution is not None:
         return [str(_executable(game, root))]
     args = ["/bin/busybox", "env", f"LD_LIBRARY_PATH={root}/usr/lib:{root}/lib"]
@@ -395,6 +403,11 @@ def _worker(key, game, target, arch, remove, download=False):
 
 
 def _running(game, target):
+    if isinstance(game.distribution, studio_games.Product):
+        return (studio_games.running(target) or
+                (target.name == "aschorbit" and aschorbit.running(aschorbit.PORTABLE)))
+    if game.distribution is aschorbit:
+        return aschorbit.running(target) or aschorbit.running(aschorbit.PORTABLE)
     executables = {str(_executable(game, target))}
     if game.distribution is not None:
         # Spielen.sh replaces itself with the bundled runtime via exec.
@@ -415,15 +428,19 @@ def request(data):
     if action in ("native-status", "native-cancel"):
         if set(data) != {"action"}:
             return {"ok": False}
-    elif type(key) is not str or key not in GAMES:
+    elif type(key) is not str or not (key in GAMES or studio_games.SLUG.fullmatch(key)):
         return {"ok": False}
     elif action == "native-play":
         if set(data) != {"action", "id"}:
             return {"ok": False}
+    elif action == "native-install" and "token" in data:
+        if (set(data) != {"action", "id", "confirm", "token"} or data["confirm"] != "yes"
+                or type(data["token"]) is not str or not re.fullmatch("[0-9a-f]{64}", data["token"])):
+            return {"ok": False}
     elif (action not in ("native-install", "native-remove") or set(data) != {"action", "id", "confirm"}
           or (data["confirm"] != "yes" and not (
               data["confirm"] == "download" and action == "native-install"
-              and GAMES[key].distribution is not None and not GAMES[key].premium_required))):
+              and key in GAMES and GAMES[key].distribution is not None and not GAMES[key].premium_required))):
         return {"ok": False}
 
     arch = os.uname().machine
@@ -436,7 +453,7 @@ def request(data):
         free = shutil.disk_usage(HOME).free // MIB
         ready = os.access(APK, os.X_OK) and any(KEYS.glob("*.pub"))
         with _lock:
-            return _dispatch(action, key, arch, base, free, ready, data.get("confirm") == "download")
+            return _dispatch(action, key, arch, base, free, ready, data.get("confirm") == "download", data.get("token"))
     except (OSError, RuntimeError):
         return {"ok": False, "error": "Ungültiger Spieleordner."}
 
@@ -452,10 +469,11 @@ def _premium_access():
         return False
 
 
-def _dispatch(action, key, arch, base, free, ready, download=False):
+def _dispatch(action, key, arch, base, free, ready, download=False, token=None):
+    catalogue, errors = studio_games.catalogue(base, arch, GAMES, Game)
     games = []
     entitled = None
-    for slug, game in GAMES.items():
+    for slug, game in catalogue.items():
         path = base / slug
         stage = path.with_suffix(".partial")
         installed = _valid(game, path, arch)
@@ -480,23 +498,35 @@ def _dispatch(action, key, arch, base, free, ready, download=False):
                 reason = f"{game.mb} MiB freier Speicher erforderlich."
             else:
                 reason = package_error
-        if game.premium_required:
+        if game.distribution is aschorbit:
+            # A temporary USB launch never consumes the install budget.
+            fields.update(usbPlayable=not installed and fields["packageAvailable"],
+                          installSpace=free >= game.mb)
+        if isinstance(game.distribution, studio_games.Product):
+            fields["installSpace"] = free >= game.mb
+            if not fields["entitled"]:
+                reason = package_error
+        elif game.premium_required:
             # Never distribute paid titles from a public mirror in this private test.
             if fields.get("sourceMode") == "cloud":
                 fields.update(packageAvailable=False, sourceMode="local")
                 if not installed or fields.get("updateAvailable"):
                     reason = "Für dieses Spiel wurde noch kein privater Download freigegeben."
-            if entitled is None:
+            deferred = (game.distribution is aschorbit and key != slug and not installed
+                        and not fields.get("packageAvailable"))
+            if not deferred and entitled is None:
                 entitled = _premium_access()
-            fields.update(premiumRequired=True, freeGame=False, entitled=entitled)
-            if not entitled:
+            fields.update(premiumRequired=True, freeGame=False, entitled=False if deferred else entitled)
+            if deferred:
+                fields["packageFirst"] = True
+            elif not entitled:
                 reason = "Für dieses Spiel ist eine aktive Premium-Freischaltung nötig."
         games.append(dict(id=slug, name=game.name, detail=game.detail, mb=game.mb,
                           **fields,
                           installed=installed, removable=removable, available=not reason, reason=reason))
 
     def result(error=""):
-        return dict(ok=not error, arch=arch, free=free, games=games, error=error, **_state)
+        return dict(ok=not error, arch=arch, free=free, games=games, usbErrors=errors, error=error, **_state)
 
     if action == "native-status":
         return result()
@@ -506,16 +536,31 @@ def _dispatch(action, key, arch, base, free, ready, download=False):
         return result()
     if _state["busy"]:
         return result("Bitte den laufenden Vorgang abwarten.")
-    game, target = GAMES[key], base / key
+    if key not in catalogue:
+        return result(studio_games.CHANGED)
+    game, target = catalogue[key], base / key
     entry = next(g for g in games if g["id"] == key)
-    if game.premium_required and action != "native-remove" and not entry.get("entitled"):
+    if action == "native-install":
+        if entry.get("usbGame"):
+            if not token or token != entry["packageToken"] or not entry["packageAvailable"]:
+                return result(studio_games.CHANGED)
+        elif token is not None:
+            return result(studio_games.CHANGED)
+    if ((game.premium_required or entry.get("developerRequired"))
+            and action != "native-remove" and not entry.get("entitled")):
         return result(entry["reason"])
     if action == "native-play":
-        if not entry["installed"]:
-            return result("Bitte zuerst installieren.")
+        if entry["installed"]:
+            argv = _argv(game, target)
+            if game.distribution is aschorbit and not aschorbit.valid(target, arch, MACHINES[arch], full=True):
+                return result("Spielprüfung fehlgeschlagen. Bitte vom Stick neu installieren.")
+        elif game.distribution is aschorbit and entry.get("usbPlayable"):
+            argv = aschorbit.command(aschorbit.PORTABLE, arch)
+        else:
+            return result(entry["reason"] if game.distribution is aschorbit else "Bitte zuerst installieren.")
         import zocko_os
         try:
-            zocko_os.launch_native(_argv(game, target), session_id="zlocal:native:"+key)
+            zocko_os.launch_native(argv, session_id="zlocal:native:"+key)
         except ValueError as exc:
             return result(str(exc))
         except OSError:

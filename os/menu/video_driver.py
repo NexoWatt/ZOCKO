@@ -146,7 +146,20 @@ def prepare(env,argv):
     game=argv[0]
     if game==WRAPPER and (not argv[-1].startswith('/') or argv.count('-L')!=1 or argv.index('-L')+2>=len(argv) or
         not re.fullmatch(r'/opt/zocko-retro/cores/[a-zA-Z0-9_+-]{1,48}_libretro[.]so',argv[argv.index('-L')+1])):return False
-    compatible=_native(argv) or (game==WRAPPER and '-L' in argv)
+    # Accept only the two exact Godot recipes after the OS session check.
+    # An unrecognised invocation must not consume a one-off driver selection.
+    orbit = game.endswith('/ASCHORBIT')
+    if orbit:
+        import aschorbit
+        import native_games
+        root = native_games.STORE / 'aarch64/aschorbit'
+        if (env.get('LD_LIBRARY_PATH') != str(RETRO)
+                or env.get('LIBGL_DRIVERS_PATH') != str(RETRO / "dri")
+                or not env.get('ZOCKO_ORBIT_SESSION')
+                or argv not in (aschorbit.command(root, 'aarch64'),
+                                aschorbit.command(aschorbit.PORTABLE, 'aarch64'))):
+            return False
+    compatible=orbit or _native(argv) or (game==WRAPPER and '-L' in argv)
     if any(k in env for k in ('LIBGL_ALWAYS_SOFTWARE','MESA_LOADER_DRIVER_OVERRIDE','ZGE_DRIVER','ZGE_SESSION','ZGE_OPT','ZGE_BO_PROBES','ZGE_BO_STATS','VK_DRIVER_FILES','VK_ICD_FILENAMES')):return False
     try:
         with _lock() as fd:
@@ -160,6 +173,9 @@ def prepare(env,argv):
             nonce=secrets.token_hex(16) if mode=='zge' else ''
             _save(fd,'stock',pending=nonce)  # safe even after power loss
             env.update(ZGE_DRIVER=VERSION,ZGE_OPT='1',ZGE_BO_PROBES='3',ZGE_BO_STATS='1')
+            if orbit:
+                env.update(LD_LIBRARY_PATH=f'{BUNDLE}:{RETRO}',
+                           LIBGL_DRIVERS_PATH=str(BUNDLE / 'dri'))
             if nonce:env['ZGE_SESSION']=nonce
             return True
     except (OSError,ValueError,RuntimeError):return False
