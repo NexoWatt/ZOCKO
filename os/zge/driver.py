@@ -6,7 +6,7 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ARCHIVE = HERE / 'pi5-arm64.tar.xz'
-SHA = '045d694775cc445415dce4d3d4af194b6e2b2fb3d610d52dfd6f1da218aefc39'
+SHA = '40767de5af755d99003f623f5de69f15e38e5637ccc98f18304b6a83f8eb6d76'
 LIBS = ('libEGL_mesa.so.0', 'libGLX_mesa.so.0', 'libvulkan_broadcom.so',
         'libgallium-25.0.7.so', 'libxcb-keysyms.so.1', 'dri/v3d_dri.so',
         'dri/vc4_dri.so', 'dri/zink_dri.so')

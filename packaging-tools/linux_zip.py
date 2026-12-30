@@ -6,7 +6,7 @@ import sys
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.12.29'
+VERSION = '0.12.30'
 FILES = ('linux/launcher.py', 'linux/install.py', 'linux/pcsetup.py', 'linux/winegames.py',
          'linux/heroicgames.py', 'linux/secureupdate.py', 'linux/update-public.pem',
          'linux/catalog.json', 'linux/mark.svg', 'linux/README.md', 'linux/RETRO.md',

@@ -32,16 +32,17 @@ CACHE = Path("/virtual/cache")
 SAFE = dict(temp_c=60, throttled=0, available_mib=1024, cpu_mhz=2400, v3d_mhz=960)
 
 
-def frame(api="gles", height=720, n=30):
+def frame(api="gles", height=720, n=30, heavy=False):
     return dict(width=height*16//9, height=height, api="gles" if api == "zink" else api,
                 renderer="zink (V3D 7.1)" if api == "zink" else "V3D 7.1",
+                heavy=heavy, draws_per_frame=480*(1+heavy), draw_calls_per_frame=576*(1+heavy),
                 checksum="1234abcd", samples_us=[17000] * n)
 
 
 def marker(api, mode):
     if mode == "stock":
         return ""
-    return "ZGE 0.2.0 %s opt=%d\n" % ("v3d" if api == "gles" else "v3dv", mode == "zge")
+    return "ZGE 0.3.0 %s opt=%d\n" % ("v3d" if api == "gles" else "v3dv", mode == "zge")
 
 
 class Integrity(unittest.TestCase):
@@ -63,7 +64,7 @@ class Integrity(unittest.TestCase):
                     probe.command(api, "stock", 1080, 60, CACHE)
 
     def test_real_probes_environment_and_loader(self):
-        poisoned = ("LD_PRELOAD LD_LIBRARY_PATH ZGE_OPT VK_DRIVER_FILES VK_ICD_FILENAMES "
+        poisoned = ("LD_PRELOAD LD_LIBRARY_PATH ZGE_OPT VK_DRIVER_FILES VK_ICD_FILENAMES D3D_ALWAYS_SOFTWARE "
                     "MESA_LOADER_DRIVER_OVERRIDE LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER "
                     "__GLX_VENDOR_LIBRARY_NAME __EGL_VENDOR_LIBRARY_FILENAMES ZINK_DEBUG "
                     "V3D_DEBUG V3DV_DEBUG DRI_PRIME GBM_BACKEND EGL_PLATFORM")
@@ -87,10 +88,15 @@ class Integrity(unittest.TestCase):
                                 self.assertEqual(env["EGL_PLATFORM"], "surfaceless")
                                 self.assertEqual(env.get("MESA_LOADER_DRIVER_OVERRIDE"),
                                                  "zink" if api == "zink" else None)
+                                self.assertEqual(env.get("GALLIUM_DRIVER"), "zink" if api == "zink" else None)
+                                self.assertNotIn("LIBGL_KOPPER_DISABLE", env)
+                                if api=="zink":
+                                    self.assertEqual(env.get("VK_ICD_FILENAMES"),env.get("VK_DRIVER_FILES"))
                                 if installed:
                                     lib = probe.RETRO / "lib"
                                     path = str(lib) if mode == "stock" else f"{driver}:{lib}"
-                                    self.assertEqual(args[:-5], [str(lib/"ld-linux-aarch64.so.1"),
+                                    preload = ["--preload", str(lib/"libvulkan.so.1")] if api == "zink" else []
+                                    self.assertEqual(args[:-5], [str(lib/"ld-linux-aarch64.so.1"), *preload,
                                                      "--inhibit-cache", "--library-path", path])
                                     self.assertEqual(env["__EGL_VENDOR_LIBRARY_FILENAMES"],
                                                      str(probe.RETRO/"50_mesa.json"))
@@ -125,7 +131,7 @@ class Measurements(unittest.TestCase):
                          dict(p50_ms=2, p95_ms=33.334, p99_ms=33.334, mean_ms=17.417, over_33ms=1))
 
     def test_decode_invalid_output(self):
-        changes = [dict(width=1920), dict(height=1080), dict(api="vulkan"), dict(checksum=""),
+        changes = [dict(width=1920), dict(height=1080), dict(api="vulkan"), dict(heavy=True), dict(draws_per_frame=42), dict(checksum=""),
                    dict(checksum=1), dict(samples_us=[1]*29), dict(samples_us="123"),
                    *[dict(samples_us=[1]*29+[x]) for x in (False, 1.5, 0, -1, None)],
                    *[dict(renderer=r) for r in ("unknown", "V3D llvmpipe", "VideoCore software",
@@ -156,6 +162,26 @@ class Measurements(unittest.TestCase):
                 probe.monitor(pi, rows)
             self.assertEqual(rows[-1], pi.sample.return_value)
         self.assertEqual(len(rows), 6)
+
+    def test_stress_fails_closed(self):
+        for key in ("temp_c", "throttled", "available_mib"):
+            pi=Mock()
+            pi.sample.return_value=dict(SAFE,**{key:None})
+            with self.subTest(key=key),self.assertRaises(probe.Stop):
+                probe.monitor(pi,[],stress=True)
+
+    def test_heavy_geometry_checked_and_impostors_rejected(self):
+        for api in probe.APIS:
+            info=frame(api,heavy=True)
+            self.assertEqual(probe.decode(info,"",api,"stock",720,30,True)["measurement"],info)
+            with self.assertRaises(probe.Invalid):
+                probe.decode(frame(api),"",api,"stock",720,30,True)
+            key="draw_calls_per_frame" if api=="vulkan" else "draws_per_frame"
+            info[key]//=2
+            with self.assertRaises(probe.Invalid):
+                probe.decode(info,"",api,"stock",720,30,True)
+        with self.assertRaises(probe.Invalid):
+            probe.decode(frame(),"ZGE 0.2.0 v3d opt=1", "gles","stock",720,30)
 
     def test_rotation(self):
         self.assertEqual([probe.order(i) for i in range(4)],
@@ -189,6 +215,27 @@ class Processes(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.launch()
 
+    def test_early_and_periodic_sensor_samples(self):
+        self.child.communicate.side_effect=[
+            probe.subprocess.TimeoutExpired("test",.15),
+            probe.subprocess.TimeoutExpired("test",.5),
+            (json.dumps(frame()).encode(),b"")]
+        self.launch()
+        self.assertEqual([c.kwargs["timeout"] for c in self.child.communicate.call_args_list],[.15,.5,.5])
+        self.assertEqual(self.pi.sample.call_count,4)
+
+    def test_heavy_process_and_dri(self):
+        args,env=probe.command("zink","base",720,120,CACHE,True,True)
+        self.assertEqual(args[-1],"--heavy")
+        self.assertEqual(env["MESA_LOADER_DRIVER_OVERRIDE"],"zink")
+        self.assertEqual(env["GALLIUM_DRIVER"],"zink")
+        self.assertEqual(env["LIBGL_KOPPER_DISABLE"],"1")
+        self.assertNotIn("LIBGL_ALWAYS_SOFTWARE",env)
+        self.pi.sample.return_value=dict(SAFE,throttled=None)
+        with self.assertRaises(probe.Stop):
+            probe.launch(self.pi,"gles","stock",720,120,CACHE,[],heavy=True)
+        self.spawn.assert_not_called()
+
     def test_heat_before_start(self):
         self.pi.sample.return_value = dict(SAFE, temp_c=76)
         with self.assertRaises(probe.Stop):
@@ -214,6 +261,17 @@ class Processes(unittest.TestCase):
                 self.launch()
         self.child.terminate.assert_called_once()
 
+    def test_stress_hung_or_crashed_process_stops_immediately(self):
+        self.child.returncode=-11
+        with self.assertRaisesRegex(probe.Stop,"unerwartet"):
+            probe.launch(self.pi,"gles","stock",720,120,CACHE,[],heavy=True)
+        self.child.communicate.side_effect=probe.subprocess.TimeoutExpired("test",.15)
+        self.child.poll.return_value=None
+        with patch.object(probe.time,"monotonic",side_effect=[0,31]):
+            with self.assertRaisesRegex(probe.Stop,"antwortet nicht"):
+                probe.launch(self.pi,"gles","stock",720,120,CACHE,[],heavy=True)
+        self.child.terminate.assert_called_once()
+
 
 class Suite(unittest.TestCase):
     def setUp(self):
@@ -221,10 +279,10 @@ class Suite(unittest.TestCase):
         self.opts = SimpleNamespace(api="gles", height=720, frames=30, rounds=1)
         self.saved, self.calls = [], []
 
-    def result(self, pi, api, mode, h, n, cache, rows):
+    def result(self, pi, api, mode, h, n, cache, rows, heavy=False, dri=False):
         self.calls.append((api, mode, cache))
         rows.append(SAFE.copy())
-        return probe.decode(frame(api, h, n), marker(api, mode), api, mode, h, n)
+        return probe.decode(frame(api, h, n, heavy), marker(api, mode), api, mode, h, n, heavy)
 
     def run_suite(self, launch=None):
         def save(path, data):
@@ -271,6 +329,123 @@ class Suite(unittest.TestCase):
         self.assertFalse(out["summary"]["gles"]["ok"])
         self.assertEqual(out["runs"][1]["error"], "kein Start")
         self.assertIn("measurement", out["runs"][2])
+
+    def test_fps_uses_total_time_and_p95_delta_uses_stock(self):
+        def measured(*args):
+            row=self.result(*args)
+            # FPS is 100 from total times of 5 ms and 15 ms, not 133 or 67.
+            t=[5000,15000]*15 if args[2]=="stock" else [7500]*30
+            row["measurement"]["samples_us"]=t
+            row["statistics"]=probe.stats(t)
+            return row
+        out=self.run_suite(measured)
+        report=out["summary"]["gles"]
+        self.assertEqual(report["render_fps"],{"stock":100,"base":133.3,"zge":133.3})
+        self.assertEqual(report["p95_change_percent"],{"stock":0,"base":-50,"zge":-50})
+        self.assertIn("-50.0 %",report["text"])
+
+    def test_forced_zink_retry_repeats_all_modes(self):
+        self.opts.api="zink"
+        self.opts.rounds=3
+        routes=[]
+        def start(*args):
+            routes.append((args[2],args[-1]))
+            if args[2]=="base" and not args[-1]:
+                raise probe.Invalid("glprobe: initialize EGL")
+            return self.result(*args)
+        out=self.run_suite(start)
+        self.assertTrue(out["complete"])
+        self.assertEqual(out["zink_route"],"dri3")
+        self.assertEqual(len(out["zink_before_retry"]),2)
+        self.assertEqual(len(out["runs"]),9)
+        self.assertEqual(routes,[("stock",False),("base",False)]+[
+            (m,True) for i in range(3) for m in probe.order(i)])
+        self.assertTrue(out["summary"]["zink"]["ok"])
+
+    def test_zink_failure_does_not_leak_logs_or_mix_drivers(self):
+        self.opts.api="all"
+        def start(*args):
+            if args[1]=="zink" and args[2]=="base":
+                raise probe.Invalid("EGL error <b>arbitrary stderr</b>")
+            return self.result(*args)
+        out=self.run_suite(start)
+        self.assertFalse(out["complete"])
+        self.assertTrue(out["summary"]["vulkan"]["ok"])
+        self.assertFalse(out["summary"]["zink"]["ok"])
+        lines=probe.display(out)
+        self.assertIn("GLES über Zink · Basis · EGL-Start fehlgeschlagen",lines)
+        self.assertNotIn("arbitrary",str(lines))
+
+    def test_stress_repeats_rotations_and_displays_all_results(self):
+        self.opts.api="all"
+        self.opts.stress=True
+        with patch.object(probe.time,"monotonic",side_effect=[0,295,312,312]):
+            out=self.run_suite()
+        self.assertEqual(out["rounds_completed"],6)
+        self.assertEqual(out["duration_seconds"],312)
+        self.assertTrue(out["complete"])
+        self.assertEqual(len(self.calls),54)
+        self.assertTrue(all(r["measurement"]["heavy"] for r in out["runs"]))
+        self.assertTrue(all(len(r["measurement"]["samples_us"])==120 for r in out["runs"]))
+        lines=probe.display(out)
+        self.assertEqual(len(lines),9)
+        self.assertTrue(all(len(line)<=95 for line in lines))
+        self.assertIn("Lasttest · 6 Runden · 312 s",lines[-1])
+        self.assertIn("Render-FPS",lines[2])
+        self.assertIn("V3D 960",lines[-2])
+
+    def test_stress_stops_on_bad_image_or_no_paths(self):
+        self.opts.stress=True
+        def damaged(*args):
+            result=self.result(*args)
+            if args[2]=="base":
+                result["measurement"]["checksum"]="different"
+            return result
+        with self.assertRaisesRegex(probe.Stop,"Kontrollbild"):
+            self.run_suite(damaged)
+        self.assertFalse(self.saved[-1]["complete"])
+        with self.assertRaisesRegex(probe.Stop,"Kein vollständiger Grafikweg"):
+            self.run_suite(probe.Invalid("Treiberkennung fehlt"))
+        self.assertFalse(self.saved[-1]["complete"])
+
+    def test_partial_stress_skips_failed_path(self):
+        self.opts.api="all"
+        self.opts.stress=True
+        def start(*args):
+            if args[1]=='zink':
+                raise probe.Invalid("Treiberkennung fehlt")
+            return self.result(*args)
+        with patch.object(probe.time,"monotonic",side_effect=[0,302,302]):
+            out=self.run_suite(start)
+        self.assertFalse(out["complete"])
+        self.assertTrue(out["summary"]["gles"]["ok"])
+        self.assertFalse(out["summary"]["zink"]["ok"])
+        self.assertEqual(len(out["runs"]),21)
+
+    def test_stress_aborts_on_new_errors_in_later_rounds(self):
+        self.opts.stress=True
+        def late_failure(*args):
+            if len(self.calls)>=3:
+                raise probe.Invalid("EGL error <b>arbitrary stderr</b>")
+            return self.result(*args)
+        with self.assertRaisesRegex(probe.Stop,"Basis · EGL-Start fehlgeschlagen") as aborted:
+            self.run_suite(late_failure)
+        self.assertNotIn("arbitrary",str(aborted.exception))
+        self.assertIn("arbitrary",self.saved[-1]["runs"][-1]["error"])
+        self.assertFalse(self.saved[-1]["complete"])
+
+    def test_boot_fields_and_malformed_uuid(self):
+        self.pi.boot_profile=lambda:"werk"
+        uuid="01234567-89ab-cdef-0123-456789abcdef"
+        with patch.object(probe,"ZOCKO",True),patch.object(probe,"BOOT_ID") as boot:
+            boot.read_text.return_value=uuid+"\n"
+            out=self.run_suite()
+            self.assertEqual(out["boot_id"],uuid)
+            self.assertEqual(out["boot_profile"],"werk")
+            boot.read_text.return_value="sensitive data"
+            self.assertIsNone(probe.boot_id())
+            boot.read_text.side_effect=OSError()
+            self.assertIsNone(probe.boot_id())
 
     def test_partial_report_on_cancel(self):
         for error in (probe.Stop("zu warm"), KeyboardInterrupt()):

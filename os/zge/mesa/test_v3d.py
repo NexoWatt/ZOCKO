@@ -29,7 +29,7 @@ struct set { struct v3d_bo *item[128]; unsigned count, searches; };
 struct v3d_job {
     struct set *bos;
     bool zge_opt;
-    struct v3d_bo *zge_hot[SLOTS];
+    struct v3d_bo *zge_hot[SLOTS][2];
     uint32_t referenced_size, bo_handles_size;
     struct { uintptr_t bo_handles; unsigned bo_handle_count; } submit;
 };
@@ -104,6 +104,15 @@ int main(void) {
         }
         for (unsigned i = 0; i < ARRAY_SIZE(bo); i++) assert(!bo[i].refs);
     }
+    struct set alternates = {0};
+    struct v3d_job paired = {.bos = &alternates, .zge_opt = true};
+    for (unsigned i = 0; i < 2048; ++i)
+        v3d_job_add_bo(&paired, &bo[(i % 2) * 32]);
+    assert(alternates.searches == 2 && alternates.count == 2);
+    assert(bo[0].refs == 1 && bo[32].refs == 1);
+    bo[0].refs--;
+    bo[32].refs--;
+    free((void *)paired.submit.bo_handles);
     struct set s = {0};
     struct v3d_job j = {.bos = &s, .zge_opt = true};
     fail_insert = true;

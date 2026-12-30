@@ -107,7 +107,7 @@
  
 --- a/src/gallium/drivers/v3d/v3d_bufmgr.c
 +++ b/src/gallium/drivers/v3d/v3d_bufmgr.c
-@@ -91,28 +91,26 @@
+@@ -91,28 +91,36 @@
          struct v3d_bo_cache *cache = &screen->bo_cache;
          uint32_t page_index = size / 4096 - 1;
  
@@ -141,7 +141,17 @@
 +                        /* Never reuse a busy buffer. Keep the existing allocation path. */
 +                        if (++n > cache->zge_probes) break;
 +                        if (!v3d_bo_wait(candidate, 0, NULL)) {
-+                                if (n == 1) cache->zge_busy++;
++                                if (n == 1) {
++                                        /* If fewer than one in sixteen busy
++                                         * heads led to reuse, only sample
++                                         * alternatives every eighth miss.
++                                         * Never wait on a busy buffer.
++                                         */
++                                        ++cache->zge_busy;
++                                        if ((cache->zge_busy & 7) &&
++                                            cache->zge_reuse < (cache->zge_busy >> 4))
++                                                break;
++                                }
 +                                continue;
 +                        }
 +                        if (n > 1) cache->zge_reuse++;
@@ -154,7 +164,7 @@
          }
          mtx_unlock(&cache->lock);
          return bo;
-@@ -555,6 +553,11 @@
+@@ -555,6 +563,11 @@
          struct v3d_screen *screen = v3d_screen(pscreen);
          struct v3d_bo_cache *cache = &screen->bo_cache;
  

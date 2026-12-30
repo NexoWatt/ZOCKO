@@ -92,6 +92,8 @@ window.zockoGames=(()=>{
  async function request(data,handler){
    if(['native-play','games-exe'].includes(data.action)&&
       !await osSessions.guard('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id))return;
+   if(data.action==='native-play'&&typeof osGameClock!=='undefined'&&
+      await osGameClock.offer({kind:'native',id:data.id}))return;
    menu(title,data.action==='native-play'&&data.id==='aschorbit'?'ASCHORBIT wird geprüft und gestartet …':'Gerät wird geprüft …',[done]);
    const panel=modal.firstChild;
    let r;

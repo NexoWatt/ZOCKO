@@ -35,7 +35,7 @@
          struct v3d_cl_out *bcl_tile_binning_mode_ptr;
  
          struct v3d_job_key key;
-+        struct v3d_bo *zge_hot[32];
++        struct v3d_bo *zge_hot[32][2];
  };
  
  struct v3d_context {
@@ -49,7 +49,7 @@
  
          v3d_init_cl(job, &job->bcl);
          v3d_init_cl(job, &job->rcl);
-@@ -120,11 +121,26 @@
+@@ -120,11 +121,33 @@
          if (!bo)
                  return;
  
@@ -58,23 +58,30 @@
 +         * as an index, and require pointer identity for a hit. Cache
 +         * positive results only, never pointers into the resizable set.
 +         */
-+        struct v3d_bo **slot = NULL;
++        struct v3d_bo **bucket = NULL;
 +        if (job->zge_opt) {
-+                slot = &job->zge_hot[bo->handle % ARRAY_SIZE(job->zge_hot)];
-+                if (*slot == bo)
++                /* Two entries avoid repeatedly searching the set when
++                 * two commonly bound buffers share the same index.
++                 */
++                bucket = job->zge_hot[bo->handle % ARRAY_SIZE(job->zge_hot)];
++                if (bucket[0] == bo || bucket[1] == bo)
 +                        return;
 +        }
 +
 +        if (_mesa_set_search(job->bos, bo)) {
-+                if (slot)
-+                        *slot = bo;
++                if (bucket) {
++                        bucket[1] = bucket[0];
++                        bucket[0] = bo;
++                }
                  return;
 +        }
  
          v3d_bo_reference(bo);
 -        _mesa_set_add(job->bos, bo);
-+        if (_mesa_set_add(job->bos, bo) && slot)
-+                *slot = bo;
++        if (_mesa_set_add(job->bos, bo) && bucket) {
++                bucket[1] = bucket[0];
++                bucket[0] = bo;
++        }
          job->referenced_size += bo->size;
  
          uint32_t *bo_handles = (void *)(uintptr_t)job->submit.bo_handles;

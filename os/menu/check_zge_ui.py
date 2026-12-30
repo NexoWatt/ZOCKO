@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Exercise the installed Pi menu with simulated benchmark samples in Chromium."""
+import argparse
+import os
+from pathlib import Path
+import runpy
+import shutil
+import sys
+
+from playwright.sync_api import sync_playwright
+
+from install import frontend
+
+
+URL = 'http://127.0.0.1/' + 'a' * 30 + '/'
+DRIVER = 'os:video-driver'
+TEST = DRIVER + ':test:'
+
+
+def report(source, height, fault=False):
+    """Use the shipping text encoder. A format change must reach the table too."""
+    old = sys.path.copy()
+    try:
+        probe = runpy.run_path(str(source / 'os/zge/zge-test'))
+    finally:
+        sys.path[:] = old
+    samples = {'gles': (4000, 3900, 3600), 'vulkan': (5000, 5050, 5250),
+               'zink': (6100, 6150, 6100)}
+    sensor = dict(temp_c=52, throttled=0, arm_measured_mhz=2380, cpu_mhz=2400, v3d_mhz=960)
+    rows = []
+    for cycle in range(3):
+        for api in samples:
+            for mode in probe['order'](cycle):
+                t = samples[api][probe['MODES'].index(mode)] * (2 if height == '1080' else 1)
+                times = [t] * 60
+                row = dict(api=api, mode=mode, cycle=cycle + 1, sensors=[sensor],
+                           measurement=dict(samples_us=times, checksum='ab12'),
+                           statistics=probe['stats'](times))
+                if fault and api == 'zink' and mode == 'base':
+                    row['error'] = 'glprobe: initialize EGL <img src=x>'
+                rows.append(row)
+    result = dict(runs=rows, settings=dict(stress=False), rounds_completed=3, duration_seconds=18,
+                  summary={api: probe['evaluate'](rows, api, 3) for api in samples})
+    return probe['display'](result)
+
+
+class Host:
+    def __init__(self, source):
+        self.html = frontend((source / 'web/index.html').read_text())
+        self.samples = {h: report(source, h) for h in ('720', '1080')}
+        self.failure = report(source, '1080', fault=True)
+        self.calls = []
+        self.mode = 'stock'
+        self.status = dict(ok=True, running=False, lines=[])
+        self.fault = False
+
+    def request(self, route):
+        req = route.request
+        if req.url == URL:
+            return route.fulfill(content_type='text/html', body=self.html)
+        if req.url == URL + 'api/apps':
+            return route.fulfill(json=dict(platform='linux', hardware=dict(model='Raspberry Pi 5', arch='arm64'),
+                                           games=[], apps=[]))
+        if req.url != URL + 'api/os':
+            if req.url.startswith(URL + 'api/'):
+                return route.fulfill(json=dict(ok=False))
+            return route.abort()
+        payload = req.post_data_json
+        action = payload['action']
+        if action.startswith('oc-'):
+            self.calls.append(payload)
+            return route.fulfill(json=dict(ok=True, gameOnly=True, enabled=False, active=False))
+        if not action.startswith('video-driver'):
+            return route.fulfill(json=dict(ok=True, sessions=[]) if action == 'sessions' else dict(ok=False))
+        self.calls.append(payload)
+        if action in ('video-driver-status', 'video-driver-select'):
+            if action == 'video-driver-select':
+                self.mode = payload['mode']
+            return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode))
+        assert action == 'video-driver-benchmark', payload
+        task = payload['task']
+        if task in ('720', '1080'):
+            self.status = dict(ok=True, running=False, height=task, stress=False,
+                               lines=self.failure if self.fault else self.samples[task])
+        elif task in ('stress720', 'stress1080'):
+            self.status = dict(ok=True, running=True, height=task[6:], stress=True, elapsed=72, lines=[])
+        elif task == 'stop':
+            self.status.update(running=False, lines=['Abgebrochen'])
+        else:
+            assert task == 'status', payload
+            if self.status['running']:
+                self.status['elapsed'] += 2
+        return route.fulfill(json=self.status)
+
+    def tasks(self):
+        return [r['task'] for r in self.calls if r['action'] == 'video-driver-benchmark']
+
+
+def check(page, host, preview):
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.route('**/*', host.request)
+    page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
+    page.set_default_timeout(6000)
+    page.goto(URL)
+    page.locator('[data-action="page:3"]').first.click()
+    page.locator('.os-title', has_text='Raspberry Pi 5').wait_for()
+    page.locator('[data-action="os:video-driver"]').first.click()
+
+    def pad(keys):
+        for key in keys.split():
+            page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}", key)
+        assert not errors, errors
+
+    def selected(action):
+        page.locator('#popup .sel[data-action="' + action + '"]').wait_for()
+
+    def fit():
+        # Include both compact handheld layouts and TV aspect ratios.
+        for w, h in ((800, 480), (480, 854), (1920, 1080), (3840, 2160), (1280, 720)):
+            page.set_viewport_size(dict(width=w, height=h))
+            overflow = page.evaluate("""() => [...document.querySelectorAll(
+                '#popup .dialog, #popup button, #zge-result, #zge-result td, #zge-result th')]
+                .filter(el=>el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)
+                .map(el=>[el.tagName,el.className,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight])""")
+            assert not overflow, ((w, h), overflow)
+
+    selected(DRIVER + ':stock')
+    assert page.locator('#zge-drivers button').count() == 4
+    fit()
+    pad('down a')
+    selected(DRIVER)
+    assert 'Automatisch pro Spiel' in page.inner_text('#modal-title')
+    assert not any(c['action'] == 'video-driver-select' for c in host.calls)
+    pad('a')
+    selected(DRIVER + ':stock')
+    pad('down a')
+    selected(DRIVER)
+    pad('right')
+    selected(DRIVER + ':save:auto')
+    pad('a')
+    selected(DRIVER + ':auto')
+    assert page.locator('#zge-drivers [aria-pressed=true]').all_text_contents() == [
+        page.locator('#zge-drivers .sel').text_content()]
+    assert 'Gespeichert' in page.inner_text('#popup p')
+    assert [r for r in host.calls if r['action'] == 'video-driver-select'] == [
+        dict(action='video-driver-select', mode='auto')]
+    pad('down down down')
+    selected(DRIVER + ':check')
+    pad('a')
+    selected(DRIVER)
+    assert host.tasks() == ['status']
+
+    for height in ('720', '1080'):
+        pad('right' if height == '720' else 'right right')
+        selected(TEST + height)
+        pad('a')
+        page.locator('#modal-title', has_text=height + 'p').wait_for()
+        selected(DRIVER)
+        assert host.tasks()[-1] == height
+        table = page.get_by_role('table', name='P95-Bildzeiten und Render-FPS')
+        assert table.locator('thead th').all_text_contents() == ['Grafik', 'Werk', 'Basis', 'ZGE', 'Δ P95']
+        assert table.locator('tbody th').all_text_contents() == ['OpenGL ES', 'Vulkan', 'GLES über Zink']
+        assert table.locator('.zge-fps td').count() == 9
+        assert table.locator('.lower').text_content() == '-10,0 %'
+        assert table.locator('.higher').text_content() == '+5,0 %'
+        assert table.locator('tbody tr').first.locator('td').first.text_content() == (
+            '4,00 ms' if height == '720' else '8,00 ms')
+        assert table.locator('.zge-fps td').first.text_content() == (
+            '250,0 FPS' if height == '720' else '125,0 FPS')
+        readings = page.inner_text('.zge-sensors')
+        assert all(t in readings for t in ('ARM 2380 MHz', 'CPU-Soll 2400 MHz', 'V3D 960 MHz', '52 °C')), readings
+        fit()
+        if height == '1080' and preview:
+            page.screenshot(path=str(preview))
+
+    host.fault = True
+    pad('right right a')
+    fault = page.locator('#zge-result .zge-fault')
+    fault.wait_for()
+    assert fault.inner_text() == 'GLES über Zink · Basis · EGL-Start fehlgeschlagen'
+    assert page.locator('#zge-result img').count() == 0
+    assert page.locator('#zge-result .zge-fps td').count() == 6
+    fit()
+
+    for height in ('720', '1080'):
+        selected(DRIVER)
+        previous = host.tasks()
+        pad('right right right')
+        selected(TEST + 'stress')
+        pad('a')
+        selected(TEST + 'back')
+        assert '5 Minuten' in page.inner_text('#popup p')
+        assert host.tasks() == previous
+        if height == '720':
+            pad('a')
+            selected(DRIVER)
+            assert host.tasks() == previous + ['status']
+            pad('right right right a')
+            selected(TEST + 'back')
+        pad('right' if height == '720' else 'right right')
+        selected(TEST + 'stress' + height)
+        pad('a')
+        progress = page.locator('#zge-result progress')
+        progress.wait_for()
+        assert progress.get_attribute('max') == '300'
+        assert '1:12 min' in page.inner_text('#popup p')
+        assert height + 'p' in page.inner_text('#modal-title')
+        pad('right')
+        selected(TEST + 'stop')
+        if height == '1080':
+            page.locator('#zge-result progress[value="74"]').wait_for()
+            selected(TEST + 'stop')
+        pad('a')
+        page.locator('#zge-result', has_text='Abgebrochen').wait_for()
+        assert page.locator('#zge-result progress').count() == 0
+        assert host.tasks()[-1] == 'stop'
+        assert host.tasks().count('stress' + height) == 1
+    assert not [c for c in host.calls if c['action'].startswith('oc-') and
+                c['action'] not in ('oc-status', 'oc-startup')], host.calls
+    assert not errors, errors
+    print('OK · ZGE-Automatik, P95 und Render-FPS, Taktmessung, Zink-Hinweis und beide Lasttests mit Controller')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path)
+    parser.add_argument('--preview', type=Path)
+    args = parser.parse_args()
+    host = Host(args.source)
+    with sync_playwright() as pw:
+        binary = os.environ.get('ZOCKO_CHROMIUM') or shutil.which('chromium-headless-shell') or pw.chromium.executable_path
+        if not Path(binary).exists():
+            binary = shutil.which('chromium')
+        browser = pw.chromium.launch(executable_path=binary)
+        try:
+            check(browser.new_page(viewport=dict(width=1280, height=720)), host, args.preview)
+        finally:
+            browser.close()

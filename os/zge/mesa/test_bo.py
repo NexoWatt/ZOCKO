@@ -163,6 +163,29 @@ int main(void) {
         configure(&defaults);
         assert(defaults.bo_cache.zge_probes == 1);
     }
+    /* Busy-head streak: retain one probe, periodically retry, and
+     * only return a positively verified idle buffer. */
+    setenv("ZGE_BO_PROBES", "3", 1);
+    active = &defaults;
+    configure(active);
+    struct @BO@_cache *c = &active->bo_cache;
+    c->size_list_size = 3;
+    list_inithead(&c->time_list);
+    for (unsigned i=0; i<3; i++) list_inithead(&c->size_list[i]);
+    Buffer misses[3] = {0};
+    for (unsigned i=0; i<3; i++) {
+        sequence[i] = &misses[i];
+        add(active, sequence[i], 8192, false);
+    }
+    for (unsigned i=1; i<=23; ++i) {
+        waited = 0;
+        assert(!@SELECT@(active, 8192, "busy"));
+        assert(waited == (VK || i <= 16 ? 3u : 1u));
+    }
+    waited = 0;
+    misses[1].idle = true;
+    assert(@SELECT@(active, 8192, "idle") == &misses[1]);
+    assert(waited == 2 && c->zge_reuse == 1 && c->zge_busy == 24);
     unsigned scenarios = 0;
     for (unsigned limit=1; limit<=3; limit+=2) {
         assert(setenv("ZGE_BO_PROBES", limit == 3 ? "3" : "1", 1) == 0);

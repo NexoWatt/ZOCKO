@@ -12,7 +12,7 @@
 #include "vert.h"
 #include "frag.h"
 
-enum { SETS=24, CUBES=32*18, SWEEPS=2, WARM=8, MAX_FRAMES=3600 };
+enum { SETS=24, CUBES=32*18, SWEEPS=3, WARM=8, MAX_FRAMES=3600 };
 #define INFO(t) .sType=VK_STRUCTURE_TYPE_##t
 #define VK_OK(call) do { VkResult r_=(call); if(r_!=VK_SUCCESS){ \
     fprintf(stderr,"%s failed (VkResult %d)\n",#call,(int)r_); exit(1); } } while(0)
@@ -202,12 +202,14 @@ static uint64_t checksum(VkImage src, uint32_t *changed) {
 }
 
 int main(int argc,char **argv) {
-    int frames=60,height=720;
-    for (int i=1;i<argc;i+=2) {
+    int frames=60,height=720,layers=1;
+    for (int i=1;i<argc;++i) {
+        if (!strcmp(argv[i],"--heavy")) { layers=2; continue; }
         if (i+1>=argc) die("expected --height 720|1080 --frames 1..3600");
         if (!strcmp(argv[i],"--height")) height=number(argv[i+1]);
         else if (!strcmp(argv[i],"--frames")) frames=number(argv[i+1]);
         else die("expected --height 720|1080 --frames 1..3600");
+        ++i;
     }
     if ((height!=720 && height!=1080) || frames<1 || frames>MAX_FRAMES)
         die("expected --height 720|1080 --frames 1..3600");
@@ -309,9 +311,9 @@ int main(int argc,char **argv) {
         vkCmdBeginRenderPass(cmd,&start,VK_SUBPASS_CONTENTS_INLINE);
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,pipe);
         vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_VERTEX_BIT,0,sizeof phase,&phase);
-        for (unsigned i=0;i<CUBES;i++) {
+        for (unsigned i=0;i<CUBES*(unsigned)layers;i++) {
             vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,1,&sets[i%SETS],0,NULL);
-            vkCmdDraw(cmd,36,1,0,i);
+            vkCmdDraw(cmd,36,1,0,layers == 2 ? (i + CUBES) % (2 * CUBES) : i);
         }
         vkCmdEndRenderPass(cmd);
         submit();
@@ -334,7 +336,7 @@ int main(int argc,char **argv) {
     free_target(color);
     vkDestroyDevice(dev,NULL);
     vkDestroyInstance(instance,NULL);
-    printf("{\"renderer\":");
+    printf("{\"heavy\":%s,\"renderer\":", layers==2 ? "true" : "false");
     json_name(props.deviceName);
     printf(",\"api\":\"vulkan\",\"width\":%u,\"height\":%u,\"frames\":%d,"
            "\"warmup_frames\":%d,\"warmup_sweeps\":%d,\"draw_calls_per_frame\":%d,\"descriptor_sets\":%d,"
@@ -342,7 +344,7 @@ int main(int argc,char **argv) {
            "\"vendor_id\":%u,\"device_id\":%u,\"driver_version\":%u,"
            "\"checksum\":\"%016" PRIx64 "\",\"checksum_method\":\"fnv1a64_rgba8_last_frame\","
            "\"covered_pixels\":%u,\"samples_us\":[",
-           extent.width,extent.height,frames,SWEEPS*WARM,SWEEPS,CUBES,SETS,(unsigned)props.deviceType,
+           extent.width,extent.height,frames,SWEEPS*WARM,SWEEPS,layers*CUBES,SETS,(unsigned)props.deviceType,
            props.vendorID,props.deviceID,props.driverVersion,crc,covered);
     for (int i=0;i<frames;i++) printf("%s%" PRIu64,i?",":"",samples[i]);
     puts("]}");

@@ -1,6 +1,9 @@
 """Private Pi 5 per-game driver selection. Never load an alternative into the UI."""
 from __future__ import annotations
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
+import socket
+import statistics
+import struct
 import fcntl
 import hashlib
 import json
@@ -10,6 +13,7 @@ import secrets
 import stat
 import re
 import threading
+import time
 import subprocess
 
 HOME = Path('/home/zocko')
@@ -19,11 +23,11 @@ RETRO = Path('/opt/zocko-retro/lib')
 SYSTEM = Path('/etc/zocko-id')
 DT = Path('/proc/device-tree/compatible')
 USER = 1000
-VERSION = '0.2.0'
-MODES = ('stock','once','zge')
+VERSION = '0.3.0'
+MODES = ('stock','once','zge','auto')
 WRAPPER = '/usr/local/bin/zocko-retro'
 # Replaced at staging with the actual manifest digest, never inferred from user data.
-DIGEST = '46c6b4c9fd81da8efb0c3b766a3ec7d168d7c1c44fe05c76b897d69ada67003d'
+DIGEST = 'a844ab6f8f6c6c12539fa85718d6482712676690948b85dc2778f1a7bdc796a3'
 def supported():
     try:
         return (os.uname().machine == 'aarch64' and SYSTEM.is_file() and
@@ -92,6 +96,7 @@ def _save(fd,mode,reason='',pending=''):
     return data
 
 def request(data):
+    global _auto_info
     ok=supported()
     result=dict(ok=False,mode='stock',supported=ok,available=False,info='',error='')
     if not ok: return dict(result,error='Nur für ZOCKO auf Raspberry Pi 5 Model B.')
@@ -110,10 +115,12 @@ def request(data):
                 if data['mode']!='stock' and not avail:
                     return dict(result,error='Testtreiber fehlt oder die Prüfung ist fehlgeschlagen.')
                 current=_save(fd,data['mode'])
+                _auto_info=_AUTO_DEFAULT
             if not avail and current.get('mode','stock')!='stock':
                 current=_save(fd,'stock','missing')
             mode=current.get('mode','stock')
-            info={'stock':'Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber.',
+            info={'auto':_auto_info,
+                  'stock':'Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber.',
                   'once':'Ein Teststart mit ZGE. Danach ist der Werkstreiber wieder ausgewählt.',
                   'zge':'ZGE für kompatible Spiele. Nach einem Absturz gilt wieder der Werkstreiber.'}[mode]
             if not avail: info='Werkstreiber aktiv. Das geprüfte ZGE-Paket ist nicht verfügbar.'
@@ -136,7 +143,202 @@ def _native(argv):
     except (ImportError,AttributeError,OSError,ValueError):pass
     return False
 
-def prepare(env,argv):
+# The report is user data. It can only help select one of the packaged
+# renderers, never supply a command, library path, environment or game ID.
+_AUTO_DEFAULT = 'Automatik pro Spiel. Ohne passenden 3D-Test gilt der Werkstreiber.'
+_auto_info = _AUTO_DEFAULT
+_VARIANTS = ('stock','base','zge')
+_NATIVE_APIS = ('gles','vulkan')
+_CORE_APIS = {'mupen64plus_next':('gles',), 'play':('zink',),
+              'xemu':('vulkan',), 'xenia_edge':('vulkan',)}
+
+
+def _target(argv,game_id,orbit):
+    """Match the immutable Pi wrapper. Never infer an API from a ROM's name."""
+    if orbit:
+        return 'native:aschorbit',('gles',),720
+    if argv[0]!=WRAPPER:
+        return argv[0],_NATIVE_APIS,None
+    if argv[-3]!='-L':
+        raise ValueError()
+    core=Path(argv[-2]).name.removesuffix('_libretro.so')
+    # The validated library key survives temporary extraction of an N64 ROM.
+    valid=isinstance(game_id,str) and re.fullmatch(r'rom:[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}',game_id)
+    return (core+'\0'+(game_id if valid else argv[-1]), _CORE_APIS.get(core,_NATIVE_APIS),
+            720 if core=='mupen64plus_next' else None)
+
+
+def _boot():
+    try:
+        # Fixed, read-only request. A stalled status service must not delay play.
+        with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as channel:
+            channel.settimeout(.4)
+            channel.connect('/run/zocko-os.sock')
+            peer=channel.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12)
+            if struct.unpack('3i',peer)[1]!=0:
+                raise PermissionError()
+            channel.sendall(b'{"action":"oc-status"}')
+            reply=json.loads(channel.recv(8192))
+        if reply.get('ok') is True and reply.get('bootProfile') in ('werk','cpu2800-v3d1050'):
+            return 'boot_profile',reply['bootProfile']
+    except (OSError,ValueError,AttributeError,struct.error):
+        pass
+    # Without a verified profile only consider tests from this exact boot.
+    ident=Path('/proc/sys/kernel/random/boot_id').read_text('ascii').strip()
+    if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',ident):
+        raise ValueError()
+    return 'boot_id',ident
+
+
+@contextmanager
+def _directory(name,parent=None):
+    fd=os.open(name,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY,dir_fd=parent)
+    try:
+        s=os.fstat(fd)
+        if s.st_uid!=USER or s.st_mode&0o022:
+            raise PermissionError()
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _reports():
+    field,value=_boot()
+    found={}
+    with ExitStack() as stack:
+        root=stack.enter_context(_directory(HOME))
+        for part in ('.local','share','ZOCKO','GraphicsEngine','DriverTests'):
+            root=stack.enter_context(_directory(part,root))
+        fcntl.flock(root,fcntl.LOCK_SH|fcntl.LOCK_NB)
+        entries=[]
+        with os.scandir(root) as files:
+            for index,item in enumerate(files):
+                if index>=4096:
+                    raise ValueError()
+                if re.fullmatch(r'[0-9]{8}-[0-9]{6}-[a-z0-9_]{8}',item.name):
+                    entries.append((item.stat(follow_symlinks=False).st_mtime_ns,item.name))
+        for _,name in sorted(entries,reverse=True)[:12]:
+            with _directory(name,root) as folder:
+                fd=os.open('bericht.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=folder)
+                with os.fdopen(fd,'rb') as src:
+                    st=os.fstat(fd)
+                    limit=1024*1024
+                    if (not stat.S_ISREG(st.st_mode) or st.st_uid!=USER or st.st_mode&0o022
+                            or st.st_nlink!=1 or not 0<st.st_size<=limit):
+                        raise ValueError()
+                    raw=src.read(limit+1)
+                    if len(raw)!=st.st_size:
+                        raise ValueError()
+                    report=json.loads(raw)
+            if (report.get('version')!=VERSION or report.get('manifest')!=DIGEST
+                    or report.get(field)!=value):
+                continue
+            opts=report['settings']
+            if opts.get('stress') is not False or opts.get('api')!='all':
+                continue
+            height=opts['height']
+            if height not in (720,1080):
+                raise ValueError()
+            found.setdefault(height,report)
+            if len(found)==2:
+                break
+    return found
+
+
+def _scores(report,api):
+    """Recheck paired rounds from raw frame times, ignoring UI labels."""
+    settings=report['settings']
+    count,n=settings['rounds'],settings['frames']
+    summary=report['summary'][api]
+    if (count not in (3,6) or n not in (60,120) or report['rounds_completed']!=count
+            or summary.get('ok') is not True or summary.get('monitoring_complete') is not True
+            or (api=='zink' and report.get('zink_route')!='kopper')):
+        raise ValueError()
+    times={m:{} for m in _VARIANTS}
+    total={m:0 for m in _VARIANTS}
+    checksums=set()
+    for row in report['runs']:
+        if row['api']!=api:
+            continue
+        mode,cycle=row['mode'],row['cycle']
+        frame=row['measurement']
+        samples=frame['samples_us']
+        if ('error' in row or frame.get('heavy') is not False or not row['sensors']
+                or any(not 0<s['temp_c']<75 or type(s['throttled'])!=int or s['throttled']&0xffff
+                       for s in row['sensors'])
+                or frame['height']!=settings['height'] or frame['width']!=settings['height']*16//9
+                or frame['api']!=('gles' if api=='zink' else api)
+                or not isinstance(frame['checksum'],str) or not frame['checksum']
+                or type(cycle)!=int or not 1<=cycle<=count or cycle in times[mode]
+                or not isinstance(samples,list) or len(samples)!=n
+                or any(type(t)!=int or not 0<t<=90_000_000 for t in samples)):
+            raise ValueError()
+        checksums.add(frame['checksum'])
+        times[mode][cycle]=sorted(samples)[n*95//100-1]/1000
+        if row['statistics']['p95_ms']!=times[mode][cycle]:
+            raise ValueError()
+        total[mode]+=sum(samples)
+    if len(checksums)!=1 or any(len(values)!=count for values in times.values()):
+        raise ValueError()
+    medians={m:statistics.median(times[m].values()) for m in _VARIANTS}
+    fps={m:round(1e6*count*n/t,1) for m,t in total.items()}
+    if fps!=summary['render_fps'] or {m:round(v,2) for m,v in medians.items()}!=summary['median_p95_ms']:
+        raise ValueError()
+    # Ignore noise, one lucky run or materially worse average throughput.
+    return {m:medians[m]/medians['stock'] for m in ('base','zge')
+            if medians[m]<=.97*medians['stock'] and total[m]*97<=total['stock']*100
+            and sum(v<times['stock'][c] for c,v in times[m].items())*3>=2*count}
+
+
+def _automatic(fd,argv,game_id,orbit):
+    global _auto_info
+    _auto_info='Automatik · Werkstreiber. Bitte einen passenden 3D-Test ausführen.'
+    try:
+        key,apis,height=_target(argv,game_id,orbit)
+        reports=_reports()
+        if not reports:
+            return None
+        relevant=[reports[height]] if height in reports else reports.values()
+        scores=[_scores(r,api) for r in relevant for api in apis]
+        # Unknown renderers must improve both GLES and Vulkan. Unknown target
+        # resolutions must improve all measured sizes. Break ties in favour of base.
+        candidates=[m for m in ('base','zge') if all(m in s for s in scores)]
+        if not candidates:
+            _auto_info='Automatik · Zuletzt Werkstreiber. Kein eindeutiger Vorteil im 3D-Test.'
+            return None
+        choice=min(candidates,key=lambda m:max(s[m] for s in scores))
+        title=hashlib.sha256(os.fsencode(VERSION+'\0'+DIGEST+'\0'+key)).hexdigest()
+        token=secrets.token_hex(16)
+        # Write BEFORE spawn. Power loss, a launch exception or a crash leaves
+        # this title on stock. Never block another title or change its selection.
+        _auto_info='Automatik · Dieses Spiel bleibt nach einem Abbruch beim Werkstreiber.'
+        f=os.open('trial.'+title,os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_WRONLY,0o600,dir_fd=fd)
+        with os.fdopen(f,'wb') as stream:
+            stream.write(token.encode('ascii'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(fd)
+        _auto_info='Automatik · Zuletzt '+('ZGE-Basis.' if choice=='base' else 'ZGE mit Optimierungen.')
+        return choice,'auto.'+title+'.'+token
+    except (OSError,ValueError,RuntimeError,KeyError,AttributeError,TypeError,OverflowError):
+        return None
+
+
+def _finish_auto(fd,match,code):
+    global _auto_info
+    name='trial.'+match[1]
+    f=os.open(name,os.O_NOFOLLOW|os.O_RDONLY|os.O_NONBLOCK,dir_fd=fd)
+    with os.fdopen(f,'rb') as stream:
+        if not stat.S_ISREG(os.fstat(f).st_mode) or stream.read(33)!=match[2].encode('ascii'):
+            return
+    if code==0:
+        os.unlink(name,dir_fd=fd)
+        os.fsync(fd)
+    else:
+        _auto_info='Automatik · Das abgebrochene Spiel startet künftig mit dem Werkstreiber.'
+
+
+def prepare(env,argv,game_id=None):
     """Only tags eligible child launches. Never insert glibc paths into musl."""
     if not supported() or not argv: return False
     if not isinstance(env,dict) or not isinstance(argv,(list,tuple)):return False
@@ -170,9 +372,16 @@ def prepare(env,argv):
                 _save(fd,'stock','missing')
                 return False
             if not compatible: return mode=='zge'  # cache only, never consume a one-off
-            nonce=secrets.token_hex(16) if mode=='zge' else ''
-            _save(fd,'stock',pending=nonce)  # safe even after power loss
-            env.update(ZGE_DRIVER=VERSION,ZGE_OPT='1',ZGE_BO_PROBES='3',ZGE_BO_STATS='1')
+            if mode=='auto':
+                decision=_automatic(fd,argv,game_id,orbit)
+                if decision is None:return False
+                choice,nonce=decision
+            else:
+                choice='zge'
+                nonce=secrets.token_hex(16) if mode=='zge' else ''
+                _save(fd,'stock',pending=nonce)  # safe even after power loss
+            env.update(ZGE_DRIVER=VERSION,ZGE_OPT='1' if choice=='zge' else '0',
+                       ZGE_BO_PROBES='3' if choice=='zge' else '1',ZGE_BO_STATS='1')
             if orbit:
                 env.update(LD_LIBRARY_PATH=f'{BUNDLE}:{RETRO}',
                            LIBGL_DRIVERS_PATH=str(BUNDLE / 'dri'))
@@ -184,7 +393,10 @@ def _ended(token,code):
     if not token:return
     try:
         with _lock() as fd:
-            if _load(fd).get('pending')==token:
+            trial=re.fullmatch(r'auto[.]([0-9a-f]{64})[.]([0-9a-f]{32})',token)
+            if trial:
+                _finish_auto(fd,trial,code)
+            elif _load(fd).get('pending')==token:
                 _save(fd,'zge' if code==0 and available() else 'stock','fault' if code else '')
     except (OSError,ValueError,RuntimeError): pass
 
@@ -211,7 +423,7 @@ def _probe_done(child, guard):
                 child.kill()
                 out,err=child.communicate()
         # The child has no game or network inputs. Only the formatted summary is displayed.
-        rows=out.splitlines()[:7]
+        rows=out.splitlines()[:9]
         if child.returncode not in (0,2):
             rows=[err.strip().splitlines()[-1] if err.strip() else 'Grafiktest beendet.']
         result=[line[:140] for line in rows]
@@ -221,18 +433,22 @@ def _probe_done(child, guard):
         guard.close()
     with _probe_guard:
         if _probe_job is child:
-            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'])
+            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],stress=_probe_info['stress'])
             _probe_job=None
 
 def bench_request(data):
     global _probe_job,_probe_info
     if (os.getuid()!=USER or os.geteuid()!=USER or not supported() or
         set(data)!={'action','task'} or data.get('action')!='video-driver-benchmark' or
-        data.get('task') not in ('720','1080','status','stop')):
+        data.get('task') not in ('720','1080','stress720','stress1080','status','stop')):
         return dict(ok=False,error='Ungültiger Test.')
     task=data['task']
     with _probe_guard:
-        if task=='status':return dict(_probe_info)
+        if task=='status':
+            info=dict(_probe_info)
+            if info['running']:
+                info['elapsed']=max(0,int(time.monotonic()-info['started']))
+            return info
         if task=='stop':
             if _probe_job is not None:_probe_job.terminate()
             return dict(_probe_info)
@@ -248,13 +464,18 @@ def bench_request(data):
                 return dict(ok=False,error='Beende zuerst das laufende Spiel.')
             guard=SYSTEM.open('rb')
             fcntl.flock(guard,fcntl.LOCK_SH|fcntl.LOCK_NB)
-            proc=subprocess.Popen(['/usr/bin/python3','-IBS',str(PROBE),'--height',task,'--frames','60'],
+            stress=task.startswith('stress')
+            height=task.removeprefix('stress')
+            args=['/usr/bin/python3','-IBS',str(PROBE),'--height',height,
+                  '--frames','120' if stress else '60','--rounds','3']
+            if stress:args.append('--stress')
+            proc=subprocess.Popen(args,
                     start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                     text=True,encoding='utf-8',errors='replace')
         except (OSError,ImportError,ValueError):
             if guard is not None:guard.close()
             return dict(ok=False,error='Grafiktest konnte nicht gestartet werden.')
-        _probe_info=dict(ok=True,running=True,lines=[],height=task)
+        _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,started=time.monotonic())
         _probe_job=proc
         try:threading.Thread(target=_probe_done,args=(proc,guard),daemon=True,name='ZGE-benchmark').start()
         except RuntimeError:

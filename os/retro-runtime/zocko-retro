@@ -46,12 +46,20 @@ fi
 # ZGE: keep the original libraries in the immutable image.
 libpath="$root/lib"
 zge=/usr/share/zocko/linux/zge-mesa
-if [ "@LOADER@" = ld-linux-aarch64.so.1 ] && [ "${ZGE_DRIVER-}" = 0.2.0 ] &&
+if [ "@LOADER@" = ld-linux-aarch64.so.1 ] && [ "${ZGE_DRIVER-}" = 0.3.0 ] &&
    [ -r "$zge/manifest.json" ] && [ -r "$zge/libvulkan_broadcom.so" ] &&
    [ -r "$zge/dri/v3d_dri.so" ] && [ -r "$zge/dri/vc4_dri.so" ] && [ -r "$zge/dri/zink_dri.so" ]; then
     export VK_DRIVER_FILES="$zge/broadcom_icd.json"
     libpath="$zge:$root/lib"
     export LIBGL_DRIVERS_PATH="$zge/dri"
-    export ZGE_OPT=1 ZGE_BO_PROBES=3 ZGE_BO_STATS=1
+    if [ "${arg-}" = "$root/cores/play_libretro.so" ]; then
+        export GALLIUM_DRIVER=zink
+    fi
+    export ZGE_BO_STATS=1
+    if [ "${ZGE_OPT-}" = 0 ]; then
+        export ZGE_OPT=0 ZGE_BO_PROBES=1
+    else
+        export ZGE_OPT=1 ZGE_BO_PROBES=3
+    fi
 fi
 exec "$root/lib/@LOADER@" --inhibit-cache --library-path "$libpath" "$frontend" "$@"

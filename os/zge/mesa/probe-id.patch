@@ -5,7 +5,7 @@
          screen->zge_opt = screen->devinfo.ver == 71 &&
                            zge_opt && !strcmp(zge_opt, "1");
 +        if (getenv("ZGE_BO_STATS") && !strcmp(getenv("ZGE_BO_STATS"), "1"))
-+           fprintf(stderr, "ZGE 0.2.0 v3d opt=%d\n", screen->zge_opt);
++           fprintf(stderr, "ZGE 0.3.0 v3d opt=%d\n", screen->zge_opt);
  
          screen->perfcnt = v3d_perfcntrs_init(&screen->devinfo, screen->fd);
          if (!screen->perfcnt)
@@ -16,7 +16,7 @@
     const char *zge_opt = getenv("ZGE_OPT");
     device->zge_opt = zge_opt && !strcmp(zge_opt, "1");
 +   if (getenv("ZGE_BO_STATS") && !strcmp(getenv("ZGE_BO_STATS"), "1"))
-+      fprintf(stderr, "ZGE 0.2.0 v3dv opt=%d\n", device->zge_opt);
++      fprintf(stderr, "ZGE 0.3.0 v3dv opt=%d\n", device->zge_opt);
  
     mtx_init(&device->query_mutex, mtx_plain);
     cnd_init(&device->query_ended);

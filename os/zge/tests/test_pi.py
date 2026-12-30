@@ -66,9 +66,11 @@ class PiFixture(unittest.TestCase):
         self.assertIsNone(self.pi.sample()["available_mib"])
 
     def test_no_firmware_access_for_fixtures(self):
-        with patch.object(mod, "_firmware", side_effect=AssertionError):
+        with patch.object(mod, "_firmware", side_effect=AssertionError), \
+                patch.object(mod, "_service", side_effect=AssertionError):
             board = mod.Pi(self.root)
             self.assertIsNone(board.sample()["throttled"])
+            self.assertEqual(board.boot_profile(), "unbekannt")
         self.compat.write_text("raspberrypi,500-model-b")
         other = mod.Pi(self.root)
         with mod.Boost(other, True) as b:
@@ -78,6 +80,61 @@ class PiFixture(unittest.TestCase):
             self.assertEqual(b.update(self.pi.sample()), "Nur Messung")
         self.assertFalse(self.b.directory.exists())
         self.assert_original()
+
+    def test_only_read_only_requests_to_root_service(self):
+        with patch.object(mod.socket, "socket") as connect:
+            self.assertEqual(mod._service("oc-on"), {})
+            connect.assert_not_called()
+            channel = connect.return_value.__enter__.return_value
+            channel.getsockopt.return_value = struct.pack("3i", 13, 1000, 1000)
+            self.assertEqual(mod._service("oc-sample"), {})
+            channel.sendall.assert_not_called()
+            channel.getsockopt.return_value = struct.pack("3i", 15, 0, 0)
+            channel.recv.return_value = b'{"ok":true,"cpuNowMHz":2350.5}'
+            self.assertEqual(mod._service("oc-sample")["cpuNowMHz"], 2350.5)
+            self.assertEqual(json.loads(channel.sendall.call_args.args[0]), {"action":"oc-sample"})
+            self.assertEqual(channel.connect.call_args.args[0], "/run/zocko-os.sock")
+            self.assertLess(channel.settimeout.call_args.args[0], .2)
+            for raw in (b"", b"not-json", b'{"ok":false}', b'{"ok":1}', b"[]",
+                        b'{"ok":true}' + 1024 * b' '):
+                channel.recv.return_value = raw
+                self.assertEqual(mod._service("oc-sample"), {})
+            channel.recv.side_effect = TimeoutError
+            self.assertEqual(mod._service("oc-status"), {})
+
+    def test_daemon_clock_values_are_live_and_do_not_use_limits(self):
+        self.pi._zocko = True
+        self.flags = None
+        response = dict(cpuNowMHz=1111.2, v3dNowMHz=754.3, tempC=64, throttled=0,
+                        cpuMHz=2800, v3dMHz=1050)
+        with patch.object(mod, "_service", return_value=response) as service:
+            data = self.pi.sample()
+            service.assert_called_once_with("oc-sample")
+            self.assertEqual(data["arm_measured_mhz"], 1111.2)
+            self.assertEqual(data["cpu_mhz"], 2399.6)
+            self.assertEqual(data["v3d_mhz"], 754.3)
+            self.assertEqual((data["arm_source"], data["v3d_source"]), ("system", "system"))
+            self.assertEqual((data["temp_c"], data["throttled"]), (64, 0))
+            response.update(tempC=40, throttled=4)
+            warning = self.pi.sample()
+            self.assertEqual((warning["temp_c"], warning["throttled"]), (62.125, 4))
+            for bad in (None, True, 0.1, "1234", -1, 5000.5, float("nan")):
+                response.update(cpuNowMHz=bad, v3dNowMHz=bad, throttled=bad)
+                missing = self.pi.sample()
+                self.assertIsNone(missing["arm_measured_mhz"])
+                self.assertIsNone(missing["throttled"])
+                self.assertEqual((missing["v3d_mhz"], missing["v3d_source"]), (960, "devfreq"))
+            response.clear()
+            (self.gpu.parent/"cur_freq").unlink()
+            self.assertIsNone(self.pi.sample()["v3d_mhz"])
+
+    def test_confirmed_boot_profiles_only(self):
+        self.pi._zocko = True
+        for value in ("werk", "cpu2800-v3d1050", None, "arbitrary", {"test":"x"}):
+            with patch.object(mod, "_service", return_value={"bootProfile":value}) as service:
+                self.assertEqual(self.pi.boot_profile(), value if value in ("werk", "cpu2800-v3d1050")
+                                 else "unbekannt")
+                service.assert_called_once_with("oc-status")
 
     def test_safe_limits_and_history(self):
         self.flags = 0xF0000

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json
 SYS=Path('/usr/share/zocko/linux/zge-mesa')
-DIGEST = '46c6b4c9fd81da8efb0c3b766a3ec7d168d7c1c44fe05c76b897d69ada67003d'
+DIGEST = 'a844ab6f8f6c6c12539fa85718d6482712676690948b85dc2778f1a7bdc796a3'
 def verify_bundle(base):
     manifest=base/'manifest.json'
     raw=manifest.read_bytes()

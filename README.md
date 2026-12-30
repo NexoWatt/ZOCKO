@@ -4,15 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.29 (Beta)
+## Neu in ZOCKO OS 0.12.30 (Beta)
 
-Auf Raspberry Pi 5 und PC lassen sich signierte ZOCKO-Spiele vom USB-Stick installieren und aktualisieren. Eine vorhandene Karte kannst du über **System → Softwareupdate → Beta → Jetzt prüfen** aktualisieren.
+**ZOCKO Graphics Engine 0.3.0 für den Raspberry Pi 5** vergleicht den Werkstreiber und zwei ZGE-Varianten. Unter **System → Konsole → Videotreiber** kannst du drei Messrunden starten, die Render-FPS und Bildzeiten vergleichen und die automatische Auswahl für kompatible Spiele einschalten. Der Lasttest dauert etwa fünf Minuten.
 
-1. Lege passende `.zgame`-Dateien unter `ROMs/ZOCKO-Spiele/` ab. Verwende einen eigenen Spielestick mit exFAT oder FAT32.
-2. Wähle **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen** und öffne das gewünschte Spiel.
-3. Bestätige **Installieren** oder **Aktualisieren**. Nach der Prüfung kannst du den Stick sicher auswerfen. Spielen kannst du unter **Bibliothek → Lokal**.
+**Übertaktung → Nur für Spiele** bleibt zunächst aus. Erst beim bestätigten Start eines unterstützten Spiels wechselt der Pi per Neustart auf 2.800 MHz CPU und 1.050 MHz V3D. Nach Spielende kehrt er per Neustart zum Werkstakt zurück. Aktive Kühlung, geeignete Stromversorgung und Sicherung verwenden.
 
-Die Entwicklerfassungen werden separat verteilt. [Spielepakete und Testbetrieb](os/README.md#testspiele-per-usb-installieren-und-aktualisieren) · [Grafik und Takt am Pi 5](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+Für das Update aus einem früheren Taktversuch zunächst normal neu starten. Dann **System → Softwareupdate → Beta → Jetzt prüfen** wählen. [Anleitung und Grenzen](os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Spiele vom USB-Stick](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 

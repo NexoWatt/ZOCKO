@@ -30,6 +30,10 @@ with patch.dict(sys.modules, usb_update=SimpleNamespace(), android_boot=android,
 ON = {"action": "oc-on", "confirm": "yes"}
 OFF = {"action": "oc-off", "confirm": "yes"}
 STATUS = {"action": "oc-status"}
+SAMPLE = {"action": "oc-sample"}
+GAME = {"action": "oc-game", "token": "b1" * 32, "confirm": "yes"}
+RESUME = {"action": "oc-resume"}
+RETURN = {"action": "oc-return", "confirm": "yes"}
 
 
 class TestBoot(unittest.TestCase):
@@ -45,6 +49,7 @@ class TestBoot(unittest.TestCase):
         self.fw = self.dt / "chosen/bootloader"
         for path in (self.boot, self.run, self.state, self.fw):
             path.mkdir(parents=True)
+        self.pref, self.once = self.state / oc.PREF, self.state / oc.INTENT
         self.session = home / "os-id"
         self.session.touch()
         pi = home / "pi5"
@@ -97,19 +102,39 @@ class TestBoot(unittest.TestCase):
         self.u.ok = self.u.busy = False
         return daemon.dispatch({"action": "ota-healthy"})
 
+    def enable(self):
+        self.assertEqual(daemon.dispatch(ON), {"ok":True, "reboot":False, "enabled":True})
+        self.assertFalse(self.u.busy)
+        self.assertFalse(self.flag.exists())
+        self.assertFalse(self.once.exists())
+        self.assertEqual(self.test.read_bytes(), self.cfg.read_bytes())
+        self.assertEqual(stat.S_IMODE(self.pref.stat().st_mode), 0o600)
+        state = daemon.dispatch(STATUS)
+        self.assertTrue(state["gameOnly"] and state["enabled"] and state["canDisable"])
+        self.assertFalse(state["active"] or state["canEnable"])
+        self.assertEqual(state["bootProfile"], "werk")
+
+    def game(self):
+        self.assertEqual(daemon.dispatch(GAME), {"ok":True, "reboot":True})
+        self.assertEqual(stat.S_IMODE(self.once.stat().st_mode), 0o600)
+        self.assertTrue(self.flag.exists() and self.u.busy)
+
     def test_on_off_both_slots_real_confirm(self):
         for slot in "AB":
             self.load(slot)
             stock = slots.config(slot)
             self.assertTrue(daemon.dispatch(STATUS)["canEnable"])
-            self.assertEqual(daemon.dispatch(ON), {"ok": True, "reboot": True})
+            self.assertEqual(daemon.dispatch(STATUS)["bootProfile"], "werk")
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
+            self.enable()
+            self.game()
             self.assertTrue(self.flag.is_file())
             self.assertEqual(self.cfg.read_bytes(), stock)
             self.assertEqual(self.test.stat().st_size, 512)
             self.assertEqual(self.test.read_bytes(), oc.profile(slot))
             self.assertIn(f"os_prefix={slot}/".encode(), self.test.read_bytes().splitlines())
             self.assertIn(b"[board-type=0x17]\narm_freq=2800\nv3d_freq=1050\n[all]", self.test.read_bytes())
-            self.assertFalse(any(self.state.iterdir()))
+            self.assertEqual(set(self.state.iterdir()), {self.pref, self.once})
             self.assertEqual(self.reboot.call_args.args[0], ["/sbin/reboot"])
             self.assertTrue(self.u.busy)
             self.assertTrue(self.next_boot(True)["ok"])
@@ -117,13 +142,19 @@ class TestBoot(unittest.TestCase):
             self.set_clock(2800, 1050)
             status = daemon.dispatch(STATUS)
             self.assertTrue(status["active"] and status["verified"] and status["canDisable"])
+            self.assertEqual(status["bootProfile"], "cpu2800-v3d1050")
             self.assertEqual((status["cpuNowMHz"], status["v3dNowMHz"]), (600, 600))
             self.assertFalse(status["canEnable"])
+            self.assertEqual(daemon.dispatch(RESUME), {"ok":True,"active":True,"token":GAME["token"]})
+            self.assertFalse(self.once.exists())
+            self.assertEqual(daemon.dispatch(RESUME), {"ok":True,"active":True,"token":""})
             self.set_clock(2800, None)
             self.assertFalse(daemon.dispatch(STATUS)["verified"])
+            self.assertEqual(daemon.dispatch(STATUS)["bootProfile"], "unbekannt")
             self.assertFalse(daemon.dispatch(ON)["ok"])
             hardware._temperature = lambda: 80
-            self.assertTrue(daemon.dispatch(OFF)["reboot"])
+            self.assertEqual(daemon.dispatch(OFF), {"ok":True, "reboot":True, "enabled":False})
+            self.assertFalse(self.pref.exists())
             self.assertFalse(self.flag.exists())
             self.assertTrue(self.next_boot(False)["ok"])
             self.assertEqual(self.test.read_bytes(), stock)
@@ -132,16 +163,133 @@ class TestBoot(unittest.TestCase):
             hardware._temperature = lambda: 47
             self.set_clock(2400, 960)
 
+    def test_idle_toggle_never_changes_boot_media_or_reboots(self):
+        with patch.object(oc, "_sector", side_effect=AssertionError):
+            self.enable()
+            self.assertFalse(oc.blocked("ota-install"))
+            self.assertEqual(daemon.dispatch(RESUME), {"ok":True, "active":False, "token":""})
+            self.assertFalse(daemon.dispatch(RETURN)["ok"])
+            hardware._temperature = lambda: 82
+            self.assertTrue(daemon.dispatch(STATUS)["canDisable"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
+            self.assertEqual(daemon.dispatch(OFF), {"ok":True, "reboot":False, "enabled":False})
+            self.assertFalse(self.pref.exists())
+            ota.boot_hashes.assert_not_called()
+            self.reboot.assert_not_called()
+
+    def test_return_preserves_opt_in_and_respects_locks(self):
+        self.enable()
+        with self.u.transfer_guard():
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
+        self.game()
+        self.next_boot(True)
+        self.set_clock(2800, 1050)
+        self.assertEqual(daemon.dispatch(RESUME)["token"], GAME["token"])
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
+        with self.u.transfer_guard():
+            for req in (RETURN, OFF):
+                self.assertFalse(daemon.dispatch(req)["ok"])
+        self.assertTrue(self.pref.exists())
+        self.assertEqual(self.reboot.call_count, 1)
+        with patch.object(oc, "_sector", side_effect=AssertionError):
+            self.assertEqual(daemon.dispatch(RETURN), {"ok":True,"reboot":True})
+        self.assertEqual(self.reboot.call_count, 2)
+        self.assertFalse(self.flag.exists())
+        self.next_boot(False)
+        self.assertEqual(self.test.read_bytes(), self.cfg.read_bytes())
+        self.assertTrue(daemon.dispatch(STATUS)["enabled"])
+        self.assertEqual(daemon.dispatch(RESUME), {"ok":True,"active":False,"token":""})
+        self.assertFalse(daemon.dispatch(RETURN)["ok"])
+        self.assertEqual(self.reboot.call_count, 2)
+
+    def test_failed_checks_always_consume_intent(self):
+        for bad in ("arm", "v3d", "temp", "flags", "slot", "token", "missing", "disabled"):
+            with self.subTest(bad=bad):
+                self.load("A")
+                self.set_clock(2400, 960)
+                self.enable()
+                self.game()
+                self.next_boot(True)
+                self.set_clock(2400 if bad == "arm" else 2800, None if bad == "v3d" else 1050)
+                if bad == "slot":
+                    ota.save_record(oc.INTENT, {"slot":"B","token":GAME["token"]})
+                if bad == "token":
+                    self.once.write_bytes(b"bad")
+                if bad == "missing":
+                    self.once.unlink()
+                if bad == "disabled":
+                    self.pref.unlink()
+                with patch.object(hardware, "_temperature", return_value=76 if bad == "temp" else 45), \
+                        patch.object(android, "property_call", return_value=1 if bad == "flags" else 0):
+                    self.assertEqual(daemon.dispatch(RESUME), {"ok":True,"active":True,"token":""})
+                self.assertFalse(self.once.exists())
+                self.set_clock(2800, 1050)
+                self.assertEqual(daemon.dispatch(RESUME)["token"], "")
+                self.assertTrue(daemon.dispatch(RETURN)["reboot"])
+                self.next_boot(False)
+
+    def test_no_permission_from_untrusted_files(self):
+        self.pref.symlink_to(self.cfg)
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
+        self.pref.unlink()
+        self.enable()
+        self.pref.chmod(0o644)
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
+        self.pref.chmod(0o600)
+        self.state.chmod(0o777)
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
+        self.reboot.assert_not_called()
+        self.assertFalse(self.once.exists())
+        self.assertEqual(self.cfg.read_bytes(), slots.config("A"))
+
+    def test_benchmark_reads_firmware_only(self):
+        self.set_clock(2800, 1050)
+        android.property_call = Mock(return_value=4)
+        with patch.object(oc, "_inspect", side_effect=AssertionError), \
+                patch.object(oc, "_switch", side_effect=AssertionError):
+            with self.session.open("rb") as session:
+                fcntl.flock(session, fcntl.LOCK_SH)
+                self.assertEqual(daemon.dispatch(SAMPLE), dict(ok=True, cpuNowMHz=600,
+                                 v3dNowMHz=600, throttled=4, tempC=47))
+            self.assertEqual(self.clock.call_count, 2)
+            self.clock.assert_any_call(oc.MEASURED, 3)
+            self.clock.assert_any_call(oc.MEASURED, 5)
+            android.property_call.assert_called_once_with(0x30046)
+            self.clock.side_effect = lambda tag, ident: None
+            android.property_call.side_effect = android.Unavailable("no firmware")
+            self.assertEqual(daemon.dispatch(SAMPLE), dict(ok=True, cpuNowMHz=None,
+                             v3dNowMHz=None, throttled=None, tempC=47))
+        self.reboot.assert_not_called()
+
+    def test_sample_rejects_foreign_boards_and_arguments(self):
+        with patch.object(oc, "_sample", side_effect=AssertionError):
+            for arg in ("confirm", "path", "tag", "value"):
+                self.assertFalse(daemon.dispatch({**SAMPLE, arg: "yes"})["ok"])
+            with patch.object(ota, "ARCH", "x86_64"):
+                self.assertFalse(daemon.dispatch(SAMPLE)["ok"])
+            with patch.object(daemon, "updates", None):
+                self.assertFalse(daemon.dispatch(SAMPLE)["ok"])
+        self.reboot.assert_not_called()
+
     def test_failed_boot_or_power_cut(self):
-        daemon.dispatch(ON)
+        self.enable()
+        self.game()
         self.assertTrue(self.next_boot(False)["ok"])
         self.assertFalse(self.flag.exists())
+        self.assertFalse(self.once.exists())
         self.assertEqual(self.test.read_bytes(), slots.config("A"))
-        self.assertTrue(daemon.dispatch(STATUS)["canEnable"])
+        self.assertTrue(daemon.dispatch(STATUS)["canDisable"])
+        self.assertFalse(daemon.dispatch(RESUME)["active"])
+        self.assertEqual(self.reboot.call_count, 1)
 
     def test_refuse_arbitrary_input(self):
+        self.enable()
         for req in ({"action":"oc-on"}, {**ON, "slot":"B"}, {**ON, "freq":"3000"},
-                    {**ON, "confirm":"true"}, {**STATUS, "path":"x"}, OFF):
+                    {**ON, "confirm":"true"}, {**STATUS, "path":"x"}, {**RESUME, "path":"/tmp"},
+                    {**GAME, "args":"--other"}, {"action":"oc-game","confirm":"yes"},
+                    {**GAME,"confirm":"1"}, {**GAME,"token":"A"*64}, {**GAME,"token":"a"*63},
+                    {**GAME,"token":"a"*64+"\n"}, {**GAME,"token":"/usr/bin/game"},
+                    {"action":"oc-return"}, {**RETURN,"game":"misc"}):
             self.assertFalse(daemon.dispatch(req)["ok"])
         self.reboot.assert_not_called()
         self.assertEqual(self.test.read_bytes(), slots.config("A"))
@@ -168,7 +316,8 @@ class TestBoot(unittest.TestCase):
 
     def test_block_during_oc_only(self):
         self.assertFalse(oc.blocked("ota-install"))
-        daemon.dispatch(ON)
+        self.enable()
+        self.game()
         self.assertTrue(oc.blocked("ota-install"))
         self.next_boot(True)
         for action in oc.PROTECTED:
@@ -192,6 +341,36 @@ class TestBoot(unittest.TestCase):
             self.assertFalse(oc.blocked("ota-install"))
             self.assertFalse((self.state/"trial").exists())
 
+    def test_confirmed_ota_trial_blocks_game_boot_but_not_another_update(self):
+        self.enable()
+        self.test.write_bytes(slots.config("B"))
+        (self.state/"trial").write_text("B")
+        self.slot = "B"
+        (self.run/"slot").write_text("B")
+        with patch.object(ota, "promote_previous"):
+            self.assertTrue(self.next_boot(True)["ok"])
+        state = daemon.dispatch(STATUS)
+        self.assertTrue(state["enabled"])
+        self.assertEqual(state["bootProfile"], "werk")
+        self.assertFalse(state["active"] or state["canEnable"] or state["canDisable"])
+        self.assertEqual(state["message"], oc.AFTER_UPDATE)
+        self.assertEqual(daemon.dispatch(GAME), {"ok":False, "error":oc.AFTER_UPDATE})
+        self.assertEqual(daemon.dispatch(RESUME), {"ok":True, "active":False, "token":""})
+        self.reboot.assert_not_called()
+        self.assertFalse(self.once.exists())
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.cfg.read_bytes(), slots.config("B"))
+        self.assertEqual(self.test.read_bytes(), slots.config("B"))
+        self.u.offer, self.u.usb_offer = ("0.99.0", []), None
+        self.u.settings, self.u.storage_help, self.u.install_job = {}, False, False
+        with patch.object(self.u, "start", side_effect=lambda _:setattr(self.u, "busy", True)) as start:
+            result = daemon.dispatch({"action":"ota-install","version":"0.99.0","confirm":"yes"})
+            start.assert_called_once_with(self.u.install)
+            self.assertTrue(result["ok"] and result["busy"])
+        self.assertTrue(self.next_boot(False)["ok"])
+        self.assertTrue(daemon.dispatch(STATUS)["canDisable"])
+        self.game()
+
     def test_stale_cleanup_leaves_ota_ready_alone(self):
         self.test.write_bytes(oc.profile("A"))
         (self.state/"ready").write_bytes(b"B")
@@ -200,49 +379,56 @@ class TestBoot(unittest.TestCase):
         self.assertEqual((self.state/"ready").read_bytes(), b"B")
 
     def test_boot_validation(self):
+        self.enable()
         for target in (self.test, self.cfg):
             for wrong in (slots.config("B"), b"truncated", bytes(512)):
                 target.write_bytes(wrong)
-                self.assertFalse(daemon.dispatch(ON)["ok"])
+                self.assertFalse(daemon.dispatch(GAME)["ok"])
                 self.assertEqual(target.read_bytes(), wrong)
                 self.load("A")
         for extra in ("autoboot.txt", "boot.img", "tryboot.img"):
             (self.boot/extra).touch()
-            self.assertFalse(daemon.dispatch(ON)["ok"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
             (self.boot/extra).unlink()
         ota.boot_hashes.side_effect = ota.Failure("Invalid DTB")
-        self.assertFalse(daemon.dispatch(ON)["ok"])
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.reboot.assert_not_called()
 
     def test_guard_during_prepare(self):
+        self.enable()
         hardware._temperature = Mock(side_effect=[50, 75])
-        self.assertFalse(daemon.dispatch(ON)["ok"])
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.reboot.assert_not_called()
         self.assertFalse(self.flag.exists())
+        self.assertFalse(self.once.exists())
         self.assertEqual(self.test.read_bytes(), self.cfg.read_bytes())
 
     def test_bad_sensor_or_model(self):
+        self.enable()
         for temp in (None, 70, 90):
             hardware._temperature = lambda: temp
-            self.assertFalse(daemon.dispatch(ON)["ok"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
         hardware._temperature = lambda: 51
         for rev, flags in ((0xc04180, 0), (0xc04170, 1), (0xc04170, 0x10000)):
             android.property_call = lambda tag: rev if tag == android.GET_BOARD_REVISION else flags
-            self.assertFalse(daemon.dispatch(ON)["ok"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
         with patch.object(ota, "ARCH", "x86_64"):
             self.assertFalse(daemon.dispatch(STATUS)["supported"])
             self.assertFalse(daemon.dispatch(ON)["ok"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.reboot.assert_not_called()
 
     def test_reboot_or_sync_failure(self):
+        self.enable()
         self.reboot.side_effect = subprocess.TimeoutExpired("reboot", 8)
-        self.assertFalse(daemon.dispatch(ON)["ok"])
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.assertFalse(self.flag.exists())
+        self.assertFalse(self.once.exists())
         self.assertFalse(self.u.busy)
         self.assertEqual(self.test.read_bytes(), self.cfg.read_bytes())
         self.reboot.reset_mock()
         with patch.object(ota, "write", side_effect=OSError("FAT")):
-            self.assertFalse(daemon.dispatch(ON)["ok"])
+            self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.reboot.assert_not_called()
         self.assertFalse(self.flag.exists())
 

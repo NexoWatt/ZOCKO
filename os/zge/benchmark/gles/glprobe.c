@@ -12,7 +12,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { WARMUP = 8, COLS = 30, ROWS = 16, RINGS = 24, SIDES = 8,
+enum { WARMUP = 24, COLS = 30, ROWS = 16, RINGS = 24, SIDES = 8,
        INDICES = RINGS * SIDES * 6, TEX = 64 };
 static const char *vert =
     "#version 300 es\n"
@@ -78,6 +78,22 @@ static EGLContext open_context(EGLDisplay d, EGLSurface *surface) {
     EGLConfig cfg;
     EGLint count = 0;
     check_egl(eglBindAPI(EGL_OPENGL_ES_API), "bind GLES");
+    /* Zink can expose a usable surfaceless context without an EGL pbuffer
+     * format. Our colour/depth targets are independent FBOs in either case. */
+    const char *driver = getenv("MESA_LOADER_DRIVER_OVERRIDE");
+    const char *ext = eglQueryString(d, EGL_EXTENSIONS);
+    if (driver && !strcmp(driver, "zink") && ext &&
+        strstr(ext, "EGL_KHR_no_config_context") && strstr(ext, "EGL_KHR_surfaceless_context")) {
+        EGLContext ctx = eglCreateContext(d, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, version);
+        if (ctx != EGL_NO_CONTEXT) {
+            if (eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) {
+                *surface = EGL_NO_SURFACE;
+                return ctx;
+            }
+            eglDestroyContext(d, ctx);
+        }
+        (void)eglGetError();
+    }
     check_egl(eglChooseConfig(d, attr, &cfg, 1, &count), "choose config");
     if (count != 1) fatal("no EGL GLES3 pbuffer configuration");
     *surface = eglCreatePbufferSurface(d, cfg, pbuf);
@@ -196,15 +212,19 @@ static uint64_t now_ns(void) {
     return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + ts.tv_nsec;
 }
 
-static uint64_t render(int frame, GLint pose) {
+static uint64_t render(int frame, GLint pose, int layers) {
     uint64_t start = now_ns();
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    for (int y = 0; y < ROWS; y++) {
-        for (int x = 0; x < COLS; x++) {
-            float a = frame * 0.025f + x * 0.22f + y * 0.39f;
-            glUniform4f(pose, x - (COLS-1)*0.5f, y - (ROWS-1)*0.5f,
-                        14.5f + 0.9f*sinf(a), a);
-            glDrawElements(GL_TRIANGLES, INDICES, GL_UNSIGNED_SHORT, NULL);
+    /* The second layer moves in front of the first, offset by half
+     * a cell. It exercises depth, fill, geometry and texture sampling. */
+    for (int z = layers - 1; z >= 0; --z) {
+        for (int y = 0; y < ROWS; y++) {
+            for (int x = 0; x < COLS; x++) {
+                float a = frame * 0.025f + x * 0.22f + y * 0.39f + 1.65f*z;
+                glUniform4f(pose, x - (COLS-1)*0.5f + z*0.52f, y - (ROWS-1)*0.5f + z*0.46f,
+                            14.5f + 0.9f*sinf(a) + z*2.7f, a);
+                glDrawElements(GL_TRIANGLES, INDICES, GL_UNSIGNED_SHORT, NULL);
+            }
         }
     }
     glFinish();
@@ -239,8 +259,9 @@ static void json_string(const GLubyte *s) {
 }
 
 int main(int argc, char **argv) {
-    int h = 720, frames = 60;
-    for (int i = 1; i < argc; i += 2) {
+    int h = 720, frames = 60, layers = 1;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--heavy")) { layers = 2; continue; }
         if (i+1 == argc || !argv[i+1][0] ||
             strspn(argv[i+1], "0123456789") != strlen(argv[i+1]))
             fatal("usage: glprobe [--height 720|1080] [--frames 1..10000]");
@@ -248,6 +269,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--height") && (value == 720 || value == 1080)) h = (int)value;
         else if (!strcmp(argv[i], "--frames") && value >= 1 && value <= 10000) frames = (int)value;
         else fatal("invalid argument: expected --height 720|1080 or --frames 1..10000");
+        ++i;
     }
     int w = h * 16 / 9;
     uint64_t *samples = calloc((size_t)frames, sizeof *samples);
@@ -264,13 +286,13 @@ int main(int argc, char **argv) {
     if (pose < 0) fatal("pose uniform unavailable");
     mesh(&vao, bo, &texture);
     check_gl("setup");
-    for (int i = 0; i < WARMUP; i++) render(i, pose);
-    for (int i = 0; i < frames; i++) samples[i] = render(i, pose);
+    for (int i = 0; i < WARMUP; i++) render(i, pose, layers);
+    for (int i = 0; i < frames; i++) samples[i] = render(i, pose, layers);
     uint64_t hash = readback(w, h);
-    printf("{\"renderer\":"); json_string(renderer);
+    printf("{\"heavy\":%s,\"renderer\":", layers == 2 ? "true" : "false"); json_string(renderer);
     printf(",\"api\":\"gles\",\"version\":"); json_string(version);
     printf(",\"width\":%d,\"height\":%d,\"warmup\":%d,\"draws_per_frame\":%d,"
-           "\"triangles_per_frame\":%d,\"samples_us\":[", w, h, WARMUP, COLS*ROWS, COLS*ROWS*INDICES/3);
+           "\"triangles_per_frame\":%d,\"samples_us\":[", w, h, WARMUP, layers*COLS*ROWS, layers*COLS*ROWS*INDICES/3);
     for (int i = 0; i < frames; i++) printf("%s%" PRIu64, i ? "," : "", samples[i]);
     printf("],\"checksum\":\"%016" PRIx64 "\"}\n", hash);
     free(samples);
@@ -283,7 +305,7 @@ int main(int argc, char **argv) {
     glDeleteProgram(program);
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(display, context);
-    eglDestroySurface(display, surface);
+    if (surface != EGL_NO_SURFACE) eglDestroySurface(display, surface);
     eglTerminate(display);
     return 0;
 }
