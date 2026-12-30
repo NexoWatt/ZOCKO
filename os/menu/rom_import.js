@@ -73,7 +73,7 @@ const romImport=(()=>{
    const options=games.slice(page*6,page*6+6).map(g=>{
      const title=window.zockoGames.packageTitle(g);
      const state=title?window.zockoGames.packageState(g):window.zockoGames.usbState(g);
-     return ['games:native:'+g.id,g.name+' · '+state];
+     return ['games:native:'+g.id,g.name+(g.freeTest===true?' · Testfassung':'')+' · '+state];
    });
    const info=games.length+' Spiele · '+free+' MiB auf dem Gerät frei'+(last?' · Seite '+(page+1)+' von '+(last+1):'');
    const view=panel('ZOCKO-Spiele auf USB',info,
@@ -95,7 +95,7 @@ const romImport=(()=>{
    const memory=state.remembered?['os:rom-forget','Automatik ausschalten']:['os:rom-remember','Beim Start verbinden'];
    if(!state.active)return panel(drive[1],
      (action==='eject'?'Ausgeworfen. Du kannst das Laufwerk jetzt abziehen. ':state.remembered?'Gespeichertes Laufwerk ist getrennt. ':'')+
-     'Schließe einen USB-Stick oder eine externe Festplatte mit einer exFAT- oder FAT32-Partition an. Verwende exFAT für Dateien ab 4 GiB.',
+     'ZOCKO sucht auf USB nach einer passenden exFAT- oder FAT32-Partition mit dem Ordner ROMs. Zusätzliche Partitionen ohne Spieleordner können bleiben. Ab 4 GiB pro Datei ist exFAT nötig.',
      [['os:rom-use','Als Spielespeicher nutzen'],...(state.remembered?[memory]:[]),back,['dismiss','Schließen']],
      '<div class="local-note">Lege .zgame-Pakete in ROMs/ZOCKO-Spiele ab. Für Retro-Spiele nutze z. B. ROMs/snes/Spiel.sfc. Verwende einen eigenen Spielestick ohne Startsystem oder Update. ZOCKO formatiert nichts.</div>');
    const info=facts?.total?amount(facts.free)+' frei von '+amount(facts.total):'Speicherplatz unbekannt';
@@ -126,6 +126,7 @@ const romImport=(()=>{
      if(ready)quick.push(['games:native:'+g.id,'Weitere Spieloptionen']);
      else if(g.developerRequired&&g.entitled!==true)quick.push(['premium:home','Entwicklertest aktivieren']);
      note=ready?'Nach der Installation kannst du auch ohne Stick spielen. ':g.installed?'Das Spiel ist auf dem Gerät installiert. ':'';
+     if(g.freeTest===true)note='Kostenlose Testfassung in dieser Beta. '+note;
    }else if(packages.length>1){
      quick.push(['os:rom-packages-0','ZOCKO-Spiele öffnen · '+packages.length]);
      note='Wähle ein Spiel zum Installieren oder Aktualisieren. ';

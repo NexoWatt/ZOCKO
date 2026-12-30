@@ -81,6 +81,19 @@ class Pass(unittest.TestCase):
             self.assertFalse(self.call()["ok"])
         self.assertFalse(self.call("status")["active"])
 
+    def test_actionable_usb_errors_without_activation(self):
+        with patch.object(games.usb_games, "_mounted", side_effect=FileNotFoundError):
+            self.assertIn("USB-Spielespeicher", self.call()["error"])
+        with patch.object(slots, "VERSION", "0.0.0"):
+            self.assertIn("Signatur passt nicht zu ZOCKO 0.0.0", self.call()["error"])
+        with patch.object(service.subprocess, "run", side_effect=OSError):
+            self.assertIn("Signaturprüfung", self.call()["error"])
+        self.passfile.write_bytes(self.good[:-1])
+        self.assertIn("unvollständig", self.call()["error"])
+        self.passfile.unlink()
+        self.assertIn("ZOCKO-Entwicklertest.zpass", self.call()["error"])
+        self.assertFalse(self.call("status")["active"])
+
 
 if __name__ == "__main__":
     unittest.main()

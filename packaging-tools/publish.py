@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.31 · USB-Spielespeicher und kostenlose Testfassungen**\n\n"
+           "- Über **System → Softwareupdate → Beta → Jetzt prüfen** auf der vorhandenen Karte aktualisieren. Aus einem laufenden Taktversuch vorher normal neu starten.\n"
+           "- **Retro → Spiel hinzufügen → USB-Spielespeicher** sucht schreibgeschützt nach einer geeigneten Partition mit ROMs. Zusätzliche Partitionen ohne Spieleordner können bleiben.\n"
+           "- Signierte Entwicklungsfassungen lassen sich in dieser Beta ohne Testpass installieren, aktualisieren und offline starten. Spiele werden separat verteilt. Premium-Vollversionen bleiben geschützt.\n"
+           "- Das Premium-Menü unterscheidet einen fehlenden Stick, eine fehlende Datei und eine unpassende Signatur. [USB-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/README.md#testspiele-per-usb-installieren-und-aktualisieren) · [Grafik und Spieltakt](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Wechsel von 0.12.22 oder 0.12.23](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/android/README.md)\n"
+           if tag == "v0.12.31" else "")
         + ("\n\n**ZOCKO 0.12.30 · ZOCKO Graphics Engine 0.3.0 für Raspberry Pi 5**\n\n"
            "- **Update** · Aus einem aktiven Taktversuch einmal normal neu starten. Dann System → Softwareupdate → Beta → Jetzt prüfen. Nach dem Update-Teststart vor der ersten Übertaktung nochmals normal starten.\n"
            "- **System → Konsole → Videotreiber** · Drei Runden mit wechselnder Reihenfolge, Render-FPS, P95-Vergleich, Taktmessung über den Systemdienst und ein optionaler Lasttest. Zink-Start und OpenGL-Pufferverwaltung überarbeitet.\n"

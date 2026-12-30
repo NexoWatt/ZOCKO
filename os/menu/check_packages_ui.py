@@ -205,6 +205,27 @@ def test(browser, arch, model):
     expect(item("games:play:zg-weglos")).to_be_visible()
     assert changes[-1] == dict(action="native-install",id="zg-weglos",confirm="yes",token="b"*64)
     assert len(changes)==5
+    # A signed beta trial needs normal install confirmation, never a Premium prompt.
+    trial = sample("aschorbit", "ASCHORBIT", id="aschorbit", channel="dev", freeTest=True,
+                   entitled=True, developerRequired=False, premiumRequired=False)
+    games[:] = [trial]
+    open_drive()
+    expect(item("games:install:aschorbit")).to_have_text("ASCHORBIT installieren")
+    expect(popup).to_contain_text("Kostenlose Testfassung in dieser Beta")
+    expect(item("premium:home")).to_have_count(0)
+    item("games:native:aschorbit").tap()
+    expect(popup).to_contain_text("Kostenlos in dieser Beta")
+    expect(item("premium:home")).to_have_count(0)
+    press()
+    expect(item("games:yes-install:aschorbit")).to_be_visible()
+    expect(popup).to_contain_text("Kostenlose Testfassung für diese Beta")
+    expect(popup.locator("button.sel")).to_have_text("Zurück")
+    assert len(changes)==5
+    press("right")
+    expect(popup.locator("button.sel")).to_have_text("Installieren")
+    press()
+    expect(item("games:play:aschorbit")).to_be_visible()
+    assert changes[5:] == [dict(action="native-install", id="aschorbit", confirm="yes", token=trial["packageToken"])]
     games[:] = [race, endless]
     for g in games:
         g.update(packageAvailable=False,packageToken="")

@@ -306,7 +306,11 @@ def _usb_preview():
     try:
         with studio_games.directory() as folder:
             name = "ZOCKO-Entwicklertest.zpass"
-            with os.fdopen(os.open(name, studio_games.downloads.READ, dir_fd=folder), "rb") as file:
+            try:
+                fd = os.open(name, studio_games.downloads.READ, dir_fd=folder)
+            except FileNotFoundError as error:
+                raise _Error("Testpass fehlt. Lege ZOCKO-Entwicklertest.zpass in ROMs/ZOCKO-Spiele ab.") from error
+            with os.fdopen(fd, "rb") as file:
                 info = os.fstat(file.fileno())
                 if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
                         or info.st_dev != os.fstat(folder).st_dev or info.st_size not in (416, 544)):
@@ -314,8 +318,13 @@ def _usb_preview():
                 raw = file.read(545)
                 if len(raw) != info.st_size:
                     raise ValueError
+    except (OSError, RuntimeError) as error:
+        raise _Error("Spielestick oder Spieleordner nicht lesbar. Unter USB-Spielespeicher den Stick verbinden und ROMs/ZOCKO-Spiele prüfen.") from error
+    except ValueError as error:
+        raise _Error("Testpass unvollständig oder ungültig. Bitte die Originaldatei erneut kopieren.") from error
+    try:
         if not studio_games.trusted_key():
-            raise ValueError
+            raise _Error("Der öffentliche Spieleschlüssel fehlt in dieser ZOCKO-Version.")
         # Distinct signed domain and fresh random serial for each test invitation.
         message = b"ZOCKO development preview v1\x00" + slots.VERSION.encode("ascii") + b"\x00" + raw[:32]
         with tempfile.TemporaryDirectory() as work:
@@ -324,9 +333,9 @@ def _usb_preview():
             result = subprocess.run([OPENSSL, "dgst", "-sha256", "-verify", str(studio_games.PUBLIC),
                                      "-signature", str(signature)], input=message, capture_output=True, timeout=8)
         if result.returncode:
-            raise ValueError
+            raise _Error("Testpass gefunden. Die Signatur passt nicht zu ZOCKO " + slots.VERSION + ".")
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
-        raise _Error("Kein gültiger Testpass für diese Beta. Unter USB-Spielespeicher zuerst den privaten Spielestick verbinden.") from error
+        raise _Error("Testpass gefunden. Die Signaturprüfung konnte nicht abgeschlossen werden.") from error
 
 
 def _preview(data):

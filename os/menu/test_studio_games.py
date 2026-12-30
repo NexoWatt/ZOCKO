@@ -12,7 +12,8 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.extend([str(ROOT / "linux"), str(ROOT / "os/steam")])
+sys.path.extend([str(ROOT / "linux"), str(ROOT / "os/steam"), str(ROOT / "os")])
+import slots
 from test_game_package import cli
 import native_games as store
 import studio_games as games
@@ -41,6 +42,7 @@ class USB(unittest.TestCase):
             ("duplicate", "1.10.0", "x86_64", "dev", "free"),
             ("other", "1.9.9", "x86_64", "dev", "free"),
             ("arm", "2.0.0", "aarch64", "dev", "free"),
+            ("trial", "1.11.0", "x86_64", "dev", "premium"),
             ("free", "2.0.0", "x86_64", "release", "free"),
             ("pro", "3.0.0", "x86_64", "release", "premium")]:
             (src / "data").write_text(tag)
@@ -137,6 +139,7 @@ class USB(unittest.TestCase):
         self.assertFalse(self.root.exists())
         self.assertEqual((self.save / "slot").read_text(), "Kapitel 7")
 
+    @patch.object(slots, "VERSION", "0.12.32")
     def test_session_authorisation_for_install_and_launch(self):
         self.auth.return_value = dict(ok=True, active=True)
         self.assertFalse(self.submit()["ok"])
@@ -146,6 +149,40 @@ class USB(unittest.TestCase):
         self.assertFalse(store.request(dict(action="native-play", id=KEY))["ok"])
         with self.assertRaises(ValueError):
             games.launch([str(self.root / "play")], None)
+
+    @patch.object(slots, "VERSION", "0.12.31")
+    def test_signed_beta_game_only_no_global_premium(self):
+        self.auth.return_value = dict(ok=True, active=False)
+        self.first()
+        self.media("trial")
+        entry = self.entry()
+        self.assertTrue(entry["freeGame"] and entry["entitled"] and entry["freeTest"])
+        self.assertFalse(entry["developerRequired"] or entry["premiumRequired"])
+        self.assertTrue(self.submit()["ok"])
+        self.done()
+        self.online = False
+        with tempfile.TemporaryFile() as session:
+            cwd, _ = games.launch([str(self.root / "play")], session)
+        self.assertEqual(cwd, self.root)
+        self.auth.assert_not_called()
+        (self.save / "slot").write_text("Kapitel 7")
+        with patch.object(slots, "VERSION", "0.12.32"):
+            self.assertFalse(self.entry()["entitled"])
+            with self.assertRaises(ValueError):
+                games.launch([str(self.root / "play")], None)
+            self.online = True
+            self.media("pro")
+            self.assertFalse(self.submit()["ok"])
+            self.auth.return_value["active"] = True
+            self.assertTrue(self.submit()["ok"])
+            self.done()
+        self.auth.return_value["active"] = False
+        self.assertFalse(self.entry()["entitled"])
+        self.assertTrue(self.entry()["premiumRequired"])
+        self.assertFalse(self.entry()["freeTest"])
+        with self.assertRaises(ValueError):
+            games.launch([str(self.root / "play")], None)
+        self.assertEqual((self.save / "slot").read_text(), "Kapitel 7")
 
     def test_release_channel_is_independent(self):
         self.auth.return_value = dict(ok=True, active=False)
