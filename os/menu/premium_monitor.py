@@ -163,9 +163,11 @@ class _Run:
         for point in self.points:
             for d in point["devices"]:
                 devices.setdefault(d["name"], []).append(d)
-        elapsed = (self.end if self.end is not None else time.monotonic()) - self.start
+        end = self.end if self.end is not None else time.monotonic()
+        # Use the same deadline as record() and finish() before truncating seconds.
+        elapsed = self.duration if end >= self.start + self.duration else int(end - self.start)
         return dict(id=self.id, running=self.end is None, duration=self.duration,
-                    elapsed=min(self.duration, int(elapsed)), count=len(self.points),
+                    elapsed=elapsed, count=len(self.points),
                     system=_values(self.points, ("cpu", "temp", "ram")),
                     devices=[dict(name=name, **_values(rows, ("load", "temp", "vram", "watts")))
                              for name, rows in list(devices.items())[:_MAX_GPUS]])

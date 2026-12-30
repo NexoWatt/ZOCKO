@@ -172,6 +172,19 @@ class MonitorTests(unittest.TestCase):
             self.assertFalse(self.request("doctor-start")["ok"])
         self.assertIsNone(monitor._doctor)
 
+    def test_elapsed_at_fractional_start(self):
+        # (124.4 + 180) - 124.4 rounds down to 179.99999999999997.
+        with patch.object(monitor.time, "monotonic", return_value=124.4) as clock:
+            run = monitor._Run(180)
+            clock.return_value = run.start + 179.99
+            self.assertEqual(run.report()["elapsed"], 179)
+            clock.return_value = run.start + 180
+            run.record()
+            self.assertEqual(run.report()["elapsed"], 180)
+            clock.return_value += 30
+            self.assertEqual(run.report()["elapsed"], 180)
+            self.hardware.assert_not_called()
+
     def test_deadline_and_sample_bound(self):
         run = monitor._Run(180)
         with patch.object(monitor.time, "monotonic", return_value=run.start+180):
