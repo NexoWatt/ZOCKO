@@ -333,6 +333,7 @@ def publish(tag, files, beta):
            "- Über **System → Softwareupdate → Beta → Jetzt prüfen** auf der vorhandenen Karte aktualisieren. Aus einem laufenden Taktversuch vorher normal neu starten.\n"
            "- **Retro → Spiel hinzufügen → USB-Spielespeicher** sucht schreibgeschützt nach einer geeigneten Partition mit ROMs. Zusätzliche Partitionen ohne Spieleordner können bleiben.\n"
            "- Signierte Entwicklungsfassungen lassen sich in dieser Beta ohne Testpass installieren, aktualisieren und offline starten. Spiele werden separat verteilt. Premium-Vollversionen bleiben geschützt.\n"
+           "- **Cloud durchsuchen** · Drücke Y oder vom ersten Spiel aus ↑ und A. Die Bildschirmtastatur lässt sich per Steuerkreuz bedienen. A bestätigt ein Zeichen, X löscht, Y setzt ein Leerzeichen, Start übernimmt die Suche. B verwirft die Eingabe.\n"
            "- Das Premium-Menü unterscheidet einen fehlenden Stick, eine fehlende Datei und eine unpassende Signatur. [USB-Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/README.md#testspiele-per-usb-installieren-und-aktualisieren) · [Grafik und Spieltakt](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Wechsel von 0.12.22 oder 0.12.23](https://github.com/NexoWatt/ZOCKO/blob/v0.12.31/os/android/README.md)\n"
            if tag == "v0.12.31" else "")
         + ("\n\n**ZOCKO 0.12.30 · ZOCKO Graphics Engine 0.3.0 für Raspberry Pi 5**\n\n"

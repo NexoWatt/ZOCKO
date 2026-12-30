@@ -10,6 +10,8 @@
 
 **Signierte Entwicklungsfassungen** lassen sich in dieser Beta per USB ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Premium-Vollversionen und die übrigen Premium-Funktionen brauchen weiterhin eine Freischaltung.
 
+**Cloud durchsuchen** · Drücke **Y** oder wähle vom ersten Spiel aus **↑** und **A**. Auf der Bildschirmtastatur bestätigt **A** einen Buchstaben, **X** löscht und **Y** setzt ein Leerzeichen. **Start** markiert den ersten Treffer. **B** verwirft die Eingabe.
+
 **ZOCKO Graphics Engine 0.3.0 für den Raspberry Pi 5** vergleicht den Werkstreiber und zwei ZGE-Varianten. Unter **System → Konsole → Videotreiber** kannst du drei Messrunden starten, die Render-FPS und Bildzeiten vergleichen und die automatische Auswahl für kompatible Spiele einschalten. Der Lasttest dauert etwa fünf Minuten.
 
 **Übertaktung → Nur für Spiele** bleibt zunächst aus. Erst beim bestätigten Start eines unterstützten Spiels wechselt der Pi per Neustart auf 2.800 MHz CPU und 1.050 MHz V3D. Nach Spielende kehrt er per Neustart zum Werkstakt zurück. Aktive Kühlung, geeignete Stromversorgung und Sicherung verwenden.
