@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.28 · Grafiktests für Raspberry Pi 5**\n\n"
+           "- **Update** · System → Softwareupdate → Beta → Jetzt prüfen. Nach Installation und Teststart für den Taktversuch einmal normal neu starten. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.28/os/README.md#grafik-und-takt-am-raspberry-pi-5)\n"
+           "- **System → Konsole → Videotreiber** · Der Werkstreiber bleibt voreingestellt. ZOCKO Graphics Engine 0.2.0 lässt sich für unterstützte lokale Spiele einmal oder dauerhaft wählen. Bei Problemen Werkstreiber wählen und das Spiel neu starten.\n"
+           "- **3D-Test** · Vergleiche die Bildzeiten mit OpenGL ES, Vulkan und Zink in 720p oder 1080p. Die Ergebnisse bleiben lokal auf dem Pi.\n"
+           "- **System → Konsole → Übertaktung** · Optionaler Teststart mit 2800 MHz CPU und 1050 MHz V3D. Ausschalten und neu starten oder normal neu starten, um den Werkstakt wieder zu nutzen. Der Grafiktreiber kann auch ohne Übertaktung getestet werden.\n"
+           "- **Risiko** · Übertakten kann zu Startfehlern, Abstürzen und Datenverlust führen. Nur mit Backup, aktiver Kühlung und geeigneter Stromversorgung testen. Die Stabilität und Bildraten müssen am echten Pi geprüft werden.\n"
+           "- Beim Wechsel von 0.12.22 oder 0.12.23 zuerst [Hinweise zu Android auf dem Pi](https://github.com/NexoWatt/ZOCKO/blob/v0.12.28/os/android/README.md) beachten.\n"
+           if tag == "v0.12.28" else "")
         + ("\n\n**ZOCKO 0.12.27 · Kipu & Taro 1.7.0**\n\n"
            "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere dort deine Spielstände und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.27/os/android/README.md)\n"
            "- **Pi 5 aktualisieren** · Beende das Spiel. Wähle System → Softwareupdate → Beta → Jetzt prüfen → Installieren und danach Neustart zum Testen. Die bisherige Karte bleibt im Pi.\n"

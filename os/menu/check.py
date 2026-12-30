@@ -1518,6 +1518,9 @@ def main():
         path = Path(work)
         for directory in ("linux","web"):
             shutil.copytree(args.zocko / directory,path / directory)
+        # Match the system modules supplied by os/stage.py before menu installation.
+        for module in ('slots.py','ota.py','oc_testboot.py','usb_update.py'):
+            shutil.copyfile(args.zocko / 'os' / module, path / 'linux' / module)
         install.install(path)
         sys.path.insert(0,str(path / 'linux'))
         import launcher

@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Check Pi 5 clock controls against a local ZOCKO source tree. No device or reboot."""
+import argparse
+from pathlib import Path
+import os
+import shutil
+import sys
+import unittest
+from playwright.sync_api import sync_playwright
+
+
+def controls(root):
+    # Reuse actual kiosk functions. Skip unrelated stores, pairing and boot flow.
+    main = (root / "main.js").read_text()
+    def part(start, end):
+        pos = main.index(start)
+        return main[pos:main.index(end, pos)]
+    def line(start):
+        return part(start, "\n")
+    return "\n".join((
+        """'use strict';
+        const $=q=>document.querySelector(q), stage=$('#stage'), modal=$('#popup');
+        let selection,returnTarget,prevent=false,testing=false,sdPopup=false,device;
+        const portal={game:()=>false,clear(){}},controller={cancel(){}},Retro={active:null};
+        const pausePreviews=()=>{},show=()=>{},get=()=>null;
+        const hub={profile:()=>device,native:()=>false};
+        window.calls=[];
+        async function hostAPI(endpoint,payload){
+          if(endpoint!=='os'||!(payload.action.startsWith('oc-')||payload.action.startsWith('video-driver')))return {ok:false};
+          calls.push(payload);
+          if(window.hold)return new Promise(resolve=>window.release=resolve);
+          if(payload.action==='video-driver-status')return {ok:true,supported:true,available:true,mode:'stock',clock:'Werkstakt'};
+          if(payload.action==='video-driver-benchmark')return {ok:true,running:false,lines:[]};
+          return payload.action==='oc-status'?window.data:window.change;
+        }
+        function act(cmd){
+          if(cmd==='dismiss')return close();
+          if(cmd.startsWith('os:'))return osAction(cmd.slice(3));
+        }""",
+        part("const esc=", "const {apps:catalog"),
+        line("const btn="),
+        part("function buttons(){", "function render("),
+        part("function dialog(", "function changePage("),
+        part("function back(){", "async function act("),
+        part("document.addEventListener('click',e=>{", "const retroKeys=").replace(
+            "function move(key){", "function move(key){if(osSystem.move(key))return;"),
+        (root / "os/menu/system.js").read_text(),
+        (root / "os/menu/menu.js").read_text(),
+        """window.press=keyDown;
+        window.dispatchOS=osAction;
+        window.draw=(arch='arm64',model='Raspberry Pi 5')=>{
+           device={arch,model};""",
+        line("const row=(id,ic,title,detail)=>"),
+        """stage.innerHTML=osSystem.view(row);osSystem.sync(false);
+           choose(stage.querySelector('.os-category'));
+        };draw();"""))
+
+
+def screen(root):
+    css = "\n".join((root / file).read_text() for file in (
+        "design/theme.css", "os/menu/menu.css", "os/menu/system.css"))
+    return ("""<!doctype html><html lang="de" data-menu-ready><meta charset="utf-8"><style>"""
+            + css + """</style><body><div id="frame"><header><b>ZOCKO</b><nav id="tabs">
+            <button>Start</button><button>Bibliothek</button><button>Retro</button><button>Store</button>
+            <button>Cloud</button><button>Remote</button><button>Apps</button><button class="active">System</button>
+            </nav><button id="os-power">⏻</button></header><main id="stage"></main>
+            <footer><div class="mini">ZOCKO · 0.12.28</div><div class="legend">
+            <button><kbd>B</kbd>Zurück</button><button><kbd class="yes">A</kbd>Auswählen</button>
+            </div></footer></div><div id="popup" hidden></div></body></html>""")
+
+
+ROW = "os:oc-status"
+STATUS = {"action":"oc-status"}
+NORMAL = dict(ok=True, supported=True, active=False, verified=False, canEnable=True, canDisable=False,
+              cpuMHz=2400, v3dMHz=960, cpuNowMHz=1500, v3dNowMHz=500, tempC=47.5, message="")
+ACTIVE = dict(NORMAL, active=True, verified=True, canEnable=False, canDisable=True,
+              cpuMHz=2800, v3dMHz=1050, cpuNowMHz=2800, v3dNowMHz=1050)
+
+
+@unittest.skipIf(__name__ != "__main__", "Run with a local ZOCKO source directory")
+class ClockMenu(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        api = sync_playwright().start()
+        cls.addClassCleanup(api.stop)
+        binary = os.environ.get("ZOCKO_CHROMIUM") or shutil.which("chromium-headless-shell") or api.chromium.executable_path
+        if not Path(binary).exists():
+            binary = shutil.which("chromium")
+        cls.browser = api.chromium.launch(executable_path=binary)
+        cls.addClassCleanup(cls.browser.close)
+        cls.html = screen(args.source)
+        cls.script = controls(args.source)
+
+    def setUp(self):
+        self.errors = []
+        self.page = page = self.browser.new_page(viewport={"width":1280, "height":720})
+        self.addCleanup(page.close)
+        page.set_default_timeout(2500)
+        page.on("pageerror", lambda e:self.errors.append(str(e)))
+        page.route("**/*", lambda route:route.abort())
+        page.set_content(self.html)
+        page.add_script_tag(content=self.script)
+        self.eval = page.evaluate
+        self.eval("window.change={ok:true,reboot:true}")
+
+    def tearDown(self):
+        self.assertFalse(self.errors, self.errors)
+
+    def press(self, sequence):
+        self.eval("keys=>keys.forEach(press)",sequence.split())
+        self.assertFalse(self.errors, self.errors)
+
+    def selected(self, action):
+        self.page.wait_for_selector('button.sel[data-action="'+action+'"]')
+
+    def visit(self, status=NORMAL, portrait=False):
+        self.eval("state=>{window.data=state;draw()}", status)
+        self.press(("down" if portrait else "right")+" down down down")
+        self.selected(ROW)
+        self.press("a")
+        self.selected("dismiss")
+        self.assertEqual(self.eval("calls.at(-1)"), STATUS)
+
+    def test_enable(self):
+        self.visit()
+        text = self.page.locator("#popup").inner_text()
+        for word in ("2.800 MHz", "1.050 MHz", "Kühlung", "Stromversorgung", "Abstürzen",
+                     "einen Start", "Werkstakt", "48 °C", "Aktuell 1.500 MHz", "Maximum 960 MHz"):
+            self.assertIn(word, text)
+        self.assertEqual(self.page.locator("#popup .sel").inner_text(),"Abbrechen")
+        if args.preview:
+            self.page.screenshot(path=str(args.preview))
+        self.press("a")
+        self.selected(ROW)
+        self.eval("dispatchOS('oc-on')")
+        self.assertEqual(self.eval("calls"), [STATUS])
+        self.press("a")
+        self.selected("dismiss")
+        self.eval("dispatchOS('oc-off')")
+        self.assertEqual(self.eval("calls"), [STATUS, STATUS])
+        self.press("right")
+        self.selected("os:oc-on")
+        self.press("a")
+        self.page.wait_for_selector("#modal-title:text('startet neu')")
+        self.assertEqual(self.eval("calls"), [STATUS, STATUS, {"action":"oc-on","confirm":"yes"}])
+
+    def test_disable(self):
+        for verified in (True, False):
+            self.visit(dict(ACTIVE, verified=verified))
+            text = self.page.locator("#popup").inner_text()
+            self.assertIn("Testtakt aktiv" if verified else "Teststart, Takt nicht bestätigt", text)
+            self.eval("dispatchOS('oc-on')")
+            self.assertEqual(self.eval("calls.at(-1)"), STATUS)
+            self.press("right")
+            self.selected("os:oc-off")
+            self.press("a")
+            self.page.wait_for_selector("#modal-title:text('startet neu')")
+            self.assertEqual(self.eval("calls.at(-1)"), {"action":"oc-off","confirm":"yes"})
+            self.press("b")
+            self.selected(ROW)
+
+    def test_refusal_and_stale_dialog(self):
+        for status in (dict(NORMAL, canEnable=False), dict(NORMAL, supported=False),
+                       dict(ACTIVE, canDisable=False), dict(NORMAL, canEnable="false")):
+            self.visit(dict(status, message="Gesperrt <img src=x>"))
+            self.assertIn("Gesperrt <img src=x>", self.page.locator("#popup p").inner_text())
+            self.assertEqual(self.page.locator("#popup img").count(),0)
+            self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Zurück"])
+            self.eval("dispatchOS('oc-on');dispatchOS('oc-off')")
+            self.press("b")
+        self.assertEqual(self.eval("calls"), [STATUS]*4)
+        self.eval("window.hold=true")
+        self.press("a b")
+        self.eval("state=>{release(state);window.hold=false}",NORMAL)
+        self.eval("dispatchOS('oc-on')")
+        self.assertTrue(self.page.is_hidden("#popup"))
+        self.assertEqual(self.eval("calls"), [STATUS]*5)
+
+    def test_pending_and_failed_restart(self):
+        self.visit()
+        self.eval("window.hold=true")
+        self.press("right a")
+        self.eval("dispatchOS('oc-on'); dispatchOS('oc-status')")
+        self.assertEqual(self.eval("calls.length"),2)
+        self.eval("release({ok:false,error:'Neustart gesperrt'});window.hold=false")
+        self.page.wait_for_selector("#popup p:text('Neustart gesperrt')")
+        self.press("b")
+        self.eval("window.change={ok:true,reboot:false}")
+        self.visit()
+        self.press("right a")
+        self.page.wait_for_selector("#popup p:text('nicht bestätigt')")
+
+    def test_pi_only_and_video(self):
+        for arch,model in [("x86_64","Linux-PC"), ("arm64","Raspberry Pi 4"), ("arm64","Raspberry Pi 500")]:
+            self.eval("p=>draw(...p)",[arch,model])
+            self.assertEqual(self.page.locator('[data-action="os:oc-status"]').count(),0)
+            self.eval("dispatchOS('oc-status');dispatchOS('oc-on');dispatchOS('oc-off')")
+        self.assertEqual(self.eval("calls"),[])
+        self.eval("draw()")
+        self.press("right down down a")
+        self.selected("os:video-driver:stock")
+        text = self.page.locator("#popup").inner_text()
+        self.assertNotIn("Startprofil", text)
+        self.assertNotIn("Werkstakt", text)
+        self.assertIn("Werkstreiber", text)
+        self.eval("dispatchOS('video-driver:check')")
+        self.page.wait_for_selector("#zge-result", state="attached")
+        self.assertEqual(self.eval("calls.at(-1)"), {"action":"video-driver-benchmark","task":"status"})
+
+    def test_resolutions(self):
+        for w,h in [(3840,2160),(1280,720),(800,480),(480,854)]:
+            self.page.set_viewport_size({"width":w,"height":h})
+            self.visit(portrait=w<h)
+            self.assertFalse(self.eval("""[...document.querySelectorAll('#popup button, #popup .dialog')]
+                .some(b=>b.scrollWidth>b.clientWidth+1)"""),(w,h))
+            self.press("right")
+            self.selected("os:oc-on")
+            self.press("b")
+        self.visit(dict(NORMAL,tempC=None,cpuMHz=None,cpuNowMHz=None,v3dMHz=None,v3dNowMHz=None),portrait=True)
+        text = self.page.locator("#popup").inner_text()
+        self.assertNotIn("null",text)
+        self.assertNotIn("Aktuell",text)
+        self.assertNotIn("°C",text)
+        self.assertEqual(self.eval("calls"),[STATUS]*5)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--preview", type=Path)
+    args = parser.parse_args()
+    unittest.main(argv=[sys.argv[0]],verbosity=2)

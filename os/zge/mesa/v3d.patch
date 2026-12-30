@@ -1,0 +1,80 @@
+--- a/src/gallium/drivers/v3d/v3d_screen.h
++++ b/src/gallium/drivers/v3d/v3d_screen.h
+@@ -84,6 +84,7 @@
+         uint32_t bo_count;
+         uint32_t prim_types;
+ 
++        bool zge_opt;
+         bool has_csd;
+         bool has_cache_flush;
+         bool has_perfmon;
+--- a/src/gallium/drivers/v3d/v3d_screen.c
++++ b/src/gallium/drivers/v3d/v3d_screen.c
+@@ -880,6 +880,10 @@
+         if (!v3d_get_device_info(screen->fd, &screen->devinfo, &v3d_ioctl))
+                 goto fail;
+ 
++        const char *zge_opt = getenv("ZGE_OPT");
++        screen->zge_opt = screen->devinfo.ver == 71 &&
++                          zge_opt && !strcmp(zge_opt, "1");
++
+         screen->perfcnt = v3d_perfcntrs_init(&screen->devinfo, screen->fd);
+         if (!screen->perfcnt)
+                 goto fail;
+--- a/src/gallium/drivers/v3d/v3d_context.h
++++ b/src/gallium/drivers/v3d/v3d_context.h
+@@ -369,6 +369,7 @@
+ 
+         /** Sum of the sizes of the BOs referenced by the job. */
+         uint32_t referenced_size;
++        bool zge_opt;
+ 
+         struct set *write_prscs;
+         struct set *tf_write_prscs;
+@@ -554,6 +555,7 @@
+         struct v3d_cl_out *bcl_tile_binning_mode_ptr;
+ 
+         struct v3d_job_key key;
++        struct v3d_bo *zge_hot[32];
+ };
+ 
+ struct v3d_context {
+--- a/src/gallium/drivers/v3d/v3d_job.c
++++ b/src/gallium/drivers/v3d/v3d_job.c
+@@ -98,6 +98,7 @@
+         struct v3d_job *job = rzalloc(v3d, struct v3d_job);
+ 
+         job->v3d = v3d;
++        job->zge_opt = v3d->screen->zge_opt;
+ 
+         v3d_init_cl(job, &job->bcl);
+         v3d_init_cl(job, &job->rcl);
+@@ -120,11 +121,26 @@
+         if (!bo)
+                 return;
+ 
+-        if (_mesa_set_search(job->bos, bo))
++        /* Jobs retain every BO until destruction. Use the handle only
++         * as an index, and require pointer identity for a hit. Cache
++         * positive results only, never pointers into the resizable set.
++         */
++        struct v3d_bo **slot = NULL;
++        if (job->zge_opt) {
++                slot = &job->zge_hot[bo->handle % ARRAY_SIZE(job->zge_hot)];
++                if (*slot == bo)
++                        return;
++        }
++
++        if (_mesa_set_search(job->bos, bo)) {
++                if (slot)
++                        *slot = bo;
+                 return;
++        }
+ 
+         v3d_bo_reference(bo);
+-        _mesa_set_add(job->bos, bo);
++        if (_mesa_set_add(job->bos, bo) && slot)
++                *slot = bo;
+         job->referenced_size += bo->size;
+ 
+         uint32_t *bo_handles = (void *)(uintptr_t)job->submit.bo_handles;

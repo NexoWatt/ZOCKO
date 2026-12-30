@@ -34,15 +34,164 @@ const osMenuPoll=(()=>{
  };
 })();
 
+// Part of the local ZOCKO kiosk. Selection only affects subsequent game starts.
+const osVideoDriver=(()=>{
+ const title='Videotreiber',back=['dismiss','Zurück'];
+ const modes=[
+   ['stock','Werkstreiber','Standard für alle Spiele'],
+   ['once','ZOCKO Graphics Engine · Test','Einmal'],
+   ['zge','ZOCKO Graphics Engine · Test','Dauerhaft']
+ ];
+ const pi=device=>device?.arch==='arm64'&&/^Raspberry Pi 5(?: |$)/.test(device.model||'');
+ let active=null,allowed=[],confirm=null,testing=false;
+ function display(data,saved){
+   if(data.supported!==true){
+     dialog(title,'Die Treiberauswahl ist nur auf einem Raspberry Pi 5 verfügbar.',[back]);
+     return;
+   }
+   allowed=modes.filter(([id])=>id==='stock'||data.available===true);
+   const selected=allowed.find(([id])=>id===data.mode);
+   const detail=data.available===true?'Die Wahl gilt ab dem nächsten unterstützten Spielstart.':
+     'Der Testtreiber ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
+   const rows=allowed.map(([id,label,hint])=>{
+     const mark=id===selected?.[0]?'<span class="zge-choice">Gewählt</span>':'';
+     return btn('os:video-driver:'+id,'<span><b>'+label+'</b><small>'+hint+'</small></span>'+mark,'plain');
+   }).join('');
+   dialog(title,[(saved?'Gespeichert. ':'')+detail,typeof data.info==='string'?data.info:''].filter(Boolean).join(' '),
+     [back,['os:video-driver','Neu prüfen'],...(data.available?[['os:video-driver:check','3D-Test']]:[])],'<div id="zge-drivers" role="group" aria-label="Treiber für Spiele">'+rows+'</div>');
+   active=modal.firstChild;
+   for(const b of active.querySelectorAll('#zge-drivers button'))
+     b.setAttribute('aria-pressed',String(!!b.querySelector('.zge-choice')));
+   choose(active.querySelector('#zge-drivers [aria-pressed="true"]')||active.querySelector('button'),true);
+ }
+ function load(mode){
+   active=null;allowed=[];confirm=null;testing=false;
+   const body=mode?{action:'video-driver-select',mode}:{action:'video-driver-status'};
+   return osRequest(body,title,mode?'Auswahl wird gespeichert …':'Verfügbare Treiber werden geprüft …',
+     data=>display(data,!!mode));
+ }
+ function drawTest(data){
+   const busy=data.running===true;
+   const opts=[['os:video-driver','Zurück']];
+   if(busy)opts.push(['os:video-driver:test:stop','Test stoppen']);
+   else opts.push(['os:video-driver:test:720','720p testen'],['os:video-driver:test:1080','1080p testen']);
+   const info=busy?'Messung mit '+data.height+'p läuft. Währenddessen kein Spiel starten.':
+      'Gleiche 3D-Szenen mit Werkstreiber, ZGE ohne und mit Optimierungen. Kürzere Bildzeiten sind besser.';
+   const results=(data.lines||[]).map(line=>'<div>'+esc(line)+'</div>').join('');
+   dialog('3D-Test'+(data.height?' · '+data.height+'p':''),info,opts,
+       '<div id="zge-result">'+results+'</div>');
+   active=modal.firstChild;testing=true;
+   if(busy){
+     const visible=active;
+     setTimeout(async()=>{
+       if(!testing||modal.hidden||modal.firstChild!==visible)return;
+       let res;
+       try{res=await hostAPI('os',{action:'video-driver-benchmark',task:'status'})}catch{}
+       if(!testing||modal.hidden||modal.firstChild!==visible)return;
+       if(!res?.ok){dialog('3D-Test','Status nicht verfügbar.',[['os:video-driver','Zurück']]);return}
+       if(res.running){
+         const stop=!!visible.querySelector('[data-action="os:video-driver:test:stop"].sel');
+         drawTest(res);
+         if(stop)choose(active.querySelector('[data-action="os:video-driver:test:stop"]'),false);
+       }else drawTest(res);
+     },1600);
+   }
+ }
+ function test(task){
+    testing=false;
+    return osRequest({action:'video-driver-benchmark',task},'3D-Test','Test wird geprüft …',drawTest)
+ }
+ function action(cmd){
+   if(!pi(hub.profile()))return;
+   if(cmd==='video-driver')return load();
+   if(modal.hidden||!active||active!==modal.firstChild)return;
+   if(testing){
+     const task=cmd.slice('video-driver:test:'.length);
+     if(cmd.startsWith('video-driver:test:')&&['720','1080','stop'].includes(task))return test(task);
+     return;
+   }
+   if(!confirm&&cmd==='video-driver:check'&&allowed.length===3)return test('status');
+   if(confirm){
+     if(cmd==='video-driver:save:'+confirm)return load(confirm);
+     return;
+   }
+   const item=allowed.find(([id])=>cmd==='video-driver:'+id);
+   if(!item)return;
+   const [id,label]=item;
+   const note=id==='stock'?'ZOCKO verwendet wieder den Werkstreiber. Ein vorgemerkter Test entfällt.':
+     (id==='once'?'Der Testtreiber gilt für einen unterstützten Spielstart. Anschließend gilt wieder der Werkstreiber.':
+     'Unterstützte Spiele nutzen den Testtreiber. Nach einem Absturz gilt wieder der Werkstreiber.')+
+     ' Bei Bildfehlern kannst du hier zurückwechseln.';
+   const option=id==='stock'?'Werkstreiber verwenden':id==='once'?'Einmal testen':'Dauerhaft wählen';
+   dialog(label,note,[['os:video-driver','Abbrechen'],['os:video-driver:save:'+id,option]]);
+   confirm=id;active=modal.firstChild;
+ }
+ return {pi,action};
+})();
+
+// One test boot. Only the current status dialog can authorize one change.
+const osConsoleClock=(()=>{
+ const title='Übertaktung · Raspberry Pi 5',back=['dismiss','Zurück'];
+ let current=null,permitted='',pending=false;
+ function display(data){
+   const active=data.active===true;
+   const supported=data.ok===true&&data.supported===true;
+   const enable=supported&&data.active===false&&data.canEnable===true;
+   const disable=supported&&active&&data.canDisable===true;
+   const message=typeof data.message==='string'?data.message:'';
+   permitted=enable?'oc-on':disable?'oc-off':'';
+   const state=data.verified===true?'Testtakt aktiv.':'Teststart, Takt nicht bestätigt.';
+   const hint=active?state+' Ein normaler Neustart stellt den Werkstakt wieder her.':
+     enable?'Werkstakt aktiv. Der Test gilt für einen Start. Beim nächsten normalen Neustart gilt wieder der Werkstakt.':
+     'Der Test ist nicht freigegeben.';
+   const status=permitted?hint:[hint,message].filter(Boolean).join(' ');
+   if(!permitted){
+     dialog(title,status,[back]);
+     return;
+   }
+   const temp=Number.isFinite(data.tempC)?'<div>Temperatur<b>'+Math.round(data.tempC)+' °C</b></div>':'';
+   const mhz=n=>Number.isFinite(n)&&n>0?Math.round(n).toLocaleString('de-DE')+' MHz':'';
+   const reading=(title,n)=>mhz(n)?'<small>'+title+' '+mhz(n)+'</small>':'';
+   const card=(name,value,cap,now)=>'<div>Test · '+name+'<b>'+value+' MHz</b>'+
+      reading('Maximum',cap)+reading('Aktuell',now)+'</div>';
+   const targets='<div class="oc-targets">'+card('CPU','2.800',data.cpuMHz,data.cpuNowMHz)+
+     card('V3D','1.050',data.v3dMHz,data.v3dNowMHz)+temp+'</div>';
+   const warning=enable?'<div class="oc-warning"><b>Risiko für die Stabilität</b>Übertakten kann zu Abstürzen und Datenverlust führen. Nur mit aktiver Kühlung und stabiler Stromversorgung testen.</div>':'';
+   const save='<div>Speichere deinen Fortschritt. Der Neustart beendet alle Spiele.</div>';
+   const label=enable?'Einschalten & neu starten':'Ausschalten & neu starten';
+   dialog(title,status,[['dismiss','Abbrechen'],['os:'+permitted,label]],
+     '<div id="zge-clock" role="note">'+targets+warning+save+'</div>');
+   current=modal.firstChild;
+ }
+ async function action(cmd){
+   if(pending||!osVideoDriver.pi(hub.profile()))return;
+   const status=cmd==='oc-status';
+   if(!status&&(!permitted||cmd!==permitted||!current||modal.hidden||modal.firstChild!==current))return;
+   current=null;permitted='';
+   if(status)return osRequest({action:'oc-status'},title,'Taktstatus wird geprüft …',display);
+   pending=true;
+   try{
+     await osRequest({action:cmd,confirm:'yes'},title,'Neustart wird angefordert …',data=>{
+       if(data.ok!==true||data.reboot!==true)
+         return dialog(title,'Neustart nicht bestätigt. Bitte den Taktstatus erneut prüfen.',[back]);
+       dialog('ZOCKO startet neu …',cmd==='oc-on'?'Der Test gilt für einen Start.':'ZOCKO startet mit Werkstakt.',[]);
+     });
+   }finally{pending=false}
+ }
+ return {action};
+})();
+
 const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.27';
+   const version='0.12.28';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 720p-Test')+
+     (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','Werkstreiber wählen oder ZOCKO Graphics Engine testen'):'')+
+     (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','CPU und V3D für einen Start testen'):'')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+

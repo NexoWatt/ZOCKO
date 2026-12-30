@@ -1,0 +1,35 @@
+# ZOCKO Graphics Engine 0.2.0
+
+Experimenteller Mesa-Build für Raspberry Pi 5 Model B unter ARM64. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
+
+## Änderungen und Vergleich
+
+- zge-v3d.patch prüft bei belegtem Grafikpuffer bis zu drei gleich große Kandidaten ohne Wartezeit. Bis zu zwei zusätzliche Anfragen können die Laufzeit auch verschlechtern.
+- v3d.patch hält pro Auftrag bis zu 32 positive Treffer bereits registrierter Puffer. Bei einer Kollision folgt die vollständige Suche.
+- v3dv.patch markiert in geeigneten Vulkan-Layouts die für Texturen relevanten Bindungsstellen. Die Treiberlogik liest weiterhin die aktuellen Deskriptoren. Große oder dichte Layouts behalten die vollständige Suche.
+- probe-id.patch meldet den gewählten Treiber und die Stellung von ZGE_OPT. Die Messung akzeptiert die optimierten Läufe nur mit passender Kennung und ohne Software-Renderer.
+
+ZGE mit ZGE_OPT=1 und ZGE_BO_PROBES=3 gegen die Basis desselben Builds mit den Werten 0 und 1 vergleichen. In der Basis bleiben die zusätzlichen Datenfelder vorhanden. Der Werkstreiber ist ein eigenständiger Vergleichswert. Die Patches erzwingen keine verringerte Auflösung und keine veränderte Texturqualität. Synthetische Messwerte können eine reale Spielprüfung nicht ersetzen.
+
+## Build und Herkunft
+
+Der im Repository enthaltene ARM64-Build wird vom Image-Bau mit einer festen SHA-256-Prüfsumme und einer eingeschränkten Dateiliste gelesen. Nur die Pi-Ausgabe erhält die Bibliotheken. Das Abbild verwendet die glibc-Laufzeit aus /opt/zocko-retro über den zugehörigen Loader. Im Quellen-ZIP fehlt das Binärarchiv, es kann aus demselben Git-Tag unter os/zge/pi5-arm64.tar.xz wieder eingesetzt werden. Die zugehörigen Hinweise stehen unter [mesa/notices](mesa/notices/).
+
+Für die native Übersetzung auf Debian 13 ARM64 im Unterverzeichnis mesa das [Mesa-Quellarchiv 25.0.7](https://deb.debian.org/debian/pool/main/m/mesa/mesa_25.0.7.orig.tar.xz) als mesa_25.0.7.orig.tar.xz bereitstellen. build.sh prüft seinen Inhalt vor dem Entpacken. Erforderlich sind die Mesa-Bauabhängigkeiten einschließlich Meson, Ninja, GCC/G++, Binutils, Python mit Mako, Bison, Flex, pkg-config, patch, DRM, X11, XCB, GLVND, Wayland samt Protokollen und EGL-Backend, Vulkan, Kompressionsbibliotheken und libxcb-keysyms1. Der mitgelieferte Build wurde mit GCC 14 für Cortex-A76 crosskompiliert. Werkzeuge und Bibliotheksstände beeinflussen die Binärdateien.
+
+Im Ordner os/zge als normaler Benutzer arbeiten. Die Tests in mesa prüfen die modifizierten C-Funktionen mit simulierten Puffern und Bindungen. Für die beiden Prüfprogramme sind zusätzlich libegl-dev, libgles-dev, libvulkan-dev und glslang-tools erforderlich.
+
+```sh
+(cd mesa && JOBS=2 sh build.sh)
+sh benchmark/gles/build.sh
+sh benchmark/vulkan/build.sh
+```
+
+Für ein neues Archiv das erzeugte zge-mesa sowie die beiden Programme als zge-tools/bin/glprobe und zge-tools/bin/vkprobe in einem leeren Ausgabeordner zusammenführen. Im Ausgabeordner ausführen.
+
+```sh
+tar --owner=0 --group=0 --sort=name --mtime="@0" --format=ustar -c zge-mesa zge-tools/bin | xz -T1 -5 > pi5-arm64.tar.xz
+sha256sum pi5-arm64.tar.xz zge-mesa/manifest.json zge-tools/bin/*
+```
+
+Vor der Übernahme die neue Ausgabe und die Abhängigkeiten prüfen. Die SHA-256-Werte für das Archiv in driver.py, das Manifest in engine/start.py und ../menu/video_driver.py sowie die Prüfprogramme in zge-test aktualisieren. Abschließend make test und make test-ui im Stammverzeichnis ausführen und einen Test auf dem Pi machen.

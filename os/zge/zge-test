@@ -1,0 +1,195 @@
+#!/usr/bin/python3 -IBS
+"""Compare three matched render paths without changing any system settings."""
+import argparse,fcntl,hashlib,json,math,os,signal,statistics,subprocess,sys,tempfile,time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT/'engine'))
+from pi import Pi
+from start import verify_bundle, SYS, DIGEST
+ZOCKO=ROOT==SYS.parent/'zge-tools'
+DRIVER=SYS if ZOCKO else ROOT/'zge-mesa'
+RETRO=Path('/opt/zocko-retro')
+STORE=Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'ZOCKO/GraphicsEngine/DriverTests'
+PROBES={'glprobe':'eab02c0e16f08a2690a391821e20a56f10c8a4f02ac4f73037717662aedc1d4e','vkprobe':'1d7f91a4a5548d05185ddd74ca1e6850f835fe98a1298f96c0d77269a0a1d3ca'}
+MODES=('stock','base','zge')
+APIS=('gles','vulkan','zink')
+NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
+LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
+class Invalid(ValueError): pass
+class Stop(Exception): pass
+
+def save(path,data):
+    with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False) as f:
+        json.dump(data,f,ensure_ascii=False,allow_nan=False,indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name,path)
+
+def order(round_no):
+    # Rotate first and last positions to reduce effects of warming.
+    offset=round_no%3
+    return MODES[offset:]+MODES[:offset]
+
+def stats(t):
+    s=sorted(t)
+    def pct(p):return round(s[math.ceil(p*len(t))-1]/1000,3)
+    return dict(p50_ms=pct(.5),p95_ms=pct(.95),p99_ms=pct(.99),
+                mean_ms=round(statistics.mean(t)/1000,3),over_33ms=sum(x>1e6/30 for x in t))
+
+def decode(info,stderr,api,mode,height,n):
+    if not isinstance(info,dict):raise Invalid('Kein Ergebnis')
+    t=info.get('samples_us')
+    if (info.get('width')!=height*16//9 or info.get('height')!=height or
+        info.get('api')!=('gles' if api=='zink' else api) or
+        not isinstance(t,list) or len(t)!=n or any(type(x) is not int or x<=0 for x in t)
+        or not isinstance(info.get('checksum'),str) or not info['checksum']):
+        raise Invalid('Falscher Grafiktest oder unvollständige Messung')
+    name=str(info.get('renderer','')).lower()
+    if (not ('v3d' in name or 'videocore' in name)
+        or any(k in name for k in ('software','lavapipe','llvmpipe','softpipe','swiftshader'))
+        or (('zink' in name)!=(api=='zink'))):
+        raise Invalid('Falsches Grafikgerät oder Softwaregrafik')
+    marker='ZGE 0.2.0 '
+    sig=marker+('v3d' if api=='gles' else 'v3dv')+' opt='+str(int(mode=='zge'))
+    if (mode=='stock' and marker in stderr) or (mode!='stock' and sig not in stderr.splitlines()):
+        raise Invalid('Treiberkennung oder Optimierung nicht bestätigt')
+    return dict(measurement=info,statistics=stats(t),driver_log=[x for x in stderr.splitlines() if x.startswith('ZGE ')][:20])
+
+def command(api,mode,height,n,cache):
+    name='vkprobe' if api=='vulkan' else 'glprobe'
+    binary=ROOT/'bin'/name
+    if binary.resolve()!=binary or hashlib.sha256(binary.read_bytes()).hexdigest()!=PROBES[name]:
+        raise Invalid('Prüfprogramm verändert')
+    env={k:v for k,v in os.environ.items() if not k.startswith(('LD_','ZGE_','VK_','MESA_','GALLIUM_','LIBGL_','__GLX_','__EGL_','ZINK_','V3D_','V3DV_','DRI_PRIME','GBM_BACKEND','EGL_PLATFORM'))}
+    args=[str(binary),'--height',str(height),'--frames',str(n)]
+    env.update(MESA_SHADER_CACHE_DIR=str(cache),MESA_SHADER_CACHE_MAX_SIZE='64M',EGL_PLATFORM='surfaceless')
+    if ZOCKO:
+        lib=RETRO/'lib'
+        path=str(lib) if mode=='stock' else f'{DRIVER}:{lib}'
+        args=[str(lib/'ld-linux-aarch64.so.1'),'--inhibit-cache','--library-path',path,*args]
+        env.update(__EGL_VENDOR_LIBRARY_FILENAMES=str(RETRO/'50_mesa.json'),
+                   LIBGL_DRIVERS_PATH=str(lib/'dri'),VK_DRIVER_FILES=str(RETRO/'broadcom_icd.json'))
+    if mode!='stock':
+        if not ZOCKO:env['LD_LIBRARY_PATH']=str(DRIVER)
+        env.update(LIBGL_DRIVERS_PATH=str(DRIVER/'dri'),VK_DRIVER_FILES=str(DRIVER/'broadcom_icd.json'),
+                   ZGE_BO_STATS='1',ZGE_OPT='1' if mode=='zge' else '0',
+                   ZGE_BO_PROBES='3' if mode=='zge' else '1')
+    if api=='zink':env['MESA_LOADER_DRIVER_OVERRIDE']='zink'
+    return args,env
+
+def monitor(pi,rows):
+    s=pi.sample()
+    rows.append(s)
+    if (s['temp_c'] or 0)>=75 or (s['throttled'] or 0)&0xffff:
+        raise Stop('Temperatur oder Versorgung prüfen')
+    if s['available_mib'] is not None and s['available_mib']<256:
+        raise Stop('Weniger als 256 MiB RAM verfügbar')
+
+def launch(pi,api,mode,height,n,cache,rows):
+    args,env=command(api,mode,height,n,cache)
+    monitor(pi,rows)
+    with subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env) as p:
+        deadline=time.monotonic()+90
+        try:
+            while True:
+                try:
+                    output,log=p.communicate(timeout=.8)
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.monotonic()>deadline:raise Invalid('Zeitlimit des Grafiktests erreicht')
+                    monitor(pi,rows)
+        finally:
+            if p.poll() is None:
+                p.terminate()
+                try:p.wait(2)
+                except subprocess.TimeoutExpired:p.kill();p.wait()
+    monitor(pi,rows)
+    if p.returncode:raise Invalid('Start- oder Renderfehler '+str(p.returncode)+' · '+log.decode(errors='replace')[-320:])
+    return decode(json.loads(output),log.decode(errors='replace'),api,mode,height,n)
+
+def evaluate(runs,api,count):
+    rows=[r for r in runs if r['api']==api]
+    if any('error' in r for r in rows) or any(sum(r['mode']==m for r in rows)!=count for m in MODES):
+        return dict(ok=False,text=LABELS[api]+' · Test unvollständig')
+    images={r['measurement']['checksum'] for r in rows}
+    if len(images)!=1:return dict(ok=False,text=LABELS[api]+' · Abweichendes Kontrollbild')
+    missing=any(s.get('temp_c') is None or s.get('throttled') is None for r in rows for s in r['sensors'])
+    metrics={m:round(statistics.median(r['statistics']['p95_ms'] for r in rows if r['mode']==m),2) for m in MODES}
+    label=' · '.join(f'{metrics[m]:.2f}' for m in MODES)
+    return dict(ok=True,monitoring_complete=not missing,median_p95_ms=metrics,
+        text=f'{LABELS[api]}   {label} ms'+(' *' if missing else ''))
+
+def suite(pi,options,folder):
+    apis=APIS if options.api=='all' else [options.api]
+    out=dict(version='0.2.0',manifest=DIGEST,model=pi.model,settings=vars(options),complete=False,runs=[])
+    out['boot_profile']='extern'
+    if ZOCKO:
+        try:
+            trial=Path('/proc/device-tree/chosen/bootloader/tryboot')
+            active=trial.is_file() and trial.read_bytes()==b'\0\0\0\1'
+            start=Path('/media/zocko/tryboot.txt' if active else '/media/zocko/config.txt')
+            raw=start.read_bytes() if start.stat().st_size==512 else b''
+            if active and b'# ZOCKO OC 1\n' in raw:
+                out['boot_profile']='cpu2800-v3d1050'
+            elif b'# ZOCKO OS\n' in raw and b'_freq=' not in raw:
+                out['boot_profile']='werk'
+            else:out['boot_profile']='unbekannt'
+        except OSError:out['boot_profile']='unbekannt'
+    save(folder/'bericht.json',out)
+    with tempfile.TemporaryDirectory(prefix='zge-bench-') as name:
+        for index in range(options.rounds):
+            for api in apis:
+                for mode in order(index):
+                    row=dict(api=api,mode=mode,cycle=index+1,sensors=[])
+                    out['runs'].append(row)
+                    cache=Path(name)/mode/api
+                    cache.mkdir(parents=True,exist_ok=True)
+                    print(LABELS[api],NAMES[mode],flush=True,file=sys.stderr)
+                    try:row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors']))
+                    except (OSError,ValueError) as exc:row['error']=str(exc)
+                    except (Stop,KeyboardInterrupt) as exc:
+                        row['error']=str(exc) or 'Abgebrochen'
+                        raise
+                    finally:save(folder/'bericht.json',out)
+    out['summary']={api:evaluate(out['runs'],api,options.rounds) for api in apis}
+    out['complete']=all(r['ok'] for r in out['summary'].values())
+    save(folder/'bericht.json',out)
+    return out
+
+def main():
+    parser=argparse.ArgumentParser(description='ZGE 0.2.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser.add_argument('--api',choices=(*APIS,'all'),default='all')
+    parser.add_argument('--height',type=int,choices=(720,1080),default=720)
+    parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)
+    parser.add_argument('--rounds',type=int,choices=(1,3,6),default=1)
+    args=parser.parse_args()
+    pi=Pi()
+    if not pi.pi5 or os.uname().machine!='aarch64':raise Stop('Ein Raspberry Pi 5 Model B unter ARM64 ist erforderlich.')
+    if os.getuid()==0 or os.getuid()!=os.geteuid():raise Stop('Bitte als normaler Benutzer starten.')
+    if any(x in str(DRIVER) for x in ':;$\r\n'):raise Stop('Ungültiger Treiberpfad')
+    verify_bundle(DRIVER)
+    STORE.mkdir(mode=0o700,parents=True,exist_ok=True)
+    fd=os.open(STORE,os.O_NOFOLLOW|os.O_DIRECTORY|os.O_RDONLY)
+    try:
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise Stop('Ein Test läuft bereits.')
+        folder=Path(tempfile.mkdtemp(dir=STORE,prefix=time.strftime('%Y%m%d-%H%M%S-')))
+        print('Bericht ·',folder,file=sys.stderr,flush=True)
+        result=suite(pi,args,folder)
+    finally:os.close(fd)
+    print('P95 · Werkstreiber / ZGE Basis / ZGE aktiv')
+    for api in result['summary'].values():print(api['text'])
+    print('* Schutzmesswerte teilweise unbekannt' if any(r.get('monitoring_complete') is False for r in result['summary'].values()) else 'Einzelbildtest ohne Bildausgabe')
+    sensors=[s for r in result['runs'] for s in r['sensors']]
+    def peak(key):
+        value=max((s[key] for s in sensors if s.get(key)!=None),default=None)
+        return '–' if value is None else str(round(value))
+    print('Max. · ARM '+peak('arm_measured_mhz')+' MHz · CPU-Soll '+peak('cpu_mhz')+' MHz · V3D '+peak('v3d_mhz')+' MHz · '+peak('temp_c')+' °C')
+    return 0 if result['complete'] else 2
+
+def cancel(*_):
+    raise Stop('Abgebrochen')
+if __name__=='__main__':
+    signal.signal(signal.SIGTERM,cancel)
+    try:sys.exit(main())
+    except (OSError,Stop,ValueError,KeyboardInterrupt) as exc:sys.exit(str(exc) or 'Abgebrochen')

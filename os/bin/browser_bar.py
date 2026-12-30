@@ -16,6 +16,7 @@ class PairWindows:
     def __init__(self):
         self.main = None
         self.target = None
+        self.stream_game = False
         self.steam = None
 
     @staticmethod
@@ -116,10 +117,12 @@ def external_window(xid, pairing=None):
         if pairing and pairing.accepts(xid, wm_class, roles):
             return "PairSetup"
         if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|steam_app_[0-9]{1,10})"', wm_class, re.I):
+            if pairing:
+                pairing.stream_game = PairWindows.classes.fullmatch(wm_class) is not None
             return "Game"
 
 
-def game_pulse(pid=0, *, stop=False):
+def game_pulse(pid=0, *, stop=False, cpu_only=False):
     # Never wait for the OS daemon. Even a lost stop message has a lease.
     try:
         if os.path.isfile("/data/zocko-game-boost"):
@@ -131,6 +134,9 @@ def game_pulse(pid=0, *, stop=False):
                 elif type(pid) is int and 1 < pid <= 4194304:
                     channel.send(('{"action":"boost-stream","pid":"%d","at":"%d"}' %
                                   (pid, time.monotonic_ns())).encode("ascii"))
+                elif cpu_only:
+                    # An unverified stream, popup or remote client is not a local game.
+                    channel.send(b'{"action":"boost-play","scope":"cpu"}')
                 else:
                     channel.send(b'{"action":"boost-play"}')
     except OSError:
@@ -142,16 +148,21 @@ class GameLease:
     def __init__(self):
         self.renew_at = 0
         self.pid = None
+        self.cpu_only = False
 
-    def update(self, playing, now, pid=0):
+    def update(self, playing, now, pid=0, *, cpu_only=False):
         if not playing:
             if self.pid is not None:
                 game_pulse(stop=True)
             self.pid = None
             self.renew_at = 0
-        elif now >= self.renew_at or pid != self.pid:
+        elif now >= self.renew_at or pid != self.pid or cpu_only != self.cpu_only:
             self.pid = pid
-            game_pulse(pid)
+            self.cpu_only = cpu_only
+            if cpu_only:
+                game_pulse(pid, cpu_only=True)
+            else:
+                game_pulse(pid)
             self.renew_at = now + 3
 
 
@@ -850,7 +861,8 @@ def main(heartbeat=None):
         nonlocal next_pulse
         now = time.monotonic()
         playing = game or (target and not nav.steam and nav.game and not panel.get_visible())
-        lease.update(playing, now, watcher.pid if watcher and nav.main_stream else 0)
+        lease.update(playing, now, watcher.pid if watcher and nav.main_stream else 0,
+                     cpu_only=not game or pairing.stream_game)
         if now >= next_pulse:
             if not target:
                 # Keep the controller count current in System diagnostics.

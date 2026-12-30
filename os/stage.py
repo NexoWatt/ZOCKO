@@ -253,7 +253,10 @@ if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
 stage_kipu(root)
-for name in ['slots.py','ota.py','usb_update.py','previous-system.json']:
+if arch=='aarch64':
+    from zge import driver
+    driver.stage(base/'linux')
+for name in ['slots.py','ota.py', 'oc_testboot.py','usb_update.py','previous-system.json']:
     shutil.copyfile(src/name,base/'linux'/name)
 shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')
 for name in ['web/index.html','web/starter.zip','linux/launcher.py','linux/winegames.py','linux/heroicgames.py','linux/pcsetup.py','linux/catalog.json','linux/console/session.py','linux/console/openbox.xml','LICENSE']:
