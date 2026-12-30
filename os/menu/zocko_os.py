@@ -121,6 +121,154 @@ def _pairing_environment(argv):
             return dict(os.environ, QT_SCALE_FACTOR=f"{quarters / 4:g}")
 
 
+# ZGE launcher profile v1
+_ZGE_HOME = Path("/home/zocko")
+_ZGE_USER = 1000
+_ZGE_CACHE = (".local", "share", "zocko", "graphics", "mesa-v1")
+_ZGE_STEAM = (".local", "share", "zocko", "steam-home")
+_ZGE_EMULATORS = frozenset({
+    "retroarch", "zocko-retro", "mednafen", "PPSSPPQt", "PPSSPPSDL", "ppsspp",
+    "dolphin-emu", "dolphin-emu-qt2", "duckstation", "duckstation-qt", "pcsx2", "pcsx2-qt",
+    "flycast", "melonDS", "melonds", "mgba", "mgba-qt", "mame", "scummvm",
+})
+
+
+def _zge_kind(recipe, game_id):
+    """Only accepted OS launch recipes. No inference from user-supplied filenames."""
+    if not recipe:
+        return None
+    args = [os.fsdecode(arg) for arg in recipe]
+    program = Path(args[0])
+    if program.name in _ZGE_EMULATORS and program.parent in {
+            Path("/usr/bin"), Path("/usr/local/bin"), Path("/usr/games"),
+            Path("/usr/local/games"), Path("/bin"), _ZGE_HOME / ".local/bin"}:
+        if len(args) > 1 and (re.fullmatch(r"rom:[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}", game_id or "")
+                              or (program.name in {"retroarch", "zocko-retro"} and "-L" in args)):
+            return "local"
+    if args[:2] == ["/bin/busybox", "env"] or program.name == "Spielen.sh":
+        import game_graphics
+        title, _ = game_graphics._identify(args, game_id)
+        if title and title.startswith("native:"):
+            return "local"
+    if (args[:5] == ["/usr/bin/bwrap", "--die-with-parent", "--unshare-user", "--unshare-pid", "--clearenv"]
+            and args[-2] == "-applaunch" and re.fullmatch(r"[1-9][0-9]{0,9}", args[-1])
+            and int(args[-1]) < 0xffffffff):
+        import arm_steam
+        root = str(_ZGE_HOME / ".local/share/Steam")
+        end = ["--chdir", root, "--", "/usr/bin/dbus-run-session", "--", *arm_steam._entry(root)]
+        guest = ["--bind", str(_ZGE_HOME.joinpath(*_ZGE_STEAM)), str(_ZGE_HOME)]
+        if (args[-len(end)-2:-2] == end and args.count("--clearenv") == 1
+                and any(args[i:i+3] == guest for i in range(len(args)))):
+            return "steam"
+    return None
+
+
+def _zge_cache_options(steam):
+    """Anchor lookups at the user's real home and reject foreign or linked paths."""
+    import stat
+    try:
+        # Even a dangling marker is an opt-out. Never open a user-provided FIFO.
+        (_ZGE_HOME / ".config/zocko/zge-cache.off").lstat()
+        return {}
+    except FileNotFoundError:
+        pass
+    flags = os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_RDONLY
+    with contextlib.ExitStack() as stack:
+        def folder(name, parent=None, *, create=False, private=False):
+            if create:
+                try:
+                    os.mkdir(name, 0o700, dir_fd=parent)
+                except FileExistsError:
+                    pass
+            fd = os.open(name, flags, dir_fd=parent)
+            stack.callback(os.close, fd)
+            info = os.fstat(fd)
+            if info.st_uid != _ZGE_USER or info.st_mode & (0o077 if private else 0o022):
+                raise PermissionError
+            if parent is not None and info.st_dev != os.fstat(parent).st_dev:
+                raise PermissionError
+            return fd
+
+        fd = folder(_ZGE_HOME)
+        space = os.fstatvfs(fd)
+        if space.f_flag & os.ST_RDONLY:
+            return {}
+        mib = (space.f_bavail * space.f_frsize) // (1024 ** 2)
+        if mib < 1024 or (space.f_files > 0 and space.f_favail < 1024):
+            # Avoid an unbounded fallback to Mesa's default when space is scarce.
+            return {"MESA_SHADER_CACHE_DISABLE": "true"}
+        if steam:
+            # This private home is already bound by arm_steam. No extra mounts.
+            for component in _ZGE_STEAM:
+                fd = folder(component, fd)
+        for component in _ZGE_CACHE:
+            fd = folder(component, fd, create=True, private=component == _ZGE_CACHE[-1])
+        for item in ("mesa_shader_cache", "mesa_shader_cache_db", "mesa_shader_cache_sf"):
+            try:
+                meta = os.stat(item, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(meta.st_mode) or meta.st_uid != _ZGE_USER or meta.st_mode & 0o022:
+                return {}
+        # The guest path is relative to Steam's isolated home. No cross-sandbox sharing.
+        return {"MESA_SHADER_CACHE_DIR": str(_ZGE_HOME.joinpath(*_ZGE_CACHE)),
+                "MESA_SHADER_CACHE_MAX_SIZE": "192M" if mib >= 4096 else "96M" if mib >= 2048 else "32M"}
+
+
+def _zge_prepare(recipe, game_id, argv, env, observers=None):
+    """One call per actual local launch. Preserve all prior env and game options."""
+    try:
+        base = os.environ if env is None else env
+        if (os.getuid() != _ZGE_USER or os.geteuid() != _ZGE_USER or _ZGE_USER == 0
+                or os.uname().machine != "aarch64" or base.get("ZOCKO_SESSION") != "1"
+                or base.get("HOME") != str(_ZGE_HOME)):
+            return argv, env
+        kind = _zge_kind(recipe, game_id)
+        if not kind:
+            return argv, env
+        import stream_performance
+        if not stream_performance._v3d_available():
+            return argv, env
+        child = dict(base)
+        observer = None
+        try:
+            import video_driver
+        except ModuleNotFoundError as exc:
+            if exc.name != "video_driver":
+                raise
+            # Standalone cache build, without the optional driver menu.
+        else:
+            if video_driver.prepare(child, argv) is not True:
+                return argv, env
+            observer = getattr(video_driver, "observe", None)
+        options = {}
+        if (child.get("ZOCKO_ZGE_CACHE", "1") == "1"
+                and not any(k.startswith(("MESA_SHADER_CACHE_", "MESA_DISK_CACHE_"))
+                            for k in child)
+                and not any(k in child for k in ("LIBGL_ALWAYS_SOFTWARE", "MESA_LOADER_DRIVER_OVERRIDE"))
+                and not any(str(arg).startswith(("MESA_SHADER_CACHE_", "MESA_DISK_CACHE_")) for arg in argv)):
+            try:
+                options = _zge_cache_options(kind == "steam")
+            except (OSError, ValueError):
+                pass
+        if kind == "steam":
+            # Bubblewrap clears the environment. Only these cache keys enter
+            # its existing user sandbox. Never pass host GL paths or add binds.
+            if not options:
+                return argv, env
+            flags = [value for key, text in options.items() for value in ("--setenv", key, text)]
+            return [*argv[:5], *flags, *argv[5:]], env
+        child.update(options)
+        if observers is not None and callable(observer):
+            observers.append((observer, child))
+            return argv, child
+        return argv, child if child != base else env
+    except (ImportError, OSError, ValueError, TypeError, IndexError, AttributeError, RuntimeError):
+        # A failed optimisation cannot change the approved launch command.
+        return argv, env
+
+
+# End ZGE profile
 def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
@@ -138,6 +286,7 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             deferred, argv = argv, list(argv)
         elif isinstance(argv, emulator_pads.Launch):
             argv = argv.prepare(resources)
+        zge_recipe = tuple(argv)
         argv = game_graphics.prepare(argv, game_id, session=resources)
         argv = game_graphics.focus_pause(argv)
         argv = game_graphics.with_meter(argv, game_id)
@@ -154,17 +303,27 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                     argv[index] = configured[2] + "|" + argv[index]
         elif n64 != "auto":
             raise ValueError("Die N64-Bildhilfe ist für die gewählte Variante nicht verfügbar.")
+        zge_observers = []
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)
         else:
             env = _pairing_environment(argv)
+            argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
 
         def spawn():
-            return subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
                                     pass_fds=(session.fileno(),),
                                     **({"env": env} if env is not None else {}),
                                     **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
+
+            for observer, child in zge_observers:
+                try:
+                    observer(child, proc)
+                except Exception:
+                    # The child has started. Never retry or release its lock here.
+                    pass
+            return proc
 
         # Linux delivers bubblewrap's parent-death signal when the spawning
         # thread exits, even if the HTTP server and process session live on.
@@ -471,6 +630,14 @@ def dispatch(request):
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
         import rom_import
         return rom_import.handle(request, updates)
+    if updates is not None and action in ("oc-status", "oc-on", "oc-off"):
+        import oc_testboot
+        return oc_testboot.handle(request, updates)
+    if updates is not None and action in ("ota-install", "ota-usb-install", "ota-apply",
+                                          "ota-rollback", "ota-grow", "android-boot"):
+        import oc_testboot
+        if oc_testboot.blocked(action):
+            return {"ok": False, "error": oc_testboot.NORMAL}
     if updates is not None and action in ("android-check", "android-boot"):
         import android_boot
         return android_boot.handle(request, updates)
@@ -493,6 +660,8 @@ def dispatch(request):
             first_boot = action == "ota-healthy" and not updates.ok
             result = updates.handle(request)
             if first_boot and result.get("ok"):
+                import oc_testboot
+                oc_testboot.healthy(updates)
                 import rom_usb
                 result["usbRestored"] = bool(rom_usb.restore(updates))
             return result
@@ -767,6 +936,19 @@ def request(data):
                 return {"ok":False,"error":"Speichere und beende zuerst das laufende Spiel."}
         import hdmi_test
         return hdmi_test.request(data)
+    if isinstance(action, str) and action.startswith("video-driver"):
+        status = data == {"action": "video-driver-status"}
+        select = (action == "video-driver-select" and set(data) == {"action", "mode"}
+                  and type(data["mode"]) is str and data["mode"] in ("stock", "once", "zge"))
+        probe = (action == "video-driver-benchmark" and set(data) == {"action","task"}
+                 and data["task"] in ("status", "stop", "720", "1080"))
+        if os.getuid() != USER or os.geteuid() != USER or not (status or select or probe):
+            return {"ok": False, "error": "Ungültige Treiberauswahl."}
+        try:
+            import video_driver
+            return video_driver.request(data)
+        except (ImportError, OSError, ValueError, RuntimeError):
+            return {"ok": False, "error": "Videotreiber konnten nicht geprüft werden."}
     if action in ("hardware", "performance", "display-mode"):
         import hardware
         return hardware.request(data)

@@ -1,4 +1,41 @@
 /* A fixed index keeps the system destinations reachable on short displays. */
+/* Pi 5 driver selection uses the kiosk's standard controller focus ring. */
+#popup .dialog:has(#zge-drivers){width:min(93vw,44em);padding:1.55em}
+#zge-drivers{display:grid;gap:.68em;padding:.57em}
+#zge-drivers .plain{width:100%;height:auto;min-height:3.75em;padding:.7em 1em;text-align:left;justify-content:space-between}
+#zge-drivers b,#zge-drivers small{display:block;white-space:normal}
+#zge-drivers small{font-size:.87em;color:var(--muted);margin-top:.21em}
+#zge-drivers .zge-choice{font-size:.81em;color:var(--acid);font-weight:bold;flex:none}
+#zge-drivers [aria-pressed=true]{background:#dfff5412;border-color:#dfff5480}
+#popup .dialog:has(#zge-drivers) .actions{margin-top:1em}
+@media(max-height:500px),(max-width:480px){
+ #popup .dialog:has(#zge-drivers){width:94vw;padding:.88em}
+ #zge-drivers{gap:.52em}
+ #zge-drivers .plain{padding:.49em .76em;min-height:0}
+}
+
+#popup .dialog:has(#zge-result){width:min(94vw,48em)}
+#zge-result{font-size:.92em;line-height:1.55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#zge-result>div:first-child{margin:.5em 0;color:var(--acid);font-weight:bold}
+#zge-result>div{white-space:pre-wrap}
+
+#popup .dialog:has(#zge-clock){width:min(94vw,43em);padding:1.55em}
+#zge-clock{display:grid;gap:.88em;color:#ced3e3;line-height:1.4}
+#zge-clock .oc-targets{display:flex;gap:.7em}
+#zge-clock .oc-targets div{flex:1;background:#252e42;border-radius:.72em;padding:.6em 1em;color:var(--muted);font-size:.87em}
+#zge-clock .oc-targets b{display:block;color:var(--fg);font-size:1.36em;font-variant-numeric:tabular-nums;margin-top:.14em}
+#zge-clock .oc-targets small{display:block;color:#ced3e3;font-size:.92em;line-height:1.55}
+#zge-clock .oc-warning{background:#ffbd5b12;border-left:.23em solid #ffbd5b;padding:.72em .95em;border-radius:.35em}
+#zge-clock .oc-warning b{display:block;color:#ffce85;margin-bottom:.18em}
+#popup .dialog:has(#zge-clock) .actions{margin-top:1.1em}
+@media(max-height:500px),(max-width:480px){
+ #popup .dialog:has(#zge-clock){padding:1em}
+ #zge-clock{gap:.65em}
+ #zge-clock .oc-targets{gap:.42em}
+ #zge-clock .oc-targets div{padding:.55em .62em}
+ #zge-clock .oc-targets b{font-size:1.14em}
+}
+
 .os-title{flex-direction:row;align-items:center;padding-bottom:1vh}
 .os-title span{color:var(--muted);font-size:.87em;text-align:right}
 #os-system{min-height:0;flex:1;display:grid;grid-template-columns:24% minmax(0,1fr);gap:3vw}

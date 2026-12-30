@@ -110,6 +110,11 @@ test: ui
 	python3 -B os/menu/test_network.py
 	python3 -B os/menu/test_boost.py
 	python3 -B os/menu/test_cloud_gpu.py
+	python3 -B os/test_oc_testboot.py
+	python3 -B os/zge/tests/test_pi.py
+	python3 -B os/zge/tests/test_video_driver.py
+	python3 -B os/zge/tests/test_wrapper.py
+	python3 -B os/zge/tests/test_probe.py
 	python3 -B os/menu/test_cloud_memory.py
 	python3 -B os/menu/test_stream_performance.py
 	python3 -B os/menu/test_stream_session.py
@@ -213,6 +218,7 @@ test-ui: ui
 	python3 -B tests/check_quality.py
 	python3 -B tests/check_readiness.py
 	python3 -B os/menu/check_system.py
+	python3 -B os/menu/test_clock_ui.py .
 	python3 -B os/menu/check_premium.py
 	python3 -B os/menu/check_premium_family.py
 	python3 -B os/menu/check_premium_remote_pro.py
@@ -250,14 +256,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.27.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.28.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.27_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.28_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.27.zip --verify
+	python3 dist/ZOCKO-0.12.28.zip --verify

@@ -3,3 +3,7 @@
 *.png binary
 *.svg text
 third-party/*-LICENSE.txt -whitespace
+
+os/zge/mesa/*.patch -whitespace
+os/zge/mesa/notices/** -whitespace
+os/zge/*.xz binary

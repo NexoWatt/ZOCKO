@@ -1,0 +1,168 @@
+--- a/src/broadcom/vulkan/v3dv_private.h
++++ b/src/broadcom/vulkan/v3dv_private.h
+@@ -496,6 +496,8 @@
+    } meta;
+ 
+    struct v3dv_bo_cache {
++      uint32_t zge_probes;
++      uint64_t zge_busy, zge_reuse;
+       /** List of struct v3d_bo freed, by age. */
+       struct list_head time_list;
+       /** List of struct v3d_bo freed, per size, by age. */
+--- a/src/broadcom/vulkan/v3dv_bo.c
++++ b/src/broadcom/vulkan/v3dv_bo.c
+@@ -96,28 +96,26 @@
+    struct v3dv_bo_cache *cache = &device->bo_cache;
+    uint32_t page_index = size / 4096 - 1;
+ 
+-   if (cache->size_list_size <= page_index)
+-      return NULL;
+-
+    struct v3dv_bo *bo = NULL;
+-
+    mtx_lock(&cache->lock);
+-   if (!list_is_empty(&cache->size_list[page_index])) {
+-      bo = list_first_entry(&cache->size_list[page_index],
+-                            struct v3dv_bo, size_list);
+-
+-      /* Check that the BO has gone idle.  If not, then we want to
+-       * allocate something new instead, since we assume that the
+-       * user will proceed to CPU map it and fill it with stuff.
+-       */
+-      if (!v3dv_bo_wait(device, bo, 0)) {
+-         mtx_unlock(&cache->lock);
+-         return NULL;
+-      }
+-
+-      bo_remove_from_cache(cache, bo);
+-      bo->name = name;
+-      p_atomic_set(&bo->refcnt, 1);
++   /* Growth of size_list and selection both use this lock. */
++   if (page_index < cache->size_list_size) {
++      unsigned n = 0;
++      list_for_each_entry(struct v3dv_bo, candidate,
++                     &cache->size_list[page_index], size_list) {
++         /* Never reuse a busy buffer. Keep the existing allocation path. */
++         if (++n > cache->zge_probes) break;
++         if (!v3dv_bo_wait(device, candidate, 0)) {
++            if (n == 1) cache->zge_busy++;
++            continue;
++         }
++         if (n > 1) cache->zge_reuse++;
++         bo = candidate;
++         bo_remove_from_cache(cache, bo);
++         p_atomic_set(&bo->refcnt, 1);
++         bo->name = name;
++         break;
++      }
+    }
+    mtx_unlock(&cache->lock);
+    return bo;
+@@ -397,6 +395,10 @@
+    device->bo_size = 0;
+    device->bo_count = 0;
+    list_inithead(&device->bo_cache.time_list);
++   /* ZOCKO: optional extra zero-time probes of same-size buffers. */
++   const char *zge = getenv("ZGE_BO_PROBES");
++   device->bo_cache.zge_probes = (zge && !strcmp(zge, "3")) ? 3 : 1;
++   device->bo_cache.zge_busy = device->bo_cache.zge_reuse = 0;
+    /* FIXME: perhaps set a initial size for the size-list, to avoid run-time
+     * reallocations
+     */
+@@ -422,6 +424,11 @@
+ void
+ v3dv_bo_cache_destroy(struct v3dv_device *device)
+ {
++   if (getenv("ZGE_BO_STATS") && !strcmp(getenv("ZGE_BO_STATS"), "1"))
++      fprintf(stderr, "ZGE v3dv probes=%u busy=%llu reuse=%llu\n",
++         device->bo_cache.zge_probes,
++         (unsigned long long)device->bo_cache.zge_busy,
++         (unsigned long long)device->bo_cache.zge_reuse);
+    bo_cache_free_all(device, true);
+    vk_free(&device->vk.alloc, device->bo_cache.size_list);
+ 
+--- a/src/gallium/drivers/v3d/v3d_screen.h
++++ b/src/gallium/drivers/v3d/v3d_screen.h
+@@ -64,6 +64,8 @@
+         struct slab_parent_pool transfer_pool;
+ 
+         struct v3d_bo_cache {
++                uint32_t zge_probes;
++                uint64_t zge_busy, zge_reuse;
+                 /** List of struct v3d_bo freed, by age. */
+                 struct list_head time_list;
+                 /** List of struct v3d_bo freed, per size, by age. */
+--- a/src/gallium/drivers/v3d/v3d_screen.c
++++ b/src/gallium/drivers/v3d/v3d_screen.c
+@@ -866,6 +866,10 @@
+         screen->ro = ro;
+ 
+         list_inithead(&screen->bo_cache.time_list);
++        /* ZOCKO: optional extra zero-time probes of same-size buffers. */
++        const char *zge = getenv("ZGE_BO_PROBES");
++        screen->bo_cache.zge_probes = (zge && !strcmp(zge, "3")) ? 3 : 1;
++        screen->bo_cache.zge_busy = screen->bo_cache.zge_reuse = 0;
+         (void)mtx_init(&screen->bo_handles_mutex, mtx_plain);
+         screen->bo_handles = util_hash_table_create_ptr_keys();
+ 
+--- a/src/gallium/drivers/v3d/v3d_bufmgr.c
++++ b/src/gallium/drivers/v3d/v3d_bufmgr.c
+@@ -91,28 +91,26 @@
+         struct v3d_bo_cache *cache = &screen->bo_cache;
+         uint32_t page_index = size / 4096 - 1;
+ 
+-        if (cache->size_list_size <= page_index)
+-                return NULL;
+-
+         struct v3d_bo *bo = NULL;
+         mtx_lock(&cache->lock);
+-        if (!list_is_empty(&cache->size_list[page_index])) {
+-                bo = list_first_entry(&cache->size_list[page_index],
+-                                      struct v3d_bo, size_list);
+-
+-                /* Check that the BO has gone idle.  If not, then we want to
+-                 * allocate something new instead, since we assume that the
+-                 * user will proceed to CPU map it and fill it with stuff.
+-                 */
+-                if (!v3d_bo_wait(bo, 0, NULL)) {
+-                        mtx_unlock(&cache->lock);
+-                        return NULL;
+-                }
+-
+-                pipe_reference_init(&bo->reference, 1);
+-                v3d_bo_remove_from_cache(cache, bo);
+-
+-                bo->name = name;
++        /* Growth of size_list and selection both use this lock. */
++        if (page_index < cache->size_list_size) {
++                unsigned n = 0;
++                list_for_each_entry(struct v3d_bo, candidate,
++                                                        &cache->size_list[page_index], size_list) {
++                        /* Never reuse a busy buffer. Keep the existing allocation path. */
++                        if (++n > cache->zge_probes) break;
++                        if (!v3d_bo_wait(candidate, 0, NULL)) {
++                                if (n == 1) cache->zge_busy++;
++                                continue;
++                        }
++                        if (n > 1) cache->zge_reuse++;
++                        bo = candidate;
++                        pipe_reference_init(&bo->reference, 1);
++                        v3d_bo_remove_from_cache(cache, bo);
++                        bo->name = name;
++                        break;
++                }
+         }
+         mtx_unlock(&cache->lock);
+         return bo;
+@@ -555,6 +553,11 @@
+         struct v3d_screen *screen = v3d_screen(pscreen);
+         struct v3d_bo_cache *cache = &screen->bo_cache;
+ 
++        if (getenv("ZGE_BO_STATS") && !strcmp(getenv("ZGE_BO_STATS"), "1"))
++                fprintf(stderr, "ZGE v3d probes=%u busy=%llu reuse=%llu\n",
++                        screen->bo_cache.zge_probes,
++                        (unsigned long long)screen->bo_cache.zge_busy,
++                        (unsigned long long)screen->bo_cache.zge_reuse);
+         v3d_bo_cache_free_all(cache);
+ 
+         if (dump_stats) {

@@ -1,4 +1,4 @@
-"""Opt-in stock CPU performance policy while a game has focus on Pi 5.
+"""Opt-in stock CPU and V3D response policy while a game has focus on Pi 5.
 
 Only the system daemon writes the fixed governor file. Never touch the
 frequency limits, voltage, clocks, firmware configuration or fan controls.
@@ -77,12 +77,15 @@ class Controller:
         self.cloud_enabled = self.enabled and cloud_boost.ENABLED.is_file()
         self.cloud = cloud_boost.Cloud()
         self.stream = None
+        self.local_requested = False
+        self.local_gpu = None
         self.recovery = False
         self.active = False
         self.worker = None
         self.event = threading.Event()
 
     def restore(self):
+        self.local_gpu = None
         self.recovery = not self.cloud.stop()
         self.active = False
         if self.previous:
@@ -98,7 +101,34 @@ class Controller:
     def activate(self, now):
         self.active = True
         self.last = ""
-        self.recovery = not self.cloud.apply(self.stream if self.cloud_enabled else None, now)
+        if not self.local_requested:
+            # Cloud.apply always stops pending V3D work before taking ownership.
+            self.local_gpu = None
+            self.recovery = not self.cloud.apply(self.stream if self.cloud_enabled else None, now)
+            return
+        if self.local_gpu is not None:
+            return  # at most one attempt per focus period, leave external changes alone
+        from_stream = self.cloud.pid is not None
+        self.recovery = not self.cloud.stop()
+        if self.recovery or from_stream:
+            # Drain the previous stream before a fresh local tick with new sensor data.
+            return
+        device = cloud_boost.v3d_device()
+        self.local_gpu = {}
+        if device is None:
+            return
+        # Both focus types use the very same boot-local recovery records. Set
+        # pending BEFORE either change so even partial failures are reversible.
+        self.cloud.pending = True
+        try:
+            if cloud_boost.gpu_delay(device):
+                self.local_gpu["autosuspendMs"] = 100
+            interval = cloud_boost.cloud_gpu.enable(device)
+            if interval is not None:
+                self.local_gpu["pollMs"] = interval
+        except OSError:
+            self.local_gpu = None
+            self.recovery = not self.cloud.stop()
 
     def support(self):
         return (pi5() and read(GOV) in NORMAL | {"performance"}
@@ -173,11 +203,13 @@ class Controller:
         with self.lock:
             setting = request.get("action")
             if request == {"action":"boost-stop"}:
+                self.local_requested = False
                 self.stream = None
                 self.until = 0
                 self.event.set()
                 return {"ok": True}
-            if request == {"action":"boost-play"} or setting == "boost-stream":
+            local = request == {"action": "boost-play"}
+            if local or request == {"action": "boost-play", "scope": "cpu"} or setting == "boost-stream":
                 pid = None
                 if setting == "boost-stream":
                     if (set(request) != {"action","pid","at"} or
@@ -189,7 +221,8 @@ class Controller:
                     pid = int(request["pid"])
                 if self.enabled:
                     now = time.monotonic()
-                    first = now >= self.until or pid != self.stream
+                    first = now >= self.until or pid != self.stream or local != self.local_requested
+                    self.local_requested = local
                     self.stream = pid
                     self.until = now + LEASE
                     if first:
@@ -217,10 +250,12 @@ class Controller:
             elif setting == "boost-cloud-off":
                 cloud_boost.ENABLED.unlink(missing_ok=True)
                 self.cloud_enabled = False
-                self.recovery = not self.cloud.stop()
+                if self.local_gpu is None:
+                    self.recovery = not self.cloud.stop()
                 self.event.set()
             elif setting == "boost-off":
                 self.enabled = False
+                self.local_requested = False
                 self.cloud_enabled = False
                 self.stream = None
                 self.until = 0
@@ -231,7 +266,7 @@ class Controller:
                 cloud_boost.ENABLED.unlink(missing_ok=True)
             temp = temperature() if pi5() else None
             if self.recovery:
-                message = "Cloud-Profil konnte nicht zurückgesetzt werden. Starte den Pi neu."
+                message = "Grafik- oder Cloud-Profil konnte nicht zurückgesetzt werden. Starte den Pi neu."
             elif self.previous and not self.enabled:
                 message = "Das CPU-Profil wird zurückgesetzt. Falls das fehlschlägt, starte den Pi neu."
             elif not available:
@@ -240,11 +275,19 @@ class Controller:
                 message = "Aus. Der Pi regelt die CPU wie bisher."
             elif self.active:
                 message = "Aktiv. Der Pi nutzt sein Leistungsprofil."
+                if self.local_gpu:
+                    changes = []
+                    if "autosuspendMs" in self.local_gpu:
+                        changes.append("Ruhepause 100 ms")
+                    if "pollMs" in self.local_gpu:
+                        changes.append("Prüfintervall 16 ms")
+                    message += " V3D · " + ", ".join(changes) + "."
             else:
                 message = self.check(time.monotonic(), temp, flags()) or self.last or "Spiel erkannt."
                 if self.last and time.monotonic() >= self.until:
                     message += " Zuletzt · " + self.last
             return dict(ok=True, enabled=self.enabled, available=available, active=self.active,
+                        localV3d=dict(self.local_gpu) if self.local_gpu else None,
                         cloud=self.cloud_enabled, cloudActive=self.cloud.pid is not None,
                         lastCloud=self.cloud.last.copy() if self.cloud.last else None,
                         mhz=frequency() if pi5() else None, temp=temp, message=message)
