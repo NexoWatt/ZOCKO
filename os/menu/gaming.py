@@ -132,9 +132,13 @@ def inventory():
         games = native_games.request({"action": "native-status"})
         entries = [dict(id="native:" + g["id"], name=g["name"], source=g["source"], detail=g["detail"],
                         **({"updateAvailable": True} if g.get("updateAvailable") else {}),
-                        **({"premiumRequired": True, "entitled": g.get("entitled") is True}
-                           if g.get("premiumRequired") else {}))
-                   for g in games.get("games", []) if g["installed"]]
+                        **({"usbPlayable": True} if g.get("usbPlayable") else {}),
+                        **({"gameCover": g["gameCover"]} if g.get("gameCover") else {}),
+                        **({"premiumRequired": True} if g.get("premiumRequired") else {}),
+                        **({"developerRequired": True} if g.get("developerRequired") else {}),
+                        **({"entitled": g.get("entitled") is True}
+                           if g.get("premiumRequired") or g.get("developerRequired") else {}))
+                   for g in games.get("games", []) if g["installed"] or g.get("usbPlayable")]
         if wine():
             entries.extend(dict(g, id="exe:" + g["id"]) for g in exe_list())
     except (OSError, RuntimeError, ValueError):

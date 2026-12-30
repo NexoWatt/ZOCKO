@@ -179,6 +179,7 @@ const premium=(()=>{
    else if(current.enabled)options.push([current.pending?'premium:resume':'premium:info',current.pending?'Test fortsetzen':'Testkauf mit PayPal oder Karte']);
    if(current.enabled&&!owned&&!current.pending)options.push(['premium:import','Wiederherstellen']);
    if(!current.enabled&&!owned)options.push(['premium:info','So funktioniert der Kauf'],['premium:developer','Entwicklercode']);
+   if(!current.enabled&&!owned)options.push(['premium:usb-test','USB-Testpass aktivieren']);
    if(!owned&&premiumStats.hasData())options.push(['pstats:delete','Spieltagebuch löschen']);
    options.push(dismiss);
    panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · Gäste kostenlos','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
@@ -226,6 +227,7 @@ const premium=(()=>{
    if(data?.ok)accept(data);
    if(!root.isConnected)return;
    if(!data?.ok)return panel('Store nicht verfügbar',data?.error||'Vorgang fehlgeschlagen.',[['premium:home','Zur Übersicht'],dismiss]);
+   if(op==='usb-test')return landing('Premium-Entwicklertest bis zum Neustart aktiv. Öffne dein Spiel unter USB-Spielespeicher.');
    if(op==='export')return landing('Testlizenz als ZOCKO-Premium.json im Downloadordner gesichert. Bewahre die Datei privat auf.');
    if(op==='restore')return landing('Die Testlizenz wurde wiederhergestellt.');
    if(op==='cancel')return landing('Die lokale Testsitzung wurde verworfen.');
@@ -324,6 +326,7 @@ const premium=(()=>{
    if(op==='dev')return enterToken?.(a);
    enterToken=null;
    if(key==='developer'&&!current.enabled&&!active())return developer();
+   if(key==='usb-test'&&!current.enabled&&!active())return request('usb-test');
    if(key==='stop-test'&&current.developer)return request('stop-test');
    if(key==='more')return jump('premium:smart');
    const extra=modal.querySelector('.zp-landing .zp-more + .zp-grid');

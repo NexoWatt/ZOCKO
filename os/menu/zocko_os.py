@@ -145,7 +145,8 @@ def _zge_kind(recipe, game_id):
         if len(args) > 1 and (re.fullmatch(r"rom:[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}", game_id or "")
                               or (program.name in {"retroarch", "zocko-retro"} and "-L" in args)):
             return "local"
-    if args[:2] == ["/bin/busybox", "env"] or program.name == "Spielen.sh":
+    if (args[:2] == ["/bin/busybox", "env"] or program.name in ("Spielen.sh", "ASCHORBIT")
+            or program.is_relative_to(_ZGE_HOME / ".local/share/zocko-native")):
         import game_graphics
         title, _ = game_graphics._identify(args, game_id)
         if title and title.startswith("native:"):
@@ -304,16 +305,25 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
         elif n64 != "auto":
             raise ValueError("Die N64-Bildhilfe ist für die gewählte Variante nicht verfügbar.")
         zge_observers = []
+        extra = {}
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)
         else:
-            env = _pairing_environment(argv)
+            import studio_games
+            bundle = studio_games.launch(argv, session)
+            if bundle:
+                extra["cwd"], env = bundle
+            elif argv and Path(argv[0]).name == "ASCHORBIT":
+                import aschorbit
+                env = aschorbit.launch_environment(argv, session, resources)
+            else:
+                env = _pairing_environment(argv)
             argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
 
         def spawn():
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
-                                    pass_fds=(session.fileno(),),
+                                    pass_fds=(session.fileno(),), **extra,
                                     **({"env": env} if env is not None else {}),
                                     **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
 

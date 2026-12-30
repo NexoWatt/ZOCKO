@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import shutil
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -334,6 +335,11 @@ def game_covers(games, folder=HERE / "covers"):
             continue
         if not re.fullmatch(r"[a-z0-9_-]{1,48}", key):
             raise ValueError("Ungültige Spielkennung")
+        # Privately distributed titles bring their artwork in the authenticated
+        # game receipt. The system image contains no copy of that artwork.
+        if key == "aschorbit":
+            result[key] = ""
+            continue
         cover = folder / (key + ".webp")
         if cover.is_symlink() or not cover.is_file() or not 30 <= cover.stat().st_size <= 400000:
             raise ValueError(f"Titelbild fehlt oder ist zu groß: {key}")
@@ -900,6 +906,25 @@ def install(target):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
     for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
+    for module in ("aschorbit.py", "studio_games.py", "game_package.py"):
+        shutil.copyfile(HERE / module, server.with_name(module))
+    # Trust is provisioned in the OS, never taken from the removable volume.
+    publisher = HERE / "game-publisher.pub"
+    dest = server.with_name(publisher.name)
+    dest.unlink(missing_ok=True)
+    if publisher.exists() or publisher.is_symlink():
+        if publisher.is_symlink() or not publisher.is_file() or publisher.stat().st_size > 8192:
+            raise ValueError("Ungültiger Spieleschlüssel.")
+        data = publisher.read_bytes()
+        checked = subprocess.run(["openssl", "rsa", "-pubin", "-pubout"], input=data,
+                                 capture_output=True, timeout=10)
+        if checked.returncode or checked.stdout != data or not data:
+            raise ValueError("Nur den öffentlichen RSA-Spieleschlüssel im PEM-Format einbinden.")
+        size = subprocess.run(["openssl", "rsa", "-pubin", "-noout", "-text"], input=data,
+                              capture_output=True, timeout=10, check=True).stdout.splitlines()[0]
+        if size not in (b"Public-Key: (3072 bit)", b"Public-Key: (4096 bit)"):
+            raise ValueError("RSA-Spieleschlüssel mit 3072 oder 4096 Bit erforderlich.")
+        dest.write_bytes(data)
     shutil.copyfile(HERE.parents[1] / "nativecores/probe_n64.py", server.with_name("probe_n64.py"))
     shutil.copyfile(HERE / "retroarch-play.cfg", server.with_name("retroarch-play.cfg"))
     shutil.copyfile(HERE / "xbox_picks.json", server.with_name("xbox_picks.json"))

@@ -298,6 +298,37 @@ DEV_LOCK = threading.Lock()
 _developer = False
 
 
+def _usb_preview():
+    """Only on explicit request. The signed, version-scoped invitation stays on USB."""
+    import slots
+    import studio_games
+    # Neither a game package nor the menu supplies the path, key or requested rights.
+    try:
+        with studio_games.directory() as folder:
+            name = "ZOCKO-Entwicklertest.zpass"
+            with os.fdopen(os.open(name, studio_games.downloads.READ, dir_fd=folder), "rb") as file:
+                info = os.fstat(file.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or info.st_dev != os.fstat(folder).st_dev or info.st_size not in (416, 544)):
+                    raise ValueError
+                raw = file.read(545)
+                if len(raw) != info.st_size:
+                    raise ValueError
+        if not studio_games.trusted_key():
+            raise ValueError
+        # Distinct signed domain and fresh random serial for each test invitation.
+        message = b"ZOCKO development preview v1\x00" + slots.VERSION.encode("ascii") + b"\x00" + raw[:32]
+        with tempfile.TemporaryDirectory() as work:
+            signature = Path(work) / "preview.sig"
+            signature.write_bytes(raw[32:])
+            result = subprocess.run([OPENSSL, "dgst", "-sha256", "-verify", str(studio_games.PUBLIC),
+                                     "-signature", str(signature)], input=message, capture_output=True, timeout=8)
+        if result.returncode:
+            raise ValueError
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        raise _Error("Kein gültiger Testpass für diese Beta. Unter USB-Spielespeicher zuerst den privaten Spielestick verbinden.") from error
+
+
 def _preview(data):
     global _developer
     action = data["action"]
@@ -308,6 +339,9 @@ def _preview(data):
                     or not secrets.compare_digest(
                         hashlib.sha256(("zocko-sandbox-v1/" + raw).encode("ascii")).hexdigest(), DEV_CHECK)):
                 raise _Error("Dieser Testcode ist ungültig.")
+            _developer = True
+        elif action == "premium-usb-test":
+            _usb_preview()
             _developer = True
         elif action == "premium-stop-test":
             _developer = False
@@ -325,7 +359,7 @@ def _preview(data):
 
 def handle(data):
     if (os.getuid() != USER or os.geteuid() != USER or type(data) is not dict
-            or not ((set(data) == {"action"} and data["action"] in (*ACTIONS, "premium-stop-test"))
+            or not ((set(data) == {"action"} and data["action"] in (*ACTIONS, "premium-stop-test", "premium-usb-test"))
                     or (set(data) == {"action","code"} and data["action"] == "premium-developer"))):
         return {"ok": False, "error": "Ungültige Premium-Anfrage."}
     try:

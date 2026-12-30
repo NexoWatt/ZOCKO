@@ -4,12 +4,25 @@ window.zockoGames=(()=>{
  const pc=()=>hub.profile().arch==='x86_64';
  const title='Lokal spielen';
  const valid=s=>typeof s==='string'&&/^[a-z0-9_-]{1,48}$/.test(s);
- // Only images embedded in the signed menu can be shown, never catalogue URLs.
- const covers=__ZOCKO_GAME_COVERS__;
+ // Local signed OS art and signed package thumbnails. Never use a catalogue URL.
+ const covers=__ZOCKO_GAME_COVERS__, packageCovers=new Map();
+ function learnCovers(items){
+   for(const g of items){
+     if(!g||typeof g.id!=='string')continue;
+     const id=g.id.replace(/^native:/,'');
+     if(!packageID(id))continue;
+     const b=g.gameCover;
+     if(typeof b==='string'&&b.length>=40&&b.length<=533336&&/^[A-Za-z0-9+/]+=*$/.test(b))
+       packageCovers.set(id,'data:image/webp;base64,'+b);
+     else packageCovers.delete(id);
+   }
+ }
  function cover(id){
    const key=/^zlocal:native:([a-z0-9_-]{1,48})$/.exec(id)?.[1];
-   if(!key||!Object.hasOwnProperty.call(covers,key))return '';
-   return '<img class="zocko-cover" alt="" width="1280" height="720" src="'+covers[key]+'">';
+   if(!key)return '';
+   const source=packageCovers.get(key)||(Object.hasOwnProperty.call(covers,key)?covers[key]:'');
+   if(!source)return '';
+   return '<img class="zocko-cover" alt="" width="1280" height="720" src="'+source+'">';
  }
  function coverList(){
    for(const button of modal.querySelectorAll('button[data-action^="games:native:"]')){
@@ -27,14 +40,37 @@ window.zockoGames=(()=>{
    hero.append(text);
    box.prepend(hero);
  }
- const locked=g=>g.premiumRequired===true&&g.entitled!==true;
- const access=g=>g.premiumRequired===true?'Premium':g.freeGame?'Kostenlos':'';
+ const dev=g=>g.developerRequired===true||g.channel==='dev';
+ const locked=g=>(g.premiumRequired===true||dev(g))&&g.entitled!==true;
+ const access=g=>dev(g)?'Entwicklertest':g.premiumRequired===true?'Premium':g.freeGame?'Kostenlos':'';
+ const usbTitle=g=>g?.source==='ZOCKO'&&g.id==='aschorbit'&&g.sourceMode==='usb';
+ const usbState=g=>!g.installed&&!g.packageAvailable?'USB-Paket erforderlich':locked(g)?'Premium erforderlich':
+   g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':g.usbPlayable?'USB · Spielen oder installieren':'USB prüfen';
+ // Only game IDs and the digest from the native catalogue travel back to the OS.
+ // Never put a package path, executable, URL or the digest in a button action.
+ const packageID=id=>valid(id)&&/^(?:zg-[a-z][a-z0-9_-]{1,34}|kipu|aschorbit)$/.test(id);
+ const packageTitle=g=>g?.source==='ZOCKO'&&g.usbGame===true&&g.sourceMode==='package'&&packageID(g.id)&&
+   typeof g.name==='string'&&g.name.trim()!==''&&typeof g.version==='string'&&/^\d+[.]\d+[.]\d+$/.test(g.version);
+ const packageToken=g=>typeof g?.packageToken==='string'&&/^[a-f0-9]{64}$/.test(g.packageToken);
+ const packageReady=g=>packageTitle(g)&&g.packageAvailable===true&&g.available===true&&g.installSpace!==false&&
+   !locked(g)&&(!g.installed||g.updateAvailable===true)&&packageToken(g);
+ const packageState=g=>locked(g)?(dev(g)?'Entwicklertest erforderlich':'Premium erforderlich'):g.installed&&!g.updateAvailable?'Installiert':
+   !g.packageAvailable?'USB prüfen':g.installSpace===false?'Speicherplatz prüfen':
+   !packageReady(g)?'Details':g.updateAvailable?'Update auf '+g.version:'Installieren · '+g.version;
+ const approval=new WeakMap();
+ const drive=['os:rom-drive','USB-Spielespeicher'];
+ function absent(){
+   menu('Spielpaket nicht verfügbar','Prüfe, ob der richtige Spielestick verbunden ist. Suche anschließend erneut nach Spielen.',[drive,done]);
+ }
  const onlinePackage=g=>g.source==='ZOCKO'&&g.sourceMode==='cloud';
- const entries=data=>(data.localTitles||[]).filter(g=>/^(native|exe):[a-z0-9_-]{1,48}$/.test(g.id))
+ const entries=data=>{
+   learnCovers(data.localTitles||[]);
+   return (data.localTitles||[]).filter(g=>/^(native|exe):[a-z0-9_-]{1,48}$/.test(g.id))
    .sort((a,b)=>Number(b.source==='ZOCKO')-Number(a.source==='ZOCKO'))
    .map(g=>({id:'zlocal:'+g.id,name:String(g.name).slice(0,100),kind:g.source==='Alpine Linux'?'Linux':g.source,
-     note:locked(g)?'Für dieses Spiel brauchst du Premium.':g.detail,available:!locked(g),native:true,isGame:true,
-     zockoLocal:true,updateAvailable:g.updateAvailable===true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
+     note:locked(g)?(dev(g)?'Aktiviere den Entwicklertest.':'Für dieses Spiel brauchst du Premium.'):g.detail,available:!locked(g),native:true,isGame:true,
+     zockoLocal:true,usbPlayable:g.usbPlayable===true,updateAvailable:g.updateAvailable===true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
+ };
  // Installed ZOCKO titles start from their library tile. Manage them in Lokal spielen.
  function open(id){
    const game=get(id);
@@ -56,13 +92,17 @@ window.zockoGames=(()=>{
  async function request(data,handler){
    if(['native-play','games-exe'].includes(data.action)&&
       !await osSessions.guard('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id))return;
-   menu(title,'Gerät wird geprüft …',[done]);
+   menu(title,data.action==='native-play'&&data.id==='aschorbit'?'ASCHORBIT wird geprüft und gestartet …':'Gerät wird geprüft …',[done]);
    const panel=modal.firstChild;
    let r;
    try{r=await hostAPI('os',data)}catch{}
    if(r?.ok&&['native-play','games-exe'].includes(data.action))logged('zlocal:'+(data.action==='native-play'?'native':'exe')+':'+data.id);
    if(panel!==modal.firstChild||modal.hidden)return;
    if(!r?.ok){
+     if((data.token&&data.action==='native-install')||(valid(data.id)&&data.id.startsWith('zg-')))
+       return menu('ZOCKO-Spiele',r?.error||'Prüfe das Spielpaket und die Verbindung zum Stick.',[drive,home,done]);
+     if(data.id==='aschorbit'&&data.action==='native-play')
+       return menu('ASCHORBIT',r?.error||'Prüfe den USB-Spielestick und die Premium-Freischaltung.',[['games:native:aschorbit','Zum Spiel'],done]);
      const retry=['games-arm','games-fex','games-status'].includes(data.action)&&!pc();
      return menu(title,r?.error||'Prüfung fehlgeschlagen. Versuche es erneut.',[retry?['games:arm','Neu prüfen']:home,done]);
    }
@@ -156,12 +196,83 @@ window.zockoGames=(()=>{
  const collection=g=>g.source==='ZOCKO'?'zocko':g.source==='PortMaster'?'ports':'linux';
  const removal=g=>g.source==='ZOCKO'?'Spiel vom Gerät entfernen? Deine Spielstände bleiben erhalten.':
    'Spiel und zugehörige Installationsdateien auf diesem Gerät entfernen?';
+ // Native play prefers a verified local copy. With no installation, USB
+ // play and permanent installation are two distinct, deliberate actions.
+ function usbPanel(game,intro,back){
+   const actions=[], id=game.id;
+   const check=['games:native:'+id,'Erneut prüfen'];
+   const attach=['games:usb:'+id,'USB-Spielestick verbinden'];
+   const missing=!game.installed&&!game.packageAvailable;
+   const test='Im Spiel unter Einstellungen → Boss-Stresstest starten. Jede Messung bleibt auf diesem Gerät gespeichert.';
+   let note;
+   if(missing){
+     note='Kopiere die ZIP-Datei unverändert auf einen FAT32- oder exFAT-Stick. Schließe ihn an und wähle „USB-Spielestick verbinden“.';
+     actions.push(attach,check);
+   }else if(locked(game)){
+     note='Zum Spielen brauchst du eine aktive Premium-Freischaltung.';
+     actions.push(['games:native:'+id,'Freischaltung prüfen'],['premium:home','Premium ansehen']);
+   }else{
+     if(game.installed){
+       actions.push(['games:play:'+id,'Vom Gerät spielen']);
+       note='Installiert. Der USB-Stick ist zum Spielen nicht mehr nötig. '+test;
+     }else if(game.usbPlayable){
+       actions.push(['games:play:'+id,'Vom USB-Stick spielen']);
+       note='Lass den Stick beim Spielen angeschlossen. '+test;
+     }else{
+       note=game.reason||'Dieses USB-Paket ist derzeit nicht spielbar.';
+       actions.push(check);
+     }
+     if(!game.installed||game.updateAvailable){
+       if(!game.packageAvailable)actions.push(attach);
+       else if(game.installSpace&&game.available)
+         actions.push(['games:install:'+id,game.updateAvailable?'Vom USB-Stick aktualisieren':'Auf Gerät installieren']);
+       else if(!game.installSpace)actions.push(['os:ota-storage','Speicherplatz prüfen']);
+     }
+   }
+   if(game.installed||game.removable)actions.push(['games:remove:'+id,game.installed?'Deinstallieren':'Reste entfernen']);
+   const path=missing?'<div class="local-package">'+esc('ROMs/ZOCKO-Spiele/'+game.packageName)+'</div>':'';
+   const last=game.lastArena?'<div class="local-package">'+esc(game.lastArena)+'</div>':'';
+   menu(game.name,intro,[...actions,back,done],'<div class="local-note">'+esc(note)+'</div>'+path+last);
+   titlePanel(id);
+ }
+ function packagePanel(game,r,back){
+   const actions=[], id=game.id;
+   const update=game.installed&&game.updateAvailable;
+   const version=update?game.installedVersion+' → '+game.version:game.version;
+   let note;
+   if(locked(game)){
+     note=dev(game)?'Für diese Testfassung brauchst du einen aktiven Entwicklertest. Öffne danach das Spiel erneut.':
+       'Für dieses Spiel brauchst du eine aktive Premium-Freischaltung.';
+     actions.push(['premium:home',dev(game)?'Entwicklertest aktivieren':'Premium ansehen'],['games:native:'+id,'Freischaltung prüfen']);
+   }else if(game.installed&&!update){
+     note='Auf dem Gerät installiert. Du kannst den Stick sicher auswerfen und das Spiel aus der Bibliothek starten.';
+     actions.push(['games:play:'+id,'Spielen']);
+   }else if(packageReady(game)){
+     note='Das Spiel bleibt nach der Installation ohne Stick spielbar. Lass den Stick bis zum Abschluss angeschlossen.';
+     actions.push(['games:install:'+id,update?'Aktualisieren':'Auf Gerät installieren']);
+   }else if(game.installSpace===false){
+     note='Für dieses Spiel brauchst du '+game.mb+' MiB freien Speicher auf dem Gerät.';
+     actions.push(['os:ota-storage','Speicherplatz prüfen']);
+   }else{
+     note=game.reason||'Dieses Paket ist nicht verfügbar. Prüfe den Stick und die passende Spielversion.';
+   }
+   if(!locked(game)&&update)actions.push(['games:play:'+id,'Mit '+game.installedVersion+' weiterspielen']);
+   if(game.removable||game.installed)actions.push(['games:remove:'+id,game.installed?'Deinstallieren':'Reste entfernen']);
+   const extra=(game.installed&&!update?'':facts([['Paket benötigt',game.mb+' MiB'],['Auf Gerät frei',r.free+' MiB']]))+
+     '<div class="local-note">'+esc(note)+'</div>'+
+     (game.lastArena?'<div class="local-package">'+esc(game.lastArena)+'</div>':'');
+   menu(game.name,[access(game),version,game.detail].filter(Boolean).join(' · '),
+     [...actions,drive,back,done],extra);
+   titlePanel(id);
+ }
  function zockoTitle(game,r,back){
    const id=game.id, actions=[];
    const cloud=onlinePackage(game);
    const missing=!locked(game)&&!cloud&&!game.packageAvailable&&(!game.removable||game.updateAvailable);
    const version=game.updateAvailable?game.installedVersion+' → '+game.version:game.version;
    const intro=[access(game),version,game.detail].filter(Boolean).join(' · ');
+   if(packageTitle(game))return packagePanel(game,r,back);
+   if(usbTitle(game))return usbPanel(game,intro,back);
    let note=game.reason||'';
    if(locked(game)){
      actions.push(['games:native:'+id,'Freischaltung prüfen']);
@@ -189,15 +300,28 @@ window.zockoGames=(()=>{
    titlePanel(id);
  }
  function nativeList(group,id){
-   request({action:'native-status'},r=>{
-     const items=r.games.filter(g=>valid(g.id));
+   request({action:'native-status'},async r=>{
+     const items=r.games.filter(g=>valid(g?.id)&&(!g.usbGame||packageTitle(g)));
+     learnCovers(items);
      const game=items.find(g=>g.id===id);
      const section=game?collection(game):group==='zocko'?'zocko':'linux',back=['games:'+section,'Zur Liste'];
      if(r.busy)return running(r,true,section);
+     if(!game&&valid(id)&&id.startsWith('zg-'))return absent();
+     if(usbTitle(game)){
+       const tile=get('zlocal:native:'+game.id);
+       if(!!tile!==!!(game.installed||game.usbPlayable)||(tile&&tile.available===locked(game))){
+         // Refresh the library once after a stick or entitlement change.
+         // Do not reopen a dismissed dialog or poll while the game runs.
+         const current=modal.firstChild;
+         await refresh();
+         if(modal.hidden||modal.firstChild!==current)return;
+         if(tab===1)render(true);
+       }
+     }
      const titles=items.filter(g=>collection(g)===section);
      if(!game&&section==='zocko'){
-       menu('ZOCKO-Spiele','Lokale Installation · '+r.free+' MiB frei',
-         [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
+       menu('ZOCKO-Spiele','Auf diesem Gerät · '+r.free+' MiB frei',
+         [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),packageTitle(g)?packageState(g):usbTitle(g)?(g.installed?'Installiert':g.packageAvailable?'USB':'USB-Paket erforderlich'):g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
        return coverList();
      }
      if(!game)return menu('Linux-Spiele',r.free+' MiB frei · Passend zur Prozessorarchitektur',
@@ -279,7 +403,7 @@ window.zockoGames=(()=>{
      '<div class="local-note">Lege deine entpackten, portablen Spiele in ZOCKO/Windows oder ZOCKO/Downloads/Windows ab. Verwende pro Spiel einen eigenen Ordner. Installationsprogramme und Kopierschutz können Probleme verursachen.</div>');
  }
  const steamId=a=>a?.steamId||a?.id?.match(/^steam:(\d+)$/)?.[1];
- const graphicsKey=a=>a?.id==='zlocal:native:kipu'?'':steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
+ const graphicsKey=a=>['zlocal:native:kipu','zlocal:native:aschorbit'].includes(a?.id)?'':steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
  function options(a,internal){
    const list=[];
    if(premium.active()&&premiumSaves.supports(a))list.push(['premium:saves:title:'+a.id,'Spielstandverlauf']);
@@ -404,14 +528,17 @@ window.zockoGames=(()=>{
      });
      if(cmd==='uninstall')return request({action:'native-status'},r=>{
        const game=r.games.find(g=>g.id===id&&g.installed);
+       if(id==='aschorbit'&&!game&&!r.busy)return nativeList('zocko',id);
        if(r.busy||!game)return menu('Löschen nicht möglich','Bitte die Bibliothek neu laden und erneut versuchen.',[done]);
        menu(game.name,removal(game),
          [['dismiss','Abbrechen'],['games:yes-remove:'+id,'Deinstallieren']]);
      });
      if(cmd==='install'||cmd==='remove')return request({action:'native-status'},r=>{
        const game=r.games.find(g=>g.id===id);
-       if(!game)return selection();
+       if(!game)return id.startsWith('zg-')?absent():selection();
        const remove=cmd==='remove',cloud=!remove&&onlinePackage(game);
+       if(!remove&&game.usbGame&&!packageReady(game))return nativeList('zocko',id);
+       if(usbTitle(game)&&!remove&&!game.installSpace)return nativeList('zocko',id);
        if(game.source==='ZOCKO'&&!remove&&(locked(game)||!game.available||(!game.packageAvailable&&!cloud)||(game.installed&&!game.updateAvailable)))return nativeList('zocko',id);
        const install=game.source==='ZOCKO'?
          (cloud?'ZOCKO lädt das Spielpaket aus dem Internet, prüft es':'ZOCKO prüft das Spielpaket')+
@@ -419,13 +546,24 @@ window.zockoGames=(()=>{
          game.source+' · '+game.mb+' MiB freier Platz nötig. Das Spiel und seine Laufzeit werden aus dem Internet geladen.';
        const label=remove?'Entfernen':game.updateAvailable?(cloud?'Herunterladen und aktualisieren':'Aktualisieren'):
          cloud?'Herunterladen und installieren':'Installieren';
-       menu(game.name,remove?removal(game):install,
+       const packageInstall=!remove&&packageTitle(game);
+       const details=packageInstall?'ZOCKO prüft das Spielpaket und '+(game.updateAvailable?
+           'aktualisiert '+game.installedVersion+' auf '+game.version:'installiert Version '+game.version)+
+           ' auf deinem Gerät. Du brauchst '+game.mb+' MiB freien Platz. Deine Spielstände bleiben erhalten.':'';
+       menu(game.name,remove?removal(game):details||install,
          [['games:native:'+id,'Zurück'],['games:yes-'+(cloud?'download':cmd)+':'+id,label]]);
+       if(!remove&&!cloud)approval.set(modal.firstChild,{id,token:packageInstall?game.packageToken:null});
      });
      if(cmd==='yes-download')return request({action:'native-install',id,confirm:'download'},r=>running(r,true,'native:'+id));
-     if(cmd==='yes-install'||cmd==='yes-remove')return request({action:'native-'+cmd.slice(4),id,confirm:'yes'},r=>running(r,true,'native:'+id));
+     if(cmd==='yes-install'){
+       const pending=approval.get(modal.firstChild);
+       if(modal.hidden||!pending||pending.id!==id||(!pending.token&&id.startsWith('zg-')))return;
+       approval.delete(modal.firstChild);
+       return request({action:'native-install',id,confirm:'yes',...(pending.token?{token:pending.token}:{})},r=>running(r,true,'native:'+id));
+     }
+     if(cmd==='yes-remove')return request({action:'native-remove',id,confirm:'yes'},r=>running(r,true,'native:'+id));
    }
    selection();
  }
- return {action,entries,open,options,watchSteam,syncSteam,linuxOption,cover,coverList};
+ return {action,entries,open,options,watchSteam,syncSteam,linuxOption,cover,coverList,learnCovers,usbTitle,usbState,packageTitle,packageReady,packageState};
 })();

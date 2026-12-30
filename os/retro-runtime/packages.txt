@@ -9,6 +9,8 @@ libx11-xcb1 libxau6 libxcb-dri3-0 libxcb-glx0 libxcb-present0 libxcb-randr0 libx
 libxcb-sync1 libxcb-xfixes0 libxcb1 libxdmcp6 libxext6 libxinerama1 libxkbcommon0
 libxml2 libxrandr2 libxrender1 libxshmfence1 libxss1 libxxf86vm1 libz3-4 libzstd1
 mesa-libgallium zlib1g
+# Godot's optional X11 libraries are loaded with dlopen rather than DT_NEEDED.
+libxcursor1 libxi6 libfontconfig1 libfreetype6 libbrotli1 libpng16-16t64
 # Compile headers and static libraries only, never installed on the target.
 libc6-dev linux-libc-dev libgcc-14-dev libstdc++-14-dev libstb-dev libx11-dev
 libx11-xcb-dev libxext-dev libxinerama-dev libxrandr-dev libxss-dev libxxf86vm-dev

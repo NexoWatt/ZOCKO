@@ -238,6 +238,8 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
         shutil.copyfile(gles, dest / "retroarch-gles3")
         (dest / "retroarch-gles3").chmod(0o755)
     todo.update("""
+        libXcursor.so.1 libXi.so.6 libXfixes.so.3 libxkbcommon.so.0 libfontconfig.so.1
+        libX11.so.6 libXrender.so.1 libXext.so.6 libXrandr.so.2 libXinerama.so.1 libpulse.so.0
         libGL.so.1 libGLX.so.0 libOpenGL.so.0 libGLX_mesa.so.0 libEGL_mesa.so.0
         libEGL.so.1 libGLESv2.so.2 libstdc++.so.6 libm.so.6 libmvec.so.1 libgcc_s.so.1
         libz.so.1 libbz2.so.1.0 libgomp.so.1 libdl.so.2 librt.so.1 libpthread.so.0 libudev.so.1
@@ -254,6 +256,9 @@ def runtime(sysroot, src, dest, host, loader, gles_src=None):
         shutil.copyfile(file, lib / name)
         todo.update(dependencies(file))
     (lib / loader).chmod(0o755)
+    # Private game executables use this short PT_INTERP path. Invoking a
+    # loader by hand would cause Godot to look for data next to ld-linux.
+    (dest / "ld-app").symlink_to("lib/" + loader)
     shutil.copytree(base / "dri", lib / "dri", symlinks=True)
     for driver in ("v3d", "vc4", "zink") if host.startswith("aarch64") else ("iris", "radeonsi"):
         (lib / "dri" / (driver + "_dri.so")).resolve(strict=True).relative_to(lib)

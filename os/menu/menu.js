@@ -369,7 +369,7 @@ async function osUsbWatch(){
    if(document.hidden||!document.hasFocus()||!modal.hidden)return;
    const state=await hostAPI('os',{action:'ota-usb-status'});
    if(typeof state?.usbPresent!=='boolean')return;
-   if(state.usbPresent&&!osUsbPresent)show('USB-Speicher erkannt · System → Softwareupdate');
+   if(state.usbPresent&&!osUsbPresent)show('USB erkannt · Spiele unter USB-Spielespeicher, Updates unter Softwareupdate');
    osUsbPresent=state.usbPresent;
  }catch{}
 }

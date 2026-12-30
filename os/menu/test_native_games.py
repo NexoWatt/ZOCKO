@@ -171,6 +171,16 @@ class NativeTests(unittest.TestCase):
         for arch in games.MACHINES:
             self.cpu.machine = arch
             for key, game in games.GAMES.items():
+                if key == "aschorbit":
+                    # The premium ZIP has its own integration test with real offline packages.
+                    root = self.store / arch / key
+                    self.assertTrue(game.premium_required)
+                    self.assertEqual(games._argv(game, root), games.aschorbit.command(root, arch))
+                    self.assertIn("--zocko", games._argv(game, root))
+                    self.assertEqual("--pi" in games._argv(game, root), arch == "aarch64")
+                    self.assertFalse(self.request("install", id=key, confirm="download")["ok"])
+                    self.assertFalse(self.request("play", id=key)["ok"])
+                    continue
                 if game is games.KIPU:
                     # The offline recipe is exercised on both CPUs in check_kipu_install.py.
                     continue

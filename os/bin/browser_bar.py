@@ -116,7 +116,7 @@ def external_window(xid, pairing=None):
             return "SteamClient"
         if pairing and pairing.accepts(xid, wm_class, roles):
             return "PairSetup"
-        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|steam_app_[0-9]{1,10})"', wm_class, re.I):
+        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|ASCHORBIT|steam_app_[0-9]{1,10})"', wm_class, re.I):
             if pairing:
                 pairing.stream_game = PairWindows.classes.fullmatch(wm_class) is not None
             return "Game"
