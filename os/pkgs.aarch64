@@ -1,4 +1,2 @@
 linux-rpi mesa-vulkan-broadcom
 bubblewrap
-waydroid lxc dnsmasq iproute2-minimal iptables nftables
-weston weston-backend-x11 weston-shell-kiosk

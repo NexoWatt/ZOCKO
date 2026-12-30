@@ -247,6 +247,7 @@ def serve(handoff=None):
         games=[]
         started=False
         pad_pending=False
+        direct_playing=False
         remote_playing=False
         playing_until=0
         readings={}
@@ -274,6 +275,7 @@ def serve(handoff=None):
                             # Retry a lost X11 focus race, never a successful handoff.
                             remote_playing=handoff(provider) is not False
                     elif item:
+                        direct_playing=False
                         remote_playing=False
                         if not games or games[0]["id"]!=item["id"]:
                             readings.clear()
@@ -281,6 +283,7 @@ def serve(handoff=None):
                         games=visit(games,item)
                         started=False
                     elif msg=={"clear":True}:
+                        direct_playing=False
                         remote_playing=False
                         games=[]
                         stats={}
@@ -291,6 +294,12 @@ def serve(handoff=None):
                         stats["fresh"]=[url for url in msg["fresh"][:4] if title(provider,url)]
                     elif valid_video(msg.get("video")):
                         stats["video"]=msg["video"]
+                        if (provider=="xbox" and msg.get("directReady") is True
+                                and set(msg)=={"video","directReady"} and msg["video"][0]>0
+                                and not direct_playing and handoff):
+                            direct_playing=handoff(provider) is not False
+                            if direct_playing:
+                                pad_pending=False
                         # The worker sends this canonical page only for a live
                         # track in the same foreground tab. Ignore client dates.
                         if games and msg["video"][0]>0 and msg.get("playing")==games[0]["url"]:

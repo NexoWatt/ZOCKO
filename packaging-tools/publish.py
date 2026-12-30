@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.24 · Xbox-Anmeldung und Spielebibliothek**\n\n"
+           "- **Vor dem Update auf dem Pi 5** · Die Android-Umgebung im Hintergrund entfällt. Sichere dort benötigte Spielstände und melde dich ab. Das Update belässt die Daten auf der Karte. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.24/os/android/README.md)\n"
+           "- **Xbox Cloud** · Bei der Google- oder Microsoft-Kontoauswahl übernimmt die Websteuerung. L1 / R1 wechselt den Eintrag. A / Kreuz bestätigt. [Controller-Hilfe](https://github.com/NexoWatt/ZOCKO/blob/v0.12.24/os/README.md#zocko-web). Getestet mit lokalen Formularen in Chromium. Ein echter Login auf dem Pi steht aus.\n"
+           "- **Bibliothek** · Google Play, Nintendo eShop und die Switch-Begleit-App entfallen. Emulatoren, Controller, Spielstände, ZOCKO für Android und die Linux-Fassung von OpenTTD bleiben erhalten.\n"
+           "- **System → Softwareupdate → Beta → Jetzt prüfen**"
+           if tag == "v0.12.24" else "")
         + ("\n\n**ZOCKO 0.12.23 · Xbox Cloud mit Controller anmelden**\n\n"
            "- **E-Mail und Passwort** · Die Tastatur reagiert auf verzögert eingeblendete Microsoft-Felder. Halte eine Richtung zum Weitergehen. A / Kreuz wählt ein Zeichen. X / Quadrat löscht. Start / Options bestätigt.\n"
            "- **Schnelltasten** · L2 / LT schreibt @ und R2 / RT wechselt zu Sonderzeichen auf unterstützten Controllern. R3 verschiebt die Tastatur, wenn sie das Feld verdeckt. [Bedienung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.23/os/README.md#zocko-web)\n"

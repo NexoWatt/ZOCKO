@@ -210,8 +210,9 @@ def check(tmp):
         assert p.locator('[data-action="retro:tab:0"].active').is_visible()
         action('retro:tab:3')
         action('retro:group:Shops')
-        shops=['shop_'+key for key in ('nintendo','ps','xbox','steam','epic','gog')]
-        assert p.locator('.store-shop').count()==6
+        shops=['shop_'+key for key in ('ps','xbox','steam','epic','gog')]
+        assert p.locator('.store-shop').count()==len(shops)
+        assert 'Nintendo' not in p.inner_text('.store-grid')
         for shop in shops:
             item(shop)
             assert 'Zum Shop' in p.inner_text('#popup')

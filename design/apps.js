@@ -1,5 +1,5 @@
 /* A profile in the browser is an example, never a claim about installed apps. */
-window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
+window.ZHub=({browser,webplay,consoles,media,host,catalog,get,btn,esc,ico,dialog,close,run,openExternal,logged,show,refresh,render,read,write})=>{
  const samples={
    android:{label:'Android',model:'Mi 10T Lite',os:'android',arch:'arm64'},
    rp6:{label:'Retroid',model:'Retroid Pocket 6',os:'android',arch:'arm64',ramMiB:12288,refresh:120,width:1920,height:1080},
@@ -22,8 +22,8 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
    if(os!=='linux'||!a?.linux)return false;
    return !a.linux.arches||a.linux.arches.includes(arch);
  }
- const entries=()=>catalog.filter(a=>types.includes(a.kind)&&a.kind!=='Emulator'&&a.id!=='app_play'&&
-    (!inside()||a.url&&a.id!=='antstream'&&a.kind!=='Emulator')&&
+ const entries=()=>catalog.filter(a=>types.includes(a.kind)&&a.kind!=='Emulator'&&
+    (!inside()||a.url&&a.id!=='antstream')&&
     (native(a)||compatible(a)||a.url));
  function setup(a){
    if(!compatible(a))return null;
@@ -36,7 +36,6 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
  function name(a){
    if(a.id==='chiaki')return profile().os==='linux'?'chiaki-ng':'PS Remote Play';
    if(a.id==='app_ps')return compatible(a)?'PlayStation App':'PlayStation Store';
-   if(a.id==='app_nintendo')return compatible(a)?'Nintendo Switch App':'Nintendo eShop';
    if(a.id==='app_steam'&&inside())return 'Steam';
    if(a.id==='app_epic'&&!compatible(a))return 'Epic Games Store';
    return a.name;
@@ -49,11 +48,10 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
  function clientLabel(a){
    if(native(a))return a.kind==='Emulator'?'Spiele auswählen':'App starten';
    const installer=setup(a);
-   if(installer)return installer.url.startsWith('https://play.google.com/')?'Bei Google Play':'Zur Einrichtung';
+   if(installer)return 'Zur Einrichtung';
    return webLabel(a);
  }
  function description(a){
-   if(a.id==='app_nintendo')return compatible(a)?'Begleit-App · keine Switch-Spiele':'Shop für Nintendo-Konsolen';
    if(a.id==='app_steam'&&inside())return 'PC-Store';
    if(a.id==='app_steam'&&profile().os==='linux'&&compatible(a))return 'PC-Spiele auf Linux';
    if(a.id==='app_xbox')return 'Konto, Store und Xbox Cloud';
@@ -69,7 +67,7 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
      '<b>'+ico(a.icon||(a.kind==='Emulator'?'cart':a.id))+'</b><span><strong>'+esc(name(a))+'</strong><small>'+esc(description(a))+
      '</small><em class="'+(native(a)?'ready':'')+'">'+ico(native(a)?'play':setup(a)?'tune':'cloud')+clientLabel(a)+'</em></span></button>';
  }
- const pageCount=()=>demo()||inside()&&!play.local()?4:5;
+ const pageCount=()=>demo()||inside()&&!media.local()?4:5;
  const orders=['A–Z','Z–A','Kategorie'];
  let sort=read('appsOrder',0);
  if(!Number.isInteger(sort)||!orders[sort])sort=0;
@@ -79,21 +77,21 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
      (sort===1?-1:1)*alphabet.compare(a.name,b.name)).map(row=>row.html).join('');
  }
  function view(){
-   if(play.active())return play.view();
+   if(media.active())return media.view();
    if(page>=pageCount())page=0;
    const p=profile(), arch={arm64:'ARM64',arm:'ARM',x86_64:'x86-64',x86:'x86'}[p.arch];
    const spec=[p.model||p.os,arch,p.ramMiB>0?(p.ramMiB/1024).toLocaleString('de-DE',{maximumFractionDigits:1})+' GiB RAM':''].filter(Boolean).join(' · ');
    const chooseDevice=Object.keys(samples).map(key=>btn('hub:sample:'+key,samples[key].label,sample===key?'active':'')).join('');
    const picker=demo()?'<div class="filters hub-samples">'+chooseDevice+'</div>':btn('hub:refresh',ico('refresh')+' Neu suchen','plain');
    const filters=tabs.map((t,i)=>btn('hub:filter:'+i,t,page===i?'active':'')).slice(0,pageCount()).join('');
-   const integrated=page===0?browser.card()+play.cards():page===3?consoles().map(({s,ready})=>
+   const integrated=page===0?browser.card()+media.cards():page===3?consoles().map(({s,ready})=>
      '<button class="hub-item row" data-action="retro:system:'+s.id+'" style="--bg:#18334a;--hi:#387f78"><b>'+ico('cart')+'</b><span><strong>'+esc(s.name)+'</strong><small>'+esc(s.group)+'</small><em class="'+(ready?'ready':'')+'">'+ico(ready?'play':'tune')+(ready?'Spiele auswählen':'Einrichten')+'</em></span></button>').join(''):'';
    const shown=page===3&&webplay.active()?[]:entries().filter(a=>page===4?native(a):a.kind===types[page]||page===0&&a.id==='luna');
    const rows=shown.map(a=>({name:name(a),group:a.kind,html:card(a)}));
-   if(page===4)rows.push(...play.installed());
+   if(page===4)rows.push(...media.installed());
    const tools=(page===3?'':btn('hub:sort','Sortierung · '+orders[sort],'plain'))+
-     (page===4&&play.enabled()?btn('play:disable','Android-Apps ausblenden','plain'):'');
-   const body=integrated+(page===4?play.optIn():'')+sorted(rows);
+     (page===4&&media.enabled()?btn('media:disable','Android-Apps ausblenden','plain'):'');
+   const body=integrated+(page===4?media.optIn():'')+sorted(rows);
    const empty=page===4?'Keine der unterstützten Apps erkannt. Wähle eine Plattform zur Einrichtung.':'Für dieses Profil ist kein passender Client hinterlegt. Probiere einen Cloud-Dienst.';
    return '<div class="section hub-heading"><div><h2>Apps</h2><p>'+(demo()?'Vorschau · ':'')+esc(spec)+'</p></div>'+picker+'</div>'+
     '<div class="filters hub-filters">'+filters+tools+(p.os==='android'?btn('apc:open','PC-Spiele','pc-link'):'')+(p.os==='linux'&&p.arch==='x86_64'?btn('pc:open','PC einrichten','pc-link'):'')+btn('book:accounts',ico('person')+' Konten')+'</div><div class="hub-grid">'+(body||'<p class="empty">'+empty+'</p>')+'</div>'+
@@ -111,7 +109,7 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
    if(a.url)options.push(['hub:web:'+a.id,webLabel(a)]);
    for(const id of a.links||[]){
      const target=get(id);
-     if(!target||id==='pick_zara'||inside()&&target.url?.startsWith('https://play.google.com'))continue;
+     if(!target)continue;
      if(types.includes(target.kind)){
        if(entries().includes(target))options.push(['hub:details:'+id,name(target)]);
      }else options.push(['retro:launch:'+id,target.name]);
@@ -148,7 +146,7 @@ window.ZHub=({browser,webplay,consoles,play,host,catalog,get,btn,esc,ico,dialog,
    page=0;
    if(demo()&&Object.hasOwnProperty.call(samples,key))sample=key;
  },update:h=>{hardware=h||{}},step:delta=>{
-   if(play.active())return play.step(delta);
+   media.reset();
    const n=pageCount();page=(page+delta+n)%n;render();
  }};
 };

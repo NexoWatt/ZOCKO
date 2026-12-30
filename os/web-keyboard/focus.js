@@ -5,6 +5,8 @@
     if (sender.id !== chrome.runtime.id) return;
     if (message === 'confirmField') {
       reply(!!checking && gesture === checking && activeField() === checking.field);
+    } else if (message === 'confirmLogin') {
+      reply(loginVisible());
     } else if (window === window.top && typeof message?.sameUrl === 'string') {
       // Compare only in this document. Never forward either URL.
       reply(location.href === message.sameUrl);
@@ -161,10 +163,46 @@
   // Never look at a field's contents or pass page information to the OS.
   const amazonLogin = (location.origin === 'https://www.amazon.de' ||
     location.origin === 'https://www.amazon.com') && /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
-  const signIn = self.origin === location.origin && (amazonLogin || new Set(['https://login.live.com', 'https://account.live.com',
-    'https://login.microsoftonline.com', 'https://account.xbox.com',
+  const identity = new Set(['https://accounts.google.com', 'https://login.live.com',
+    'https://account.live.com', 'https://login.microsoftonline.com', 'https://account.xbox.com']);
+  const signIn = self.origin === location.origin && (amazonLogin || identity.has(location.origin) || new Set([
     'https://connect.ubisoft.com', 'https://account.ubisoft.com',
     'https://login.ubisoft.com']).has(location.origin));
+  // An account chooser may have only buttons. Request browser controls
+  // separately from the keyboard, once per visit to the foreground.
+  // Only an Xbox or sign-in page may host an embedded account chooser.
+  // The isolated script checks every ancestor. No URLs leave the frame.
+  const ancestors = Array.from(location.ancestorOrigins || []);
+  const loginPage = signIn && identity.has(location.origin) &&
+    (window === window.top || (ancestors.length > 0 && ancestors.every(origin =>
+      identity.has(origin) || origin === 'https://www.xbox.com' || origin === 'https://play.xbox.com')));
+  function loginVisible() {
+    return loginPage && document.visibilityState === 'visible' && document.hasFocus();
+  }
+  if (loginPage) {
+    let active = false, retryTimer;
+    function resetLogin() {
+      active = false;
+      clearTimeout(retryTimer);
+    }
+    function notifyLogin() {
+      if (active || !loginVisible()) return;
+      active = true;
+      chrome.runtime.sendMessage('auth').then(ok => {
+        if (!ok && active && loginVisible()) retryTimer = setTimeout(() => {
+          if (active && loginVisible()) chrome.runtime.sendMessage('auth').catch(() => {});
+        }, 240);
+      }).catch(() => {});
+    }
+    for (const name of ['pageshow','focus','blur','pagehide','visibilitychange','DOMContentLoaded']) {
+      const source = name === 'visibilitychange' || name === 'DOMContentLoaded' ? document : window;
+      source.addEventListener(name, event => {
+        if (!event.isTrusted) return;
+        if (name === 'blur' || name === 'pagehide' || document.hidden) resetLogin();
+        else notifyLogin();
+      });
+    }
+  }
   function credential(field) {
     return field instanceof HTMLInputElement && (field.type === 'email' || field.type === 'password' ||
       (field.type === 'text' && field.inputMode === 'email') ||

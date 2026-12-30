@@ -22,7 +22,7 @@ Erhöhe `versionName` und `versionCode` im Manifest. Signiere Updates für `org.
 
 Lade die fertige, signierte APK unter dem exakten Dateinamen als Release-Asset hoch. Kontrolliere über die [GitHub-Releases-API](https://docs.github.com/en/rest/releases/releases), ob das Feld `digest` eine SHA-256-Prüfsumme enthält. Ein Quellcodearchiv allein reicht nicht aus.
 
-Diese Variante verwendet die Berechtigungen `INTERNET` und `REQUEST_INSTALL_PACKAGES`. Für eine Google-Play-Ausgabe müssen die Selbstaktualisierung und die Installationsberechtigung entfallen. Siehe die [Vorgaben von Google Play](https://support.google.com/googleplay/android-developer/answer/12085295) und [Android PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller).
+Für die Updates über GitHub verwendet die APK die Berechtigungen `INTERNET` und `REQUEST_INSTALL_PACKAGES`. Die Installation erfolgt über den [Android PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller).
 
 ## Signierter Build
 

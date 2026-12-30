@@ -108,7 +108,8 @@ def check(browser):
     locked.close()
 
     source = kiosk({"player.1.name": "Mäx 7", "player.1.premiumLayout": {"theme":1,"motion":True,"lists":[[marker]]},
-                    "player.1.favorites": ["xbox", "demo:kurvenwind", "steam:999", unknown],
+                    "player.1.favorites": ["xbox", "demo:kurvenwind", "steam:999", unknown, "app_nintendo"],
+                    "player.1.recent": ["app_play", "rom:n64:offline", "game_openttd"],
                     "player.1.tvPicture": 3, "player.1.remotePro": [{"host":"192.168.10.45"}],
                     "player.1.password": marker, "player.1.passGames": [unknown]})
     store(source)
@@ -117,6 +118,9 @@ def check(browser):
     assert not button(source,"pass:enter").count() and not button(source,"pass:show").count()
     assert not payloads
     switch(source,1)
+    # A switched profile drops retired catalog tiles but keeps offline games.
+    assert read(source, "player.1.favorites") == ["xbox", "demo:kurvenwind", "steam:999", unknown]
+    assert read(source, "player.1.recent") == ["rom:n64:offline", "game_openttd"]
     choose(source,"pass:games")
     choose(source,"pass:toggle:0")
     choose(source,"pass:toggle:5")

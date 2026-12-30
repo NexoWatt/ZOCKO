@@ -226,7 +226,8 @@ class ExternalWindows(unittest.TestCase):
                 bridge = sys.modules['web_keyboard']
                 bridge.requested.return_value = 'keyboard'
                 poll()
-                bridge.requested.assert_called_with(requests, unittest.mock.ANY, target=123)
+                bridge.requested.assert_called_with(requests, unittest.mock.ANY, target=123,
+                                                    on_login=unittest.mock.ANY, defer_mode=None)
                 panel.show.assert_called_with()
                 self.assertTrue(panel.get_visible())
                 reader.set_game.assert_called_with(False)
@@ -264,7 +265,7 @@ class ExternalWindows(unittest.TestCase):
                 bridge.requested.return_value = 'keyboard'
                 poll()
                 self.assertTrue(panel.get_visible())
-                def hide_with_playback(fd, since, *, target, defer_mode):
+                def hide_with_playback(fd, since, *, target, defer_mode, on_login):
                     self.assertEqual((fd, target), (requests, 123))
                     self.assertTrue(defer_mode(target, "playing", time.monotonic()))
                     return "hide"
@@ -288,6 +289,32 @@ class ExternalWindows(unittest.TestCase):
                 bridge.requested.return_value = None
                 poll()
                 keys.send.assert_called_once_with(123, 'q')
+                keys.pointer.assert_not_called()
+                # The next sign-in can start on a button-only chooser in
+                # the same window. Never activate it with the previous click.
+                def login(fd, since, *, target, defer_mode, on_login):
+                    self.assertEqual((fd, target), (requests, 123))
+                    on_login()
+                    return "login"
+                reader.poll.side_effect = [('ok','next'), ('ok',), ('next',), ('ok',), ('ok',)]
+                bridge.requested.side_effect = login
+                refocus = reader.refocus.call_count
+                poll()
+                reader.set_game.assert_called_with(False)
+                reader.set_pointer.assert_called_with(True)
+                self.assertFalse(panel.get_visible())
+                poll()  # A second redirect while web controls are already active.
+                self.assertEqual(reader.refocus.call_count, refocus + 2)
+                keys.send.assert_called_once_with(123, 'q')
+                keys.pointer.assert_not_called()
+                reader.motion.return_value = (0,0,0)
+                bridge.requested.side_effect = None
+                poll()
+                poll()
+                self.assertEqual(keys.send.call_args_list[-2:], [call(123, 'Tab'), call(123, 'Return')])
+                bridge.requested.return_value = 'playing'
+                poll()
+                reader.set_game.assert_called_with(True)
                 keys.pointer.assert_not_called()
                 stream.unfullscreen.assert_not_called()
                 gtk.main_quit.assert_not_called()

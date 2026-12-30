@@ -46,7 +46,7 @@ checkOpen('https://store.steampowered.com/login/', 'shop', '', true);
 checkOpen('/game', '', 'width=1024,height=600', true);
 checkOpen('/oauth2/authorize', 'signin', 'popup', false);
 checkOpen('/login', '_blank', 'width=640', false);
-for (const url of ['https://connect.ubisoft.com/#/login/', 'https://account.ubisoft.com/',
+for (const url of ['https://accounts.google.com/AccountChooser','https://connect.ubisoft.com/#/login/', 'https://account.ubisoft.com/',
                    'https://account.xbox.com/', 'https://login.live.com/']) {
   checkOpen(url, 'signin', 'width=640,height=600', false);
   checkOpen(url, '_blank', 'noreferrer', true);
@@ -103,7 +103,7 @@ async function keyboard() {
       }},
     windows:{get:async()=>({focused:true})}
   };
-  vm.runInNewContext(read('worker.js'), {chrome, importScripts:file=>assert.equal(file,'navigate.js')});
+  vm.runInNewContext(read('worker.js'), {chrome, URL, importScripts:file=>assert.equal(file,'navigate.js')});
   const send = (msg, source = sender) => new Promise(resolve => {
     if (!receiver(msg, source, resolve)) resolve(false);
   });
@@ -139,6 +139,21 @@ async function keyboard() {
     ['org.zocko.keyboard','{"show":true}'], ['org.zocko.keyboard','{"hide":true}'],
     ['org.zocko.keyboard','{"menu":true}']
   ]);
+  messages.length=0;
+  tab.windowId--;
+  const origin='https://accounts.google.com';
+  const account={...sender,frameId:0,origin,url:origin+'/AccountChooser?private=1'};
+  for(const bad of [{frameId:-1},{id:'other'},{documentId:''},{origin:'null'},
+                     {url:origin+'.invalid/'},{url:origin+':8080/'},{url:'http://accounts.google.com/'},
+                     {url:'https://user@accounts.google.com/'},{url:'https://login.live.com/'}])
+    assert.equal(await send('auth',{...account,...bad}),false);
+  assert.equal(await send({auth:true},account),false);
+  for(confirm of [false,'stale','switched'])assert.equal(await send('auth',account),false);
+  confirm=true;
+  tab.active=true;
+  assert(await send('auth',account));
+  assert.deepEqual(checks.at(-1),[1,'confirmLogin','login',0]);
+  assert.deepEqual(messages,[['org.zocko.keyboard','{"auth":true}']]);
 }
 keyboard().then(()=>console.log('Single-page navigation and keyboard bridge OK'), error=>{
   console.error(error); process.exitCode = 1;

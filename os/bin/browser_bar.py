@@ -352,6 +352,14 @@ class Navigation:
         if key in ("Tab", "Shift+Tab"):
             self.link = True
 
+    def login(self):
+        # A redirect can keep the stream's XID while changing to an
+        # account chooser. Keep manual mode and any keyboard intact.
+        if self.main_stream:
+            self.pending_mode = None
+            if not self.manual:
+                self.game = False
+
     def setup(self, request, visible):
         if request == "remote-setup" and self.main_stream and not visible and not self.remote_seen:
             self.remote_seen = True
@@ -363,8 +371,11 @@ class Navigation:
         # mouse/key translation. No click, synthetic key or forced DOM focus.
         if request == "playing" and self.main_stream:
             self.remote_seen = False
-        return (request == "playing" and self.main_stream and not self.game
-                and not visible and self.tools is None and self.index is None)
+        if (request == "playing" and self.main_stream and not self.game
+                and not visible and self.tools is None and self.index is None):
+            self.manual = False
+            return True
+        return False
 
     def field(self, request, visible):
         # Manual keyboards are controlled exclusively by the user. Repeated
@@ -934,11 +945,29 @@ def main(heartbeat=None):
             if target != xid_for(screen.get_active_window()):
                 return True
             # Do not drain a new popup's request before refresh sees its XID.
-            if nav.automatic and panel.get_visible():
-                request = web_keyboard.requested(requests, focused_since, target=target,
-                                                 defer_mode=nav.defer_mode)
-            else:
-                request = web_keyboard.requested(requests, focused_since, target=target)
+            login_started = False
+            def on_login():
+                nonlocal login_started
+                if stream:
+                    login_started = True
+                    nav.login()
+            was_game = nav.game
+            request = web_keyboard.requested(requests, focused_since, target=target,
+                                             on_login=on_login,
+                                             defer_mode=nav.defer_mode if nav.automatic and panel.get_visible() else None)
+            if login_started:
+                # Discard the click that opened the provider. Held buttons
+                # must be released before they can select an account.
+                actions = ()
+                if not nav.game:
+                    nav.index = nav.tools = None
+                    nav.link = False
+                    if was_game and not panel.get_visible():
+                        overlay.show(time.monotonic())
+                    paint()
+                pads.refocus()
+                if request == "login":
+                    return True
             if nav.pairing:
                 request = None
             # Pads without a View/Menu pair use a long Start to enter mouse

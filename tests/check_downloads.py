@@ -12,7 +12,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-FALLBACK_SIZES = ['1.036 MB', '669 MB', '675 MB', '262 MB', '795 kB', '1,1 MB', '686 MB', '384 B', '1.036 MB', '384 B']
+FALLBACK_SIZES = ['1.036 MB', '675 MB', '681 MB', '262 MB', '796 kB', '1,1 MB', '693 MB', '384 B', '1.036 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -77,14 +77,14 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.19', True, fallback=True)
+    check(nojs, '0.12.23', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
-    assert '0.12.19 Beta' in nojs.locator('#neu summary').text_content()
     news = nojs.locator('#neu').text_content()
-    assert all(word in news for word in ('Google Play','Apps → Installiert','Streaming','Kategorie','Pi 5','Praxistests','Retro → Konsolen','X11'))
-    assert nojs.locator('#neu a[href="#google-play"]').count()==1
-    apps = nojs.locator('#google-play').text_content()
-    assert all(word in apps for word in ('Play Store','Android-Gerät','Neustart','A–Z','Z–A','Waydroid','Android-Apps ausblenden'))
+    assert all(word in news for word in ('OpenTTD','Apps → Installiert','Streaming','Kategorie','Pi 5','Linux-Spiele','Retro → Konsolen'))
+    assert nojs.locator('#neu a[href="#installed-apps"]').count()==1
+    apps = nojs.locator('#installed-apps').text_content()
+    assert all(word in apps for word in ('Android-Gerät','Neustart','A–Z','Z–A','Waydroid','Android-Apps ausblenden'))
+    assert all(word not in nojs.content() for word in ('Google Play','Play Store','play.google.com','Nintendo eShop','Android starten'))
     assert all(name not in nojs.locator('#konsolen').text_content() for name in ('PCSX','Play!','Xenia','xemu'))
     assert nojs.locator('#neu a[href="#remote-koppeln"]').count() == 1
     assert nojs.locator('#neu a[href="#spielerplaetze"]').count() == 1
@@ -285,7 +285,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.19', True, fallback=True)
+    check(page, '0.12.23', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors

@@ -9,7 +9,6 @@ import launcher
 
 
 CLIENT = "/usr/bin/waydroid"
-EMPTY = {"androidGames": [], "androidClients": [], "androidRuntime": False}
 RUNNING = "Session:\tRUNNING\nContainer:\tRUNNING\nSession user:\tPrivate(1000)\n"
 LIST = """Name: <Untrusted Label>
 packageName: com.unciv.app
@@ -37,103 +36,77 @@ class WaydroidTests(unittest.TestCase):
             with patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}), patch.object(launcher, "executable") as find:
                 self.assertIsNone(launcher.waydroid_client())
                 find.assert_not_called()
-            self.assertEqual(launcher.waydroid_inventory(None), EMPTY)
+            self.assertFalse(launcher.waydroid_running(None))
             run.assert_not_called()
             for state in ("Session: STOPPED\n", "Session: RUNNING\nContainer: STOPPED\n",
                           "Session: STOPPED\nContainer: RUNNING\n", "", RUNNING.replace("RUNNING", "FROZEN")):
                 run.return_value.stdout = state.encode()
-                self.assertEqual(launcher.waydroid_inventory(CLIENT), EMPTY)
+                self.assertFalse(launcher.waydroid_running(CLIENT))
             self.assertTrue(all(call.args[0] == [CLIENT, "status"] for call in run.call_args_list))
             for error in (OSError(), subprocess.TimeoutExpired(CLIENT, 1.5),
                           subprocess.CalledProcessError(1, CLIENT)):
                 run.side_effect = error
-                self.assertEqual(launcher.waydroid_inventory(CLIENT), EMPTY)
+                self.assertFalse(launcher.waydroid_running(CLIENT))
 
-    def test_inventory_and_revalidated_launch(self):
+    def test_media_requires_consent_and_no_direct_package_launch(self):
         from test_launcher import LaunchTests
         server = LaunchTests()
         self.addCleanup(server.doCleanups)
         server.setUp()
-        apps = LIST
+        clients = {a["mediaPackage"]: a for a in launcher.APPS.values() if a.get("mediaPackage")}
+        self.assertTrue({"com.google.android.youtube", "com.netflix.mediaclient",
+                         "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient"} <= clients.keys())
+        excluded = ("com.android.vending", "com.google.android.play.games", "com.nintendo.znca",
+                    "com.nintendo.zara", "com.Nintendo.znca")
+        records = "".join(f"Name: Private label\npackageName: {package}\n"
+                          "categories: android.intent.category.LAUNCHER\n" for package in (*clients, *excluded))
+        apps = records * 2
 
         def fake_cli(argv, **kwargs):
             self.assertIn(argv, ([CLIENT, "status"], [CLIENT, "app", "list"]))
             self.assertGreater(kwargs["timeout"], 0)
             return subprocess.CompletedProcess(argv, 0, (RUNNING if argv[-1] == "status" else apps).encode())
 
-        with patch.object(launcher, "executable", side_effect=lambda *args: CLIENT if args == ("waydroid",) else None), \
-                patch.object(launcher, "hardware_info", return_value={"arch": "arm64"}), \
-                patch.object(launcher.subprocess, "run", side_effect=fake_cli):
-            status, body = server.call("api/apps")
-            self.assertEqual(status, 200)
-            self.assertEqual(json.loads(body)["androidGames"], [{"id": "waydroid:com.unciv.app", "name": "Unciv"}])
-            self.assertEqual(json.loads(body)["androidClients"], [])
-            self.assertTrue(json.loads(body)["androidRuntime"])
-            self.assertFalse(json.loads(body)["androidAppsEnabled"])
-            self.assertNotIn(b"Private", body)
-            self.assertNotIn(b"Untrusted Label", body)
-            for package in ("com.private.other", "com.unciv.app --extra", "intent:", "", "com.unciv.app\n"):
-                self.assertEqual(server.call("api/launch", json.dumps({"id": "waydroid:" + package}))[0], 400)
-            server.spawn.assert_not_called()
-            request = json.dumps({"id": "waydroid:com.unciv.app"})
-            self.assertEqual(server.call("api/launch", request)[0], 200)
-            server.spawn.assert_called_once_with([CLIENT, "app", "launch", "com.unciv.app"])
-            server.s.next_launch = 0
-            apps = ""
-            self.assertEqual(server.call("api/launch", request)[0], 404)
-            server.spawn.assert_called_once()
-
-    def test_play_and_media_share_scan_with_games(self):
-        from test_launcher import LaunchTests
-        server = LaunchTests()
-        self.addCleanup(server.doCleanups)
-        server.setUp()
-        clients = {"com.android.vending": "Google Play"}
-        clients.update({a["mediaPackage"]: a["name"] for a in launcher.APPS.values() if a.get("mediaPackage")})
-        self.assertTrue({"com.google.android.youtube", "com.netflix.mediaclient",
-                         "com.disney.disneyplus", "com.amazon.avod.thirdpartyclient"} <= clients.keys())
-        records = "".join(f"Name: Private label\npackageName: {package}\n"
-                          "categories: android.intent.category.LAUNCHER\n" for package in clients)
-        apps = LIST + records * 2
-
-        def fake_cli(argv, **kwargs):
-            return subprocess.CompletedProcess(argv, 0, (RUNNING if argv[-1] == "status" else apps).encode())
+        def launch(key):
+            return server.call("api/launch", json.dumps({"id": key}))[0]
 
         with patch.object(launcher, "executable", side_effect=lambda *args: CLIENT if args == ("waydroid",) else None), \
                 patch.object(launcher, "hardware_info", return_value={"arch": "x86_64"}), \
                 patch.object(launcher.subprocess, "run", side_effect=fake_cli) as cli:
             status, body = server.call("api/apps")
             self.assertEqual(status, 200)
-            self.assertEqual([call.args[0] for call in cli.call_args_list],
-                             [[CLIENT, "status"], [CLIENT, "app", "list"]])
-            self.assertEqual(json.loads(body)["androidGames"], [{"id": "waydroid:com.unciv.app", "name": "Unciv"}])
-            self.assertCountEqual(json.loads(body)["androidClients"], [
-                {"id": "waydroid:" + package, "name": name} for package, name in clients.items()])
-            self.assertNotIn(b"Private", body)
-            self.assertNotIn(b"com.private.other", body)
+            public = json.loads(body)
+            self.assertTrue(public["androidRuntime"])
+            self.assertFalse(public["androidAppsEnabled"])
+            self.assertNotIn("androidGames", public)
+            self.assertNotIn("androidClients", public)
+            for package in (*clients, *excluded, "com.unciv.app", "com.private.other", "intent:", ""):
+                self.assertEqual(launch("waydroid:" + package), 400)
+                self.assertEqual(launch("wayapp:" + package), 404)
+            self.assertEqual([call.args[0] for call in cli.call_args_list], [[CLIENT, "status"]])
+            server.spawn.assert_not_called()
 
-            def launch(package):
-                return server.call("api/launch", json.dumps({"id": "waydroid:" + package}))[0]
-
-            for package in ("com.android.vending?foo", "com.android.vending\n", "com.android.vending.shadow",
-                            "com.google.android.youtube --extra", "com.private.other"):
-                self.assertEqual(launch(package), 400)
-            self.assertEqual(cli.call_count, 2)
-            for package in clients:
-                self.assertEqual(launch(package), 200)
+            status, body = server.call("api/android-apps", '{"enabled":true}')
+            self.assertEqual(status, 200)
+            self.assertNotIn(b"Private label", body)
+            rows = json.loads(body)["apps"]
+            self.assertCountEqual([row["name"] for row in rows], [a["name"] for a in clients.values()])
+            keys = {row["service"]: "wayapp:" + row["id"] for row in rows}
+            for package, client in clients.items():
+                self.assertNotIn(package.encode(), body)
+                self.assertEqual(launch(keys[client["id"]]), 200)
                 server.spawn.assert_called_once_with([CLIENT, "app", "launch", package])
                 server.s.next_launch = 0
                 server.spawn.reset_mock()
             apps = records.replace("category.LAUNCHER", "category.DEFAULT")
-            for package in clients:
-                self.assertEqual(launch(package), 404)
+            for key in keys.values():
+                self.assertEqual(launch(key), 404)
             cli.reset_mock()
             with patch.dict(os.environ, {"WAYLAND_DISPLAY": ""}):
                 data = json.loads(server.call("api/apps")[1])
-                self.assertEqual(data["androidClients"], [])
                 self.assertFalse(data["androidRuntime"])
+                self.assertFalse(data["androidAppsEnabled"])
                 self.assertEqual(server.call("api/android-apps", '{"enabled":true}')[0], 503)
-                self.assertEqual(launch("com.android.vending"), 404)
             cli.assert_not_called()
             server.spawn.assert_not_called()
 
@@ -156,6 +129,7 @@ class WaydroidTests(unittest.TestCase):
 
         record = "Name: {}\npackageName: {}\ncategories: android.intent.category.LAUNCHER\n"
         apps = LIST + record.format("YouTube guest", "com.google.android.youtube")
+        apps += record.format("Dolphin", "org.dolphinemu.dolphinemu")
         apps += record.format("App\u202e\u0000  2", "local.example.music")
         apps += record.format("com.private.test", "com.private.test")
         for invalid in ("", "com.private.other --arg", "com.android.vending", "com.android.settings",
@@ -179,9 +153,9 @@ class WaydroidTests(unittest.TestCase):
             result = scan('{"enabled":true}')
             self.assertTrue(result["enabled"])
             rows = {a["name"]: a for a in result["apps"]}
-            self.assertCountEqual(rows, ["Private app", "Unciv", "YouTube", "App 2", "Android-App"])
+            self.assertCountEqual(rows, ["Private app", "<Untrusted Label>", "Dolphin", "YouTube", "App 2", "Android-App"])
             self.assertEqual(len(result["apps"]), len(rows))
-            self.assertTrue(rows["Unciv"]["game"])
+            self.assertFalse(rows["Dolphin"]["stream"])
             self.assertTrue(rows["YouTube"]["stream"])
             self.assertEqual(rows["YouTube"]["service"], "media_youtube")
             for row in rows.values():

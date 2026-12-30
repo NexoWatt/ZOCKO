@@ -1,15 +1,9 @@
 #!/bin/sh
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
-# Ask Android to sync and stop its container before shutting down D-Bus.
-if [ -f /etc/pi5 ] && [ -f /var/lib/waydroid/waydroid.cfg ]; then
-  /usr/bin/dbus-send --system --print-reply --reply-timeout=15000 --dest=id.waydro.Container \
-    /ContainerManager id.waydro.ContainerManager.Stop boolean:true >/dev/null 2>&1 || :
-fi
 killall5 -TERM
 sleep 1
 killall5 -KILL
 sync
-umount /var/lib/waydroid 2>/dev/null || :
 umount /var/lib/bluetooth 2>/dev/null || :
 umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
 umount /data || mount -o remount,ro /data

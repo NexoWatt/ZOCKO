@@ -127,6 +127,12 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     const playing=message.live===true&&video[0]>0&&playingPage(sender.tab.url);
     const report=playing?{video,playing}:{video};
     if(playing&&message.padReady===true)report.padReady=true;
+    // Login can redirect straight into an Xbox player with no preceding
+    // catalogue page. Allow the mode change without inventing a history item.
+    if(scope==='xbox'&&!candidate&&message.live===true&&video[0]>0&&message.padReady===true&&
+       sender.url===sender.tab.url&&
+       /^\/(?:[a-z]{2}-[a-z]{2}\/)?(?:play\/)?launch\/(?:[\w-]{1,100}\/)?[a-z0-9]{12}\/?$/i.test(new URL(sender.url).pathname))
+      report.directReady=true;
     const health=message.networkHealth;
     if(playing&&Array.isArray(health)&&health.length>=6&&health.length<=9){
       const min=[0,0,0,1,1,0,health.length>=8?-1:0,health.length===9?0:1,0];

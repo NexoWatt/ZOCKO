@@ -260,6 +260,16 @@ async function test(){
  report(measured);assert.deepEqual(events.at(-1),{video:[57,5],playing:xbox,networkHealth:values});
  visit('https://www.xbox.com/de-de/play/launch/testspiel/BT5P2X999VH2');
  report();assert.deepEqual(events.at(-1),{video:[57,5]});
+ visit('https://accounts.google.com/AccountChooser?private=1');
+ const direct='https://www.xbox.com/de-de/play/launch/testspiel/9PH9X0760B0T';
+ const player=(msg,url=tab.url)=>chrome.runtime.onMessage.send(msg,{id:'local',frameId:0,tab,url});
+ visit(direct);
+ for(const msg of [confirmed,{...ready,live:false},{...ready,video:[0,0]}]){
+   player(msg);assert.deepEqual(events.at(-1),{video:msg.video});
+ }
+ player(ready,xbox);assert.deepEqual(events.at(-1),{video:[57,5]});
+ player(ready);assert.deepEqual(events.at(-1),{video:[57,5],directReady:true});
+ visit(direct+'/other');player(ready);assert.deepEqual(events.at(-1),{video:[57,5]});
  await testRemote(visit);
  assert.ok(!JSON.stringify(events).includes('private'));
  console.log('OK · Same window and tab across 40 switches, deep link, privacy and frame counters');

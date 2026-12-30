@@ -1,6 +1,5 @@
 package org.zocko.launcher;
 
-import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -9,7 +8,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.net.Uri;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -19,11 +17,10 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-/** Local launcher entries and an explicit, user-confirmed handoff to Google Play. */
+/** Opt-in library of installed local launcher entries. */
 final class AndroidApps {
     static final String EMPTY = "{\"enabled\":false,\"apps\":[]}";
     private static final String NAMESPACE = "androidAppsNamespace";
-    private static final String STORE = "com.android.vending";
 
     private AndroidApps() {}
 
@@ -35,7 +32,7 @@ final class AndroidApps {
     static boolean launchable(Context host, ActivityInfo info) {
         if (info == null || !info.exported || !info.enabled || info.permission != null) return false;
         ApplicationInfo app = info.applicationInfo;
-        return installed(app) && AndroidAppPolicy.validPackage(info.packageName)
+        return installed(app) && AndroidAppPolicy.allowedPackage(info.packageName)
                 && info.packageName.equals(app.packageName) && !info.packageName.equals(host.getPackageName());
     }
 
@@ -47,59 +44,6 @@ final class AndroidApps {
 
     private static boolean tv(PackageManager pm) {
         return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
-    }
-
-    private static Intent page(String url) {
-        return new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(STORE);
-    }
-
-    @SuppressWarnings("deprecation")
-    private static boolean systemStore(PackageManager pm) throws PackageManager.NameNotFoundException {
-        ApplicationInfo app = pm.getApplicationInfo(STORE, 0);
-        // Reject an unrelated user-installed APK impersonating Play on an AOSP device.
-        return installed(app) && STORE.equals(app.packageName)
-                && (app.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-    }
-
-    private static Intent storeHome(PackageManager pm) {
-        Intent intent = tv(pm) ? pm.getLeanbackLaunchIntentForPackage(STORE) : null;
-        if (intent == null) intent = pm.getLaunchIntentForPackage(STORE);
-        if (intent != null && intent.getComponent() != null && STORE.equals(intent.getComponent().getPackageName()))
-            return intent.setPackage(STORE);
-        // Some TV launchers expose only the official catalog handler.
-        Intent catalog = page("https://play.google.com/store/apps");
-        ComponentName target = catalog.resolveActivity(pm);
-        return target != null && STORE.equals(target.getPackageName()) ? catalog : null;
-    }
-
-    static boolean storeAvailable(MainActivity host) {
-        try {
-            // Some TVs support product pages but expose no launcher icon.
-            return systemStore(host.getPackageManager());
-        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) { return false; }
-    }
-
-    static boolean openStore(MainActivity host, String packageName) {
-        try {
-            PackageManager pm = host.getPackageManager();
-            if (!systemStore(pm) || !host.foregroundLauncher()) return false;
-            if ("".equals(packageName)) {
-                Intent intent = storeHome(pm);
-                if (intent == null) return false;
-                host.startActivity(intent);
-                return true;
-            }
-            String url = AndroidAppPolicy.details(packageName, tv(pm));
-            if (url == null) return false;
-            try {
-                host.startActivity(page(url));
-            } catch (ActivityNotFoundException unsupported) {
-                // Legacy handlers still go to the same system package, never a browser or chooser.
-                if (!host.foregroundLauncher()) return false;
-                host.startActivity(page(AndroidAppPolicy.marketDetails(packageName, tv(pm))));
-            }
-            return true;
-        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) { return false; }
     }
 
     static boolean enable(MainActivity host, boolean enabled) {
@@ -145,7 +89,7 @@ final class AndroidApps {
             Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
             for (ResolveInfo item : pm.queryIntentActivities(query, 0)) {
                 ActivityInfo info = item.activityInfo;
-                if (!launchable(host, info) || STORE.equals(info.packageName) || !seen.add(info.packageName)) continue;
+                if (!launchable(host, info) || !seen.add(info.packageName)) continue;
                 String id = AndroidAppPolicy.id(key, info.packageName);
                 if (target != null) {
                     if (!target.equals(id)) continue;
@@ -160,10 +104,8 @@ final class AndroidApps {
                 catch (RuntimeException removed) { continue; }
                 boolean stream = app.category == ApplicationInfo.CATEGORY_VIDEO || app.category == ApplicationInfo.CATEGORY_AUDIO
                         || AndroidAppPolicy.streaming(info.packageName);
-                String titleId = AndroidAppPolicy.titleId(info.packageName);
                 JSONObject entry = new JSONObject().put("id", id).put("name", label)
-                        .put("game", titleId != null || game(app)).put("stream", stream);
-                if (titleId != null) entry.put("titleId", titleId);
+                        .put("game", game(app)).put("stream", stream);
                 String service = AndroidAppPolicy.service(info.packageName);
                 if (service != null) entry.put("service", service);
                 apps.put(entry);

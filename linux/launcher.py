@@ -28,7 +28,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.12.23"
+VERSION = "0.12.24"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -465,40 +465,34 @@ def steam_command(action):
 ANDROID_PACKAGE = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+")
 
 
-def waydroid_catalog():
-    """Keep local game and app routes separate, using only the shipped catalog."""
-    catalog = {"com.android.vending": ("androidClients", "Google Play")}
-    for app in APPS.values():
-        for key, group in (("playId", "androidGames"), ("mediaPackage", "androidClients")):
-            package = app.get(key, "")
-            if ANDROID_PACKAGE.fullmatch(package):
-                catalog.setdefault(package, (group, app["name"]))
-    return catalog
-
-
 def waydroid_client():
     return executable("waydroid") if os.environ.get("WAYLAND_DISPLAY") else None
 
 
-def waydroid_launchable(client, *, labels=False):
-    """Inspect an existing session without ever starting Waydroid on demand."""
-    if not client:
-        return None
-
-    def output(*args):
+def waydroid_output(client, *args):
+    try:
         result = subprocess.run([client, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=1.5, check=True)
-        if len(result.stdout) > 1024 * 1024:
-            return ""
-        return result.stdout.decode("utf-8", "replace")
-
-    try:
-        status = output("status")
-        if not all(re.search(rf"^{field}:[ \t]+RUNNING[ \t]*$", status, re.M)
-                   for field in ("Session", "Container")):
-            return None
-        listing = output("app", "list")
     except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.decode("utf-8", "replace") if len(result.stdout) <= 1024 * 1024 else ""
+
+
+def waydroid_running(client):
+    """Check for an existing session without enumerating apps or starting Waydroid."""
+    if not client:
+        return False
+    status = waydroid_output(client, "status")
+    return all(re.search(rf"^{field}:[ \t]+RUNNING[ \t]*$", status, re.M)
+               for field in ("Session", "Container"))
+
+
+def waydroid_launchable(client):
+    """Read launcher entries only for a user-approved scan or launch."""
+    if not waydroid_running(client):
+        return None
+    listing = waydroid_output(client, "app", "list")
+    if not listing:
         return None
     # Waydroid prints one category per indented line or after "categories:".
     # Accept a single package name only. Never use a label to construct a command.
@@ -511,47 +505,37 @@ def waydroid_launchable(client, *, labels=False):
         package = packages[0].strip(" \t\r")
         if len(package) > 255 or not ANDROID_PACKAGE.fullmatch(package):
             continue
-        launchable.setdefault(package, record.partition("\n")[0] if labels else "")
-    return launchable or None
-
-
-def waydroid_inventory(client):
-    # One shared scan for both lists. Never send unrelated packages or CLI labels.
-    launchable = waydroid_launchable(client)
-    inventory = {"androidGames": [], "androidClients": [], "androidRuntime": launchable is not None}
-    if launchable:
-        for package, (group, name) in waydroid_catalog().items():
-            if package in launchable:
-                inventory[group].append({"id": "waydroid:" + package, "name": name})
-    return inventory
+        # Apply the same exclusions during discovery and launch.
+        lower = package.lower()
+        if (lower.startswith(("com.android.", "org.lineageos.", "id.waydro.", "org.waydroid.",
+                              "com.google.android.play.", "com.nintendo."))
+                or lower in {"org.zocko.launcher", "com.google.android.gms", "com.google.android.gsf",
+                             "com.google.android.setupwizard", "com.google.android.packageinstaller",
+                             "com.google.android.permissioncontroller", "com.google.android.apps.nexuslauncher"}):
+            continue
+        launchable.setdefault(package, record.partition("\n")[0])
+    return launchable
 
 
 def waydroid_user_apps(previous):
     """Rebuild the local, session-only ID map after explicit consent."""
-    entries = waydroid_launchable(waydroid_client(), labels=True)
+    entries = waydroid_launchable(waydroid_client())
     if entries is None:
         return None, []
-    known = waydroid_catalog()
-    services = {a["mediaPackage"]: a["id"] for a in APPS.values() if a.get("mediaPackage")}
+    services = {a["mediaPackage"]: a for a in APPS.values() if a.get("mediaPackage")}
     existing = {pkg: key for key, pkg in previous.items()}
     ids, apps = {}, []
     for package, label in entries.items():
-        # Exclude setup, system tools, installers, launchers and the store itself.
-        if (package.startswith(("com.android.", "org.lineageos.", "id.waydro.", "org.waydroid."))
-                or package in {"org.zocko.launcher", "com.google.android.gms", "com.google.android.gsf",
-                               "com.google.android.setupwizard", "com.google.android.packageinstaller",
-                               "com.google.android.permissioncontroller", "com.google.android.apps.nexuslauncher"}):
-            continue
         key = existing.get(package) or str(uuid.uuid4())
         ids[key] = package
         name = "".join(" " if unicodedata.category(c).startswith("C") else c for c in label)
         name = " ".join(name.split())[:120]
         if not name or package in name:
             name = "Android-App"
-        group, title = known.get(package, ("", name))
-        app = {"id": key, "name": title, "game": group == "androidGames", "stream": package in services}
-        if package in services:
-            app["service"] = services[package]
+        service = services.get(package)
+        app = {"id": key, "name": service["name"] if service else name, "stream": bool(service)}
+        if service:
+            app["service"] = service["id"]
         apps.append(app)
     return ids, sorted(apps, key=lambda a: a["name"].casefold())
 
@@ -1288,13 +1272,12 @@ class Server(ThreadingHTTPServer):
 
     def android_inventory(self):
         previous = self.android_ids
-        inventory = waydroid_inventory(waydroid_client())
-        if previous is not None and not inventory["androidRuntime"]:
+        running = waydroid_running(waydroid_client())
+        if previous is not None and not running:
             with self.lock:
                 if self.android_ids is previous:
                     self.android_ids = None
-        inventory["androidAppsEnabled"] = self.android_ids is not None
-        return inventory
+        return {"androidRuntime": running, "androidAppsEnabled": self.android_ids is not None}
 
     def android_apps(self, enabled):
         with self.lock:
@@ -1488,22 +1471,17 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(400, "Unbekanntes PC-Spiel.")
                     opener = executable("xdg-open")
                     argv = [opener, "https://www.protondb.com/app/" + number] if opener else None
-                elif app.startswith(("waydroid:", "wayapp:")):
-                    provider, _, key = app.partition(":")
-                    if provider == "wayapp":
-                        package = (self.server.android_ids or {}).get(key)
-                        if package is None:
-                            return self.error(404, "Die Android-App ist nicht mehr freigegeben.")
-                    elif key in waydroid_catalog():
-                        package = key
-                    else:
-                        return self.error(400, "Unbekannte Android-App.")
+                elif app.startswith("wayapp:"):
+                    key = app.partition(":")[2]
+                    package = (self.server.android_ids or {}).get(key)
+                    if package is None:
+                        return self.error(404, "Die Android-App ist nicht mehr freigegeben.")
                     client = waydroid_client()
                     available = waydroid_launchable(client)
-                    if not available or package not in available:
-                        if not available:
+                    if available is None or package not in available:
+                        if available is None:
                             self.server.android_ids = None
-                        elif provider == "wayapp":
+                        else:
                             self.server.android_ids.pop(key, None)
                         return self.error(404, "Prüfe die Waydroid-Sitzung und die Installation der App.")
                     argv = [client, "app", "launch", package]

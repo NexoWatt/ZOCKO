@@ -155,6 +155,16 @@ class LaunchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 launcher.stream_window("xboxremote")
 
+    @patch.object(launcher, "executable", return_value="/usr/bin/xdg-open")
+    def test_removed_services_cannot_launch_from_saved_ids(self, _):
+        for key in ("app_play", "shop_play", "play_apps", "play_devices", "play_pc",
+                    "play_media_youtube", "playfor_game_openttd", "app_nintendo", "shop_nintendo",
+                    "playfor_pick_zara"):
+            for prefix in ("", "web:", "setup:"):
+                request = json.dumps({"id": prefix + key})
+                self.assertEqual(self.call("api/launch", request)[0], 400, request)
+        self.spawn.assert_not_called()
+
     @patch.object(launcher, "chromium_profile")
     def test_browser_desktop_and_console(self, profile):
         profile.return_value = ("/snap/bin/chromium", self.browser)

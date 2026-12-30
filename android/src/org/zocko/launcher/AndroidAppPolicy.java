@@ -1,6 +1,7 @@
 package org.zocko.launcher;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -12,31 +13,13 @@ final class AndroidAppPolicy {
 
     private AndroidAppPolicy() {}
 
-    static boolean validPackage(String name) {
-        return name != null && name.length() <= 255 && PACKAGE.matcher(name).matches();
-    }
-
-    private static String storePackage(String name, boolean tv) {
-        if (!validPackage(name)) return null;
-        if (tv) {
-            switch (name) {
-                case "com.netflix.mediaclient": name = "com.netflix.ninja"; break;
-                case "com.amazon.avod.thirdpartyclient": name = "com.amazon.amazonvideo.livingroom"; break;
-                case "com.google.android.youtube": name = "com.google.android.youtube.tv"; break;
-                default: break;
-            }
-        }
-        return name;
-    }
-
-    static String details(String name, boolean tv) {
-        String target = storePackage(name, tv);
-        return target == null ? null : "https://play.google.com/store/apps/details?id=" + target;
-    }
-
-    static String marketDetails(String name, boolean tv) {
-        String target = storePackage(name, tv);
-        return target == null ? null : "market://details?id=" + target;
+    // Check both local libraries and revalidate old launch requests against the same rules.
+    static boolean allowedPackage(String name) {
+        if (name == null || name.length() > 255 || !PACKAGE.matcher(name).matches()) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return !lower.equals("com.android.vending") && !lower.startsWith("com.google.android.play.")
+                && !lower.equals("com.google.android.gms") && !lower.equals("com.google.android.gsf")
+                && !lower.startsWith("com.nintendo.");
     }
 
     static boolean validId(String id) {
@@ -53,24 +36,6 @@ final class AndroidAppPolicy {
         if (title.isEmpty() || title.equals(name)) return "Android-App";
         int length = Math.min(120, title.codePointCount(0, title.length()));
         return title.substring(0, title.offsetByCodePoints(0, length));
-    }
-
-    // Only catalog entries with a matching playId may identify installed titles.
-    // check_webscreen.py checks this exact allowlist against the bundled catalog.
-    static String titleId(String name) {
-        if (name == null) return null;
-        switch (name) {
-            case "com.chucklefish.stardewvalley": return "game_stardew";
-            case "com.and.games505.TerrariaPaid": return "game_terraria";
-            case "org.openttd.sdl": return "game_openttd";
-            case "io.anuke.mindustry": return "game_mindustry";
-            case "air.com.midjiwan.polytopia": return "game_polytopia";
-            case "com.unciv.app": return "game_unciv";
-            case "com.supercell.brawlstars": return "game_brawl";
-            case "com.supercell.clashroyale": return "game_clash";
-            case "com.epicgames.fortnite": return "stream_fortnite";
-            default: return null;
-        }
     }
 
     // Only the four built-in media tiles can refer to an installed service.

@@ -8,10 +8,9 @@ window.zockoGames=(()=>{
    .map(g=>({id:'zlocal:'+g.id,name:String(g.name).slice(0,100),kind:g.source==='Alpine Linux'?'Linux':g.source,
      note:g.detail,available:true,native:true,isGame:true,zockoLocal:true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
  const open=id=>action(id.slice(7));
- // Only map known editions to our local package recipes. A Play ID alone
- // cannot authorize an installation or imply that an Android game will run.
- function playOption(game){
-   if(game?.id!=='game_openttd'||game.playId!=='org.openttd.sdl')return;
+ // Only offer the native package for its matching catalog entry.
+ function linuxOption(game){
+   if(game?.id!=='game_openttd')return;
    const installed=!!get('zlocal:native:openttd');
    return {installed,button:installed?['games:play:openttd','Auf ZOCKO spielen']:
      ['games:native:openttd','Auf ZOCKO installieren']};
@@ -135,8 +134,7 @@ window.zockoGames=(()=>{
        ['games:play:'+id,'Spielen'],['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel'],['games:remove:'+id,'Deinstallieren']]:
        game.removable?[['games:remove:'+id,'Reste entfernen']]:game.available?[['games:install:'+id,'Installation prüfen']]:
        [['os:ota-storage','Speicherplatz prüfen']];
-     const edition=id==='openttd'?'Linux-Version für dieses ZOCKO-Gerät. Kein Google-Konto nötig.':'';
-     menu(game.name,[edition,game.detail,game.reason].filter(Boolean).join(' '),[...actions,back,home],
+     menu(game.name,[game.detail,game.reason].filter(Boolean).join(' '),[...actions,back,home],
        facts([['Quelle',game.source],['Gerät',r.arch],['Platzbedarf',game.mb+' MiB'],['Status',game.installed?'Installiert':game.available?'Installierbar':'Gesperrt']]));
    });
  }
@@ -237,144 +235,6 @@ window.zockoGames=(()=>{
        (r.meter?'<div class="local-note">Ab dem nächsten Start für dieses Spiel bis zum Neustart. Die Anzeige zählt auch wiederholt ausgegebene Spielbilder.</div>':''));
    });
  }
- // The Pi container and the one-shot USB boot use unrelated host actions.
- const androidPi=()=>host==='linux'&&hub.profile().arch==='arm64'&&/Raspberry Pi 5\b/.test(hub.profile().model);
- const droidTitle='Android auf dem Pi 5', droidBack=['games:droid','Zurück'];
- const droidUsb=['games:android','Android per USB'];
- const droidHelp='Android ist hier nicht Google-zertifiziert. Google kann die Anmeldung sperren. Spiele, DRM und Controller funktionieren nicht immer. Halte Maus oder Tastatur bereit.';
- const droidNote=text=>'<div class="local-note">'+esc(text)+'</div>';
- const droidSpace=r=>r.freeMiB.toLocaleString('de-DE')+' MiB frei · '+r.requiredMiB.toLocaleString('de-DE')+' MiB für die Einrichtung nötig';
- function droidFailure(r){
-   menu(droidTitle,r?.error||r?.message||'Android-Status nicht erreichbar.',[['games:droid','Neu prüfen'],droidUsb,done]);
- }
- function droidView(r,low){
-   let info,extra='',options=[];
-   if(!r.available){
-     info='Android ohne Neustart ist hier nicht verfügbar. Du kannst weiterhin ein eigenes USB-Laufwerk vorbereiten.';
-     options=[['games:droid','Neu prüfen'],droidUsb];
-   }else if(['installing','starting','stopping'].includes(r.state)){
-     info={installing:'Android wird installiert. Du kannst das Fenster schließen. Starte Android anschließend hier.',
-       starting:'Android startet im Hintergrund. Die erste Einrichtung kann einige Minuten dauern.',
-       stopping:'Android wird beendet. Deine Daten bleiben auf dem Pi.'}[r.state];
-     if(r.state==='installing')extra='<progress aria-label="Android installieren" max="100"></progress>';
-   }else if(r.state==='running'){
-     info=!r.session?'Android läuft. Warte, bis die Oberfläche bereit ist.':
-       'Öffne für die erste Einrichtung Android im Vollbild. Mit Home kommst du zurück zu ZOCKO.';
-     if(r.session){
-       options.push(['games:droid:show','Android öffnen']);
-       if(r.store)options.push(['games:droid:store','Play Store öffnen']);
-       else extra=droidNote('Kein Play Store erkannt. Prüfe die Einrichtung direkt in Android.');
-       options.push(['games:droid:apps','Installierte Apps'],['games:droid:google','Google-Anmeldung prüfen']);
-     }
-     extra+=droidNote(droidHelp);
-     options.push(['games:droid:stop','Android beenden']);
-   }else if(r.installed){
-     info='Android startet nur auf Wunsch und läuft neben ZOCKO im Hintergrund.';
-     options.push(['games:droid:start',r.state==='error'?'Erneut starten':'Android starten']);
-     if(r.state==='error')options.push(['games:droid:stop','Android beenden']);
-     extra=droidNote(droidHelp);
-   }else{
-     info='Mit Waydroid läuft Android im Hintergrund auf deinem Pi. Du brauchst weder einen Neustart noch ein USB-Laufwerk.';
-     options=[low?['os:ota-storage','Speicherplatz prüfen']:['games:droid:install','Download prüfen'],droidUsb];
-     extra=droidNote(droidHelp);
-   }
-   menu(droidTitle,info,[...options,done],'<div class="local-note" data-droid-status role="status"></div>'+extra);
- }
- const registration='www.google.com/android/uncertified';
- const gsfNotice='Die GSF-ID kennzeichnet diese Android-Installation. ZOCKO zeigt sie nur lokal an, speichert sie nicht und sendet sie nicht an Google.';
- async function googleHelp(step){
-   // The running session exposes only the help screen. Reading the ID needs
-   // a second, explicit choice while the privacy notice is still visible.
-   if(modal.hidden||!modal.querySelector('[data-action="games:droid:'+step+'"]'))return;
-   if(step==='google')return menu('Google-Anmeldung prüfen',
-     'Google kann die Anmeldung auf Geräten ohne Zertifizierung ablehnen. Am Handy kannst du die GSF-ID unter '+registration+' in deinem Google-Konto selbst registrieren. Das Gerät erhält dadurch keine Google-Zertifizierung.',
-     [droidBack,['games:droid:gsf','Geräte-ID anzeigen']],droidNote(gsfNotice));
-   menu('Google-Anmeldung prüfen','Geräte-ID wird lokal gelesen …',[droidBack]);
-   const panel=modal.firstChild;
-   let result;
-   try{result=await hostAPI('os',{action:'droid-gsf',confirm:'yes'})}catch{}
-   if(modal.hidden||modal.firstChild!==panel)return;
-   if(!result?.ok||typeof result.gsfId!=='string'||!/^\d{1,20}$/.test(result.gsfId))
-     return menu('Geräte-ID nicht verfügbar','Öffne zuerst Android und warte, bis die Google-Dienste gestartet sind.',
-       [droidBack,['games:droid:gsf','Erneut versuchen']],droidNote(gsfNotice));
-   menu('GSF-ID für Google','Öffne die Seite am Handy und trage die ID bei Bedarf selbst in deinem Google-Konto ein.',
-     [droidBack,done],'<div class="zp-check"><div><strong class="zp-code"></strong>'+droidNote(registration)+'</div></div>'+
-       droidNote('Warte nach der Registrierung ein paar Minuten. Beende Android hier in ZOCKO und starte es erneut.'));
-   const box=modal.querySelector('.zp-check');
-   box.querySelector('strong').textContent=result.gsfId;
-   // The local service encodes only the constant registration page. Never
-   // put the ID in a URL, a button, the browser history or local storage.
-   if(typeof result.qr==='string'&&/^iVBORw0KGgo[A-Za-z0-9+/]{20,90000}={0,2}$/.test(result.qr)){
-     const image=document.createElement('img');
-     image.alt='Google-Registrierung ohne Geräte-ID';
-     image.style.height='min(29vh,47vw)';
-     image.src='data:image/png;base64,'+result.qr;
-     box.prepend(image);
-     box.querySelector('.local-note').append(document.createElement('br'),'Der QR-Code enthält nur die Adresse.');
-   }
- }
- // Keep focus on the same button while progress changes. A dismissed or
- // replaced panel owns no further polls and cannot reopen itself on reply.
- async function droid(step){
-   if(!androidPi())return;
-   if(step==='google'||step==='gsf')return googleHelp(step);
-   if(step==='stop')return menu('Android beenden?','Alle Android-Apps schließen. Speichere zuerst deinen Fortschritt. Installierte Apps und Daten bleiben erhalten.',
-     [droidBack,['games:droid:yes-stop','Android beenden']]);
-   if(step==='install')return menu('Android herunterladen?','ZOCKO lädt 1,47 GB von Waydroid über SourceForge. Android-Apps und Daten bleiben separat auf der Datenpartition des Pi gespeichert.',
-     [droidBack,['games:droid:yes-install','Herunterladen und installieren']],droidNote(droidHelp));
-   if(step==='apps'){
-     const origin=modal.firstChild;
-     await refresh();
-     if(origin!==modal.firstChild||modal.hidden)return;
-     if(!play.local())return droidFailure({message:'Die App-Liste ist noch nicht verfügbar. Prüfe die Android-Sitzung.'});
-     close();
-     if(tab!==7)changePage(7);
-     return play.action('installed');
-   }
-   const confirm=step==='yes-install'||step==='yes-stop';
-   if(confirm&&!modal.querySelector('[data-action="games:droid:'+step+'"]'))return;
-   if(step&&!confirm&&!['start','store','show'].includes(step))return;
-   menu(droidTitle,'Android · Experimentell · Bitte warten …',[done]);
-   let panel=modal.firstChild,last='';
-   const visible=()=>panel===modal.firstChild&&!modal.hidden;
-   if(step){
-     const body=confirm?{action:'droid-'+step.slice(4),confirm:'yes'}:{action:'droid-'+step};
-     let result;
-     try{result=await hostAPI('os',body)}catch{}
-     if(!visible())return;
-     if(!result?.ok)return droidFailure(result);
-     if(step==='show'||step==='store')return close();
-   }
-   async function poll(){
-     if(!visible())return;
-     let r;
-     try{r=await hostAPI('os',{action:'droid-status'})}catch{}
-     if(!visible())return;
-     if(!r?.ok||!['missing','installing','ready','starting','running','stopping','error'].includes(r.state)||
-        !Number.isInteger(r.freeMiB)||!Number.isInteger(r.requiredMiB))return droidFailure(r);
-     const busy=['installing','starting','stopping'].includes(r.state);
-     const low=r.freeMiB<r.requiredMiB;
-     const key=[r.available,r.state,r.installed,r.session,r.store,low].join(':');
-     if(key!==last){
-       // A session change invalidates both the store tile and the
-       // consent-based app list. Never rescan on each progress update.
-       if(!busy&&play.local()!==r.session){
-         await refresh();
-         if(!visible())return;
-         if(tab===7)render(true);
-       }
-       droidView(r,low);
-       panel=modal.firstChild;
-       last=key;
-     }
-     const bar=panel.querySelector('progress');
-     if(bar)bar.value=r.progress;
-     panel.querySelector('[data-droid-status]').textContent=['Waydroid · Experimentell',bar?r.progress+' %':'',r.message,
-       r.available&&!r.installed&&!bar?droidSpace(r):''].filter(Boolean).join(' · ');
-     if(r.available)setTimeout(poll,busy||r.state==='running'&&!r.session?1300:4500);
-   }
-   return poll();
- }
  let androidToken='';
  function androidBoot(step){
    if(pc())return selection();
@@ -396,9 +256,8 @@ window.zockoGames=(()=>{
      [back,done],'<div class="local-note">2. Aktiviere in der config.txt des Android-Laufwerks dtoverlay=android-usb. Teste den ersten Start ohne SD-Karte. Schalte den Pi anschließend ganz aus.</div>'+
      '<div class="local-note">3. Starte ZOCKO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Die Anleitung und das Prüfprogramm findest du unter github.com/NexoWatt/ZOCKO im Ordner os/android.</div>');
    menu('Android auf dem Pi 5','Android läuft als eigenes Betriebssystem direkt auf dem Pi 5. Du brauchst ein vorbereitetes Android-USB-Laufwerk und ZOCKO auf der microSD.',
-     [['games:android:check','Android-Laufwerk prüfen'],['games:android:guide','Vorbereitung und erster Start'],
-       ...(androidPi()?[['games:droid','Ohne Neustart · Waydroid']]:[]),home,done],
-     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK unter Android. Google Play und die Wiedergabe geschützter Videos sind dort nicht garantiert. Verwende ein eigenes Laufwerk für Android.</div>');
+     [['games:android:check','Android-Laufwerk prüfen'],['games:android:guide','Vorbereitung und erster Start'],home,done],
+     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK unter Android. Die Wiedergabe geschützter Videos ist dort nicht garantiert. Verwende ein eigenes Laufwerk für Android.</div>');
  }
  function lookup(){
    menu('Steam-Spiel prüfen','Gib die App-ID aus der Steam-Adresse ein. Für store.steampowered.com/app/730/ ist das 730.',
@@ -436,7 +295,6 @@ window.zockoGames=(()=>{
    if(cmd==='meter'&&['on','off'].includes(id))return graphics(value.slice(7+id.length),undefined,id==='on');
    if(cmd==='profile'&&Object.hasOwn(profiles,id))return graphics(value.slice(9+id.length),id);
    if(cmd==='android')return androidBoot(id);
-   if(cmd==='droid')return droid(id);
    if(cmd==='lookup')return lookup();
    if(cmd==='digit'||cmd==='find'){
      const input=modal.querySelector('#steam-game-id');
@@ -486,5 +344,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options,watchSteam,syncSteam,playOption,androidPi};
+ return {action,entries,open,options,watchSteam,syncSteam,linuxOption};
 })();

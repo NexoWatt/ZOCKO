@@ -1,4 +1,4 @@
-"""Exercise the actual launcher without opening a store, buying or installing anything."""
+"""Media websites and the optional, local Android inventory on each host."""
 import json
 import os
 from pathlib import Path
@@ -32,16 +32,16 @@ with sync_playwright() as pw:
             })"""), (w,h)
 
     p.add_init_script("""if(location.protocol==='file:'){
-      window.active=false;window.playReady=true;window.calls=[];window.present=false;
+      window.active=false;window.calls=[];window.present=false;
       window.Pad={
         status:()=>JSON.stringify({online:true}),
         apps:()=>JSON.stringify({platform:'android',hardware:{arch:'arm64',model:'TV'},apps:[]}),
-        playStoreAvailable:()=>playReady,
-        openPlayStore:id=>{calls.push(['store',id]);return playReady&&!window.rejectStore},
+        playStoreAvailable:()=>{calls.push(['unexpected']);return true},
+        openPlayStore:id=>{calls.push(['unexpected',id]);return true},
         browser:url=>{calls.push(['browser',url]);return true},
         launch:id=>{calls.push(['web',id]);return true},
         androidApps:()=>JSON.stringify({enabled:active,apps:[
-          {id:'GAME_ID',name:'A <svg onload=bad()>',game:true,titleId:'game_openttd'},
+          {id:'GAME_ID',name:'A <svg onload=bad()>',game:true},
           {id:'GAME_ID',name:'Duplicate'},
           {id:'https://example.test',name:'Invalid'},
           ...(present?[{id:'MOVIE_ID',name:'Netflix',stream:true,service:'media_netflix'}]:[])]}),
@@ -52,54 +52,40 @@ with sync_playwright() as pw:
     p.goto(file.as_uri())
     tap('page:7')
     expect(button('hub:filter:4')).to_be_visible()
-    tap('hub:filter:4')
-    assert not p.locator('[data-action^="play:launch:"]').count()
-    pad('a')
-    expect(button('play:enable')).to_be_visible()
+    assert not p.evaluate('calls')
+    assert not p.locator('[data-action^="play:"]').count()
+    tap('media:open')
+    verify_layout()
+    tap('media:details:media_netflix')
+    tap('media:consent')
     pad('b')
     assert not p.evaluate('active')
-    tap('play:consent')
+    pad('b')
+    tap('hub:filter:4')
+    assert not p.locator('[data-action^="media:launch:"]').count()
     pad('a')
-    expect(button('play:launch:'+game)).to_be_visible()
-    assert p.locator('[data-action^="play:launch:"]').count() == 1
+    expect(button('media:enable')).to_be_visible()
+    pad('b')
+    assert not p.evaluate('active')
+    tap('media:consent')
+    pad('a')
+    expect(button('media:launch:'+game)).to_be_visible()
+    assert p.locator('[data-action^="media:launch:"]').count() == 1
     assert not p.locator('.hub-grid svg[onload]').count()
     verify_layout()
     pad('a')
     assert p.evaluate('calls.pop()') == ['app',game]
     tap('hub:filter:0')
-    tap('play:open')
-    verify_layout()
-    pad('a')
-    assert p.evaluate('calls.pop()') == ['store','']
-    tap('play:games')
-    tap('play:details:game_openttd')
-    expect(button('play:launch:'+game)).to_have_text('Auf diesem Gerät spielen')
-    tap('play:launch:'+game)
-    assert p.evaluate('calls.pop()') == ['app',game]
-    tap('play:details:game_openttd')
-    tap('play:devices')
-    expect(p.locator('#popup')).to_contain_text('In Menüs anzeigen')
-    tap('play:web:play_devices')
-    assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/library/devices']
-    p.evaluate('window.rejectStore=true')
-    tap('play:details:game_openttd')
-    tap('play:store:game_openttd')
-    assert p.evaluate('calls.pop()') == ['store','org.openttd.sdl']
-    expect(p.locator('#popup')).to_contain_text('Play Store nicht erreichbar')
-    tap('play:web:playfor_game_openttd')
-    assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/store/apps/details?id=org.openttd.sdl']
-    p.evaluate('window.rejectStore=false')
-    tap('play:details:game_unciv')
-    tap('play:store:game_unciv')
-    assert p.evaluate('calls.pop()') == ['store','com.unciv.app']
-    tap('play:stream')
-    tap('play:details:media_netflix')
-    tap('play:store:media_netflix')
-    assert p.evaluate('calls.pop()') == ['store','com.netflix.mediaclient']
-    p.evaluate('present=true;padResume()')
-    p.wait_for_timeout(240)
-    tap('play:details:media_netflix')
-    tap('play:launch:'+movie)
+    tap('media:open')
+    tap('media:details:media_netflix')
+    assert not button('media:launch:'+movie).count()
+    tap('media:web:media_netflix')
+    assert p.evaluate('calls.splice(0)') == [['web','web:media_netflix']]
+    p.evaluate('present=true')
+    tap('hub:refresh')
+    expect(button('media:details:media_netflix')).to_contain_text('App oder Website')
+    tap('media:details:media_netflix')
+    tap('media:launch:'+movie)
     assert p.evaluate('calls.pop()') == ['app',movie]
     pad('b')
     tap('hub:filter:4')
@@ -118,26 +104,15 @@ with sync_playwright() as pw:
     tap('hub:sort')
     expect(tiles.first).to_have_text('A <svg onload=bad()>')
     p.evaluate('present=false')
-    tap('play:launch:'+movie)
-    expect(button('play:launch:'+movie)).to_have_count(0)
-    tap('play:disable')
-    expect(button('play:launch:'+game)).to_have_count(0)
+    tap('media:launch:'+movie)
+    expect(button('media:launch:'+movie)).to_have_count(0)
+    tap('media:disable')
+    expect(button('media:launch:'+game)).to_have_count(0)
     assert p.evaluate('!active && !JSON.stringify(localStorage).includes("GAME_ID")'.replace("GAME_ID",game))
-    p.evaluate('playReady=false;padResume()')
     tap('hub:filter:0')
-    tap('play:open')
-    expect(button('play:web:play_apps')).to_be_visible()
-    assert not button('play:store').count()
-    tap('play:games')
-    tap('play:details:game_openttd')
-    assert not button('play:launch:'+game).count()
-    pad('b')
-    tap('play:open')
-    tap('play:web:play_apps')
-    assert p.evaluate('calls.pop()') == ['browser','https://play.google.com/store/apps?hl=de']
-    tap('play:stream')
-    tap('play:details:media_prime')
-    tap('play:web:media_prime')
+    tap('media:open')
+    tap('media:details:media_prime')
+    tap('media:web:media_prime')
     assert p.evaluate('calls.pop()') == ['web','web:media_prime']
     p.close()
     # A fresh document without the Android bridge.
@@ -145,8 +120,13 @@ with sync_playwright() as pw:
     p.set_default_timeout(4000)
     p.on('pageerror', lambda e: errors.append(e.stack))
     p.goto(file.as_uri()+'#apps/pc')
-    tap('play:open')
-    assert button('play:web:play_pc').count() == 1 and not button('play:store').count(), (errors, p.inner_text('.hub-grid'))
+    tap('media:open')
+    assert p.locator('[data-action^="media:details:"]').count()==4
+    tap('media:details:media_disney')
+    assert not button('media:consent').count()
+    tap('media:web:media_disney')
+    expect(p.locator('#popup')).to_contain_text('www.disneyplus.com')
+    tap('dismiss')
     url = 'http://127.0.0.1:38764/'+'t'*30+'/'
     data = {'platform':'linux','hardware':{'arch':'arm64','model':'Raspberry Pi 5'},'apps':[]}
     actions = []
@@ -158,7 +138,8 @@ with sync_playwright() as pw:
     def apps(r):
         body = json.loads(r.request.post_data)
         data['androidAppsEnabled']=body.get('enabled',data.get('androidAppsEnabled',False))
-        r.fulfill(json={'ok':True,'enabled':data['androidAppsEnabled'],'apps':[dict(id=game,name='ARM-App')]})
+        items = [dict(id=game,name='Linux-App'),dict(id=movie,name='Netflix',stream=True,service='media_netflix')]
+        r.fulfill(json={'ok':True,'enabled':data['androidAppsEnabled'],'apps':items})
 
     p.route(url,lambda r:r.fulfill(path=file,content_type='text/html'))
     p.route(url+'api/apps',lambda r:r.fulfill(json=data))
@@ -169,28 +150,36 @@ with sync_playwright() as pw:
     p.wait_for_timeout(360)
     tap('page:7')
     expect(p.locator('.hub-heading')).to_contain_text('Raspberry Pi 5')
-    p.evaluate('window.zockoGames={}')
-    tap('play:open')
-    assert button('games:android').count()==1 and not button('play:store').count(), (errors, p.inner_text('.hub-grid'))
-    assert 'ohne Android-Laufzeit' in p.inner_text('.hint')
-    tap('play:web:play_apps')
-    tap('play:stream')
-    tap('play:details:media_youtube')
-    tap('play:web:media_youtube')
-    p.wait_for_timeout(110)
-    assert actions==['web:play_apps','web:media_youtube'],actions
-    data.update(androidRuntime=True,androidClients=[{'id':'waydroid:com.android.vending'}])
-    p.evaluate('window.zockoGames=null;padResume()')
-    tap('play:open')
-    tap('play:store')
-    tap('play:back')
+    tap('media:open')
+    tap('media:details:media_youtube')
+    assert not button('media:consent').count()
+    with p.expect_response(url+'api/launch'):
+        tap('media:web:media_youtube')
+    assert actions==['web:media_youtube'],actions
+
+    # A manually installed Linux Android runtime offers only opt-in access by ID.
+    data.update(androidRuntime=True,hardware={'arch':'x86_64','model':'Linux-PC'})
+    tap('media:back')
+    tap('hub:refresh')
+    expect(p.locator('.hub-heading')).to_contain_text('Linux-PC')
     tap('hub:filter:4')
-    tap('play:consent')
-    tap('play:enable')
-    tap('play:launch:'+game)
-    tap('play:disable')
-    expect(button('play:launch:'+game)).to_have_count(0)
-    assert actions[-2:]==['waydroid:com.android.vending','wayapp:'+game],actions
+    tap('media:consent')
+    with p.expect_response(url+'api/android-apps'):
+        tap('media:enable')
+    with p.expect_response(url+'api/launch'):
+        tap('media:launch:'+game)
+    tap('hub:filter:0')
+    tap('media:open')
+    tap('media:details:media_netflix')
+    with p.expect_response(url+'api/launch'):
+        tap('media:launch:'+movie)
+    with p.expect_response(url+'api/android-apps'):
+        tap('media:disable')
+    tap('media:back')
+    tap('hub:filter:4')
+    expect(button('media:launch:'+game)).to_have_count(0)
+    assert actions==['web:media_youtube','wayapp:'+game,'wayapp:'+movie],actions
+    assert not data['androidAppsEnabled']
     assert not errors,errors
     browser.close()
-    print('OK · Google Play, Android TV, consent and revocation, sorting, pad, return, media, Web, Pi and Waydroid')
+    print('OK · local apps, consent and revocation, sorting, pad, return, streaming, browser, Pi and Linux')

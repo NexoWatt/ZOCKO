@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.23 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.23)
+## Neu in [ZOCKO OS 0.12.24 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.24)
 
-- **Xbox Cloud** · Wähle dein E-Mail- oder Passwortfeld. Die Bildschirmtastatur berücksichtigt auch verzögert eingeblendete Microsoft-Felder. Halte das Steuerkreuz für mehrere Schritte. Mit **A / Kreuz** bestätigst du ein Zeichen. **L2 / LT** schreibt **@**, **R2 / RT** wechselt zu Sonderzeichen. **R3** verschiebt die Tastatur. [Bedienung und Hilfe](os/README.md#zocko-web)
-- **Android auf dem Pi 5** · Unter **Apps → Google Play → Android auf dem Pi 5** kannst du Android im Hintergrund einrichten und bei verfügbarem Store auch Spiele außerhalb des Katalogs suchen. Experimentell, ohne Google-Zertifizierung. [Anleitung und Teststand](os/android/README.md)
-- **PlayStation** · Unter **Remote → PlayStation → PS5 koppeln** gibst du deinen PSN-Namen und die achtstellige PIN direkt in ZOCKO ein. [Hilfe zur Konto-ID](os/README.md#playstation-mit-psn-namen-und-pin-koppeln)
+- **Xbox Cloud** · Bei der Google- oder Microsoft-Kontoauswahl wechselt ZOCKO OS zur Websteuerung. Mit **L1 / R1** wechselst du zwischen Einträgen, mit **A / Kreuz** bestätigst du. Die Tastatur öffnet sich erst im Eingabefeld. [Bedienung und Hilfe](os/README.md#zocko-web)
+- **Spiele und Apps** · Google Play, Nintendo eShop und die Switch-Begleit-App entfallen. Die Emulatoren, Controller-Profile und die eigenständige Android-App bleiben erhalten. Auf Pi 5 und PC findest du [OpenTTD](os/README.md#openttd-auf-zocko-os-installieren) unter **Apps → Linux-Spiele**.
+- **Vor dem Update auf dem Pi 5** · Wenn du Android im Hintergrund eingerichtet hast, sichere dort deine Spielstände und melde dich ab. Diese Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. Die Daten bleiben auf der Karte. [Hinweise zum Wechsel](os/android/README.md)
 
-Die Anmeldeabläufe wurden mit simulierten Formularen geprüft. Der Praxistest am Pi 5 mit einem echten Konto steht aus.
+Die Anmeldung wurde in Chromium mit lokalen Testseiten geprüft. Der Praxistest mit einem echten Konto am Pi 5 steht aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
