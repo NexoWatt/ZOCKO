@@ -23,7 +23,7 @@ window.zockoGameStore=async tier=>{
    const state=window.zockoGames.packageTitle(g)?window.zockoGames.packageState(g):
      window.zockoGames.usbTitle(g)?window.zockoGames.usbState(g):paid&&!g.entitled?'Premium erforderlich':g.updateAvailable?'Update auf '+g.version:
      g.installed?'Installiert':g.available?'Installieren':'Details';
-   return ['games:native:'+g.id,g.name+' · '+state];
+   return ['games:native:'+g.id,g.name+(g.freeTest===true?' · Testfassung':'')+' · '+state];
  });
  const packages=entries.some(window.zockoGames.packageTitle);
  if(packages)options.push(['os:rom-drive','USB-Spielespeicher']);

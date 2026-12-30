@@ -42,7 +42,7 @@ window.zockoGames=(()=>{
  }
  const dev=g=>g.developerRequired===true||g.channel==='dev';
  const locked=g=>(g.premiumRequired===true||dev(g))&&g.entitled!==true;
- const access=g=>dev(g)?'Entwicklertest':g.premiumRequired===true?'Premium':g.freeGame?'Kostenlos':'';
+ const access=g=>g.freeTest===true?'Beta':dev(g)?'Entwicklertest':g.premiumRequired===true?'Premium':g.freeGame?'Kostenlos':'';
  const usbTitle=g=>g?.source==='ZOCKO'&&g.id==='aschorbit'&&g.sourceMode==='usb';
  const usbState=g=>!g.installed&&!g.packageAvailable?'USB-Paket erforderlich':locked(g)?'Premium erforderlich':
    g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':g.usbPlayable?'USB · Spielen oder installieren':'USB prüfen';
@@ -258,6 +258,7 @@ window.zockoGames=(()=>{
    }else{
      note=game.reason||'Dieses Paket ist nicht verfügbar. Prüfe den Stick und die passende Spielversion.';
    }
+   if(game.freeTest===true&&!locked(game))note+=' Kostenlos in dieser Beta. Die Freigabe endet mit dem nächsten Systemupdate.';
    if(!locked(game)&&update)actions.push(['games:play:'+id,'Mit '+game.installedVersion+' weiterspielen']);
    if(game.removable||game.installed)actions.push(['games:remove:'+id,game.installed?'Deinstallieren':'Reste entfernen']);
    const extra=(game.installed&&!update?'':facts([['Paket benötigt',game.mb+' MiB'],['Auf Gerät frei',r.free+' MiB']]))+
@@ -549,7 +550,8 @@ window.zockoGames=(()=>{
        const label=remove?'Entfernen':game.updateAvailable?(cloud?'Herunterladen und aktualisieren':'Aktualisieren'):
          cloud?'Herunterladen und installieren':'Installieren';
        const packageInstall=!remove&&packageTitle(game);
-       const details=packageInstall?'ZOCKO prüft das Spielpaket und '+(game.updateAvailable?
+       const details=packageInstall?(game.freeTest===true?'Kostenlose Testfassung für diese Beta. ':'')+
+           'ZOCKO prüft das Spielpaket und '+(game.updateAvailable?
            'aktualisiert '+game.installedVersion+' auf '+game.version:'installiert Version '+game.version)+
            ' auf deinem Gerät. Du brauchst '+game.mb+' MiB freien Platz. Deine Spielstände bleiben erhalten.':'';
        menu(game.name,remove?removal(game):details||install,

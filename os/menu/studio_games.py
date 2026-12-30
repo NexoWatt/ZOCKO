@@ -38,8 +38,17 @@ def number(version):
     return tuple(map(int,version.split(".")))
 
 
+def free_test(m):
+    # This exception is deliberately scoped to one OS build. Never take
+    # the OS version or channel from the UI, USB path or an unsigned flag.
+    if m["channel"] != "dev":
+        return False
+    import slots
+    return slots.VERSION == "0.12.31"
+
+
 def allowed(m):
-    if m["channel"] != "dev" and m["access"] == "free":
+    if free_test(m) or (m["channel"] == "release" and m["access"] == "free"):
         return True
     import premium_service
     try:
@@ -248,12 +257,13 @@ class Product:
 
     def status(self,home,root,arch):
         m=self.meta
-        dev=m["channel"]=="dev"
+        trial=free_test(m)
+        dev=m["channel"]=="dev" and not trial
         entitled=allowed(m)
         update=bool(self.offer and self.old and number(self.VERSION)>number(self.old))
         fields=dict(source="ZOCKO",sourceMode="package",usbGame=True,channel=m["channel"],
-                    developerRequired=dev,entitled=entitled,premiumRequired=m["access"]=="premium",
-                    freeGame=m["access"]=="free",version=self.VERSION,installedVersion=self.old,
+                    developerRequired=dev,entitled=entitled,premiumRequired=m["access"]=="premium" and not trial,
+                    freeTest=trial,freeGame=trial or m["access"]=="free",version=self.VERSION,installedVersion=self.old,
                     packageAvailable=bool(self.offer),updateAvailable=update,
                     packageName=self.offer.name if self.offer else "",packageToken=self.token)
         if m.get("cover") and entitled:
@@ -388,7 +398,8 @@ def catalogue(base,arch,fixed,game_class):
             continue
         product=Product(key,path,arch,current,offer,legacy,old)
         m=product.meta
-        detail=("Testfassung" if m["channel"]=="dev" else "ZOCKO-Spiel")+" · "+("ARM64" if arch=="aarch64" else "x86-64")
+        kind="Kostenlose Testfassung" if free_test(m) else ("Testfassung" if m["channel"]=="dev" else "ZOCKO-Spiel")
+        detail=kind+" · "+("ARM64" if arch=="aarch64" else "x86-64")
         result[key]=game_class(m["name"],detail,product.budget,(),m["entry"],"",
                                distribution=product,premium_required=m["access"]=="premium")
     return result,errors

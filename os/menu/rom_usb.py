@@ -175,7 +175,7 @@ def _session_marker(mount_id, fingerprint):
         Path(temporary).unlink(missing_ok=True)
 
 
-def _publish(fd, device, expected):
+def _identify(fd, device):
     st = os.fstat(fd)
     if not stat.S_ISBLK(st.st_mode) or st.st_rdev != device.number:
         raise usb.Error(CHANGED)
@@ -185,9 +185,15 @@ def _publish(fd, device, expected):
     header = os.pread(fd, 512, 0)
     fs = usb._filesystem(header)
     if not fs or (fs == b"vfat" and header[82:90] != b"FAT32   "):
+        return None, None
+    return fs, _fingerprint(device, fs, header)
+
+
+def _publish(fd, device, expected):
+    fs, fingerprint = _identify(fd, device)
+    if not fs:
         raise usb.Error(UNREADABLE)
 
-    fingerprint = _fingerprint(device, fs, header)
     if expected is not None and (not expected or fingerprint != expected):
         raise usb.Error(OTHER)
 
@@ -227,15 +233,53 @@ def _publish(fd, device, expected):
         raise
 
 
+def _select(devices, expected):
+    """Resolve extra partitions privately. Never publish a trial mount."""
+    if len(devices) == 1:
+        return devices[0]
+    if len(devices) > 16:
+        raise usb.Error("Zu viele USB-Partitionen. Bitte nur den Spielestick verbinden.")
+    if len(set(devices)) != len(devices):
+        raise usb.Error(CHANGED)
+    chosen = None
+    problem = OTHER if expected is not None else UNREADABLE
+    for device in devices:
+        fd = os.open(usb.DEV / device.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            fs, fingerprint = _identify(fd, device)
+        finally:
+            os.close(fd)
+        if not fs or (expected is not None and fingerprint != expected):
+            continue
+        # Reuse the OS's short-lived read-only staging mount. Only inspect
+        # the root, never scan games or read passes from unselected volumes.
+        with usb._mounted(device) as root:
+            if root is None:
+                raise usb.Error(CHANGED)
+            try:
+                _check_volume(root)
+            except usb.Error as exc:
+                problem = str(exc)
+                continue
+        if chosen is not None:
+            if chosen.disk == device.disk:
+                raise usb.Error("Mehrere Spielepartitionen auf einem Laufwerk. Bitte nur eine mit ROMs verwenden.")
+            raise usb.Error("Mehrere USB-Laufwerke mit ROMs erkannt. Bitte nur einen Spielestick anschließen.")
+        chosen = device
+    if tuple(devices) != tuple(usb.devices()):
+        raise usb.Error(CHANGED)
+    if chosen is None:
+        raise usb.Error(problem)
+    return chosen
+
+
 def _attach(expected):
     if expected == "":
         raise usb.Error("Die USB-Zuordnung ist ungültig. Bitte zuerst die Zuordnung löschen.")
     devices = usb.devices()  # USB ancestry, no boot disk, mounted devices or holders.
     if not devices:
         raise usb.Error("Kein freies USB-Laufwerk gefunden. Verwende FAT32 oder exFAT.")
-    if len(devices) != 1:
-        raise usb.Error("Bitte nur ein USB-Laufwerk mit einer Partition anschließen.")
-    device = devices[0]
+    device = _select(devices, expected)
     fd = os.open(usb.DEV / device.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     try:
         return _publish(fd, device, expected)

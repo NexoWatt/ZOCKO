@@ -4,7 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.30 (Beta)
+## Neu in ZOCKO OS 0.12.31 (Beta)
+
+**Spielesticks mit mehreren Partitionen** funktionieren, wenn genau eine geeignete Partition den Ordner `ROMs` enthält. Wähle **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen**. ZOCKO sucht schreibgeschützt. Bei mehreren passenden Spieleordnern meldet es den Konflikt. Das Premium-Menü unterscheidet Verbindungsfehler, fehlende Dateien und einen Testpass für eine andere Beta.
+
+**Signierte Entwicklungsfassungen** lassen sich in dieser Beta per USB ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Premium-Vollversionen und die übrigen Premium-Funktionen brauchen weiterhin eine Freischaltung.
+
+**Cloud durchsuchen** · Drücke **Y** oder wähle vom ersten Spiel aus **↑** und **A**. Auf der Bildschirmtastatur bestätigt **A** einen Buchstaben, **X** löscht und **Y** setzt ein Leerzeichen. **Start** markiert den ersten Treffer. **B** verwirft die Eingabe.
 
 **ZOCKO Graphics Engine 0.3.0 für den Raspberry Pi 5** vergleicht den Werkstreiber und zwei ZGE-Varianten. Unter **System → Konsole → Videotreiber** kannst du drei Messrunden starten, die Render-FPS und Bildzeiten vergleichen und die automatische Auswahl für kompatible Spiele einschalten. Der Lasttest dauert etwa fünf Minuten.
 
