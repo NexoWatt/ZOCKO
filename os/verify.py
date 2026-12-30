@@ -1,8 +1,49 @@
 """Read back the image, comparing partition contents to the staged build."""
 import hashlib,json,os,sys,struct
+import subprocess
 from pathlib import Path
 from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
+sys.path.insert(0, str(Path(__file__).resolve().parent / "menu"))
+import zocko_games
+
+
+def verify_kipu(src, work):
+    """Verify both the staged installer and the exact SquashFS used by the OTA."""
+    directory = src / "usr/share/zocko" / zocko_games.FOLDER
+    if src.name == "x86_64":
+        if os.path.lexists(directory):
+            raise ValueError("Das PC-Abbild darf kein vorinstalliertes Spielepaket enthalten.")
+        return
+    package = zocko_games.PACKAGES["aarch64"]
+    path = directory / package.name
+    if (src.name != "aarch64" or path.resolve(strict=True) != path.absolute()
+            or list(directory.iterdir()) != [path] or not path.is_file()
+            or path.stat().st_mode & 0o7777 != 0o444 or path.stat().st_size != package.size):
+        raise ValueError("Ungültiges ARM64-Spielepaket im Systemabbild.")
+
+    def check_bytes(stream):
+        size = 0
+        sha = hashlib.sha256()
+        while block := stream.read(512 * 1024):
+            size += len(block)
+            if size > package.size:
+                raise ValueError("Kipu-Paket zu groß.")
+            sha.update(block)
+        if size != package.size or sha.hexdigest() != package.sha:
+            raise ValueError("Kipu-Paket entspricht nicht der freigegebenen Fassung.")
+
+    with path.open("rb") as stream:
+        check_bytes(stream)
+    command = ["unsquashfs", "-processors", "1", "-no-wildcards", "-cat",
+               str(work / "rootfs"), path.relative_to(src).as_posix()]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as reader:
+        check_bytes(reader.stdout)
+        if reader.wait() != 0:
+            raise ValueError("Kipu-Paket im Systembereich konnte nicht gelesen werden.")
+    print(package.name, "SHA-256 OK", package.sha)
+
+
 src,work,image=map(Path,sys.argv[1:])
 assert image.stat().st_size==7168*1024**2
 if os.environ.get("ZOCKO_CI_TRIM") == "1":
@@ -12,12 +53,13 @@ if os.environ.get("ZOCKO_CI_TRIM") == "1":
             raise ValueError(f"Lokale Konfiguration im öffentlichen Abbild gefunden ({config})")
 verify_remote(src)
 verify_bluetooth(src)
+verify_kipu(src, work)
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
 for module in ("slots.py", "ota.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("start_cover.py", "browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "live_pads.py", "pro_recovery.py", "pad_translation.py", "virtual_pad.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
+for module in ("game_sessions.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "live_pads.py", "pro_recovery.py", "pad_translation.py", "virtual_pad.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "zocko_os.py", "gaming.py", "native_games.py", "zocko_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 assert (src/"usr/lib/libarchive.so.13").exists()

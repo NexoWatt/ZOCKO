@@ -368,7 +368,10 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
                                       f"{ram} MiB RAM" if ram else None, display)))
     profile = dict(ok=True, mode=mode, effective=effective, label=LABELS[effective], width=w, height=h,
                    fps=fps, summary=summary, note=note, device=device, scale=scale, level=level, backend=backend, nativePC=native_pc)
-    if key.startswith(("steam:", "exe:", "native:")):
+    if key == "native:kipu":
+        profile.update(summary="Automatische Bildqualität im Spiel",
+                       note="Im Pausenmenü unter Bildqualität kannst du die Auflösung ändern.")
+    elif key.startswith(("steam:", "exe:", "native:")):
         import premium_graphics
         premium_graphics.apply(profile, key, screen, reset=reset_pro)
     return profile
@@ -435,7 +438,7 @@ def _identify(args, game_id):
     elif (program == "flatpak" and len(args) >= 4 and args[-2] == "org.winehq.Wine" and
           args[-3].startswith("--env=WINEPREFIX=") and args[-1].lower().endswith(".exe")):
         return _key("exe:" + Path(args[-3]).name), ""
-    elif args[:2] == ["/bin/busybox", "env"]:
+    elif args[:2] == ["/bin/busybox", "env"] or program == "Spielen.sh":
         for slug, game in native_games.GAMES.items():
             root = native_games.STORE / os.uname().machine / slug
             if args == native_games._argv(game, root):
@@ -627,7 +630,7 @@ def prepare(argv, game_id=None, *, session=None):
     try:
         args = [os.fsdecode(arg) for arg in argv]
         key, emulator = _identify(args, game_id)
-        if not key or emulator == retro.N64:
+        if not key or key == "native:kipu" or emulator == retro.N64:
             # n64_session applies its own user choice after checking the cartridge.
             return argv
         mode = _mode(key)

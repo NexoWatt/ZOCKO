@@ -171,6 +171,9 @@ class NativeTests(unittest.TestCase):
         for arch in games.MACHINES:
             self.cpu.machine = arch
             for key, game in games.GAMES.items():
+                if game is games.KIPU:
+                    # The offline recipe is exercised on both CPUs in check_kipu_install.py.
+                    continue
                 with self.subTest(arch=arch, key=key):
                     if game.digest:
                         self.assertRegex(game.digest, r"^[0-9a-f]{64}$")

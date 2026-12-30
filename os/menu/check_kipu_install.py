@@ -1,0 +1,230 @@
+"""Offline Kipu & Taro integration tests. KIPU_PACKAGES enables the actual ZOCKO ZIPs."""
+from contextlib import contextmanager
+import hashlib
+import io
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.extend([str(ROOT / "linux"), str(ROOT / "os/steam")])
+import gaming
+import native_games as games
+import zocko_games as packages
+import zocko_os
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.cpu = SimpleNamespace(machine="aarch64")
+        self.boot = self.home / "card"
+        self.usb = self.home / "stick/ROMs"
+        for field, value in (("APK", self.home / "no-apk"), ("HOME", self.home),
+                             ("STORE", self.home / ".local/share/zocko-native"),
+                             ("_state", dict(busy=False, current="", progress=0, message="")),
+                             ("_cancel", threading.Event())):
+            self.enterContext(patch.object(games, field, value))
+        self.enterContext(patch.object(os, "uname", return_value=self.cpu))
+        self.enterContext(patch.object(os, "getuid", return_value=1000))
+        self.enterContext(patch.object(os, "geteuid", return_value=1000))
+        self.enterContext(patch.object(packages, "BOOT", self.boot))
+        self.enterContext(patch.object(packages, "BUNDLED", self.home / "system"))
+        self.enterContext(patch.object(packages, "FREE_HOST", ""))
+        self.enterContext(patch.dict(packages.PACKAGES))
+        self.enterContext(patch.object(packages.usb_games, "_mounted", self.mount))
+        self.enterContext(patch.object(gaming, "wine", return_value=False))
+        self.enterContext(patch.object(games, "_packages", side_effect=AssertionError))
+        self.enterContext(patch.object(games.urllib.request, "urlopen", side_effect=AssertionError))
+        self.launch = self.enterContext(patch.object(zocko_os, "launch_native"))
+
+    @contextmanager
+    def mount(self):
+        fd = os.open(self.usb, packages.downloads.DIR)
+        try:
+            yield fd, None
+        finally:
+            os.close(fd)
+
+    @property
+    def root(self):
+        return games.STORE / self.cpu.machine / "kipu"
+
+    @property
+    def package(self):
+        return packages.PACKAGES[self.cpu.machine]
+
+    def request(self, action="status", **extra):
+        data = {"action": "native-" + action}
+        if action in ("install", "remove", "play"):
+            data["id"] = "kipu"
+        if action in ("install", "remove"):
+            data["confirm"] = "yes"
+        return games.request({**data, **extra})
+
+    def status(self):
+        return next(g for g in self.request()["games"] if g["id"] == "kipu")
+
+    def change(self, action="install"):
+        result = self.request(action)
+        self.assertTrue(result["ok"], result["error"])
+        end = time.monotonic() + 30
+        while result["busy"] and time.monotonic() < end:
+            time.sleep(.01)
+            result = self.request()
+        self.assertFalse(result["busy"])
+        return result
+
+    def fixture(self, folder=None, extra=None):
+        arch = self.cpu.machine
+        cpu = "arm64" if arch == "aarch64" else "x64"
+        launcher = b"#!/bin/sh\nexit 0\n"
+        self.enterContext(patch.object(packages, "LAUNCHER_SHA", hashlib.sha256(launcher).hexdigest()))
+        elf = b"\x7fELF\x02\x01" + bytes(12) + games.MACHINES[arch].to_bytes(2, "little")
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            for name in ("Spielen.sh", "run/musl/node", "game/main.cjs",
+                         "game/windtal.pak", "game/sound/intro.pcm",
+                         f"game/node_modules/@napi-rs/canvas-linux-{cpu}-musl/skia.linux-{cpu}-musl.node",
+                         f"game/node_modules/koffi/build/koffi/musl_{cpu}/koffi.node"):
+                member = zipfile.ZipInfo(packages.PREFIX + "/" + name)
+                member.external_attr = (stat.S_IFREG | 0o777) << 16
+                archive.writestr(member, launcher if name == "Spielen.sh" else elf)
+            if extra:
+                member = zipfile.ZipInfo(packages.PREFIX + "/" + extra[0])
+                member.external_attr = extra[1] << 16
+                archive.writestr(member, "ignored")
+        data = stream.getvalue()
+        path = (folder or self.home / packages.FOLDER) / self.package.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        packages.PACKAGES[arch] = packages.Package(path.name, len(data), hashlib.sha256(data).hexdigest())
+        return path
+
+    def roundtrip(self, package):
+        game = self.status()
+        self.assertEqual((game["source"], game["version"], game["mb"]), ("ZOCKO", "1.5.0", 256))
+        self.assertTrue(game["freeGame"] and game["available"] and game["packageAvailable"])
+        self.assertFalse(game["installed"])
+        result = self.change()
+        self.assertEqual(result["progress"], 100, result["message"])
+        self.assertTrue(package.exists())
+        package.unlink()
+        self.assertTrue(self.status()["installed"])
+        self.assertFalse(self.status()["packageAvailable"])
+        self.assertEqual([g["id"] for g in gaming.inventory()], ["native:kipu"])
+        self.assertTrue(self.request("play")["ok"])
+        self.launch.assert_called_once_with([str(self.root / "Spielen.sh")], session_id="zlocal:native:kipu")
+        self.launch.reset_mock()
+        self.assertFalse(self.request("install")["ok"])
+        self.assertEqual({p.relative_to(self.root).as_posix() for p in self.root.rglob("*")
+                          if p.is_file() and os.access(p, os.X_OK)},
+                         {"Spielen.sh", "run/musl/node"})
+        with patch.object(os, "readlink", return_value=str(self.root / "run/musl/node")):
+            self.assertTrue(games._running(games.KIPU, self.root))
+        saves = self.home / ".local/share/kipu-und-taro/spielstaende"
+        saves.mkdir(parents=True, exist_ok=True)
+        for slot in range(1, 4):
+            (saves / f"platz-{slot}.json").write_text(str(slot))
+        with patch.object(games, "_running", return_value=True):
+            self.assertFalse(self.request("remove")["ok"])
+        self.assertEqual(self.change("remove")["progress"], 100)
+        self.assertFalse(self.root.exists())
+        self.assertEqual(gaming.inventory(), [])
+        self.assertEqual([p.read_text() for p in sorted(saves.glob("*"))], ["1", "2", "3"])
+
+    def test_roundtrip(self):
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            for folder in (packages.BUNDLED / packages.FOLDER, self.usb / packages.FOLDER, self.boot / packages.FOLDER,
+                           self.home / packages.FOLDER, self.home / "ZOCKO/Downloads"):
+                with self.subTest(arch=arch, folder=folder):
+                    self.roundtrip(self.fixture(folder))
+
+    @unittest.skipUnless(os.environ.get("KIPU_PACKAGES"), "optional ZOCKO release archives")
+    def test_real_archives(self):
+        folder = self.usb / packages.FOLDER
+        folder.mkdir(parents=True)
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            with self.subTest(arch=arch):
+                path = Path(os.environ["KIPU_PACKAGES"]) / self.package.name
+                self.roundtrip(Path(shutil.copyfile(path, folder / path.name)))
+
+    def test_bundled_package_takes_precedence(self):
+        bundled = self.fixture(packages.BUNDLED / packages.FOLDER)
+        path = self.usb / packages.FOLDER / self.package.name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"X" * bundled.stat().st_size)
+        with patch.object(packages.http.client, "HTTPSConnection", side_effect=AssertionError):
+            self.assertEqual(self.status()["sourceMode"], "local")
+            self.assertEqual(self.change()["progress"], 100)
+            self.assertEqual(self.change("remove")["progress"], 100)
+        self.assertTrue(bundled.is_file())
+
+    def test_missing_low_space_and_fixed_requests(self):
+        self.assertEqual(self.request("install")["error"], packages.MISSING)
+        self.fixture()
+        for data in (dict(confirm=False), dict(path="/tmp/x"), dict(url="https://invalid"), dict(id="../kipu")):
+            self.assertFalse(self.request("install", **data)["ok"])
+        with patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=255 * games.MIB)):
+            self.assertIn("256 MiB", self.request("install")["error"])
+        self.assertFalse(self.root.exists())
+
+    def test_tampering_and_symlinks(self):
+        path = self.fixture()
+        original = path.read_bytes()
+        path.write_bytes(original[:10])
+        self.assertFalse(self.status()["available"])
+        path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        self.assertIn("Prüfsumme", self.change()["message"])
+        other = path.rename(self.home / "other")
+        path.symlink_to(other)
+        self.assertFalse(self.request("install")["ok"])
+        path.unlink()
+        self.fixture()
+        self.assertEqual(self.change()["progress"], 100)
+        (self.root / "Spielen.sh").write_bytes(b"#!/bin/sh\nexit 1\n")
+        self.assertFalse(self.request("play")["ok"])
+        self.launch.assert_not_called()
+        self.assertTrue(self.status()["removable"])
+
+    def test_reject_unsafe_members(self):
+        for extra in (("../outside", stat.S_IFREG), ("game/link", stat.S_IFLNK),
+                      ("game/pipe", stat.S_IFIFO), ("game\\evil", stat.S_IFREG)):
+            self.fixture(extra=extra)
+            self.assertEqual(self.change()["progress"], 0)
+            self.assertEqual(list(self.root.parent.iterdir()), [])
+
+    def test_atomic_upgrade_and_cancellation(self):
+        path = self.fixture()
+        self.assertEqual(self.change()["progress"], 100)
+        marker = self.root / packages.MARKER
+        marker.write_text("1.4.0\nprevious\n")
+        self.assertTrue(self.status()["updateAvailable"])
+        original = path.read_bytes()
+        path.write_bytes(b"X" + original[1:])
+        self.assertEqual(self.change()["progress"], 0)
+        self.assertEqual(marker.read_text(), "1.4.0\nprevious\n")
+        path.write_bytes(original)
+        with patch.object(packages, "_extract", side_effect=lambda *a: (games._cancel.set(), games._check())):
+            self.assertIn("abgebrochen", self.change()["message"])
+        self.assertTrue(self.status()["updateAvailable"])
+        self.assertEqual(self.change()["progress"], 100)
+        self.assertEqual(marker.read_bytes(), packages._stamp(self.package))
+        self.assertEqual(list(self.root.parent.iterdir()), [self.root])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -89,7 +89,12 @@ def _launch_steam(spawn, resources):
 
 
 def _pairing_environment(argv):
-    """Give PS streams a private Qt style and scale Moonlight pairing on TVs."""
+    """Give exact launch recipes their process-local window settings."""
+    if len(argv) == 1 and Path(argv[0]).name == "Spielen.sh":
+        import native_games
+        root = native_games.STORE / os.uname().machine / "kipu"
+        if argv == native_games._argv(native_games.KIPU, root):
+            return dict(os.environ, SDL_APP_ID="ZockoKipu", SDL_VIDEO_X11_WMCLASS="ZockoKipu")
     if len(argv) == 5 and argv[:3] == ["/usr/bin/chiaki", "--fullscreen", "stream"]:
         return dict(os.environ, QT_STYLE_OVERRIDE="Zocko", QT_PLUGIN_PATH="/usr/lib/zocko/remote")
     if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
