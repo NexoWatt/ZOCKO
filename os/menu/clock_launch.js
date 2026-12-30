@@ -84,18 +84,28 @@ const osGameClock=(()=>{
    pending={panel:modal.firstChild,plan,allowed:false};
  }
  async function afterBoot(){
-   if(!pi()||started)return false;
+   // The first hardware inventory may still be reading a slow card when
+   // ota-healthy succeeds. Only skip devices already known to be non-Pi.
+   // The local service validates board, boot and the single-use token.
+   if(started||(host==='linux'&&!pi()))return false;
    started=true;
-   const state=await api('oc-startup');
-   if(!state?.active)return false;
+   let state=await api('oc-startup');
+   if(!state)state=await api('oc-startup');
+   if(state?.active!==true)return false;
    const plan=state.plan;
    if(!state.ok||!plan||blocked()){
      await back('Spielstart nicht bestätigt. Der Pi kehrt zum Werkstakt zurück.');
      return true;
    }
    try{
-     await refresh();
-     if(!blocked()){
+     // Bound the catalogue wait. A delayed response may update the
+     // library, but must never trigger a launch after the return to stock.
+     let timer;
+     const ready=await Promise.race([
+       refresh().then(()=>host==='linux'&&pi()),
+       new Promise(resolve=>{timer=setTimeout(()=>resolve(false),30000)})
+     ]).finally(()=>clearTimeout(timer));
+     if(ready&&!blocked()){
        if(plan.kind==='benchmark'){
          clockTest=true;
          await start(plan);
