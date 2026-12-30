@@ -1,5 +1,5 @@
 # Kipu & Taro – Die Windinseln
-## 1.6.0 · Kostenlose Beta für ZOCKO OS
+## 1.7.0 · Kostenlose Beta für ZOCKO OS
 
 © 2026 NexoWatt. Alle Rechte an den eigenen Spielinhalten vorbehalten.
 
