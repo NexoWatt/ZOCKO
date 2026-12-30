@@ -1,9 +1,0 @@
-{
-  "name": "org.zocko.stream",
-  "description": "ZOCKO Cloud",
-  "path": "/usr/share/zocko/linux/stream_bridge.py",
-  "type": "stdio",
-  "allowed_origins": [
-    "chrome-extension://poncelkccloiocibpcgcifdfbonldnhc/"
-  ]
-}

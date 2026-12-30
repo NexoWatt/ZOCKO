@@ -1,9 +1,0 @@
-{
-  "manifest_version": 3,
-  "name": "ZOCKO Downloads",
-  "description": "Lässt laufende Übertragungen beim Schließen des letzten Webfensters im selben Profil weiterlaufen.",
-  "version": "1.0",
-  "minimum_chrome_version": "116",
-  "permissions": ["downloads", "storage"],
-  "background": {"service_worker": "worker.js"}
-}

@@ -1,7 +1,0 @@
-{
-  "name": "org.zocko.web",
-  "description": "ZOCKO Web – Adresse in der laufenden Seite öffnen",
-  "path": "/usr/share/zocko/linux/web_navigation.py",
-  "type": "stdio",
-  "allowed_origins": ["chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"]
-}

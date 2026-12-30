@@ -1,2 +1,0 @@
-#!/bin/sh
-exec /usr/bin/python3 -B /usr/share/zocko/linux/launcher.py

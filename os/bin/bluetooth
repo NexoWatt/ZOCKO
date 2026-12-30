@@ -1,8 +1,0 @@
-#!/bin/sh
-# BusyBox init supervises this process independently from the kiosk. Do
-# not run without the private persistent store or spin on startup errors.
-umask 077
-if [ -e /run/bluetooth-ready ]; then
-  /usr/lib/bluetooth/bluetoothd --nodetach </dev/null >/run/bluetooth.log 2>&1
-fi
-sleep 10
