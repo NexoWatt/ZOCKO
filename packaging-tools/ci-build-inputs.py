@@ -198,6 +198,20 @@ def system(directory):
         with (directory / "sources" / recipe).open("xb") as file:
             file.write(musl)
 
+    # Unchanged main/sqlite 3.54.1-r2 recipe and all three patches from
+    # github.com/alpinelinux/aports, tree d46a89fb03bc88307967898add60e9038c011411.
+    # Only for the exact revision in the signed index. os/sources.py checks
+    # all local SHA-512 entries against APKBUILD without executing it.
+    revision = "eb623da36d9671a3ad661a25d452ce217787c614"
+    encoded = (ROOT / "packaging-tools/alpine-sqlite.b64").read_bytes()
+    sqlite = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(sqlite).hexdigest() != "25511b246c9f8ba8b10e68d006147aaf9b7fe85062daa50dbceb58754456deba":
+        raise ValueError("Unexpected Alpine sqlite recipe")
+    recipe = f"sqlite--{revision}.tar.gz"
+    if recipe not in base_recipes:
+        with (directory / "sources" / recipe).open("xb") as file:
+            file.write(sqlite)
+
 
 def refresh():
     ver = publish.version()[0]
