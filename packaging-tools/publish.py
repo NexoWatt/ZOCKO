@@ -329,6 +329,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.26 · Kipu & Taro 1.6.0 und Speicherplatz**\n\n"
+           "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere dort deine Spielstände und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.26/os/android/README.md)\n"
+           "- **Pi 5 aktualisieren** · Beende das Spiel. Wähle System → Softwareupdate → Beta → Jetzt prüfen → Installieren und danach Neustart zum Testen. Die bisherige Karte bleibt im Pi.\n"
+           "- **Spiel aktualisieren** · Wähle nach dem Neustart Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren. Der Pi enthält das Paket. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.26/os/README.md#kipu-und-taro-installieren)\n"
+           "- **Im Spiel** · Alle 64 Level sind länger. Neue Wege und 248 Kontrollpunkte sorgen für Abwechslung. Springe mit A ins Portal. Der Vorspann wird mit 30 Bildern pro Sekunde abgespielt. Die Tonausgabe verarbeitet jetzt vollständige Stereo-Frames.\n"
+           "- **Titelbilder** · Jedes eigene Spiel im ZOCKO-Store hat ein eigenes Titelbild. Es erscheint auch offline in der Bibliothek, im Schnellstart und in der Spielansicht.\n"
+           "- **System → Speicherplatz** zeigt den freien Platz beider beschreibbarer Partitionen. Du kannst einen unterbrochenen Update-Download nach Bestätigung löschen. Beide Systemversionen und die Spielstände bleiben erhalten.\n"
+           "- Getestet auf dem PC und unter ARM64-Emulation. Der Praxistest mit HDMI-Ton und V3D am Pi 5 steht aus. Für Kipu & Taro gelten eigene Nutzungsbedingungen.\n\n"
+           if tag == "v0.12.26" else "")
         + ("\n\n**ZOCKO 0.12.25 · Kipu & Taro – Die Windinseln**\n\n"
            "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere die Spielstände dort und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.25/os/android/README.md)\n"
            "- **Pi 5 aktualisieren** · System → Softwareupdate → Beta → Jetzt prüfen → Installieren → Neustart zum Testen. Die bisherige SD-Karte bleibt im Pi. Das Update enthält das Spielpaket.\n"

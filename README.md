@@ -4,16 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.25 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.25)
+## Neu in [ZOCKO OS 0.12.26 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.26)
 
-**Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die Daten bleiben auf der Karte, die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
+**Kipu & Taro 1.6.0** bringt 64 längere Strecken mit Abzweigungen und 248 Kontrollpunkten. In der Zwischenwelt springt ihr mit **A** ins Portal. Der Vorspann läuft mit 30 Bildern pro Sekunde. Eine Korrektur der Tonausgabe verhindert, dass die Musik und die Spielgeräusche beim Umrechnen der Abtastrate abbrechen.
 
-**Kipu & Taro – Die Windinseln 1.5.0** ist kostenlos. Ihr könnt allein oder zu zweit an einem Bildschirm spielen. Ein Premium-Abo braucht ihr dafür nicht.
+- **Spiel aktualisieren** · Beende das Spiel, installiere das Systemupdate und wähle nach dem Neustart **Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren**. Auf dem Pi 5 ist das kostenlose Paket enthalten. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Spielanleitung](os/README.md#kipu-und-taro-installieren)
+- **Titelbilder** · Jedes eigene Spiel im ZOCKO-Store hat ein eigenes Titelbild. Es erscheint auch offline in der Bibliothek, im Schnellstart und in der Spielansicht.
+- **Speicherplatz prüfen** · Unter **System → Speicherplatz** siehst du den verfügbaren Platz für Spiele und Updates sowie die freie Kapazität der Startpartition. Abgebrochene Update-Downloads kannst du nach Bestätigung löschen.
 
-- **Installieren** · Öffne **Store → Kostenlose Spiele → Kipu & Taro**. Auf dem Pi 5 liefert das signierte Systemupdate das Spielpaket mit. Auf dem x86-64-PC bestätigst du den Download. [Anleitung und Speicherplatz](os/README.md#kipu-und-taro-installieren)
-- **Offline spielen** · Wähle die Kachel in **Bibliothek → Lokal** und drücke **A**. Mit **Select → Deinstallieren** entfernst du das Spiel. Die Spielstände bleiben erhalten.
+**Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 
-Die Menüs wurden mit simulierten Eingaben geprüft, das Spiel zu zweit unter ARM64-Emulation. Der Praxistest am Pi 5 mit zwei Controllern steht aus. ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
+ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen. Die Tests liefen auf dem PC und unter ARM64-Emulation. HDMI-Ton und Bildrate am echten Pi 5 stehen noch zur Prüfung aus.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 

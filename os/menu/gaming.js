@@ -4,6 +4,29 @@ window.zockoGames=(()=>{
  const pc=()=>hub.profile().arch==='x86_64';
  const title='Lokal spielen';
  const valid=s=>typeof s==='string'&&/^[a-z0-9_-]{1,48}$/.test(s);
+ // Only images embedded in the signed menu can be shown, never catalogue URLs.
+ const covers=__ZOCKO_GAME_COVERS__;
+ function cover(id){
+   const key=/^zlocal:native:([a-z0-9_-]{1,48})$/.exec(id)?.[1];
+   if(!key||!Object.hasOwnProperty.call(covers,key))return '';
+   return '<img class="zocko-cover" alt="" width="1280" height="720" src="'+covers[key]+'">';
+ }
+ function coverList(){
+   for(const button of modal.querySelectorAll('button[data-action^="games:native:"]')){
+     const id=button.dataset.action.slice('games:native:'.length);
+     button.insertAdjacentHTML('afterbegin',cover('zlocal:native:'+id));
+   }
+ }
+ function titlePanel(id){
+   const image=cover('zlocal:native:'+id);
+   if(!image)return;
+   const box=modal.firstChild,hero=document.createElement('div'),text=document.createElement('div');
+   hero.className='zocko-title';
+   hero.innerHTML=image;
+   text.append(box.querySelector('h2'),box.querySelector('p'));
+   hero.append(text);
+   box.prepend(hero);
+ }
  const locked=g=>g.premiumRequired===true&&g.entitled!==true;
  const access=g=>g.premiumRequired===true?'Premium':g.freeGame?'Kostenlos':'';
  const onlinePackage=g=>g.source==='ZOCKO'&&g.sourceMode==='cloud';
@@ -163,7 +186,7 @@ window.zockoGames=(()=>{
    menu(game.name,intro,[...actions,back,home],
      '<div class="local-note">'+esc(note)+'</div>'+
      (missing&&r.free>=game.mb?'<div class="local-package">'+esc('ROMs/ZOCKO-Spiele/'+game.packageName)+'</div>':''));
-   if(id==='kipu')modal.firstChild.classList.add('windinseln');
+   titlePanel(id);
  }
  function nativeList(group,id){
    request({action:'native-status'},r=>{
@@ -172,8 +195,11 @@ window.zockoGames=(()=>{
      const section=game?collection(game):group==='zocko'?'zocko':'linux',back=['games:'+section,'Zur Liste'];
      if(r.busy)return running(r,true,section);
      const titles=items.filter(g=>collection(g)===section);
-     if(!game&&section==='zocko')return menu('ZOCKO-Spiele','Lokale Installation · '+r.free+' MiB frei',
-       [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
+     if(!game&&section==='zocko'){
+       menu('ZOCKO-Spiele','Lokale Installation · '+r.free+' MiB frei',
+         [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
+       return coverList();
+     }
      if(!game)return menu('Linux-Spiele',r.free+' MiB frei · Passend zur Prozessorarchitektur',
        [...titles.map(g=>['games:native:'+g.id,g.name+' · '+
          (g.installed?'Installiert':g.available?g.mb+' MiB':'Prüfen')]),home,done],
@@ -401,5 +427,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options,watchSteam,syncSteam,linuxOption};
+ return {action,entries,open,options,watchSteam,syncSteam,linuxOption,cover,coverList};
 })();

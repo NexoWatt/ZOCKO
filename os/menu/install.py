@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.25."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.26."""
 from pathlib import Path
 import json
 import shutil
@@ -323,6 +323,30 @@ def stock_core(name, paths):''')
     return text
 
 
+def game_covers(games, folder=HERE / "covers"):
+    """Bundle one local title image for every free or premium ZOCKO game."""
+    import base64
+    import re
+    result = {}
+    seen = set()
+    for key, game in games.items():
+        if game.distribution is None:
+            continue
+        if not re.fullmatch(r"[a-z0-9_-]{1,48}", key):
+            raise ValueError("Ungültige Spielkennung")
+        cover = folder / (key + ".webp")
+        if cover.is_symlink() or not cover.is_file() or not 30 <= cover.stat().st_size <= 400000:
+            raise ValueError(f"Titelbild fehlt oder ist zu groß: {key}")
+        data = cover.read_bytes()
+        if (data[:4] != b"RIFF" or data[8:12] != b"WEBP"
+                or int.from_bytes(data[4:8], "little") + 8 != len(data)
+                or data[12:16] not in (b"VP8 ", b"VP8X", b"VP8L") or data in seen):
+            raise ValueError(f"Ungültiges oder doppeltes Titelbild: {key}")
+        seen.add(data)
+        result[key] = "data:image/webp;base64," + base64.b64encode(data).decode("ascii")
+    return result
+
+
 def frontend(text):
     # The standalone file preview has its own layout. Never paint it between
     # the OS splash and the actual TV menu, even while parsing embedded assets.
@@ -408,7 +432,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.25');")
+                        "return osSystem.view(row,'0.12.26');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -739,6 +763,8 @@ async function openCart(a,checkpoint){""")
                         "premium_monitor", "premium_remote_pro", "premium_share"))
     import base64
     import premium_duel
+    import native_games
+    text = change(text, "__ZOCKO_GAME_COVERS__", json.dumps(game_covers(native_games.GAMES)))
     scripts = "\n".join((HERE / (name + ".js")).read_text() for name in extra)
     scripts = change(scripts, "__ZOCKO_ORBIT_DUEL__", base64.b64encode(premium_duel.cartridge()).decode("ascii"))
     text = change(text, "img-src data: https://shared.fastly.steamstatic.com",
