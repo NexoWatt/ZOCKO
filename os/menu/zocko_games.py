@@ -25,16 +25,22 @@ BOOT = Path("/media/zocko")
 # A/B updates never need to overwrite a user's home or the visible FAT partition.
 BUNDLED = Path("/usr/share/zocko")
 FOLDER = "ZOCKO-Spiele"
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 PREFIX = f"Kipu-und-Taro-{VERSION}"
 MARKER = ".zocko-kipu"
 LAUNCHER = "Spielen.sh"
-LAUNCHER_SHA = "96a6b3ea4f4f7873cd3a560a905c5cd7f7c120f71e9879ec71400f957dc93f00"
-# Keep 0.12.25's verified installations playable until the user accepts an
+LAUNCHER_SHA = "23750aae8be9968615501f65af05e2b9996497cdc094746aa52bf205643db0ac"
+# Keep verified 1.6 and 1.5 installations playable until the user accepts an
 # update, even offline on PC or after an interrupted transfer.
-PREVIOUS_VERSION = "1.5.0"
-PREVIOUS_LAUNCHER_SHA = "e30d7e91a67fe7bfaf62603e9efa1073e5aef1548bb56702ae52419919434ed5"
+PREVIOUS_VERSION = "1.6.0"
+PREVIOUS_LAUNCHER_SHA = "96a6b3ea4f4f7873cd3a560a905c5cd7f7c120f71e9879ec71400f957dc93f00"
 PREVIOUS_SHA = {
+    "aarch64": "b8ceef3ce3a6536a1f43dcc4f45c9c76f6900cf8bab9a2b6e293e7279d6c21c6",
+    "x86_64": "0526206dbd6f670f7a7196a3f187177004c930b3649d4e111b68ea5b58382a2d",
+}
+LEGACY_VERSION = "1.5.0"
+LEGACY_LAUNCHER_SHA = "e30d7e91a67fe7bfaf62603e9efa1073e5aef1548bb56702ae52419919434ed5"
+LEGACY_SHA = {
     "aarch64": "f7f882e371586bd3a819a013bc440af05a82fb144f4eb90ac310aacb22e0fc36",
     "x86_64": "101813da34ebe98a3ba0c9f4f16e2798638718ed204b429ee33c6f7dde13d0ee",
 }
@@ -49,7 +55,7 @@ LIMIT = 300 * 1024 ** 2
 # This public source is for the free ZOCKO build only. Pin the content commit
 # separately from the OS branch so that moving main cannot change the binaries.
 FREE_HOST = "raw.githubusercontent.com"
-DISTRIBUTION_REV = "4f5215eb5461a98b7e2853cfd66040096e45555a"
+DISTRIBUTION_REV = "e56982677a105e8b0bfab2fab8739c4f59f4c002"
 
 
 @dataclass(frozen=True)
@@ -60,10 +66,10 @@ class Package:
 
 
 PACKAGES = {
-    "aarch64": Package(f"{PREFIX}-ARM64.zip", 77341184,
-                       "b8ceef3ce3a6536a1f43dcc4f45c9c76f6900cf8bab9a2b6e293e7279d6c21c6"),
-    "x86_64": Package(f"{PREFIX}-x86_64.zip", 79748449,
-                      "0526206dbd6f670f7a7196a3f187177004c930b3649d4e111b68ea5b58382a2d"),
+    "aarch64": Package(f"{PREFIX}-ARM64.zip", 77352725,
+                       "88b3fd1abe0db2e29c6730721e184981b8d22b8e1b883bdcf26251a9650c990e"),
+    "x86_64": Package(f"{PREFIX}-x86_64.zip", 79759990,
+                      "ebe20f94f1f710428059bb44dd96e5faaaa798b64111b8ff598adda7d407cad1"),
 }
 
 
@@ -196,8 +202,10 @@ def _release(root, arch):
         return VERSION, LAUNCHER_SHA
     if stamp == f"{PREVIOUS_VERSION}\n{PREVIOUS_SHA[arch]}\n".encode():
         return PREVIOUS_VERSION, PREVIOUS_LAUNCHER_SHA
-    if arch == "aarch64" and stamp == f"{PREVIOUS_VERSION}\n{PREVIEW_ARM_SHA}\n".encode():
-        return PREVIOUS_VERSION, PREVIEW_LAUNCHER_SHA
+    if stamp == f"{LEGACY_VERSION}\n{LEGACY_SHA[arch]}\n".encode():
+        return LEGACY_VERSION, LEGACY_LAUNCHER_SHA
+    if arch == "aarch64" and stamp == f"{LEGACY_VERSION}\n{PREVIEW_ARM_SHA}\n".encode():
+        return LEGACY_VERSION, PREVIEW_LAUNCHER_SHA
     return "", ""
 
 
@@ -218,7 +226,7 @@ def status(home, root, arch):
     return dict(source="ZOCKO", version=VERSION, freeGame=True, packageName=package.name,
                 sourceMode="cloud" if cloud else "local",
                 packageAvailable=not reason, installedVersion=installed_version,
-                updateAvailable=installed_version == PREVIOUS_VERSION), reason
+                updateAvailable=installed_version in (PREVIOUS_VERSION, LEGACY_VERSION)), reason
 
 
 def _stamp(package):
@@ -321,6 +329,6 @@ def publish(stage, target, arch):
     # Linux RENAME_EXCHANGE keeps the older copy intact until the new one is
     # complete. A failed or unsupported exchange leaves the previous game intact.
     exchange = getattr(ctypes.CDLL(None), "renameat2", None)
-    if (_release(target, arch)[0] != PREVIOUS_VERSION or exchange is None
+    if (_release(target, arch)[0] not in (PREVIOUS_VERSION, LEGACY_VERSION) or exchange is None
             or exchange(-100, bytes(stage), -100, bytes(target), 2) != 0):
         raise InvalidPackage("Aktualisierung fehlgeschlagen. Die bisherige Installation bleibt erhalten.")

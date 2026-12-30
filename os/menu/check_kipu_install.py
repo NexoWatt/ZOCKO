@@ -114,7 +114,7 @@ class InstallTests(unittest.TestCase):
 
     def roundtrip(self, package):
         game = self.status()
-        self.assertEqual((game["source"], game["version"], game["mb"]), ("ZOCKO", "1.6.0", 256))
+        self.assertEqual((game["source"], game["version"], game["mb"]), ("ZOCKO", "1.7.0", 256))
         self.assertTrue(game["freeGame"] and game["available"] and game["packageAvailable"])
         self.assertFalse(game["installed"])
         result = self.change()
@@ -212,7 +212,7 @@ class InstallTests(unittest.TestCase):
         self.enterContext(patch.object(packages, "PREVIOUS_LAUNCHER_SHA", hashlib.sha256(launcher).hexdigest()))
         (self.root / packages.LAUNCHER).write_bytes(launcher)
         marker = self.root / packages.MARKER
-        marker.write_text("1.5.0\n" + packages.PREVIOUS_SHA[self.cpu.machine] + "\n")
+        marker.write_text("1.6.0\n" + packages.PREVIOUS_SHA[self.cpu.machine] + "\n")
         return marker
 
     def test_atomic_upgrade_and_cancellation(self):
@@ -228,7 +228,7 @@ class InstallTests(unittest.TestCase):
                 for slot in range(1, 4):
                     (saves / f"platz-{slot}.json").write_text(str(slot))
                 status = self.status()
-                self.assertEqual(status["installedVersion"], "1.5.0")
+                self.assertEqual(status["installedVersion"], "1.6.0")
                 self.assertTrue(status["installed"] and status["updateAvailable"])
                 self.assertEqual(status["sourceMode"], "local")
                 self.assertTrue(gaming.inventory()[0]["updateAvailable"])
@@ -248,13 +248,28 @@ class InstallTests(unittest.TestCase):
                     self.assertIn("bleibt erhalten", self.change()["message"])
                 self.assertEqual(marker.read_bytes(), old)
                 self.assertTrue(self.request("play")["ok"])
-                self.assertIn("1.6.0 aktualisiert", self.change()["message"])
+                self.assertIn("1.7.0 aktualisiert", self.change()["message"])
                 self.assertEqual(marker.read_bytes(), packages._stamp(self.package))
-                self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                self.assertEqual(self.status()["installedVersion"], "1.7.0")
                 self.assertFalse(self.status()["updateAvailable"])
                 self.assertTrue(self.request("play")["ok"])
                 self.assertEqual([p.read_text() for p in sorted(saves.glob("*"))], ["1", "2", "3"])
                 self.assertEqual(list(self.root.parent.iterdir()), [self.root])
+
+    def test_skip_version_from_verified_150(self):
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            self.fixture()
+            self.assertEqual(self.change()["progress"], 100)
+            marker = self.root / packages.MARKER
+            marker.write_text("1.5.0\n" + packages.LEGACY_SHA[arch] + "\n")
+            self.assertFalse(self.request("play")["ok"])
+            with patch.object(packages, "LEGACY_LAUNCHER_SHA", packages.LAUNCHER_SHA):
+                self.assertTrue(self.request("play")["ok"])
+                self.assertTrue(self.status()["updateAvailable"])
+                self.assertEqual(self.status()["installedVersion"], "1.5.0")
+                self.assertEqual(self.change()["progress"], 100)
+                self.assertEqual(self.status()["installedVersion"], "1.7.0")
 
     def test_pi_preview_migration_only(self):
         for arch in games.MACHINES:
@@ -269,7 +284,7 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(self.status()["updateAvailable"], arch == "aarch64")
                 if arch == "aarch64":
                     self.assertEqual(self.change()["progress"], 100)
-                    self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                    self.assertEqual(self.status()["installedVersion"], "1.7.0")
                 else:
                     self.assertFalse(self.request("install")["ok"])
 
@@ -280,7 +295,7 @@ class InstallTests(unittest.TestCase):
         (self.root / packages.LAUNCHER).write_bytes(b"#!/bin/sh\nexit 1\n")
         self.assertFalse(self.request("play")["ok"])
         self.assertTrue(self.status()["updateAvailable"])
-        for stamp in ("1.5.0\nunknown\n", "1.5.0\n" + packages.PREVIOUS_SHA["x86_64"] + "\n",
+        for stamp in ("1.6.0\nunknown\n", "1.6.0\n" + packages.PREVIOUS_SHA["x86_64"] + "\n",
                       "1.6.1\n" + self.package.sha + "\n"):
             marker.write_text(stamp)
             self.assertFalse(self.request("play")["ok"])
@@ -296,13 +311,13 @@ class InstallTests(unittest.TestCase):
         folder.mkdir(parents=True)
         for arch, tag in (("aarch64", "ARM64"), ("x86_64", "x86_64")):
             self.cpu.machine = arch
-            name = f"Kipu-und-Taro-1.5.0-{tag}.zip"
+            name = f"Kipu-und-Taro-1.6.0-{tag}.zip"
             older = Path(os.environ["KIPU_LEGACY"]) / name
             pkg = packages.Package(name, older.stat().st_size, packages.PREVIOUS_SHA[arch])
             with self.subTest(arch=arch), patch.object(packages.http.client, "HTTPSConnection", side_effect=AssertionError):
                 with patch.dict(packages.PACKAGES, {arch: pkg}), \
-                     patch.object(packages, "VERSION", "1.5.0"), \
-                     patch.object(packages, "PREFIX", "Kipu-und-Taro-1.5.0"), \
+                     patch.object(packages, "VERSION", "1.6.0"), \
+                     patch.object(packages, "PREFIX", "Kipu-und-Taro-1.6.0"), \
                      patch.object(packages, "LAUNCHER_SHA", packages.PREVIOUS_LAUNCHER_SHA):
                     shutil.copyfile(older, folder / name)
                     self.assertEqual(self.change()["progress"], 100)
@@ -312,7 +327,7 @@ class InstallTests(unittest.TestCase):
                 shutil.copyfile(Path(os.environ["KIPU_PACKAGES"]) / self.package.name, folder / self.package.name)
                 result = self.change()
                 self.assertEqual(result["progress"], 100, result["message"])
-                self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                self.assertEqual(self.status()["installedVersion"], "1.7.0")
                 self.assertTrue(self.request("play")["ok"])
                 self.assertEqual(self.change("remove")["progress"], 100)
                 (folder / self.package.name).unlink()

@@ -102,7 +102,7 @@ class GameStore(unittest.TestCase):
                 self.assertEqual(self.status()["installed"], ok)
             self.assertEqual(connection.close.call_count, 4)
             self.assertEqual(connection.request.call_args.args,
-                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.6.0-ARM64.zip.001"))
+                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.7.0-ARM64.zip.001"))
             self.assertNotIn("Authorization", connection.request.call_args.kwargs["headers"])
             https.assert_called_with(HOST, timeout=15)
 
@@ -143,7 +143,7 @@ class GameStore(unittest.TestCase):
                     if success:
                         self.assertEqual(self.change("remove")["progress"], 100)
             self.assertEqual(client.request.call_args.args,
-                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.6.0-x86_64.zip.001"))
+                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.7.0-x86_64.zip.001"))
 
     def cloud_parts(self, size):
         self.enterContext(patch.object(packages, "FREE_HOST", HOST))

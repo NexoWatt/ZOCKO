@@ -329,6 +329,16 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.27 · Kipu & Taro 1.7.0**\n\n"
+           "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere dort deine Spielstände und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.27/os/android/README.md)\n"
+           "- **Pi 5 aktualisieren** · Beende das Spiel. Wähle System → Softwareupdate → Beta → Jetzt prüfen → Installieren und danach Neustart zum Testen. Die bisherige Karte bleibt im Pi.\n"
+           "- **Spiel aktualisieren** · Wähle nach dem Neustart Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren. Der Pi enthält das Paket. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.27/os/README.md#kipu-und-taro-installieren)\n"
+           "- **64 Level** · Die Streckenlängen aus 1.6.0 bleiben erhalten. Gegner werden von Level zu Level schneller. Goldhelme werfen Nüsse, springende Perlen und explosive Beeren. Mit B kannst du Würfe zurückschicken und rotierende Hindernisse kurz anhalten.\n"
+           "- **Acht Wächter und das Finale** · Jeder Kampf hat eine eigene Regel. Sammle beispielsweise zwei Zahnräder oder locke einen Eiszapfen auf die Kristallrune. Die Anzeige in der Arena gibt dir den passenden Tipp.\n"
+           "- **Grafik** · Die Inseln haben mehr räumliche Tiefe, neue Pflanzen und weichere Schatten. Die Helme der Werfer verraten die Art des nächsten Wurfs.\n"
+           "- Die Tests liefen auf dem PC und unter ARM64-Emulation. Der Praxistest am Pi 5 mit V3D und HDMI-Ton steht noch aus. Für Kipu & Taro gelten eigene Nutzungsbedingungen.\n"
+           "- **OS-Quellen** · [Quellstand 0.12.27](https://github.com/NexoWatt/ZOCKO/tree/v0.12.27). Die LIESMICH.md im OS-Quellarchiv verweist noch auf 0.12.26. Im Archiv steht der richtige Link in ZOCKO/os/README.md.\n"
+           if tag == "v0.12.27" else "")
         + ("\n\n**ZOCKO 0.12.26 · Kipu & Taro 1.6.0 und Speicherplatz**\n\n"
            "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere dort deine Spielstände und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.26/os/android/README.md)\n"
            "- **Pi 5 aktualisieren** · Beende das Spiel. Wähle System → Softwareupdate → Beta → Jetzt prüfen → Installieren und danach Neustart zum Testen. Die bisherige Karte bleibt im Pi.\n"
