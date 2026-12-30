@@ -60,6 +60,8 @@ class PlanTest(unittest.TestCase):
                     stage(root, bad, "Beta", (old, code))
             self.assertFalse((root/plan["PLAN"]).exists())
             stage(root, new, "Stabil", (old, code))
+            self.assertIn(f"/tree/v{new}", (root/"os/README.md").read_text())
+            self.assertIn(f"const version='{new}';", (root/"os/menu/system.js").read_text())
             self.assertIn("download/v0.11.0/", (root/"packaging-tools/ci-build-inputs.py").read_text())
             check = 'import publish; print(*publish.version())'
             self.assertEqual(subprocess.check_output([sys.executable, "-B", "-c", check],
