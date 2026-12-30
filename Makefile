@@ -227,6 +227,7 @@ test-ui: ui
 	python3 -B os/menu/check_system.py
 	python3 -B os/menu/test_clock_ui.py .
 	python3 -B os/menu/check_clock_launch.py
+	python3 -B os/menu/check_cloud_keyboard.py
 	python3 -B os/menu/check_zge_ui.py .
 	python3 -B os/menu/check_premium.py
 	python3 -B os/menu/check_premium_family.py
@@ -265,14 +266,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.30.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.31.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.30_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.31_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.30.zip --verify
+	python3 dist/ZOCKO-0.12.31.zip --verify

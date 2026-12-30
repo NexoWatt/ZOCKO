@@ -1,4 +1,5 @@
 """Simulate Linux mountinfo and USB devices. Never mount a filesystem."""
+from contextlib import contextmanager
 import fcntl
 import os
 from pathlib import Path
@@ -48,11 +49,13 @@ class GameStick(unittest.TestCase):
         self.libc.umount2.side_effect = self.unmount
         self.seq = self.enterContext(patch.object(rom.fcntl, "ioctl", return_value=(21).to_bytes(8, "little")))
         real_stat = os.fstat
+        self.block_numbers = {self.device.stat().st_ino: self.identity.number}
 
         def simulated_stat(fd):
-            if real_stat(fd).st_ino == self.device.stat().st_ino:
-                return SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=self.identity.number)
-            return real_stat(fd)
+            st = real_stat(fd)
+            if st.st_ino in self.block_numbers:
+                return SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=self.block_numbers[st.st_ino])
+            return st
 
         self.enterContext(patch.object(rom.os, "fstat", side_effect=simulated_stat))
         self.volume = rom._private()
@@ -94,6 +97,82 @@ class GameStick(unittest.TestCase):
 
     def call(self, operation):
         return rom.handle({"action": "rom-usb-" + operation}, self.updates)
+
+    def extra_volume(self, separate=False):
+        disk, name, minor = ("sdc", "sdc1", 33) if separate else ("sdb", "sdb2", 18)
+        other = rom.usb.Identity(disk, 21, name, os.makedev(8, minor))
+        node = rom.usb.BLOCK / disk / name
+        node.mkdir(parents=True)
+        (node / "size").write_text("65536")
+        (node / "dev").write_text(f"8:{minor}")
+        extra = self.home / name
+        extra.write_bytes(bytes(3) + b"EXFAT   " + bytes(89) + b"ID02" + bytes(406) + b"\x55\xaa")
+        self.block_numbers[extra.stat().st_ino] = other.number
+        self.devices.return_value = (other, self.identity)
+        root = self.home / (name + "-root")
+        root.mkdir()
+        self.probes = []
+
+        @contextmanager
+        def private_probe(device):
+            self.probes.append(device)
+            self.assertFalse(self.mounts)
+            try:
+                yield self.volume if device == self.identity else root
+            finally:
+                self.assertFalse(self.mounts)
+                self.assertFalse((rom.ROOT.parent / "medium").exists())
+
+        self.enterContext(patch.object(rom.usb, "_mounted", private_probe))
+        return other, root
+
+    def test_hidden_non_game_partition_ignores_unsupported_format(self):
+        other, _ = self.extra_volume()
+        (self.home / other.name).write_bytes(bytes(512))
+        self.assertTrue(self.call("open")["active"])
+        self.assertEqual(self.probes, [self.identity])
+        self.assertEqual(rom._active[0], self.identity)
+        self.assertEqual(set(self.mounts), {rom.ROOT})
+
+    def test_only_eligible_roms_volume_is_published(self):
+        other, root = self.extra_volume()
+        self.assertTrue(self.call("open")["active"])
+        self.assertEqual(self.probes, [other, self.identity])
+        self.assertEqual(rom._active[0], self.identity)
+        self.assertTrue(self.call("eject")["ok"])
+        (root / "ROMs").mkdir()
+        (root / "EFI").mkdir()
+        self.devices.return_value = (self.identity, other)
+        self.assertTrue(self.call("open")["active"])
+        self.assertEqual(rom._active[0], self.identity)
+
+    def test_ambiguous_roms_partitions_and_drives_stay_private(self):
+        for separate in (False, True):
+            with self.subTest(separate=separate):
+                _, root = self.extra_volume(separate)
+                (root / "ROMs").mkdir()
+                result = self.call("open")
+                self.assertFalse(result["ok"])
+                self.assertIn("Mehrere", result["error"])
+                self.assertIsNone(rom._active)
+                self.libc.mount.assert_not_called()
+
+    def test_restore_probes_only_the_remembered_partition(self):
+        self.remember()
+        self.reboot()
+        _, root = self.extra_volume()
+        (root / "ROMs").mkdir()
+        self.assertTrue(rom.restore(self.updates))
+        self.assertEqual(rom._active[0], self.identity)
+        self.assertEqual(self.probes, [self.identity])
+
+    def test_media_changed_during_private_scan(self):
+        other, _ = self.extra_volume()
+        devices = self.devices.return_value
+        self.devices.side_effect = lambda: (other,) if self.identity in self.probes else devices
+        self.assertEqual(self.call("open"), {"ok": False, "error": rom.CHANGED})
+        self.libc.mount.assert_not_called()
+        self.assertIsNone(rom._active)
 
     def test_open_status_eject_and_exfat(self):
         for exfat in (False, True):
@@ -189,6 +268,7 @@ class GameStick(unittest.TestCase):
 
     def reboot(self):
         self.mounts.clear()
+        (rom.ROOT.parent / "medium").unlink(missing_ok=True)
         self.write_mounts()
         rom._active = None
         rom._restored = False

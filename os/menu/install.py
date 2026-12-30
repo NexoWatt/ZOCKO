@@ -409,7 +409,7 @@ def frontend(text):
     # Keep the dialog's selection and rebind its return button separately.
     text = change(text, ' choose(next||preferred(),false);', """ if(keep&&!modal.hidden&&returnTarget&&!returnTarget.isConnected){
    const target=returnTarget, hero=!!target.closest('.play-hub');
-   returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled)')].find(b=>
+   returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled),#cloud-search')].find(b=>
      b.dataset.action===target.dataset.action&&idOf(b)===idOf(target)&&
      !!b.closest('.play-hub')===hero&&b.getClientRects().length);
  }
