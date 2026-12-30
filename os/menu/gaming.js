@@ -11,11 +11,11 @@ window.zockoGames=(()=>{
    .sort((a,b)=>Number(b.source==='ZOCKO')-Number(a.source==='ZOCKO'))
    .map(g=>({id:'zlocal:'+g.id,name:String(g.name).slice(0,100),kind:g.source==='Alpine Linux'?'Linux':g.source,
      note:locked(g)?'Für dieses Spiel brauchst du Premium.':g.detail,available:!locked(g),native:true,isGame:true,
-     zockoLocal:true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
+     zockoLocal:true,updateAvailable:g.updateAvailable===true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
  // Installed ZOCKO titles start from their library tile. Manage them in Lokal spielen.
  function open(id){
    const game=get(id);
-   if(id.startsWith('zlocal:native:')&&game?.kind==='ZOCKO'&&game.available)return action('play:'+id.split(':')[2]);
+   if(id.startsWith('zlocal:native:')&&game?.kind==='ZOCKO'&&game.available&&!game.updateAvailable)return action('play:'+id.split(':')[2]);
    return action(id.slice(7));
  }
  // Only offer the native package for its matching catalog entry.
@@ -136,13 +136,14 @@ window.zockoGames=(()=>{
  function zockoTitle(game,r,back){
    const id=game.id, actions=[];
    const cloud=onlinePackage(game);
-   const missing=!locked(game)&&!cloud&&!game.installed&&!game.packageAvailable&&(!game.removable||game.updateAvailable);
-   const intro=[access(game),game.version,game.detail].filter(Boolean).join(' · ');
+   const missing=!locked(game)&&!cloud&&!game.packageAvailable&&(!game.removable||game.updateAvailable);
+   const version=game.updateAvailable?game.installedVersion+' → '+game.version:game.version;
+   const intro=[access(game),version,game.detail].filter(Boolean).join(' · ');
    let note=game.reason||'';
    if(locked(game)){
      actions.push(['games:native:'+id,'Freischaltung prüfen']);
      note='Für dieses Spiel brauchst du eine aktive Premium-Freischaltung.';
-   }else if(game.installed){
+   }else if(game.installed&&!game.updateAvailable){
      actions.push(['games:play:'+id,'Spielen']);
      if(id!=='kipu')actions.push(['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel']);
      note=id==='kipu'?'Auf dem Gerät installiert. Die Auflösung änderst du im Spiel unter Pause → Bildqualität.':
@@ -156,6 +157,8 @@ window.zockoGames=(()=>{
      actions.push(['games:usb:'+id,'USB-Spielestick verbinden'],['games:native:'+id,'Erneut suchen']);
      note=[game.reason,'Lege die ZIP-Datei unverändert auf einem FAT32- oder exFAT-Stick ab.'].filter(Boolean).join(' ');
    }
+   if(!locked(game)&&game.installed&&game.updateAvailable)
+     actions.push(['games:play:'+id,'Mit '+game.installedVersion+' weiterspielen']);
    if(game.removable||game.installed)actions.push(['games:remove:'+id,game.installed||game.updateAvailable?'Deinstallieren':'Reste entfernen']);
    menu(game.name,intro,[...actions,back,home],
      '<div class="local-note">'+esc(note)+'</div>'+
@@ -170,7 +173,7 @@ window.zockoGames=(()=>{
      if(r.busy)return running(r,true,section);
      const titles=items.filter(g=>collection(g)===section);
      if(!game&&section==='zocko')return menu('ZOCKO-Spiele','Lokale Installation · '+r.free+' MiB frei',
-       [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
+       [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
      if(!game)return menu('Linux-Spiele',r.free+' MiB frei · Passend zur Prozessorarchitektur',
        [...titles.map(g=>['games:native:'+g.id,g.name+' · '+
          (g.installed?'Installiert':g.available?g.mb+' MiB':'Prüfen')]),home,done],
@@ -383,12 +386,13 @@ window.zockoGames=(()=>{
        const game=r.games.find(g=>g.id===id);
        if(!game)return selection();
        const remove=cmd==='remove',cloud=!remove&&onlinePackage(game);
-       if(game.source==='ZOCKO'&&!remove&&(locked(game)||!game.available||(!game.packageAvailable&&!cloud)||game.installed))return nativeList('zocko',id);
+       if(game.source==='ZOCKO'&&!remove&&(locked(game)||!game.available||(!game.packageAvailable&&!cloud)||(game.installed&&!game.updateAvailable)))return nativeList('zocko',id);
        const install=game.source==='ZOCKO'?
          (cloud?'ZOCKO lädt das Spielpaket aus dem Internet, prüft es':'ZOCKO prüft das Spielpaket')+
            ' und installiert Version '+game.version+' auf dem Datenlaufwerk. Du brauchst '+game.mb+' MiB freien Platz. Deine Spielstände bleiben erhalten.':
          game.source+' · '+game.mb+' MiB freier Platz nötig. Das Spiel und seine Laufzeit werden aus dem Internet geladen.';
-       const label=remove?'Entfernen':cloud?'Herunterladen und installieren':game.updateAvailable?'Aktualisieren':'Installieren';
+       const label=remove?'Entfernen':game.updateAvailable?(cloud?'Herunterladen und aktualisieren':'Aktualisieren'):
+         cloud?'Herunterladen und installieren':'Installieren';
        menu(game.name,remove?removal(game):install,
          [['games:native:'+id,'Zurück'],['games:yes-'+(cloud?'download':cmd)+':'+id,label]]);
      });

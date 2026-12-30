@@ -162,3 +162,11 @@ footer #os-playing.sel{color:#0a1018;background:var(--acid)}
  footer:has(#os-playing:not([hidden])) .legend button:not([data-action="ok"]){display:none}
  footer #os-playing:not([hidden]){max-width:68%}
 }
+
+.os-storage{display:grid;gap:.8em;font-size:.93em;font-variant-numeric:tabular-nums}
+.os-storage>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.36em .65em}
+.os-storage strong{color:var(--acid)}
+.os-storage progress{width:100%;height:.65em;accent-color:var(--acid)}
+.os-storage small{color:#ced3e3;font-size:.94em}
+#popup .dialog:has(.os-storage) .actions{gap:.65em}
+#popup .dialog:has(.os-storage) .actions button{font-size:.92em;padding-inline:1em}

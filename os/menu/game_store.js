@@ -18,8 +18,8 @@ window.zockoGameStore=async tier=>{
  const entries=status.games.filter(g=>g.source==='ZOCKO'&&/^[a-z0-9_-]{1,48}$/.test(g.id)&&
    (paid?g.premiumRequired===true:g.freeGame===true&&!g.premiumRequired));
  const options=entries.map(g=>{
-   const state=paid&&!g.entitled?'Premium erforderlich':g.installed?'Installiert':
-     g.updateAvailable?'Update verfügbar':g.available?'Installieren':'Details';
+   const state=paid&&!g.entitled?'Premium erforderlich':g.updateAvailable?'Update auf '+g.version:
+     g.installed?'Installiert':g.available?'Installieren':'Details';
    return ['games:native:'+g.id,g.name+' · '+state];
  });
  if(paid){

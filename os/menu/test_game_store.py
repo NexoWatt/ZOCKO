@@ -43,6 +43,7 @@ class GameStore(unittest.TestCase):
     request = _Fixture.request
     fixture = _Fixture.fixture
     change = _Fixture.change
+    previous = _Fixture.previous
 
     def wait(self):
         for _ in range(500):
@@ -84,7 +85,7 @@ class GameStore(unittest.TestCase):
                 self.assertEqual(self.status()["installed"], ok)
             self.assertEqual(connection.close.call_count, 4)
             self.assertEqual(connection.request.call_args.args,
-                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.5.0-ARM64.zip.001"))
+                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.6.0-ARM64.zip.001"))
             self.assertNotIn("Authorization", connection.request.call_args.kwargs["headers"])
             https.assert_called_with(HOST, timeout=15)
 
@@ -125,13 +126,39 @@ class GameStore(unittest.TestCase):
                     if success:
                         self.assertEqual(self.change("remove")["progress"], 100)
             self.assertEqual(client.request.call_args.args,
-                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.5.0-x86_64.zip.001"))
+                             ("GET", f"/NexoWatt/ZOCKO/{REV}/Kipu-und-Taro-1.6.0-x86_64.zip.001"))
 
     def cloud_parts(self, size):
         self.enterContext(patch.object(packages, "FREE_HOST", HOST))
         self.enterContext(patch.object(packages, "DISTRIBUTION_REV", REV))
         self.enterContext(patch.object(packages, "PART_BYTES", size))
         return self.enterContext(patch.object(packages.http.client, "HTTPSConnection")).return_value
+
+    def test_pc_upgrade_download_explicit_and_retryable(self):
+        self.cpu.machine = "x86_64"
+        path = self.fixture()
+        self.assertEqual(self.change()["progress"], 100)
+        old = self.previous().read_bytes()
+        data = path.read_bytes()
+        path.unlink()
+        size = len(data) // 3
+        client = self.cloud_parts(size)
+        self.assertTrue(self.status()["updateAvailable"])
+        self.assertTrue(self.request("play")["ok"])
+        self.assertFalse(self.request("install")["ok"])
+        client.request.assert_not_called()
+        for corrupt in (True, False):
+            parts = [Response(data[i:i+size]) for i in range(0, len(data), size)]
+            if corrupt:
+                parts[1] = Response(b"!" * size)
+            client.getresponse.side_effect = parts
+            self.assertTrue(self.request("install", confirm="download")["ok"])
+            result = self.wait()
+            self.assertEqual(result["progress"] == 100, not corrupt, result)
+            self.assertEqual(self.status()["updateAvailable"], corrupt)
+            self.assertEqual((self.root / packages.MARKER).read_bytes(),
+                             old if corrupt else packages._stamp(self.package))
+            self.assertTrue(self.request("play")["ok"])
 
     def test_cloud_reads_across_multiple_parts(self):
         client = self.cloud_parts(4)
@@ -162,7 +189,7 @@ class GameStore(unittest.TestCase):
                 response = Response(b"abcd")
                 client.getresponse.return_value = response
                 with self.assertRaises(games.Failure):
-                    with packages._cloud(self.package) as stream:
+                    with packages._cloud(replace(self.package, size=8)) as stream:
                         self.assertEqual(stream.read1(count), b"abcd"[:count])
                         raise games.Failure("Installation abgebrochen.")
                 self.assertTrue(response.closed)

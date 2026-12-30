@@ -122,6 +122,122 @@ class Updates(unittest.TestCase):
                 ota.fcntl.flock(session, ota.fcntl.LOCK_EX | ota.fcntl.LOCK_NB)
             ota.fcntl.flock(session, ota.fcntl.LOCK_EX | ota.fcntl.LOCK_NB)
 
+    def test_storage_actual_capacity_and_expansion(self):
+        service=ota.Updater()
+        info=shutil.disk_usage(self.work)
+        values={self.state:info._replace(free=46671*ota.MIB+4096,total=54886*ota.MIB),
+                self.boot:info._replace(free=1306*ota.MIB,total=3072*ota.MIB)}
+        with patch.object(ota.shutil,"disk_usage",side_effect=values.__getitem__), \
+             patch.object(ota,"devices",return_value=(None,self.parts,"B",110000000,120000000)):
+            data=service.handle(dict(action="ota-storage"))
+        self.assertEqual((data["freeBytes"],data["totalBytes"]),(values[self.state].free,values[self.state].total))
+        self.assertEqual((data["bootFreeBytes"],data["bootTotalBytes"]),(1306*ota.MIB,3072*ota.MIB))
+        self.assertEqual(data["expandableBytes"],10000000*512)
+        self.assertEqual(data["slot"],"B")
+        self.assertTrue(data["expand"])
+        self.assertFalse(data["cleanupBytes"] or data["cleanupToken"])
+
+    def test_storage_removes_only_confirmed_incomplete_offer_and_preserves_everything_else(self):
+        self.online()
+        self.partial.write_bytes(b"partial")
+        protected=[self.state/"preferences",self.state/"previous.json",self.state/"retained.json",
+                   self.state/"pi-boot.json",self.state/("resume-"+"0"*64),self.state/"rom.zip",
+                   self.work/"savegame",self.boot/"game.zip"]
+        for file in protected:file.write_bytes(b"user-data")
+        protected.extend(self.parts.values())
+        before={file:file.read_bytes() for file in protected}
+        info=self.service.handle(dict(action="ota-storage"))
+        allocated=self.partial.stat().st_blocks*512
+        self.assertEqual(info["cleanupBytes"],allocated)
+        self.assertRegex(info["cleanupToken"],r"^[a-f0-9]{64}$")
+        req=dict(action="ota-clean",confirm="yes",token=info["cleanupToken"])
+        for bad in [dict(action="ota-clean"),dict(req,token="0"*64),dict(req,confirm="no"),
+                    dict(req,filename="game.zip"),dict(req,token=None)]:
+            with self.assertRaises(ota.Failure):self.service.handle(bad)
+            self.assertTrue(self.partial.is_file())
+        self.assertTrue(self.service.handle(dict(action="ota-status"))["resume"])
+        reply=self.service.handle(req)
+        self.assertEqual(reply["removedBytes"],allocated)
+        self.assertFalse(self.partial.exists())
+        self.assertFalse(reply["cleanupToken"] or reply["cleanupBytes"])
+        self.assertFalse(self.service.handle(dict(action="ota-status"))["resume"])
+        self.assertEqual(self.service.offer,self.online_offer)
+        with self.assertRaises(ota.Failure):self.service.handle(req)
+        self.assertEqual({file:file.read_bytes() for file in protected},before)
+        ota.remote.assert_not_called()
+
+    def test_storage_refuses_stale_preview_and_untrusted_files(self):
+        self.online()
+        self.partial.write_bytes(b"partial")
+        token=self.service.storage()["cleanupToken"]
+        req=dict(action="ota-clean",confirm="yes",token=token)
+        def blocked():
+            with self.assertRaises(ota.Failure):self.service.handle(req)
+            self.assertTrue(os.path.lexists(self.partial))
+        self.partial.write_bytes(b"changed")
+        blocked()
+        self.partial.write_bytes(self.package.read_bytes())
+        self.assertFalse(self.service.storage()["cleanupToken"])
+        blocked()
+        user=self.work/"save"
+        user.write_bytes(b"important")
+        self.partial.unlink()
+        self.partial.symlink_to(user)
+        self.assertFalse(self.service.storage()["cleanupBytes"])
+        blocked()
+        self.partial.unlink()
+        self.partial.hardlink_to(user)
+        self.assertFalse(self.service.storage()["cleanupBytes"])
+        blocked()
+        self.partial.unlink()
+        self.partial.mkdir()
+        self.assertFalse(self.service.storage()["cleanupBytes"])
+        blocked()
+        self.partial.rmdir()
+        self.partial.write_bytes(b"partial")
+        self.partial.chmod(0o666)
+        self.assertFalse(self.service.storage()["cleanupBytes"])
+        blocked()
+        self.partial.chmod(0o600)
+        with patch.object(ota.os,"geteuid",return_value=os.geteuid()+1):
+            self.assertFalse(self.service.storage()["cleanupBytes"])
+            blocked()
+        alias=self.work/"alias"
+        alias.symlink_to(self.state,target_is_directory=True)
+        with patch.object(ota,"STATE",alias):
+            self.assertFalse(self.service.storage()["cleanupBytes"])
+            blocked()
+        self.assertEqual(user.read_bytes(),b"important")
+
+    def test_storage_refuses_active_pending_trial_usb_or_locked_operation(self):
+        self.online()
+        self.partial.write_bytes(b"partial")
+        marker=self.work/"session"
+        marker.touch()
+        self.service.session_marker=marker
+        req=dict(action="ota-clean",confirm="yes",token=self.service.storage()["cleanupToken"])
+        self.assertTrue(req["token"])
+        def blocked():
+            self.assertFalse(self.service.storage()["cleanupToken"])
+            with self.assertRaises(ota.Failure):self.service.handle(req)
+            self.assertEqual(self.partial.read_bytes(),b"partial")
+        for field,value in (("busy",True),("ok",False),("usb_offer",object()),("offer",None)):
+            with patch.object(self.service,field,value):blocked()
+        for name in ("ready","pending","trial"):
+            path=self.state/name
+            path.write_text("A")
+            blocked()
+            self.assertEqual(path.read_text(),"A")
+            path.unlink()
+            path.symlink_to("missing")
+            blocked()
+            path.unlink()
+        with marker.open("rb") as session:
+            for mode in (ota.fcntl.LOCK_SH,ota.fcntl.LOCK_EX):
+                ota.fcntl.flock(session,mode|ota.fcntl.LOCK_NB)
+                blocked()
+        self.assertTrue(self.service.storage()["cleanupToken"])
+
     def test_layout(self):
         raw=bytearray(512)
         raw[-2:]=b"\x55\xaa"

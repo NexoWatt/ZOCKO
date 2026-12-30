@@ -1173,7 +1173,7 @@ def browser(server, service, executable, launch):
         popup("os:ota-check")
         popup("os:ota-ask")
         assert "das inaktive System B" in page.locator("#popup").inner_text()
-        assert "Arbeitsspeicher" in page.locator("#popup").inner_text()
+        assert "Nach der Installation wird die Zwischenkopie entfernt" in page.locator("#popup").inner_text()
         assert not any(c.args[0]["action"]=="ota-install" for c in service.call_args_list)
         page.keyboard.press("Escape")
         # A USB source must not resolve to a previously selected online offer.
@@ -1319,6 +1319,34 @@ def browser(server, service, executable, launch):
         assert not page.locator('#popup [data-action="os:ota-storage"]').count()
         page.keyboard.press("Escape")
         assert page.locator("button.sel:visible").count()==1
+        # Show removal only for an interrupted online transfer. A is safe by
+        # default; fresh status after confirmation must remove the action.
+        server.test_partial=True
+        tap("os:ota-storage")
+        page.locator('#popup [data-action="os:ota-clean-ask"].sel').wait_for()
+        assert "46.671 MiB" in console_text() and "1.306 MiB" in console_text()
+        assert "45,6 GiB frei von 53,6 GiB" in console_text() and "85 % frei" in console_text()
+        assert "256 MiB" in console_text() and "Systembereiche A und B" in console_text()
+        assert page.locator('#popup .os-storage progress').count()==2
+        verify_dialog_width()
+        pad("a")
+        page.locator('#popup [data-action="os:ota-storage"].sel').wait_for()
+        assert "Spielstände" in console_text() and "von vorn" in console_text()
+        verify_dialog_width()
+        pad("a")
+        page.locator('#popup [data-action="os:ota-clean-ask"].sel').wait_for()
+        assert not any(c.args[0]["action"]=="ota-clean" for c in service.call_args_list)
+        pad("a")
+        pad("right")
+        page.locator('#popup [data-action="os:ota-clean"].sel').wait_for()
+        pad("a")
+        page.get_by_text("Teil-Download entfernt",exact=False).wait_for()
+        assert not page.locator('#popup [data-action="os:ota-clean-ask"]').count()
+        assert "46.927 MiB" in console_text()
+        assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="ota-clean"]==[
+            {"action":"ota-clean","confirm":"yes","token":"a"*64}]
+        page.keyboard.press("Escape")
+        print("OK · Storage meters, safe gamepad cancel and explicit partial update removal")
         print("OK · Background storage warning, both update targets, MiB breakdown and explicit resize confirmation")
         tap("leave")
         popup("os:reboot")
@@ -1595,6 +1623,15 @@ def main():
                     return local(req)
             if req["action"]=="ota-beta":beta=not beta
             if req["action"]=="ota-rollback":return dict(ok=end_rollback.wait(12))
+            if req["action"]=="ota-clean" or (req["action"]=="ota-storage" and getattr(server,"test_partial",False)):
+                removed=req["action"]=="ota-clean"
+                if removed:server.test_partial=False
+                free=46927 if removed else 46671
+                return dict(ok=True,slot="B",freeMiB=free,total=53.6,max=54,expand=False,expandableBytes=0,
+                            freeBytes=free*1048576,totalBytes=54886*1048576,
+                            bootFreeMiB=1306,bootTotalMiB=3072,bootFreeBytes=1306*1048576,bootTotalBytes=3072*1048576,
+                            removedBytes=256*1048576 if removed else 0,
+                            cleanupBytes=0 if removed else 256*1048576,cleanupToken="" if removed else "a"*64)
             if req["action"]=="ota-storage":
                 return dict(ok=True,slot="B",free=0.1,freeMiB=127,bootFreeMiB=45,total=2,max=58,expand=True)
             if req["action"]=="ota-grow":
