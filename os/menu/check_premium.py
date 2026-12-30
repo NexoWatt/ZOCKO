@@ -109,10 +109,8 @@ def exercise(browser, width, height, configured):
     press("page:7")
     page.locator(".hub-heading").filter(has_text="Raspberry Pi 5").wait_for()
     assert button("hub:sort").is_visible()
-    press("play:open")
-    assert button("games:android").is_visible() and not button("play:store").count()
-    assert button("play:web:play_apps").count() == 1
-    pad("b")
+    assert button("games:linux").is_visible()
+    assert button("media:open").is_visible()
     press("hub:filter:3")
     labels = page.locator(".hub-grid").inner_text()
     assert "Nintendo 64" in labels and "RetroArch" not in labels

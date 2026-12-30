@@ -168,21 +168,12 @@ def _window(xid):
     app = re.search(rb'^WM_CLASS = "[^"\n]*", "([^"\n]{1,160})"$', props, re.M)
     pid = re.search(rb'^_NET_WM_PID = ([1-9][0-9]{0,9})$', props, re.M)
     mode = re.search(rb'^_NET_WM_WINDOW_TYPE = (.*)$', props, re.M)
-    if (not app or app[1] == b'ZockoConsole'
+    if (not app or not pid or app[1] == b'ZockoConsole'
             or mode and mode[1] != b'_NET_WM_WINDOW_TYPE_NORMAL'
             or re.search(rb'^WM_TRANSIENT_FOR(?: = |: window id # )', props, re.M)
             or re.search(rb'^WM_WINDOW_ROLE = "(?:pop-up|popup|bubble)"$', props, re.M)):
         return
-    if app[1] == b'Weston Compositor':
-        # Weston/X11 has no _NET_WM_PID. Verify the local owner via XRes.
-        import android_session
-        host_pid = android_session.window_pid(xid)
-        if not host_pid:
-            return
-    elif pid:
-        host_pid = int(pid[1])
-    else:
-        return
+    host_pid = int(pid[1])
     isolated = _arm_steam is not None and re.fullmatch(rb'steam_app_[1-9][0-9]{0,9}', app[1], re.I)
     if isolated:
         host_pid = _steam_host_pid(host_pid)

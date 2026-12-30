@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     assert has('hub:web:xbox') and 'Xbox Cloud' in panel()
     tap('dismiss')
     tap('hub:sample:pc')
-    assert 'Heroic' in grid() and 'Google Play im Web' in grid()
+    assert 'Heroic' in grid() and 'Streaming' in grid()
     tap('hub:details:app_steam')
     assert has('hub:setup:app_steam')
     tap('dismiss')
@@ -63,9 +63,21 @@ with sync_playwright() as pw:
     tap('hub:sample:pc')
     assert 'PlayStation 2' in grid() and 'PCSX2' not in grid() and 'RetroArch' not in grid()
     tap('hub:sample:web')
+    tap('retro:system:n64')
+    assert has('retro:launch:retroarch') and not has('retro:launch:m64plus')
+    tap('retro:launch:retroarch')
+    tap('retro:setup:retroarch')
+    assert 'www.retroarch.com' in panel() and has('portal:tab')
+    tap('dismiss')
     tap('hub:filter:0')
-    assert 'Bei Google Play' not in grid()
-    tap('hub:sample:android')
+    for sample in ['web', 'pc', 'pi', 'rp6', 'android']:
+        tap('hub:sample:'+sample)
+        assert has('media:open') and not p.locator('[data-action^="play:"]').count()
+        assert 'Google Play' not in grid() and 'Nintendo' not in grid()
+        tap('book:accounts')
+        assert has('book:account:app_ps') and has('book:account:app_xbox')
+        assert 'Google Play' not in panel() and 'Nintendo' not in panel()
+        tap('dismiss')
     p.add_init_script("""if(location.protocol==='file:'){
       window.calls=[];window.Pad={
         status:()=>JSON.stringify({online:true,battery:65}),

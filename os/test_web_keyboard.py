@@ -134,6 +134,7 @@ class KeyboardBridge(unittest.TestCase):
     def _mock_keyboard(page):
         page.add_init_script("""
             window.calls = [];
+            window.auth = 0;
             window.hides = 0;
             window.accept = true;
             window.confirmations = [];
@@ -146,6 +147,7 @@ class KeyboardBridge(unittest.TestCase):
             window.chrome.runtime = {
                 id:'test', onMessage:{addListener: f => window.receiver=f},
                 sendMessage: async msg => {
+                    if(msg==='auth'){ ++window.auth; return ask('confirmLogin'); }
                     if(msg==='hide'){ ++window.hides; return true; }
                     calls.push(msg);
                     if(msg!=='show')return true;
@@ -250,6 +252,69 @@ class KeyboardBridge(unittest.TestCase):
             self.assertEqual(page.evaluate("calls"), [])
             self.assertEqual(frame.evaluate("confirmations"), [[None, True]] * 2)
             self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_xbox_google_chooser_redirect_and_popup(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            ctx = page.context
+            ctx.set_default_timeout(4500)
+            self._mock_keyboard(ctx)
+            ctx.add_init_script((EXT / 'page.js').read_text())
+            def fixture(route):
+                if route.request.url.endswith('/embed'):
+                    return route.fulfill(content_type="text/html", body="""
+                        <iframe src="https://accounts.google.com/AccountChooser"></iframe>""")
+                if route.request.url == "https://login.live.com/":
+                    body = """<button onclick="window.open('https://accounts.google.com/AccountChooser',
+                        'signin','popup,width=700')">Login</button>"""
+                else:
+                    body = """<button onclick="mail.focus()">Account</button>
+                        <input id=mail type=email>
+                        <input id=secret type=password style="opacity:0">
+                        <input id=otp autocomplete=one-time-code inputmode=numeric>"""
+                route.fulfill(content_type="text/html", body=body)
+            ctx.route("**/*", fixture)
+            for origin in ['http://accounts.google.com','https://accounts.google.com.example.org',
+                           'https://accounts.google.com:8443']:
+                page.goto(origin+'/')
+                page.evaluate('mail.focus()')
+                page.wait_for_timeout(90)
+                self.assertEqual(page.evaluate('[auth,calls,ask("confirmLogin")]'), [0,[],False])
+            for origin, expected in [('https://www.xbox.com',True), ('https://unrelated.invalid',False)]:
+                page.goto(origin+'/embed')
+                frame = page.frames[1]
+                frame.locator('button').focus()
+                frame.wait_for_function('document.hasFocus()')
+                self.assertEqual(frame.evaluate('ask("confirmLogin")'), expected)
+                self.assertEqual(frame.evaluate('auth'), int(expected))
+            def exercise(chooser):
+                chooser.wait_for_function('auth===1')
+                self.assertEqual(chooser.evaluate('calls'), [])
+                chooser.keyboard.press('Tab')
+                chooser.keyboard.press('Enter')
+                chooser.wait_for_function('calls.length===1')
+                chooser.evaluate("secret.focus();setTimeout(()=>secret.style.opacity='1',140)")
+                chooser.wait_for_function('calls.length===2')
+                chooser.keyboard.press('Tab')
+                chooser.wait_for_function('calls.length===3')
+                self.assertEqual(chooser.evaluate('[auth,calls,confirmations]'), [1,['show']*3,[[None,True]]*3])
+            page.goto('https://accounts.google.com/AccountChooser')
+            exercise(page)
+            page.goto('https://login.live.com/')
+            page.wait_for_function('auth===1')
+            with page.expect_popup() as popup:
+                page.locator('button').click()
+            chooser = popup.value
+            chooser.wait_for_url('https://accounts.google.com/AccountChooser')
+            self.assertTrue(chooser.evaluate('window.opener !== null'))
+            exercise(chooser)
+            chooser.close()
+            page.wait_for_function('document.hasFocus()')
+            self.assertEqual(page.evaluate('calls'), [])
             browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
@@ -666,72 +731,6 @@ class KeyboardBridge(unittest.TestCase):
             page.keyboard.press("Enter")
             self.assertEqual(page.locator("body > div").count(), 1)
             self.assertEqual(errors, [])
-            browser.close()
-
-    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
-    def test_play_openttd(self):
-        """A separate trusted click, including a product opened via same-document search."""
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
-            page = browser.new_page(has_touch=True)
-            page.set_default_timeout(5000)
-            errors = []
-            page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
-                <!doctype html><meta charset="utf-8">
-                <button id="google" onclick="window.original=true">Installieren</button>"""))
-            page.goto("https://play.google.com/store/search?q=fixture")
-            page.evaluate("""() => {
-                window.calls = [];
-                window.chrome = window.chrome || {};
-                window.chrome.runtime = {
-                  id:'self', onMessage:{addListener:cb=>window.receiver=cb},
-                  sendMessage:async msg=>{
-                    let confirmed;
-                    receiver('confirm-play-openttd',{id:'self'},answer=>confirmed=answer);
-                    calls.push([msg,confirmed]);
-                    return true;
-                  }
-                };
-                // Test-only access to the script's closed shadow root.
-                const original=Element.prototype.attachShadow;
-                Element.prototype.attachShadow=function(o){
-                    window.localRoot=original.call(this,o);
-                    return localRoot;
-                };
-            }""")
-            page.add_script_tag(content=(EXT / "play.js").read_text())
-            host = page.locator("body > aside")
-            self.assertEqual(host.count(), 0)
-            detail = "/store/apps/details?id=org.openttd.sdl"
-            def visit(path):
-                page.evaluate("p=>history.pushState(null, '', p)", path)
-            for path in (detail+".other",detail+"&id=other",detail.replace("details","details/")):
-                visit(path)
-                self.assertEqual(host.count(), 0)
-            visit(detail+"&hl=de&token=private#fixture")
-            rect = host.bounding_box()
-            self.assertGreaterEqual(rect["height"],44)
-            self.assertIn("ZOCKO · Linux-Version",page.evaluate("localRoot.textContent"))
-            page.evaluate("localRoot.querySelector('button').click()")
-            page.locator("#google").click()
-            self.assertTrue(page.evaluate("window.original"))
-            self.assertEqual(page.evaluate("calls"),[])
-            page.mouse.click(rect["x"]+50,rect["y"]+26)
-            page.touchscreen.tap(rect["x"]+50,rect["y"]+26)
-            page.keyboard.press("Enter")
-            self.assertEqual(page.evaluate("calls"),[["play-openttd",True]]*3)
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            self.assertEqual(host.count(),0)
-            visit("/store/apps")
-            visit(detail)
-            self.assertEqual(host.count(),1)
-            visit("/store/apps/details?id=another")
-            self.assertEqual(host.count(),0)
-            self.assertEqual(page.evaluate("calls"),[["play-openttd",True]]*3)
-            self.assertEqual(errors,[])
             browser.close()
 
 

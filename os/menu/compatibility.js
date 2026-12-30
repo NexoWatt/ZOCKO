@@ -4,7 +4,6 @@
 window.zockoCompatibility=(()=>{
  const minimum=window.zockoMinimum||{};
  function check(a,profile){
-   if(a.localId?.startsWith('waydroid:'))return;
    const id=a.steamId||a.id?.match(/^steam:(\d+)$/)?.[1];
    if(!id)return;
    const meta=minimum[id], cached=profile.requirements?.[id];

@@ -33,12 +33,45 @@ class Bridge(unittest.TestCase):
         return keyboard.requested(self.fd, since, now, target=xid)
 
     def test_all_messages_only_reach_the_original_window(self):
-        for data, action in ((keyboard.SHOW, "keyboard"), (keyboard.MENU, "menu"), (keyboard.HIDE, "hide")):
+        for data, action in ((keyboard.SHOW, "keyboard"), (keyboard.MENU, "menu"), (keyboard.HIDE, "hide"),
+                             (keyboard.AUTH, "login")):
             self.assertTrue(self.native(data))
             self.assertIsNone(self.receive(456))
             self.assertIsNone(self.receive())
             self.assertTrue(self.native(data))
             self.assertEqual(self.receive(), action)
+
+    def test_account_chooser_and_autofocus_share_a_tick(self):
+        from browser_bar import Navigation
+        nav = Navigation(main_stream=True)
+        nav.game = True
+        def read():
+            return keyboard.requested(self.fd, 10, 10.2, target=123, on_login=nav.login)
+        self.active.return_value = 456
+        self.assertTrue(self.native(keyboard.AUTH))
+        self.assertIsNone(read())
+        self.assertTrue(nav.game)
+        self.active.return_value = 123
+        for pair in [(keyboard.AUTH, keyboard.SHOW), (keyboard.SHOW, keyboard.AUTH)]:
+            nav.game = True
+            for action in pair:
+                self.assertTrue(self.native(action))
+            self.assertEqual(nav.field(read(), False), 'open')
+            self.assertTrue(nav.automatic)
+            self.assertFalse(nav.game)
+            self.assertTrue(self.native(keyboard.HIDE))
+            self.assertEqual(nav.field(read(), True), 'close')
+            self.assertEqual(nav.route('next', []), 'Tab')
+            self.assertEqual(nav.route('ok', []), 'Return')
+            self.assertTrue(nav.handoff('playing', False))
+
+    def test_account_chooser_keeps_manual_mode_and_non_stream_windows(self):
+        from browser_bar import Navigation
+        for nav in [Navigation(), Navigation(steam=True), Navigation(pairing=True), Navigation(main_stream=True)]:
+            nav.manual = nav.main_stream
+            nav.game = True
+            nav.login()
+            self.assertTrue(nav.game)
 
     def test_only_last_message_for_this_window_counts(self):
         self.assertTrue(self.native(keyboard.SHOW))

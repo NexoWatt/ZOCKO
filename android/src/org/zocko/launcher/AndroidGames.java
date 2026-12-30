@@ -67,7 +67,7 @@ final class AndroidGames {
     }
 
     static boolean play(Activity host, String id) {
-        if (!AndroidAppPolicy.validPackage(id)) return false;
+        if (!AndroidAppPolicy.allowedPackage(id)) return false;
         try {
             if (!enabled(host)) return false;
             // Revalidate after uninstall, suspension or a package update. Never accept

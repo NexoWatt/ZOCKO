@@ -12,19 +12,6 @@ function steamRequest(message, sender) {
   } catch { return false; }
 }
 
-// Only a foreground top-level product can open this fixed review screen.
-// The native host never receives a Google URL, query string or package name.
-function playRequest(message, sender) {
-  if (message !== 'play-openttd' || sender.frameId !== 0 ||
-      typeof sender.documentId !== 'string' || !sender.documentId) return false;
-  try {
-    const page = new URL(sender.url);
-    const ids = page.searchParams.getAll('id');
-    return page.origin === 'https://play.google.com' && !page.username && !page.password &&
-      page.pathname === '/store/apps/details' && ids.length === 1 && ids[0] === 'org.openttd.sdl';
-  } catch { return false; }
-}
-
 // Keep at most one owner in the worker's memory. A late blur in a login
 // iframe must never dismiss a newer request from another document.
 let owner, pending=Promise.resolve();
@@ -39,6 +26,19 @@ async function foreground(tab) {
 }
 function keyboard(payload) {
   return chrome.runtime.sendNativeMessage('org.zocko.keyboard',payload);
+}
+// Use Chromium's sender metadata and re-confirm the same live document.
+// Only the fixed mode hint crosses the native boundary.
+const loginOrigins=new Set(['https://accounts.google.com','https://login.live.com',
+  'https://account.live.com','https://login.microsoftonline.com','https://account.xbox.com']);
+async function loginRequest({tab,frameId,documentId,origin,url}) {
+  if(!Number.isInteger(frameId)||frameId<0||typeof documentId!=='string'||!documentId||!loginOrigins.has(origin))return false;
+  const page=new URL(url);
+  if(page.protocol!=='https:'||page.origin!==origin||page.username||page.password||
+     !await foreground(tab)||
+     await chrome.tabs.sendMessage(tab.id,'confirmLogin',{documentId,frameId})!==true||
+     !await foreground(tab))return false;
+  return keyboard({auth:true});
 }
 async function fieldRequest(message,sender) {
   const {tab,documentId,frameId}=sender;
@@ -64,16 +64,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.id!==chrome.runtime.id||!sender.tab?.active)return;
   const tab=sender.tab;
   const steam=steamRequest(message,sender);
-  const play=playRequest(message,sender);
-  if(!steam&&!play&&!['show','hide','menu'].includes(message))return;
+  if(!steam&&!['show','hide','menu','auth'].includes(message))return;
   queue(async()=>{
+    if(message==='auth')return loginRequest(sender);
     if(message==='show'||message==='hide')return fieldRequest(message,sender);
     if(!await foreground(tab))return false;
-    if(play){
-      const target={documentId:sender.documentId,frameId:0};
-      if(await chrome.tabs.sendMessage(tab.id,'confirm-play-openttd',target)!==true||!await foreground(tab))return false;
-      return chrome.runtime.sendNativeMessage('org.zocko.steam',{play:'openttd'});
-    }
     if(steam)return chrome.runtime.sendNativeMessage('org.zocko.steam',{steam:message.steam});
     return keyboard({menu:true});
   }).then(result=>reply(result===true));

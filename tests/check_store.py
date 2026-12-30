@@ -12,9 +12,15 @@ index = {a['id']: a for a in apps}
 releases = {a['id']: a['steamId'] for a in apps if a.get('classic')}
 assert len(releases) == len(set(releases.values())) == 12
 assert not any(k.startswith('pick_') or k in {'arcadefree', 'freegames', 'homebrew', 'shop_play'} for k in index)
+assert {a['id'] for a in apps if a.get('group') == 'Shops'} == {'shop_xbox','shop_ps','shop_steam','shop_epic','shop_gog'}
+assert all('playId' not in a and not a['id'].startswith(('play_', 'playfor_')) for a in apps)
+assert all(a.get('steamId') for a in apps if a['kind'] == 'Titel')
+for marker in ('play.google.com', 'market://', 'com.android.vending', 'com.nintendo.', 'nintendo.com',
+               'Google Play', 'Nintendo Switch', 'Nintendo eShop', 'Super Mario Run'):
+    assert marker not in json.dumps(apps), marker
 for key, steam in releases.items():
     assert index['shopfor_' + key]['url'] == f'https://store.steampowered.com/app/{steam}/'
-    assert index[key]['kind'] == 'Titel' and not index[key].get('playId')
+    assert index[key]['kind'] == 'Titel'
     gog = index[key].get('gogListing')
     if gog:
         assert index[gog]['url'].startswith('https://www.gog.com/de/game/')

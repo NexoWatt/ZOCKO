@@ -1,4 +1,4 @@
-"""Actual staged OS UI with local fixtures. No Google account, purchases or installs."""
+"""Native OpenTTD in the staged OS menu. No downloads or installation."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -12,7 +12,7 @@ def test(browser, arch, model):
     page = browser.new_page(viewport={"width":1280, "height":720}, has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     page.set_default_timeout(6500)
-    errors, calls, opened, pending = [], [], [], []
+    errors, calls, opened = [], [], []
     page.on("pageerror", lambda exc: errors.append(exc.stack))
     game = dict(id="openttd", name="OpenTTD", source="Alpine Linux", mb=480,
                 installed=False, available=True, detail="Maus und Tastatur")
@@ -31,8 +31,6 @@ def test(browser, arch, model):
         if req.url.endswith("/os"):
             body = req.post_data_json
             action = body["action"]
-            if action == "web-action":
-                return route.fulfill(json=dict(ok=True, menu=pending.pop() if pending else ""))
             if action.startswith("native-"):
                 calls.append(body)
                 if action == "native-install":
@@ -56,62 +54,44 @@ def test(browser, arch, model):
     tile = page.locator('#book-grid [data-item="game_openttd"]')
     expect(tile).to_contain_text("Auf ZOCKO installieren")
     tile.tap()
-    expect(item("games:native:openttd")).to_be_visible()
-    pad("b")
-    item("page:7","body").tap()
-    item("play:open","main").tap()
-    expect(page.locator(".hub-heading")).to_contain_text(model)
-    item("play:devices","main").tap()
-    expect(page.locator("#popup")).to_contain_text("In Menüs anzeigen")
-    expect(item("games:android")).to_have_count(1 if arch=="arm64" else 0)
-    with page.expect_response("**/api/launch"):
-        item("play:web:play_devices").tap()
-    assert opened == [{"id":"web:play_devices"}]
-    item("play:games","main").tap()
-    item("play:details:game_brawl","main").tap()
-    expect(page.locator("#popup")).to_contain_text("keine direkte Linux-Installation")
-    assert not page.locator('#popup [data-action^="games:native"]').count()
-    pad("b")
-    item("play:details:game_openttd","main").tap()
     expect(item("games:native:openttd")).to_have_text("Auf ZOCKO installieren")
     for w,h in ((960,540),(1280,720),(3840,2160),(1280,720)):
         page.set_viewport_size({"width":w,"height":h})
         assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1")
-    pad("a")
+    item("games:native:openttd").tap()
     expect(item("games:install:openttd")).to_be_visible()
     pad("b")
-    # Browser handoff may only open the status screen. Cancel must be harmless.
+    # The Apps shortcut must also respect the storage check and confirmation.
+    item("page:7","body").tap()
+    expect(page.locator(".hub-heading")).to_contain_text(model)
     game.update(available=False, reason="480 MiB freier Speicher erforderlich.")
-    pending.append("play-openttd")
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    item("games:linux","main").tap()
+    item("games:native:openttd").tap()
     expect(item("os:ota-storage")).to_be_visible()
     assert not item("games:install:openttd").count()
     pad("b")
     game.update(available=True, reason="")
-    pending.append("play-openttd")
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    item("games:linux","main").tap()
+    item("games:native:openttd").tap()
     item("games:install:openttd").tap()
     expect(page.locator("#popup")).to_contain_text("480 MiB")
     assert page.locator("#popup .sel").inner_text() == "Zurück"
     assert calls and all(c=={"action":"native-status"} for c in calls)
-    assert len(opened)==1
+    assert not opened
     item("games:yes-install:openttd").tap()
     expect(item("games:play:openttd")).to_have_text("Jetzt spielen", timeout=10000)
     assert [c for c in calls if c["action"]!="native-status"] == [
         dict(action="native-install",id="openttd",confirm="yes")]
-    item("dismiss").tap()
-    item("play:details:game_openttd","main").tap()
-    expect(item("games:play:openttd")).to_have_text("Auf ZOCKO spielen")
-    item("games:play:openttd").tap()
+    pad("a")
     expect(page.locator("#popup")).to_be_hidden()
-    assert calls[-1] == dict(action="native-play",id="openttd")
+    assert calls[-1] == dict(action="native-play",id="openttd") and not opened
     item("page:1","body").tap()
     item("filter:2","main").tap()
     expect(page.locator('#book-grid [data-item="zlocal:native:openttd"]')).to_have_count(1)
     expect(tile).to_have_count(0)
     assert not errors, errors
     page.close()
-    print("OK", arch, "Play devices, local Linux edition, space, confirmation, launch")
+    print("OK", arch, "OpenTTD library, Linux games, space, confirmation, launch")
 
 
 with sync_playwright() as pw:

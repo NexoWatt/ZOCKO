@@ -1,5 +1,4 @@
-"""Opt-in Android library and a simulated Waydroid provider on ARM Linux."""
-import json
+"""Opt-in Android library, including stale entries from an older host."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -25,6 +24,10 @@ with sync_playwright() as pw:
         androidGames:()=>JSON.stringify({enabled,games:present?[
           {id:'org.example.game',name:'Probe <svg onload=bad()>'},
           {id:'org.example.game',name:'Duplicate'},
+          {id:'com.nintendo.zara',name:'Super Mario Run'},
+          {id:'com.nintendo.znca',name:'Nintendo Switch'},
+          {id:'com.android.vending',name:'Play Store'},
+          {id:'com.google.android.play.games',name:'Play Games'},
           {id:'intent://example.org',name:'Invalid'},
           {id:'org.invalid:package',name:'Invalid'}]:[]}),
         playAndroidGame:id=>{calls.push(id);return present},
@@ -72,27 +75,6 @@ with sync_playwright() as pw:
     tiles.wait_for(state="detached")
     assert not p.evaluate("enabled")
 
-    prefix = "http://127.0.0.1:38764/" + "a" * 30 + "/"
-    games = [{"id": "waydroid:com.unciv.app", "name": "Unciv"}]
-    data = {"platform": "linux", "apps": [], "androidGames": games,
-            "hardware": {"model": "Linux ARM64", "arch": "arm64", "ramMiB": 8192}}
-    actions = []
-
-    def launch(route):
-        actions.append(json.loads(route.request.post_data)["id"])
-        route.fulfill(json={"ok": True})
-
-    p.route(prefix, lambda r: r.fulfill(path=page, content_type="text/html"))
-    p.route(prefix + "api/apps", lambda r: r.fulfill(json=data))
-    p.route(prefix + "api/update", lambda r: r.fulfill(json={"state": "none"}))
-    p.route(prefix + "api/launch", launch)
-    p.goto(prefix, wait_until="networkidle")
-    tap("page:1")
-    tap("filter:2")
-    assert not p.locator('[data-action="apc:installed"]').count()
-    with p.expect_response(prefix + "api/launch"):
-        p.locator('[data-item="game_unciv"]').tap()
-    assert actions == [games[0]["id"]]
     assert not errors, errors
     browser.close()
-    print("OK · optional Android games, confirmation, removal, local Waydroid launch on ARM")
+    print("OK · optional Android games, package filtering, confirmation and removal")

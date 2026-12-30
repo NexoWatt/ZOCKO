@@ -6,12 +6,13 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 src = root / 'src/org/zocko/launcher'
-# Every installed-title hint must map to the exact package in the bundled catalog.
+# Keep the mobile media packages in sync with their local tiles. TV variants share the same IDs.
 catalog = json.loads((root.parent / 'linux/catalog.json').read_text(encoding='utf-8'))['apps']
 policy = (src / 'AndroidAppPolicy.java').read_text(encoding='utf-8')
-titles = policy.split('static String titleId(', 1)[1].split('\n    }', 1)[0]
-assert sorted(re.findall(r'case "([^"]+)": return "([^"]+)";', titles)) == sorted(
-    (app['playId'], app['id']) for app in catalog if app.get('playId'))
+services = policy.split('static String service(', 1)[1].split('\n    }', 1)[0]
+assert sorted(re.findall(r'case "([^"]+)": .*?return "([^"]+)";', services)) == sorted(
+    (app['mediaPackage'], app['id']) for app in catalog if app.get('mediaPackage'))
+assert all('playId' not in app for app in catalog)
 android = '{http://schemas.android.com/apk/res/android}'
 manifest = ET.parse(root / 'AndroidManifest.xml')
 activities = {node.get(android+'name'): node for node in manifest.findall('.//activity')}
@@ -46,7 +47,8 @@ for name in ('BrowserActivity', 'StreamActivity', 'WinActivity'):
                       'WindowInsetsController'):
         assert forbidden not in screen and (name == 'StreamActivity' or forbidden not in code), (name, forbidden)
 pad = (src / 'Pad.java').read_text()
-for method in ('playStoreAvailable', 'openPlayStore', 'androidApps', 'showAndroidApps', 'launchAndroidApp'):
+assert 'playStoreAvailable' not in pad and 'openPlayStore' not in pad
+for method in ('androidApps', 'showAndroidApps', 'launchAndroidApp'):
     bridge = pad.split(' ' + method + '(', 1)[1].split('\n    }', 1)[0]
     assert 'host.foregroundLauncher()' in bridge, method
 assert 'StreamActivity.open(host, app.optString("url"), false, app.optString("kind"))' in pad

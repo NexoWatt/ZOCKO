@@ -46,8 +46,6 @@ assert len(apps) == len(catalog['apps'])
 for app in catalog['apps']:
     if app.get('steamId'):
         assert app['steamId'].isascii() and app['steamId'].isdecimal() and 'shopfor_'+app['id'] in apps
-    if app.get('playId'):
-        assert 'playfor_'+app['id'] in apps
     assert set(app.get('links', [])) <= apps
     assert set(app.get('routes', [])) <= apps
     if app.get('group') == 'Shops':
@@ -100,7 +98,7 @@ tokens = {
     'CHIPGAMES': script_json([row for row, raw in sd_pack.community()]),
     'FONTS': ''.join(fonts()), 'MARK': read('design/mark.svg'), 'TYPE': read('design/type.svg'),
     'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css') + '\n' + read('design/apps.css') + '\n' + read('design/library.css') + '\n' + read('design/pc.css') + '\n' + read('design/console.css') + '\n' + read('design/controller.css') + '\n' + read('design/quality.css') + '\n' + read('design/artwork.css') + '\n' + read('design/store.css'),
-    'CONTROL': read('retro/controller.js'), 'LOGIC': 'window.ZArtwork='+script_json(covers)+';\n'+read('design/rom-art.js') + '\n' + read('design/artwork.js') + '\n' + read('design/center.js') + '\n' + read('design/store.js') + '\n' + read('design/quality.js') + '\n' + read('design/console.js') + '\n' + read('design/pc.js') + '\n' + read('design/android-pc.js') + '\n' + read('design/library.js') + '\n' + read('design/remote.js') + '\n' + read('design/portal.js') + '\n' + read('design/webplay.js') + '\n' + read('design/browser.js') + '\n' + read('design/google-play.js') + '\n' + read('design/apps.js') + '\n' + read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
+    'CONTROL': read('retro/controller.js'), 'LOGIC': 'window.ZArtwork='+script_json(covers)+';\n'+read('design/rom-art.js') + '\n' + read('design/artwork.js') + '\n' + read('design/center.js') + '\n' + read('design/store.js') + '\n' + read('design/quality.js') + '\n' + read('design/console.js') + '\n' + read('design/pc.js') + '\n' + read('design/android-pc.js') + '\n' + read('design/library.js') + '\n' + read('design/remote.js') + '\n' + read('design/portal.js') + '\n' + read('design/webplay.js') + '\n' + read('design/browser.js') + '\n' + read('design/media-apps.js') + '\n' + read('design/apps.js') + '\n' + read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
     'SDPACK': script_json(dict(name=sd_pack.ARCHIVE, data=base64.b64encode(sd_bytes).decode('ascii'))),
     'PORTS': read('retro/sprung.js') + '\n;\n' + read('retro/kurvenwind.js') + '\n;\n' +
              read('retro/bogenbucht.js') + '\n;\n' + read('retro/chip8.js') + '\n;\n' + read('retro/schip-demo.js'),

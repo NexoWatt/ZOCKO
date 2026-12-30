@@ -22,7 +22,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
      if(!Array.isArray(data.games)){scanFailed=true;return}
      if(!enabled)return;
      for(const g of data.games){
-       if(typeof g?.id!=='string'||g.id.length>255||!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/i.test(g.id)||
+       if(!window.ZAndroidPC.validPackage(g?.id)||
           typeof g.name!=='string'||installed.has(g.id))continue;
        const name=g.name.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,120);
        installed.set(g.id,{id:'droid:'+g.id,name:name||g.id,kind:'Android · Installiert',
@@ -155,3 +155,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
  }
  return {action,allowed,view,sync,games,hasAndroidGames};
 };
+// Apply the same exclusions as the native launcher to older inventories and saved IDs.
+window.ZAndroidPC.validPackage=id=>typeof id==='string'&&id.length<=255&&
+ /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/i.test(id)&&
+ !/^com\.(?:android\.vending$|google\.android\.(?:play\.|gms$|gsf$)|nintendo\.)/i.test(id);

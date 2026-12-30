@@ -3,11 +3,11 @@ const osSessions=(()=>{
  let active=null, parked=null, busy=false, loading=false, generation=0, starting=false, recheck;
  const selected=()=>parked||active;
  const waiting=s=>s.starting&&s.kind==='stream'&&s.game.startsWith('screen:');
- const endLabel=s=>s.game==='waydroid:home'?'Android schließen':waiting(s)?'Start freigeben':s.kind==='stream'||s.kind==='remote'?'Verbindung beenden':'Spiel beenden';
+ const endLabel=s=>waiting(s)?'Start freigeben':s.kind==='stream'||s.kind==='remote'?'Verbindung beenden':'Spiel beenden';
  let pending=null;
  const item=s=>get(s.game)||get(s.game.replace(/^screen:/,''))||
     (s.game.startsWith('steam:')&&all().find(a=>a.localId===s.game));
- const label=s=>s.name||(s.game==='waydroid:home'?'Android auf dem Pi 5':'')||osStreams.liveTitle(s.game)||item(s)?.name||
+ const label=s=>s.name||osStreams.liveTitle(s.game)||item(s)?.name||
     ({chiaki:'PlayStation',moonlight:'Gaming-PC','screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game])||
     ({stream:'Cloud-Spiel',remote:'Remote Play'}[s.kind])||'Lokales Spiel';
  function describe(s){
@@ -181,7 +181,6 @@ const osSessions=(()=>{
      if(origin!==modal.firstChild)return false;
      const s=selected();
      if(!s)return true;
-     if(s.game==='waydroid:home'&&/^(waydroid|wayapp):/.test(game)&&!s.closing)return true;
      if(s.game===game&&!s.starting){
        await action('play:'+s.id);return false;
      }

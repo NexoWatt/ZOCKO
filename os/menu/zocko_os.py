@@ -469,9 +469,6 @@ def dispatch(request):
     if updates is not None and action in ("android-check", "android-boot"):
         import android_boot
         return android_boot.handle(request, updates)
-    if updates is not None and action in ("droid-status", "droid-install", "droid-start", "droid-stop", "droid-gsf"):
-        import android_host
-        return android_host.handle(request, updates)
     if request == {"action": "usb-announce"}:
         return announce_usb()
     if updates is not None and action and action.startswith("ota-"):
@@ -716,9 +713,6 @@ def request(data):
     if action in ("sessions", "session-resume", "session-end"):
         import game_sessions
         return game_sessions.request(data)
-    if isinstance(action, str) and action.startswith("droid-"):
-        import android_session
-        return android_session.current.handle(data, _system)
     if isinstance(action, str) and action.startswith("remote-"):
         import remote_play
         return remote_play.current.request(data, launch_native)

@@ -12,6 +12,7 @@ ORIGIN = "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
 SHOW = b'{"show":true}'
 MENU = b'{"menu":true}'
 HIDE = b'{"hide":true}'
+AUTH = b'{"auth":true}'
 STAMP = struct.Struct("=cdI")  # action, monotonic timestamp, X11 window
 
 
@@ -68,7 +69,7 @@ def listen(path=PIPE):
         return None  # Manual keyboard must still work.
 
 
-def requested(fd, since, now=None, *, target=None, defer_mode=None):
+def requested(fd, since, now=None, *, target=None, defer_mode=None, on_login=None):
     if fd is None:
         return None
     try:
@@ -91,12 +92,18 @@ def requested(fd, since, now=None, *, target=None, defer_mode=None):
                 continue
             if since <= stamp <= now and now - stamp < 1:
                 # A stream hint must never supersede a keyboard/menu request.
-                if kind in (b"g", b"r"):
+                if kind in (b"g", b"r", b"a"):
                     if target is not None:
-                        mode = "playing" if kind == b"g" else "remote-setup"
+                        mode = {b"g": "playing", b"r": "remote-setup", b"a": "login"}[kind]
                         mode_stamp = stamp
                 elif kind in (b"k", b"m", b"h"):
                     request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
+    # A chooser and an autofocused field can arrive in the same tick.
+    # Process both, without dismissing an already visible keyboard.
+    if mode == "login":
+        if on_login:
+            on_login()
+        return request or mode
     # A same-window automatic keyboard can still be closing when live
     # playback starts. Keep the original timestamp even in a batch with hide.
     if mode and defer_mode and request in (None, "keyboard", "hide"):
@@ -109,7 +116,7 @@ def notify(origin, stream, path=PIPE, *, target=0):
     stamp = time.monotonic()
     if origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW)):
         return False
-    kind = {SHOW: b"k", MENU: b"m", HIDE: b"h"}.get(stream.read(len(SHOW)))
+    kind = {SHOW: b"k", MENU: b"m", HIDE: b"h", AUTH: b"a"}.get(stream.read(len(SHOW)))
     return bool(kind and _post(kind, target, path, stamp=stamp))
 
 

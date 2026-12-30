@@ -18,14 +18,11 @@ assert.deepEqual(script.matches, ['https://store.steampowered.com/app/*']);
 assert(!script.all_frames);
 assert(!script.world || script.world === 'ISOLATED');
 assert.deepEqual(manifest.permissions, ['nativeMessaging']);
-const playScript=manifest.content_scripts.find(s=>s.js.includes('play.js'));
-assert.deepEqual(playScript.matches, ['https://play.google.com/*']);
-assert(!playScript.all_frames);
-assert.equal(playScript.world,'ISOLATED');
+assert.deepEqual(manifest.content_scripts.flatMap(s=>s.js), ['focus.js','page.js','steam.js']);
 
 async function testWorker() {
   const calls = [];
-  let listener, active = true, focused = true, fail = false, confirm = true;
+  let listener, active = true, focused = true, fail = false;
   const tab = {id:5,windowId:3,active:true};
   const source = {url,id:'self',frameId:0,tab};
   const chrome = {
@@ -37,12 +34,7 @@ async function testWorker() {
         return true;
       }
     },
-    tabs:{get:async()=>({...tab,active}),sendMessage:async (id,msg,opts)=>{
-      assert.equal(id,tab.id);
-      assert.equal(msg,'confirm-play-openttd');
-      assert.deepEqual(plain(opts),{frameId:0,documentId:'play-doc'});
-      return confirm;
-    }},
+    tabs:{get:async()=>({...tab,active})},
     windows:{get:async()=>({focused})}
   };
   vm.runInNewContext(read('worker.js'), {chrome,URL,importScripts(){}});
@@ -73,24 +65,6 @@ async function testWorker() {
     ['org.zocko.steam',{steam:'730'}],
     ['org.zocko.steam',{steam:'4294967294'}]
   ]);
-  const detail='https://play.google.com/store/apps/details?id=org.openttd.sdl';
-  const play={url:detail,documentId:'play-doc'};
-  const review='play-openttd';
-  for(const bad of [{id:'other'},{frameId:1},{tab:{...tab,active:false}},{documentId:''},
-       ...[detail.replace('https','http'),detail.replace('play.','play.evil.'),
-           detail.replace('play.','user@play.'),detail.replace('.com/', '.com:8080/'),
-           detail.replace('details','details/'),detail+'.other',detail+'&id=org.openttd.sdl',
-           detail.replace('?id','#id'),url].map(url=>({url}))])
-    assert.equal(await send(review,{...play,...bad}),false);
-  for(const invalid of [{play:'openttd'},'play-other',review+':launch'])
-    assert.equal(await send(invalid,play),false);
-  focused=false; assert.equal(await send(review,play),false);
-  focused=true; active=false; assert.equal(await send(review,play),false);
-  active=true; confirm=false; assert.equal(await send(review,play),false);
-  assert.equal(calls.length,2);
-  confirm=true;
-  assert.equal(await send(review,{...play,url:detail+'&hl=de&token=private#example'}),true);
-  assert.deepEqual(calls.slice(2),[['org.zocko.steam',{play:'openttd'}]]);
 }
 
 class Element {
@@ -178,6 +152,6 @@ async function testPage() {
   click(close,close);
   assert(host.removed);
 }
-Promise.all([testWorker(), testPage()]).then(()=>console.log('Steam and Google Play store hand-offs OK'), err=>{
+Promise.all([testWorker(), testPage()]).then(()=>console.log('Steam store hand-off OK'), err=>{
   console.error(err); process.exitCode = 1;
 });

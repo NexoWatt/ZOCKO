@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.23."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.24."""
 from pathlib import Path
 import json
 import shutil
@@ -30,19 +30,8 @@ def backend(text):
     text = change(text, 'import heroicgames', 'import heroicgames\nimport zocko_os\nimport zocko_deck\nfrom steam_account import SteamAccount')
     text = replace_part(text, 'def launch(argv):', 'class ReleaseRateLimit',
                          "def launch(argv, game_id=None, n64='auto', *, session_id=None):\n    return zocko_os.launch_native(argv, game_id, n64, session_id=session_id)\n\n\n")
-    text = change(text, 'return executable("waydroid") if os.environ.get("WAYLAND_DISPLAY") else None',
-                  'import android_session\n    return android_session.current.client()')
-    # A frozen Android guest wakes when the user explicitly opens an app.
-    text = change(text, 'status = output("status")',
-                  'status = re.sub(r"^Container:[ \\t]+FROZEN[ \\t]*$", "Container: RUNNING", output("status"), flags=re.M)')
     text = change(text, "                launch(argv)\n", """                if route == "api/rom":
                     launch(argv, data["id"])
-                elif route == "api/launch" and app.startswith(("waydroid:", "wayapp:")):
-                    import android_session
-                    try:
-                        android_session.current.show(package)
-                    except subprocess.SubprocessError:
-                        return self.error(503, "Android antwortet nicht. Bitte versuche es erneut.")
                 elif (route == "api/launch" and Path(argv[0]).name != "xdg-open"
                       and (app.startswith(("console:", "heroic:"))
                            or app == "geforcenow" or app == "steam" and Path(argv[0]).name == "steamlink")):
@@ -419,7 +408,7 @@ def frontend(text):
    }
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
-                        "return osSystem.view(row,'0.12.23');")
+                        "return osSystem.view(row,'0.12.24');")
     text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
@@ -533,11 +522,10 @@ function showStarter(){showSD()}
  try{
    const r=await hostAPI('os',{action:'web-action'});
    const steam=/^steam:[1-9][0-9]{0,9}$/.test(r?.menu||'');
-   if(!r?.ok||!steam&&!['address','downloads','play-openttd'].includes(r.menu)||!document.hasFocus()||osRollbackPending||
+   if(!r?.ok||!steam&&!['address','downloads'].includes(r.menu)||!document.hasFocus()||osRollbackPending||
       Retro.active||window.jetInput||portal.game()||testing)return;
    if(!modal.hidden)close();
    if(steam)return osFree('title:'+r.menu.slice(6));
-   if(r.menu==='play-openttd')return window.zockoGames.action('native:openttd');
    await act(r.menu==='address'?'browser:show':'os:downloads');
  }catch{}
 });
@@ -729,7 +717,7 @@ async function openCart(a,checkpoint){""")
     text = change(text, "   quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(", """   if(!await osSessions.guard(id))return;
    quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(""")
     text = change(text, " if(!em)return romMenu(a);\n let why=", " if(!em)return romMenu(a);\n if(!await osSessions.guard(a.id))return;\n let why=")
-    text = change(text, "   const res=await hostAPI('launch',{id});\n   if(!res.ok)", """   if((cloud||id==='steam'||/^(steam|wine|waydroid|wayapp|game):/.test(id))&&!await osSessions.guard(id))return false;
+    text = change(text, "   const res=await hostAPI('launch',{id});\n   if(!res.ok)", """   if((cloud||id==='steam'||/^(steam|wine|game):/.test(id))&&!await osSessions.guard(id))return false;
    const res=await hostAPI('launch',{id});
    if(!res.ok)""")
     text = change(text, "if(action.startsWith('free:'))", "if(action.startsWith('session:'))return osSessions.action(action.slice(8));\n if(action.startsWith('free:'))")
@@ -894,8 +882,6 @@ def install(target):
     server.with_name("web_navigation.py").chmod(0o755)
     shutil.copyfile(HERE / "steam_minimum.json", server.with_name("steam_minimum.json"))
     shutil.copyfile(HERE.parent / "android/android_boot.py", server.with_name("android_boot.py"))
-    for helper in ("android_host.py", "android_session.py"):
-        shutil.copyfile(HERE.parent / "android" / helper, server.with_name(helper))
     # Keep the optional Store modules independent of the OS controller list.
     for helper in ("premium_service", "premium_graphics", "premium_backup", "premium_usb",
                    "premium_monitor", "premium_remote_pro", "premium_lan", "premium_link",

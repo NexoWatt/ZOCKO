@@ -179,6 +179,14 @@ class Native(unittest.TestCase):
         exchange(**{**live, "playing":other})
         self.assertEqual(self.handoffs, ["luna","luna"])
 
+    def test_direct_xbox_player_after_login_never_creates_a_history_item(self):
+        self.start("xbox")
+        for changes in ({"video":[0,0]}, {"directReady":1}, {"url":"private"}, {}, {}):
+            msg = {"video":[60,0], "directReady":True, **changes}
+            os.write(self.write, frame(msg))
+            self.assertEqual(self.listing()["games"], [])
+            self.assertEqual(self.handoffs, [] if changes else ["xbox"])
+
     def test_remote_play_changes_mode_only_and_does_not_relock(self):
         self.start("xbox", {"game":XBOX})
         original=self.listing()

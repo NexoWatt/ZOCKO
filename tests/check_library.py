@@ -31,6 +31,9 @@ with sync_playwright() as pw:
         p.set_viewport_size({'width':w,'height':h})
         assert p.evaluate("""() => [...document.querySelectorAll('.book-tools input,.book-tools button,.book-heading button,.book-tabs button,.book-title')].every(b=>{
            const r=b.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>0})"""),(w,h)
+    for term in ('Google Play', 'Mario Run', 'Nintendo eShop', 'Brawl Stars', 'Clash Royale', 'Unciv'):
+        find(term)
+        assert not p.locator('#book-grid [data-item]').count(), term
     find('fortnite')
     assert p.locator('.book-title').count()==1
     title('stream_fortnite')
@@ -75,6 +78,17 @@ with sync_playwright() as pw:
     assert p.locator('.hex-pad button:visible').count()==16
     p.locator('[data-fn="quit"]').first.tap()
     print('OK · profile-aware install offers, search, Cloud, local SUPER-CHIP, import and virtual keypad')
+    # Upgrades must remove defunct shortcuts without discarding disconnected games.
+    retained=['stream_fortnite','game_openttd','rom:0123','droid:org.custom.game','demo:schip','other_offline']
+    removed=['app_nintendo','shop_nintendo','pick_zara','app_play','shop_play','play_apps','playfor_stream_fortnite',
+             'game_unciv','game_clash','game_brawl','droid:com.nintendo.zara','pkg:com.android.vending']
+    p.evaluate('ids=>{for(const key of ["favorites","recent"])localStorage.setItem("zocko."+key,JSON.stringify(ids))}',retained+removed)
+    p.reload()
+    for i,key in [(1,'favorites'),(3,'recent')]:
+        assert p.evaluate('k=>JSON.parse(localStorage.getItem("zocko."+k))',key)==retained
+        tap('page:1')
+        tap('filter:'+str(i))
+        assert p.locator('#book-grid [data-item]').evaluate_all('items=>items.map(a=>a.dataset.item)')==[retained[n] for n in (0,1,4)]
     p.add_init_script("""if(location.protocol==='file:'){
       window.calls=[];window.owned=false;window.Pad={
         status:()=>JSON.stringify({online:true,battery:65}),

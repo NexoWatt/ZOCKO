@@ -13,7 +13,7 @@ import time
 USER = 1000
 RUNTIME = "/run/user/1000"
 FILE = "zocko-web-action"
-ACTIONS = {"address": 1, "downloads": 2, "play-openttd": 4}
+ACTIONS = {"address": 1, "downloads": 2}
 MESSAGE = struct.Struct("=BdI")
 TTL = 5
 
@@ -105,7 +105,7 @@ ORIGIN = "chrome-extension://lfflcljcnbmpeeofpagipgdbndkadcak/"
 
 
 def steam_page(origin, stream):
-    """A trusted gesture on a store page can open a review dialog, never install or start a game."""
+    """A trusted gesture on a store page can open a review dialog, never launch Steam."""
     header = stream.read(4)
     if origin!=ORIGIN or len(header)!=4:
         return False
@@ -113,8 +113,6 @@ def steam_page(origin, stream):
     if not 13<=length<=22:
         return False
     data = stream.read(length)
-    if len(data) == length and data == b'{"play":"openttd"}':
-        return return_to('play-openttd')
     match = re.fullmatch(rb'{"steam":"([1-9][0-9]{0,9})"}',data)
     return bool(len(data)==length and match and return_to("steam",int(match[1])))
 

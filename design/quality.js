@@ -55,16 +55,16 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      return state('installed','Bereit','Start über '+selected.name+'. Je nach Spiel kann Firmware erforderlich sein.',true);
    }
    if(a.localId||a.isGame){
-     const client=a.localId?.startsWith('waydroid:')?'Android · Waydroid':a.localId?'Steam':a.kind;
+     const client=a.localId?'Steam':a.kind;
      if(a.zockoLocal)return state(a.available?'installed':'missing',a.available?client+' · bereit':'Voraussetzung fehlt',a.note,a.available);
      if(hub.profile().steamArm&&client==='Steam')return state('check','Steam · ARM-Test','Installiert. Windows-Titel brauchen ARM64-Proton, Linux-x86-Spiele eine passende FEX-Umgebung.',true);
      return state('installed',client+' · installiert','ZOCKO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
    }
-   const nativeOption=window.zockoGames?.playOption?.(a);
+   const nativeOption=window.zockoGames?.linuxOption?.(a);
    if(nativeOption){
      const local=nativeOption.installed;
      return {kind:local?'installed':'setup', label:nativeOption.button[1], local,
-       note:'Die Linux-Fassung für ZOCKO benötigt kein Google- oder Steam-Konto. Die Installation prüft den freien Speicher.'};
+       note:'Die Linux-Fassung für ZOCKO benötigt kein Steam-Konto. Die Installation prüft den freien Speicher.'};
    }
    if(a.steamId&&hub.profile().steamArm)return state('setup','Steam · ARM-Test','Prüfe für diesen Titel die Grafikvoraussetzungen und die passende Übersetzung. Die Installation ist experimentell.');
    if(a.steamId&&hub.profile().arch==='x86_64'){
@@ -121,7 +121,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      [['quality:open','Gameplay'],['quality:network','Streaming testen'],['dismiss','Schließen']],factsHTML(data));
  }
  function list(page=0){
-   const items=all().filter(a=>isGame(a)&&(!a.playId||a.steamId||a.kind==='Stream'||hub.profile().os!=='android'))
+   const items=all().filter(isGame)
      .sort((a,b)=>Number(b.kind==='Offline')-Number(a.kind==='Offline'));
    const index=Math.max(0,Math.min(Math.ceil(items.length/10)-1,page||0));
    dialog('Spielprofile',host()==='linux'?'ZOCKO zeigt, wie ein Spiel auf diesem Gerät startet. Für Messwerte und eigene Tests wähle ein Spiel oder drücke in der Bibliothek Select.':'Bewertungen sind deine persönlichen Einträge für dieses Gerät. Wähle ein Spiel oder drücke in der Bibliothek Select.',
@@ -143,7 +143,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    if(internal&&v.last&&Number.isFinite(v.last.fps)&&Number.isFinite(v.last.p95))info.push(['Letzter Lauf · '+(v.last.intervals||1)+' Messungen',v.last.fps+' FPS · P95 max. '+v.last.p95+' ms']);
    if(internal)info.push(['Profil',modes[settings(a.id).mode]]);
    const actions=[];
-   const nativeOption=!a.localId&&window.zockoGames?.playOption?.(a);
+   const nativeOption=!a.localId&&window.zockoGames?.linuxOption?.(a);
    if(nativeOption)actions.push(nativeOption.button);
    else if(cap.local||cap.cloud&&online())actions.push(['quality:play:'+a.id,check&&route==='cloud'?'Cloud öffnen':'Spielen']);
    if(check&&a.system&&/^(rom|pack):/.test(a.id))actions.push(['retro:options:'+a.id,'Spieloptionen']);

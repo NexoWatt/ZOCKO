@@ -33,7 +33,7 @@ GRUB = {
 SPDX = "https://codeload.github.com/spdx/license-list-data/tar.gz/refs/tags/v3.26.0"
 SPDX_HASH = "71eb720dffab6a8fd7a0d61f38bf6e8b4ce72cf05e6d21e7be34b8a47a16cd62"
 REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
-BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp", "waydroid", "weston", "lxc"}
+BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
 linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
@@ -266,7 +266,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.23 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.24 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -296,8 +296,6 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
 * distfiles/ enthält die geprüften Originalarchive von Chiaki, Moonlight Qt
   mit den im Rezept genannten Unterprojekten und der verwendeten OpenSSL-Version.
   Für Premium liegen die Originalarchive von libqrencode und libseccomp bei.
-  Für Android auf dem Pi 5 liegen die Quellen von Waydroid, Weston und LXC bei.
-  Die Android-Abbilder werden erst bei der Einrichtung heruntergeladen.
   Die dazugehörigen Build-Rezepte und Patches stehen unter aports/.
   Für Chiaki 2.2.0 gilt laut Originaldatei Lizenzen/chiaki/chiaki/COPYING
   die GNU AGPL Version 3 mit zusätzlicher OpenSSL-Erlaubnis. Der Eintrag
@@ -317,7 +315,7 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.23 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.24 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 * RetroArch/Xbox-aarch64/ enthält die Quellen für die mitgelieferten Pi-Kerne
   xemu und Xenia Edge. Herkunft.tsv nennt die Originaladressen, die SHA-256-Werte

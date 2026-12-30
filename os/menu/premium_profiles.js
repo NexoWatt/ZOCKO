@@ -20,12 +20,8 @@ const premiumProfiles=(()=>{
  function load(i){
    if(!valid(i))return;
    premiumSlot=i;
-   const safe=key=>{
-     const entries=read(key,[]);
-     return Array.isArray(entries)?entries.filter(x=>typeof x==='string'):[];
-   };
-   fav=safe('favorites');
-   recent=safe('recent');
+   fav=readLibraryIds('favorites');
+   recent=readLibraryIds('recent');
    osStreams.loadHistory();
  }
  function hasData(){
