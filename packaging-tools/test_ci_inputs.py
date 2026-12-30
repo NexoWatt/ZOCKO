@@ -75,6 +75,22 @@ class RecipeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 get_recipe(folder/'sources', ('musl', 'community', revision, ""))
 
+    def test_sqlite_revision_offline(self):
+        get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
+        revision = 'eb623da36d9671a3ad661a25d452ce217787c614'
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            with patch.dict(get_recipe.__globals__, urlopen=lambda *_a, **_kw: self.fail("unexpected download")):
+                _, items = get_recipe(folder/'sources', ('sqlite', 'main', revision, ""))
+            self.assertEqual([row[2] for row in items], ['sqlite-autoconf-3540100.tar.gz', 'sqlite-src-3540100.zip'])
+            with self.assertRaises(ValueError):
+                get_recipe(folder/'sources', ('sqlite', 'community', revision, ""))
+
     def test_premium_recipes_offline(self):
         helpers = runpy.run_path(str(HERE.parent / 'os/sources.py'))
         get_recipe = helpers['get_recipe']
