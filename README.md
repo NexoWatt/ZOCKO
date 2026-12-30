@@ -4,17 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.27 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.27)
+## Neu in [ZOCKO OS 0.12.28 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.28)
 
-**Kipu & Taro 1.7.0** behält die Länge aller 64 Level bei. Die Gegner werden von Level zu Level schneller. An den goldenen Helmen erkennst du die Werfer. Sie werfen Nüsse, hüpfende Perlen und explosive Beeren. Mit **B** kannst du Geschosse zurückschicken und rotierende Hindernisse kurz anhalten.
+Der Raspberry Pi 5 startet mit dem Werkstreiber und Werkstakt. Unter **System → Konsole** kannst du beide Einstellungen getrennt testen.
 
-- **Acht Wächter und ein Finale** · Jeder Wächter hat eine eigene Schwachstelle. Locke einen Eiszapfen auf die Kristallrune oder sammle beide Zahnräder, um die Zeit anzuhalten. Die Arena zeigt dir einen Tipp.
-- **Grafik** · Zusätzliche Pflanzen, mehr räumliche Tiefe und weichere Schatten machen die Inseln lebendiger.
-- **Spiel aktualisieren** · Beende das Spiel, wähle unter **System → Softwareupdate** den Kanal **Beta** und installiere das Update. Bestätige **Neustart zum Testen → Jetzt neu starten**. Öffne anschließend **Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren**. Auf dem Pi 5 ist das Paket enthalten. Wähle im nächsten Fenster noch einmal **Aktualisieren**. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Spielanleitung](os/README.md#kipu-und-taro-installieren)
+- **Videotreiber** bietet die ZOCKO Graphics Engine 0.2.0 für unterstützte lokale Spiele. Wähle für den ersten Versuch **Einmal**. Bei Bildfehlern das Spiel schließen und **Werkstreiber** wählen.
+- **3D-Test** vergleicht die Bildzeiten in 720p oder 1080p. Jeder Durchlauf speichert die Ergebnisse lokal.
+- **Übertaktung** bietet 2.800 MHz CPU und 1.050 MHz V3D für einen Teststart. Der nächste normale Neustart stellt den Werkstakt wieder her. Erst nach einem normalen Neustart im Anschluss an das Update ausprobieren. Wegen möglicher Abstürze und Datenverluste nur mit Backup, aktiver Kühlung und geeigneter Versorgung testen. [Anleitung für den Pi 5](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 
-ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen. Die Tests liefen auf dem PC und unter ARM64-Emulation. HDMI-Ton und Bildrate am echten Pi 5 stehen noch zur Prüfung aus.
+ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen. Die Stabilität und die Bildrate bei unterschiedlichen Takten müssen auf dem jeweiligen Pi geprüft werden.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
