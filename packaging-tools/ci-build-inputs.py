@@ -185,6 +185,18 @@ def system(directory):
     if hashlib.sha256(premium).hexdigest() != "2ac3f601fa01b9093020e4fb2ca4b0820e8f9c48906a207486c28d7d9c1eef77":
         raise ValueError("Unexpected Alpine Premium recipes")
     extra_recipes(directory, io.BytesIO(premium), supplied=base_recipes)
+    # Upstream Alpine aports archive for main/musl 1.2.6-r9. Keep the
+    # original bytes for this revision only. Newer APK revisions still
+    # require their own source recipe, as checked by os/sources.py.
+    revision = "f38c79623bcab99467ca6e99bc76a85f6bdd0ba7"
+    encoded = (ROOT / "packaging-tools/alpine-musl.b64").read_bytes()
+    musl = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(musl).hexdigest() != "8db686039f787c37f0d2a0871aeb483b3d6d5d9c6a032f3ab7d82dff737277c1":
+        raise ValueError("Unexpected Alpine musl recipe")
+    recipe = f"musl--{revision}.tar.gz"
+    if recipe not in base_recipes:
+        with (directory / "sources" / recipe).open("xb") as file:
+            file.write(musl)
 
 
 def refresh():
