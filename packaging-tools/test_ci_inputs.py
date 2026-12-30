@@ -59,6 +59,22 @@ class RecipeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 get_recipe(folder/'sources', ('iw', 'community', revision, ""))
 
+    def test_musl_revision_offline(self):
+        get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
+        revision = 'f38c79623bcab99467ca6e99bc76a85f6bdd0ba7'
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            with patch.dict(get_recipe.__globals__, urlopen=lambda *_a, **_kw: self.fail("unexpected download")):
+                _, items = get_recipe(folder/'sources', ('musl', 'main', revision, ""))
+            self.assertEqual([row[2] for row in items], ['musl-1.2.6.tar.gz'])
+            with self.assertRaises(ValueError):
+                get_recipe(folder/'sources', ('musl', 'community', revision, ""))
+
     def test_premium_recipes_offline(self):
         helpers = runpy.run_path(str(HERE.parent / 'os/sources.py'))
         get_recipe = helpers['get_recipe']
