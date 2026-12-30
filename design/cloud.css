@@ -26,3 +26,29 @@
  .cloud-tools input{width:12%}
  .cloud-tools .link{display:none}
 }
+body.keys #cloud-search.sel{border-color:var(--acid);box-shadow:0 0 0 max(2px,.21vw) #0b0c13,0 0 0 max(4px,.45vw) var(--acid);background:#262f47}
+#popup .dialog.cloud-typing{width:min(94vw,48em);padding:1.55em}
+#popup .cloud-typing h2{margin-bottom:.2em}
+#popup .cloud-typing p{margin:.4em 0 .85em}
+#cloud-draft{display:block;white-space:pre;overflow:hidden;padding:.6em .8em;border-radius:.55em;background:#0a1021;border:1px solid var(--line);font-size:1.2em;line-height:1.3}
+#cloud-draft:empty:before{content:'Suchbegriff eingeben …';color:var(--muted)}
+#cloud-draft:after{content:'';display:inline-block;width:.1em;height:1.05em;vertical-align:-.15em;background:var(--acid)}
+.cloud-keys{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.54em;margin-top:1em}
+#popup .cloud-typing button{display:flex;align-items:center;justify-content:center;min-width:0;height:2.55em;padding:0 .45em;border-radius:.6em}
+#popup .cloud-keys button{padding:0;font-size:1.09em}
+#popup .cloud-typing .actions{margin-top:1.1em;gap:.65em}
+#popup .cloud-typing .actions button{flex:1 0 auto}
+#popup .cloud-typing button.sel{background:var(--acid);color:#101522}
+@media(max-width:600px){
+ #popup .dialog.cloud-typing{padding:1em;width:96vw}
+ .cloud-keys{gap:.42em}
+ #popup .cloud-typing .actions{gap:.55em}
+ #popup .cloud-typing .actions button{font-size:.92em}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #popup .dialog.cloud-typing{padding:.8em 1.15em;font-size:min(2vw,3.55vh);max-height:97vh}
+ #popup .cloud-typing h2{font-size:1.25em}
+ #popup .cloud-typing p{margin:.15em 0 .45em}
+ #popup .cloud-typing .actions,.cloud-keys{margin-top:.65em}
+ #popup .cloud-typing button{height:2.18em}
+}

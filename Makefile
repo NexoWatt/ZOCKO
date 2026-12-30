@@ -227,6 +227,7 @@ test-ui: ui
 	python3 -B os/menu/check_system.py
 	python3 -B os/menu/test_clock_ui.py .
 	python3 -B os/menu/check_clock_launch.py
+	python3 -B os/menu/check_cloud_keyboard.py
 	python3 -B os/menu/check_zge_ui.py .
 	python3 -B os/menu/check_premium.py
 	python3 -B os/menu/check_premium_family.py
