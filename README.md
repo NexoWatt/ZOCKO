@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.26 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.26)
+## Neu in [ZOCKO OS 0.12.27 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.27)
 
-**Kipu & Taro 1.6.0** bringt 64 längere Strecken mit Abzweigungen und 248 Kontrollpunkten. In der Zwischenwelt springt ihr mit **A** ins Portal. Der Vorspann läuft mit 30 Bildern pro Sekunde. Eine Korrektur der Tonausgabe verhindert, dass die Musik und die Spielgeräusche beim Umrechnen der Abtastrate abbrechen.
+**Kipu & Taro 1.7.0** behält die Länge aller 64 Level bei. Die Gegner werden von Level zu Level schneller. An den goldenen Helmen erkennst du die Werfer. Sie werfen Nüsse, hüpfende Perlen und explosive Beeren. Mit **B** kannst du Geschosse zurückschicken und rotierende Hindernisse kurz anhalten.
 
-- **Spiel aktualisieren** · Beende das Spiel, installiere das Systemupdate und wähle nach dem Neustart **Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren**. Auf dem Pi 5 ist das kostenlose Paket enthalten. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Spielanleitung](os/README.md#kipu-und-taro-installieren)
-- **Titelbilder** · Jedes eigene Spiel im ZOCKO-Store hat ein eigenes Titelbild. Es erscheint auch offline in der Bibliothek, im Schnellstart und in der Spielansicht.
-- **Speicherplatz prüfen** · Unter **System → Speicherplatz** siehst du den verfügbaren Platz für Spiele und Updates sowie die freie Kapazität der Startpartition. Abgebrochene Update-Downloads kannst du nach Bestätigung löschen.
+- **Acht Wächter und ein Finale** · Jeder Wächter hat eine eigene Schwachstelle. Locke einen Eiszapfen auf die Kristallrune oder sammle beide Zahnräder, um die Zeit anzuhalten. Die Arena zeigt dir einen Tipp.
+- **Grafik** · Zusätzliche Pflanzen, mehr räumliche Tiefe und weichere Schatten machen die Inseln lebendiger.
+- **Spiel aktualisieren** · Beende das Spiel, wähle unter **System → Softwareupdate** den Kanal **Beta** und installiere das Update. Bestätige **Neustart zum Testen → Jetzt neu starten**. Öffne anschließend **Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren**. Auf dem Pi 5 ist das Paket enthalten. Wähle im nächsten Fenster noch einmal **Aktualisieren**. Auf dem PC bestätigst du den Download. Die drei Speicherplätze bleiben erhalten. [Spielanleitung](os/README.md#kipu-und-taro-installieren)
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 
