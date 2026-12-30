@@ -349,9 +349,9 @@ function osStorageDialog(data,prefix=''){
  osCleanup=data.cleanupBytes>0&&Number.isSafeInteger(data.cleanupBytes)&&/^[a-f0-9]{64}$/.test(data.cleanupToken)?
    {token:data.cleanupToken,amount:osStorageAmount(data.cleanupBytes)}:null;
  const details='<section class="os-storage">'+
-   row('Datenpartition · Spiele und Updates',data.freeBytes,data.totalBytes,
+   row('Datenpartition für Spiele und Updates',data.freeBytes,data.totalBytes,
        Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB',data.total+' GiB')+
-   (Number.isInteger(data.bootFreeMiB)?row('Startpartition · Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
+   (Number.isInteger(data.bootFreeMiB)?row('Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
        data.bootFreeMiB+' MiB',data.bootTotalMiB?gib(data.bootTotalMiB*1048576):''):'')+
    '<small>'+esc(expand)+'</small>'+
    (osCleanup?'<small>Unterbrochener Update-Download · '+esc(osCleanup.amount)+' belegter Speicher</small>':'')+
