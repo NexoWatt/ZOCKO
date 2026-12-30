@@ -7,6 +7,8 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
+from zipfile import ZipFile
 
 import xbox_sources as x
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -99,6 +101,25 @@ class XboxSourcesTests(unittest.TestCase):
         self.enterContext(patch.object(x.cores, "XBOX_PINS", pins))
         entries = x.source_entries(self.root, self.cache, sources.obtain)
         self.assertEqual(entries, x.source_entries(self.root, self.cache, sources.obtain))
+        # Simulate both upstream tarballs being unavailable after retries.
+        backup = self.cache / "backup"
+        with ZipFile(backup, "w") as archive:
+            for path, data in entries.items():
+                archive.writestr(path, data)
+        sha = sources.digest(backup)
+        backup.rename(self.cache / sha)
+        offline = HTTPError("https://example.invalid", 502, "gateway", {}, None)
+        with patch.object(x, "BACKUP_SHA", sha), patch.object(x, "source_file", side_effect=offline):
+            self.assertEqual(entries, x.source_entries(self.root, self.cache, sources.obtain))
+            with patch.dict(x.SOURCES, {"xemu":"0"*64}):
+                with self.assertRaisesRegex(ValueError, "Different source revision"):
+                    x.source_entries(self.root, self.cache, sources.obtain)
+            (self.cache / sha).write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "Cache mismatch"):
+                x.source_entries(self.root, self.cache, sources.obtain)
+        with patch.object(x, "source_file", side_effect=ValueError("Checksum mismatch")):
+            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+                x.source_entries(self.root, self.cache, sources.obtain)
         index = entries.pop("RetroArch/Xbox-aarch64/Herkunft.tsv").decode()
         self.assertEqual(len(entries), 2)
         for path, data in entries.items():

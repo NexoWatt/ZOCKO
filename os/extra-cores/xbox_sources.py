@@ -3,11 +3,14 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 import gzip
 import hashlib
+from http.client import IncompleteRead
 import io
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
 import tarfile
+from urllib.error import URLError
+from zipfile import ZipFile
 
 import zocko_cores as cores
 
@@ -99,6 +102,32 @@ def source_file(path, digest, url, cache, obtain):
     return obtain(cache / digest, url, digest, limit=48 << 20)
 
 
+# Pin from the verified release SHA256SUMS. This ZIP contains the already
+# filtered source members, so its original and packaged hashes are distinct.
+BACKUP_URL = "https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.29/ZOCKO-OS-Quellen.zip"
+BACKUP_SHA = "1d90a1c47421fc6e7cb2b3548338cfa09b408c75b19d0174a6b591e8050504e2"
+
+
+def backup_member(archive, path, digest, url, binary, repacked):
+    prefix = "RetroArch/Xbox-aarch64/"
+    with ZipFile(archive) as source:
+        if source.getinfo(prefix + "Herkunft.tsv").file_size > 128 << 10:
+            raise ValueError("Source index too large")
+        index = source.read(prefix + "Herkunft.tsv").decode("utf-8")
+        rows = [row for row in csv.reader(io.StringIO(index), delimiter="\t") if row and row[0] == path]
+        if len(rows) != 1 or len(rows[0]) != 5:
+            raise ValueError(f"Missing or ambiguous source: {path}")
+        _, original, packaged, origin, core = rows[0]
+        if (original, origin, core) != (digest, url, binary) or (not repacked and packaged != digest):
+            raise ValueError(f"Different source revision: {path}")
+        if source.getinfo(prefix + path).file_size > 48 << 20:
+            raise ValueError(f"Backup too large: {path}")
+        data = source.read(prefix + path)
+        if not data or hashlib.sha256(data).hexdigest() != packaged:
+            raise ValueError(f"Bad backup member: {path}")
+        return data
+
+
 def source_entries(staged, cache, obtain):
     if set(cores.XBOX_PINS) != set(SOURCES):
         raise ValueError("Missing source archive pin")
@@ -122,8 +151,14 @@ def source_entries(staged, cache, obtain):
 
     def fetch(path):
         digest, url = records[path]
-        return source_file(path, digest, url, cache, obtain)
+        try:
+            return source_file(path, digest, url, cache, obtain)
+        except (URLError, ConnectionError, TimeoutError, IncompleteRead) as exc:
+            # Never substitute for a checksum, size, archive or provenance error.
+            print(f"Network error for {path} ({type(exc).__name__}), checking pinned source", flush=True)
+            return None
 
+    backup = None
     entries = {}
     index = io.StringIO()
     writer = csv.writer(index, delimiter="\t", lineterminator="\n")
@@ -131,11 +166,16 @@ def source_entries(staged, cache, obtain):
     with ThreadPoolExecutor(4) as pool:
         for path, archive in zip(records, pool.map(fetch, records)):
             digest, url = records[path]
-            if path in commits or path in FILTER:
+            binary = cores.XBOX_PINS[path.split("/")[0]]["so_sha256"]
+            repacked = path in commits or path in FILTER
+            if archive is None:
+                if backup is None:
+                    backup = obtain(cache / BACKUP_SHA, BACKUP_URL, BACKUP_SHA, limit=256 << 20)
+                data = backup_member(backup, path, digest, url, binary, repacked)
+            elif repacked:
                 data = filtered(archive, commits.get(path), xemu=path in commits and path.startswith("xemu/"))
             else:
                 data = archive.read_bytes()
-            binary = cores.XBOX_PINS[path.split("/")[0]]["so_sha256"]
             writer.writerow((path, digest, hashlib.sha256(data).hexdigest(), url, binary))
             entries[path] = data
     entries["Herkunft.tsv"] = index.getvalue().encode()
