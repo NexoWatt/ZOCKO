@@ -375,10 +375,13 @@ def _worker(key, game, target, arch, remove, download=False):
                 raise Failure("Spiel oder Daten passen nicht zu diesem Gerät.")
             _check()
             if game.distribution is not None:
-                game.distribution.publish(stage, target)
+                update = target.exists()
+                game.distribution.publish(stage, target, arch)
+                message = (f"{game.name} wurde auf {game.distribution.VERSION} aktualisiert."
+                           if update else f"{game.name} ist installiert.")
             else:
                 stage.rename(target)
-            message = f"{game.name} ist installiert."
+                message = f"{game.name} ist installiert."
         progress = 100
     except (Failure, zocko_games.InvalidPackage) as exc:
         message = str(exc)
@@ -464,7 +467,9 @@ def _dispatch(action, key, arch, base, free, ready, download=False):
             fields = dict(source="PortMaster" if game.digest else "Alpine Linux")
             package_error = ""
         reason = ""
-        if not installed:
+        # For an older release availability describes the upgrade only.
+        # Insufficient free space must not disable play or remove the library tile.
+        if not installed or fields.get("updateAvailable"):
             if path.is_symlink() or stage.is_symlink():
                 reason = "Ungültiger Spieleordner."
             elif path.exists() and not fields.get("updateAvailable"):
@@ -479,7 +484,7 @@ def _dispatch(action, key, arch, base, free, ready, download=False):
             # Never distribute paid titles from a public mirror in this private test.
             if fields.get("sourceMode") == "cloud":
                 fields.update(packageAvailable=False, sourceMode="local")
-                if not installed:
+                if not installed or fields.get("updateAvailable"):
                     reason = "Für dieses Spiel wurde noch kein privater Download freigegeben."
             if entitled is None:
                 entitled = _premium_access()
@@ -523,7 +528,7 @@ def _dispatch(action, key, arch, base, free, ready, download=False):
             return result("Spiel nicht installiert.")
         if _running(game, target):
             return result("Bitte das Spiel vor dem Entfernen beenden.")
-    elif entry["installed"] or entry["reason"]:
+    elif (entry["installed"] and not entry.get("updateAvailable")) or entry["reason"]:
         return result(entry["reason"] or "Bereits installiert.")
     elif download != (entry.get("sourceMode") == "cloud"):
         return result("Die Paketquelle hat sich geändert. Bitte die Installation erneut bestätigen.")

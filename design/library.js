@@ -53,6 +53,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    return !!a.system&&a.available!==false;
  }
  function status(a,check=quality().readiness(a)){
+   if(a.zockoLocal&&a.available&&a.updateAvailable)return 'Update verfügbar';
    if(current===5&&a.kind==='Stream')return 'Xbox Cloud';
    if(check)return check.label;
    if(a.id.startsWith('win32:')||a.id.startsWith('droid:'))return a.kind;

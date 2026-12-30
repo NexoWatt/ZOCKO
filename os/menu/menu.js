@@ -247,7 +247,7 @@ function osAction(cmd){
    if(Number.isFinite(data.cpu))info.push('CPU '+data.cpu+' °C');
    const wait=[['cpuWait','CPU'],['ioWait','Datenträger'],['memoryWait','RAM']].filter(([key])=>Number.isFinite(data[key])).map(([key,title])=>title+' '+data[key].toLocaleString('de-DE')+' %');
    if(wait.length)info.push('Wartezeiten der letzten 10 s ('+wait.join(', ')+')');
-   if(Number.isFinite(data.oom))info.push('Seit dem Start wegen Speichermangel beendete Prozesse '+data.oom);
+   if(Number.isFinite(data.oom))info.push(data.oom===0?'Seit dem Start keine Abbrüche durch RAM-Mangel':'Seit dem Start durch RAM-Mangel beendete Prozesse · '+data.oom);
    dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
           [['dismiss','Schließen'],['os:pad-check','Stickmessung'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
  });
@@ -320,12 +320,46 @@ function osSlotInfo(slot){
 function osUpdateSummary(data){
  return ['ZOCKO OS '+data.current,osSlotInfo(data.slot),data.message].filter(Boolean).join(' · ');
 }
-function osStorageSummary(data){
- const space=Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB';
- const slot=osSlotInfo(data.slot);
- return [slot?slot+'.':'','Datenpartition für Spiele und Updates · '+space+' von '+data.total+' GiB frei.',
-   Number.isInteger(data.bootFreeMiB)?'Startpartition für Windows und ROMs · '+data.bootFreeMiB+' MiB frei'+(data.bootTotalMiB?' von '+Math.round(data.bootTotalMiB/1024)+' GiB':'')+'.':'',
-   data.expand?'Erweitere die Datenpartition auf bis zu '+data.max+' GiB. Der Windows-Ordner bleibt gleich groß.':'Nutze „Spiele übertragen“ für den großen Datenbereich.'].filter(Boolean).join(' ');
+let osCleanup=null;
+function osStorageAmount(bytes){
+ if(!Number.isSafeInteger(bytes)||bytes<0)return '';
+ const [factor,unit]=bytes&&bytes%1048576===0?[1048576,'MiB']:bytes%1024===0?[1024,'KiB']:[1,'Byte'];
+ return (bytes/factor).toLocaleString('de-DE')+' '+unit;
+}
+function osStorageDialog(data,prefix=''){
+ const gib=bytes=>(bytes/1073741824).toLocaleString('de-DE',{maximumFractionDigits:1})+' GiB';
+ const row=(name,free,total,olderFree,olderTotal)=>{
+   const available=Number.isSafeInteger(free)&&Number.isSafeInteger(total)&&total>0&&free>=0&&free<=total;
+   const amount=available?(free<1048576?osStorageAmount(free):Math.floor(free/1048576).toLocaleString('de-DE')+' MiB'):olderFree;
+   const capacity=available?gib(total):olderTotal;
+   const headline=available&&free>=1073741824?gib(free):amount;
+   const percentage=available?Math.floor(free/total*100):0;
+   const detail=available?'<small>'+esc((!percentage&&free?'Unter 1':percentage)+' % frei'+
+      (headline!==amount?' · '+amount:''))+'</small>':'';
+   const exact=available?' title="'+free.toLocaleString('de-DE')+' von '+total.toLocaleString('de-DE')+' Byte frei"':'';
+   const bar=available?'<progress aria-label="'+esc(name)+' · freier Platz" value="'+free+'" max="'+total+'"></progress>':'';
+   return '<div'+exact+'><b>'+esc(name)+'</b><strong>'+esc(headline+' frei'+(capacity?' von '+capacity:''))+'</strong>'+bar+detail+'</div>';
+ };
+ const slots=osSlotInfo(data.slot);
+ const summary=prefix+(slots?slots+'. ':'')+'Die Größe der beiden Systembereiche A und B bleibt fest.';
+ const expand=data.expand?(data.expandableBytes>0?'Noch nicht zugeteilt · '+osStorageAmount(data.expandableBytes)+'. ':
+    data.expandableBytes===0?'Dateisystem auf die vorhandene Partition erweitern. ':'')+
+    'Datenpartition auf bis zu '+data.max.toLocaleString('de-DE')+' GiB erweitern.':
+    'Die Datenpartition nutzt bereits den verfügbaren Bereich.';
+ osCleanup=data.cleanupBytes>0&&Number.isSafeInteger(data.cleanupBytes)&&/^[a-f0-9]{64}$/.test(data.cleanupToken)?
+   {token:data.cleanupToken,amount:osStorageAmount(data.cleanupBytes)}:null;
+ const details='<section class="os-storage">'+
+   row('Datenpartition für Spiele und Updates',data.freeBytes,data.totalBytes,
+       Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB',data.total+' GiB')+
+   (Number.isInteger(data.bootFreeMiB)?row('Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
+       data.bootFreeMiB+' MiB',data.bootTotalMiB?gib(data.bootTotalMiB*1048576):''):'')+
+   '<small>'+esc(expand)+'</small>'+
+   (osCleanup?'<small>Unterbrochener Update-Download · '+esc(osCleanup.amount)+' belegter Speicher</small>':'')+
+   '</section>';
+ dialog('Speicherplatz',summary,[...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),
+   ...(osCleanup?[['os:ota-clean-ask','Teil-Download löschen']]:[]),
+   ['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:rom-manage','Spiele löschen'],
+   ['os:ota-status','Softwareupdate'],['dismiss','Schließen']],details);
 }
 // This only checks device identities. Reading the stick needs an explicit action.
 async function osUsbWatch(){
@@ -436,13 +470,24 @@ function osUpdate(cmd){
   return dialog('ZOCKO OS '+osUpdateVersion+(usb?' vom USB-Stick':'')+' installieren?',
    (usb?'ZOCKO prüft das Paket offline. Auch eine signierte Beta ist möglich. ':'ZOCKO lädt und prüft das Update im Hintergrund. ')+
    'Danach überschreibt ZOCKO '+(osUpdateTarget?'das inaktive System '+osUpdateTarget:'die inaktive Systempartition')+'. '+
-   'Bei wenig Platz nutzt ZOCKO freien Arbeitsspeicher. Ein Neustart löscht diese Zwischenkopie. '+
+   'Nach der Installation wird die Zwischenkopie entfernt. '+
    (usb?'Stick und Netzteil':'Netzteil')+' angeschlossen lassen. Du bestimmst den Neustart.',
    [['os:ota-status','Zurück'],[usb?'os:ota-usb-install':'os:ota-install','Installieren']]);
  }
  if(cmd==='ota-test')return dialog('Neues System testen?',
   'Speichere zuerst deinen Spielstand. Erst wenn die Spieleauswahl geladen ist, wird das neue System übernommen.',
   [['dismiss','Später'],['os:ota-apply','Jetzt neu starten']]);
+ if(cmd==='ota-clean-ask'||cmd==='ota-clean'){
+   if(!osCleanup||document.hidden||modal.hidden||!modal.querySelector('[data-action="os:'+cmd+'"]'))return;
+   if(cmd==='ota-clean-ask')return dialog('Teil-Download löschen?',
+     'Der abgebrochene Update-Download belegt '+osCleanup.amount+'. Danach beginnt der Download von vorn. '+
+     'Beide Systeme, Spiele und Spielstände bleiben erhalten.',
+     [['os:ota-storage','Abbrechen'],['os:ota-clean','Ja, löschen']]);
+   const token=osCleanup.token;
+   osCleanup=null;
+   return osRequest({action:cmd,confirm:'yes',token},'Speicherplatz','Teil-Download wird entfernt …',
+     data=>osStorageDialog(data,'Teil-Download entfernt ('+osStorageAmount(data.removedBytes)+'). '));
+ }
  if(cmd==='ota-expand')return dialog('Speicher erweitern?',
   'ZOCKO fügt den freien Bereich am Ende der Karte dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für ZOCKO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
   [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
@@ -452,8 +497,7 @@ function osUpdate(cmd){
  const storage=['ota-storage','ota-grow'].includes(cmd);
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
-    if(storage)return dialog('Speicherplatz',(cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'')+osStorageSummary(data),
-      [...(data.expand?[['os:ota-expand','Speicher erweitern']]:[]),['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:rom-manage','Spiele löschen'],['os:ota-status','Softwareupdate'],['dismiss','Schließen']]);
+    if(storage)return osStorageDialog(data,cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'');
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     if((cmd==='ota-status'&&(data.ready||data.installing))||data.storageHelp)osTask.track(data);
     osUpdateVersion=data.version;

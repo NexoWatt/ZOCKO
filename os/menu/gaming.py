@@ -131,6 +131,7 @@ def inventory():
     try:
         games = native_games.request({"action": "native-status"})
         entries = [dict(id="native:" + g["id"], name=g["name"], source=g["source"], detail=g["detail"],
+                        **({"updateAvailable": True} if g.get("updateAvailable") else {}),
                         **({"premiumRequired": True, "entitled": g.get("entitled") is True}
                            if g.get("premiumRequired") else {}))
                    for g in games.get("games", []) if g["installed"]]

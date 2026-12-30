@@ -25,11 +25,23 @@ BOOT = Path("/media/zocko")
 # A/B updates never need to overwrite a user's home or the visible FAT partition.
 BUNDLED = Path("/usr/share/zocko")
 FOLDER = "ZOCKO-Spiele"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 PREFIX = f"Kipu-und-Taro-{VERSION}"
 MARKER = ".zocko-kipu"
 LAUNCHER = "Spielen.sh"
-LAUNCHER_SHA = "e30d7e91a67fe7bfaf62603e9efa1073e5aef1548bb56702ae52419919434ed5"
+LAUNCHER_SHA = "96a6b3ea4f4f7873cd3a560a905c5cd7f7c120f71e9879ec71400f957dc93f00"
+# Keep 0.12.25's verified installations playable until the user accepts an
+# update, even offline on PC or after an interrupted transfer.
+PREVIOUS_VERSION = "1.5.0"
+PREVIOUS_LAUNCHER_SHA = "e30d7e91a67fe7bfaf62603e9efa1073e5aef1548bb56702ae52419919434ed5"
+PREVIOUS_SHA = {
+    "aarch64": "f7f882e371586bd3a819a013bc440af05a82fb144f4eb90ac310aacb22e0fc36",
+    "x86_64": "101813da34ebe98a3ba0c9f4f16e2798638718ed204b429ee33c6f7dde13d0ee",
+}
+# The earlier Pi preview is recognized on disk only. Its package is never
+# offered for installation, downloaded, or copied into a system image.
+PREVIEW_ARM_SHA = "94cb7d1f9d45f8dd18b013759e0ff278430795251510f8ca3b2924c3ea425e1e"
+PREVIEW_LAUNCHER_SHA = "2764ecfca19c6c4414e4755d6958ad6df9f0f4bfe2f750aea401dacd2509b1b1"
 MISSING = "Spielpaket fehlt. Bitte den USB-Spielestick verbinden."
 BLOCK = 512 * 1024
 PART_BYTES = 6 * 1024 * 1024
@@ -37,7 +49,7 @@ LIMIT = 300 * 1024 ** 2
 # This public source is for the free ZOCKO build only. Pin the content commit
 # separately from the OS branch so that moving main cannot change the binaries.
 FREE_HOST = "raw.githubusercontent.com"
-DISTRIBUTION_REV = "99333ec6c21ef6446ec5e26dcfaf4c1a6c7470df"
+DISTRIBUTION_REV = "4f5215eb5461a98b7e2853cfd66040096e45555a"
 
 
 @dataclass(frozen=True)
@@ -48,10 +60,10 @@ class Package:
 
 
 PACKAGES = {
-    "aarch64": Package(f"{PREFIX}-ARM64.zip", 64104116,
-                       "f7f882e371586bd3a819a013bc440af05a82fb144f4eb90ac310aacb22e0fc36"),
-    "x86_64": Package(f"{PREFIX}-x86_64.zip", 66511381,
-                      "101813da34ebe98a3ba0c9f4f16e2798638718ed204b429ee33c6f7dde13d0ee"),
+    "aarch64": Package(f"{PREFIX}-ARM64.zip", 77341184,
+                       "b8ceef3ce3a6536a1f43dcc4f45c9c76f6900cf8bab9a2b6e293e7279d6c21c6"),
+    "x86_64": Package(f"{PREFIX}-x86_64.zip", 79748449,
+                      "0526206dbd6f670f7a7196a3f187177004c930b3649d4e111b68ea5b58382a2d"),
 }
 
 
@@ -175,14 +187,18 @@ def _small(path):
     return path.read_bytes()
 
 
-def _older(root):
+def _release(root, arch):
     try:
-        version = _small(root / MARKER).split(b"\n", 1)[0]
-        if re.fullmatch(rb"[0-9]{1,6}(\.[0-9]{1,6}){2}", version):
-            return tuple(map(int, version.split(b"."))) < tuple(map(int, VERSION.split(".")))
+        stamp = _small(root / MARKER)
     except (OSError, RuntimeError):
-        pass
-    return False
+        return "", ""
+    if stamp == _stamp(PACKAGES[arch]):
+        return VERSION, LAUNCHER_SHA
+    if stamp == f"{PREVIOUS_VERSION}\n{PREVIOUS_SHA[arch]}\n".encode():
+        return PREVIOUS_VERSION, PREVIOUS_LAUNCHER_SHA
+    if arch == "aarch64" and stamp == f"{PREVIOUS_VERSION}\n{PREVIEW_ARM_SHA}\n".encode():
+        return PREVIOUS_VERSION, PREVIEW_LAUNCHER_SHA
+    return "", ""
 
 
 def status(home, root, arch):
@@ -195,12 +211,14 @@ def status(home, root, arch):
         reason = str(exc)
     except OSError:
         reason = MISSING
+    installed_version, _ = _release(root, arch)
     cloud = bool(reason and _published())
     if cloud:
         reason = ""
     return dict(source="ZOCKO", version=VERSION, freeGame=True, packageName=package.name,
                 sourceMode="cloud" if cloud else "local",
-                packageAvailable=not reason, updateAvailable=_older(root)), reason
+                packageAvailable=not reason, installedVersion=installed_version,
+                updateAvailable=installed_version == PREVIOUS_VERSION), reason
 
 
 def _stamp(package):
@@ -209,10 +227,11 @@ def _stamp(package):
 
 def valid(root, arch, machine):
     """Check the ZOCKO musl runtime, release marker and startup assets offline."""
-    if _small(root / MARKER) != _stamp(PACKAGES[arch]):
+    version, launcher_sha = _release(root, arch)
+    if not version:
         return False
     script = root / LAUNCHER
-    if not os.access(script, os.X_OK) or hashlib.sha256(_small(script)).hexdigest() != LAUNCHER_SHA:
+    if not os.access(script, os.X_OK) or hashlib.sha256(_small(script)).hexdigest() != launcher_sha:
         return False
     cpu = "arm64" if arch == "aarch64" else "x64"
     for path in (root / "game/main.cjs", root / "game/windtal.pak", root / "game/sound/intro.pcm",
@@ -293,13 +312,15 @@ def install(home, root, arch, check, progress, *, download=False):
     (root / MARKER).write_bytes(_stamp(package))
 
 
-def publish(stage, target):
+def publish(stage, target, arch):
+    if _release(stage, arch)[0] != VERSION:
+        raise InvalidPackage("Die neue Spielfassung ist unvollständig.")
     if not target.exists():
         stage.rename(target)
         return
     # Linux RENAME_EXCHANGE keeps the older copy intact until the new one is
     # complete. A failed or unsupported exchange leaves the previous game intact.
     exchange = getattr(ctypes.CDLL(None), "renameat2", None)
-    if (not _older(target) or exchange is None
+    if (_release(target, arch)[0] != PREVIOUS_VERSION or exchange is None
             or exchange(-100, bytes(stage), -100, bytes(target), 2) != 0):
         raise InvalidPackage("Aktualisierung fehlgeschlagen. Die bisherige Installation bleibt erhalten.")

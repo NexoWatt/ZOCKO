@@ -14,9 +14,13 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 
 ## Kipu und Taro installieren
 
-**Kipu & Taro – Die Windinseln 1.5.0** ist kostenlos und ohne Premium spielbar. Halte auf der Datenpartition deines ZOCKO-Startmediums mindestens **256 MiB** für die Installation frei. Den freien Platz siehst du unter **System → Speicherplatz**.
+**Kipu & Taro – Die Windinseln** ist kostenlos und ohne Premium spielbar. Halte auf der Datenpartition deines ZOCKO-Startmediums mindestens **256 MiB** für die Installation frei. Den freien Platz siehst du unter **System → Speicherplatz**.
 
 Öffne **Store → Kostenlose Spiele → Kipu & Taro – Die Windinseln**.
+
+**Von 1.5.0 auf 1.6.0 wechseln** · ZOCKO OS 0.12.25 enthält weiterhin 1.5.0. Sobald der Store nach dem Systemupdate 1.6.0 anbietet, beende das Spiel und wähle **Aktualisieren**. Bis dahin lässt sich 1.5.0 weiter starten. Die drei Speicherplätze bleiben erhalten. Sterne und Medaillen werden übernommen. Bestzeiten für die längeren Strecken zählen neu.
+
+In der Zwischenwelt springt ihr mit **A** ins Portal. Auf goldenen Plattformen führt **↓ + A** auf den unteren Weg. Bei fehlendem Ton prüft **Pause → Ton einschalten**, sofern der Eintrag erscheint, und **System → Tonausgabe → Testton**.
 
 - **Raspberry Pi 5** · Das signierte Systemupdate enthält das Spielpaket. Wähle **Auf Gerät installieren → Installieren**. Du brauchst keinen weiteren Download.
 - **PC mit x86-64** · Wähle **Herunterladen und installieren** und bestätige den Download.
@@ -595,6 +599,8 @@ Unter **System → Softwareupdate** siehst du den Stand. Ab 0.11.6 zeigen auch *
 **Noch auf einer Version von 0.11.0 bis 0.11.14?** Plane für den ersten Umstieg auf dem Pi 5 rund 1 GiB freien Platz auf der Datenpartition ein, auf dem PC oder Steam Deck 1,2 GiB. Das gilt auch bei USB. Diese Versionen verlangen mehr als die Größe der ZIP-Datei plus 128 MiB. Beim Fortsetzen unter 0.11.14 zählt nur der noch fehlende Teil plus 128 MiB. Bei einer größeren Karte kann **System → Speicherplatz → Speicher erweitern** den ungenutzten Platz der Datenpartition hinzufügen. Sichere vorher deine Daten, verwende ein ausschließlich für ZOCKO genutztes Medium und lasse das Netzteil angeschlossen. Sobald ausreichend Platz verfügbar ist, prüfe das Update erneut.
 
 **Ab installiertem 0.11.15** verwendet ZOCKO bei Platzmangel und ausreichend freiem Arbeitsspeicher automatisch eine private Zwischenkopie im RAM. Die Datenpartition braucht dafür mindestens 16 MiB freien Platz. Für den Start der Übertragung müssen neben dem Paket noch mehr als 1 GiB Arbeitsspeicher verfügbar sein. Schließe bei Bedarf Browser und Spiele. Die Signatur und der Inhalt werden vor dem Schreiben des inaktiven Systems geprüft. Auf der Startpartition muss weiterhin genug Platz für die neuen Startdateien plus 16 MiB Reserve sein.
+
+Über **System → Speicherplatz → Teil-Download löschen** kannst du einen abgebrochenen Update-Download nach Bestätigung verwerfen. Die Option erscheint nur bei einem passenden Zwischenstand. Das nächste Update beginnt dann wieder bei null. Die aktive Version und das zweite System bleiben erhalten.
 
 Nach dem Schreiben entfernt der Dienst seine Paketkopie. Nach einer Unterbrechung bleibt höchstens ein fortsetzbarer Download auf der Datenpartition. Flüchtige Kopien im RAM enden mit dem Vorgang oder dem Neustart. Der Dienst räumt seine eigenen temporären Dateien beim nächsten Dienststart auf. Selbst heruntergeladene ZIP-Dateien, die Dateien auf dem USB-Stick, Spiele und Spielstände bleiben erhalten.
 

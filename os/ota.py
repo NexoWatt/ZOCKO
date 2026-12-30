@@ -914,17 +914,83 @@ class Updater:
         self.message=("Update bereit. USB-Stick abziehen und Teststart wählen." if usb else
                       "Update bereit. Neustart für den Teststart wählen.")
 
+    def interrupted(self, token=None):
+        """Inspect one known, incomplete online transfer. No client file names.
+
+        The system socket processes requests serially. A background transfer
+        holds the session lock and sets busy until its last file is closed.
+        Lock exclusively and recheck the complete snapshot on confirmation.
+        """
+        changed="Der Download hat sich geändert. Öffne Speicherplatz erneut."
+        check(self.ok and not self.busy and self.offer and not self.usb_offer,changed)
+        asset=self.offer[1][0]
+        name=resume_path(asset).name
+        with contextlib.ExitStack() as stack:
+            if self.session_marker is not None:
+                marker=stack.enter_context(self.session_marker.open("rb"))
+                try:
+                    fcntl.flock(marker,fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise Failure("Beende zuerst laufende Spiele und Übertragungen.") from exc
+            fd=os.open(STATE,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close,fd)
+            directory=os.fstat(fd)
+            check(directory.st_uid==os.geteuid() and not directory.st_mode&0o022 and
+                  directory.st_dev==STATE.parent.stat().st_dev,changed)
+            # Even a dangling marker means the transaction is not known safe.
+            def snapshot():
+                check(not self.busy and self.ok and not self.usb_offer and self.offer and
+                      self.offer[1][0]==asset,changed)
+                for marker in ("ready","pending","trial"):
+                    try:
+                        os.stat(marker,dir_fd=fd,follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    raise Failure("Ein Systemupdate ist bereits vorbereitet.")
+                info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                check(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and
+                      info.st_nlink==1 and not info.st_mode&0o022 and info.st_dev==directory.st_dev
+                      and 0<info.st_size<asset["size"] and info.st_blocks>0,changed)
+                # st_size may include sparse holes. Report allocated blocks.
+                identity=(name,info.st_dev,info.st_ino,info.st_ctime_ns,info.st_mtime_ns,
+                          info.st_size,info.st_blocks)
+                return info.st_blocks*512,hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+            size,identity=snapshot()
+            if token is not None:
+                check(token==identity,changed)
+                os.unlink(name,dir_fd=fd)
+                os.fsync(fd)
+            return size,identity
+
     def storage(self):
         _,_,active,current,maximum=devices()
         usage=shutil.disk_usage(STATE)
         boot=shutil.disk_usage(BOOT)
+        reclaim,token=0,""
+        with contextlib.suppress(Failure,OSError):
+            reclaim,token=self.interrupted()
         return dict(ok=True,bootTotalMiB=boot.total//MIB,free=round(usage.free/1024**3,1),total=round(usage.total/1024**3,1),
                     slot=active,freeMiB=usage.free//MIB,bootFreeMiB=boot.free//MIB,
+                    freeBytes=usage.free,totalBytes=usage.total,bootFreeBytes=boot.free,bootTotalBytes=boot.total,
+                    expandableBytes=max(0,maximum-current)*512,cleanupBytes=reclaim,cleanupToken=token,
                     max=round(maximum/2097152,1),expand=maximum>current or usage.total<0.92*maximum*512)
 
     def handle(self,req):
         action=req["action"]
         ready=(STATE/"ready").exists()
+        if action=="ota-clean":
+            token=req.get("token")
+            check(isinstance(token,str) and re.fullmatch(r"[a-f0-9]{64}",token) and
+                  req==dict(action=action,confirm="yes",token=token),
+                  "Bitte den unterbrochenen Download zuerst bestätigen.")
+            try:
+                devices()  # Confirm the real data mount before changing files.
+                removed,_=self.interrupted(token)
+            except OSError as exc:
+                raise Failure("Download nicht verfügbar. Öffne Speicherplatz erneut.") from exc
+            self.message="Teil-Download entfernt. Das Update kann neu geladen werden."
+            return dict(self.storage(),removedBytes=removed)
         if action=="ota-rollback":
             check(req==dict(action=action,confirm="yes") and self.ok and not self.busy and not ready
                   and not (STATE/"trial").exists(),"Rückkehr zur Vorgängerversion derzeit nicht möglich.")

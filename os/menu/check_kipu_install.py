@@ -114,7 +114,7 @@ class InstallTests(unittest.TestCase):
 
     def roundtrip(self, package):
         game = self.status()
-        self.assertEqual((game["source"], game["version"], game["mb"]), ("ZOCKO", "1.5.0", 256))
+        self.assertEqual((game["source"], game["version"], game["mb"]), ("ZOCKO", "1.6.0", 256))
         self.assertTrue(game["freeGame"] and game["available"] and game["packageAvailable"])
         self.assertFalse(game["installed"])
         result = self.change()
@@ -207,23 +207,115 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(self.change()["progress"], 0)
             self.assertEqual(list(self.root.parent.iterdir()), [])
 
-    def test_atomic_upgrade_and_cancellation(self):
-        path = self.fixture()
-        self.assertEqual(self.change()["progress"], 100)
+    def previous(self):
+        launcher = b"#!/bin/sh\n# old version\nexit 0\n"
+        self.enterContext(patch.object(packages, "PREVIOUS_LAUNCHER_SHA", hashlib.sha256(launcher).hexdigest()))
+        (self.root / packages.LAUNCHER).write_bytes(launcher)
         marker = self.root / packages.MARKER
-        marker.write_text("1.4.0\nprevious\n")
-        self.assertTrue(self.status()["updateAvailable"])
-        original = path.read_bytes()
-        path.write_bytes(b"X" + original[1:])
-        self.assertEqual(self.change()["progress"], 0)
-        self.assertEqual(marker.read_text(), "1.4.0\nprevious\n")
-        path.write_bytes(original)
-        with patch.object(packages, "_extract", side_effect=lambda *a: (games._cancel.set(), games._check())):
-            self.assertIn("abgebrochen", self.change()["message"])
-        self.assertTrue(self.status()["updateAvailable"])
+        marker.write_text("1.5.0\n" + packages.PREVIOUS_SHA[self.cpu.machine] + "\n")
+        return marker
+
+    def test_atomic_upgrade_and_cancellation(self):
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            with self.subTest(arch=arch), patch.object(packages.http.client, "HTTPSConnection", side_effect=AssertionError):
+                path = self.fixture(packages.BUNDLED / packages.FOLDER)
+                self.assertEqual(self.change()["progress"], 100)
+                marker = self.previous()
+                old = marker.read_bytes()
+                saves = self.home / ".local/share/kipu-und-taro/spielstaende"
+                saves.mkdir(parents=True, exist_ok=True)
+                for slot in range(1, 4):
+                    (saves / f"platz-{slot}.json").write_text(str(slot))
+                status = self.status()
+                self.assertEqual(status["installedVersion"], "1.5.0")
+                self.assertTrue(status["installed"] and status["updateAvailable"])
+                self.assertEqual(status["sourceMode"], "local")
+                self.assertTrue(gaming.inventory()[0]["updateAvailable"])
+                with patch.object(games, "_running", return_value=True):
+                    self.assertIn("beenden", self.request("install")["error"])
+                with patch.object(shutil, "disk_usage", return_value=SimpleNamespace(free=255 * games.MIB)):
+                    self.assertIn("256 MiB", self.request("install")["error"])
+                    self.assertTrue(self.request("play")["ok"])
+                original = path.read_bytes()
+                path.write_bytes(b"X" + original[1:])
+                self.assertEqual(self.change()["progress"], 0)
+                self.assertEqual(marker.read_bytes(), old)
+                path.write_bytes(original)
+                with patch.object(packages, "_extract", side_effect=lambda *a: (games._cancel.set(), games._check())):
+                    self.assertIn("abgebrochen", self.change()["message"])
+                with patch.object(packages.ctypes, "CDLL", return_value=SimpleNamespace()):
+                    self.assertIn("bleibt erhalten", self.change()["message"])
+                self.assertEqual(marker.read_bytes(), old)
+                self.assertTrue(self.request("play")["ok"])
+                self.assertIn("1.6.0 aktualisiert", self.change()["message"])
+                self.assertEqual(marker.read_bytes(), packages._stamp(self.package))
+                self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                self.assertFalse(self.status()["updateAvailable"])
+                self.assertTrue(self.request("play")["ok"])
+                self.assertEqual([p.read_text() for p in sorted(saves.glob("*"))], ["1", "2", "3"])
+                self.assertEqual(list(self.root.parent.iterdir()), [self.root])
+
+    def test_pi_preview_migration_only(self):
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            self.fixture()
+            self.assertEqual(self.change()["progress"], 100)
+            marker = self.root / packages.MARKER
+            marker.write_text("1.5.0\n" + packages.PREVIEW_ARM_SHA + "\n")
+            self.assertFalse(self.request("play")["ok"])
+            with patch.object(packages, "PREVIEW_LAUNCHER_SHA", packages.LAUNCHER_SHA):
+                self.assertEqual(self.request("play")["ok"], arch == "aarch64")
+                self.assertEqual(self.status()["updateAvailable"], arch == "aarch64")
+                if arch == "aarch64":
+                    self.assertEqual(self.change()["progress"], 100)
+                    self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                else:
+                    self.assertFalse(self.request("install")["ok"])
+
+    def test_unrecognized_old_installation_cannot_be_started_or_overwritten(self):
+        self.fixture()
         self.assertEqual(self.change()["progress"], 100)
-        self.assertEqual(marker.read_bytes(), packages._stamp(self.package))
-        self.assertEqual(list(self.root.parent.iterdir()), [self.root])
+        marker = self.previous()
+        (self.root / packages.LAUNCHER).write_bytes(b"#!/bin/sh\nexit 1\n")
+        self.assertFalse(self.request("play")["ok"])
+        self.assertTrue(self.status()["updateAvailable"])
+        for stamp in ("1.5.0\nunknown\n", "1.5.0\n" + packages.PREVIOUS_SHA["x86_64"] + "\n",
+                      "1.6.1\n" + self.package.sha + "\n"):
+            marker.write_text(stamp)
+            self.assertFalse(self.request("play")["ok"])
+            self.assertFalse(self.status()["updateAvailable"])
+            self.assertFalse(self.request("install")["ok"])
+            self.assertEqual(marker.read_text(), stamp)
+        self.launch.assert_not_called()
+
+    @unittest.skipUnless(os.environ.get("KIPU_PACKAGES") and os.environ.get("KIPU_LEGACY"),
+                         "optional current and previous ZOCKO release archives")
+    def test_real_upgrade(self):
+        folder = packages.BUNDLED / packages.FOLDER
+        folder.mkdir(parents=True)
+        for arch, tag in (("aarch64", "ARM64"), ("x86_64", "x86_64")):
+            self.cpu.machine = arch
+            name = f"Kipu-und-Taro-1.5.0-{tag}.zip"
+            older = Path(os.environ["KIPU_LEGACY"]) / name
+            pkg = packages.Package(name, older.stat().st_size, packages.PREVIOUS_SHA[arch])
+            with self.subTest(arch=arch), patch.object(packages.http.client, "HTTPSConnection", side_effect=AssertionError):
+                with patch.dict(packages.PACKAGES, {arch: pkg}), \
+                     patch.object(packages, "VERSION", "1.5.0"), \
+                     patch.object(packages, "PREFIX", "Kipu-und-Taro-1.5.0"), \
+                     patch.object(packages, "LAUNCHER_SHA", packages.PREVIOUS_LAUNCHER_SHA):
+                    shutil.copyfile(older, folder / name)
+                    self.assertEqual(self.change()["progress"], 100)
+                    (folder / name).unlink()
+                self.assertTrue(self.request("play")["ok"])
+                self.assertTrue(self.status()["updateAvailable"])
+                shutil.copyfile(Path(os.environ["KIPU_PACKAGES"]) / self.package.name, folder / self.package.name)
+                result = self.change()
+                self.assertEqual(result["progress"], 100, result["message"])
+                self.assertEqual(self.status()["installedVersion"], "1.6.0")
+                self.assertTrue(self.request("play")["ok"])
+                self.assertEqual(self.change("remove")["progress"], 100)
+                (folder / self.package.name).unlink()
 
 
 if __name__ == "__main__":

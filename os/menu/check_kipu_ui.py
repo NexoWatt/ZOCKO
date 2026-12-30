@@ -16,7 +16,7 @@ def test(browser, arch, model, package):
     errors, calls = [], []
     page.on("pageerror", lambda exc: errors.append(exc.stack))
     game = dict(id="kipu", name=TITLE, source="ZOCKO", mb=256, installed=True, removable=True,
-                version="1.5.0", freeGame=True, packageName="Kipu-und-Taro-1.5.0-"+package+".zip",
+                version="1.6.0", freeGame=True, packageName="Kipu-und-Taro-1.6.0-"+package+".zip",
                 packageAvailable=True, available=True, detail="Jump ’n’ Run · 1–2 Spieler · Gamepad oder Tastatur")
     other = dict(id="openttd", name="OpenTTD", source="Alpine Linux", mb=480,
                  installed=True, available=True, detail="Maus und Tastatur")
@@ -51,7 +51,8 @@ def test(browser, arch, model, package):
                     remote = action == "native-install" and game.get("sourceMode") == "cloud"
                     assert body == dict(action=action, id="kipu", confirm="download" if remote else "yes")
                     installed = action == "native-install"
-                    game.update(installed=installed, removable=installed)
+                    game.update(installed=installed, removable=installed, updateAvailable=False,
+                                installedVersion=game["version"] if installed else "")
                     status["message"] = "Installiert." if installed else "Entfernt."
                 return route.fulfill(json=status)
         return route.fulfill(json=dict(ok=True, items=[], players=[], sessions=[], running=0))
@@ -213,9 +214,46 @@ def test(browser, arch, model, package):
     item("games:yes-download:kipu").tap()
     expect(item("games:play:kipu")).to_have_text("Jetzt spielen")
     assert calls[-1] == dict(action="native-install", id="kipu", confirm="download")
+    pad("b")
+    remote = arch == "x86_64"
+    game.update(installedVersion="1.5.0", updateAvailable=True, sourceMode="cloud" if remote else "local",
+                packageAvailable=True)
+    item("book:refresh", "main").tap()
+    expect(tile).to_contain_text("Update verfügbar")
+    tile.focus()
+    pad("a")
+    expect(item("games:install:kipu")).to_have_text("Aktualisieren")
+    expect(item("games:play:kipu")).to_have_text("Mit 1.5.0 weiterspielen")
+    expect(popup).to_contain_text("1.5.0 → 1.6.0")
+    fit()
+    capture("upgrade")
+    item("games:play:kipu").tap()
+    expect(popup).to_be_hidden()
+    assert calls[-1] == dict(action="native-play", id="kipu")
+    item("page:6", "body").tap()
+    item("localstore:free", "main").tap()
+    expect(item("games:native:kipu")).to_have_text(TITLE+" · Update auf 1.6.0")
+    pad("a")
+    expect(popup.locator(".sel")).to_have_text("Aktualisieren")
+    pad("a")
+    expect(popup).to_contain_text("Spielstände bleiben erhalten")
+    expect(popup.locator(".sel")).to_have_text("Zurück")
+    assert len(calls) == 6
+    if remote:
+        expect(popup).to_contain_text("aus dem Internet")
+    else:
+        expect(popup).not_to_contain_text("Internet")
+    yes = item("games:yes-"+("download" if remote else "install")+":kipu")
+    yes.focus()
+    pad("a")
+    expect(item("games:play:kipu")).to_have_text("Jetzt spielen")
+    assert calls[-1] == dict(action="native-install", id="kipu", confirm="download" if remote else "yes")
+    pad("a")
+    expect(popup).to_be_hidden()
+    assert calls[-1] == dict(action="native-play", id="kipu")
     assert not errors, errors
     page.close()
-    print("OK", arch, "Kipu · Store, library, controller, USB, offline reinstall, Premium and download consent")
+    print("OK", arch, "Kipu · Store, library, controller, USB, offline reinstall, Premium, download consent and 1.5 → 1.6")
 
 
 with sync_playwright() as pw:
