@@ -12,6 +12,17 @@
 .game-facts small,.game-facts strong {display:block}
 .game-facts small,.local-note {color:#bfcfe0;font-size:.88em}
 .local-note {margin:.75em 0;line-height:1.45}
+.local-package {padding:.72em .85em;border-radius:.6em;background:#0d1522;color:#8ce4db;font-size:.94em;line-height:1.4;overflow-wrap:anywhere}
+/* A local illustration keeps the device library usable offline. */
+.windinseln,.book-title[data-item="zlocal:native:kipu"],.zs-list [data-action="games:native:kipu"] {
+ --islands:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 160'%3E%3Cdefs%3E%3ClinearGradient id='sky' x2='0' y2='1'%3E%3Cstop stop-color='%230d5b82'/%3E%3Cstop offset='.57' stop-color='%235cced2'/%3E%3Cstop offset='1' stop-color='%23ffe2a0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23sky)' d='M0 0h640v160H0z'/%3E%3Ccircle cx='394' cy='74' r='47' fill='%23ffedab'/%3E%3Cpath fill='%23fff8da' opacity='.82' d='M0 82Q24 53 60 68Q97 17 141 69Q182 61 227 89H0M382 79Q418 63 449 68Q486 29 516 64Q554 43 610 79M167 113Q195 86 237 104Q260 88 301 113'/%3E%3Cpath fill='%232d9496' d='M0 160V98L47 63L114 127L172 78L249 152L360 97L398 116L443 91L466 103L564 53L640 98V160'/%3E%3Cpath fill='%231c5267' d='M0 160V110L60 99L170 150L206 129L275 160M330 160L437 133L466 139L539 93L590 106L640 64V160'/%3E%3Cpath fill='%230e2c47' d='M236 78L264 96L275 119L299 138L309 127L330 131L350 109L365 84ZM67 63L92 91L117 85L149 63ZM473 56L500 78L511 68L524 69L545 56Z'/%3E%3Cpath fill='%23b3fc70' d='M235 78Q247 66 273 68L297 60L321 65L346 71L366 84L338 94L307 88L278 94ZM66 63L108 54L150 63L101 71ZM472 56L505 46L546 56L501 62Z'/%3E%3Cpath fill='%23524d4b' d='M273 77L283 40L295 40L303 77Z'/%3E%3Cpath fill='%23f8efd9' d='M275 77L283 41H292L298 77Z'/%3E%3Cpath fill='%23ff7652' d='M275 44L288 31L302 44Z'/%3E%3Cpath fill='%23164453' d='M300 75L309 36L319 76ZM317 76L327 49L336 75ZM285 77V66H290V77M98 60L105 32L113 60ZM108 60L115 40L121 60Z'/%3E%3Cpath fill='%23fff' d='M284 46L265 37L268 31L289 47L300 24L306 28L289 48L314 58L310 64L288 48L279 69L273 67Z'/%3E%3Cpath fill='none' stroke='%2316384a' stroke-width='2.5' stroke-linecap='round' d='M344 33Q351 33 356 40Q360 33 369 32M372 48Q377 47 381 52Q385 46 391 46'/%3E%3C/svg%3E");
+}
+.local-games.windinseln:before {content:'';display:block;aspect-ratio:4.7;margin-bottom:.9em;border-radius:.85em;background:var(--islands) 50% 45%/cover}
+.book-title[data-item="zlocal:native:kipu"] {background:linear-gradient(0deg,#081329 5%,#081329e8 28%,#08132911 72%),var(--islands) center/cover}
+.book-title[data-item="zlocal:native:kipu"]:after {display:none}
+.book-title[data-item="zlocal:native:kipu"] strong {text-shadow:0 1px 5px #000}
+.book-title[data-item="zlocal:native:kipu"] .book-mark {background:#0d223ebf;border-radius:50%}
+@media(max-height:540px){.local-games.windinseln:before {display:none}}
 @media (max-width:480px){.local-games .actions {grid-template-columns:1fr}}
 .local-games #steam-game-id {display:block;width:100%;min-width:0;padding:.6em 1em;color:inherit;background:#0a1a2e;border:1px solid #679ca8;border-radius:.6em;font-size:1.15em}
 .local-games .game-numbers {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.35em;margin:.5em 0 1em}

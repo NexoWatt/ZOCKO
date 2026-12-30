@@ -330,7 +330,8 @@ const premium=(()=>{
    if(extra)lastCard=[...extra.querySelectorAll('button')].find(x=>x.dataset.action==='premium:'+key)?.dataset.action;
    if(key==='install'){
      const pc=hub.profile().arch==='x86_64';
-     const actions=[backHome,[pc?'deck:status':'games:arm','Steam einrichten'],['games:linux','Linux-Spiele']];
+     const actions=[backHome,['localstore:free','Kostenlose Spiele'],['localstore:premium','Premium-Spiele'],
+       [pc?'deck:status':'games:arm','Steam einrichten'],['games:linux','Linux-Spiele']];
      if(hub.native(get('app_steam')))actions.push(['games:steam','Steam starten']);
      if(pc)actions.push(['games:windows','Portable EXE mit Wine']);
      return panel('Eigene Spiele installieren','Die Installation ist auch ohne Premium möglich. Melde dich im offiziellen Steam-Client an und installiere dein Spiel dort aus deiner Bibliothek.',

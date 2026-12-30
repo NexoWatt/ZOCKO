@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.25 · Kipu & Taro – Die Windinseln**\n\n"
+           "- **Vor dem Wechsel von 0.12.22 oder 0.12.23** · Falls du Android im Hintergrund auf dem Pi genutzt hast, sichere die Spielstände dort und melde dich ab. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.25/os/android/README.md)\n"
+           "- **Pi 5 aktualisieren** · System → Softwareupdate → Beta → Jetzt prüfen → Installieren → Neustart zum Testen. Die bisherige SD-Karte bleibt im Pi. Das Update enthält das Spielpaket.\n"
+           "- **Kostenlos spielen** · Store → Kostenlose Spiele → Kipu & Taro. Die Installation auf dem Pi klappt auch offline. Auf dem x86-64-PC lädt ZOCKO OS das Paket bei der Installation herunter. Es gelten die eigenen Nutzungsbedingungen des Spiels.\n"
+           "- **Bibliothek → Lokal** · Starte das Spiel mit A und spiele allein oder zu zweit. Select → Deinstallieren behält die drei Spielstände. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.25/os/README.md#kipu-und-taro-installieren)\n"
+           "- Getestet mit simulierten Eingaben und unter ARM64-Emulation. Der Test mit zwei Controllern am Pi 5 steht aus."
+           if tag == "v0.12.25" else "")
         + ("\n\n**ZOCKO 0.12.24 · Xbox-Anmeldung und Spielebibliothek**\n\n"
            "- **Vor dem Update auf dem Pi 5** · Die Android-Umgebung im Hintergrund entfällt. Sichere dort benötigte Spielstände und melde dich ab. Das Update belässt die Daten auf der Karte. [Hinweise zum Wechsel](https://github.com/NexoWatt/ZOCKO/blob/v0.12.24/os/android/README.md)\n"
            "- **Xbox Cloud** · Bei der Google- oder Microsoft-Kontoauswahl übernimmt die Websteuerung. L1 / R1 wechselt den Eintrag. A / Kreuz bestätigt. [Controller-Hilfe](https://github.com/NexoWatt/ZOCKO/blob/v0.12.24/os/README.md#zocko-web). Getestet mit lokalen Formularen in Chromium. Ein echter Login auf dem Pi steht aus.\n"

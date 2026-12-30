@@ -3,9 +3,56 @@
 import slots
 from menu import emulator_pads
 import hashlib, json, os, re, shutil, subprocess as sp, sys
+import http.client
+import tempfile
+import time
 from pathlib import Path
 src=Path(__file__).resolve().parent
 repo=src.parent
+sys.path.insert(0, str(src / "menu"))
+import zocko_games
+
+
+def stage_kipu(root):
+    """Keep the original offline installer in the Pi system slot, never in user data."""
+    directory = root / "usr/share/zocko" / zocko_games.FOLDER
+    if directory.resolve() != directory or directory.exists():
+        raise ValueError(f"Unerwarteter Spieleordner im Systemabbild: {directory}")
+    if root.name == "x86_64":
+        return  # The PC slot has less headroom. It uses the Store instead.
+    if (root.name != "aarch64" or zocko_games.FREE_HOST != "raw.githubusercontent.com"
+            or not zocko_games._published()):
+        raise ValueError("Keine freigegebene ARM64-Paketquelle für Kipu & Taro.")
+    package = zocko_games.PACKAGES["aarch64"]
+    if package.name != f"{zocko_games.PREFIX}-ARM64.zip":
+        raise ValueError("Unerwarteter Dateiname für Kipu & Taro.")
+    directory.mkdir(mode=0o755)
+    target = directory / package.name
+    # Consume the same immutable URL as the Store. Do not unpack or run the ZIP.
+    for attempt in range(3):
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                temporary = Path(tmp) / package.name
+                with zocko_games._cloud(package) as response, temporary.open("xb") as stream:
+                    while block := response.read(512 * 1024):
+                        size += len(block)
+                        if size > package.size:
+                            raise ValueError("Kipu-Paket überschreitet die freigegebene Größe.")
+                        digest.update(block)
+                        stream.write(block)
+                if size != package.size or digest.hexdigest() != package.sha:
+                    raise ValueError("Größe oder SHA-256 des Kipu-Pakets stimmt nicht.")
+                temporary.chmod(0o444)
+                temporary.replace(target)
+            return
+        except (OSError, http.client.HTTPException, zocko_games.InvalidPackage) as exc:
+            if attempt == 2:
+                raise RuntimeError(f"Kipu-Download fehlgeschlagen: {package.name}") from exc
+            time.sleep(2 ** attempt)
+
+
 root=Path(sys.argv[1]).resolve()
 arch=root.name
 assert root!=Path('/') and arch in ('x86_64','aarch64') and (root/'bin/busybox').is_file()
@@ -205,6 +252,7 @@ write('etc/chromium/native-messaging-hosts/org.zocko.keyboard.json',
 if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
+stage_kipu(root)
 for name in ['slots.py','ota.py','usb_update.py','previous-system.json']:
     shutil.copyfile(src/name,base/'linux'/name)
 shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')

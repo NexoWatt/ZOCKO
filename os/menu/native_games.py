@@ -2,6 +2,7 @@
 
 Alpine verifies both repositories and packages. PortMaster games use a pinned
 release archive and the Alpine LÖVE runtime, never an upstream shell launcher.
+ZOCKO titles use separate, hash-pinned, architecture-specific local packages.
 All commands originate here, only a catalogue ID crosses the UI boundary.
 """
 from dataclasses import dataclass
@@ -18,6 +19,9 @@ import threading
 import time
 import urllib.request
 import zipfile
+
+from types import ModuleType
+import zocko_games
 
 HOME = Path.home()
 STORE = HOME / ".local/share/zocko-native"
@@ -43,6 +47,9 @@ class Game:
     release: str = ""
     payload: str = ""
     archive: str = ""
+    # Only signed OS code can register a native package reader and access tier.
+    distribution: ModuleType | None = None
+    premium_required: bool = False
 
 
 def _port(name, detail, size, digest, release="2025-08-14_1207", payload="", archive=""):
@@ -50,9 +57,14 @@ def _port(name, detail, size, digest, release="2025-08-14_1207", payload="", arc
                 size, digest, release, payload, archive)
 
 
+KIPU = Game("Kipu & Taro – Die Windinseln", "Jump ’n’ Run · 1–2 Spieler · Gamepad oder Tastatur",
+            256, (), zocko_games.LAUNCHER, "game", distribution=zocko_games)
+
+
 # Sizes and SHA-256 from the official release's asset metadata. Only these
 # self-contained LÖVE 11.5 ports have a matching launch recipe here.
 GAMES = {
+    "kipu": KIPU,
     "supertux": Game("SuperTux", "Jump ’n’ Run · Gamepad oder Tastatur", 640,
                      ("supertux",), "supertux2", "usr/share/games/supertux2"),
     "supertuxkart": Game("SuperTuxKart", "Kartrennen · Gamepad oder Tastatur", 1600,
@@ -260,6 +272,8 @@ def _download_port(key, game, root):
 
 
 def _executable(game, root):
+    if game.distribution is not None:
+        return root / game.executable
     # OpenTTD also searches its binary's directory for lang/ and data/.
     directory = game.data if game.executable == "openttd" else "usr/bin"
     return root / directory / game.executable
@@ -279,6 +293,8 @@ def _openttd_icu(root):
 
 def _valid(game, root, arch):
     try:
+        if game.distribution is not None:
+            return game.distribution.valid(root, arch, MACHINES[arch])
         exe = _executable(game, root)
         data = root / game.data
         if (exe.resolve(strict=True) != exe or not exe.is_file() or not os.access(exe, os.X_OK)
@@ -299,6 +315,8 @@ def _valid(game, root, arch):
 
 
 def _argv(game, root):
+    if game.distribution is not None:
+        return [str(_executable(game, root))]
     args = ["/bin/busybox", "env", f"LD_LIBRARY_PATH={root}/usr/lib:{root}/lib"]
     if game.executable == "openttd":
         # libpulse normally looks in the system's /usr/lib/pulseaudio.
@@ -322,7 +340,7 @@ def _argv(game, root):
     return args
 
 
-def _worker(key, game, target, arch, remove):
+def _worker(key, game, target, arch, remove, download=False):
     stage = target.with_suffix(".partial")
     message = "Installation fehlgeschlagen."
     progress = 0
@@ -344,7 +362,10 @@ def _worker(key, game, target, arch, remove):
                         os.setpriority(os.PRIO_PROCESS, 0, INSTALL_NICE)
                 except (AttributeError, OSError):
                     pass  # Scheduling is optional even on restricted systems.
-            _packages(game, stage, arch)
+            if game.distribution is not None:
+                game.distribution.install(HOME, stage, arch, _check, _progress, download=download)
+            else:
+                _packages(game, stage, arch)
             _check()
             if game.digest:
                 _download_port(key, game, stage)
@@ -353,10 +374,13 @@ def _worker(key, game, target, arch, remove):
             if not _valid(game, stage, arch):
                 raise Failure("Spiel oder Daten passen nicht zu diesem Gerät.")
             _check()
-            stage.rename(target)
+            if game.distribution is not None:
+                game.distribution.publish(stage, target)
+            else:
+                stage.rename(target)
             message = f"{game.name} ist installiert."
         progress = 100
-    except Failure as exc:
+    except (Failure, zocko_games.InvalidPackage) as exc:
         message = str(exc)
     except (OSError, http.client.HTTPException, subprocess.SubprocessError, zipfile.BadZipFile, KeyError):
         message = ("Spiel konnte nicht entfernt werden." if remove else
@@ -368,10 +392,13 @@ def _worker(key, game, target, arch, remove):
 
 
 def _running(game, target):
-    executable = str(_executable(game, target))
+    executables = {str(_executable(game, target))}
+    if game.distribution is not None:
+        # Spielen.sh replaces itself with the bundled runtime via exec.
+        executables.update(map(str, game.distribution.runtimes(target)))
     for link in Path("/proc").glob("[0-9]*/exe"):
         try:
-            if os.readlink(link) == executable:
+            if os.readlink(link) in executables:
                 return True
         except OSError:
             pass
@@ -390,8 +417,10 @@ def request(data):
     elif action == "native-play":
         if set(data) != {"action", "id"}:
             return {"ok": False}
-    elif action not in ("native-install", "native-remove") or data != {
-            "action": action, "id": key, "confirm": "yes"}:
+    elif (action not in ("native-install", "native-remove") or set(data) != {"action", "id", "confirm"}
+          or (data["confirm"] != "yes" and not (
+              data["confirm"] == "download" and action == "native-install"
+              and GAMES[key].distribution is not None and not GAMES[key].premium_required))):
         return {"ok": False}
 
     arch = os.uname().machine
@@ -404,31 +433,61 @@ def request(data):
         free = shutil.disk_usage(HOME).free // MIB
         ready = os.access(APK, os.X_OK) and any(KEYS.glob("*.pub"))
         with _lock:
-            return _dispatch(action, key, arch, base, free, ready)
+            return _dispatch(action, key, arch, base, free, ready, data.get("confirm") == "download")
     except (OSError, RuntimeError):
         return {"ok": False, "error": "Ungültiger Spieleordner."}
 
 
-def _dispatch(action, key, arch, base, free, ready):
+def _premium_access():
+    # Offline sandbox only. Free packages never invoke the payment service.
+    # A future live download additionally needs a server-issued, per-game grant.
+    try:
+        import premium_service
+        result = premium_service.handle({"action": "premium-status"})
+        return result.get("ok") is True and result.get("active") is True
+    except (ImportError, OSError, ValueError, RuntimeError):
+        return False
+
+
+def _dispatch(action, key, arch, base, free, ready, download=False):
     games = []
+    entitled = None
     for slug, game in GAMES.items():
         path = base / slug
         stage = path.with_suffix(".partial")
         installed = _valid(game, path, arch)
         removable = (not path.is_symlink() and not stage.is_symlink()
                      and (path.is_dir() or stage.is_dir()))
+        if game.distribution is not None:
+            fields, package_error = game.distribution.status(HOME, path, arch)
+        else:
+            fields = dict(source="PortMaster" if game.digest else "Alpine Linux")
+            package_error = ""
         reason = ""
         if not installed:
             if path.is_symlink() or stage.is_symlink():
                 reason = "Ungültiger Spieleordner."
-            elif path.exists():
+            elif path.exists() and not fields.get("updateAvailable"):
                 reason = "Installation beschädigt. Bitte entfernen und erneut laden."
-            elif not ready:
+            elif game.distribution is None and not ready:
                 reason = "Paketverwaltung oder Signaturschlüssel fehlen."
             elif free < game.mb:
                 reason = f"{game.mb} MiB freier Speicher erforderlich."
+            else:
+                reason = package_error
+        if game.premium_required:
+            # Never distribute paid titles from a public mirror in this private test.
+            if fields.get("sourceMode") == "cloud":
+                fields.update(packageAvailable=False, sourceMode="local")
+                if not installed:
+                    reason = "Für dieses Spiel wurde noch kein privater Download freigegeben."
+            if entitled is None:
+                entitled = _premium_access()
+            fields.update(premiumRequired=True, freeGame=False, entitled=entitled)
+            if not entitled:
+                reason = "Für dieses Spiel ist eine aktive Premium-Freischaltung nötig."
         games.append(dict(id=slug, name=game.name, detail=game.detail, mb=game.mb,
-                          source="PortMaster" if game.digest else "Alpine Linux",
+                          **fields,
                           installed=installed, removable=removable, available=not reason, reason=reason))
 
     def result(error=""):
@@ -444,6 +503,8 @@ def _dispatch(action, key, arch, base, free, ready):
         return result("Bitte den laufenden Vorgang abwarten.")
     game, target = GAMES[key], base / key
     entry = next(g for g in games if g["id"] == key)
+    if game.premium_required and action != "native-remove" and not entry.get("entitled"):
+        return result(entry["reason"])
     if action == "native-play":
         if not entry["installed"]:
             return result("Bitte zuerst installieren.")
@@ -464,11 +525,15 @@ def _dispatch(action, key, arch, base, free, ready):
             return result("Bitte das Spiel vor dem Entfernen beenden.")
     elif entry["installed"] or entry["reason"]:
         return result(entry["reason"] or "Bereits installiert.")
+    elif download != (entry.get("sourceMode") == "cloud"):
+        return result("Die Paketquelle hat sich geändert. Bitte die Installation erneut bestätigen.")
+    elif entry.get("updateAvailable") and _running(game, target):
+        return result("Bitte das Spiel vor der Aktualisierung beenden.")
     _cancel.clear()
     _state.update(busy=True, current=key, progress=0,
                   message="Spiel wird entfernt …" if remove else "Installation wird vorbereitet …")
     try:
-        threading.Thread(target=_worker, args=(key, game, target, arch, remove), daemon=True).start()
+        threading.Thread(target=_worker, args=(key, game, target, arch, remove, download), daemon=True).start()
     except RuntimeError:
         _state.update(busy=False, message="Vorgang konnte nicht gestartet werden.")
         return result(_state["message"])

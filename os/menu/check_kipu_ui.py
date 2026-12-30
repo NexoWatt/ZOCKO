@@ -1,0 +1,225 @@
+"""ZOCKO Store integration test. Exercise the staged kiosk without a network or a real game process."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+import install
+
+BASE = "http://127.0.0.1:38767/" + "k" * 32 + "/"
+PAGE = install.frontend((Path(__file__).resolve().parents[2] / "web/index.html").read_text())
+TITLE = "Kipu & Taro – Die Windinseln"
+
+
+def test(browser, arch, model, package):
+    page = browser.new_page(viewport={"width": 1280, "height": 720}, has_touch=True)
+    page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
+    page.set_default_timeout(6500)
+    errors, calls = [], []
+    page.on("pageerror", lambda exc: errors.append(exc.stack))
+    game = dict(id="kipu", name=TITLE, source="ZOCKO", mb=256, installed=True, removable=True,
+                version="1.5.0", freeGame=True, packageName="Kipu-und-Taro-1.5.0-"+package+".zip",
+                packageAvailable=True, available=True, detail="Jump ’n’ Run · 1–2 Spieler · Gamepad oder Tastatur")
+    other = dict(id="openttd", name="OpenTTD", source="Alpine Linux", mb=480,
+                 installed=True, available=True, detail="Maus und Tastatur")
+    data = dict(platform="linux", hardware=dict(arch=arch, model=model), apps=[], games=[])
+    status = dict(ok=True, games=[other, game], free=2000, arch=arch, busy=False,
+                  current="kipu", progress=100, message="")
+    popup = page.locator("#popup")
+    tile = page.locator('#book-grid [data-item="zlocal:native:kipu"]')
+
+    def serve(route):
+        req = route.request
+        if req.url == BASE:
+            return route.fulfill(content_type="text/html", body=PAGE)
+        if not req.url.startswith(BASE + "api/"):
+            return route.abort()
+        if req.url.endswith("/apps"):
+            local = [dict(g, id="native:"+g["id"]) for g in status["games"] if g["installed"]]
+            return route.fulfill(json=dict(data, localTitles=local))
+        if req.url.endswith(("/steam-library", "/premium")):
+            return route.fulfill(json={"ok": False, "active": False})
+        if req.url.endswith("/os"):
+            body = req.post_data_json
+            action = body["action"]
+            if action == "rom-usb-open":
+                calls.append(body)
+                game.update(packageAvailable=True, available=True, reason="")
+                return route.fulfill(json={"ok": True, "active": True})
+            if action.startswith("native-"):
+                if action != "native-status":
+                    calls.append(body)
+                if action in ("native-install", "native-remove"):
+                    remote = action == "native-install" and game.get("sourceMode") == "cloud"
+                    assert body == dict(action=action, id="kipu", confirm="download" if remote else "yes")
+                    installed = action == "native-install"
+                    game.update(installed=installed, removable=installed)
+                    status["message"] = "Installiert." if installed else "Entfernt."
+                return route.fulfill(json=status)
+        return route.fulfill(json=dict(ok=True, items=[], players=[], sessions=[], running=0))
+
+    def item(key, area="#popup"):
+        return page.locator(area + ' [data-action="' + key + '"]').first
+
+    def pad(key):
+        page.evaluate("k=>{padKey(k);padKeyUp(k)}", key)
+
+    def title():
+        item("games:home", "main").tap()
+        expect(popup.locator("button.sel")).to_have_text("ZOCKO-Spiele")
+        pad("a")
+        expect(item("games:native:kipu")).to_contain_text("Kostenlos")
+        assert not item("games:native:openttd").count()
+        pad("a")
+        expect(popup.locator("h2")).to_have_text(TITLE)
+        expect(popup).not_to_contain_text("Premium")
+
+    def fit():
+        for w, h in ((320, 640), (800, 480), (3840, 2160), (1280, 720)):
+            page.set_viewport_size({"width": w, "height": h})
+            assert popup.locator(".dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"), (w, h)
+            if w >= 1280:
+                assert popup.locator(".dialog").evaluate("d=>d.scrollHeight<=d.clientHeight+1"), (w, h)
+                assert popup.locator(".dialog").evaluate(
+                    "d=>getComputedStyle(d,':before').backgroundImage.includes('data:image/svg+xml')")
+
+    def capture(name):
+        folder = os.getenv("ZOCKO_CAPTURE")
+        if folder and arch == "arm64":
+            page.screenshot(path=Path(folder) / ("kipu-"+name+".png"))
+
+    page.route("**/*", serve)
+    page.goto(BASE)
+    item("page:6", "body").tap()
+    expect(item("localstore:free", "main")).to_have_text("Kostenlose Spiele")
+    expect(item("localstore:premium", "main")).to_have_text("Premium-Spiele")
+    for w, h in ((320, 640), (568, 320), (800, 480), (3840, 2160), (1280, 720)):
+        page.set_viewport_size({"width": w, "height": h})
+        assert page.locator(".store-heading").evaluate("d=>d.scrollWidth<=d.clientWidth+1"), (w, h)
+    capture("store")
+    item("localstore:free", "main").tap()
+    expect(popup.locator("h2")).to_have_text("Kostenlose Spiele")
+    expect(item("games:native:kipu")).to_have_text(TITLE+" · Installiert")
+    capture("free")
+    pad("a")
+    expect(popup.locator("h2")).to_have_text(TITLE)
+    expect(item("games:play:kipu")).to_be_visible()
+    pad("b")
+    item("localstore:premium", "main").tap()
+    expect(popup.locator("h2")).to_have_text("Premium-Spiele")
+    expect(popup).to_contain_text("Noch keine Premium-Spiele")
+    assert not item("games:native:kipu").count()
+    pad("b")
+    assert not calls
+    item("page:1", "body").tap()
+    expect(tile).to_have_count(1)
+    expect(page.locator("#book-grid button").first).to_have_attribute("data-item", "zlocal:native:kipu")
+    expect(tile).to_contain_text(TITLE)
+    capture("library")
+    item("filter:2", "main").tap()
+    expect(tile).to_have_count(1)
+    tile.focus()
+    pad("a")
+    page.wait_for_function("() => (JSON.parse(localStorage.getItem('zocko.recent'))||[])[0]==='zlocal:native:kipu'")
+    expect(popup).to_be_hidden()
+    assert calls == [dict(action="native-play", id="kipu")]
+    item("filter:3", "main").tap()
+    expect(tile).to_have_count(1)
+    item("filter:0", "main").tap()
+    title()
+    expect(item("games:play:kipu")).to_be_visible()
+    expect(popup).to_contain_text("Pause → Bildqualität")
+    assert not item("games:graphics:zlocal:native:kipu").count()
+    fit()
+    capture("installed")
+    item("games:remove:kipu").tap()
+    expect(popup).to_contain_text("Spielstände")
+    expect(popup.locator(".sel")).to_have_text("Zurück")
+    pad("b")
+    tile.focus()
+    pad("select")
+    expect(popup).to_contain_text("Spielstände")
+    expect(popup.locator(".sel")).to_have_text("Abbrechen")
+    assert len(calls) == 1
+    item("games:yes-remove:kipu").tap()
+    expect(popup).to_contain_text("Entfernt.")
+    pad("b")
+    expect(tile).to_have_count(0)
+    item("games:home", "main").tap()
+    item("games:linux").tap()
+    expect(item("games:native:openttd")).to_be_visible()
+    assert not item("games:native:kipu").count()
+    pad("b")
+    game.update(available=False, reason="256 MiB erforderlich.")
+    status.update(free=100)
+    title()
+    expect(item("os:ota-storage")).to_be_visible()
+    pad("b")
+    status.update(free=2000)
+    game.update(packageAvailable=False, reason="Spielpaket fehlt. Bitte den USB-Spielestick verbinden.")
+    title()
+    expect(popup).to_contain_text("ROMs/ZOCKO-Spiele/"+game["packageName"])
+    assert not item("games:install:kipu").count()
+    fit()
+    capture("usb")
+    item("games:usb:kipu").tap()
+    expect(item("games:install:kipu")).to_be_visible()
+    capture("ready")
+    pad("b")
+    # Already staged package on the boot volume, no further USB action needed.
+    title()
+    item("games:install:kipu").tap()
+    expect(popup).to_contain_text("Datenlaufwerk")
+    expect(popup).not_to_contain_text("Internet")
+    expect(popup.locator(".sel")).to_have_text("Zurück")
+    assert calls == [dict(action="native-play", id="kipu"), dict(action="native-remove", id="kipu", confirm="yes"),
+                     dict(action="rom-usb-open")]
+    item("games:yes-install:kipu").tap()
+    item("dismiss").tap()
+    expect(tile).to_have_count(1, timeout=10000)
+    expect(popup).to_be_hidden()
+    assert calls[-1] == dict(action="native-install", id="kipu", confirm="yes")
+    # A future Premium-only game must remain removable after access expires.
+    extra = dict(game, name="Testspiel", id="testspiel", freeGame=False, premiumRequired=True,
+                 entitled=False, available=True)
+    status["games"].append(extra)
+    item("book:refresh", "main").tap()
+    locked = page.locator('#book-grid [data-item="zlocal:native:testspiel"]')
+    expect(locked).to_have_count(1)
+    locked.tap()
+    expect(item("games:remove:testspiel")).to_be_visible()
+    assert not item("games:play:testspiel").count()
+    pad("b")
+    item("games:home", "main").tap()
+    item("games:zocko").tap()
+    expect(item("games:native:testspiel")).to_contain_text("Premium")
+    expect(item("games:native:kipu")).to_contain_text("Kostenlos")
+    item("games:native:testspiel").tap()
+    expect(item("games:remove:testspiel")).to_be_visible()
+    assert not item("games:play:testspiel").count()
+    extra.update(installed=False, removable=False)
+    item("games:native:testspiel").tap()
+    expect(popup).to_contain_text("Premium-Freischaltung")
+    assert not item("games:install:testspiel").count()
+    extra.update(entitled=True)
+    item("games:native:testspiel").tap()
+    expect(item("games:install:testspiel")).to_be_visible()
+    pad("b")
+    game.update(installed=False, removable=False, packageAvailable=False, sourceMode="cloud")
+    title()
+    item("games:install:kipu").tap()
+    expect(popup).to_contain_text("aus dem Internet")
+    expect(popup.locator(".sel")).to_have_text("Zurück")
+    assert not item("games:yes-install:kipu").count()
+    assert len(calls) == 4
+    item("games:yes-download:kipu").tap()
+    expect(item("games:play:kipu")).to_have_text("Jetzt spielen")
+    assert calls[-1] == dict(action="native-install", id="kipu", confirm="download")
+    assert not errors, errors
+    page.close()
+    print("OK", arch, "Kipu · Store, library, controller, USB, offline reinstall, Premium and download consent")
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("ZOCKO_CHROMIUM"))
+    test(browser, "arm64", "Raspberry Pi 5", "ARM64")
+    test(browser, "x86_64", "Steam Deck", "x86_64")
+    browser.close()

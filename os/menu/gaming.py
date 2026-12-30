@@ -130,7 +130,9 @@ def inventory():
     entries = []
     try:
         games = native_games.request({"action": "native-status"})
-        entries = [dict(id="native:" + g["id"], name=g["name"], source=g["source"], detail=g["detail"])
+        entries = [dict(id="native:" + g["id"], name=g["name"], source=g["source"], detail=g["detail"],
+                        **({"premiumRequired": True, "entitled": g.get("entitled") is True}
+                           if g.get("premiumRequired") else {}))
                    for g in games.get("games", []) if g["installed"]]
         if wine():
             entries.extend(dict(g, id="exe:" + g["id"]) for g in exe_list())
