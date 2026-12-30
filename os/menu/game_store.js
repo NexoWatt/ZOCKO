@@ -30,4 +30,5 @@ window.zockoGameStore=async tier=>{
  const message=paid&&!entries.length?'Noch keine Premium-Spiele veröffentlicht. Die kostenlosen Spiele kannst du schon installieren.':
    'Auf diesem Gerät sind '+status.free+' MiB frei. Installierte Spiele findest du in der Bibliothek.';
  panel(message,[...options,close]);
+ window.zockoGames.coverList();
 };

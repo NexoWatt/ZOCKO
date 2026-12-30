@@ -53,6 +53,23 @@ class GameStore(unittest.TestCase):
             time.sleep(.01)
         self.fail("Installer did not exit")
 
+    def test_every_zocko_title_has_unique_local_artwork(self):
+        import install
+        import tempfile
+        catalogue = {k: g for k, g in games.GAMES.items() if g.distribution is not None}
+        self.assertIn("kipu", catalogue)
+        self.assertEqual(set(install.game_covers(games.GAMES)), set(catalogue))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            extra = dict(kipu=games.KIPU, nextgame=replace(games.KIPU, premium_required=True))
+            data = (install.HERE / "covers/kipu.webp").read_bytes()
+            (folder / "kipu.webp").write_bytes(data)
+            for value in (None, b"not a webp" * 20, data):
+                if value is not None:
+                    (folder / "nextgame.webp").write_bytes(value)
+                with self.assertRaises(ValueError):
+                    install.game_covers(extra, folder)
+
     def test_free_works_without_premium_or_network(self):
         with patch.object(premium_service, "handle", side_effect=AssertionError), \
              patch.object(packages.http.client, "HTTPSConnection", side_effect=AssertionError):

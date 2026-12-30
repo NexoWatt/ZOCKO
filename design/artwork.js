@@ -8,6 +8,7 @@ window.ZArt=(()=>{
    return a.steamId;
  }
  function image(a){
+   if(a.zockoLocal&&a.kind==='ZOCKO')return window.zockoGames?.cover(a.id)||'';
    if(/^win32:[a-f0-9]{32}$/.test(a.id)&&typeof a.winCover==='string'&&/^[a-zA-Z0-9+/]+=*$/.test(a.winCover)){
      return '<img alt="" class="official-cover" src="data:image/jpeg;base64,'+a.winCover+'">';
    }

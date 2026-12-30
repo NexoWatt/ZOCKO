@@ -6,8 +6,4 @@
 .store-heading:has(.zs-free) .store-context{display:none}
 .zs-list .actions button[data-action^="games:native:"]{grid-column:1/-1;font-weight:700}
 .zs-list .actions:has([data-action="games:linux"]) button[data-action="dismiss"]{grid-column:auto}
-@media (min-width:560px) and (min-height:440px){
- .zs-list .actions button[data-action="games:native:kipu"]{display:flex;align-items:center;gap:.92em;padding:.52em}
- .zs-list .actions button[data-action="games:native:kipu"]:before{content:'';flex:none;width:5.7em;height:3.2em;border-radius:.43em;background:var(--islands) center/cover}
-}
 @media (max-width:900px){.store-heading:has(.zs-free){font-size:.87em;gap:.4em}.store-heading .zs-free,.store-heading .zs-premium{padding:.52em .64em}}

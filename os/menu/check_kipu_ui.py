@@ -63,15 +63,34 @@ def test(browser, arch, model, package):
     def pad(key):
         page.evaluate("k=>{padKey(k);padKeyUp(k)}", key)
 
+    artwork = None
+
+    def cover(container):
+        nonlocal artwork
+        image = container.locator("img.zocko-cover")
+        expect(image).to_have_count(1)
+        expect(image).to_be_visible()
+        src = image.get_attribute("src") or ""
+        assert src.startswith("data:image/webp;base64,"), "Expected an embedded WebP cover"
+        assert image.evaluate("""async img => {
+            await img.decode();
+            return img.currentSrc === img.src && img.naturalWidth >= 640 && img.naturalHeight > 0;
+        }"""), "Cover did not load at full resolution"
+        if artwork is None:
+            artwork = src
+        assert src == artwork, "The same title must use the same local cover in every view"
+
     def title():
         item("games:home", "main").tap()
         expect(popup.locator("button.sel")).to_have_text("ZOCKO-Spiele")
         pad("a")
         expect(item("games:native:kipu")).to_contain_text("Kostenlos")
+        cover(item("games:native:kipu"))
         assert not item("games:native:openttd").count()
         pad("a")
         expect(popup.locator("h2")).to_have_text(TITLE)
         expect(popup).not_to_contain_text("Premium")
+        cover(popup.locator(".dialog"))
 
     def fit():
         for w, h in ((320, 640), (800, 480), (3840, 2160), (1280, 720)):
@@ -79,8 +98,7 @@ def test(browser, arch, model, package):
             assert popup.locator(".dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1"), (w, h)
             if w >= 1280:
                 assert popup.locator(".dialog").evaluate("d=>d.scrollHeight<=d.clientHeight+1"), (w, h)
-                assert popup.locator(".dialog").evaluate(
-                    "d=>getComputedStyle(d,':before').backgroundImage.includes('data:image/svg+xml')")
+                cover(popup.locator(".dialog"))
 
     def capture(name):
         folder = os.getenv("ZOCKO_CAPTURE")
@@ -99,10 +117,12 @@ def test(browser, arch, model, package):
     item("localstore:free", "main").tap()
     expect(popup.locator("h2")).to_have_text("Kostenlose Spiele")
     expect(item("games:native:kipu")).to_have_text(TITLE+" · Installiert")
+    cover(item("games:native:kipu"))
     capture("free")
     pad("a")
     expect(popup.locator("h2")).to_have_text(TITLE)
     expect(item("games:play:kipu")).to_be_visible()
+    cover(popup.locator(".dialog"))
     pad("b")
     item("localstore:premium", "main").tap()
     expect(popup.locator("h2")).to_have_text("Premium-Spiele")
@@ -114,6 +134,7 @@ def test(browser, arch, model, package):
     expect(tile).to_have_count(1)
     expect(page.locator("#book-grid button").first).to_have_attribute("data-item", "zlocal:native:kipu")
     expect(tile).to_contain_text(TITLE)
+    cover(tile)
     capture("library")
     item("filter:2", "main").tap()
     expect(tile).to_have_count(1)
@@ -233,8 +254,10 @@ def test(browser, arch, model, package):
     item("page:6", "body").tap()
     item("localstore:free", "main").tap()
     expect(item("games:native:kipu")).to_have_text(TITLE+" · Update auf 1.6.0")
+    cover(item("games:native:kipu"))
     pad("a")
     expect(popup.locator(".sel")).to_have_text("Aktualisieren")
+    cover(popup.locator(".dialog"))
     pad("a")
     expect(popup).to_contain_text("Spielstände bleiben erhalten")
     expect(popup.locator(".sel")).to_have_text("Zurück")
@@ -251,9 +274,14 @@ def test(browser, arch, model, package):
     pad("a")
     expect(popup).to_be_hidden()
     assert calls[-1] == dict(action="native-play", id="kipu")
+    item("page:0", "body").tap()
+    quick = page.locator('.console-quick[data-item="zlocal:native:kipu"]')
+    expect(quick).to_contain_text(TITLE)
+    cover(quick)
+    capture("quick")
     assert not errors, errors
     page.close()
-    print("OK", arch, "Kipu · Store, library, controller, USB, offline reinstall, Premium, download consent and 1.5 → 1.6")
+    print("OK", arch, "Kipu · offline cover in Store, local list, details, library and quick start, controller, USB, Premium and 1.5 → 1.6")
 
 
 with sync_playwright() as pw:
