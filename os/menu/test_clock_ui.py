@@ -64,16 +64,18 @@ def screen(root):
             <button>Start</button><button>Bibliothek</button><button>Retro</button><button>Store</button>
             <button>Cloud</button><button>Remote</button><button>Apps</button><button class="active">System</button>
             </nav><button id="os-power">⏻</button></header><main id="stage"></main>
-            <footer><div class="mini">ZOCKO · 0.12.28</div><div class="legend">
+            <footer><div class="mini">ZOCKO · 0.12.30</div><div class="legend">
             <button><kbd>B</kbd>Zurück</button><button><kbd class="yes">A</kbd>Auswählen</button>
             </div></footer></div><div id="popup" hidden></div></body></html>""")
 
 
 ROW = "os:oc-status"
 STATUS = {"action":"oc-status"}
-NORMAL = dict(ok=True, supported=True, active=False, verified=False, canEnable=True, canDisable=False,
+NORMAL = dict(ok=True, supported=True, gameOnly=True, enabled=False, active=False,
+              verified=False, canEnable=True, canDisable=False,
               cpuMHz=2400, v3dMHz=960, cpuNowMHz=1500, v3dNowMHz=500, tempC=47.5, message="")
-ACTIVE = dict(NORMAL, active=True, verified=True, canEnable=False, canDisable=True,
+ENABLED = dict(NORMAL, enabled=True, canEnable=False, canDisable=True)
+ACTIVE = dict(ENABLED, active=True, verified=True,
               cpuMHz=2800, v3dMHz=1050, cpuNowMHz=2800, v3dNowMHz=1050)
 
 
@@ -101,7 +103,7 @@ class ClockMenu(unittest.TestCase):
         page.set_content(self.html)
         page.add_script_tag(content=self.script)
         self.eval = page.evaluate
-        self.eval("window.change={ok:true,reboot:true}")
+        self.eval("window.change={ok:true,enabled:true,reboot:false}")
 
     def tearDown(self):
         self.assertFalse(self.errors, self.errors)
@@ -125,8 +127,10 @@ class ClockMenu(unittest.TestCase):
         self.visit()
         text = self.page.locator("#popup").inner_text()
         for word in ("2.800 MHz", "1.050 MHz", "Kühlung", "Stromversorgung", "Abstürzen",
-                     "einen Start", "Werkstakt", "48 °C", "Aktuell 1.500 MHz", "Maximum 960 MHz"):
+                     "Nur für Spiele · Aus", "Werkstakt", "ohne Neustart", "zwei Neustarts", "Bestätigung",
+                     "Spielende", "Updates", "48 °C", "Aktuell 1.500 MHz", "Maximum 960 MHz"):
             self.assertIn(word, text)
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Abbrechen","Einschalten"])
         self.assertEqual(self.page.locator("#popup .sel").inner_text(),"Abbrechen")
         if args.preview:
             self.page.screenshot(path=str(args.preview))
@@ -141,14 +145,36 @@ class ClockMenu(unittest.TestCase):
         self.press("right")
         self.selected("os:oc-on")
         self.press("a")
-        self.page.wait_for_selector("#modal-title:text('startet neu')")
+        self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
+        self.assertIn("Nur für Spiele · Ein",self.page.locator("#popup p").inner_text())
         self.assertEqual(self.eval("calls"), [STATUS, STATUS, {"action":"oc-on","confirm":"yes"}])
 
-    def test_disable(self):
+    def test_disable_preference_at_stock_speed(self):
+        self.eval("window.change={ok:true,enabled:false,reboot:false}")
+        self.visit(dict(ENABLED,tempC=73))
+        text=self.page.locator("#popup").inner_text()
+        self.assertIn("Nur für Spiele · Ein",text)
+        self.assertIn("Werkstakt",text)
+        self.assertNotIn("Spieltakt aktiv",text)
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Abbrechen","Ausschalten"])
+        self.eval("dispatchOS('oc-on')")
+        self.assertEqual(self.eval("calls"),[STATUS])
+        self.press("right a")
+        self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
+        self.assertIn("Nur für Spiele · Aus",self.page.locator("#popup p").inner_text())
+        self.assertEqual(self.eval("calls"),[STATUS,{"action":"oc-off","confirm":"yes"}])
+        self.press("a")
+        self.selected(ROW)
+
+    def test_disable_active_firmware_reboots(self):
+        self.eval("window.change={ok:true,enabled:false,reboot:true}")
         for verified in (True, False):
             self.visit(dict(ACTIVE, verified=verified))
             text = self.page.locator("#popup").inner_text()
-            self.assertIn("Testtakt aktiv" if verified else "Teststart, Takt nicht bestätigt", text)
+            self.assertIn("Spieltakt aktiv" if verified else "Takt nicht bestätigt", text)
+            self.assertIn("Ausschalten & neu starten",text)
+            self.assertIn("Speichere",text)
+            self.assertNotIn("ohne Neustart",text)
             self.eval("dispatchOS('oc-on')")
             self.assertEqual(self.eval("calls.at(-1)"), STATUS)
             self.press("right")
@@ -160,21 +186,25 @@ class ClockMenu(unittest.TestCase):
             self.selected(ROW)
 
     def test_refusal_and_stale_dialog(self):
-        for status in (dict(NORMAL, canEnable=False), dict(NORMAL, supported=False),
-                       dict(ACTIVE, canDisable=False), dict(NORMAL, canEnable="false")):
+        blocked=(dict(NORMAL,canEnable=False),dict(NORMAL,supported=False),
+                 dict(ACTIVE,canDisable=False),dict(NORMAL,canEnable="false"),
+                 dict(NORMAL,gameOnly=False),dict(NORMAL,enabled="false"),
+                 dict(NORMAL,canDisable=True),dict(ENABLED,active=None),
+                 dict(NORMAL,enabled=True),dict(NORMAL,active=True))
+        for status in blocked:
             self.visit(dict(status, message="Gesperrt <img src=x>"))
             self.assertIn("Gesperrt <img src=x>", self.page.locator("#popup p").inner_text())
             self.assertEqual(self.page.locator("#popup img").count(),0)
             self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Zurück"])
             self.eval("dispatchOS('oc-on');dispatchOS('oc-off')")
             self.press("b")
-        self.assertEqual(self.eval("calls"), [STATUS]*4)
+        self.assertEqual(self.eval("calls"), [STATUS]*len(blocked))
         self.eval("window.hold=true")
         self.press("a b")
         self.eval("state=>{release(state);window.hold=false}",NORMAL)
         self.eval("dispatchOS('oc-on')")
         self.assertTrue(self.page.is_hidden("#popup"))
-        self.assertEqual(self.eval("calls"), [STATUS]*5)
+        self.assertEqual(self.eval("calls"), [STATUS]*(len(blocked)+1))
 
     def test_pending_and_failed_restart(self):
         self.visit()
@@ -185,10 +215,15 @@ class ClockMenu(unittest.TestCase):
         self.eval("release({ok:false,error:'Neustart gesperrt'});window.hold=false")
         self.page.wait_for_selector("#popup p:text('Neustart gesperrt')")
         self.press("b")
-        self.eval("window.change={ok:true,reboot:false}")
-        self.visit()
-        self.press("right a")
-        self.page.wait_for_selector("#popup p:text('nicht bestätigt')")
+        for status,change in ((NORMAL,dict(ok=True,reboot=False)),
+                              (NORMAL,dict(ok=True,reboot=True,enabled=True)),
+                              (NORMAL,dict(ok=True,reboot=False,enabled=False)),
+                              (ACTIVE,dict(ok=True,reboot=False,enabled=False))):
+            self.eval("data=>window.change=data",change)
+            self.visit(status)
+            self.press("right a")
+            self.page.wait_for_selector("#popup p:text('nicht bestätigt')")
+            self.press("b")
 
     def test_pi_only_and_video(self):
         for arch,model in [("x86_64","Linux-PC"), ("arm64","Raspberry Pi 4"), ("arm64","Raspberry Pi 500")]:
@@ -212,7 +247,7 @@ class ClockMenu(unittest.TestCase):
             self.page.set_viewport_size({"width":w,"height":h})
             self.visit(portrait=w<h)
             self.assertFalse(self.eval("""[...document.querySelectorAll('#popup button, #popup .dialog')]
-                .some(b=>b.scrollWidth>b.clientWidth+1)"""),(w,h))
+                .some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1)"""),(w,h))
             self.press("right")
             self.selected("os:oc-on")
             self.press("b")

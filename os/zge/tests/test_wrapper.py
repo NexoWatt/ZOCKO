@@ -36,19 +36,26 @@ printf '%s\\n' "${VK_DRIVER_FILES-none}" "${LIBGL_DRIVERS_PATH-none}" "${MESA_LO
                 out=self.route(core,version)
                 self.assertNotIn(str(self.zge),str(out))
                 self.assertEqual(out[5],str(self.root/'lib'))
+    def test_base_selected_by_auto(self):
+        stub=self.root/'lib/ld-linux-aarch64.so.1'
+        stub.write_text('#!/bin/sh\necho "$ZGE_OPT $ZGE_BO_PROBES"\n')
+        for opt,want in [('0','0 1'),('1','1 3')]:
+            out=subprocess.check_output(['sh',str(self.wrapper),'-L','/core','/rom'],
+                text=True,env={'PATH':os.defpath,'ZGE_DRIVER':'0.3.0','ZGE_OPT':opt})
+            self.assertEqual(out.strip(),want)
     def test_n64(self):
-        out=self.route('mupen64plus_next','0.2.0')
+        out=self.route('mupen64plus_next','0.3.0')
         self.assertEqual(out[1],str(self.zge/'dri'))
         self.assertEqual(out[5],str(self.zge)+':'+str(self.root/'lib'))
         self.assertEqual(out[6],str(self.root/'retroarch-gles3'))
     def test_play(self):
-        out=self.route('play','0.2.0')
+        out=self.route('play','0.3.0')
         self.assertEqual(out[:3],[str(self.zge/'broadcom_icd.json'),str(self.zge/'dri'),'zink'])
         self.assertEqual(out[5],str(self.zge)+':'+str(self.root/'lib'))
         self.assertEqual(out[8],'/user/test.cfg|'+str(self.root/'play.cfg'))
     def test_xbox(self):
         for core in ('xemu','xenia_edge'):
-            out=self.route(core,'0.2.0')
+            out=self.route(core,'0.3.0')
             self.assertEqual(out[0],str(self.zge/'broadcom_icd.json'))
             self.assertEqual(out[8],'/user/test.cfg|'+str(self.root/'xbox-vulkan.cfg'))
 if __name__=='__main__':

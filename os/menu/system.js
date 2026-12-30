@@ -39,11 +39,12 @@ const osVideoDriver=(()=>{
  const title='Videotreiber',back=['dismiss','Zurück'];
  const modes=[
    ['stock','Werkstreiber','Standard für alle Spiele'],
+   ['auto','Automatisch pro Spiel','Werkstreiber oder ZGE nach 3D-Test'],
    ['once','ZOCKO Graphics Engine · Test','Einmal'],
    ['zge','ZOCKO Graphics Engine · Test','Dauerhaft']
  ];
  const pi=device=>device?.arch==='arm64'&&/^Raspberry Pi 5(?: |$)/.test(device.model||'');
- let active=null,allowed=[],confirm=null,testing=false;
+ let active=null,allowed=[],confirm=null,testing=false,stressChoice=false;
  function display(data,saved){
    if(data.supported!==true){
      dialog(title,'Die Treiberauswahl ist nur auf einem Raspberry Pi 5 verfügbar.',[back]);
@@ -51,7 +52,7 @@ const osVideoDriver=(()=>{
    }
    allowed=modes.filter(([id])=>id==='stock'||data.available===true);
    const selected=allowed.find(([id])=>id===data.mode);
-   const detail=data.available===true?'Die Wahl gilt ab dem nächsten unterstützten Spielstart.':
+   const detail=data.available===true?'ZOCKO Graphics Engine 0.3.0 · Für kompatible lokale Spiele.':
      'Der Testtreiber ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
    const rows=allowed.map(([id,label,hint])=>{
      const mark=id===selected?.[0]?'<span class="zge-choice">Gewählt</span>':'';
@@ -65,22 +66,57 @@ const osVideoDriver=(()=>{
    choose(active.querySelector('#zge-drivers [aria-pressed="true"]')||active.querySelector('button'),true);
  }
  function load(mode){
-   active=null;allowed=[];confirm=null;testing=false;
+   active=null;allowed=[];confirm=null;testing=false;stressChoice=false;
    const body=mode?{action:'video-driver-select',mode}:{action:'video-driver-status'};
    return osRequest(body,title,mode?'Auswahl wird gespeichert …':'Verfügbare Treiber werden geprüft …',
      data=>display(data,!!mode));
  }
+ function resultView(lines){
+   const fallback=()=>lines.map(line=>'<div>'+esc(line)+'</div>').join('');
+   if(!lines[0]?.startsWith('P95 in ms')||lines.length<6)return fallback();
+   const num=value=>esc(value.replace('.',','));
+   const cells=(values,unit)=>values.map(t=>'<td>'+num(t)+'<small>'+unit+'</small></td>').join('');
+   let body='';
+   for(let i=1;i<lines.length-2;i++){
+     const hit=/^(OpenGL ES|Vulkan|GLES über Zink) +([\d.]+) \/ ([\d.]+) \/ ([\d.]+) ms · ZGE ([+-]?[\d.]+) % zu Werk$/.exec(lines[i]);
+     if(!hit){
+       body+='<tr><td class="zge-fault" colspan="5">'+esc(lines[i])+'</td></tr>';
+       continue;
+     }
+     const fps=/^Render-FPS +([\d.]+) \/ ([\d.]+) \/ ([\d.]+)$/.exec(lines[++i]);
+     if(!fps)return fallback();
+     const change=Number(hit[5]),tone=change<-0.05?'lower':change>0.05?'higher':'';
+     body+='<tr><th scope="rowgroup" rowspan="2">'+esc(hit[1])+'</th>'+cells(hit.slice(2,5),' ms')+
+       '<td rowspan="2" class="'+tone+'">'+num(hit[5])+' %</td></tr>'+
+       '<tr class="zge-fps">'+cells(fps.slice(1),' FPS')+'</tr>';
+   }
+   return '<table aria-label="P95-Bildzeiten und Render-FPS"><thead><tr><th>Grafik</th><th>Werk</th><th>Basis</th><th>ZGE</th><th>Δ P95</th></tr></thead><tbody>'+
+     body+'</tbody></table><div class="zge-sensors">'+esc(lines.at(-2))+'</div><div>'+esc(lines.at(-1))+'</div>';
+ }
+ function lastTest(){
+   dialog('3D-Lasttest','Etwa 5 Minuten mit doppelter Geometrie. Die letzte Runde läuft zu Ende. Mit aktiver Kühlung und stabiler Stromversorgung testen. Bei fehlenden Schutzwerten stoppt der Test.',
+     [['os:video-driver:test:back','Zurück'],['os:video-driver:test:stress720','720p starten'],['os:video-driver:test:stress1080','1080p starten']]);
+   active=modal.firstChild;stressChoice=true;
+ }
  function drawTest(data){
-   const busy=data.running===true;
-   const opts=[['os:video-driver','Zurück']];
+   const busy=data.running===true,stress=data.stress===true;
+   const clockTest=typeof osGameClock!=='undefined'&&osGameClock.inTest();
+   const opts=clockTest&&!busy?[['os:gameclock:return','Zurück zum Werkstakt']]:[['os:video-driver','Zurück']];
    if(busy)opts.push(['os:video-driver:test:stop','Test stoppen']);
-   else opts.push(['os:video-driver:test:720','720p testen'],['os:video-driver:test:1080','1080p testen']);
-   const info=busy?'Messung mit '+data.height+'p läuft. Währenddessen kein Spiel starten.':
-      'Gleiche 3D-Szenen mit Werkstreiber, ZGE ohne und mit Optimierungen. Kürzere Bildzeiten sind besser.';
-   const results=(data.lines||[]).map(line=>'<div>'+esc(line)+'</div>').join('');
-   dialog('3D-Test'+(data.height?' · '+data.height+'p':''),info,opts,
+   else if(!clockTest)opts.push(['os:video-driver:test:720','720p testen'],['os:video-driver:test:1080','1080p testen'],['os:video-driver:test:stress','Lasttest']);
+   const elapsed=Math.max(0,Number(data.elapsed)||0);
+   const seconds=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+   const lines=Array.isArray(data.lines)?data.lines:[];
+   const complete=lines[0]?.startsWith('P95 in ms');
+   const info=busy?(stress?'Doppelte Geometrie · ca. 5 Minuten':'Drei Runden mit wechselnder Reihenfolge')+
+      ' · '+seconds+' min. Bitte kein Spiel starten.':
+      complete?'P95-Bildzeit und Render-FPS. Δ P95 vergleicht ZGE mit Werk. Minus bedeutet kürzere Bildzeit.':
+      'Drei Runden vergleichen Werkstreiber, ZGE-Basis und ZGE mit Optimierungen. Für die Automatik zuerst 720p und 1080p testen.';
+   const results=busy&&stress?'<progress aria-label="Zeit im Lasttest" max="300" value="'+Math.min(300,elapsed)+'"></progress>':resultView(lines);
+   dialog((stress?'3D-Lasttest':'3D-Test')+(data.height?' · '+data.height+'p':''),
+       clockTest&&!busy?'Spieltakt · Automatischer Neustart mit Werkstakt in 45 Sekunden. Minus bedeutet kürzere Bildzeit.':info,opts,
        '<div id="zge-result">'+results+'</div>');
-   active=modal.firstChild;testing=true;
+   active=modal.firstChild;testing=true;stressChoice=false;
    if(busy){
      const visible=active;
      setTimeout(async()=>{
@@ -107,10 +143,21 @@ const osVideoDriver=(()=>{
    if(modal.hidden||!active||active!==modal.firstChild)return;
    if(testing){
      const task=cmd.slice('video-driver:test:'.length);
-     if(cmd.startsWith('video-driver:test:')&&['720','1080','stop'].includes(task))return test(task);
+     if(!cmd.startsWith('video-driver:test:'))return;
+     if(stressChoice){
+       if(task==='back')return test('status');
+       if(['stress720','stress1080'].includes(task))return test(task);
+       return;
+     }
+     if(task==='stress')return lastTest();
+     if(task==='stop')return test(task);
+     if(['720','1080'].includes(task)){
+       if(typeof osGameClock==='undefined')return test(task);
+       return osGameClock.offer({kind:'benchmark',id:task}).then(handled=>{if(!handled)return test(task)});
+     }
      return;
    }
-   if(!confirm&&cmd==='video-driver:check'&&allowed.length===3)return test('status');
+   if(!confirm&&cmd==='video-driver:check'&&allowed.length===modes.length)return test('status');
    if(confirm){
      if(cmd==='video-driver:save:'+confirm)return load(confirm);
      return;
@@ -119,62 +166,69 @@ const osVideoDriver=(()=>{
    if(!item)return;
    const [id,label]=item;
    const note=id==='stock'?'ZOCKO verwendet wieder den Werkstreiber. Ein vorgemerkter Test entfällt.':
+     id==='auto'?'ZOCKO wählt beim Start anhand der lokalen 3D-Tests. Ohne eindeutigen Vorteil oder nach einem Absturz bleibt das Spiel beim Werkstreiber.':
      (id==='once'?'Der Testtreiber gilt für einen unterstützten Spielstart. Anschließend gilt wieder der Werkstreiber.':
      'Unterstützte Spiele nutzen den Testtreiber. Nach einem Absturz gilt wieder der Werkstreiber.')+
      ' Bei Bildfehlern kannst du hier zurückwechseln.';
-   const option=id==='stock'?'Werkstreiber verwenden':id==='once'?'Einmal testen':'Dauerhaft wählen';
+   const option=id==='stock'?'Werkstreiber verwenden':id==='auto'?'Automatik wählen':id==='once'?'Einmal testen':'Dauerhaft wählen';
    dialog(label,note,[['os:video-driver','Abbrechen'],['os:video-driver:save:'+id,option]]);
    confirm=id;active=modal.firstChild;
  }
- return {pi,action};
+ return {pi,action,runTest:test,summary:drawTest};
 })();
 
-// One test boot. Only the current status dialog can authorize one change.
+// The preference is independent of the current firmware session.
+// Only the current status dialog can authorize one change.
 const osConsoleClock=(()=>{
  const title='Übertaktung · Raspberry Pi 5',back=['dismiss','Zurück'];
- let current=null,permitted='',pending=false;
+ let current=null,permitted='',pending=false,restart=false;
  function display(data){
    const active=data.active===true;
-   const supported=data.ok===true&&data.supported===true;
-   const enable=supported&&data.active===false&&data.canEnable===true;
-   const disable=supported&&active&&data.canDisable===true;
+   const supported=data.ok===true&&data.supported===true&&data.gameOnly===true&&
+     typeof data.active==='boolean'&&typeof data.enabled==='boolean';
+   const enable=supported&&!active&&!data.enabled&&data.canEnable===true&&data.canDisable===false;
+   const disable=supported&&(active||data.enabled)&&data.canDisable===true&&data.canEnable===false;
    const message=typeof data.message==='string'?data.message:'';
    permitted=enable?'oc-on':disable?'oc-off':'';
-   const state=data.verified===true?'Testtakt aktiv.':'Teststart, Takt nicht bestätigt.';
-   const hint=active?state+' Ein normaler Neustart stellt den Werkstakt wieder her.':
-     enable?'Werkstakt aktiv. Der Test gilt für einen Start. Beim nächsten normalen Neustart gilt wieder der Werkstakt.':
-     'Der Test ist nicht freigegeben.';
-   const status=permitted?hint:[hint,message].filter(Boolean).join(' ');
+   restart=active&&disable;
+   const setting=supported?'Nur für Spiele · '+(data.enabled?'Ein':'Aus')+'. ':'';
+   const state=data.verified===true?'Spieltakt aktiv.':'Spielstart mit Testprofil. Takt nicht bestätigt.';
+   const status=setting+(active?state:'Menü und Updates laufen mit Werkstakt.');
    if(!permitted){
-     dialog(title,status,[back]);
+     dialog(title,setting+(active?state+' ':'')+(message||'Die Einstellung ist zurzeit gesperrt.'),[back]);
      return;
    }
    const temp=Number.isFinite(data.tempC)?'<div>Temperatur<b>'+Math.round(data.tempC)+' °C</b></div>':'';
    const mhz=n=>Number.isFinite(n)&&n>0?Math.round(n).toLocaleString('de-DE')+' MHz':'';
    const reading=(title,n)=>mhz(n)?'<small>'+title+' '+mhz(n)+'</small>':'';
-   const card=(name,value,cap,now)=>'<div>Test · '+name+'<b>'+value+' MHz</b>'+
+   const card=(name,value,cap,now)=>'<div>Ziel · '+name+'<b>'+value+' MHz</b>'+
       reading('Maximum',cap)+reading('Aktuell',now)+'</div>';
    const targets='<div class="oc-targets">'+card('CPU','2.800',data.cpuMHz,data.cpuNowMHz)+
      card('V3D','1.050',data.v3dMHz,data.v3dNowMHz)+temp+'</div>';
-   const warning=enable?'<div class="oc-warning"><b>Risiko für die Stabilität</b>Übertakten kann zu Abstürzen und Datenverlust führen. Nur mit aktiver Kühlung und stabiler Stromversorgung testen.</div>':'';
-   const save='<div>Speichere deinen Fortschritt. Der Neustart beendet alle Spiele.</div>';
-   const label=enable?'Einschalten & neu starten':'Ausschalten & neu starten';
+   const warning=enable?'<div class="oc-warning"><b>Risiko für Spielstände</b>Übertakten kann zu Abstürzen und Datenverlust führen. Nur mit aktiver Kühlung, stabiler Stromversorgung und Sicherung testen.</div>':'';
+   const save=active?'Speichere deinen Fortschritt. Ausschalten beendet das Spiel und startet den Pi wieder mit Werkstakt.':
+     'Diese Einstellung wird ohne Neustart gespeichert. Mit Übertaktung braucht der Pi zwei Neustarts. Nach deiner Bestätigung startet er direkt ins unterstützte lokale Spiel. Nach Spielende kehrt er per Neustart zum Werkstakt zurück.';
+   const label=enable?'Einschalten':active?'Ausschalten & neu starten':'Ausschalten';
    dialog(title,status,[['dismiss','Abbrechen'],['os:'+permitted,label]],
-     '<div id="zge-clock" role="note">'+targets+warning+save+'</div>');
+     '<div id="zge-clock" role="note">'+targets+'<div>'+save+'</div>'+warning+'</div>');
    current=modal.firstChild;
  }
  async function action(cmd){
    if(pending||!osVideoDriver.pi(hub.profile()))return;
    const status=cmd==='oc-status';
    if(!status&&(!permitted||cmd!==permitted||!current||modal.hidden||modal.firstChild!==current))return;
-   current=null;permitted='';
+   const reboot=restart;
+   current=null;permitted='';restart=false;
    if(status)return osRequest({action:'oc-status'},title,'Taktstatus wird geprüft …',display);
    pending=true;
    try{
-     await osRequest({action:cmd,confirm:'yes'},title,'Neustart wird angefordert …',data=>{
-       if(data.ok!==true||data.reboot!==true)
-         return dialog(title,'Neustart nicht bestätigt. Bitte den Taktstatus erneut prüfen.',[back]);
-       dialog('ZOCKO startet neu …',cmd==='oc-on'?'Der Test gilt für einen Start.':'ZOCKO startet mit Werkstakt.',[]);
+     await osRequest({action:cmd,confirm:'yes'},title,reboot?'Neustart wird angefordert …':'Einstellung wird gespeichert …',data=>{
+       if(data.ok!==true||data.reboot!==reboot||data.enabled!==(cmd==='oc-on'))
+         return dialog(title,'Änderung nicht bestätigt. Bitte den Taktstatus erneut prüfen.',[back]);
+       if(reboot)return dialog('ZOCKO startet neu …','Übertaktung ausgeschaltet. ZOCKO startet mit Werkstakt.',[]);
+       dialog('Einstellung gespeichert',data.enabled?
+         'Nur für Spiele · Ein. Beim nächsten unterstützten Spiel fragt ZOCKO vor dem Neustart nach.':
+         'Nur für Spiele · Aus. Spiele starten mit Werkstakt.',[back]);
      });
    }finally{pending=false}
  }
@@ -185,13 +239,13 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.29';
+   const version='0.12.30';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 720p-Test')+
-     (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','Werkstreiber wählen oder ZOCKO Graphics Engine testen'):'')+
-     (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','CPU und V3D für einen Start testen'):'')+
+     (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
+     (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Nur für lokale Spiele · im Menü bleibt der Werkstakt'):'')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+

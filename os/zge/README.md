@@ -1,11 +1,11 @@
-# ZOCKO Graphics Engine 0.2.0
+# ZOCKO Graphics Engine 0.3.0
 
 Experimenteller Mesa-Build für Raspberry Pi 5 Model B unter ARM64. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
 
 ## Änderungen und Vergleich
 
-- zge-v3d.patch prüft bei belegtem Grafikpuffer bis zu drei gleich große Kandidaten ohne Wartezeit. Bis zu zwei zusätzliche Anfragen können die Laufzeit auch verschlechtern.
-- v3d.patch hält pro Auftrag bis zu 32 positive Treffer bereits registrierter Puffer. Bei einer Kollision folgt die vollständige Suche.
+- zge-v3d.patch prüft bei belegtem Grafikpuffer bis zu drei gleich große Kandidaten ohne Wartezeit. Bei seltener erfolgreicher Wiederverwendung prüft V3D nach mindestens 16 belegten Köpfen nur noch bei jedem achten Fehlschlag weitere Kandidaten. Vulkan behält seine Suchgrenze.
+- v3d.patch hält pro Auftrag 32 Gruppen mit jeweils zwei positiven Treffern bereits registrierter Puffer. Bei einer Kollision folgt die vollständige Suche.
 - v3dv.patch markiert in geeigneten Vulkan-Layouts die für Texturen relevanten Bindungsstellen. Die Treiberlogik liest weiterhin die aktuellen Deskriptoren. Große oder dichte Layouts behalten die vollständige Suche.
 - probe-id.patch meldet den gewählten Treiber und die Stellung von ZGE_OPT. Die Messung akzeptiert die optimierten Läufe nur mit passender Kennung und ohne Software-Renderer.
 

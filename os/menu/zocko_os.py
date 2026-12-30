@@ -66,6 +66,12 @@ def launch_native(argv, game_id=None, n64="auto", *, quiet=False, session_id=Non
         proc = _launch_native(argv, game_id, n64, quiet=quiet)
         kind = "stream" if stream or key == "geforcenow" else "remote" if key == "steam" else "local"
         game_sessions.register(proc, kind, key)
+        if kind == "local" and key.startswith(("rom:", "pack:", "zlocal:native:")):
+            # Attach only a process the launcher just started. Home and pause
+            # retain the process. A failure to attach must never replay it.
+            with contextlib.suppress(ImportError, OSError, RuntimeError, ValueError):
+                import game_clock
+                game_clock.observe(key, proc, _system)
         return proc
 
 
@@ -239,7 +245,7 @@ def _zge_prepare(recipe, game_id, argv, env, observers=None):
                 raise
             # Standalone cache build, without the optional driver menu.
         else:
-            if video_driver.prepare(child, argv) is not True:
+            if video_driver.prepare(child, argv, game_id) is not True:
                 return argv, env
             observer = getattr(video_driver, "observe", None)
         options = {}
@@ -640,7 +646,7 @@ def dispatch(request):
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
         import rom_import
         return rom_import.handle(request, updates)
-    if updates is not None and action in ("oc-status", "oc-on", "oc-off"):
+    if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-game", "oc-resume", "oc-return"):
         import oc_testboot
         return oc_testboot.handle(request, updates)
     if updates is not None and action in ("ota-install", "ota-usb-install", "ota-apply",
@@ -891,6 +897,13 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("oc-game", "oc-resume", "oc-sample"):
+        return {"ok":False}
+    if action in ("oc-stage", "oc-startup", "oc-attached"):
+        if os.getuid()!=USER or os.geteuid()!=USER:
+            return {"ok":False}
+        import game_clock
+        return game_clock.request(data, _system)
     if action in ("boost-stop", "boost-stream"):
         # Native X11 helper only. The launcher UI never supplies a process ID.
         return {"ok":False}
@@ -949,9 +962,9 @@ def request(data):
     if isinstance(action, str) and action.startswith("video-driver"):
         status = data == {"action": "video-driver-status"}
         select = (action == "video-driver-select" and set(data) == {"action", "mode"}
-                  and type(data["mode"]) is str and data["mode"] in ("stock", "once", "zge"))
+                  and type(data["mode"]) is str and data["mode"] in ("stock", "once", "zge", "auto"))
         probe = (action == "video-driver-benchmark" and set(data) == {"action","task"}
-                 and data["task"] in ("status", "stop", "720", "1080"))
+                 and data["task"] in ("status", "stop", "720", "1080", "stress720", "stress1080"))
         if os.getuid() != USER or os.geteuid() != USER or not (status or select or probe):
             return {"ok": False, "error": "Ungültige Treiberauswahl."}
         try:

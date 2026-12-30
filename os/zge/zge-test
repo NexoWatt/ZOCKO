@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -IBS
 """Compare three matched render paths without changing any system settings."""
-import argparse,fcntl,hashlib,json,math,os,signal,statistics,subprocess,sys,tempfile,time
+import argparse,fcntl,hashlib,json,math,os,re,signal,statistics,subprocess,sys,tempfile,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'engine'))
@@ -10,13 +10,24 @@ ZOCKO=ROOT==SYS.parent/'zge-tools'
 DRIVER=SYS if ZOCKO else ROOT/'zge-mesa'
 RETRO=Path('/opt/zocko-retro')
 STORE=Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'ZOCKO/GraphicsEngine/DriverTests'
-PROBES={'glprobe':'eab02c0e16f08a2690a391821e20a56f10c8a4f02ac4f73037717662aedc1d4e','vkprobe':'1d7f91a4a5548d05185ddd74ca1e6850f835fe98a1298f96c0d77269a0a1d3ca'}
+PROBES={'glprobe':'60ad3bd4ed993ca05ee4857dd9d29dec8cef9ad3f41d514daf6f2461fc4c0e7e','vkprobe':'fbc366db8cea5b83aca563aadea2a52fe2fd5f473990ffe767357fb3efa82447'}
 MODES=('stock','base','zge')
 APIS=('gles','vulkan','zink')
 NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
 LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
+SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
+VERSION='0.3.0'
+STRESS_SECONDS=300
+BOOT_ID=Path('/proc/sys/kernel/random/boot_id')
 class Invalid(ValueError): pass
 class Stop(Exception): pass
+
+def boot_id():
+    try:
+        value=BOOT_ID.read_text(encoding='ascii').strip()
+    except (OSError,UnicodeError):
+        return None
+    return value if re.fullmatch('[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',value) else None
 
 def save(path,data):
     with tempfile.NamedTemporaryFile('w',dir=path.parent,delete=False) as f:
@@ -36,12 +47,14 @@ def stats(t):
     return dict(p50_ms=pct(.5),p95_ms=pct(.95),p99_ms=pct(.99),
                 mean_ms=round(statistics.mean(t)/1000,3),over_33ms=sum(x>1e6/30 for x in t))
 
-def decode(info,stderr,api,mode,height,n):
+def decode(info,stderr,api,mode,height,n,heavy=False):
     if not isinstance(info,dict):raise Invalid('Kein Ergebnis')
     t=info.get('samples_us')
-    if (info.get('width')!=height*16//9 or info.get('height')!=height or
+    draws,expected=('draw_calls_per_frame',576) if api=='vulkan' else ('draws_per_frame',480)
+    if (info.get('heavy') is not heavy or info.get(draws)!=expected*(2 if heavy else 1) or
+        info.get('width')!=height*16//9 or info.get('height')!=height or
         info.get('api')!=('gles' if api=='zink' else api) or
-        not isinstance(t,list) or len(t)!=n or any(type(x) is not int or x<=0 for x in t)
+        not isinstance(t,list) or len(t)!=n or any(type(x) is not int or not 0<x<=90_000_000 for x in t)
         or not isinstance(info.get('checksum'),str) or not info['checksum']):
         raise Invalid('Falscher Grafiktest oder unvollständige Messung')
     name=str(info.get('renderer','')).lower()
@@ -49,19 +62,20 @@ def decode(info,stderr,api,mode,height,n):
         or any(k in name for k in ('software','lavapipe','llvmpipe','softpipe','swiftshader'))
         or (('zink' in name)!=(api=='zink'))):
         raise Invalid('Falsches Grafikgerät oder Softwaregrafik')
-    marker='ZGE 0.2.0 '
+    marker='ZGE '+VERSION+' '
     sig=marker+('v3d' if api=='gles' else 'v3dv')+' opt='+str(int(mode=='zge'))
-    if (mode=='stock' and marker in stderr) or (mode!='stock' and sig not in stderr.splitlines()):
+    if (mode=='stock' and 'ZGE ' in stderr) or (mode!='stock' and sig not in stderr.splitlines()):
         raise Invalid('Treiberkennung oder Optimierung nicht bestätigt')
     return dict(measurement=info,statistics=stats(t),driver_log=[x for x in stderr.splitlines() if x.startswith('ZGE ')][:20])
 
-def command(api,mode,height,n,cache):
+def command(api,mode,height,n,cache,heavy=False,dri=False):
     name='vkprobe' if api=='vulkan' else 'glprobe'
     binary=ROOT/'bin'/name
     if binary.resolve()!=binary or hashlib.sha256(binary.read_bytes()).hexdigest()!=PROBES[name]:
         raise Invalid('Prüfprogramm verändert')
-    env={k:v for k,v in os.environ.items() if not k.startswith(('LD_','ZGE_','VK_','MESA_','GALLIUM_','LIBGL_','__GLX_','__EGL_','ZINK_','V3D_','V3DV_','DRI_PRIME','GBM_BACKEND','EGL_PLATFORM'))}
+    env={k:v for k,v in os.environ.items() if not k.startswith(('LD_','ZGE_','VK_','MESA_','GALLIUM_','LIBGL_','__GLX_','__EGL_','ZINK_','V3D_','V3DV_','DRI_PRIME','GBM_BACKEND','EGL_PLATFORM','D3D_ALWAYS_SOFTWARE'))}
     args=[str(binary),'--height',str(height),'--frames',str(n)]
+    if heavy:args.append('--heavy')
     env.update(MESA_SHADER_CACHE_DIR=str(cache),MESA_SHADER_CACHE_MAX_SIZE='64M',EGL_PLATFORM='surfaceless')
     if ZOCKO:
         lib=RETRO/'lib'
@@ -74,94 +88,203 @@ def command(api,mode,height,n,cache):
         env.update(LIBGL_DRIVERS_PATH=str(DRIVER/'dri'),VK_DRIVER_FILES=str(DRIVER/'broadcom_icd.json'),
                    ZGE_BO_STATS='1',ZGE_OPT='1' if mode=='zge' else '0',
                    ZGE_BO_PROBES='3' if mode=='zge' else '1')
-    if api=='zink':env['MESA_LOADER_DRIVER_OVERRIDE']='zink'
+    if api=='zink':
+        # Pin both the EGL and Gallium paths. Mesa opens the Vulkan loader
+        # indirectly. Use the same glibc loader/ICD as the Vulkan probe.
+        env.update(MESA_LOADER_DRIVER_OVERRIDE='zink',GALLIUM_DRIVER='zink')
+        if ZOCKO:args[1:1]=['--preload',str(lib/'libvulkan.so.1')]
+        if 'VK_DRIVER_FILES' in env:env['VK_ICD_FILENAMES']=env['VK_DRIVER_FILES']
+        if dri:env['LIBGL_KOPPER_DISABLE']='1'
     return args,env
 
-def monitor(pi,rows):
+def monitor(pi,rows,stress=False):
     s=pi.sample()
     rows.append(s)
+    if stress and any(s.get(k) is None for k in ('temp_c','throttled','available_mib')):
+        raise Stop('Lasttest abgebrochen · Temperatur, Drosselung oder RAM nicht lesbar.')
     if (s['temp_c'] or 0)>=75 or (s['throttled'] or 0)&0xffff:
         raise Stop('Temperatur oder Versorgung prüfen')
     if s['available_mib'] is not None and s['available_mib']<256:
         raise Stop('Weniger als 256 MiB RAM verfügbar')
 
-def launch(pi,api,mode,height,n,cache,rows):
-    args,env=command(api,mode,height,n,cache)
-    monitor(pi,rows)
+def launch(pi,api,mode,height,n,cache,rows,heavy=False,dri=False):
+    args,env=command(api,mode,height,n,cache,heavy,dri)
+    monitor(pi,rows,heavy)
     with subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env) as p:
-        deadline=time.monotonic()+90
+        deadline=time.monotonic()+(30 if heavy else 90)
+        interval=.15
         try:
             while True:
                 try:
-                    output,log=p.communicate(timeout=.8)
+                    output,log=p.communicate(timeout=interval)
                     break
                 except subprocess.TimeoutExpired:
-                    if time.monotonic()>deadline:raise Invalid('Zeitlimit des Grafiktests erreicht')
-                    monitor(pi,rows)
+                    if time.monotonic()>deadline:
+                        if heavy:raise Stop('Lasttest gestoppt · Grafikprogramm antwortet nicht.')
+                        raise Invalid('Zeitlimit des Grafiktests erreicht')
+                    monitor(pi,rows,heavy)
+                    interval=.5
         finally:
             if p.poll() is None:
                 p.terminate()
                 try:p.wait(2)
                 except subprocess.TimeoutExpired:p.kill();p.wait()
-    monitor(pi,rows)
-    if p.returncode:raise Invalid('Start- oder Renderfehler '+str(p.returncode)+' · '+log.decode(errors='replace')[-320:])
-    return decode(json.loads(output),log.decode(errors='replace'),api,mode,height,n)
+    monitor(pi,rows,heavy)
+    if heavy and p.returncode<0:raise Stop('Lasttest gestoppt · Grafikprogramm unerwartet beendet.')
+    if p.returncode:raise Invalid('Start- oder Renderfehler '+str(p.returncode)+' · '+log.decode(errors='replace')[-900:])
+    return decode(json.loads(output),log.decode(errors='replace'),api,mode,height,n,heavy)
+
+def reason(error):
+    # Only these fixed labels appear in the launcher. Keep the driver's
+    # diagnostic, including platform details, local to the JSON report.
+    message=error.lower()
+    for part,label in (
+        ('zeitlimit','Zeitlimit erreicht'),
+        ('prüfprogramm','Prüfprogramm verändert'),
+        ('treiberkennung','Treiberkennung fehlt'),
+        ('falsches grafikgerät','Falscher Renderer oder Softwaregrafik'),
+        ('failed to load libvulkan','Vulkan-Loader fehlt'),
+        ('failed to choose pdev','Kein passendes Vulkan-Gerät'),
+        ('vkenumeratephysicaldevices','Vulkan-Gerät nicht verfügbar'),
+        ('shader failed','Shaderfehler'),
+        ('link failed','Shaderprogramm ungültig'),
+        ('egl','EGL-Start fehlgeschlagen'),
+        ('framebuffer','Bildpuffer nicht verfügbar'),
+        ('blank','Leeres Kontrollbild'),
+        ('start- oder renderfehler','Start- oder Renderfehler'),
+        ('unvollständige messung','Szene oder Messwerte ungültig')):
+        if part in message:return label
+    return 'Kein gültiges Ergebnis'
 
 def evaluate(runs,api,count):
     rows=[r for r in runs if r['api']==api]
-    if any('error' in r for r in rows) or any(sum(r['mode']==m for r in rows)!=count for m in MODES):
+    bad=next((r for r in rows if 'error' in r),None)
+    if bad:
+        detail=SHORT[bad['mode']]+' · '+reason(bad['error'])
+        return dict(ok=False,text=LABELS[api]+' · '+detail)
+    groups={m:[r for r in rows if r['mode']==m] for m in MODES}
+    if not count or any(len(group)!=count for group in groups.values()):
         return dict(ok=False,text=LABELS[api]+' · Test unvollständig')
     images={r['measurement']['checksum'] for r in rows}
     if len(images)!=1:return dict(ok=False,text=LABELS[api]+' · Abweichendes Kontrollbild')
     missing=any(s.get('temp_c') is None or s.get('throttled') is None for r in rows for s in r['sensors'])
-    metrics={m:round(statistics.median(r['statistics']['p95_ms'] for r in rows if r['mode']==m),2) for m in MODES}
-    label=' · '.join(f'{metrics[m]:.2f}' for m in MODES)
-    return dict(ok=True,monitoring_complete=not missing,median_p95_ms=metrics,
-        text=f'{LABELS[api]}   {label} ms'+(' *' if missing else ''))
+    p95={m:statistics.median(r['statistics']['p95_ms'] for r in group) for m,group in groups.items()}
+    # Throughput is total frames divided by total render time, not 1/P95
+    # or the mean of per-frame reciprocals. Warm-up and startup are excluded.
+    fps={}
+    for m,group in groups.items():
+        samples=[t for r in group for t in r['measurement']['samples_us']]
+        fps[m]=round(1e6*len(samples)/sum(samples),1)
+    delta={m:round(100*(t/p95['stock']-1),1) for m,t in p95.items()}
+    label=' / '.join(f'{p95[m]:.2f}' for m in MODES)
+    change=f"{delta['zge']:+.1f}" if delta['zge'] else '0.0'
+    return dict(ok=True,monitoring_complete=not missing,
+                median_p95_ms={m:round(t,2) for m,t in p95.items()},
+                render_fps=fps,p95_change_percent=delta,
+                text=f'{LABELS[api]}   {label} ms · ZGE {change} % zu Werk')
 
 def suite(pi,options,folder):
+    started=time.monotonic()
+    stress=getattr(options,'stress',False)
+    if stress:options.frames,options.rounds=120,3
     apis=APIS if options.api=='all' else [options.api]
-    out=dict(version='0.2.0',manifest=DIGEST,model=pi.model,settings=vars(options),complete=False,runs=[])
-    out['boot_profile']='extern'
-    if ZOCKO:
-        try:
-            trial=Path('/proc/device-tree/chosen/bootloader/tryboot')
-            active=trial.is_file() and trial.read_bytes()==b'\0\0\0\1'
-            start=Path('/media/zocko/tryboot.txt' if active else '/media/zocko/config.txt')
-            raw=start.read_bytes() if start.stat().st_size==512 else b''
-            if active and b'# ZOCKO OC 1\n' in raw:
-                out['boot_profile']='cpu2800-v3d1050'
-            elif b'# ZOCKO OS\n' in raw and b'_freq=' not in raw:
-                out['boot_profile']='werk'
-            else:out['boot_profile']='unbekannt'
-        except OSError:out['boot_profile']='unbekannt'
-    save(folder/'bericht.json',out)
+    out=dict(version=VERSION,manifest=DIGEST,model=pi.model,settings=vars(options),complete=False,
+             boot_profile=pi.boot_profile() if ZOCKO else 'extern',boot_id=boot_id(),runs=[])
+    report=folder/'bericht.json'
+    save(report,out)
+    cycles=0
+    dri=False
+    disabled=set()
     with tempfile.TemporaryDirectory(prefix='zge-bench-') as name:
-        for index in range(options.rounds):
-            for api in apis:
-                for mode in order(index):
-                    row=dict(api=api,mode=mode,cycle=index+1,sensors=[])
-                    out['runs'].append(row)
-                    cache=Path(name)/mode/api
-                    cache.mkdir(parents=True,exist_ok=True)
-                    print(LABELS[api],NAMES[mode],flush=True,file=sys.stderr)
-                    try:row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors']))
-                    except (OSError,ValueError) as exc:row['error']=str(exc)
-                    except (Stop,KeyboardInterrupt) as exc:
-                        row['error']=str(exc) or 'Abgebrochen'
-                        raise
-                    finally:save(folder/'bericht.json',out)
-    out['summary']={api:evaluate(out['runs'],api,options.rounds) for api in apis}
+        def run(api,mode):
+            row=dict(api=api,mode=mode,cycle=cycles+1,sensors=[])
+            out['runs'].append(row)
+            cache=Path(name)/mode/api
+            cache.mkdir(parents=True,exist_ok=True)
+            print(LABELS[api],NAMES[mode],flush=True,file=sys.stderr)
+            try:
+                row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors'],
+                                  stress,dri and api=='zink'))
+            except (OSError,ValueError) as exc:
+                row['error']=str(exc)
+                if stress and cycles:
+                    raise Stop('Lasttest gestoppt · '+LABELS[api]+' · '+SHORT[mode]+' · '+reason(row['error']))
+            except (Stop,KeyboardInterrupt) as exc:
+                row['error']=str(exc) or 'Abgebrochen'
+                raise
+            if not stress:save(report,out)
+            return row
+
+        try:
+            while True:
+                for api in apis:
+                    if api in disabled:continue
+                    for mode in order(cycles):
+                        row=run(api,mode)
+                        if 'error' not in row:continue
+                        if (api=='zink' and cycles==0 and not dri and
+                                reason(row['error']) in ('EGL-Start fehlgeschlagen',
+                                                       'Falscher Renderer oder Softwaregrafik')):
+                            # DRI3 can open the same Zink driver without Kopper.
+                            # Redo this entire API to avoid mixing launch paths.
+                            dri=True
+                            out['zink_before_retry']=[r for r in out['runs'] if r['api']=='zink']
+                            out['runs']=[r for r in out['runs'] if r['api']!='zink']
+                            for other in order(cycles):run(api,other)
+                            break
+                    if stress:
+                        rows=[r for r in out['runs'] if r['api']==api]
+                        if any('error' in r for r in rows):
+                            # Do not keep relaunching an unsupported path.
+                            disabled.add(api)
+                        elif len({r['measurement']['checksum'] for r in rows})!=1:
+                            raise Stop('Lasttest gestoppt · Abweichendes Kontrollbild bei '+LABELS[api])
+                cycles+=1
+                if not stress:
+                    if cycles>=options.rounds:break
+                    continue
+                if len(disabled)==len(apis):
+                    raise Stop('Lasttest gestoppt · Kein vollständiger Grafikweg. Bitte kurzen 3D-Test prüfen.')
+                # Finish the rotation before comparing results. Checkpoint
+                # once per block to limit writes on memory cards.
+                if cycles%3==0:
+                    if time.monotonic()-started>=STRESS_SECONDS:break
+                    if cycles*len(apis)>=360:raise Stop('Lasttest zu kurz · Messung prüfen.')
+                    save(report,out)
+        except (Stop,KeyboardInterrupt):
+            save(report,out)
+            raise
+    out.update(rounds_completed=cycles,duration_seconds=round(time.monotonic()-started,1))
+    if 'zink' in apis:out['zink_route']='dri3' if dri else 'kopper'
+    out['summary']={api:evaluate(out['runs'],api,cycles) for api in apis}
     out['complete']=all(r['ok'] for r in out['summary'].values())
-    save(folder/'bericht.json',out)
+    save(report,out)
     return out
 
+def display(result):
+    lines=['P95 in ms · Werk / Basis / ZGE · kürzer ist besser']
+    for api in result['summary'].values():
+        lines.append(api['text'])
+        if api['ok']:lines.append('Render-FPS   '+' / '.join(f"{api['render_fps'][m]:.1f}" for m in MODES))
+    sensors=[s for r in result['runs'] for s in r['sensors']]
+    def peak(key):
+        value=max((s[key] for s in sensors if s.get(key) is not None),default=None)
+        return '–' if value is None else str(round(value))
+    lines.append('Max. · ARM '+peak('arm_measured_mhz')+' MHz · CPU-Soll '+peak('cpu_mhz')+
+                 ' MHz · V3D '+peak('v3d_mhz')+' MHz · '+peak('temp_c')+' °C')
+    missing=not sensors or any(s.get('temp_c') is None or s.get('throttled') is None for s in sensors)
+    state='Schutzmesswerte fehlen' if missing else 'Schutzwerte erfasst'
+    title='Lasttest · ' if result['settings'].get('stress') else ''
+    lines.append(f"{title}{result['rounds_completed']} Runden · {result['duration_seconds']:.0f} s · {state}")
+    return [line[:95] for line in lines]
+
 def main():
-    parser=argparse.ArgumentParser(description='ZGE 0.2.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser=argparse.ArgumentParser(description='ZGE 0.3.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
     parser.add_argument('--height',type=int,choices=(720,1080),default=720)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)
-    parser.add_argument('--rounds',type=int,choices=(1,3,6),default=1)
+    parser.add_argument('--rounds',type=int,choices=(1,3,6),default=3)
+    parser.add_argument('--stress',action='store_true',help='Mindestens fünf Minuten mit doppelter Anzahl an Zeichenaufrufen')
     args=parser.parse_args()
     pi=Pi()
     if not pi.pi5 or os.uname().machine!='aarch64':raise Stop('Ein Raspberry Pi 5 Model B unter ARM64 ist erforderlich.')
@@ -173,18 +296,11 @@ def main():
     try:
         try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise Stop('Ein Test läuft bereits.')
-        folder=Path(tempfile.mkdtemp(dir=STORE,prefix=time.strftime('%Y%m%d-%H%M%S-')))
+        folder=Path(tempfile.mkdtemp(dir=STORE,prefix=('stress-' if args.stress else '')+time.strftime('%Y%m%d-%H%M%S-')))
         print('Bericht ·',folder,file=sys.stderr,flush=True)
         result=suite(pi,args,folder)
     finally:os.close(fd)
-    print('P95 · Werkstreiber / ZGE Basis / ZGE aktiv')
-    for api in result['summary'].values():print(api['text'])
-    print('* Schutzmesswerte teilweise unbekannt' if any(r.get('monitoring_complete') is False for r in result['summary'].values()) else 'Einzelbildtest ohne Bildausgabe')
-    sensors=[s for r in result['runs'] for s in r['sensors']]
-    def peak(key):
-        value=max((s[key] for s in sensors if s.get(key)!=None),default=None)
-        return '–' if value is None else str(round(value))
-    print('Max. · ARM '+peak('arm_measured_mhz')+' MHz · CPU-Soll '+peak('cpu_mhz')+' MHz · V3D '+peak('v3d_mhz')+' MHz · '+peak('temp_c')+' °C')
+    for line in display(result):print(line)
     return 0 if result['complete'] else 2
 
 def cancel(*_):
@@ -192,4 +308,7 @@ def cancel(*_):
 if __name__=='__main__':
     signal.signal(signal.SIGTERM,cancel)
     try:sys.exit(main())
-    except (OSError,Stop,ValueError,KeyboardInterrupt) as exc:sys.exit(str(exc) or 'Abgebrochen')
+    except Stop as exc:sys.exit(str(exc))
+    except KeyboardInterrupt:sys.exit('Abgebrochen')
+    except OSError:sys.exit('3D-Test konnte nicht auf Daten oder Geräte zugreifen.')
+    except ValueError:sys.exit('Grafikpaket oder Messdaten ungültig.')

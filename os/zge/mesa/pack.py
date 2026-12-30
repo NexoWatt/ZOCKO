@@ -21,7 +21,7 @@ def bundle(source,dest,strip,keysyms):
         shutil.copyfile(path,dest/name)
         subprocess.run([strip,'--strip-unneeded',str(dest/name)],check=True)
     for name in ('libgallium-25.0.7.so','libvulkan_broadcom.so'):
-        if not all(sig in (dest/name).read_bytes() for sig in (b'ZGE_BO_PROBES',b'ZGE_OPT',b'ZGE 0.2.0 ')):raise ValueError('ZGE-Patch fehlt')
+        if not all(sig in (dest/name).read_bytes() for sig in (b'ZGE_BO_PROBES',b'ZGE_OPT',b'ZGE 0.3.0 ')):raise ValueError('ZGE-Patch fehlt')
     data=json.loads(next((source/'usr/share/vulkan/icd.d').glob('broadcom_icd*.json')).read_text())
     data['ICD']['library_path']='./libvulkan_broadcom.so'
     (dest/'broadcom_icd.json').write_text(json.dumps(data,indent=2)+'\n')

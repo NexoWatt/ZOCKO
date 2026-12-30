@@ -1,4 +1,4 @@
-"""One Pi 5 test session in the confirmed AB1 slot. Root daemon only.
+"""One confirmed, game-bound Pi 5 boot in the active AB1 slot. Root daemon only.
 
 The bootloader consumes the flag. No OTA transaction or permanent slot
 change is made. Firmware settings are fixed and supplied by this module.
@@ -6,8 +6,10 @@ change is made. Firmware settings are fixed and supplied by this module.
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import subprocess
@@ -27,9 +29,48 @@ PROFILE = b"# ZOCKO OC 1\n[all]\n[board-type=0x17]\narm_freq=2800\nv3d_freq=1050
 PROTECTED = ("ota-install", "ota-usb-install", "ota-apply", "ota-rollback", "ota-grow", "android-boot")
 UPDATE = "Zuerst Systemprüfung, Update oder Teststart abschließen."
 NORMAL = "Für diese Aktion zuerst mit Werkstakt neu starten."
+AFTER_UPDATE = "Nach dem Update-Teststart vor dem ersten Spieltakt einmal normal neu starten."
 UNSAFE = "Startdateien oder Slot stimmen nicht mit dem bestätigten System überein."
 ERRORS = (OSError, ValueError, ota.Failure, subprocess.SubprocessError)
 MAX_CLOCK, MEASURED = 0x30004, 0x30047
+PREF = "game-clock.json"
+INTENT = "game-clock-once.json"
+TOKEN = re.compile("[0-9a-f]{64}")
+
+
+def _private():
+    # The existing /data/ota directory and save_record/forget_record are
+    # root-owned. The two fixed names are independent of any OTA transaction.
+    directory = ota.STATE.lstat()
+    ota.check(stat.S_ISDIR(directory.st_mode) and directory.st_uid == os.geteuid()
+              and not directory.st_mode & 0o022 and directory.st_dev == ota.STATE.parent.stat().st_dev,
+              "Spieltakt-Einstellung nicht sicher lesbar.")
+
+
+def _record(name):
+    _private()
+    try:
+        fd = os.open(ota.STATE/name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return {}
+    try:
+        info = os.fstat(fd)
+        ota.check(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+                  and info.st_nlink == 1 and not info.st_mode & 0o077 and 0 < info.st_size <= 256, UNSAFE)
+        data = json.loads(os.read(fd, 257))
+    finally:
+        os.close(fd)
+    return data if isinstance(data, dict) else {}
+
+
+def _enabled():
+    pref = _record(PREF)
+    return set(pref) == {"enabled"} and pref["enabled"] is True
+
+
+def _discard():
+    _private()
+    ota.forget_record(INTENT)
 
 
 def profile(slot):
@@ -87,16 +128,20 @@ def _clock(tag, ident):
     return round(answer[6] / 1e6, 1)
 
 
-def _sensors():
+def _sample():
+    """Fixed, read-only firmware queries. Never inspect boot files on the render path."""
     import android_boot
     import hardware
     try:
         flags = android_boot.property_call(0x30046)
     except android_boot.Unavailable:
         flags = None
-    return dict(cpuMHz=_clock(MAX_CLOCK, 3), v3dMHz=_clock(MAX_CLOCK, 5),
-                cpuNowMHz=_clock(MEASURED, 3), v3dNowMHz=_clock(MEASURED, 5),
+    return dict(cpuNowMHz=_clock(MEASURED, 3), v3dNowMHz=_clock(MEASURED, 5),
                 tempC=hardware._temperature(), throttled=flags)
+
+
+def _sensors():
+    return dict(cpuMHz=_clock(MAX_CLOCK, 3), v3dMHz=_clock(MAX_CLOCK, 5), **_sample())
 
 
 def _safe(values):
@@ -129,8 +174,8 @@ def _idle(updates):
 
 
 def status(updates):
-    out = dict(ok=True, supported=False, active=False, verified=False,
-               canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
+    out = dict(ok=True, supported=False, active=False, verified=False, bootProfile="unbekannt",
+               gameOnly=True, enabled=False, canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
                cpuNowMHz=None, v3dNowMHz=None, tempC=None, throttled=None,
                message="Nur für Raspberry Pi 5 Model B unter ZOCKO OS.")
     try:
@@ -144,16 +189,23 @@ def status(updates):
         active = trial and ours
         verified = active and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050
         out.update(active=active, verified=verified)
+        if verified:
+            out["bootProfile"] = "cpu2800-v3d1050"
+        elif not ours:
+            out["bootProfile"] = "werk"
+        out["enabled"] = _enabled()
         _idle(updates)
         if active:
             out.update(canDisable=True, message=(
-                "Teststart aktiv. Firmware bestätigt beide Höchstwerte." if verified else
-                "Teststart aktiv. Höchstwerte nicht vollständig bestätigt."))
+                "Spieltakt aktiv. Firmware bestätigt beide Höchstwerte." if verified else
+                "Spieltakt nicht bestätigt. Zum Werkstakt zurückkehren."))
         elif trial or ours:
-            out.update(message=NORMAL)
+            out.update(message=AFTER_UPDATE if trial else NORMAL)
+        elif out["enabled"]:
+            out.update(canDisable=True, message="Werkstakt. Spieltakt erst nach Bestätigung beim Spielstart.")
         else:
             _safe(out)
-            out.update(canEnable=True, message="Werkstakt. Test gilt für einen Start.")
+            out.update(canEnable=True, message="Werkstakt. Spieltakt ist ausgeschaltet.")
     except ota.Failure as exc:
         out.update(message=str(exc))
     except ERRORS:
@@ -179,7 +231,13 @@ def healthy(updates):
     # Called after ota.confirm(). A normal boot after a crash or a finished
     # test can retire our exact, now inert tryboot file. Never touch OTA files.
     try:
-        if not _board() or _trial() or _pending():
+        if not _board() or _trial():
+            return
+        # A normal boot never resumes an abandoned intent. Even a staged
+        # update must not leave a previous game's token usable.
+        if not os.path.lexists(ota.RUN/"tryboot"):
+            _discard()
+        if _pending():
             return
         slot = (ota.RUN/"slot").read_text().strip()
         if not _inspect(slot):
@@ -213,18 +271,19 @@ def _reboot():
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _switch(updates, enable):
+def _switch(updates, token):
     _idle(updates)
     ota.check(_board(), "Dieses Gerät wird nicht unterstützt.")
     _, _, slot, _, _ = ota.devices()
     ota.check(slot == (ota.RUN/"slot").read_text().strip(), UNSAFE)
     ours, trial = _inspect(slot), _trial()
-    if not enable:
-        ota.check(ours and trial, "Kein aktiver Takt-Test.")
+    if not token:
+        ota.check(ours and trial, "Kein aktiver Spieltakt.")
         # Normal reboot, no flag. Do not write to the FAT while overclocked.
         _reboot()
         return
-    ota.check(not ours and not trial, NORMAL)
+    ota.check(not ours and not trial, AFTER_UPDATE if trial and not ours else NORMAL)
+    ota.check(_enabled(), "Spieltakt zuerst unter System und Konsole erlauben.")
     ota.check(not any(os.path.lexists(ota.BOOT/p)
                       for p in ("autoboot.txt", "boot.img", "tryboot.img")), UNSAFE)
     ota.check((DT/"chosen/bootloader/partition").read_bytes() == b"\0\0\0\1", UNSAFE)
@@ -242,6 +301,8 @@ def _switch(updates, enable):
     flag = ota.RUN/"tryboot"
     owned = False
     try:
+        # The trusted service never receives an executable, path or arguments.
+        ota.save_record(INTENT, {"slot":slot, "token":token})
         _sector(profile(slot))
         ota.check(_inspect(slot), UNSAFE)
         _idle(updates)
@@ -255,15 +316,81 @@ def _switch(updates, enable):
         if owned:
             flag.unlink(missing_ok=True)
         with contextlib.suppress(*ERRORS):
+            _discard()
+        with contextlib.suppress(*ERRORS):
             _restore(slot)
         raise
 
 
+def _resume(updates):
+    # Consume before validation or delivery. A rejected or lost response
+    # must never cause a second launch. The kiosk returns to stock on
+    # active=True with no token, including after a kiosk restart.
+    out = dict(ok=True, active=False, token="")
+    try:
+        if not _board() or not _trial():
+            return out
+        slot = (ota.RUN/"slot").read_text().strip()
+        if not _inspect(slot):
+            return out
+        out["active"] = True
+        try:
+            record = _record(INTENT)
+        finally:
+            _discard()
+        token = record.get("token")
+        if (set(record) != {"slot", "token"} or record["slot"] != slot
+                or not isinstance(token, str) or not TOKEN.fullmatch(token)):
+            return out
+        _idle(updates)
+        if not _enabled() or ota.devices()[2] != slot:
+            return out
+        values = _sensors()
+        _safe(values)
+        if values["cpuMHz"] == 2800 and values["v3dMHz"] == 1050:
+            out["token"] = token
+    except ERRORS:
+        pass
+    return out
+
+
+def _toggle(updates, enable):
+    _idle(updates)
+    ota.check(_board(), "Dieses Gerät wird nicht unterstützt.")
+    slot = (ota.RUN/"slot").read_text().strip()
+    trial, ours = _trial(), _inspect(slot)
+    _private()
+    if enable:
+        ota.check(not trial and not ours, AFTER_UPDATE if trial and not ours else NORMAL)
+        _safe(_sensors())
+        ota.save_record(PREF, {"enabled":True})
+    else:
+        _discard()
+        ota.forget_record(PREF)
+        if trial and ours:
+            _switch(updates, "")
+            return True
+    return False
+
+
 def handle(request, updates):
+    if request == {"action": "oc-sample"}:
+        try:
+            if _board():
+                return dict(ok=True, **_sample())
+        except ERRORS:
+            pass
+        return {"ok": False}
     if request == {"action": "oc-status"}:
         return status(updates)
-    if request not in ({"action": "oc-on", "confirm": "yes"},
-                       {"action": "oc-off", "confirm": "yes"}):
+    if request == {"action": "oc-resume"}:
+        return _resume(updates)
+    action = request.get("action")
+    if action == "oc-game":
+        if (set(request) != {"action", "confirm", "token"} or request["confirm"] != "yes"
+                or not isinstance(request["token"], str) or not TOKEN.fullmatch(request["token"])):
+            return {"ok": False, "error": "Spielstart nicht bestätigt."}
+    elif action not in ("oc-on", "oc-off", "oc-return") or request != {"action":action, "confirm":"yes"}:
         return {"ok": False, "error": "Taktwechsel ausdrücklich bestätigen."}
     try:
         # Root daemon dispatches serially. OTA workers and game sessions
@@ -274,7 +401,13 @@ def handle(request, updates):
                 fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise ota.Failure("Zuerst Spiele, Apps und Übertragungen beenden.") from exc
-            _switch(updates, request["action"] == "oc-on")
+            if action in ("oc-on", "oc-off"):
+                enable = action == "oc-on"
+                reboot = _toggle(updates, enable)
+                if reboot:
+                    updates.busy = True
+                return {"ok":True, "enabled":enable, "reboot":reboot}
+            _switch(updates, request["token"] if action == "oc-game" else "")
             updates.busy = True
         return {"ok": True, "reboot": True}
     except ota.Failure as exc:

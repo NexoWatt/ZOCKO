@@ -396,7 +396,7 @@ def frontend(text):
     text = change(text, " if(id.startsWith('droid:'))", """ if(id.startsWith('steam:'))return book.start({...a,localId:id});
  if(id.startsWith('zlocal:'))return window.zockoGames.open(id);
  if(id.startsWith('droid:'))""")
-    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'game_store.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'n64.js').read_text() + '\n' + (HERE / 'rom_erase.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
+    text = change(text, 'function settings(){\n const row=', "window.zockoMinimum=" + json.dumps(json.loads((HERE / 'steam_minimum.json').read_text())) + ";\n" + (HERE / 'compatibility.js').read_text() + '\n' + (HERE / 'ports.js').read_text() + '\n' + (HERE / 'clock_launch.js').read_text() + '\n' + (HERE / 'gaming.js').read_text() + '\n' + (HERE / 'game_store.js').read_text() + '\n' + (HERE / 'system.js').read_text() + '\n' + (HERE / 'transfers.js').read_text() + '\n' + (HERE / 'rom_share.js').read_text() + '\n' + (HERE / 'n64.js').read_text() + '\n' + (HERE / 'rom_erase.js').read_text() + '\n' + (HERE / 'rom_import.js').read_text() + '\n' + (HERE / 'play_boost.js').read_text() + '\n' + (HERE / 'consoles.js').read_text() + '\n' + (HERE / 'menu.js').read_text() + '\n' +
                   (HERE / 'players.js').read_text() + '\n' + (HERE / 'bluetooth.js').read_text() + '\n' +
                   (STEAM / 'free.js').read_text() + '\n' + (STEAM / 'deck.js').read_text() + '\n' + (STEAM / 'account.js').read_text() + '\nfunction settings(){\n const row=')
     text = change(text, "if(action.startsWith('book:'))return book.action(action.slice(5));",
@@ -746,7 +746,7 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
 async function openCart(a,checkpoint){""")
     text = change(text, "   quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(", """   if(!await osSessions.guard(id))return;
    quality.begin(id);logged(id);$('#frame').inert=true;window.jetStart(""")
-    text = change(text, " if(!em)return romMenu(a);\n let why=", " if(!em)return romMenu(a);\n if(!await osSessions.guard(a.id))return;\n let why=")
+    text = change(text, " if(!em)return romMenu(a);\n let why=", " if(!em)return romMenu(a);\n if(!await osSessions.guard(a.id))return;\n if(await osGameClock.offer({kind:'rom',id:a.id,key:em.key,n64:osN64.settings(a,em,n64Choice).n64||'auto'}))return;\n let why=")
     text = change(text, "   const res=await hostAPI('launch',{id});\n   if(!res.ok)", """   if((cloud||id==='steam'||/^(steam|wine|game):/.test(id))&&!await osSessions.guard(id))return false;
    const res=await hostAPI('launch',{id});
    if(!res.ok)""")
@@ -904,7 +904,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "web_actions", "web_display", "web_navigation", "hardware", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "game_clock", "web_actions", "web_display", "web_navigation", "hardware", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     for module in ("aschorbit.py", "studio_games.py", "game_package.py"):
         shutil.copyfile(HERE / module, server.with_name(module))

@@ -324,6 +324,222 @@ class DriverTest(unittest.TestCase):
                 self.assertEqual(self.status()["mode"], "once")
 
 
+    def auto_setup(self):
+        self.select('auto')
+        self.boot = self.enterContext(patch.object(drv, '_boot', return_value=('boot_profile','werk')))
+        self.reports = self.d/'.local/share/ZOCKO/GraphicsEngine/DriverTests'
+        parent = self.d
+        for name in self.reports.relative_to(self.d).parts:
+            parent /= name
+            parent.mkdir(mode=0o700)
+
+    def report(self, height=720, *, gles=(5000,4800,4300), vulkan=(5000,4800,4300), zink=None):
+        data = dict(version=drv.VERSION,manifest=drv.DIGEST,boot_profile='werk',
+                    settings=dict(height=height,api='all',stress=False,rounds=3,frames=60),
+                    summary={},runs=[],rounds_completed=3,zink_route='kopper')
+        for api,values in (('gles',gles),('vulkan',vulkan),('zink',zink)):
+            if not values:
+                data['summary'][api] = {'ok':False}
+                continue
+            data['summary'][api] = dict(ok=True,monitoring_complete=True,
+               median_p95_ms={k:v/1000 for k,v in zip(drv._VARIANTS,values)},
+               render_fps={k:round(1e6/v,1) for k,v in zip(drv._VARIANTS,values)})
+            for cycle in (1,2,3):
+                for mode,us in zip(drv._VARIANTS,values):
+                    image=dict(height=height,width=height*16//9,api='gles' if api=='zink' else api,
+                               samples_us=[us]*60,checksum='abc123',heavy=False)
+                    data['runs'].append(dict(api=api,mode=mode,cycle=cycle,measurement=image,
+                                             statistics=dict(p95_ms=us/1000),
+                                             sensors=[dict(temp_c=57,throttled=0)]))
+        return data
+
+    def write_report(self,data,folder='20261230-214100-aznb_3rd'):
+        f = self.reports/folder/'bericht.json'
+        f.parent.mkdir(mode=0o700,exist_ok=True)
+        f.write_text(json.dumps(data))
+        f.chmod(0o600)
+        return f
+
+    def core(self,name='mupen64plus_next',rom='/games/test.rom'):
+        return [RETRO[0],'--appendconfig','/run/pads.cfg','-L',
+                f'/opt/zocko-retro/cores/{name}_libretro.so',rom]
+
+    def test_auto_is_per_renderer_and_falls_back_on_uncertainty(self):
+        self.auto_setup()
+        self.assertFalse(drv.prepare({}, self.core()))
+        self.write_report(self.report(gles=(5000,5200,4300),vulkan=(4500,3900,4900)))
+        self.assertFalse(drv.prepare({}, self.core('play')))  # missing Zink only blocks Play!
+        self.assertFalse(drv.prepare({}, RETRO))  # no common winner for unknown API
+        for core,expected in [('mupen64plus_next','1'),('xemu','0'),('xenia_edge','0')]:
+            env = {}
+            self.assertTrue(drv.prepare(env,self.core(core)))
+            self.assertEqual(env['ZGE_OPT'],expected)
+            self.assertEqual(env['ZGE_BO_PROBES'],'3' if expected=='1' else '1')
+            self.observe(env,0)
+        self.write_report(self.report(zink=(7000,6800,4500)))
+        for command in [self.core('play'), RETRO, TITLE]:
+            env = {}
+            self.assertTrue(drv.prepare(env,command))
+            self.assertEqual(env['ZGE_OPT'],'1')
+            self.assertNotIn('LD_LIBRARY_PATH',env)
+            self.assertNotIn('Test.rom',env['ZGE_SESSION'])
+            self.observe(env,0)
+        self.assertEqual(self.status()['mode'],'auto')
+
+    def test_auto_keeps_faults_local_even_after_power_loss(self):
+        self.auto_setup()
+        self.write_report(self.report())
+        key='rom:'+'c'*32
+        first,other,third={},{},{}
+        self.assertTrue(drv.prepare(first,self.core(rom='/run/session1/game.rom'),key))
+        self.assertFalse(drv.prepare({},self.core(rom='/run/session2/game.rom'),key))
+        self.assertTrue(drv.prepare(other,self.core(rom='/run/session2/game.rom'),'rom:'+'d'*32))
+        self.observe(other,-11)
+        self.assertFalse(drv.prepare({},self.core(),'rom:'+'d'*32))
+        self.assertTrue(drv.prepare(third,self.core('xemu'),key))
+        self.select('stock')
+        self.observe(third,0)
+        self.assertEqual(self.status()['mode'],'stock')
+        self.select('auto')
+        self.assertFalse(drv.prepare({},self.core(),key))
+        self.observe(first,0)
+        old={}
+        self.assertTrue(drv.prepare(old,self.core(),key))
+        self.observe(first,0)  # unrelated or delayed clean exit cannot unblock a new trial
+        self.assertFalse(drv.prepare({},self.core(),key))
+        self.observe(old,0)
+        self.assertTrue(drv.prepare({},self.core(),key))
+        self.assertNotIn('game.rom',str(list(drv.STORE.iterdir())))
+
+    def test_auto_orbit_shares_one_guard_for_usb_and_installed(self):
+        self.auto_setup()
+        self.write_report(self.report(gles=(4800,4300,5000),vulkan=None))
+        root=sys.modules['native_games'].STORE/'aarch64/aschorbit'
+        orbit=SimpleNamespace(PORTABLE=Path('/run/portable'),
+                              command=lambda path,arch:[str(path/'ASCHORBIT'),'--pi'])
+        self.enterContext(patch.dict(sys.modules,aschorbit=orbit))
+        base=dict(LD_LIBRARY_PATH=str(drv.RETRO),LIBGL_DRIVERS_PATH=str(drv.RETRO/'dri'),
+                  ZOCKO_ORBIT_SESSION='8')
+        env=dict(base)
+        self.assertTrue(drv.prepare(env,orbit.command(root,'aarch64')))
+        self.assertEqual(env['ZGE_OPT'],'0')
+        self.assertEqual(env['LD_LIBRARY_PATH'],f'{drv.BUNDLE}:{drv.RETRO}')
+        self.observe(env,1)
+        env=dict(base)
+        self.assertFalse(drv.prepare(env,orbit.command(orbit.PORTABLE,'aarch64')))
+        self.assertEqual(env,base)
+
+    def test_auto_only_accepts_representative_zink_route(self):
+        self.auto_setup()
+        self.write_report(dict(self.report(zink=(7000,6800,4500)),zink_route='dri3'))
+        self.assertFalse(drv.prepare({},self.core('play')))
+        self.assertTrue(drv.prepare(env:={},self.core()))
+        self.observe(env,0)
+
+    def test_auto_latest_results_resolution_and_profile(self):
+        self.auto_setup()
+        path=self.write_report(self.report())
+        other=self.write_report(self.report(1080,gles=(4400,4450,4900)),'20261230-215000-abcdefgh')
+        self.assertFalse(drv.prepare({},RETRO))
+        env={}
+        self.assertTrue(drv.prepare(env,self.core()))  # N64 has a known 720p target
+        self.observe(env,0)
+        self.boot.return_value=('boot_profile','cpu2800-v3d1050')
+        self.assertFalse(drv.prepare({},self.core()))
+        self.boot.return_value=('boot_id','test-boot')
+        self.assertFalse(drv.prepare({},self.core()))
+        self.write_report(dict(self.report(),boot_id='test-boot'))
+        self.assertTrue(drv.prepare(env:={},self.core()))
+        self.observe(env,0)
+        other.unlink()
+        other.parent.rmdir()
+        self.boot.return_value=('boot_profile','werk')
+        self.write_report(self.report(gles=(5000,4990,4960)),'20261230-215001-abcdefgh')
+        os.utime(path.parent, (10,10))
+        self.assertFalse(drv.prepare({},self.core()))
+
+    def test_auto_checks_every_round_and_rejects_bogus_results(self):
+        self.auto_setup()
+        for change in (
+                lambda d:d.update(version='stale'),
+                lambda d:d.update(manifest='bad'),
+                lambda d:d['settings'].update(stress=True),
+                lambda d:d['settings'].update(rounds=1),
+                lambda d:d['summary']['gles'].update(monitoring_complete=False),
+                lambda d:d['summary']['gles']['median_p95_ms'].update(zge=1),
+                lambda d:d['runs'][0].update(error='failed'),
+                lambda d:d['runs'][0].update(cycle=2),
+                lambda d:d['runs'].pop(1),
+                lambda d:d['runs'][2]['measurement'].update(checksum='different'),
+                lambda d:d['runs'][2]['measurement'].update(samples_us=[1]*60),
+                lambda d:d['runs'][2]['measurement'].update(samples_us=[4300]*59+[800000]),
+                lambda d:d['runs'][0]['sensors'][0].update(throttled=1),
+                lambda d:d['runs'][0]['sensors'][0].update(temp_c=75),
+                lambda d:d.update(rounds_completed=1),
+                lambda d:d.update(runs=None),
+                lambda d:d.update(summary=None),
+                lambda d:d['runs'][0].update(mode='../../game'),
+        ):
+            with self.subTest(change=change.__code__.co_firstlineno):
+                data=self.report(gles=(5000,5500,4300))
+                change(data)
+                self.write_report(data)
+                env={}
+                self.assertFalse(drv.prepare(env,self.core()))
+                self.assertEqual(env,{})
+        self.assertEqual(self.status()['mode'],'auto')
+
+    def test_auto_rejects_linked_oversize_or_unreadable_report(self):
+        self.auto_setup()
+        p=self.write_report(self.report())
+        p.chmod(0o666)
+        self.assertFalse(drv.prepare({},self.core()))
+        p.chmod(0o600)
+        moved=self.d/'other'
+        p.rename(moved)
+        p.symlink_to(moved)
+        self.assertFalse(drv.prepare({},self.core()))
+        p.unlink()
+        os.mkfifo(p)
+        self.assertFalse(drv.prepare({},self.core()))
+        p.unlink()
+        p.write_bytes(moved.read_bytes()+b' '*(1024*1024))
+        self.assertFalse(drv.prepare({},self.core()))
+        p.unlink()
+        moved.rename(p)
+        p.parent.rename(moved)
+        p.parent.symlink_to(moved,target_is_directory=True)
+        self.assertFalse(drv.prepare({},self.core()))
+
+    def test_auto_never_accepts_launch_or_env_from_report(self):
+        self.auto_setup()
+        data=self.report()
+        data.update(command='/should/not/run', env={'LD_PRELOAD':'/bad'}, driver='../../bad')
+        self.write_report(data)
+        env={}
+        self.assertTrue(drv.prepare(env,RETRO))
+        self.assertEqual(set(env),{'ZGE_DRIVER','ZGE_SESSION','ZGE_OPT','ZGE_BO_STATS','ZGE_BO_PROBES'})
+        self.observe(env,0)
+        for args in (NATIVE, [*RETRO,'/extra.rom'], ['/tmp/Spielen.sh']):
+            self.assertFalse(drv.prepare({},args))
+        self.assertFalse(drv.prepare({'MESA_LOADER_DRIVER_OVERRIDE':'unknown'},RETRO))
+
+    def test_auto_reads_only_clock_status(self):
+        with patch.object(drv.socket,'socket') as sock:
+            channel=sock.return_value.__enter__.return_value
+            channel.getsockopt.return_value=drv.struct.pack('3i',5,0,0)
+            channel.recv.return_value=b'{"ok":true,"bootProfile":"werk"}'
+            self.assertEqual(drv._boot(),('boot_profile','werk'))
+            channel.sendall.assert_called_once_with(b'{"action":"oc-status"}')
+            channel.recv.return_value=b'{"ok":true,"bootProfile":"unbekannt"}'
+            boot='01234567-89ab-cdef-0123-456789abcdef'
+            with patch.object(Path,'read_text',return_value=boot):
+                self.assertEqual(drv._boot(),('boot_id',boot))
+                channel.getsockopt.return_value=drv.struct.pack('3i',5,1000,1000)
+                channel.sendall.reset_mock()
+                self.assertEqual(drv._boot(),('boot_id',boot))
+                channel.sendall.assert_not_called()
+
     def bench(self,task,**kwargs):
         return drv.request(dict(action="video-driver-benchmark",task=task,**kwargs))
 
@@ -350,7 +566,7 @@ class DriverTest(unittest.TestCase):
         sessions.request.return_value={'ok':True,'sessions':[]}
         self.select('once')
         self.assertTrue(self.bench('1080')['running'])
-        self.assertEqual(spawn.call_args.args[0],['/usr/bin/python3','-IBS',str(script),'--height','1080','--frames','60'])
+        self.assertEqual(spawn.call_args.args[0],['/usr/bin/python3','-IBS',str(script),'--height','1080','--frames','60','--rounds','3'])
         worker.return_value.start.assert_called_once()
         self.assertFalse(self.bench('720')['ok'])
         self.bench('stop')
@@ -369,6 +585,17 @@ class DriverTest(unittest.TestCase):
         drv._probe_done(proc,worker.call_args.kwargs["args"][1])
         self.assertEqual(self.bench('status')['lines'],['OpenGL ES','Vulkan'])
         self.assertEqual(self.status()['mode'],'once')
+
+        self.assertTrue(self.bench('stress720')['running'])
+        self.assertEqual(spawn.call_args.args[0][-7:],['--height','720','--frames','120','--rounds','3','--stress'])
+        self.assertTrue(self.bench('status')['stress'])
+        self.assertFalse(self.bench('stress1080')['ok'])
+        proc.returncode=2
+        proc.communicate.return_value=('abc\n'*9,'')
+        drv._probe_done(proc,worker.call_args.kwargs["args"][1])
+        self.assertEqual(len(self.bench('status')['lines']),9)
+        self.assertTrue(self.bench('status')['stress'])
+        self.assertEqual(self.bench('status')['height'],'720')
 
     def test_missing_probe(self):
         with patch.object(drv,'PROBE',drv.RETRO/'missing'):

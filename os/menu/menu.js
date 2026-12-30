@@ -189,6 +189,7 @@ function osPassword(index,mode=''){
  osKeyboard();choose($('#os-keys button'),false);
 }
 function osAction(cmd){
+ if(cmd.startsWith('gameclock:'))return osGameClock.action(cmd.slice(10));
  if(cmd==='boost'||cmd.startsWith('boost-'))return playBoost.action(cmd);
  if(cmd.startsWith('n64:'))return osN64.action(cmd);
  if(cmd==='rom-manage'||cmd.startsWith('rom-manage:')||cmd.startsWith('rom-erase:')||cmd==='rom-remove')return romErase.action(cmd);
@@ -541,6 +542,7 @@ async function osBoot(){
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
   if(healthy.usbRestored){await refresh();render(true)}
+  if(typeof osGameClock!=='undefined'&&await osGameClock.afterBoot())return;
   osTask.recover();
   osMenuPoll(osUsbWatch,4500,0);
   const poll=async()=>{

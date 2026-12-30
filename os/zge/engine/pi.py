@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import socket
 import stat
 import struct
 import tempfile
@@ -18,6 +19,7 @@ import time
 
 _CPU = "sys/devices/system/cpu/cpufreq/policy0"
 _FLAGS, _CLOCK = 0x30046, 0x30047
+_SOCKET = "/run/zocko-os.sock"
 _HOT, _COOL = 75, 67
 # No userspace/custom governors, unknown settings or paths in the journal.
 _RULES = {
@@ -40,6 +42,32 @@ def _number(text, low, high):
         if low <= n <= high:
             return n
     return None
+
+
+def _service(action):
+    """No client-supplied paths, tags or values. Do not retain old readings."""
+    if action not in ("oc-status", "oc-sample"):
+        return {}
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
+            channel.settimeout(0.10 if action == "oc-sample" else 0.5)
+            channel.connect(_SOCKET)
+            peer = channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            if struct.unpack("3i", peer)[1] != 0:
+                return {}
+            channel.sendall(json.dumps({"action": action}).encode("ascii"))
+            packet = channel.recv(1025)
+        if len(packet) <= 1024:
+            reply = json.loads(packet)
+            if isinstance(reply, dict) and reply.get("ok") is True:
+                return reply
+    except (OSError, ValueError, RecursionError, struct.error):
+        pass
+    return {}
+
+
+def _mhz(value, upper):
+    return round(value, 1) if type(value) in (float, int) and 1 <= value <= upper else None
 
 
 def _firmware(tag, clock_id=5):
@@ -95,7 +123,14 @@ class Pi:
             self.dt = self.root / "sys/firmware/devicetree/base"
         self.pi5 = "raspberrypi,5-model-b" in _read(self.dt / "compatible").split("\0")
         self.model = _read(self.dt / "model") or ("Raspberry Pi 5 Model B" if self.pi5 else "Unbekannt")
+        self._zocko = (self.pi5 and self.root == Path("/") and os.getuid() == os.geteuid() == 1000
+                       and Path("/etc/zocko-id").is_file())
         self._last = None
+
+    def boot_profile(self):
+        """One check at start. The service validates the boot slot and trial."""
+        profile = _service("oc-status").get("bootProfile") if self._zocko else None
+        return profile if profile in ("werk", "cpu2800-v3d1050") else "unbekannt"
 
     def _property(self, tag):
         return _firmware(tag) if self.pi5 and self.root == Path("/") else None
@@ -124,22 +159,38 @@ class Pi:
         total, free = mem.get("MemTotal:"), mem.get("MemAvailable:")
         temp, rpm = self._sensors()
         cpu = _number(_read(self.cpu / "scaling_cur_freq"), 1, 10_000_000)
-        arm = _firmware(_CLOCK, 3) if self.pi5 and self.root == Path("/") else None
-        measured = _number(str(arm), 1_000_000, 4_000_000_000)
+        sample = _service("oc-sample") if self._zocko else {}
+        remote_temp = sample.get("tempC")
+        if type(remote_temp) in (int, float) and 0 < remote_temp <= 150:
+            temp = max(temp or 0, remote_temp)
+        flags = sample.get("throttled")
+        if type(flags) is not int or not 0 <= flags <= 0xffffffff:
+            flags = self._property(_FLAGS)
+        measured = _mhz(sample.get("cpuNowMHz"), 4000)
+        arm_source = "system" if measured else None
+        if measured is None and self.pi5 and self.root == Path("/"):
+            arm = _number(str(_firmware(_CLOCK, 3)), 1_000_000, 4_000_000_000)
+            if arm:
+                measured, arm_source = round(arm / 1e6, 1), "firmware"
         dev = _v3d(self.sysclass, True) if self.pi5 else None
-        hz = _number(str(self._property(_CLOCK)), 1_000_000, 2_000_000_000)
-        source = "firmware" if hz else None
-        if not hz and dev:
+        v3d = _mhz(sample.get("v3dNowMHz"), 2000)
+        source = "system" if v3d else None
+        if v3d is None:
+            hz = _number(str(self._property(_CLOCK)), 1_000_000, 2_000_000_000)
+            if hz:
+                v3d, source = round(hz / 1e6, 1), "firmware"
+        if v3d is None and dev:
             hz = _number(_read(dev / "cur_freq"), 1_000_000, 2_000_000_000)
-            source = "devfreq" if hz else None
+            if hz:
+                v3d, source = round(hz / 1e6, 1), "devfreq"
         self._last = dict(
             model=self.model, pi5=self.pi5, sample_ns=start, temp_c=temp, fan_rpm=rpm,
             cpu_mhz=round(cpu / 1000, 1) if cpu else None,
-            arm_measured_mhz=round(measured / 1e6, 1) if measured else None,
+            arm_measured_mhz=measured, arm_source=arm_source,
             cpu_governor=_read(self.cpu / "scaling_governor") or None,
-            v3d_mhz=round(hz / 1e6, 1) if hz else None, v3d_source=source,
+            v3d_mhz=v3d, v3d_source=source,
             v3d_governor=(_read(dev / "governor") or None) if dev else None,
-            throttled=self._property(_FLAGS),
+            throttled=flags,
             total_mib=total // 1024 if total else None,
             available_mib=free // 1024 if total and free is not None and free <= total else None,
         )
