@@ -330,6 +330,8 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO 0.12.35 · ZOCKO Graphics Engine 0.4.2**\n\n"
+           "- Bei erkannten PS4-kompatiblen Bluetooth-Pads prüft ZOCKO direkt nach dem Verbinden die Spieleingabe. Bleibt die Eingabe aus, den betroffenen Platz unter **System → Controller & Bluetooth → Spielerplätze** wählen und **Eingabe verbinden** drücken. USB hat weiterhin Vorrang.\n"
+           "- Bei KARDYRON ab 1.0.1 sind die Bildprofile **Ausgewogen** und **Performance** frei. **Qualität** wird beim Spielstart mit Premium oder aktivem Entwicklertest verfügbar. Das Spiel ist separat erhältlich.\n"
            "- ZOCKO erkennt das separate USB-Paket ASCHORBIT – Gratis 0.3.8. Für dieses Spiel bevorzugt die Treiberautomatik die Ergebnisse des optionalen 720p-Tests.\n"
            "- Auf dem Pi 5 startet Kipu & Taro mit 1080p. Die EGL-Ausgabe spart Warteaufrufe und Speicher. Im Spiel L3 + R3 eine Sekunde drücken und loslassen, um den Treiber und verfügbare Messwerte anzuzeigen.\n"
            "- Neu unter **System → Konsole → Videotreiber → 3D-Test → Lasttest** ist der optionale Kombitest mit CPU und GPU in 1080p. Er zeigt auch V3D-Renderlast und Lüfterdrehzahl, sofern messbar. Die Zink-Prüfung kennt zusätzliche EGL-Startwege.\n"

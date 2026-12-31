@@ -142,6 +142,14 @@ def _probe(node):
     row = dict(id=key, path=str(path), name=name or "Controller", kind=kind,
                bus=bus, vendor=vendor, product=product, address=address,
                joined=int(index[1]) if index else int(node.name[5:]))
+    # A composite Bluetooth HID can expose Guide on a separate input node.
+    # Compare siblings only, never devices by name or by a shared clone serial.
+    if (bus == 5 and kind == "gamepad" and address and input_node.parent.name == "input"
+            and re.fullmatch(r"0005:[0-9A-F]{4}:[0-9A-F]{4}\.[0-9A-F]+",
+                             input_node.parent.parent.name, re.I)):
+        row["_hid"] = (input_node.parent, address, vendor, product)
+        # Match the minimum button pair required by the actual game readers.
+        row["_playable"] = (bits >> 304) & 3 == 3 or (bits >> 288) & 3 == 3
     if (bus, vendor, product) == (3, 0x045e, 0x028e):
         if name == "ZOCKO Joy-Con":
             row["wireless"] = True
@@ -182,8 +190,14 @@ def _scan():
     # Do not let a single pad occupy both a physical and a translated
     # seat. Preserve its identity even when the translator restarts.
     physical.sort(key=lambda p: p["joined"])
+    game_nodes = {p["_hid"] for p in physical if p.get("_playable")}
     wired = {(p["id"], p["address"]) for p in physical if p["bus"] == 3 and p["address"]}
     for pad in physical:
+        # A Guide-only sibling must not become player 1 or displace its
+        # game controls. Keep standalone shortcuts and distinct pads intact.
+        hid = pad.pop("_hid", None)
+        if not pad.pop("_playable", False) and hid in game_nodes:
+            continue
         if pad["bus"] == 5 and (pad["id"], pad["address"]) in wired:
             continue
         if pad["kind"] == "pro" and pad["joined"] in proxies:

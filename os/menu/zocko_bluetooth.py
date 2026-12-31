@@ -106,6 +106,19 @@ def gamepad_class(p):
             or (cls & 0x1f00 == 0x0500 and cls & 60 in (4, 8)))
 
 
+def wireless_controller(p):
+    """Identify DS4 hardware or a gamepad advertising the same wireless name.
+
+    Third-party pads may not publish a PnP ID. Never use a user-edited
+    Alias or a name alone to select a profile repair.
+    """
+    model = str(p.get("Modalias", ""))
+    if re.fullmatch(r"(?:usb|bluetooth):v054cp(?:05c4|09cc)d[0-9a-f]{4}", model, re.I):
+        return True
+    return (gamepad_class(p) and not re.match(r"(?:usb|bluetooth):v(?:054c|057e)", model, re.I)
+            and bool(re.fullmatch(r"(?:ACEGAMER )?Wireless Controller", str(p.get("Name", "")).strip(), re.I)))
+
+
 def reconnectable(p):
     # CablePairing alone identifies an approved USB setup, not necessarily
     # a completed wireless bond. Never initiate pairing in the background.
@@ -239,27 +252,35 @@ class MissingInput:
     busy: int = 0
     acknowledged: int = 0
     deferred: bool = False
+    unavailable: bool = False
     unbound: tuple | None = None
     reconnect: bool = False
     pending: tuple | None = None
     action: str = "request"
 
 
-def claim_stalled_pro(p, unbound=None):
+def single_hid_link(p):
+    """Only permit profile recovery for an exclusive, bonded classic HID."""
+    services = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
+    return (classic_pad(p) and p.get("Connected") and p.get("Bonded")
+            and (p.get("ServicesResolved") or p.get("_classic_input"))
+            and p.get("AddressType") == "public" and not services - {HID, PNP})
+
+
+def claim_stalled_pad(p, unbound=None):
     """Recheck either a half-open classic link or the same unbound HID node.
 
-    Require the Pro Modalias if there is no HID device. A kernel-confirmed
+    Require a known model or a matching wireless gamepad if no HID is present. A kernel-confirmed
     057e:2009 may lack a cached Modalias. On a reconnect BlueZ 5.88 uses
     cached SDP for ConnectProfile, but ServicesResolved indicates a fresh
     service discovery and can stay false until after profile activation.
     Never disturb a raw client, another profile or a newly registered pad.
     """
     address = p["Address"]
-    services = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
-    if (not classic_pad(p) or not p.get("Connected")
-            or (not pro_model(p) and (not unbound or p.get("Modalias")))
-            or not (p.get("ServicesResolved") or p.get("_classic_input")) or not p.get("Bonded")
-            or p.get("AddressType") != "public" or HID not in services or services - {HID, PNP}):
+    if not single_hid_link(p):
+        return False
+    if not (pro_model(p) or (unbound and not p.get("Modalias"))
+            or (not unbound and wireless_controller(p))):
         return False
     links, _, waiting = player_links((p,), refresh=True)
     expected = InputStatus("driver", unbound) if unbound else InputStatus("missing")
@@ -492,7 +513,11 @@ class Controller:
                 profiles[address] = (old if old and old.unbound == status.unbound else
                                      MissingInput(now + DRIVER_GRACE, unbound=status.unbound))
             elif status.state == "missing":
-                profiles[address] = old if old and not old.unbound else MissingInput(now + HID_DELAYS[0])
+                # The Bluetooth link can appear without a gamepad. Request
+                # the missing DS4 profile on this poll, after checking USB
+                # precedence and Linux input, even during discovery.
+                delay = 0 if wireless_controller(p) else HID_DELAYS[0]
+                profiles[address] = old if old and not old.unbound else MissingInput(now + delay)
         self.profiles = profiles
         self.restore = restore
         for address, profile in profiles.items():
@@ -554,7 +579,9 @@ class Controller:
         _, path = min(sleeping)
         address = known[path]["Address"]
         count = self.retries.get(address, (0, 0))[0]
-        delays = PRO_BACKOFF if pro_controller(known[path]) else BACKOFF
+        pad = known[path]
+        fast = pro_controller(pad) or (wireless_controller(pad) and classic_pad(pad))
+        delays = PRO_BACKOFF if fast else BACKOFF
         self.retries[address] = (min(count + 1, len(delays) - 1), now + delays[count])
         self.next_attempt = now + RADIO_GAP
         job = (path, now + CONNECT_TIMEOUT + 2)
@@ -570,7 +597,7 @@ class Controller:
             finished(exc)
 
     def _profile_request(self, path, p, profile, now):
-        """Two requests, one deferral for discovery, at most one Pro repair per boot."""
+        """Two requests, one deferral for discovery, at most one repair per peer per boot."""
         address = p["Address"]
         profile.due = float("inf")
         if profile.reconnect:
@@ -578,7 +605,7 @@ class Controller:
             method = "ConnectProfile"
         elif profile.unbound or profile.attempts >= len(HID_DELAYS):
             if ((not profile.unbound and len(HID_DELAYS) not in (profile.busy, profile.acknowledged))
-                    or not claim_stalled_pro(p, profile.unbound)):
+                    or not claim_stalled_pad(p, profile.unbound)):
                 profile.action = "failed"
                 return False
             # A half-open control socket reports EBUSY and has no complete
@@ -587,7 +614,11 @@ class Controller:
             profile.action = "reset"
             self.restore[address] = now + HID_TIMEOUT + 3
         else:
-            method = "ConnectProfile"
+            # If BlueZ has no handler for the cached remote UUID, use
+            # Device1.Connect for the second attempt on HID-only pads.
+            # No broad reconnect on authentication failures or timeouts.
+            method = ("Connect" if profile.unavailable and wireless_controller(p) and single_hid_link(p)
+                      else "ConnectProfile")
             profile.attempts += 1
             if profile.attempts < len(HID_DELAYS):
                 profile.due = now + HID_DELAYS[profile.attempts]
@@ -601,7 +632,7 @@ class Controller:
             if method == "DisconnectProfile" and error is None:
                 profile.reconnect = True
                 profile.due = time.monotonic()
-            elif method == "ConnectProfile" and profile.action != "reset":
+            elif method in ("ConnectProfile", "Connect") and profile.action != "reset":
                 name = getattr(error, "get_dbus_name", lambda: None)()
                 detail = getattr(error, "get_dbus_message", lambda: None)()
                 if error is None or name == BLUEZ + ".Error.AlreadyConnected":
@@ -609,7 +640,10 @@ class Controller:
                     profile.acknowledged += 1
                 elif name == BLUEZ + ".Error.Failed" and detail == "br-connection-busy":
                     profile.busy += 1
-                elif name == BLUEZ + ".Error.InProgress" and not profile.deferred:
+                elif (name in (BLUEZ + ".Error.NotAvailable", BLUEZ + ".Error.BREDR.ProfileUnavailable")
+                      or (name == BLUEZ + ".Error.Failed" and detail == "br-connection-profile-unavailable")):
+                    profile.unavailable = True
+                elif name == BLUEZ + ".Error.InProgress" and method == "ConnectProfile" and not profile.deferred:
                     # Service discovery is still pending. This is not EBUSY.
                     profile.deferred = True
                     profile.attempts -= 1
@@ -742,6 +776,13 @@ class Controller:
                     self.io.set(path, DEVICE, "Trusted", True)
                     self.devices[path] = dict(device, Trusted=True)
                     self.paused.discard(device["Address"])
+                    if device.get("Connected") and wireless_controller(device) and classic_pad(self.devices[path]):
+                        # Pairing can finish after the Connected signal.
+                        # Reconcile now and track this request in the same
+                        # bounded job as later wake-ups. A link is not input.
+                        self.message = "Gekoppelt."
+                        self.tick()
+                        return
                     # An ACL link during bonding doesn't imply a live HID profile.
                     if (nintendo_pad(device) or not device.get("Connected")
                             or (kind_of(device) == "pad" and pro_controller(device))):
@@ -981,12 +1022,18 @@ class Bluetooth:
 
         # A newly plugged adapter can appear after the desktop is already up.
         def appeared(path, interfaces):
-            if ADAPTER in interfaces or interfaces.get(DEVICE, {}).get("Connected"):
+            if (ADAPTER in interfaces or interfaces.get(DEVICE, {}).get("Connected")
+                    or (BLUEZ + ".Input1" in interfaces and service.devices.get(path, {}).get("Connected"))):
                 soon()
 
         def changed(interface, values, invalidated, path=None):
             if interface == DEVICE and "Connected" in values:
                 service.link_changed(path, values["Connected"])
+                soon()
+            elif (interface == DEVICE and service.devices.get(path, {}).get("Connected")
+                  and (values.get("ServicesResolved") or "UUIDs" in values or "Modalias" in values)):
+                # SDP and Input1 can arrive after the link. Keep the same
+                # bounded profile job, but don't wait for the next idle poll.
                 soon()
 
         bus.add_signal_receiver(appeared, "InterfacesAdded", OBJECTS, bus_name=BLUEZ)

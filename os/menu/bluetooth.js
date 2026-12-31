@@ -15,6 +15,7 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
+ const retryInput=d=>waiting(d)&&d.paired&&['failed','untrusted','paused'].includes(d.inputAction);
  function reason(d){
    switch(d.inputStatus){
      case 'driver':return 'Der Controller-Treiber startet erneut.';
@@ -25,7 +26,7 @@ const osInputs=(()=>{
          case 'request':return 'ZOCKO verbindet die Tasten …';
          case 'retry':return 'ZOCKO fordert die Spieleingabe erneut an …';
          case 'reset':return 'ZOCKO baut die Verbindung neu auf …';
-         case 'failed':return 'Keine Eingabe erkannt. Schalte das Pad aus und wieder ein.';
+         case 'failed':return 'Keine Eingabe erkannt. Wähle „Eingabe verbinden“.';
          case 'unpaired':return 'Kopplung fehlt. Wähle das Pad bei der Gerätesuche aus.';
          case 'untrusted':return 'Wähle „Eingabe verbinden“ für dein eigenes Pad.';
          case 'no-hid':return 'Das Pad meldet noch kein Eingabeprofil.';
@@ -177,8 +178,12 @@ const osInputs=(()=>{
      const p=occupant(n);
      if(!p&&!selected&&starting.has(n)){
        const d=starting.get(n);
-       return '<div class="bt-device bt-slot" aria-disabled="true"><b class="bt-slot-num">'+n+'</b>'+
-         '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+'</small></span></div>';
+       const details='<b class="bt-slot-num">'+n+'</b>'+
+         '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+'</small></span>';
+       // Keep the seat provisional. Let another pad open the targeted
+       // retry dialog here, without having to leave the player overview.
+       if(retryInput(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
+       return '<div class="bt-device bt-slot" aria-disabled="true">'+details+'</div>';
      }
      const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
        name(p)+(p?' · '+transport(p):'')+'</small></span>';
@@ -268,7 +273,7 @@ const osInputs=(()=>{
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
  }
  function confirmation(s,d){
-   const retry=waiting(d)&&d.paired&&['failed','untrusted','paused'].includes(d.inputAction);
+   const retry=retryInput(d);
    const pair=waiting(d)&&!d.paired&&s.data.scanning;
    const actions=s.forget?button('forget','Kopplung entfernen'):
     (retry?button('connect','Eingabe verbinden','main'):pair?button('pair','Koppeln','main'):'')+

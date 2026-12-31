@@ -6,6 +6,8 @@
 
 ## Neu in ZOCKO OS 0.12.35 (Beta)
 
+**Bluetooth-Controller** · Bei PS4-kompatiblen Pads mit dem Namen „Wireless Controller“ fordert ZOCKO fehlende Spieleingaben direkt nach der Verbindung an. Bleibt die Eingabe aus, kannst du das betroffene Pad unter **System → Controller & Bluetooth → Spielerplätze** auswählen und **Eingabe verbinden** öffnen. Andere Spieler behalten ihre Verbindung.
+
 **ZOCKO Graphics Engine 0.4.2** spart auf dem Raspberry Pi 5 Warteaufrufe und Speicher bei der EGL-Bildausgabe. Kipu & Taro startet auf dem Pi 5 mit 1080p. Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige nennt den erkannten Treiber, die verfügbaren Bildzeiten, V3D-Renderlast und Lüfterdrehzahl.
 
 **Grafik testen** · Unter **Videotreiber → 3D-Test** bleibt der kurze 1080p-Test die Grundlage der Treiberautomatik. **Lasttest → CPU + GPU · 1080p** belastet zusätzlich die CPU. Die [Testanleitung](os/zge/3D-Test.md) erklärt die Messwerte und Abbruchgründe.
@@ -15,6 +17,8 @@
 **Update mit Dauerboost** · Beende offene Spiele und wähle unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten**. Deine Boost-Einstellung bleibt gespeichert. Öffne anschließend **System → Softwareupdate → Beta → Jetzt prüfen**. Nach dem erfolgreichen Teststart kann ZOCKO den Dauerboost beim nächsten sauberen Neustart wieder laden.
 
 **Spiele per USB** · Private Testspiele werden separat verteilt. [USB-Spielespeicher einrichten und Spiele installieren](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
+
+**KARDYRON ab 1.0.1** · Im separat erhältlichen Spiel stehen **Ausgewogen** und **Performance** frei zur Verfügung. Für **Qualität** prüft ZOCKO bei jedem Start, ob Premium oder der Entwicklertest aktiv ist.
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 

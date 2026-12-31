@@ -459,8 +459,8 @@ def request(data):
 
 
 def _premium_access():
-    # Offline sandbox only. Free packages never invoke the payment service.
-    # A future live download additionally needs a server-issued, per-game grant.
+    # Local status only. KARDYRON also uses this for optional visual detail.
+    # No checkout, claim or network request is initiated here.
     try:
         import premium_service
         result = premium_service.handle({"action": "premium-status"})

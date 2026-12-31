@@ -118,6 +118,7 @@ test: ui
 	python3 -B os/zge/tests/test_load_workers.py
 	python3 -B os/zge/tests/test_video_driver.py
 	python3 -B os/menu/test_kardyron.py
+	python3 -B os/menu/test_kardyron_quality.py
 	python3 -B os/test_zge_overlay.py
 	python3 -B os/zge/egl/test_egl.py
 	python3 -B os/menu/test_zge_live.py
