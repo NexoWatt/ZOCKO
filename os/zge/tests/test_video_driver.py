@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 source = Path(__file__).resolve().parents[2] / "menu/video_driver.py"
+sys.path.insert(0,str(source.parent))
 spec = importlib.util.spec_from_file_location("zge_under_test", source)
 drv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(drv)

@@ -46,7 +46,7 @@ fi
 # ZGE: keep the original libraries in the immutable image.
 libpath="$root/lib"
 zge=/usr/share/zocko/linux/zge-mesa
-if [ "@LOADER@" = ld-linux-aarch64.so.1 ] && [ "${ZGE_DRIVER-}" = 0.3.0 ] &&
+if [ "@LOADER@" = ld-linux-aarch64.so.1 ] && [ "${ZGE_DRIVER-}" = 0.4.0 ] &&
    [ -r "$zge/manifest.json" ] && [ -r "$zge/libvulkan_broadcom.so" ] &&
    [ -r "$zge/dri/v3d_dri.so" ] && [ -r "$zge/dri/vc4_dri.so" ] && [ -r "$zge/dri/zink_dri.so" ]; then
     export VK_DRIVER_FILES="$zge/broadcom_icd.json"

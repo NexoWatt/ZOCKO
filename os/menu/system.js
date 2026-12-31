@@ -52,13 +52,13 @@ const osVideoDriver=(()=>{
    }
    allowed=modes.filter(([id])=>id==='stock'||data.available===true);
    const selected=allowed.find(([id])=>id===data.mode);
-   const detail=data.available===true?'ZOCKO Graphics Engine 0.3.0 · Für kompatible lokale Spiele.':
+   const detail=data.available===true?'ZGE 0.4.0 · Im Spiel L3 + R3 1 Sekunde halten und loslassen.':
      'Der Testtreiber ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
    const rows=allowed.map(([id,label,hint])=>{
      const mark=id===selected?.[0]?'<span class="zge-choice">Gewählt</span>':'';
      return btn('os:video-driver:'+id,'<span><b>'+label+'</b><small>'+hint+'</small></span>'+mark,'plain');
    }).join('');
-   dialog(title,[(saved?'Gespeichert. ':'')+detail,typeof data.info==='string'?data.info:''].filter(Boolean).join(' '),
+   dialog(title,[(saved?'Gespeichert. ':'')+detail,typeof data.live==='string'?data.live:'',typeof data.info==='string'?data.info:''].filter(Boolean).join(' '),
      [back,['os:video-driver','Neu prüfen'],...(data.available?[['os:video-driver:check','3D-Test']]:[])],'<div id="zge-drivers" role="group" aria-label="Treiber für Spiele">'+rows+'</div>');
    active=modal.firstChild;
    for(const b of active.querySelectorAll('#zge-drivers button'))
@@ -338,7 +338,7 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.32';
+   const version='0.12.33';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+

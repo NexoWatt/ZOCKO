@@ -9,6 +9,7 @@ import re
 import stat
 
 import aschorbit
+import kardyron
 import downloads
 import game_package as fmt
 import usb_games
@@ -93,15 +94,22 @@ def directory():
 
 @contextmanager
 def source(folder, name):
-    if not name or Path(name).name != name or not name.lower().endswith(".zgame"):
+    if not name or Path(name).name != name or not (name.lower().endswith(".zgame") or name in kardyron.PACKAGES):
         raise ValueError(BAD)
     with os.fdopen(os.open(name, downloads.READ, dir_fd=folder), "rb") as stream:
         item=os.fstat(stream.fileno())
         if (not stat.S_ISREG(item.st_mode) or item.st_nlink!=1
                 or item.st_dev != os.fstat(folder).st_dev):
             raise ValueError(BAD)
-        manifest, receipt=fmt.read_header(stream,PUBLIC)
-        if item.st_size != len(receipt)+manifest["payload_size"]:
+        # No script or manifest from a plain ZIP is trusted. The signed OS
+        # pins these exact private test archives. Recheck all bytes on install.
+        if name in kardyron.PACKAGES:
+            receipt, manifest = kardyron.PACKAGES[name]
+            expected = manifest["payload_size"]
+        else:
+            manifest, receipt=fmt.read_header(stream,PUBLIC)
+            expected = len(receipt) + manifest["payload_size"]
+        if item.st_size != expected:
             raise ValueError(BAD)
         yield stream,Item(name,manifest,receipt)
         after=os.fstat(stream.fileno())
@@ -122,7 +130,7 @@ def scan(arch, warn):
                 if index>=4096:
                     warn("Zu viele Pakete. Bitte weniger Spiele auf diesen Stick legen.")
                     return {}
-                if not ent.name.lower().endswith(".zgame"):
+                if not ent.name.lower().endswith(".zgame") and ent.name not in kardyron.PACKAGES:
                     continue
                 count+=1
                 if count>128:
@@ -179,7 +187,9 @@ def installed(path,arch):
                 or stat.S_IMODE(info.st_mode)!=0o600 or info.st_size>fmt.MAX_RECEIPT):
             raise ValueError(BAD)
         data=file.read(fmt.MAX_RECEIPT+1)
-    m=fmt.read_receipt(data,PUBLIC)
+    m = next((meta for receipt,meta in kardyron.PACKAGES.values() if data == receipt), None)
+    if m is None:
+        m=fmt.read_receipt(data,PUBLIC)
     if slug(m)!=path.name or m["arch"]!=arch:
         raise ValueError(BAD)
     return Item("",m,data)
@@ -252,6 +262,8 @@ class Product:
         self.budget=(self.meta["size"]+len(self.meta["files"])*8192+MiB-1)//MiB+32
         self.token=""
         if offer:
+            if offer.name in kardyron.PACKAGES:
+                self.budget += (self.meta["payload_size"] + MiB - 1) // MiB
             previous=current.digest if current else "legacy:"+self.old
             self.token=hashlib.sha256((offer.digest+"/"+previous).encode()).hexdigest()
 
@@ -296,8 +308,12 @@ class Product:
             with directory() as folder, source(folder,self.offer.name) as (stream,item):
                 if item.receipt!=self.offer.receipt or item.meta["arch"]!=arch or slug(item.meta)!=self.key:
                     raise ValueError(CHANGED)
-                fmt.extract(stream,item.meta,stage,check,
-                    lambda p:progress(1+p*94//100,"Spielpaket wird geprüft …" if p<36 else "Spiel wird installiert …"))
+                def report(p):
+                    progress(1+p*94//100,"Spielpaket wird geprüft …" if p<36 else "Spiel wird installiert …")
+                if item.name in kardyron.PACKAGES:
+                    kardyron.extract(stream, stage, check, report, item.meta)
+                else:
+                    fmt.extract(stream,item.meta,stage,check,report)
             check()
             with (stage/RECEIPT).open("xb") as file:
                 os.fchmod(file.fileno(),0o600)
@@ -409,6 +425,11 @@ def command(root,m):
     exe=str(root/m["entry"])
     if m["runtime"]!="godot":
         return [exe]
+    if any(m == meta for _,meta in kardyron.PACKAGES.values()):
+        # Keep the game's own Pi settings and explicit game pack. Its shell
+        # wrapper is not installed and its loader cannot override our driver.
+        return [exe, "--display-driver", "x11", "--fullscreen", "--rendering-method",
+                "gl_compatibility", "--rendering-driver", "opengl3_es", "--", "--pi"]
     return [exe,*aschorbit.command(root,m["arch"])[1:]]
 
 

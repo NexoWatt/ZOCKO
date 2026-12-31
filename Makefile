@@ -116,6 +116,10 @@ test: ui
 	python3 -B os/menu/test_sensor_socket.py
 	python3 -B os/zge/tests/test_pi.py
 	python3 -B os/zge/tests/test_video_driver.py
+	python3 -B os/menu/test_kardyron.py
+	python3 -B os/test_zge_overlay.py
+	python3 -B os/zge/egl/test_egl.py
+	python3 -B os/menu/test_zge_live.py
 	python3 -B os/zge/tests/test_wrapper.py
 	python3 -B os/zge/tests/test_probe.py
 	python3 -B os/menu/test_cloud_memory.py
@@ -271,14 +275,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.32.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.33.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.32_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.33_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.32.zip --verify
+	python3 dist/ZOCKO-0.12.33.zip --verify

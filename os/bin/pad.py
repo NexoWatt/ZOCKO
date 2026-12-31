@@ -16,6 +16,8 @@ EVENT = struct.Struct("llHHi")  # Linux input_event on x86_64 and aarch64
 EV_SYN, EV_KEY, EV_REL, EV_ABS, EV_MSC = 0, 1, 2, 3, 4
 SYN_REPORT, SYN_DROPPED = 0, 3
 CHORD = {310, 311, 315}  # BTN_TL, BTN_TR, BTN_START
+STICKS = {317, 318}  # L3 + R3
+METER = object()
 GUIDE = {316, 102, 172}  # BTN_MODE, KEY_HOME, KEY_HOMEPAGE on gamepads only
 SHORT_US = 650_000
 RECOVER_US = 2_000_000
@@ -100,14 +102,19 @@ def player_table():
 
 
 class Buttons:
-    def __init__(self, fd, recover=None):
+    def __init__(self, fd, recover=None, caps=0):
         self.fd = fd
         self.recover = recover
+        # Match the legacy USB stick mapping in browser_pad.py. Some modern
+        # pads expose extra controls on the two legacy button codes.
+        self.sticks = STICKS if caps & (1 << 304 | 1 << 317 | 1 << 318) else {298, 299}
         self.sync()
 
     def sync(self):
         bits = bitmap(self.fd, EVIOCGKEY)
         self.held = {key for key in range(bits.bit_length()) if bits & (1 << key)}
+        self.meter_at = None
+        self.armed = not self.held
         self.guide = None
         self.dropped = False
 
@@ -121,8 +128,20 @@ class Buttons:
             return False
         if kind != EV_KEY or value not in (0, 1):  # Ignore auto-repeat.
             return False
+        stamp = seconds * 1_000_000 + micros
+        # Both sticks must be freshly pressed on this pad. No hold timer,
+        # grabs, repeat or synthetic input. Toggle once on first release.
+        if not self.held:
+            self.armed = True
+        if key not in self.sticks:
+            self.armed = False
+        if self.meter_at is not None and (not value or key not in self.held):
+            elapsed = stamp - self.meter_at
+            self.meter_at = None
+            if not value and key in self.held and 1_000_000 <= elapsed <= 10_000_000:
+                self.held.remove(key)
+                return METER
         if key in GUIDE:
-            stamp = seconds * 1_000_000 + micros
             if value:
                 if self.held.isdisjoint(CHORD | GUIDE) and self.guide is None:
                     self.guide = key, stamp, not self.held
@@ -146,6 +165,9 @@ class Buttons:
             self.held.discard(key)
         elif key not in self.held:
             self.held.add(key)
+            if self.armed and self.held == self.sticks:
+                self.meter_at = stamp
+                self.armed = False
             return key in CHORD and CHORD.issubset(self.held)
         return False
 
@@ -168,9 +190,10 @@ class Monitor:
         return candidate(path)
 
     def attach(self, fd, kind):
-        if controller_fd(fd, bitmap(fd, EVIOCGBIT_KEY)):
+        caps = bitmap(fd, EVIOCGBIT_KEY)
+        if controller_fd(fd, caps):
             ignore_axes(fd)
-            return Buttons(fd, self.recover)
+            return Buttons(fd, self.recover, caps)
 
     def discover(self):
         found = dict(devices())
@@ -226,7 +249,11 @@ class Monitor:
                 self.remove(path)
                 return
             for event in EVENT.iter_unpack(data):
-                if pad.event(*event):
+                action = pad.event(*event)
+                if action is METER:
+                    if path == self.master and isinstance(self, HomeMonitor):
+                        self.toggle_meter()
+                elif action:
                     self.trigger(path)
         except BlockingIOError:
             pass
@@ -266,6 +293,18 @@ class HomeMonitor(Monitor):
         super().__init__(selector, go_home, recover)
         self.lights = {}
         self.worker = None
+        self.meter = None
+
+    def toggle_meter(self):
+        # GTK and the Pi service are isolated from the Home event loop.
+        try:
+            if self.meter and self.meter.poll() is None:
+                self.meter.terminate()
+            elif os.uname().machine == 'aarch64' and Path('/run/user/1000/zge-live.json').is_file():
+                self.meter = subprocess.Popen([sys.executable, "-I", "-B",
+                    "/usr/lib/zocko/zge_overlay.py", str(os.getpid())])
+        except OSError:
+            pass
 
     def discover(self):
         found, rows = super().discover()
@@ -299,6 +338,8 @@ class HomeMonitor(Monitor):
 
     def scan(self):
         super().scan()
+        if self.meter and self.meter.poll() is not None:
+            self.meter = None
         if self.worker and self.worker.is_alive():
             return
         # Only the main input thread rebuilds the table, and only after

@@ -23,7 +23,10 @@ RETRO = Path('/opt/zocko-retro/lib')
 SYSTEM = Path('/etc/zocko-id')
 DT = Path('/proc/device-tree/compatible')
 USER = 1000
-VERSION = '0.3.0'
+VERSION = '0.4.0'
+EGL = Path('/usr/share/zocko/linux/zge-egl')
+SDL_EGL = EGL / 'sdl/libzge-egl.so'
+GODOT_EGL = EGL / 'glibc/libEGL.so.1'
 MODES = ('stock','once','zge','auto')
 WRAPPER = '/usr/local/bin/zocko-retro'
 # Replaced at staging with the actual manifest digest, never inferred from user data.
@@ -79,7 +82,7 @@ def _load(fd):
         if not stat.S_ISREG(st.st_mode) or st.st_size>1024: return {}
         try: d=json.loads(src.read(1025))
         except (ValueError,UnicodeError): return {}
-    if not isinstance(d,dict) or d.get('version')!=VERSION or d.get('mode') not in MODES: return {}
+    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',VERSION) or d.get('mode') not in MODES: return {}
     if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing'): return {}
     if not isinstance(d['pending'],str) or not re.fullmatch(r'(?:[0-9a-f]{32})?',d['pending']): return {}
     if d['mode']!='stock' and (d['pending'] or d['reason']): return {}
@@ -126,9 +129,64 @@ def request(data):
             if not avail: info='Werkstreiber aktiv. Das geprüfte ZGE-Paket ist nicht verfügbar.'
             elif current.get('reason')=='fault': info='Der letzte Test ist abgebrochen. Der Werkstreiber ist wieder aktiv.'
             elif current.get('pending'):info='Werkstreiber vorgemerkt. Ein sauberer Spielabschluss bestätigt die Dauerwahl.'
-            return dict(result,mode=mode,ok=True,info=info)
+            import zge_live
+            return dict(result,mode=mode,ok=True,info=info,live=zge_live.summary())
     except (OSError,ValueError,RuntimeError):
         return dict(result,error='Die lokale Treiberauswahl ist gesperrt. Der Werkstreiber bleibt verfügbar.')
+
+def _eligible_egl(path):
+    try:
+        return _safe(path) and path.stat().st_size>0
+    except (OSError,ValueError,RuntimeError):
+        return False
+
+
+def _sdl_game(env,argv):
+    # These SDL2 launches use Alpine musl. Do not mix in glibc's driver or loader.
+    if any(k in env for k in ('SDL_VIDEO_EGL_DRIVER','SDL_VIDEO_X11_FORCE_EGL','SDL_VIDEO_GL_DRIVER',
+                              'SDL_EGL_LIBRARY','SDL_VIDEO_FORCE_EGL','SDL_OPENGL_LIBRARY',
+                              'LD_PRELOAD','LD_AUDIT')) or not _eligible_egl(SDL_EGL):
+        return None
+    if not (argv[0].endswith('/Spielen.sh') or argv[:2]==['/bin/busybox','env']):
+        return None
+    import native_games as games
+    root=games.STORE/'aarch64'
+    if (env.get('SDL_APP_ID')=='ZockoKipu' and 'kipu' in games.GAMES
+            and argv==games._argv(games.KIPU,root/'kipu')):
+        return 'kipu'
+    if argv[:2]!=['/bin/busybox','env']:
+        return None
+    # Only the OS catalogue's pinned LÖVE ports, including a graphics preset.
+    for key,game in games.GAMES.items():
+        if game.executable!='love' or not game.digest:
+            continue
+        command=games._argv(game,root/key)
+        if argv==command or (argv[2:3] in (['vblank_mode=1'],['vblank_mode=2'],['vblank_mode=3'])
+                            and argv[3:]==command[2:]):
+            return key
+    return None
+
+
+def _godot_game(env,argv):
+    if (env.get('LD_LIBRARY_PATH')!=str(RETRO) or env.get('LIBGL_DRIVERS_PATH')!=str(RETRO/'dri')
+            or not env.get('ZOCKO_ORBIT_SESSION')):
+        return None
+    import aschorbit, native_games
+    root=native_games.STORE/'aarch64'
+    if argv in (aschorbit.command(root/'aschorbit','aarch64'), aschorbit.command(aschorbit.PORTABLE,'aarch64')):
+        return 'aschorbit'
+    # Installed signed games use a verified receipt. Only the authenticated
+    # Godot command and environment may select the ARM64 glibc runtime.
+    if env.get('ZOCKO_GAME_ID') and Path(argv[0]).is_relative_to(root):
+        import studio_games
+        item=studio_games.resolve_command(argv)
+        if item:
+            path,meta=item
+            if (meta['runtime']=='godot' and meta['arch']=='aarch64' and meta['id']==env['ZOCKO_GAME_ID']
+                    and meta['version']==env.get('ZOCKO_GAME_VERSION') and path.parent==root):
+                return path.name
+    return None
+
 
 def _native(argv):
     # Only the immutable system catalogue may declare a compatible launcher.
@@ -156,7 +214,7 @@ _CORE_APIS = {'mupen64plus_next':('gles',), 'play':('zink',),
 def _target(argv,game_id,orbit):
     """Match the immutable Pi wrapper. Never infer an API from a ROM's name."""
     if orbit:
-        return 'native:aschorbit',('gles',),720
+        return 'native:'+str(orbit),('gles',),720 if orbit=='aschorbit' else None
     if argv[0]!=WRAPPER:
         return argv[0],_NATIVE_APIS,None
     if argv[-3]!='-L':
@@ -353,20 +411,14 @@ def prepare(env,argv,game_id=None):
     game=argv[0]
     if game==WRAPPER and (not argv[-1].startswith('/') or argv.count('-L')!=1 or argv.index('-L')+2>=len(argv) or
         not re.fullmatch(r'/opt/zocko-retro/cores/[a-zA-Z0-9_+-]{1,48}_libretro[.]so',argv[argv.index('-L')+1])):return False
-    # Accept only the two exact Godot recipes after the OS session check.
-    # An unrecognised invocation must not consume a one-off driver selection.
-    orbit = game.endswith('/ASCHORBIT')
-    if orbit:
-        import aschorbit
-        import native_games
-        root = native_games.STORE / 'aarch64/aschorbit'
-        if (env.get('LD_LIBRARY_PATH') != str(RETRO)
-                or env.get('LIBGL_DRIVERS_PATH') != str(RETRO / "dri")
-                or not env.get('ZOCKO_ORBIT_SESSION')
-                or argv not in (aschorbit.command(root, 'aarch64'),
-                                aschorbit.command(aschorbit.PORTABLE, 'aarch64'))):
-            return False
-    compatible=orbit or _native(argv) or (game==WRAPPER and '-L' in argv)
+    try:
+        godot=_godot_game(env,argv)
+        sdl=_sdl_game(env,argv)
+    except (OSError,ValueError,RuntimeError,ImportError,AttributeError,KeyError):
+        return False
+    if game.endswith('/ASCHORBIT') and not godot:
+        return False
+    compatible=godot or sdl or _native(argv) or (game==WRAPPER and '-L' in argv)
     if any(k in env for k in ('LIBGL_ALWAYS_SOFTWARE','MESA_LOADER_DRIVER_OVERRIDE','ZGE_DRIVER','ZGE_SESSION','ZGE_OPT','ZGE_BO_PROBES','ZGE_BO_STATS','VK_DRIVER_FILES','VK_ICD_FILENAMES')):return False
     try:
         with _lock() as fd:
@@ -378,7 +430,13 @@ def prepare(env,argv,game_id=None):
                 return False
             if not compatible: return mode=='zge'  # cache only, never consume a one-off
             if mode=='auto':
-                decision=_automatic(fd,argv,game_id,orbit)
+                # The offscreen Mesa test does not benchmark SDL's presentation
+                # layer. Do not award an SDL win based on unrelated measurements.
+                if sdl:
+                    global _auto_info
+                    _auto_info='Automatik · Werkstreiber. Für ZGE EGL bitte Einmal oder Dauerhaft wählen.'
+                    return False
+                decision=_automatic(fd,argv,game_id,godot)
                 if decision is None:return False
                 choice,nonce=decision
             else:
@@ -387,8 +445,12 @@ def prepare(env,argv,game_id=None):
                 _save(fd,'stock',pending=nonce)  # safe even after power loss
             env.update(ZGE_DRIVER=VERSION,ZGE_OPT='1' if choice=='zge' else '0',
                        ZGE_BO_PROBES='3' if choice=='zge' else '1',ZGE_BO_STATS='1')
-            if orbit:
-                env.update(LD_LIBRARY_PATH=f'{BUNDLE}:{RETRO}',
+            if sdl:
+                env.update(SDL_VIDEO_EGL_DRIVER=str(SDL_EGL),SDL_VIDEO_X11_FORCE_EGL='1',
+                           SDL_EGL_LIBRARY=str(SDL_EGL),SDL_VIDEO_FORCE_EGL='1')
+            if godot:
+                prefix=str(GODOT_EGL.parent)+':' if _eligible_egl(GODOT_EGL) else ''
+                env.update(LD_LIBRARY_PATH=f'{prefix}{BUNDLE}:{RETRO}',
                            LIBGL_DRIVERS_PATH=str(BUNDLE / 'dri'))
             if nonce:env['ZGE_SESSION']=nonce
             return True
