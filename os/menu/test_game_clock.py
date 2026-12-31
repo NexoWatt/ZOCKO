@@ -204,7 +204,10 @@ class Clock(unittest.TestCase):
         session.touch()
         proc=Mock(returncode=2)
         proc.communicate.return_value=("\n".join(lines),"")
-        with patch.object(driver,"SYSTEM",session), patch.object(driver,"available",return_value=True), \
+        sessions=Mock()
+        sessions.request.return_value={"ok":True,"sessions":[]}
+        with patch.dict(sys.modules,game_sessions=sessions), \
+                patch.object(driver,"SYSTEM",session), patch.object(driver,"available",return_value=True), \
                 patch.object(driver,"_safe",return_value=True), patch.object(driver.threading,"Thread") as thread, \
                 patch.object(driver.subprocess,"Popen",return_value=proc) as spawn:
             data={"action":"video-driver-benchmark","task":"1080"}

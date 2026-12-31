@@ -223,6 +223,7 @@ def status(updates):
         out.update(supported=True)
         # A/B updates deliberately point tryboot.txt at the other slot. The
         # saved preference belongs to /data, independent of either boot file.
+        phase = None
         try:
             phase = _boost()
             out["enabled"] = _enabled()
@@ -239,7 +240,8 @@ def status(updates):
         trial = _trial()
         ours = _inspect(slot)
         active = trial and ours
-        verified = active and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050
+        verified = (active and phase in ("", "active")
+                    and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050)
         out.update(active=active, verified=verified)
         if verified:
             out["bootProfile"] = "cpu2800-v3d1050"
