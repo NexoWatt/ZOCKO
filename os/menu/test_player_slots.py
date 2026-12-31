@@ -115,18 +115,39 @@ class PlayerSlotsTests(unittest.TestCase):
         attach(4, 20, hid, keys=(304, 316), axes=())
         attach(5, 21, hid, keys=(), axes=range(6))
         attach(6, 22, hid, keys=(272, 330), axes=(0, 1, 53, 54))
-        first, = ps.snapshot()
+        self.assertEqual(ps.snapshot(), [])
+        self.assertFalse(self.file.exists())
+        self.assertTrue(ps.gamepad((1 << 304) | (1 << 316)))
         attach(9, 23, hid)
         game, = ps.snapshot(refresh=True)
-        self.assertEqual(game["id"], first["id"])
         self.assertEqual(game["address"], "01:02:03:04:05:AB")
         self.assertEqual(ps.by_path(), {"/dev/input/event9": 1})
         self.assertFalse(any(key.startswith("_") for key in game))
         # A separate HID with the same placeholder identity is not a sibling.
-        attach(1, 24, self.root / "0005:054C:09CC.0005", keys=(304, 316), axes=())
+        attach(1, 24, self.root / "0005:054C:09CC.0005")
         one, two = ps.snapshot(refresh=True)
         self.assertEqual((one["path"], two["path"]), ("/dev/input/event9", "/dev/input/event1"))
         self.assertNotEqual(one["id"], two["id"])
+
+    def test_wireless_guide_never_steals_the_other_pads_seat(self):
+        # A clone may send a placeholder serial, or give Guide a different
+        # HID parent from the controls. Both cases must work without pairing
+        # two unrelated devices by name or by connection order.
+        self.add(1, bus=5, keys=(304,316), axes=(), serial="00:00:00:00:00:00")
+        self.add(2, bus=5, serial="01:02:03:04:05:12")
+        first, = ps.snapshot()
+        self.assertEqual(ps.master_path(), "/dev/input/event2")
+        self.add(3, bus=5, keys=(288,289), axes=(16,17), serial="01:02:03:04:05:13")
+        one, two = ps.snapshot(refresh=True)
+        self.assertEqual((one["id"], two["slot"]), (first["id"], 2))
+        ps.assign(two["id"], 1)
+        self.assertEqual(ps.master_path(), "/dev/input/event3")
+        (self.sys / "event3").rename(self.sys / "stale")
+        self.assertEqual(ps.snapshot(refresh=True)[0]["id"], first["id"])
+        self.assertEqual(ps.by_path(), {"/dev/input/event2": 1})
+        (self.sys / "stale").rename(self.sys / "event9")
+        self.assertEqual(ps.snapshot(refresh=True)[0]["id"], two["id"])
+        self.assertEqual(ps.master_path(), "/dev/input/event9")
 
     def test_two_same_name_pro_pads_with_motion_nodes_and_reversed_reconnect(self):
         # Synthetic HID identities, not an assumed vendor or product ID.

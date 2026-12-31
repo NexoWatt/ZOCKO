@@ -100,14 +100,17 @@ def verify_bluetooth(root):
             match("lib/firmware/" + pattern)
     if required - modules:
         raise ValueError(f"Incomplete Bluetooth/HID modules: {sorted(required - modules)}")
-    for driver, products in (("wiimote", ("0306", "0330")), ("nintendo", ("2006", "2007", "2009"))):
+    for driver, vendor, products in (("wiimote", "057E", ("0306", "0330")),
+                                     ("nintendo", "057E", ("2006", "2007", "2009")),
+                                     ("playstation", "054C", ("05C4", "09CC"))):
         module, = (kernel / "kernel/drivers/hid").glob(f"hid-{driver}.ko*")
         raw = lzma.decompress(module.read_bytes()) if module.suffix == ".xz" else module.read_bytes()
         for product in products:
-            if product == "2009" and b"alias=hid:b0003g*v0000057Ep00002009" not in raw:
-                raise ValueError("Missing USB HID alias 057e:2009")
-            if f"alias=hid:b0005g*v0000057Ep0000{product}".encode() not in raw:
-                raise ValueError(f"Missing Bluetooth HID alias 057e:{product}")
+            if driver == "playstation" or product == "2009":
+                if f"alias=hid:b0003g*v0000{vendor}p0000{product}".encode() not in raw:
+                    raise ValueError(f"Missing USB HID alias {vendor}:{product}")
+            if f"alias=hid:b0005g*v0000{vendor}p0000{product}".encode() not in raw:
+                raise ValueError(f"Missing Bluetooth HID alias {vendor}:{product}")
     missing = {f"CONFIG_{feature}=y" for feature in features} - flags
     if missing:
         raise ValueError(f"Missing Bluetooth kernel features: {sorted(missing)}")

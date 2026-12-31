@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.36 · ZOCKO Graphics Engine 0.4.3**\n\n"
+           "- **Bluetooth** · Bei „Kopplung fehlt“ unter **System → Controller & Bluetooth → Spielerplätze** das Pad auswählen und **Jetzt koppeln** drücken. Das geht auch nach dem Ende der Suche. Für gespeicherte Pads prüft ZOCKO beim Einschalten die Eingabe und vergibt freie Plätze automatisch. USB hat Vorrang. Bleibt ein PS4-kompatibles Pad ohne Eingabe, gibt es zusätzliche Diagnose und je nach Zustand **Pad neu verbinden**.\n"
+           "- **Wechsel aus 0.12.35** · Bei aktivem Boost zuerst **System → Softwareupdate → Mit Werkstakt neu starten** wählen. Anschließend **Beta → Jetzt prüfen**. Ab 0.12.36 lassen sich Online- und USB-Updates im bestätigten Dauerboost oder Festtakt vorbereiten. Nach deiner Freigabe wechselt ZOCKO zur Installation selbst zum Werkstakt, prüft das Paket erneut und startet zum Test. Das Profil bleibt gespeichert.\n"
+           "- **Grafik am Pi 5** · Kipu & Taro behält 1080p. Die Starter für KARDYRON und ASCHORBIT fordern ebenfalls 1920 × 1080 an. ZGE verkürzt bei anhaltender Last die EGL-Wartefristen. Auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige nennt bei unterstützter EGL-Ausgabe auch den längsten Bildabstand im Messfenster.\n"
+           "- Bildrate und interne Auflösung hängen vom Spiel ab. Die Prüfung mit echten Bluetooth-Pads und einem Pi 5 steht noch aus. [Controller und Updates](https://github.com/NexoWatt/ZOCKO/blob/v0.12.36/os/README.md) · [Grafiktest](https://github.com/NexoWatt/ZOCKO/blob/v0.12.36/os/zge/3D-Test.md)\n"
+           if tag == "v0.12.36" else "")
         + ("\n\n**ZOCKO 0.12.35 · ZOCKO Graphics Engine 0.4.2**\n\n"
            "- Bei erkannten PS4-kompatiblen Bluetooth-Pads prüft ZOCKO direkt nach dem Verbinden die Spieleingabe. Bleibt die Eingabe aus, den betroffenen Platz unter **System → Controller & Bluetooth → Spielerplätze** wählen und **Eingabe verbinden** drücken. USB hat weiterhin Vorrang.\n"
            "- Bei KARDYRON ab 1.0.1 sind die Bildprofile **Ausgewogen** und **Performance** frei. **Qualität** wird beim Spielstart mit Premium oder aktivem Entwicklertest verfügbar. Das Spiel ist separat erhältlich.\n"

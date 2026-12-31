@@ -48,12 +48,12 @@ async function osRequest(payload,title,info,done,retries=[]){
    if(payload.action==='connect')delete payload.password;
    response=await request;
  }catch{}finally{if(rollback)osRollbackPending=false}
- if(payload.action==='ota-install'||payload.action==='ota-usb-install'){
+ if(['ota-install','ota-usb-install','ota-boost-stage','ota-boost-usb-stage'].includes(payload.action)){
    // Once the service accepts the transfer there is nothing to wait for here.
    // Never close another dialog if the user left before the reply arrived.
-   if(response?.ok&&(response.busy||response.ready)){
+   if(response?.ok&&(response.busy||response.ready||response.prepared)){
      if(pending===modal.firstChild)close();
-     osTask.track(response,payload.action==='ota-usb-install');
+     osTask.track(response,payload.action.includes('usb'));
      return
    }
    // A storage preflight can finish before the first response arrives.
@@ -403,7 +403,7 @@ const osTask=(()=>{
    }
  }
  function update(data,usb){
-   const next=data.busy?'busy':data.ready?'ready':'failed';
+   const next=data.busy?'busy':data.ready||data.prepared?'ready':'failed';
    storageHelp=next==='failed'&&data.storageHelp;
    if(next!==phase){
      notice=next==='busy'?'Update läuft im Hintergrund'+(usb?' · USB-Stick eingesteckt lassen':''):
@@ -411,7 +411,8 @@ const osTask=(()=>{
        data.storageHelp?'Speicherplatz prüfen · System → Softwareupdate':'Update gestoppt · System → Softwareupdate';
    }
    phase=next;
-   state=phase==='busy'?'Update läuft · '+data.message:phase==='ready'?'Update bereit · Neustart zum Testen':
+   state=phase==='busy'?'Update läuft · '+data.message:data.prepared?'Version '+data.prepared+' geprüft · Neustart zum Installieren':
+      phase==='ready'?'Update bereit · Neustart zum Testen':
       'Update gestoppt · '+data.message;
    const percent=String(data.message).match(/\b(\d{1,3})\s*%/);
    const label=phase==='busy'?(percent?percent[1]+' %':'Update'):phase==='ready'?'Bereit':'Fehler';
@@ -430,7 +431,7 @@ const osTask=(()=>{
    if(id!==watch)return;
    if(!next?.ok)return setTimeout(()=>follow(id,recovering),5000);
    // A check for new versions can also be busy. Only follow actual installs.
-   if(recovering&&!next.installing&&!next.ready&&!next.storageHelp)return;
+   if(recovering&&!next.installing&&!next.ready&&!next.prepared&&!next.storageHelp)return;
    update(next);
    if(next.busy)setTimeout(()=>follow(id),1600)
  }
@@ -444,7 +445,10 @@ const osTask=(()=>{
    if(!phase||phase==='failed')follow(++watch,true)
  }
  function storageExpanded(){
-   if(!storageHelp)return;
+   if(storageHelp)clear()
+ }
+ function clear(){
+   ++watch;
    storageHelp=false;
    state=phase=notice='';
    badge.hidden=true;
@@ -453,10 +457,25 @@ const osTask=(()=>{
    if(selection===badge)choose(preferred(),false);
    renderStatus()
  }
- return {track,renderStatus,recover,storageExpanded}
+ return {track,renderStatus,recover,storageExpanded,clear}
 })();
 function osUpdate(cmd){
  if(osRollbackPending)return;
+ if(cmd.startsWith('ota-boost-')){
+   if(!osUpdateVersion||document.hidden||modal.hidden||
+      !modal.querySelector('[data-action="os:'+cmd+'"]'))return;
+   if(cmd!=='ota-boost-cancel'&&osClockGameOpen())return show('Beende zuerst dein Spiel.');
+   if(cmd==='ota-boost-ask'||cmd==='ota-boost-usb-ask'){
+     const usb=cmd==='ota-boost-usb-ask';
+     return dialog('ZOCKO OS '+osUpdateVersion+' vorbereiten?',
+       (usb?'USB-Stick bis zum Ende der Prüfung eingesteckt lassen. ':'ZOCKO lädt das Update im Hintergrund. ')+
+       'Der Spieltakt bleibt aktiv. Nach der Prüfung wählst du den Neustart unter Softwareupdate.',
+       [['os:ota-status','Zurück'],[usb?'os:ota-boost-usb-stage':'os:ota-boost-stage','Vorbereiten']]);
+   }
+   if(cmd==='ota-boost-restart')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
+     'ZOCKO startet mit Werkstakt neu, prüft die Signatur erneut, überschreibt das inaktive System und startet dann automatisch zum Test. Netzteil angeschlossen lassen. Dein Taktprofil bleibt gespeichert und kehrt beim nächsten normalen Start nach dem Test zurück.',
+     [['dismiss','Später'],['os:ota-boost-apply','Installieren und neu starten']]);
+ }
  if(cmd==='ota-rollback-ask'||cmd==='ota-rollback'){
    // Only the active confirmation dialog can submit a request. The service
    // selects the verified slot; no slot, path or version is sent by the UI.
@@ -500,23 +519,39 @@ function osUpdate(cmd){
   'ZOCKO fügt den freien Bereich am Ende der Karte dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für ZOCKO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
   [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
  const payload={action:cmd};
+ if(['ota-boost-stage','ota-boost-usb-stage','ota-boost-apply','ota-boost-cancel'].includes(cmd)){
+   payload.confirm='yes';
+   payload.version=osUpdateVersion
+ }
  if(['ota-install','ota-usb-install','ota-grow','ota-apply'].includes(cmd))payload.confirm='yes';
  if(cmd==='ota-install'||cmd==='ota-usb-install')payload.version=osUpdateVersion;
  const storage=['ota-storage','ota-grow'].includes(cmd);
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',async data=>{
     if(storage)return osStorageDialog(data,cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'');
+    if(cmd==='ota-boost-apply')return dialog('Neustart','ZOCKO startet mit Werkstakt und setzt das Update fort.',[]);
+    if(cmd==='ota-boost-cancel')osTask.clear();
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
-    if((cmd==='ota-status'&&(data.ready||data.installing))||data.storageHelp)osTask.track(data);
+    if((cmd==='ota-status'&&(data.ready||data.installing||data.prepared))||data.storageHelp)osTask.track(data);
+    if(data.prepared&&!data.busy){
+      osPrevious='';
+      osUpdateVersion=data.prepared;
+      const playing=osClockGameOpen();
+      return dialog('ZOCKO OS '+data.prepared+' geprüft',data.message+
+        (playing?' Beende zuerst das laufende Spiel.':' ZOCKO wechselt für die Installation automatisch zum Werkstakt.'),
+        [['dismiss','Später'],...(playing?[]:[['os:ota-boost-restart','Weiter zur Installation']]),
+         ['os:ota-boost-cancel','Vorbereitung aufheben']]);
+    }
     // The preference survives a stock boot. Only the current firmware
     // session blocks installation. The daemon still checks each write.
-    let active=false;
+    let active=false,verified=false;
     if(!data.busy&&osVideoDriver.pi(hub.profile())){
       const panel=modal.firstChild;
       let state;
       try{state=await hostAPI('os',{action:'oc-status'})}catch{}
       if(modal.hidden||modal.firstChild!==panel)return;
       active=state?.ok===true&&state.supported===true&&state.active===true;
+      verified=active&&state.verified===true&&state.enabled===true&&state.continuous===true;
     }
     osUpdateVersion=data.version;
     osUpdateTarget=osOtherSlot(data.slot);
@@ -534,12 +569,16 @@ function osUpdate(cmd){
     let summary=osUpdateSummary(data)+(osPrevious?' Vorversion '+osPrevious+'.':'');
     if(active){
       if(data.version)summary+=' '+(usb?'USB · ':'')+'Version '+data.version+'.';
-      summary+=' Spieltakt aktiv. Zum Installieren mit Werkstakt neu starten. Deine Einstellung bleibt erhalten.';
+      summary+=' Spieltakt aktiv. Deine Einstellung bleibt erhalten.';
       if(osClockGameOpen()){
         summary+=' Beende zuerst das laufende Spiel.';
       }else{
-        summary+=' Wähle das Update danach erneut aus.';
         actions.unshift(['os:gameclock:return','Mit Werkstakt neu starten']);
+        if(verified&&!data.ready){
+          summary+=' Updates lassen sich jetzt vorbereiten. ZOCKO wechselt bei der Installation selbst zum Werkstakt.';
+          if(data.version)actions.unshift([usb?'os:ota-boost-usb-ask':'os:ota-boost-ask',
+            (usb?'USB · ':'Version ')+data.version+' vorbereiten']);
+        }else summary+=' Zum Installieren mit Werkstakt neu starten und das Update erneut wählen.';
       }
       actions.unshift(['dismiss','Schließen']);
     }else actions.push(['dismiss',data.busy?'Im Hintergrund weiter':'Schließen']);
@@ -568,7 +607,8 @@ async function osBoot(){
   if(!healthy?.ok)throw Error();
   if(healthy.clockRestart)return dialog('Übertaktung',healthy.clockRestart,[]);
   if(healthy.usbRestored){await refresh();render(true)}
-  if(typeof osGameClock!=='undefined'&&await osGameClock.afterBoot())return;
+  if(healthy.updateResumed)osUpdate('ota-status');
+  else if(typeof osGameClock!=='undefined'&&await osGameClock.afterBoot())return;
   osTask.recover();
   osMenuPoll(osUsbWatch,4500,0);
   const poll=async()=>{

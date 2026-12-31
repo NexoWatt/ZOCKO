@@ -10,7 +10,7 @@ import subprocess as sp
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 import ota
 import slots
@@ -504,6 +504,156 @@ class Updates(unittest.TestCase):
                 patch.object(ota.shutil,"disk_usage",side_effect=capacity), \
                 patch.object(ota,"memory_available",return_value=2048*ota.MIB):
             yield run
+
+    def boost_source(self,usb=False):
+        # Use the Pi firmware tree, a throwaway signing key and real OpenSSL.
+        # Keep the clock checks and final machine restart off the host.
+        self.pi_bundle()
+        self.arch=ota.ARCH
+        self.tryboot=slots.config("A").replace(b"# ZOCKO OS",b"# BOOST ON",1)
+        (self.boot/"tryboot.txt").write_bytes(self.tryboot)
+        if usb:
+            self.usb_source()
+            self.service.handle(dict(action="ota-usb"))
+        else:
+            self.online()
+            ota.remote.side_effect=self.serve
+        self.stage=dict(self.confirm,action="ota-boost-usb-stage" if usb else "ota-boost-stage")
+        self.staged,self.signature=(self.state/name for name in ota.STAGED)
+        self.clock=Mock(spec=["check_boost_update","restart_update","check_stock_update"])
+        self.clock.check_stock_update.side_effect=ota.Failure("Boost aktiv")
+        self.stock_restart=Mock()
+        self.installer=Mock(wraps=ota.install)
+        run=sp.run
+        def verify_only(cmd,**kwargs):
+            if cmd[:2]!=["openssl","dgst"]:
+                raise AssertionError(cmd)
+            return run(cmd,**kwargs)
+        self.commands=Mock(side_effect=verify_only)
+        for stub in (patch.dict("sys.modules",oc_testboot=self.clock),
+                     patch.object(ota,"install",self.installer),
+                     patch.object(ota.Updater,"apply_ready",self.stock_restart),
+                     patch.object(ota.sp,"run",self.commands)):
+            stub.start()
+            self.addCleanup(stub.stop)
+        ota.save_record("game-clock.json",{"enabled":True})
+        self.saved_clock=(self.state/"game-clock.json").read_bytes()
+
+    def assert_boost_untouched(self):
+        self.installer.assert_not_called()
+        self.clock.restart_update.assert_not_called()
+        self.stock_restart.assert_not_called()
+        for call in self.commands.call_args_list:
+            self.assertEqual(call.args[0][:2],["openssl","dgst"])
+        for part in self.parts.values():self.assertEqual(part.read_bytes(),b"untouched")
+        self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("A"))
+        self.assertEqual((self.boot/"tryboot.txt").read_bytes(),self.tryboot)
+        self.assertEqual((self.state/"game-clock.json").read_bytes(),self.saved_clock)
+        self.assertFalse(any((self.state/name).exists() for name in ("ready","trial",ota.MAINTENANCE)))
+
+    def prepare_boost(self):
+        result=self.service.handle(self.stage)
+        self.assertEqual(result["prepared"],self.v,result)
+        self.assertFalse(result["ready"] or result["busy"])
+        self.clock.check_boost_update.assert_called_once_with(self.service)
+        self.clock.check_stock_update.assert_not_called()
+        ota.verify.assert_called_once()
+        self.assertEqual(self.staged.read_bytes(),self.package.read_bytes())
+        self.assertEqual(self.signature.read_bytes(),Path(str(self.package)+".sig").read_bytes())
+        for path in (self.staged,self.signature):
+            self.assertEqual(path.stat().st_mode&0o777,0o600)
+        self.assert_boost_untouched()
+
+    def stock_resume(self):
+        # The boot service has consumed the user's one-time maintenance plan.
+        self.tryboot=slots.config("A")
+        (self.boot/"tryboot.txt").write_bytes(self.tryboot)
+        self.clock.check_stock_update.side_effect=None
+        self.service.prepared=""
+        self.service.resuming=self.v
+        self.service.start(self.service.install_staged)
+        self.assertFalse(self.service.resuming or self.service.busy)
+        self.assertFalse(self.staged.exists() or self.signature.exists())
+        self.assertEqual(ota.verify.call_count,2)
+        self.assertEqual(ota.verify.call_args.args,(self.staged,self.signature))
+
+    def test_boost_online_continues_download_and_rechecks_at_stock(self):
+        self.boost_source()
+        self.partial.write_bytes(self.package.read_bytes()[:7777])
+        self.prepare_boost()
+        self.assertFalse(self.partial.exists())
+        ota.remote.reset_mock()
+        self.stock_resume()
+        self.assertEqual(self.offsets,[7777])
+        ota.remote.assert_not_called()
+        self.assertEqual(self.clock.check_stock_update.call_count,2)
+        self.installer.assert_called_once()
+        self.assertEqual(self.parts[3].read_bytes(),self.root)
+        self.assertEqual((self.state/"ready").read_text(),"B")
+        self.stock_restart.assert_called_once()
+
+    def test_boost_usb_cancel_requires_matching_confirmation(self):
+        self.boost_source(usb=True)
+        self.prepare_boost()
+        self.attached.clear()
+        cancel=dict(self.stage,action="ota-boost-cancel")
+        for invalid in (dict(cancel,confirm="no"),dict(cancel,version="0.11.0"),dict(cancel,path="x")):
+            with self.assertRaises(ota.Failure):self.service.handle(invalid)
+        self.assertTrue(self.staged.exists() and self.signature.exists())
+        result=self.service.handle(cancel)
+        self.assertFalse(result["prepared"] or self.staged.exists() or self.signature.exists())
+        with self.assertRaises(ota.Failure):self.service.handle(dict(cancel,action="ota-boost-apply"))
+        self.assert_boost_untouched()
+        ota.remote.assert_not_called()
+
+    def test_boost_cannot_resume_installation_before_stock_boot(self):
+        self.boost_source()
+        self.prepare_boost()
+        self.service.resuming=self.v
+        self.service.start(self.service.install_staged)
+        self.clock.check_stock_update.assert_called_once_with(self.service)
+        ota.verify.assert_called_once()
+        self.assertFalse(self.service.resuming or self.staged.exists() or self.signature.exists())
+        self.assert_boost_untouched()
+
+    def test_boost_usb_bad_signature_cannot_prepare(self):
+        self.boost_source(usb=True)
+        self.package.write_bytes(b"X"+self.package.read_bytes()[1:])
+        result=self.service.handle(self.stage)
+        self.assertIn("Signatur",result["message"])
+        ota.verify.assert_called_once()
+        self.assertFalse(result["prepared"] or self.staged.exists() or self.signature.exists())
+        self.assert_boost_untouched()
+
+    def test_boost_rejects_signed_package_for_different_version(self):
+        self.boost_source()
+        self.service.offer="0.13.0",self.online_offer[1]
+        with patch.object(slots,"validate",wraps=slots.validate) as validate:
+            result=self.service.handle(dict(self.stage,version="0.13.0"))
+            validate.assert_called_once()
+        ota.verify.assert_called_once()
+        self.assertFalse(result["prepared"] or self.staged.exists() or self.signature.exists())
+        self.assert_boost_untouched()
+
+    def test_boost_cannot_use_volatile_ram_for_staging(self):
+        self.boost_source()
+        with self.limited_space():
+            result=self.service.handle(self.stage)
+        self.assertTrue(result["storageHelp"])
+        self.assertFalse(result["prepared"] or self.staged.exists() or self.signature.exists())
+        ota.remote.assert_not_called()
+        self.assert_boost_untouched()
+
+    def test_boost_usb_tamper_before_stock_resume_fails_signature(self):
+        self.boost_source(usb=True)
+        self.prepare_boost()
+        self.attached.clear()
+        # The ZIP still parses, but the original signature no longer matches.
+        with self.staged.open("ab") as package:package.write(b"X")
+        self.stock_resume()
+        self.assertIn("Signatur",self.service.message)
+        self.assert_boost_untouched()
+        ota.remote.assert_not_called()
 
     def test_ram_stages_online_resume_before_overwriting_inactive_slot(self):
         self.online()

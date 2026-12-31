@@ -18,7 +18,7 @@ _last = ''
 _MESA = re.compile(rb'ZGE 0\.3\.0 (v3d|v3dv) opt=([01])')
 _EGL = re.compile(rb'ZGE-EGL active opt=([01])')
 _FPS = re.compile(rb'ZGE-EGL fps=([0-9]{1,5}\.[0-9])')
-_P95 = re.compile(rb'ZGE-EGL p95=([0-9]{1,5}\.[0-9])')
+_INTERVAL = re.compile(rb'ZGE-EGL (p95|peak)=([0-9]{1,5}\.[0-9])')
 _LOST = re.compile(rb'\b(?:VK_ERROR_DEVICE_LOST|EGL_CONTEXT_LOST|GL_CONTEXT_LOST|VK_ERROR_INITIALIZATION_FAILED)\b')
 
 
@@ -73,8 +73,8 @@ class Session:
     def reset_samples(self):
         self.next_scan=0.
         self.egl_verified=False
-        self.fps=self.p95_ms=None
-        self.sample=self.p95_sample=0.
+        self.fps=self.p95_ms=self.peak_ms=None
+        self.sample=self.p95_sample=self.peak_sample=0.
 
     def feed(self,data):
         # Never accumulate arbitrary game logs. Parse only complete, bounded lines.
@@ -113,11 +113,17 @@ class Session:
         elif self.egl is not None and (match:=_FPS.fullmatch(line)):
             self.fps=float(match[1])
             self.sample=time.monotonic()
-        elif self.egl is not None and (match:=_P95.fullmatch(line)):
-            ms=float(match[1])
-            if 0 < ms <= 60000:
-                self.p95_ms=ms
-                self.p95_sample=time.monotonic()
+        elif self.egl is not None and (match:=_INTERVAL.fullmatch(line)):
+            ms=float(match[2])
+            if 0.1 <= ms <= 60000:
+                # Optional lines may be missing or split across reads. Neither
+                # a fresh FPS nor a percentile renews an old peak.
+                if match[1]==b'p95':
+                    self.p95_ms=ms
+                    self.p95_sample=time.monotonic()
+                else:
+                    self.peak_ms=ms
+                    self.peak_sample=time.monotonic()
         elif line in (b'ZGE-EGL api=GLES',b'ZGE-EGL api=OpenGL'):
             self.reset_samples()
             self.egl=None
@@ -165,7 +171,7 @@ class Session:
         state='ended' if ended else 'error' if self.fault else 'active'
         if not ended and not self.fault and self.driver=='unknown' and now-self.created<8:
             state='starting'
-        name={'zge':'ZGE 0.4.2','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
+        name={'zge':'ZGE 0.4.3','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
         if self.backend=='EGL':
             name+=' · EGL'
         if self.fault and self.requested:
@@ -180,7 +186,8 @@ class Session:
                 _publish(dict(pid=pid,start=start,updated=now,title=self.title,state=state,
                               driver=self.driver,api=self.api,backend=self.backend,fault=self.fault,
                               fps=self.fps if valid and 0<=now-self.sample<2.5 else None,
-                              p95_ms=self.p95_ms if valid and 0<=now-self.p95_sample<2.5 else None))
+                              p95_ms=self.p95_ms if valid and 0<=now-self.p95_sample<2.5 else None,
+                              peak_ms=self.peak_ms if valid and 0<=now-self.peak_sample<2.5 else None))
 
     def watch(self,proc):
         from game_sessions import _process

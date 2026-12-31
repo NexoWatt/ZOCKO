@@ -455,6 +455,11 @@ def healthy(updates, *, ota_trial=False):
             _restore(slot)
             if not phase or phase == "paused":
                 return
+            if os.path.lexists(ota.STATE/ota.MAINTENANCE) and (
+                    phase != "maintenance" or not matched or not _clean_shutdown(slot)):
+                # An incomplete handoff must never trigger another clock boot.
+                _phase("paused")
+                return
             if phase == "maintenance":
                 # Allow one full stock session, even if no update is installed.
                 _phase("armed")
@@ -489,6 +494,85 @@ def blocked(action):
         return _read("tryboot.txt") in (profile(slot), profile(slot, fixed=True))
     except ERRORS:
         return True
+
+
+def check_boost_update(updates):
+    """Only allow staging while this boot has a verified clock profile."""
+    _idle(updates)
+    _private()
+    state = status(updates)
+    ota.check(state["active"] and state["verified"] and state["enabled"] and state["continuous"]
+              and updates.session_marker is not None, NORMAL)
+    _safe(state)
+    return state["bootProfile"]
+
+
+def restart_update(updates):
+    """Bind the user's restart to this package, OS and source slot."""
+    try:
+        profile_id = check_boost_update(updates)
+        slot = ota.devices()[2]
+        ota.check(slot in STOCK and (ota.RUN/"slot").read_text().strip()==slot, UNSAFE)
+        ota.check(not os.path.lexists(ota.STATE/ota.MAINTENANCE), UPDATE)
+        plan = dict(source=slots.VERSION, slot=slot, target=updates.prepared, profile=profile_id)
+        try:
+            ota.save_record(ota.MAINTENANCE, plan)
+            # Reuse the exclusive session lock and the existing, reversible
+            # maintenance transition. Never write the FAT on this boot.
+            result = handle({"action":"oc-return", "confirm":"yes"}, updates)
+            if not result.get("reboot"):
+                ota.forget_record(ota.MAINTENANCE)
+            return result
+        except ERRORS:
+            ota.forget_record(ota.MAINTENANCE)
+            raise
+    except ota.Failure as exc:
+        return {"ok":False,"error":str(exc)}
+    except ERRORS:
+        return {"ok":False,"error":"Update-Neustart nicht bestätigt."}
+
+
+def check_stock_update(updates):
+    """Recheck the normal boot while holding the exclusive session lock."""
+    slot = (ota.RUN/"slot").read_text().strip()
+    ota.check(updates.ok and updates.session_marker is not None and _board()
+              and (ota.RUN/"healthy").is_file() and not _pending() and not _trial()
+              and _clean_shutdown(slot) and ota.devices()[2]==slot and not _inspect(slot)
+              and _enabled() and _boost() == "armed", UNSAFE)
+    values = _sensors()
+    _safe(values)
+    # Refuse contradictory firmware limits even on a nominal stock boot.
+    ota.check((values["cpuMHz"] or 0) <= 2400 and (values["v3dMHz"] or 0) < 1050, UNSAFE)
+
+
+def resume_update(updates, *, ota_trial=False):
+    """Consume once on the very next healthy boot, never after a power cut."""
+    if not os.path.lexists(ota.STATE/ota.MAINTENANCE):
+        return False
+    import time
+    updates.last=time.monotonic()
+    try:
+        try:
+            plan = _record(ota.MAINTENANCE)
+        finally:
+            ota.forget_record(ota.MAINTENANCE)
+        target = plan.get("target")
+        slot = (ota.RUN/"slot").read_text().strip()
+        profile_id = "fixed2800-v3d1050" if _boost_record().get("fixed") else "cpu2800-v3d1050"
+        ota.check(not ota_trial and type(target) is str
+                  and re.fullmatch(r"(?:0|[1-9][0-9]{0,7})(?:[.](?:0|[1-9][0-9]{0,7})){2}",target)
+                  and ota.numeric(target)>ota.numeric(slots.VERSION)
+                  and plan==dict(source=slots.VERSION, slot=slot, target=target, profile=profile_id), UNSAFE)
+        check_stock_update(updates)
+        updates.prepared=""
+        updates.resuming=target
+        updates.message="Update mit Werkstakt wird fortgesetzt …"
+        updates.start(updates.install_staged)
+    except ERRORS:
+        updates.resuming=False
+        ota.clear_boost_files()
+        updates.message="Update nicht fortgesetzt. Start und Schutzwerte prüfen. Das bisherige System bleibt aktiv."
+    return True
 
 
 def _reboot():

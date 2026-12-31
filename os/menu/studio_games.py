@@ -428,9 +428,13 @@ def command(root,m):
     if any(m == meta for _,meta in kardyron.PACKAGES.values()):
         # Keep the game's own Pi settings and explicit game pack. Its shell
         # wrapper is not installed and its loader cannot override our driver.
-        return [exe, "--display-driver", "x11", "--fullscreen", "--rendering-method",
+        return [exe, "--resolution", "1920x1080", "--display-driver", "x11", "--fullscreen", "--rendering-method",
                 "gl_compatibility", "--rendering-driver", "opengl3_es", "--", "--pi"]
-    return [exe,*aschorbit.command(root,m["arch"])[1:]]
+    # Match the signed game ID and entry, never a display name or filename alone.
+    full_hd = (m["id"], m["entry"]) in (("aschorbit", "ASCHORBIT"),
+                                       ("aschorbit-free", "ASCHORBIT"),
+                                       ("kardyron", "KARDYRON"))
+    return [exe,*aschorbit.command(root,m["arch"],full_hd=full_hd)[1:]]
 
 
 def resolve_command(argv):

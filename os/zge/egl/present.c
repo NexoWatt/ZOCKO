@@ -1,5 +1,5 @@
 /*
- * ZGE 0.4.2, Pi 5 EGL presenter. The launcher selects this DSO only for
+ * ZGE 0.4.3, Pi 5 EGL presenter. The launcher selects this DSO only for
  * compatible games. No replacement of system libraries, no GLES redirection.
  *
  * The two Linux targets share LP64. The ELF dependency supplies all original
@@ -60,7 +60,8 @@ struct Session {
     void (*discard)(Handle);
     Time start, last;
     unsigned frames, next;
-    unsigned ready, skip, expired;
+    unsigned peak;
+    unsigned char ready, skip, expired;
     int checked, enabled, warned;
 };
 static __thread struct Session state;
@@ -137,8 +138,8 @@ static void identify(Handle context)
 /*
  * Always retire a marker two frames after submission. When the GPU keeps
  * up, insert fewer markers, not older ones. A single busy marker restores
- * full sampling. If two successive 1 ms waits expire, use a smaller budget
- * until the GPU catches up.
+ * full sampling. After two successive 1 ms timeouts alternate nonblocking
+ * checks with short waits. Keep some backpressure even under prolonged load.
  * No glFinish, forced swap interval, dropped frame or resolution change.
  * The application retains its own GL/EGL error state.
  */
@@ -149,7 +150,8 @@ static void pace(struct Session *s)
     if (*slot) {
         /* A bounded client wait already returns immediately if signaled.
          * Its result distinguishes an idle GPU from a completed wait. */
-        unsigned result = s->wait(*slot, 0, s->expired >= 2 ? 250000ULL : 1000000ULL);
+        Time budget = s->expired < 2 ? 1000000ULL : s->expired == 2 ? 0 : 250000ULL;
+        unsigned result = s->wait(*slot, 0, budget);
         s->discard(*slot);
         *slot = 0;
         if (result == GL_ALREADY_SIGNALED) {
@@ -158,7 +160,8 @@ static void pace(struct Session *s)
         } else if (result == GL_CONDITION_SATISFIED || result == GL_TIMEOUT_EXPIRED) {
             s->ready = s->skip = 0;
             if (result == GL_CONDITION_SATISFIED) s->expired = 0;
-            else if (s->expired < 2) ++s->expired;
+            else if (s->expired == 3) s->expired = 2;
+            else ++s->expired;
         } else {
             s->enabled = 0;
             fault();
@@ -203,10 +206,12 @@ static void sample(struct Session *s)
     Time t = now();
     if (!s->start || t < s->last || t - s->last > 60000000000ULL) {
         s->last = s->start = t;
-        s->frames = 0;
+        s->frames = s->peak = 0;
         return;
     }
     unsigned gap = (unsigned)((t - s->last + 50000ULL) / 100000ULL);
+    /* Include every interval, even if the P95 ring wraps before this report. */
+    if (gap > s->peak) s->peak = gap;
     s->last = t;
     Time elapsed = t - s->start;
     ++s->frames;
@@ -216,12 +221,13 @@ static void sample(struct Session *s)
     }
     /* Report actual successful swaps, not the display refresh rate. */
     Time fps10 = (s->frames * 10000000000ULL + elapsed / 2) / elapsed;
-    char line[64];
+    char line[96];
     unsigned ms10 = p95(s->frames, gap);
-    int n = snprintf(line, sizeof(line), "ZGE-EGL fps=%llu.%llu\nZGE-EGL p95=%u.%u\n",
-                     fps10 / 10, fps10 % 10, ms10 / 10, ms10 % 10);
+    int n = snprintf(line, sizeof(line),
+                     "ZGE-EGL fps=%llu.%llu\nZGE-EGL p95=%u.%u\nZGE-EGL peak=%u.%u\n",
+                     fps10 / 10, fps10 % 10, ms10 / 10, ms10 % 10, s->peak / 10, s->peak % 10);
     if (n > 0 && (unsigned)n < sizeof(line)) (void)write(2, line, (unsigned)n);
-    s->frames = 0;
+    s->frames = s->peak = 0;
     s->start = t;
 }
 

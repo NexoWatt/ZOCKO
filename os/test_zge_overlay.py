@@ -47,8 +47,8 @@ class Meter(unittest.TestCase):
         self.assertIsNone(hud.live(self.live,self.process,6))
 
     def test_confirmed_egl_mesa_stock_base_and_fault(self):
-        for fields,expected in ((dict(backend='EGL'),'ZGE 0.4.2 · EGL'),
-                                (dict(backend='Mesa'),'ZGE 0.4.2'),
+        for fields,expected in ((dict(backend='EGL'),'ZGE 0.4.3 · EGL'),
+                                (dict(backend='Mesa'),'ZGE 0.4.3'),
                                 (dict(driver='base'),'ZGE · Basis'),
                                 (dict(driver='stock'),'Werkstreiber'),
                                 (dict(state='starting'),'Treiber wird geprüft'),
@@ -61,14 +61,14 @@ class Meter(unittest.TestCase):
         def values(data,sample):
             return {k:v for k,v,_ in hud.rows(data,sample,None,None)}
         missing = values(dict(self.record,fps=None),{})
-        self.assertEqual(missing['ZGE 0.4.2'],'— FPS')
+        self.assertEqual(missing['ZGE 0.4.3'],'— FPS')
         self.assertEqual(missing['Drosselung'],'Unbekannt')
         self.assertEqual(missing['RAM'],'—')
         self.assertEqual(missing['V3D'],'— MHz  ·  — %')
         sample = dict(arm_measured_mhz=2798, cpu_mhz=2800, v3d_mhz=1048, throttled=0x40000,
                       total_mib=8192, available_mib=6144)
         measured = values(self.record,sample)
-        self.assertEqual(measured['ZGE 0.4.2'],'58 FPS')
+        self.assertEqual(measured['ZGE 0.4.3'],'58 FPS')
         self.assertEqual(measured['CPU'],'2798 MHz  ·  — %')
         self.assertEqual(measured['V3D'],'1048 MHz  ·  — %')
         self.assertEqual(measured['RAM'],'2,0 / 8,0 GiB')
@@ -108,6 +108,21 @@ class Meter(unittest.TestCase):
         for flags in (dict(state='error'), dict(fault=True), dict(state='starting')):
             self.assertEqual(interval(p95_ms=16.7, **flags), '— ms')
 
+    def test_peak_follows_p95_without_changing_column_width(self):
+        def peak(**fields):
+            rows = hud.rows(dict(self.record, **fields), {}, None, None)
+            self.assertEqual((rows[1][0], rows[2][0]), ('Bildabstand P95', 'Spitze'))
+            return rows[2][1]
+        self.assertEqual(peak(p95_ms=16.7), '— ms')
+        self.assertEqual(peak(peak_ms=0.1), '0,1 ms')
+        self.assertEqual(peak(peak_ms=60000), '60000,0 ms')
+        self.assertEqual(peak(peak_ms=97.4, api='OpenGL', driver='base'), '97,4 ms')
+        for bad in (True, '17.0', [], -1, 0, 0.01, 60000.1, float('inf'), float('nan')):
+            self.assertEqual(peak(peak_ms=bad), '— ms')
+        for flags in (dict(state='starting'), dict(state='error'), dict(fault=True),
+                      dict(driver='stock'), dict(driver='unknown'), dict(api='Vulkan')):
+            self.assertEqual(peak(peak_ms=97.4, **flags), '— ms')
+
     def test_panel_sizes_from_rows_and_only_updates_changed_cells(self):
         gtk = Mock()
         values = hud.rows(self.record, {}, None, None)
@@ -136,7 +151,7 @@ class Meter(unittest.TestCase):
     def test_driver_writer_to_hud_egl_and_mesa(self):
         import zge_live
         for title, backend in [('Kipu & Taro','EGL'), ('KARDYRON','Mesa')]:
-            env = dict(ZGE_DRIVER='0.4.2', ZGE_OPT='1')
+            env = dict(ZGE_DRIVER='0.4.3', ZGE_OPT='1')
             sdl = backend == 'EGL'
             if sdl:
                 env['SDL_VIDEO_EGL_DRIVER'] = zge_live.LIB+'zge-egl/sdl/libzge-egl.so'
@@ -153,15 +168,17 @@ class Meter(unittest.TestCase):
                     session.feed(b'ZGE 0.3.0 v3d opt=1\n')
                     session.confirm({zge_live.LIB+'zge-mesa/libgallium-25.0.7.so',
                                      zge_live.LIB+'zge-egl/glibc/libEGL.so.1'})
-                label = 'ZGE 0.4.2 · EGL' if sdl else 'ZGE 0.4.2'
-                session.feed(b'ZGE-EGL fps=59.1\nZGE-EGL p95=17.2\n')
+                label = 'ZGE 0.4.3 · EGL' if sdl else 'ZGE 0.4.3'
+                session.feed(b'ZGE-EGL fps=59.1\nZGE-EGL p95=17.2\nZGE-EGL peak=51.4\n')
                 now = time.monotonic()
                 fresh = read(now)
                 self.assertEqual(fresh[0],(label,'59 FPS','active'))
                 self.assertEqual(fresh[1],('Bildabstand P95','17,2 ms','plain'))
+                self.assertEqual(fresh[2],('Spitze','51,4 ms','plain'))
                 stale = read(now + 4)
                 self.assertEqual(stale[0][1],'— FPS')
                 self.assertEqual(stale[1][1],'— ms')
+                self.assertEqual(stale[2][1],'— ms')
                 session.feed(b'EGL_CONTEXT_LOST\n')
                 self.assertEqual(read(now + 5)[0][2],'warning')
                 session.report(65,80,now + 6,ended=True)

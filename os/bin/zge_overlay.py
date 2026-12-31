@@ -59,7 +59,7 @@ def rows(data, sample, cpu, gpu, render=False):
     elif data['state'] == 'starting':
         name, tone = 'Treiber wird geprüft', 'pending'
     elif driver == 'zge':
-        name, tone = ('ZGE 0.4.2 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.2'), 'active'
+        name, tone = ('ZGE 0.4.3 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.3'), 'active'
     elif driver == 'base':
         name, tone = 'ZGE · Basis', 'plain'
     elif driver == 'stock':
@@ -67,12 +67,16 @@ def rows(data, sample, cpu, gpu, render=False):
     else:
         name, tone = 'Treiber unbestätigt', 'pending'
     # Never carry a previous interval across a failed or pending context.
-    measuring = data['state'] == 'active' and not data.get('fault')
+    measuring = (data['state'] == 'active' and not data.get('fault')
+                 and driver in ('zge', 'base') and api in ('GLES', 'OpenGL'))
     fps = data.get('fps') if measuring else None
     fps = fps if type(fps) in (float, int) and 0 <= fps < 100000 else None
-    p95 = data.get('p95_ms') if measuring else None
-    interval = (f'{p95:.1f} ms'.replace('.', ',')
-                if type(p95) in (float, int) and 0.1 <= p95 <= 60000 else f'{MISSING} ms')
+
+    def interval(field):
+        ms = data.get(field) if measuring else None
+        return (f'{ms:.1f} ms'.replace('.', ',')
+                if type(ms) in (float, int) and 0.1 <= ms <= 60000 else f'{MISSING} ms')
+
     ram, free = sample.get('total_mib'), sample.get('available_mib')
     memory = (f'{(ram-free)/1024:.1f} / {ram/1024:.1f} GiB'.replace('.', ',')
               if ram and free is not None and 0 <= free <= ram else MISSING)
@@ -83,7 +87,8 @@ def rows(data, sample, cpu, gpu, render=False):
     cpu_label = 'CPU-Soll' if not arm and sample.get('cpu_mhz') else 'CPU'
     return (
         (name, number(fps, 'FPS'), tone),
-        ('Bildabstand P95', interval, 'plain'),
+        ('Bildabstand P95', interval('p95_ms'), 'plain'),
+        ('Spitze', interval('peak_ms'), 'plain'),
         ('Grafik-API', api if api in ('GLES', 'Vulkan', 'OpenGL') else MISSING, 'plain'),
         (cpu_label, number(arm or sample.get('cpu_mhz'), 'MHz') + '  ·  ' + number(cpu, '%'), 'plain'),
         ('V3D Render' if render else 'V3D', number(sample.get('v3d_mhz'), 'MHz') + '  ·  ' + number(gpu, '%'), 'plain'),
