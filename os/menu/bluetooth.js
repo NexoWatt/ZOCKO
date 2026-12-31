@@ -15,7 +15,13 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
- const pairHere=d=>waiting(d)&&(!d.paired||d.inputAction==='unpaired');
+ const pairHere=d=>waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
+ function bondLabel(d){
+   if(d.kind!=='pad')return '';
+   if(d.bonded===true)return d.trusted?' · Kopplung gespeichert':' · Kopplung gespeichert · Freigabe fehlt';
+   if(d.bonded===false&&d.paired&&d.inputAction!=='unpaired')return ' · Dauerhafte Kopplung unbestätigt';
+   return '';
+ }
  const retryInput=d=>waiting(d)&&d.paired&&(d.canRelink||
    d.inputStatus==='missing'&&['failed','untrusted','paused'].includes(d.inputAction));
  function diagnostic(d){
@@ -28,6 +34,7 @@ const osInputs=(()=>{
    return info?' · '+esc(info):'';
  }
  function reason(d){
+   if(d.inputAction==='temporary')return 'Nur vorübergehend gekoppelt. Wähle „Jetzt koppeln“.';
    if(pairHere(d))return 'Kopplung fehlt. Wähle „Jetzt koppeln“.';
    if(d.canRelink)return 'Keine Eingabe erkannt. Wähle „Pad neu verbinden“.';
    switch(d.inputStatus){
@@ -63,11 +70,11 @@ const osInputs=(()=>{
    return slots;
  }
  function statusOf(d){
-   if(!d.connected)return d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
-   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d)+diagnostic(d);
+   if(!d.connected)return d.paired?(bondLabel(d).slice(3)||'Gekoppelt'):unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
+   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d)+diagnostic(d)+bondLabel(d);
    const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
-   if(!player)return 'Verbunden';
-   return 'Verbunden · <b class="bt-seat">'+(player.slot?'Spieler '+esc(player.slot):'Wartet auf freien Platz')+'</b>';
+   if(!player)return 'Verbunden'+bondLabel(d);
+   return 'Verbunden · <b class="bt-seat">'+(player.slot?'Spieler '+esc(player.slot):'Wartet auf freien Platz')+'</b>'+bondLabel(d);
  }
  let current=null;
  function open(first=false){
@@ -300,7 +307,7 @@ const osInputs=(()=>{
      pair?'Bluetooth verbunden. Kopple dieses Pad einmal mit „Jetzt koppeln“. Danach versucht ZOCKO beim Einschalten automatisch, es wieder zu verbinden und den nächsten freien Spielerplatz zu belegen.':
      waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
        ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
-       ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d):
+       ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';

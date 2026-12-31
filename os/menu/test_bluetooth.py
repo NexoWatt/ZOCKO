@@ -158,12 +158,50 @@ class Pairing(unittest.TestCase):
             self.assertFalse(boot.profiles or cold.calls)
             self.assertEqual(len(cold.pending),2)
 
+    def test_temporary_pair_is_not_persistent_until_bluez_confirms_the_bond(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              UUIDs=[bt.HID], Paired=True, Bonded=False)
+        row, = self.send("status")["devices"]
+        self.assertEqual((row["inputAction"],row["bonded"],row["trusted"]), ("temporary",False,False))
+        self.assertTrue(self.send("pair",id=MAC)["busy"])
+        self.io.pending[-1][2]()
+        self.c.tick()
+        self.assertNotIn("Trusted",self.io.device)
+        self.assertEqual(self.c.pending[0],"bond")
+        self.assertEqual(len(self.io.pending),1)
+        self.io.device.update(Bonded=True)
+        with patch.object(bt, "input_status", return_value=bt.InputStatus("missing")):
+            self.c.tick()
+            status = self.send("status")
+            row, = status["devices"]
+            self.assertTrue(row["bonded"] and row["trusted"])
+            self.assertFalse(status["busy"])
+            self.assertEqual([x[:2] for x in self.io.pending], [(D,"Pair"),(D,"ConnectProfile")])
+
+    def test_late_bond_does_not_authorize_another_device_or_cancelled_job(self):
+        self.io.device.update(Name="Wireless Controller",Class=0x2508,Connected=True,Bonded=False)
+        self.send("pair",id=MAC)
+        self.io.pending[-1][2]()
+        self.send("stop")
+        self.io.device.update(Bonded=True)
+        self.c.tick()
+        self.assertNotIn("Trusted",self.io.device)
+        self.io.device.update(Bonded=False)
+        self.send("pair",id=MAC)
+        self.io.pending[-1][2]()
+        self.io.device.update(Bonded=True,Address="AA:BB:CC:DD:EE:FF")
+        self.c.tick()
+        self.assertNotIn("Trusted",self.io.device)
+        self.assertIsNone(self.c.pending)
+
     def test_no_trust_from_cable_record_or_failed_bond_and_no_scan_replay(self):
         self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True, CablePairing=True)
         self.assertTrue(self.send("pair", id=MAC)["busy"])
         self.io.pending[-1][2]()
         self.assertNotIn("Trusted",self.io.device)
-        self.assertIn("nicht bestätigt",self.c.message)
+        with patch.object(bt.time, "monotonic", return_value=time.monotonic()+10):
+            self.c.tick()
+        self.assertIn("nicht dauerhaft bestätigt",self.c.message)
         self.io.device.update(CablePairing=False)
         self.assertTrue(self.send("pair",id=MAC)["busy"])
         self.io.pending[-1][3](RuntimeError())

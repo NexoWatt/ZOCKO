@@ -190,10 +190,10 @@ def check(browser, source):
         elif action == "bt-stop":
             state.update(scanning=False, usbReady=False, busy=False, prompt=None)
         elif action == "bt-pair" and (target := next((d for d in state["devices"]
-              if d["id"] == payload["id"] and d.get("inputAction") == "unpaired"), None)):
+              if d["id"] == payload["id"] and d.get("inputAction") in ("unpaired","temporary")), None)):
             # A PS4-style pad can be linked before the user authorises pairing.
             assert not state["scanning"] and target["connected"] and target["kind"] == "pad"
-            target.update(paired=True, inputAction="failed")
+            target.update(paired=True, inputAction="failed",bonded=True,trusted=True)
         elif action == "bt-pair" and nintendo:
             found = next(d for d in nintendo if d["id"] == payload["id"])
             found.update(paired=True, connected=True)
@@ -409,10 +409,10 @@ def check(browser, source):
     # Opening either screen (including a background status refresh) must not
     # initiate pairing, scan the room or disconnect the other controller.
     # CablePairing alone reports paired=True even though BlueZ still needs a bond.
-    for cable_only in (False,True):
+    for paired,mode in ((False,"unpaired"),(True,"unpaired"),(True,"temporary")):
         start=len(calls)
-        pro[1].update(paired=cable_only,inputAction="unpaired",inputReply=None)
-        second.get_by_text("Kopplung fehlt",exact=False).wait_for()
+        pro[1].update(paired=paired,inputAction=mode,inputReply=None,bonded=False,trusted=False)
+        second.get_by_text("Kopplung fehlt" if mode=="unpaired" else "vorübergehend gekoppelt",exact=False).wait_for()
         assert "Eingabe ausstehend" in second.inner_text() and not state["scanning"]
         second.tap()
         assert button("pair").inner_text()=="Jetzt koppeln"
@@ -426,6 +426,7 @@ def check(browser, source):
         assert all(c["action"]=="bt-status" for c in calls[start:])
         button("pair").tap()
         second.get_by_text("Eingabe verbinden",exact=False).wait_for()
+        second.get_by_text("Kopplung gespeichert",exact=False).wait_for()
         assert [c for c in calls[start:] if c["action"]!="bt-status"]==[{"action":"bt-pair","id":KEYS}]
         assert panel.locator("#bt-live").inner_text().split()[1]=="1"
         button("players").tap()
@@ -433,6 +434,8 @@ def check(browser, source):
     print("OK · Wireless Controller · direkte Kopplung ohne Suche nur nach ausdrücklicher Auswahl")
     pro[1]["name"]="Pro Controller"
     pro[1].pop("padModel")
+    pro[1].pop("bonded")
+    pro[1].pop("trusted")
     pro[1].pop("inputReply")
     gamepad("b")
     second.tap()

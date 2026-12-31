@@ -360,6 +360,13 @@ def saved(p):
     return bool(p.get("Paired") or p.get("Bonded") or p.get("CablePairing"))
 
 
+def temporary_pad(p):
+    # Older agents may omit Bonded. Only treat an explicit False as
+    # evidence of a session-only pairing. Never infer it from an ACL.
+    return bool(p.get("Paired") and "Bonded" in p and not p["Bonded"]
+                and kind_of(p) == "pad" and wireless_controller(p))
+
+
 def failure(message):
     return {"ok": False, "error": message}
 
@@ -406,6 +413,8 @@ class Controller:
     def stop(self):
         self.stop_search()
         self.cancel_challenge()
+        if self.pending and self.pending[0] == "bond":
+            self.pending = None
         # A manual input repair was requested on an already connected
         # controller. Leaving the menu must never tear down that link.
         if self.pending and self.pending[0] == "input":
@@ -497,6 +506,23 @@ class Controller:
             elif now >= until:
                 self.pending = None
                 self.message = "USB-Kopplung fehlgeschlagen. Datenkabel prüfen und erneut einstecken."
+        if self.pending and self.pending[0] == "bond":
+            # Pair() can finish before BlueZ publishes the final properties.
+            # Never initiate a new pairing or trust an unrelated link here.
+            _, path, until, address = self.pending
+            device = self.devices.get(path, {})
+            if (not powered or now >= until or device.get("Address") != address
+                    or device.get("Blocked") or kind_of(device) != "pad"):
+                self.pending = None
+                self.message = "Kopplung nicht dauerhaft bestätigt. Am Pad den Kopplungsmodus starten."
+            elif device.get("Bonded") or (device.get("Paired") and "Bonded" not in device):
+                self.pending = None
+                self.io.set(path, DEVICE, "Trusted", True)
+                self.devices[path] = dict(device, Trusted=True)
+                self.paused.discard(address)
+                self.message = "Bluetooth-Kopplung bestätigt."
+                if not device.get("Connected"):
+                    self.operation("connect", path)
 
     def link_changed(self, path, connected):
         """Invalidate stale callbacks even when a whole reconnect fits between polls."""
@@ -790,6 +816,9 @@ class Controller:
             address = p["Address"]
             if address in order:
                 rows[-1]["connectedOrder"] = order[address]
+            if kind == "pad" and "Bonded" in p:
+                rows[-1]["bonded"] = bool(p["Bonded"])
+                rows[-1]["trusted"] = bool(p.get("Trusted"))
             if address in links:
                 rows[-1]["playerId"] = links[address]
             if address in waiting:
@@ -809,6 +838,8 @@ class Controller:
                         rows[-1]["inputAction"] = profile.action
                 if waiting[address].state == "missing" or not (p.get("Paired") or p.get("Bonded")):
                     rows[-1]["inputAction"] = self.input_action(p)
+                if temporary_pad(p):
+                    rows[-1]["inputAction"] = "temporary"
         rows.sort(key=lambda row: (not row["connected"], not row["paired"], row["name"], row["id"]))
         return dict(ok=True, available=True, powered=self.powered, scanning=bool(self.scan_end),
                     usbReady=bool(self.usb_end), busy=bool(self.pending), inputs=inputs(),
@@ -892,6 +923,13 @@ class Controller:
                     self.refresh()
                     device = self.devices.get(path, {})
                     # A cable setup record alone is not a Bluetooth bond.
+                    if (device.get("Address") == address and not device.get("Blocked")
+                            and kind_of(device) == "pad" and wireless_controller(device)
+                            and not private_le and not device.get("Bonded")
+                            and ("Bonded" in device or not device.get("Paired"))):
+                        self.pending = ("bond", path, time.monotonic() + 6, address)
+                        self.message = "Warte auf die Bestätigung der dauerhaften Kopplung …"
+                        return
                     if ((not private_le and device.get("Address") != address)
                             or device.get("Blocked") or not kind_of(device)
                             or not (device.get("Paired") or device.get("Bonded"))):
@@ -972,8 +1010,9 @@ class Controller:
                 if p.get("Connected") and kind_of(p) == "pad":
                     links, _, waiting = player_links((p,), refresh=True)
                     address = p["Address"]
-                    if (p.get("Paired") or p.get("Bonded") or address not in waiting
+                    if (p.get("Bonded") or (p.get("Paired") and not temporary_pad(p)) or address not in waiting
                             or links != {address: None} or address in self.restore
+                            or (address in self.profiles and self.profiles[address].pending)
                             or (self.background and self.background[0] == path)):
                         return failure("Controller-Status geändert. Prüfe den Spielerplatz.")
                 elif not self.scan_end or saved(p):
@@ -1165,7 +1204,8 @@ class Bluetooth:
                 service.link_changed(path, values["Connected"])
                 soon()
             elif (interface == DEVICE and service.devices.get(path, {}).get("Connected")
-                  and (values.get("ServicesResolved") or "UUIDs" in values or "Modalias" in values)):
+                  and (values.get("ServicesResolved") or "UUIDs" in values or "Modalias" in values
+                       or "Bonded" in values or "Paired" in values)):
                 # SDP and Input1 can arrive after the link. Keep the same
                 # bounded profile job, but don't wait for the next idle poll.
                 soon()
