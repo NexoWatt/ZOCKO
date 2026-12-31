@@ -4,8 +4,21 @@ killall5 -TERM
 sleep 1
 killall5 -KILL
 sync
-umount /var/lib/bluetooth 2>/dev/null || :
-umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
+if [ -f /etc/pi5 ]; then
+  phase=stop
+  for target in /var/lib/bluetooth /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko; do
+    # Bluetooth storage is optional. Retry a busy bind after flushing the
+    # last writes of terminating services, without forcing a detach.
+    if ! umount "$target" 2>/dev/null && grep -qs " $target " /proc/self/mounts; then
+      sync
+      umount "$target" || phase=busy
+    fi
+  done
+  /usr/bin/python3 -I -B /usr/share/zocko/linux/pi_start.py "$phase" || :
+else
+  umount /var/lib/bluetooth 2>/dev/null || :
+  umount /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko
+fi
 umount /data || mount -o remount,ro /data
 sync
 # BusyBox reboot has no RESTART2 argument. Request Pi tryboot only

@@ -188,6 +188,13 @@ def request(data):
             # Only on opening the panel. Game launches probe their own mode
             # and the periodic CPU/RAM samples must not spawn X11 clients.
             result["display"] = _display()
+            if arch == "aarch64" and model.startswith("Raspberry Pi 5"):
+                try:
+                    import pi_start
+                except ImportError:
+                    pass  # The standalone menu ships without the Pi boot scripts.
+                else:
+                    result["startInfo"] = pi_start.report(PROC)
     total, available = _memory()
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
     return result

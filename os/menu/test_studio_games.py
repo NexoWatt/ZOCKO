@@ -139,7 +139,7 @@ class USB(unittest.TestCase):
         self.assertFalse(self.root.exists())
         self.assertEqual((self.save / "slot").read_text(), "Kapitel 7")
 
-    @patch.object(slots, "VERSION", "0.12.32")
+    @patch.object(slots, "VERSION", "0.12.33")
     def test_session_authorisation_for_install_and_launch(self):
         self.auth.return_value = dict(ok=True, active=True)
         self.assertFalse(self.submit()["ok"])
@@ -150,7 +150,7 @@ class USB(unittest.TestCase):
         with self.assertRaises(ValueError):
             games.launch([str(self.root / "play")], None)
 
-    @patch.object(slots, "VERSION", "0.12.31")
+    @patch.object(slots, "VERSION", "0.12.32")
     def test_signed_beta_game_only_no_global_premium(self):
         self.auth.return_value = dict(ok=True, active=False)
         self.first()
@@ -166,7 +166,7 @@ class USB(unittest.TestCase):
         self.assertEqual(cwd, self.root)
         self.auth.assert_not_called()
         (self.save / "slot").write_text("Kapitel 7")
-        with patch.object(slots, "VERSION", "0.12.32"):
+        with patch.object(slots, "VERSION", "0.12.33"):
             self.assertFalse(self.entry()["entitled"])
             with self.assertRaises(ValueError):
                 games.launch([str(self.root / "play")], None)

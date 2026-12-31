@@ -109,14 +109,21 @@ const osGameClock=(()=>{
        if(plan.kind==='benchmark'){
          clockTest=true;
          await start(plan);
-         // The user can close a modal at any time. Supervise independently.
-         const check=async()=>{
-           const s=await api('video-driver-benchmark',{task:'status'});
-           if(s?.running)return setTimeout(check,1600);
-           if(s?.ok&&s.lines?.length)osVideoDriver.summary(s);
-           setTimeout(()=>back(),s?.lines?.length?45000:0);
-         };
-         setTimeout(check,1800);
+         // One status stream updates the visible test and supervises the
+         // clock even after the panel has closed. Never restart a test.
+         osVideoDriver.watch(s=>{
+           if(leaving)return;
+           if(!s){
+             // The launcher holds its shared lock until the worker exits.
+             // Give it time to release the lock before requesting stock.
+             dialog('3D-Test','Keine Statusmeldung. Der Test wird gestoppt. Anschließend kehrt der Pi zum Werkstakt zurück.',[]);
+             api('video-driver-benchmark',{task:'stop'});
+             return setTimeout(()=>back('Teststatus fehlt. Der Pi kehrt zum Werkstakt zurück.'),10000);
+           }
+           if(!s.lines?.length)return back('Kein Ergebnis. Der Pi kehrt zum Werkstakt zurück.');
+           osVideoDriver.summary(s);
+           setTimeout(()=>back(),45000);
+         });
          return true;
        }
        await start(plan);

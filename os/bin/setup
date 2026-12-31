@@ -24,6 +24,9 @@ mount -t cgroup2 none /sys/fs/cgroup || :
 p=$(cat /run/medium)
 mount -t vfat -o ro,iocharset=iso8859-1,utf8,umask=022,noexec,nodev,nosuid "${p}1" /media/zocko || blocked 'Karte nicht lesbar'
 mount -t ext4 -o nosuid,nodev,noatime "${p}4" /data || blocked 'Spielstand-Partition pruefen'
+if [ -f /etc/pi5 ]; then
+  /usr/bin/python3 -I -B /usr/share/zocko/linux/pi_start.py start || :
+fi
 if [ -f /data/ota/trial ] && [ "$(cat /data/ota/trial)" = "$(cat /run/slot)" ]; then touch /run/trial; fi
 mkdir -p /data/home /data/network /data/NetworkManager
 chmod 700 /data/network /data/home /data/NetworkManager /run/user/1000

@@ -243,6 +243,8 @@ class TestBoot(unittest.TestCase):
         self.assertEqual(self.cfg.read_bytes(), slots.config("A"))
 
     def test_benchmark_reads_firmware_only(self):
+        alt = Mock()
+        self.bind(patch.dict(sys.modules, pi_throttled=alt))
         self.set_clock(2800, 1050)
         android.property_call = Mock(return_value=4)
         with patch.object(oc, "_inspect", side_effect=AssertionError), \
@@ -255,10 +257,18 @@ class TestBoot(unittest.TestCase):
             self.clock.assert_any_call(oc.MEASURED, 3)
             self.clock.assert_any_call(oc.MEASURED, 5)
             android.property_call.assert_called_once_with(0x30046)
+            alt.read.assert_not_called()
             self.clock.side_effect = lambda tag, ident: None
             android.property_call.side_effect = android.Unavailable("no firmware")
+            alt.read.return_value = None
             self.assertEqual(daemon.dispatch(SAMPLE), dict(ok=True, cpuNowMHz=None,
                              v3dNowMHz=None, throttled=None, tempC=47))
+            alt.read.return_value = 1
+            self.assertEqual(daemon.dispatch(SAMPLE)["throttled"], 1)
+            alt.read.return_value = 0
+            self.assertEqual(daemon.dispatch(SAMPLE)["throttled"], 0)
+            self.assertIsNone(oc._sensors()["throttled"])
+            self.assertEqual(alt.read.call_count, 3)
         self.reboot.assert_not_called()
 
     def test_sample_rejects_foreign_boards_and_arguments(self):

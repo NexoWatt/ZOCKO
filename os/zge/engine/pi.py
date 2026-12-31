@@ -20,6 +20,7 @@ import time
 _CPU = "sys/devices/system/cpu/cpufreq/policy0"
 _FLAGS, _CLOCK = 0x30046, 0x30047
 _SOCKET = "/run/zocko-os.sock"
+_SENSORS = "/run/zocko-sensors.sock"
 _HOT, _COOL = 75, 67
 # No userspace/custom governors, unknown settings or paths in the journal.
 _RULES = {
@@ -51,12 +52,28 @@ def _service(action):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
             channel.settimeout(0.10 if action == "oc-sample" else 0.5)
-            channel.connect(_SOCKET)
+            if action == "oc-sample":
+                try:
+                    channel.connect(_SENSORS)
+                except FileNotFoundError:
+                    # Older kiosks serve the same fixed query on the OS
+                    # socket. Never bypass a rejected sensor connection.
+                    channel.connect(_SOCKET)
+            else:
+                channel.connect(_SOCKET)
             peer = channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
             if struct.unpack("3i", peer)[1] != 0:
                 return {}
             channel.sendall(json.dumps({"action": action}).encode("ascii"))
-            packet = channel.recv(1025)
+            try:
+                packet = channel.recv(1025)
+            except TimeoutError:
+                # The serial OS service may still be answering a previous
+                # client. Allow one more 100 ms window for this very reply.
+                # Never resend, use a cached sample or retry a warning.
+                if action != "oc-sample":
+                    return {}
+                packet = channel.recv(1025)
         if len(packet) <= 1024:
             reply = json.loads(packet)
             if isinstance(reply, dict) and reply.get("ok") is True:
@@ -191,6 +208,7 @@ class Pi:
             v3d_mhz=v3d, v3d_source=source,
             v3d_governor=(_read(dev / "governor") or None) if dev else None,
             throttled=flags,
+            sensor_reply=bool(sample) if self._zocko else None,
             total_mib=total // 1024 if total else None,
             available_mib=free // 1024 if total and free is not None and free <= total else None,
         )

@@ -93,7 +93,7 @@ class PiFixture(unittest.TestCase):
             channel.recv.return_value = b'{"ok":true,"cpuNowMHz":2350.5}'
             self.assertEqual(mod._service("oc-sample")["cpuNowMHz"], 2350.5)
             self.assertEqual(json.loads(channel.sendall.call_args.args[0]), {"action":"oc-sample"})
-            self.assertEqual(channel.connect.call_args.args[0], "/run/zocko-os.sock")
+            self.assertEqual(channel.connect.call_args.args[0], "/run/zocko-sensors.sock")
             self.assertLess(channel.settimeout.call_args.args[0], .2)
             for raw in (b"", b"not-json", b'{"ok":false}', b'{"ok":1}', b"[]",
                         b'{"ok":true}' + 1024 * b' '):
@@ -101,6 +101,40 @@ class PiFixture(unittest.TestCase):
                 self.assertEqual(mod._service("oc-sample"), {})
             channel.recv.side_effect = TimeoutError
             self.assertEqual(mod._service("oc-status"), {})
+            self.assertEqual(channel.connect.call_args.args[0], "/run/zocko-os.sock")
+
+    def test_sensor_socket_fallback_only_for_older_system(self):
+        with patch.object(mod.socket, "socket") as connect:
+            channel = connect.return_value.__enter__.return_value
+            channel.getsockopt.return_value = struct.pack("3i", 15, 0, 0)
+            channel.recv.return_value = b'{"ok":true,"throttled":0}'
+            channel.connect.side_effect = [FileNotFoundError, None]
+            self.assertEqual(mod._service("oc-sample")["throttled"], 0)
+            self.assertEqual([c.args[0] for c in channel.connect.call_args_list],
+                             ["/run/zocko-sensors.sock", "/run/zocko-os.sock"])
+            for error in (PermissionError, ConnectionRefusedError, TimeoutError):
+                channel.reset_mock()
+                channel.connect.side_effect = error
+                self.assertEqual(mod._service("oc-sample"), {})
+                channel.connect.assert_called_once_with("/run/zocko-sensors.sock")
+                channel.sendall.assert_not_called()
+
+    def test_sample_waits_for_the_same_reply_once(self):
+        with patch.object(mod.socket, "socket") as connect:
+            channel = connect.return_value.__enter__.return_value
+            channel.getsockopt.return_value = struct.pack("3i", 15, 0, 0)
+            channel.recv.side_effect = [TimeoutError, b'{"ok":true,"throttled":1}']
+            self.assertEqual(mod._service("oc-sample")["throttled"], 1)
+            channel.sendall.assert_called_once()
+            channel.settimeout.assert_called_once_with(.1)
+            self.assertEqual(channel.recv.call_count, 2)
+            channel.recv.reset_mock()
+            channel.recv.side_effect = TimeoutError
+            self.assertEqual(mod._service("oc-sample"), {})
+            self.assertEqual(channel.recv.call_count, 2)
+            channel.recv.reset_mock()
+            self.assertEqual(mod._service("oc-status"), {})
+            self.assertEqual(channel.recv.call_count, 1)
 
     def test_daemon_clock_values_are_live_and_do_not_use_limits(self):
         self.pi._zocko = True
@@ -110,6 +144,7 @@ class PiFixture(unittest.TestCase):
         with patch.object(mod, "_service", return_value=response) as service:
             data = self.pi.sample()
             service.assert_called_once_with("oc-sample")
+            self.assertIs(data["sensor_reply"], True)
             self.assertEqual(data["arm_measured_mhz"], 1111.2)
             self.assertEqual(data["cpu_mhz"], 2399.6)
             self.assertEqual(data["v3d_mhz"], 754.3)
@@ -126,7 +161,9 @@ class PiFixture(unittest.TestCase):
                 self.assertEqual((missing["v3d_mhz"], missing["v3d_source"]), (960, "devfreq"))
             response.clear()
             (self.gpu.parent/"cur_freq").unlink()
-            self.assertIsNone(self.pi.sample()["v3d_mhz"])
+            data = self.pi.sample()
+            self.assertIsNone(data["v3d_mhz"])
+            self.assertIs(data["sensor_reply"], False)
 
     def test_confirmed_boot_profiles_only(self):
         self.pi._zocko = True

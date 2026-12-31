@@ -44,7 +44,7 @@ def free_test(m):
     if m["channel"] != "dev":
         return False
     import slots
-    return slots.VERSION == "0.12.31"
+    return slots.VERSION == "0.12.32"
 
 
 def allowed(m):

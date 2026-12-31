@@ -72,70 +72,152 @@ const osVideoDriver=(()=>{
      data=>display(data,!!mode));
  }
  function resultView(lines){
-   const fallback=()=>lines.map(line=>'<div>'+esc(line)+'</div>').join('');
+   const metric=/^(OpenGL ES|Vulkan|GLES über Zink) +(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) ms · ZGE ([+-]?\d+(?:\.\d+)?) % zu Werk$/;
+   const rate=/^Render-FPS +(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?)$/;
+   const tone=change=>change<0?'lower':change>0?'higher':'same';
+   const comparison=change=>change===0?'gleich':
+     String(Math.abs(change)).replace('.',',')+' % '+(change<0?'kürzer':'länger');
+   const fault=line=>'Messfehler · '+esc(line);
+   const fallback=()=>lines.map(line=>{
+     const hit=metric.exec(line);
+     if(hit){
+       const change=Number(hit[5]);
+       return '<div>'+esc(line.split(' · ZGE ')[0])+' · ZGE zu Werk <span class="'+tone(change)+'">'+comparison(change)+'</span></div>';
+     }
+     if(/^(OpenGL ES|Vulkan|GLES über Zink|Render-FPS)\b/.test(line)&&!rate.test(line))
+       return '<div class="zge-fault">'+fault(line)+'</div>';
+     return '<div>'+esc(line)+'</div>';
+   }).join('');
    if(!lines[0]?.startsWith('P95 in ms')||lines.length<6)return fallback();
    const num=value=>esc(value.replace('.',','));
    const cells=(values,unit)=>values.map(t=>'<td>'+num(t)+'<small>'+unit+'</small></td>').join('');
    let body='';
    for(let i=1;i<lines.length-2;i++){
-     const hit=/^(OpenGL ES|Vulkan|GLES über Zink) +([\d.]+) \/ ([\d.]+) \/ ([\d.]+) ms · ZGE ([+-]?[\d.]+) % zu Werk$/.exec(lines[i]);
+     const hit=metric.exec(lines[i]);
      if(!hit){
-       body+='<tr><td class="zge-fault" colspan="5">'+esc(lines[i])+'</td></tr>';
+       body+='<tr><td class="zge-fault" colspan="5">'+fault(lines[i])+'</td></tr>';
        continue;
      }
-     const fps=/^Render-FPS +([\d.]+) \/ ([\d.]+) \/ ([\d.]+)$/.exec(lines[++i]);
+     const fps=rate.exec(lines[++i]);
      if(!fps)return fallback();
-     const change=Number(hit[5]),tone=change<-0.05?'lower':change>0.05?'higher':'';
+     const change=Number(hit[5]);
      body+='<tr><th scope="rowgroup" rowspan="2">'+esc(hit[1])+'</th>'+cells(hit.slice(2,5),' ms')+
-       '<td rowspan="2" class="'+tone+'">'+num(hit[5])+' %</td></tr>'+
+       '<td rowspan="2" class="'+tone(change)+'">'+comparison(change)+'</td></tr>'+
        '<tr class="zge-fps">'+cells(fps.slice(1),' FPS')+'</tr>';
    }
-   return '<table aria-label="P95-Bildzeiten und Render-FPS"><thead><tr><th>Grafik</th><th>Werk</th><th>Basis</th><th>ZGE</th><th>Δ P95</th></tr></thead><tbody>'+
+   return '<table aria-label="P95-Bildzeiten und Render-FPS"><thead><tr><th>Grafik</th><th>Werk</th><th>Basis</th><th>ZGE</th><th>ZGE zu Werk</th></tr></thead><tbody>'+
      body+'</tbody></table><div class="zge-sensors">'+esc(lines.at(-2))+'</div><div>'+esc(lines.at(-1))+'</div>';
  }
  function lastTest(){
-   dialog('3D-Lasttest','Etwa 5 Minuten mit doppelter Geometrie. Die letzte Runde läuft zu Ende. Mit aktiver Kühlung und stabiler Stromversorgung testen. Bei fehlenden Schutzwerten stoppt der Test.',
-     [['os:video-driver:test:back','Zurück'],['os:video-driver:test:stress720','720p starten'],['os:video-driver:test:stress1080','1080p starten']]);
+   dialog('3D-Lasttest','Optional, etwa 5 Minuten mit doppelter Geometrie. Empfohlen sind 1080p. Mit aktiver Kühlung und stabiler Stromversorgung testen. Bei fehlenden Schutzwerten stoppt der Test.',
+     [['os:video-driver:test:stress1080','1080p starten'],['os:video-driver:test:stress720','720p optional'],['os:video-driver:test:back','Zurück']]);
    active=modal.firstChild;stressChoice=true;
+ }
+ // The renderer and its protection checks run independently in the host.
+ // Retry only read-only queries. Never repeat a launch after a lost reply.
+ async function probeStatus(){
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),5000);
+   try{
+     const s=await hostAPI('os',{action:'video-driver-benchmark',task:'status'},abort.signal);
+     if(s?.ok===true&&typeof s.running==='boolean')return s;
+   }catch{}finally{clearTimeout(timer)}
+   return null;
+ }
+ function statusLost(){
+   dialog('3D-Test','Status nicht verfügbar. Ein Test kann noch laufen. Bitte vor dem Spielen erneut prüfen.',
+     [['os:video-driver:test:status','Status prüfen'],['os:video-driver','Zurück']]);
+   active=modal.firstChild;testing=true;stressChoice=false;
+ }
+ function updateRun(data){
+   const box=active.querySelector('.zge-running');
+   const elapsed=Math.max(0,Math.floor(Number(data.elapsed)||0));
+   const seconds=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+   const track=box.querySelector('progress');
+   active.querySelector('p').textContent=(data.stress?'Doppelte Geometrie · ca. 5 Minuten':'Drei Runden mit wechselnder Reihenfolge')+
+       ' · '+seconds+' min. Bitte kein Spiel starten.';
+   if(track)track.value=Math.min(300,elapsed);
+   const count=Number.isSafeInteger(data.step)&&data.step>0?'Messung '+data.step+' · ':'';
+   const phase=typeof data.phase==='string'&&data.phase?data.phase:'Grafiktest läuft …';
+   const stop=active.querySelector('[data-action="os:video-driver:test:stop"]');
+   if(data.stopping)stop.setAttribute('aria-disabled','true');
+   box.querySelector('strong').textContent=stop.hasAttribute('aria-disabled')?'Test wird beendet …':count+phase;
+   box.querySelector('span').textContent=data.stress&&elapsed>=300?'Letzte Runde wird abgeschlossen.':'Ausblenden lässt den Test weiterlaufen.';
+ }
+ // On a one-shot clock boot this same poller must also supervise the return
+ // to stock. Its lifetime then extends beyond closing the dialog.
+ function watch(returnToStock){
+   const original=active;
+   const ownsView=()=>testing&&!modal.hidden&&active===modal.firstChild&&
+      (returnToStock||active===original)&&active.querySelector('.zge-running');
+   let failures=0;
+   async function tick(){
+     if(!returnToStock&&!ownsView())return;
+     const data=await probeStatus();
+     const view=ownsView();
+     if(!returnToStock&&!view)return;
+     if(!data){
+       if(++failures>=3){
+         if(returnToStock)return returnToStock(null);
+         return statusLost();
+       }
+       if(view)view.querySelector('span').textContent='Status verzögert · Erneuter Versuch '+failures+' von 2 …';
+     }else{
+       failures=0;
+       if(!data.running){
+         if(returnToStock)return returnToStock(data);
+         return drawTest(data);
+       }
+       if(view)updateRun(data);
+     }
+     setTimeout(tick,1600);
+   }
+   setTimeout(tick,1600);
  }
  function drawTest(data){
    const busy=data.running===true,stress=data.stress===true;
    const clockTest=typeof osGameClock!=='undefined'&&osGameClock.inTest();
-   const opts=clockTest&&!busy?[['os:gameclock:return','Zurück zum Werkstakt']]:[['os:video-driver','Zurück']];
+   const opts=clockTest&&!busy?[['os:gameclock:return','Zurück zum Werkstakt']]:[['os:video-driver',busy?'Ausblenden':'Zurück']];
    if(busy)opts.push(['os:video-driver:test:stop','Test stoppen']);
-   else if(!clockTest)opts.push(['os:video-driver:test:720','720p testen'],['os:video-driver:test:1080','1080p testen'],['os:video-driver:test:stress','Lasttest']);
-   const elapsed=Math.max(0,Number(data.elapsed)||0);
-   const seconds=Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0');
+   else if(!clockTest)opts.unshift(['os:video-driver:test:1080','1080p testen'],['os:video-driver:test:720','720p optional'],['os:video-driver:test:stress','Lasttest']);
    const lines=Array.isArray(data.lines)?data.lines:[];
    const complete=lines[0]?.startsWith('P95 in ms');
-   const info=busy?(stress?'Doppelte Geometrie · ca. 5 Minuten':'Drei Runden mit wechselnder Reihenfolge')+
-      ' · '+seconds+' min. Bitte kein Spiel starten.':
-      complete?'P95-Bildzeit und Render-FPS. Δ P95 vergleicht ZGE mit Werk. Minus bedeutet kürzere Bildzeit.':
-      'Drei Runden vergleichen Werkstreiber, ZGE-Basis und ZGE mit Optimierungen. Für die Automatik zuerst 720p und 1080p testen.';
-   const results=busy&&stress?'<progress aria-label="Zeit im Lasttest" max="300" value="'+Math.min(300,elapsed)+'"></progress>':resultView(lines);
+   const info=complete?'ZGE und Werkstreiber im selben Taktprofil. Kürzere P95-Bildzeiten sind besser.':
+      stress&&lines[0]?.includes('nicht lesbar')?'Der Lasttest braucht alle Schutzwerte. Die fehlenden Werte stehen unten.':
+      lines.length?'Der Test lieferte keinen vollständigen Vergleich.':
+      'Für die Automatik genügt der 1080p-Kurztest. Drei Runden vergleichen Werkstreiber, ZGE-Basis und ZGE mit Optimierungen. 720p und Lasttest sind optional.';
+   const results=busy?'<div class="zge-running"><strong role="status"></strong>'+
+      (stress?'<progress aria-label="Zeit im Lasttest" max="300" value="0"></progress>':'')+'<span></span></div>':resultView(lines);
    dialog((stress?'3D-Lasttest':'3D-Test')+(data.height?' · '+data.height+'p':''),
-       clockTest&&!busy?'Spieltakt · Automatischer Neustart mit Werkstakt in 45 Sekunden. Minus bedeutet kürzere Bildzeit.':info,opts,
+       (clockTest&&!busy?'Spieltakt · Neustart mit Werkstakt in 45 Sekunden. ':'')+info,opts,
        '<div id="zge-result">'+results+'</div>');
    active=modal.firstChild;testing=true;stressChoice=false;
    if(busy){
-     const visible=active;
-     setTimeout(async()=>{
-       if(!testing||modal.hidden||modal.firstChild!==visible)return;
-       let res;
-       try{res=await hostAPI('os',{action:'video-driver-benchmark',task:'status'})}catch{}
-       if(!testing||modal.hidden||modal.firstChild!==visible)return;
-       if(!res?.ok){dialog('3D-Test','Status nicht verfügbar.',[['os:video-driver','Zurück']]);return}
-       if(res.running){
-         const stop=!!visible.querySelector('[data-action="os:video-driver:test:stop"].sel');
-         drawTest(res);
-         if(stop)choose(active.querySelector('[data-action="os:video-driver:test:stop"]'),false);
-       }else drawTest(res);
-     },1600);
+     updateRun(data);
+     if(!clockTest)watch();
    }
  }
- function test(task){
-    testing=false;
-    return osRequest({action:'video-driver-benchmark',task},'3D-Test','Test wird geprüft …',drawTest)
+ async function stopTest(){
+   const panel=active,stop=panel.querySelector('[data-action="os:video-driver:test:stop"]');
+   if(!stop||stop.hasAttribute('aria-disabled'))return;
+   stop.setAttribute('aria-disabled','true');
+   panel.querySelector('.zge-running strong').textContent='Test wird beendet …';
+   let data;
+   try{data=await hostAPI('os',{action:'video-driver-benchmark',task:'stop'})}catch{}
+   if(panel!==modal.firstChild||modal.hidden)return;
+   if(!data?.ok){
+     stop.removeAttribute('aria-disabled');
+     panel.querySelector('.zge-running strong').textContent='Stopp nicht bestätigt. Bitte erneut versuchen.';
+   }else if(data.running===false)drawTest(data);
+ }
+ async function test(task){
+   testing=false;
+   if(task==='status'){
+     dialog('3D-Test','Test wird geprüft …',[['dismiss','Ausblenden']]);
+     const panel=modal.firstChild,data=await probeStatus();
+     if(modal.hidden||modal.firstChild!==panel)return;
+     return data?drawTest(data):statusLost();
+   }
+   return osRequest({action:'video-driver-benchmark',task},'3D-Test','Test wird geprüft …',drawTest)
  }
  function action(cmd){
    if(!pi(hub.profile()))return;
@@ -150,7 +232,8 @@ const osVideoDriver=(()=>{
        return;
      }
      if(task==='stress')return lastTest();
-     if(task==='stop')return test(task);
+     if(task==='stop')return stopTest();
+     if(task==='status')return test(task);
      if(['720','1080'].includes(task)){
        if(typeof osGameClock==='undefined')return test(task);
        return osGameClock.offer({kind:'benchmark',id:task}).then(handled=>{if(!handled)return test(task)});
@@ -174,7 +257,7 @@ const osVideoDriver=(()=>{
    dialog(label,note,[['os:video-driver','Abbrechen'],['os:video-driver:save:'+id,option]]);
    confirm=id;active=modal.firstChild;
  }
- return {pi,action,runTest:test,summary:drawTest};
+ return {pi,action,runTest:test,summary:drawTest,watch};
 })();
 
 // The preference is independent of the current firmware session.
@@ -239,11 +322,11 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.31';
+   const version='0.12.32';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
-     row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 720p-Test')+
+     row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 2D-Menütest')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Nur für lokale Spiele · im Menü bleibt der Werkstakt'):'')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
@@ -373,7 +456,9 @@ const osSystem=(()=>{
        '<div>RAM belegt<strong class="os-used"></strong><progress class="os-ram" max="100"></progress><span class="os-available"></span></div>'+
        '<div>CPU-Temperatur<strong class="os-temp"></strong></div></div>'+
        '<dl>'+item('Bildausgabe',output)+item('Prozessor',cpu)+item('OpenGL · '+accel,data.renderer)+item(vk,driver||'Keine Hardware bestätigt')+
-       (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+'</dl>'+
+       (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+
+       (pi5&&data.startInfo?item('Dieser Start',data.startInfo.current)+item('Zuletzt erfasst',data.startInfo.previous):'')+'</dl>'+
+       (pi5&&data.startInfo?'<p>Startversuche vor dem Laden von ZOCKO bleiben unsichtbar.</p>':'')+
        (lowRefresh?'<p>Für flüssigere Bewegungen 60 Hz wählen, falls verfügbar.</p>':'')+
        (data.accelerated===false?'<p>OpenGL nutzt den Prozessor. 3D-Spiele können deutlich langsamer laufen.</p>':'')+
        (lastTest?'<p>Letzter 720p-Test · '+esc(lastTest)+'</p>':'')+'</div>';
@@ -388,16 +473,19 @@ const osSystem=(()=>{
  // Fixed load in the same 2D canvas used by integrated titles. Samples belong
  // only to this test, never to a game, an external emulator or a GPU driver.
  function benchmark(){
-   dialog('720p-Test','Eine Sekunde Aufwärmen, dann acht Sekunden Messung im ZOCKO-Menü.',
+   dialog('720p-Test · 2D-Menü','Eine Sekunde Aufwärmen, dann acht Sekunden Messung.'+
+     (osVideoDriver.pi(hub.profile())?' Dieser Test ist unabhängig vom 3D-Test unter Videotreiber.':''),
      [['os:hardware','Abbrechen']],'<div id="os-bench"><canvas width="1280" height="720"></canvas><progress max="9000" value="0"></progress></div>');
    const box=$('#os-bench'),canvas=box.querySelector('canvas'),bar=box.querySelector('progress');
    const ctx=canvas.getContext('2d',{alpha:false});
-   let first,previous;
+   let first,previous,timeout,frame;
    const times=[];
    function finish(message){
-     if(!box.isConnected)return;
+     clearTimeout(timeout);
+     cancelAnimationFrame(frame);
      document.removeEventListener('visibilitychange',hidden);
-     dialog('720p-Test',message,[['os:hardware','Zur Übersicht'],['os:benchmark','Wiederholen'],['dismiss','Fertig']]);
+     if(!box.isConnected)return;
+     dialog('720p-Test · 2D-Menü',message,[['os:hardware','Zur Übersicht'],['os:benchmark','Wiederholen'],['dismiss','Fertig']]);
    }
    function hidden(){if(document.hidden)finish('Test unterbrochen. Lass das Fenster während der Messung geöffnet.')}
    if(!ctx)return finish('Die Zeichenfläche ist nicht verfügbar.');
@@ -405,7 +493,7 @@ const osSystem=(()=>{
    const bg=ctx.createRadialGradient(640,360,0,640,360,730);
    bg.addColorStop(0,'#1c3559');bg.addColorStop(1,'#080e20');
    function draw(now){
-     if(!box.isConnected){document.removeEventListener('visibilitychange',hidden);return}
+     if(!box.isConnected)return finish();
      if(!osFocused()||ctx.isContextLost?.())return finish('Messung unterbrochen. Bitte erneut versuchen.');
      first??=now;
      const t=now-first;
@@ -432,9 +520,11 @@ const osSystem=(()=>{
      ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 56px Space, sans-serif';
      ctx.fillText(t<1000?'•':Math.ceil((9000-t)/1000),640,380);
      bar.value=t;
-     requestAnimationFrame(draw);
+     frame=requestAnimationFrame(draw);
    }
-   requestAnimationFrame(draw);
+   // A stalled graphics context can stop rAF without a visibility change.
+   timeout=setTimeout(()=>finish('Zu lange keine Bilder. Bitte den 2D-Menütest wiederholen.'),15000);
+   frame=requestAnimationFrame(draw);
  }
  // Xorg changes last for this session only. The launcher owns the rollback
  // timer, including when the menu loses focus or this dialog is dismissed.

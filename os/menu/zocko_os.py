@@ -25,6 +25,7 @@ INPUT_READY = Path.home() / ".config/zocko/input-ready"
 INTRO_MODES = ("sound", "silent", "static")
 REAL_WII = Path.home() / ".config/zocko/real-wii-remote"
 SOCKET = Path("/run/zocko-os.sock")
+SENSOR_SOCKET = Path("/run/zocko-sensors.sock")
 NETWORKS = Path("/etc/NetworkManager/system-connections")
 NM = "/usr/bin/nmcli"
 LIMIT = 1024
@@ -700,10 +701,14 @@ def dispatch(request):
     return {"ok": False}
 
 
+def _kiosk_peer(client):
+    _, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    return uid == USER
+
+
 def handle(client):
     client.settimeout(3)
-    _, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    if uid != USER:
+    if not _kiosk_peer(client):
         return
     try:
         incoming = client.recv(LIMIT + 1)
@@ -713,6 +718,57 @@ def handle(client):
     except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
         response = {"ok": False, "error": "Systemdienst nicht erreichbar. Bitte erneut versuchen."}
     client.sendall(json.dumps(response, ensure_ascii=False).encode("utf-8"))
+
+
+def _sensor_request(client):
+    """One fresh Pi reading. Never route a sensor packet to dispatch()."""
+    client.settimeout(0.1)
+    if not _kiosk_peer(client):
+        return
+    response = {"ok": False}
+    try:
+        incoming = client.recv(LIMIT + 1)
+        # Preserve duplicate keys so only a single action is accepted.
+        if (len(incoming) <= LIMIT and
+                json.loads(incoming.decode("utf-8"), object_pairs_hook=tuple) == (("action", "oc-sample"),)):
+            import oc_testboot
+            response = oc_testboot.handle({"action": "oc-sample"}, updates)
+    except (ValueError, RecursionError, ImportError, OSError):
+        pass
+    client.sendall(json.dumps(response).encode("utf-8"))
+
+
+def _listen(path, handler):
+    path.unlink(missing_ok=True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
+        listener.bind(str(path))
+        try:
+            path.chmod(0o600)
+            os.chown(path, USER, -1)
+            listener.listen(3)
+            while True:
+                client, _ = listener.accept()
+                with client, contextlib.suppress(OSError):
+                    handler(client)
+        finally:
+            path.unlink(missing_ok=True)
+
+
+def _serve_sensors():
+    # A slow network or storage request on the normal socket should not
+    # interrupt monitoring. No polling, sample cache or per-client threads.
+    with contextlib.suppress(OSError):
+        _listen(SENSOR_SOCKET, _sensor_request)
+
+
+def _start_sensors():
+    # If unavailable, oc-sample remains supported on the regular socket.
+    with contextlib.suppress(ImportError, OSError, RuntimeError):
+        import oc_testboot
+        if oc_testboot._board():
+            worker = threading.Thread(target=_serve_sensors, name="zocko-sensors", daemon=True)
+            worker.start()
+            return worker
 
 
 def serve():
@@ -732,16 +788,8 @@ def serve():
     booster.start()
     import pro_recovery
     threading.Thread(target=pro_recovery.watch, name="zocko-pro-recovery", daemon=True).start()
-    SOCKET.unlink(missing_ok=True)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
-        listener.bind(str(SOCKET))
-        SOCKET.chmod(0o600)
-        os.chown(SOCKET, USER, -1)
-        listener.listen(3)
-        while True:
-            client, _ = listener.accept()
-            with client, contextlib.suppress(OSError):
-                handle(client)
+    _start_sensors()
+    _listen(SOCKET, handle)
 
 
 def set_real_wii(data):
