@@ -127,10 +127,12 @@ const osPlayers=(()=>{
    if(output(pad))return false;
    if(list.some(output))list=list.filter(p=>!output(p));
    if(allowed(pad,list))return true;
-   // Some Remotes emit no browser disconnect. Recheck on attempted
-   // control, without polling either sysfs or the launcher when idle.
+   // Some pads emit no browser disconnect. Recheck on a real menu gesture,
+   // including left-stick navigation. Ignore drift and unmapped triggers
+   // resting at -1 on later axes. Only the OS may reassign player 1.
    const now=performance.now();
-   if(now>retry&&pad.buttons?.some(b=>b?.pressed)){
+   if(now>retry&&connected(pad)&&(pad.buttons?.some(b=>b?.pressed)||
+      Math.abs(pad.axes?.[0])>.60||Math.abs(pad.axes?.[1])>.60)){
      retry=now+2000;
      refresh();
    }

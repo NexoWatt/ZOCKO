@@ -4,17 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.35 (Beta)
+## Neu in ZOCKO OS 0.12.36 (Beta)
 
-**Bluetooth-Controller** · Bei PS4-kompatiblen Pads mit dem Namen „Wireless Controller“ fordert ZOCKO fehlende Spieleingaben direkt nach der Verbindung an. Bleibt die Eingabe aus, kannst du das betroffene Pad unter **System → Controller & Bluetooth → Spielerplätze** auswählen und **Eingabe verbinden** öffnen. Andere Spieler behalten ihre Verbindung.
+**Bluetooth-Controller** · Bei „Kopplung fehlt“ unter **System → Controller & Bluetooth → Spielerplätze** das gewünschte Pad auswählen und **Jetzt koppeln** drücken. Das geht auch nach dem Ende der Suche. Beim nächsten Einschalten versucht ZOCKO, gespeicherte Pads automatisch zu verbinden. Sobald Linux die Spieltasten bereitstellt, erhält das Pad einen freien Platz. USB hat Vorrang. Controller 1 steuert das Menü.
 
-**ZOCKO Graphics Engine 0.4.2** spart auf dem Raspberry Pi 5 Warteaufrufe und Speicher bei der EGL-Bildausgabe. Kipu & Taro startet auf dem Pi 5 mit 1080p. Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige nennt den erkannten Treiber, die verfügbaren Bildzeiten, V3D-Renderlast und Lüfterdrehzahl.
+**PS4-kompatible Pads** · ZOCKO prüft verspätete Eingabeprofile und kann die Verbindung eines betroffenen Pads gezielt neu aufbauen. Wenn die Eingabe weiter aussteht, zeigen die Spielerplätze die Modellkennung und die Antwort des Bluetooth-Dienstes, soweit verfügbar.
 
-**Grafik testen** · Unter **Videotreiber → 3D-Test** bleibt der kurze 1080p-Test die Grundlage der Treiberautomatik. **Lasttest → CPU + GPU · 1080p** belastet zusätzlich die CPU. Die [Testanleitung](os/zge/3D-Test.md) erklärt die Messwerte und Abbruchgründe.
+**Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
-**Festtakt für Tests** · Unter **System → Konsole → Übertaktung** kannst du 2.800 MHz für die CPU und 1.050 MHz für V3D als Unter- und Obergrenze anfordern. Dieses Profil ist standardmäßig aus. Nur mit Datensicherung, funktionierender aktiver Kühlung und stabiler Stromversorgung testen. Übertaktung kann Abstürze und Datenverlust verursachen. [Taktprofile und Rückkehr zum Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+**ZOCKO Graphics Engine 0.4.3** · Bei anhaltender GPU-Last wartet die EGL-Ausgabe kürzer. Kipu & Taro behält 1080p. Die Pi-Starter von KARDYRON und ASCHORBIT fordern jetzt ebenfalls 1920 × 1080 an. Interne Auflösung und Bildrate hängen vom Spiel und seinem Grafikprofil ab.
 
-**Update mit Dauerboost** · Beende offene Spiele und wähle unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten**. Deine Boost-Einstellung bleibt gespeichert. Öffne anschließend **System → Softwareupdate → Beta → Jetzt prüfen**. Nach dem erfolgreichen Teststart kann ZOCKO den Dauerboost beim nächsten sauberen Neustart wieder laden.
+Unter **System → Konsole → Videotreiber** kannst du ZGE testen. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige zeigt bei unterstützter EGL-Ausgabe auch den längsten Bildabstand im letzten Messfenster. [Vergleich am Pi 5](os/zge/egl/README.md#vergleich-am-pi-5)
 
 **Spiele per USB** · Private Testspiele werden separat verteilt. [USB-Spielespeicher einrichten und Spiele installieren](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
 

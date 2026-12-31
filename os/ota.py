@@ -38,6 +38,8 @@ API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases?per_page=30"
 RELEASES = "https://github.com/NexoWatt/ZOCKO/releases/download/"
 GITHUB = {"github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"}
 MIB = slots.MIB
+STAGED = ("boost-update.zip", "boost-update.sig")
+MAINTENANCE = "boost-update.json"
 
 class Failure(Exception):
     pass
@@ -162,6 +164,10 @@ def clean_staging():
     # Called only by the single update service at startup. Never scan game
     # folders, removable media or the two system slots for files to delete.
     resumable=[]
+    # A download alone never authorises installation. Keep a private copy
+    # across a reboot only after the user requested the maintenance boot.
+    if not os.path.lexists(STATE/MAINTENANCE):
+        clear_boost_files()
     for path in STATE.iterdir():
         with contextlib.suppress(OSError):
             info=path.lstat()
@@ -187,6 +193,11 @@ def clean_staging():
             if (re.fullmatch(r"zocko-ota-[a-z0-9_]{8}",path.name) and
                     stat.S_ISDIR(info.st_mode) and info.st_uid==os.geteuid() and not info.st_mode&0o077):
                 shutil.rmtree(path)
+
+def clear_boost_files():
+    for name in STAGED:
+        with contextlib.suppress(OSError):
+            (STATE/name).unlink(missing_ok=True)
 
 def resume_path(asset):
     # Identity from the allowlisted release, never from a browser or local
@@ -770,6 +781,9 @@ def confirm():
     return msg
 
 class Updater:
+    prepared = ""
+    resuming = False
+
     def __init__(self, session_marker=None):
         self.session_marker = session_marker
         STATE.mkdir(mode=0o700,exist_ok=True)
@@ -789,20 +803,22 @@ class Updater:
         clean_staging()
 
     @contextlib.contextmanager
-    def transfer_guard(self):
+    def transfer_guard(self, *, exclusive=False):
         # Shared with running games. An ongoing ROM transfer takes an exclusive lock.
         if self.session_marker is None:
             yield
             return
         with self.session_marker.open("rb") as handle:
             try:
-                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                fcntl.flock(handle, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
             except BlockingIOError as exc:
+                if exclusive:
+                    raise Failure("Beende zuerst Spiele, Apps und Übertragungen.") from exc
                 raise Failure("Beende zuerst die Spieleübertragung.") from exc
             yield
 
     def start(self,job):
-        self.install_job=job==self.install
+        self.install_job=job in (self.install, self.stage_boost, self.install_staged)
         self.storage_help=False
         self.busy=True
         def worker():
@@ -812,7 +828,7 @@ class Updater:
                 if self.install_job and threading.current_thread()!=threading.main_thread():
                     with contextlib.suppress(OSError):
                         os.nice(4)
-                with self.transfer_guard():
+                with self.transfer_guard(exclusive=job==self.install_staged):
                     job()
             except SpaceFailure as err:
                 self.storage_help=True
@@ -826,6 +842,9 @@ class Updater:
             except Exception:
                 self.message="Vorgang fehlgeschlagen. Verbindung, Speicher und Uhrzeit prüfen."
             finally:
+                if job==self.install_staged:
+                    clear_boost_files()
+                    self.resuming=False
                 self.busy=False
         try:
             threading.Thread(target=worker,daemon=True).start()
@@ -848,7 +867,10 @@ class Updater:
         self.message=(f"USB · {slots.MODELS[ARCH]} · {offer.version} · "
                       f"{(offer.size+999999)//1000000} MB. Signaturprüfung vor der Installation.")
 
-    def install(self):
+    def stage_boost(self):
+        self.install(stage_only=True)
+
+    def install(self, *, stage_only=False):
         usb=self.usb_offer
         if usb:
             v,size=usb.version,usb.size
@@ -862,6 +884,8 @@ class Updater:
         count=0 if usb else saved(partial,size)
         stage=staging_area(size,count)
         ram=stage==RUN
+        if stage_only and ram:
+            raise SpaceFailure("Zu wenig Platz für den Neustart. Speicher erweitern oder mit Werkstakt aus dem RAM aktualisieren.")
         self.usb_offer=self.offer=None
         last_check=-5
         def check_memory():
@@ -913,6 +937,27 @@ class Updater:
                 partial.unlink(missing_ok=True)
             if shutil.disk_usage(STATE).free<STATE_MIN:
                 raise SpaceFailure("Weniger als 16 MiB auf der Datenpartition frei. Speicher erweitern oder Platz schaffen.")
+            if stage_only:
+                # Do not touch the inactive system, rollback metadata or
+                # tryboot.txt while the firmware is using the boost profile.
+                try:
+                    try:
+                        with zipfile.ZipFile(package) as z:
+                            slots.validate(z,ARCH,v)
+                    except (ValueError, KeyError, zipfile.BadZipFile) as exc:
+                        raise Failure("Paket beschädigt oder für eine andere Version oder Hardware bestimmt.") from exc
+                    for source,name in zip((package,signature), STAGED):
+                        source.chmod(0o600)
+                        with source.open("rb") as stream:
+                            os.fsync(stream.fileno())
+                        os.replace(source,STATE/name)
+                    sync_state()
+                except BaseException:
+                    clear_boost_files()
+                    raise
+                self.prepared=v
+                self.message="Update geprüft. "+("USB-Stick kann entfernt werden. " if usb else "")+"Bereit für den Neustart."
+                return
             self.message="Zweites System wird geschrieben und geprüft. Nicht ausschalten."
             try:
                 install(package,v,writing)
@@ -920,6 +965,47 @@ class Updater:
                 raise Failure("Paket beschädigt oder für eine andere Version oder Hardware bestimmt.") from exc
         self.message=("Update bereit. USB-Stick abziehen und Teststart wählen." if usb else
                       "Update bereit. Neustart für den Teststart wählen.")
+
+    def install_staged(self):
+        import oc_testboot
+        version=self.resuming
+        oc_testboot.check_stock_update(self)
+        package,signature=(STATE/n for n in STAGED)
+        for path,limit in ((package,1153*MIB),(signature,4096)):
+            info=path.lstat()
+            check(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and info.st_nlink==1
+                  and not info.st_mode&0o077 and 0<info.st_size<=limit,"Update-Datei nicht sicher lesbar.")
+        self.message="Werkstakt · Signatur wird erneut geprüft …"
+        verify(package,signature)
+        oc_testboot.check_stock_update(self)
+        check(shutil.disk_usage(STATE).free>=STATE_MIN,"Zu wenig Speicherplatz für die Installation.")
+        def progress(phase):
+            self.message=phase+" · Nicht ausschalten."
+        try:
+            install(package,version,progress)
+        except (ValueError, KeyError, zipfile.BadZipFile) as exc:
+            raise Failure("Update passt nicht zum bestätigten System.") from exc
+        self.message="Update bereit. Automatischer Teststart …"
+        self.apply_ready()
+
+    def apply_ready(self):
+        check((STATE/"ready").exists() and not (STATE/"trial").exists())
+        try:
+            arm()
+            sp.run(["/sbin/reboot"],check=True,timeout=10)
+        except (Failure,OSError,sp.SubprocessError) as err:
+            if (STATE/"trial").exists():
+                if ARCH=="aarch64":
+                    Path("/run/tryboot").unlink(missing_ok=True)
+                else:
+                    _,_,active,_,_=devices()
+                    with writable():
+                        write(BOOT/"grubenv",slots.env(active),True)
+                os.replace(STATE/"trial",STATE/"ready")
+                sync_state()
+            self.message=str(err) if isinstance(err,Failure) else "Neustart fehlgeschlagen. Teststart erneut wählen."
+            raise Failure(self.message) from err
+        return {"ok":True}
 
     def interrupted(self, token=None):
         """Inspect one known, incomplete online transfer. No client file names.
@@ -986,6 +1072,19 @@ class Updater:
     def handle(self,req):
         action=req["action"]
         ready=(STATE/"ready").exists()
+        if action in ("ota-boost-apply","ota-boost-cancel"):
+            check(self.prepared and self.ok and not self.busy and not ready
+                  and req==dict(action=action,confirm="yes",version=self.prepared),
+                  "Update bitte erneut prüfen.")
+            if action=="ota-boost-apply":
+                import oc_testboot
+                return oc_testboot.restart_update(self)
+            self.prepared=""
+            clear_boost_files()
+            self.message="Vorbereitung aufgehoben. Dein System bleibt unverändert."
+            return self.handle({"action":"ota-status"})
+        elif self.prepared and action not in ("ota-status","ota-healthy","ota-poll","ota-usb-status","ota-storage"):
+            raise Failure("Ein Update ist vorbereitet. Jetzt installieren oder Vorbereitung aufheben.")
         if action=="ota-clean":
             token=req.get("token")
             check(isinstance(token,str) and re.fullmatch(r"[a-f0-9]{64}",token) and
@@ -1013,7 +1112,7 @@ class Updater:
         if action=="ota-usb-status":
             # Cheap hotplug detection only. No mounts and no controller/keyboard events.
             check(set(req)=={"action"})
-            if self.busy or ready or not self.ok:
+            if self.busy or ready or self.prepared or not self.ok:
                 return {"ok":True}
             attached=usb_update.devices()
             if self.usb_offer and self.usb_offer.identity not in attached:
@@ -1025,34 +1124,25 @@ class Updater:
                   "Die Systemprüfung läuft noch. Bitte kurz warten.")
             self.offer=self.usb_offer=None
             self.start(self.scan_usb)
-        elif action in ("ota-install","ota-usb-install"):
+        elif action in ("ota-install","ota-usb-install","ota-boost-stage","ota-boost-usb-stage"):
             check(not ready and not self.busy and self.ok and not (STATE/"trial").exists())
             selected=self.usb_offer.version if self.usb_offer else self.offer[0] if self.offer else None
-            check(bool(selected) and (action=="ota-usb-install")==bool(self.usb_offer)
+            check(bool(selected) and (action in ("ota-usb-install","ota-boost-usb-stage"))==bool(self.usb_offer)
                   and req==dict(action=action,version=selected,confirm="yes"),
                   "Bitte das Update erneut prüfen und bestätigen.")
-            self.start(self.install)
+            if action.startswith("ota-boost-"):
+                import oc_testboot
+                try:
+                    oc_testboot.check_boost_update(self)
+                except (ValueError,OSError) as exc:
+                    raise Failure("Spieltakt oder Update-Speicher nicht prüfbar.") from exc
+                self.start(self.stage_boost)
+            else:
+                self.start(self.install)
         elif action in ("ota-apply","ota-grow"):
             check(req==dict(action=action,confirm="yes") and not self.busy and self.ok)
             if action=="ota-apply":
-                check(ready)
-                check(not (STATE/"trial").exists())
-                try:
-                    arm()
-                    sp.run(["/sbin/reboot"],check=True,timeout=10)
-                except (Failure,OSError,sp.SubprocessError) as err:
-                    if (STATE/"trial").exists():
-                        if ARCH=="aarch64":
-                            Path("/run/tryboot").unlink(missing_ok=True)
-                        else:
-                            _,_,active,_,_=devices()
-                            with writable():
-                                write(BOOT/"grubenv",slots.env(active),True)
-                        os.replace(STATE/"trial",STATE/"ready")
-                        sync_state()
-                    self.message=str(err) if isinstance(err,Failure) else "Neustart fehlgeschlagen. Teststart erneut wählen."
-                    raise Failure(self.message) from err
-                return {"ok":True}
+                return self.apply_ready()
             check(not ready)
             try:
                 grow()
@@ -1080,7 +1170,7 @@ class Updater:
                     self.offer=self.usb_offer=None
                     self.message="Kanal gewechselt. Jetzt prüfen."
             elif action in ("ota-check","ota-poll"):
-                if not ready and self.ok and not self.busy and (action=="ota-check" or
+                if not ready and not self.prepared and self.ok and not self.busy and (action=="ota-check" or
                         (self.settings["auto"] and not self.usb_offer and time.monotonic()-self.last>=21600)):
                     self.usb_offer=None
                     self.start(self.search)
@@ -1102,5 +1192,5 @@ class Updater:
                     previous=previous["version"] if previous else "",previousSlot=previous["slot"] if previous else "",
                     version="" if busy else usb.version if usb else online[0] if online else "",
                     source="usb" if usb else "online" if online else "",busy=busy,
-                    installing=busy and self.install_job,ready=ready,
+                    installing=busy and self.install_job,ready=ready,prepared=self.prepared if not busy else "",
                     message=self.message,**self.settings)

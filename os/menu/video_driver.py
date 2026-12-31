@@ -23,7 +23,7 @@ RETRO = Path('/opt/zocko-retro/lib')
 SYSTEM = Path('/etc/zocko-id')
 DT = Path('/proc/device-tree/compatible')
 USER = 1000
-VERSION = '0.4.2'
+VERSION = '0.4.3'
 # The offscreen Mesa probe and automatic trial identity are unchanged by
 # the EGL presenter update. Preserve per-title crash guards across upgrades.
 PROFILE_VERSION = '0.4.0'
@@ -88,7 +88,7 @@ def _load(fd):
         if not stat.S_ISREG(st.st_mode) or st.st_size>1024: return {}
         try: d=json.loads(src.read(1025))
         except (ValueError,UnicodeError): return {}
-    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,'0.4.1',VERSION) or d.get('mode') not in MODES: return {}
+    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,'0.4.1','0.4.2',VERSION) or d.get('mode') not in MODES: return {}
     if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing'): return {}
     if not isinstance(d['pending'],str) or not re.fullmatch(r'(?:[0-9a-f]{32})?',d['pending']): return {}
     if d['mode']!='stock' and (d['pending'] or d['reason']): return {}
@@ -220,9 +220,9 @@ _CORE_APIS = {'mupen64plus_next':('gles',), 'play':('zink',),
 def _target(argv,game_id,orbit):
     """Match the immutable Pi wrapper. Never infer an API from a ROM's name."""
     if orbit:
-        # Both ASCHORBIT editions request the Pi's 720p window. Keep separate
-        # crash guards, keyed by the launch recipe verified in _godot_game.
-        height=720 if orbit in ('aschorbit','zg-aschorbit-free') else None
+        # Match the verified Pi launch window. Keep separate crash guards
+        # for each edition even when they use the same Full HD benchmark.
+        height=1080 if orbit in ('aschorbit','zg-aschorbit-free','zg-kardyron') else None
         return 'native:'+str(orbit),('gles',),height
     if argv[0]!=WRAPPER:
         return argv[0],_NATIVE_APIS,None
@@ -297,7 +297,7 @@ def _reports(*,include_720):
                     if len(raw)!=st.st_size:
                         raise ValueError()
                     report=json.loads(raw)
-            if (report.get('version') not in (PROFILE_VERSION,'0.4.1',VERSION) or report.get('manifest')!=DIGEST
+            if (report.get('version') not in (PROFILE_VERSION,'0.4.1','0.4.2',VERSION) or report.get('manifest')!=DIGEST
                     or report.get(field)!=value):
                 continue
             opts=report['settings']

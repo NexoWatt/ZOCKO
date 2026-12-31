@@ -51,7 +51,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(driver.prepare(self.env,self.kipu))
         self.assertEqual(self.env['SDL_VIDEO_EGL_DRIVER'],str(driver.SDL_EGL))
         self.assertEqual(self.env['SDL_EGL_LIBRARY'],str(driver.SDL_EGL))
-        self.assertEqual(self.env['ZGE_DRIVER'],'0.4.2')
+        self.assertEqual(self.env['ZGE_DRIVER'],'0.4.3')
         for k in ('LD_LIBRARY_PATH','LD_PRELOAD','LIBGL_DRIVERS_PATH','VK_DRIVER_FILES'):
             self.assertNotIn(k,self.env)
 
@@ -100,13 +100,13 @@ class LiveTest(unittest.TestCase):
 
     def check_aschorbit(self,argv,env,title='ASCHORBIT'):
         self.select('zge')
-        self.assertEqual(argv[argv.index('--resolution')+1],'1280x720')
+        self.assertEqual(argv[argv.index('--resolution')+1],'1920x1080')
         self.assertEqual(argv[argv.index('--rendering-driver')+1],'opengl3_es')
         self.assertEqual(argv[-3:],['--','--zocko','--pi'])
         cmd,child=zocko_os._zge_prepare(tuple(argv),None,argv,env,[])
         self.assertEqual(cmd,argv)
         self.assertNotIn('ZGE_DRIVER',env)
-        self.assertEqual((child['ZGE_DRIVER'],child['ZGE_OPT']),('0.4.2','1'))
+        self.assertEqual((child['ZGE_DRIVER'],child['ZGE_OPT']),('0.4.3','1'))
         self.assertEqual(child['LD_LIBRARY_PATH'],f'{driver.GODOT_EGL.parent}:{driver.BUNDLE}:{driver.RETRO}')
         self.assertEqual(child['LIBGL_DRIVERS_PATH'],str(driver.BUNDLE/'dri'))
         self.assertEqual(child['ZOCKO_ORBIT_SESSION'],env['ZOCKO_ORBIT_SESSION'])
@@ -200,20 +200,21 @@ class LiveTest(unittest.TestCase):
         local,env=games.launch(argv,session)
         self.assertEqual((local,env['ZOCKO_GAME_ID'],env['ZOCKO_GAME_VERSION']),(root,game_id,version))
         if game_id=='kardyron':
-            self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),None))
+            self.assertEqual(argv[argv.index('--resolution')+1],'1920x1080')
+            self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),1080))
             self.assertNotIn('ZOCKO_KARDYRON_QUALITY',env)
             for enabled in (True,False):
                 access['active']=enabled
                 _,env=games.launch(argv,session)
                 cmd,child=zocko_os._zge_prepare(tuple(argv),None,argv,env,[])
                 self.assertEqual(child.get('ZOCKO_KARDYRON_QUALITY'),'1' if enabled else None)
-                self.assertEqual(child['ZGE_DRIVER'],'0.4.2')
+                self.assertEqual(child['ZGE_DRIVER'],'0.4.3')
                 with patch.object(live,'os',native_games.os):
                     observer=live.create(tuple(cmd),child,None)
                 self.assertEqual(observer.title,title)
                 driver._ended(observer.token,0)
             return
-        self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),720))
+        self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),1080))
         self.check_aschorbit(argv,env,title)
 
     @unittest.skipUnless(os.getenv('ZOCKO_KARDYRON_FREE_ZIP'),'Separate KARDYRON 1.0.1 package not provided')
@@ -247,7 +248,7 @@ class LiveTest(unittest.TestCase):
         for marker,library,api,mode in [
             (b'ZGE 0.3.0 v3d opt=1','libgallium-25.0.7.so','GLES','zge'),
             (b'ZGE 0.3.0 v3dv opt=0','libvulkan_broadcom.so','Vulkan','base')]:
-            s=live.Session('KARDYRON',dict(ZGE_DRIVER='0.4.2',ZGE_OPT=str(int(mode=='zge'))))
+            s=live.Session('KARDYRON',dict(ZGE_DRIVER='0.4.3',ZGE_OPT=str(int(mode=='zge'))))
             libs={str(driver.BUNDLE/library)}
             s.confirm(libs)
             self.assertEqual(s.driver,'unknown')
@@ -305,16 +306,46 @@ class LiveTest(unittest.TestCase):
         s.confirm({mesa})
         self.assertEqual(s.driver,'zge')
         s.feed(b'ZGE-EGL api=OpenGL\nZGE-EGL active opt=1\nZGE-EGL fps=60.0\nZGE-EGL p9')
-        s.feed(b'5=16.7\r\n')
+        s.feed(b'5=16.7\r\nZGE-EGL pea')
+        s.feed(b'k=43.6\r\n')
         for path,expected in [(str(driver.SDL_EGL),None),('/tmp/libEGL.so.1',None),
                               (str(driver.GODOT_EGL),16.7)]:
             s.confirm({mesa,path})
-            s.report(10,20,s.p95_sample)
-            self.assertEqual(json.loads(live.LIVE.read_text())['p95_ms'],expected)
-        s.feed(b'ZGE 0.3.0 v3dv opt=1\nZGE-EGL p95=42.2\n')
+            s.report(10,20,s.peak_sample)
+            data=json.loads(live.LIVE.read_text())
+            self.assertEqual(data['p95_ms'],expected)
+            self.assertEqual(data['peak_ms'],43.6 if expected is not None else None)
+        s.feed(b'ZGE 0.3.0 v3dv opt=1\nZGE-EGL p95=42.2\nZGE-EGL peak=98.6\n')
         s.confirm({str(driver.GODOT_EGL),str(driver.BUNDLE/'libvulkan_broadcom.so')})
         self.assertEqual((s.driver,s.api),('zge','Vulkan'))
         self.assertIsNone(s.p95_ms)
+        self.assertIsNone(s.peak_ms)
+
+    def test_peak_age_is_independent_of_fps_and_p95(self):
+        s=live._current=live.Session('Kipu & Taro',dict(self.env,ZGE_DRIVER=driver.VERSION,
+                                                     SDL_VIDEO_EGL_DRIVER=str(driver.SDL_EGL)))
+        def display(now,ended=False):
+            s.report(10,20,now,ended)
+            data=json.loads(live.LIVE.read_text())
+            return data['fps'],data['p95_ms'],data['peak_ms']
+        s.feed(b'ZGE-EGL active opt=1\n')
+        with patch.object(live.time,'monotonic',return_value=s.created+2):
+            s.feed(b'ZGE-EGL peak=70.0\n')
+        self.assertEqual(display(s.created+2),(None,None,None))
+        s.confirm({str(driver.SDL_EGL)})
+        with patch.object(live.time,'monotonic',return_value=s.created+3):
+            s.feed(b'ZGE-EGL fps=59.4\nZGE-EGL p95=16.7\n')
+        self.assertEqual(display(s.created+1),(None,None,None))
+        self.assertEqual(display(s.created+4.4),(59.4,16.7,70.0))
+        self.assertEqual(display(s.created+4.5),(59.4,16.7,None))
+        self.assertEqual(display(s.created+4.4,True),(None,None,None))
+        s.feed(b'ZGE-EGL api=OpenGL\nZGE-EGL active opt=0\n')
+        self.assertIsNone(s.peak_ms)
+        s.confirm({str(driver.SDL_EGL)})
+        s.feed(b'ZGE-EGL peak=21.4\n')
+        self.assertEqual(display(s.peak_sample),(None,None,21.4))
+        s.feed(b'EGL_CONTEXT_LOST\n')
+        self.assertEqual(display(s.peak_sample),(None,None,None))
 
     def test_p95_sample_age_context_and_failures(self):
         s=live._current=live.Session('Kipu & Taro',dict(self.env,ZGE_DRIVER=driver.VERSION,
@@ -351,16 +382,17 @@ class LiveTest(unittest.TestCase):
         s.feed(b'EGL_CONTEXT_LOST\n')
         self.assertEqual(display(s.p95_sample),(None,None))
 
-    def test_p95_strict_bounds(self):
+    def test_p95_and_peak_strict_bounds(self):
         s=live.Session('Kipu & Taro',self.env)
-        s.feed(b'ZGE-EGL p95=16.6\nZGE-EGL active opt=1\n')
+        s.feed(b'ZGE-EGL p95=16.6\nZGE-EGL peak=43.6\nZGE-EGL active opt=1\n')
         for bad in (b'NaN',b'-1.0',b'0.0',b'60000.1',b'100000.0',b'12',b'12.34',b'1e1',b'.1',b'1.2 '):
-            s.feed(b'ZGE-EGL p95='+bad+b'\n')
-            self.assertIsNone(s.p95_ms)
-        s.feed(b'ZGE-EGL p95=60000.0\n')
-        self.assertEqual(s.p95_ms,60000.)
+            s.feed(b'ZGE-EGL p95='+bad+b'\nZGE-EGL peak='+bad+b'\n')
+            self.assertEqual((s.p95_ms,s.peak_ms),(None,None))
+        for value in (b'0.1',b'60000.0'):
+            s.feed(b'ZGE-EGL p95='+value+b'\nZGE-EGL peak='+value+b'\n')
+            self.assertEqual((s.p95_ms,s.peak_ms),(float(value),float(value)))
         s.feed(b'ZGE-EGL active opt=1\n')
-        self.assertIsNone(s.p95_ms)
+        self.assertEqual((s.p95_ms,s.peak_ms),(None,None))
 
     def test_maps_scan_backoff_and_late_detection(self):
         stock=live.Session('RetroArch',{})

@@ -713,6 +713,10 @@ def dispatch(request):
                 if message:
                     result["clockRestart"] = message
                     return result
+                if first_kiosk and oc_testboot.resume_update(updates, ota_trial=ota_trial):
+                    result["updateResumed"] = True
+                    if updates.busy:
+                        return result
                 import rom_usb
                 result["usbRestored"] = bool(rom_usb.restore(updates))
             return result

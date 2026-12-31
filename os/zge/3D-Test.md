@@ -1,4 +1,4 @@
-# 3D-Test und Messwerte · ZGE 0.4.2
+# 3D-Test und Messwerte · ZGE 0.4.3
 
 Im Menü misst der 3D-Test die Renderzeit der Testszene ohne die EGL-Bildausgabe der Spiele. Die [Leistungsanzeige im Spiel](egl/README.md#bildabstände-im-spiel) misst die Zeit zwischen erfolgreichen Bildübergaben. Ein direkter Vergleich dieser beiden P95-Werte wäre irreführend.
 
@@ -51,7 +51,7 @@ Bei passenden Startfehlern wird der komplette Grafikweg einheitlich ohne Kopper 
 
 ## Automatik
 
-**Automatisch pro Spiel** ist freiwillig. Die Automatik liest nur reguläre Kurztests desselben Builds und Startprofils. Bei nicht bestätigtem Profil gelten nur Messungen desselben Systemstarts. Die Automatik verwendet die 1080p-Referenz. Spiele mit 720p-Profil wie N64 und ASCHORBIT bevorzugen eine zusätzlich gemessene 720p-Reihe, sonst gilt auch dort 1080p. Für Play! wird eine passende Zink-Messung benötigt. Bei unbekannter Grafik-API müssen die OpenGL-ES- und Vulkan-Ergebnisse übereinstimmen.
+**Automatisch pro Spiel** ist freiwillig. Die Automatik liest nur reguläre Kurztests desselben Builds und Startprofils. Bei nicht bestätigtem Profil gelten nur Messungen desselben Systemstarts. Die Automatik verwendet die 1080p-Referenz. Die Pi-Starter von ASCHORBIT und KARDYRON fordern ein Fenster mit 1920 × 1080 an. Spiele mit 720p-Profil wie N64 bevorzugen eine zusätzlich gemessene 720p-Reihe, sonst gilt auch dort 1080p. Für Play! wird eine passende Zink-Messung benötigt. Bei unbekannter Grafik-API müssen die OpenGL-ES- und Vulkan-Ergebnisse übereinstimmen.
 
 Für die Wahl der ZGE-Basis oder der optimierten Variante muss die P95-Bildzeit mindestens 3 % kürzer sein, in mindestens zwei von drei Runden besser ausfallen und die Render-FPS dürfen höchstens 3 % niedriger liegen. Bei uneindeutigen oder fehlenden Daten gilt der Werkstreiber. Ein abgebrochener automatischer Versuch sperrt weitere automatische Versuche für dieses Spiel und diesen Kern innerhalb der Treiberversion. Manuelle Auswahl bleibt möglich. Die Automatik misst synthetische Szenen und kann die schnellste Variante im konkreten Spiel nicht garantieren.
 

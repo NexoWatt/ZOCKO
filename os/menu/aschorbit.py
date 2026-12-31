@@ -185,11 +185,11 @@ def running(target):
     return False
 
 
-def command(root, arch):
+def command(root, arch, *, full_hd=True):
     pi = arch == "aarch64"
     # Request a bounded initial window on the Pi. Fullscreen follows the
     # connected display. Dynamic resolution belongs to the in-game 3D views.
-    window = ["--resolution", "1280x720"] if pi else []
+    window = ["--resolution", "1920x1080" if full_hd else "1280x720"] if pi else []
     return [str(root / LAUNCHER), *window, "--fullscreen", "--display-driver", "x11",
             "--rendering-method", "gl_compatibility", "--rendering-driver",
             "opengl3_es" if pi else "opengl3", "--audio-driver", "PulseAudio",

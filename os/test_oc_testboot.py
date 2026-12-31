@@ -5,6 +5,7 @@ All devices, firmware, reboot calls, mount transitions and session files are loc
 """
 import contextlib
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import zipfile
 
 ROOT = Path(__file__).resolve().parent
 android = SimpleNamespace(GET_BOARD_REVISION=0x10002, Unavailable=RuntimeError)
@@ -148,9 +150,9 @@ class TestBoot(unittest.TestCase):
         self.assertEqual(resume["token"], "")
         self.assertFalse(self.once.exists() or self.flag.exists())
 
-    def stock_after(self, phase="stop"):
+    def stock_after(self, phase="stop", *, arm=2400, gpu=960):
         (self.run/".zocko-start").write_bytes(f"{self.slot} {phase}".encode())
-        self.set_clock(2400, 960)
+        self.set_clock(arm, gpu)
         self.assertTrue(self.next_boot(False)["ok"])
 
     def assert_boost_paused(self):
@@ -404,6 +406,274 @@ class TestBoot(unittest.TestCase):
         self.stock_after()
         self.assertTrue(self.flag.exists())
         self.assertEqual(self.reboot.call_count, 3)
+
+    def offer_boost_update(self, *, fixed=False):
+        # Exercise the actual dispatch, worker, ZIP layout, records, FAT checks
+        # and reboot markers. No network, signature tool or block devices.
+        self.u = daemon.updates = ota.Updater(self.session)
+        self.assertTrue(daemon.dispatch({"action":"ota-healthy"})["ok"])
+        if fixed:
+            self.start_fixed()
+            self.verify_fixed()
+        else:
+            self.request_boost()
+            self.boot_boost()
+        self.maintenance = self.state / ota.MAINTENANCE
+        self.version = slots.VERSION.rsplit(".", 1)[0] + "." + str(ota.numeric(slots.VERSION)[2] + 1)
+        self.stage = dict(action="ota-boost-stage", version=self.version, confirm="yes")
+        self.apply = dict(self.stage, action="ota-boost-apply")
+        package = io.BytesIO()
+        dtb = (struct.pack(">II", 0xd00dfeed, 40) + b"raspberrypi,5-model-b").ljust(40, b"\0")
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("system.json", json.dumps(dict(layout=1, arch="aarch64", version=self.version)))
+            archive.writestr("rootfs", b"hsqs" + bytes(96))
+            for name in ota.PI_FILES:
+                data = {"kernel_2712.img": bytes(56) + b"ARM\x64", "initramfs": b"\x1f\x8b"}.get(name, dtb)
+                archive.writestr("boot/" + name, data)
+        payload = package.getvalue()
+        asset = dict(browser_download_url="https://example.invalid/ota", size=len(payload))
+        self.u.offer = self.version, [asset, {"size": 3}]
+        self.verified_on = []
+
+        def verify(path, signature):
+            self.verified_on.append((oc._trial(), self.test.read_bytes()))
+            ota.check(path.read_bytes() == payload and signature.read_bytes() == b"sig", "Signatur ungültig.")
+
+        def install(path, version, progress):
+            with zipfile.ZipFile(path) as archive:
+                slots.validate(archive, "aarch64", version)
+                ota.save_record("pi-boot.json", ota.pi_expected(archive))
+                for name in ota.PI_FILES:
+                    dest = self.boot/"B"/name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(archive.read("boot/" + name))
+            (self.boot/"B/cmdline.txt").write_bytes(slots.cmdline("B"))
+            self.test.write_bytes(slots.config("B"))
+            ota.publish_ready("B")
+
+        self.install = self.bind(patch.object(ota, "install", side_effect=install))
+        self.bind(patch.object(ota, "verify", side_effect=verify))
+        self.bind(patch.object(ota, "fetch", side_effect=lambda src, dest, *_:
+                               dest.write_bytes(payload if src == asset else b"sig")))
+        self.bind(patch.object(ota, "staging_area", return_value=self.state))
+        self.bind(patch.object(ota.shutil, "disk_usage", return_value=SimpleNamespace(free=2*ota.STATE_MIN)))
+        self.bind(patch.object(ota.usb_update, "Error", RuntimeError, create=True))
+        self.bind(patch.object(ota.threading, "Thread", side_effect=lambda *, target, daemon:
+                               SimpleNamespace(start=target)))
+
+    def stage_boost_update(self, *, fixed=False):
+        self.offer_boost_update(fixed=fixed)
+        before = self.test.read_bytes()
+        for request in (dict(self.stage, action="ota-install"), dict(self.stage, confirm="no"),
+                        dict(self.stage, version=slots.VERSION)):
+            self.assertFalse(daemon.dispatch(request)["ok"])
+        result = daemon.dispatch(self.stage)
+        self.assertEqual(result.get("prepared"), self.version, result)
+        self.assertEqual(self.verified_on, [(True, before)])
+        self.assertEqual(self.cfg.read_bytes(), slots.config("A"))
+        self.assertEqual(self.test.read_bytes(), before)
+        self.assertFalse(self.maintenance.exists() or self.flag.exists() or (self.state/"ready").exists())
+        self.install.assert_not_called()
+        self.assertEqual(self.reboot.call_count, 1)
+
+    def plan_boost_update(self, *, fixed=False):
+        self.stage_boost_update(fixed=fixed)
+        result = daemon.dispatch(self.apply)
+        self.assertTrue(result.get("reboot"), result)
+        self.assertFalse(daemon.dispatch(self.apply)["ok"])
+        self.assertEqual(self.reboot.call_count, 2)
+        self.assertTrue(self.maintenance.exists())
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.test.read_bytes(), oc.profile("A", fixed=fixed))
+        self.install.assert_not_called()
+
+    def boot_update(self, phase="stop", **clocks):
+        # New service instance, as on a genuine power cycle. The stage must
+        # survive startup cleanup only if a confirmed restart was recorded.
+        self.u = daemon.updates = ota.Updater(self.session)
+        self.stock_after(phase, **clocks)
+        self.assertFalse(self.maintenance.exists())
+        self.assertFalse(any((self.state/name).exists() for name in ota.STAGED))
+        self.assertEqual(self.cfg.read_bytes(), slots.config("A"))
+        self.assertFalse(self.u.busy or self.u.resuming)
+        self.assertNotIn("updateResumed", daemon.dispatch({"action":"ota-healthy"}))
+
+    def run_boost_update(self, *, fixed):
+        self.plan_boost_update(fixed=fixed)
+        self.boot_update()
+        self.assertEqual(self.verified_on, [(True, oc.profile("A", fixed=fixed)), (False, slots.config("A"))],
+                         self.u.message)
+        self.install.assert_called_once()
+        self.assertTrue(self.flag.exists(), self.u.message)
+        self.assertEqual((self.state/"trial").read_text(), "B")
+        self.assertEqual(self.reboot.call_count, 3)
+        self.slot = "B"
+        (self.run/"slot").write_text("B")
+        self.u = daemon.updates = ota.Updater(self.session)
+        with patch.object(ota, "promote_previous"), patch.object(slots, "VERSION", self.version):
+            result = self.next_boot(True)
+        self.assertTrue(result["ok"])
+        self.assertNotIn("clockRestart", result)
+        self.assertEqual(self.cfg.read_bytes(), slots.config("B"))
+        self.assertFalse(self.flag.exists() or (self.state/"trial").exists())
+        self.assertEqual(self.reboot.call_count, 3)
+        self.stock_after()
+        self.assertTrue(self.flag.exists())
+        self.assertEqual(self.test.read_bytes(), oc.profile("B", fixed=fixed))
+        self.install.assert_called_once()
+
+    def test_update_boost_stage_stock_install_trial_and_restore(self):
+        self.run_boost_update(fixed=False)
+
+    def test_update_fixed_stage_stock_install_trial_and_restore(self):
+        self.run_boost_update(fixed=True)
+
+    def test_update_boost_reject_unverified_and_unsafe(self):
+        self.offer_boost_update()
+        self.set_clock(2400, 960)
+        self.assertFalse(daemon.dispatch(self.stage)["ok"])
+        self.set_clock(2800, 1050)
+        hardware._temperature = lambda: 90
+        self.assertFalse(daemon.dispatch(self.stage)["ok"])
+        ota.fetch.assert_not_called()
+        self.install.assert_not_called()
+
+    def test_update_boost_rejects_one_game_only(self):
+        self.enable()
+        self.game()
+        self.set_clock(2800, 1050)
+        self.assertTrue(self.next_boot(True)["ok"])
+        state = daemon.dispatch(STATUS)
+        self.assertTrue(state["verified"] and state["active"] and not state["continuous"])
+        with self.assertRaises(ota.Failure):
+            oc.check_boost_update(self.u)
+
+    def test_update_boost_game_lock_wrong_version_and_failed_restart_leave_no_plan(self):
+        self.stage_boost_update()
+        self.assertFalse(daemon.dispatch(dict(self.apply, version=slots.VERSION))["ok"])
+        with self.u.transfer_guard():
+            self.assertFalse(daemon.dispatch(self.apply)["ok"])
+        self.assertEqual(self.reboot.call_count, 1)
+        self.assertFalse(self.maintenance.exists())
+        self.reboot.side_effect = subprocess.TimeoutExpired("reboot", 8)
+        self.assertFalse(daemon.dispatch(self.apply)["ok"])
+        self.assertFalse(self.maintenance.exists() or self.u.busy)
+        self.assertTrue(daemon.dispatch(STATUS)["verified"])
+        self.assertEqual(self.u.prepared, self.version)
+        self.reboot.side_effect = None
+        self.boot_update("run")
+        self.install.assert_not_called()
+
+    def test_update_boost_power_cut_never_retries(self):
+        self.plan_boost_update()
+        self.boot_update("run")
+        self.assert_boost_paused()
+        self.assertEqual(len(self.verified_on), 1)
+        self.stock_after()
+        self.assert_boost_paused()
+        self.install.assert_not_called()
+
+    def test_update_boost_service_restart_cannot_replace_stock_boot(self):
+        self.plan_boost_update()
+        self.u = daemon.updates = ota.Updater(self.session)
+        self.assertNotIn("updateResumed", daemon.dispatch({"action":"ota-healthy"}))
+        self.assertTrue(self.maintenance.exists())
+        self.assertEqual(len(self.verified_on), 1)
+        self.install.assert_not_called()
+        self.boot_update()
+        self.install.assert_called_once()
+
+    def test_update_boost_rejects_remaining_arm_boost_on_stock_boot(self):
+        self.plan_boost_update()
+        self.boot_update(arm=2800)
+        self.assertEqual(len(self.verified_on), 1)
+        self.assertFalse(self.flag.exists())
+        self.install.assert_not_called()
+
+    def test_update_boost_rejects_remaining_v3d_boost_on_stock_boot(self):
+        self.plan_boost_update(fixed=True)
+        self.boot_update(gpu=1050)
+        self.assertEqual(len(self.verified_on), 1)
+        self.assertFalse(self.flag.exists())
+        self.install.assert_not_called()
+
+    def test_update_boost_missing_maintenance_preference_does_not_authorise_install(self):
+        self.plan_boost_update()
+        (self.state/oc.BOOST).unlink()
+        self.boot_update()
+        self.assertEqual(len(self.verified_on), 1)
+        self.install.assert_not_called()
+
+    def test_update_boost_unexpected_plan_cannot_trigger_reentry(self):
+        self.plan_boost_update()
+        # A reset after publishing the plan but before changing the phase.
+        oc._phase("active")
+        self.boot_update()
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.reboot.call_count, 2)
+        self.install.assert_not_called()
+
+    def test_update_boost_game_started_before_worker_cancels_install(self):
+        self.plan_boost_update()
+        pending = []
+        ota.threading.Thread.side_effect = lambda *, target, daemon: SimpleNamespace(start=lambda: pending.append(target))
+        self.u = daemon.updates = ota.Updater(self.session)
+        self.stock_after()
+        self.assertEqual(len(pending), 1)
+        self.assertTrue(self.u.busy)
+        self.assertFalse(self.maintenance.exists())
+        with self.u.transfer_guard():
+            pending.pop()()
+        self.assertFalse(self.u.busy or self.u.resuming or self.flag.exists())
+        self.assertFalse(any((self.state/name).exists() for name in ota.STAGED))
+        self.assertEqual(len(self.verified_on), 1)
+        self.install.assert_not_called()
+
+    def test_update_boost_stock_overheat_during_verification_stops_before_writing(self):
+        self.plan_boost_update()
+        verify = ota.verify.side_effect
+
+        def verify_hot(*args):
+            verify(*args)
+            hardware._temperature = lambda: 80
+
+        ota.verify.side_effect = verify_hot
+        self.boot_update()
+        self.assertEqual(len(self.verified_on), 2)
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.reboot.call_count, 2)
+        self.install.assert_not_called()
+
+    def test_update_boost_changed_source_never_retries(self):
+        self.plan_boost_update()
+        with patch.object(slots, "VERSION", "0.0.1"):
+            self.boot_update()
+        self.stock_after()
+        self.assertEqual(len(self.verified_on), 1)
+        self.install.assert_not_called()
+
+    def test_update_boost_bad_signature_under_stock_never_installs(self):
+        self.plan_boost_update()
+        (self.state/ota.STAGED[1]).write_bytes(b"bad")
+        self.boot_update()
+        self.assertEqual(self.u.message, "Signatur ungültig.")
+        self.assertEqual(len(self.verified_on), 2)
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.reboot.call_count, 2)
+        self.install.assert_not_called()
+
+    def test_update_boost_failed_trial_reboot_keeps_ready_without_reinstall(self):
+        self.plan_boost_update()
+        self.reboot.side_effect = subprocess.TimeoutExpired("reboot", 10)
+        self.boot_update()
+        self.assertFalse(self.flag.exists() or (self.state/"trial").exists())
+        self.assertEqual((self.state/"ready").read_text(), "B")
+        self.reboot.side_effect = None
+        self.stock_after()
+        self.assertEqual(self.reboot.call_count, 3)
+        self.assertTrue(daemon.dispatch(dict(action="ota-apply", confirm="yes"))["ok"])
+        self.assertEqual((self.state/"trial").read_text(), "B")
+        self.install.assert_called_once()
 
     def test_boost_failed_return_does_not_consume_next_stock_boot(self):
         self.request_boost()

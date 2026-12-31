@@ -175,13 +175,16 @@ class KARDYRON(unittest.TestCase):
             marker.chmod(0o600)
             argv = studio_games.command(path, meta)
             self.assertEqual(argv[0], str(path / "KARDYRON"))
+            self.assertEqual(argv[1:3], ["--resolution", "1920x1080"])
             self.assertIn("opengl3_es", argv)
-            self.assertIn("--pi", argv)
+            self.assertEqual(argv[-2:], ["--", "--pi"])
             env = dict(ZOCKO_GAME_ID="kardyron", ZOCKO_GAME_VERSION=meta["version"],
                        ZOCKO_ORBIT_SESSION="11", LD_LIBRARY_PATH=str(video_driver.RETRO),
                        LIBGL_DRIVERS_PATH=str(video_driver.RETRO / "dri"))
             self.assertEqual(video_driver._godot_game(env, argv), "zg-kardyron")
             self.assertFalse(video_driver._godot_game(dict(env, ZOCKO_GAME_VERSION="0.0.0"), argv))
+            with self.assertRaises(ValueError):
+                studio_games.resolve_command([*argv[:2], "1280x720", *argv[3:]])
             # The receipt alone must never suffice for starting the game.
             self.assertFalse(fmt.verify_tree(path, meta, with_receipt=True))
 

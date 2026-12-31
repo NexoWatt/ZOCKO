@@ -19,7 +19,7 @@ BACKEND = r'''
 typedef void *Handle;
 typedef void (*Proc)(void);
 static int submitted, discarded, swapped, polled, waited, current = 1;
-static int short_waits, marks[8192];
+static int short_waits, last_timeout, marks[8192];
 static long long ns = 1000000000;
 void advance(long long delta) { ns += delta; }
 int test_clock(int clock, long *ts)
@@ -59,12 +59,14 @@ static unsigned wait_fence(Handle f, unsigned flags, unsigned long long timeout)
     assert(*(int *)f == swapped - 2);
     /* A signaled fence completes immediately even with a nonzero budget.
      * Count every driver call, including calls that need no wait. */
-    assert(timeout == 1000000 || timeout == 250000);
+    assert(timeout == 1000000 || timeout == 250000 || timeout == 0);
+    last_timeout = (int)timeout;
     assert(polled < submitted);
     ++polled;
     if (getenv("FAIL_WAIT")) return 0x911d;
     if (getenv("INVALID_WAIT")) return 0xffff;
     if (getenv("FAST")) return 0x911a;
+    if (!timeout) return 0x911b;
     if (timeout == 250000) ++short_waits;
     ++waited;
     if (getenv("FAIL_TIMED")) return 0x911d;
@@ -81,7 +83,7 @@ Proc eglGetProcAddress(const char *name)
 }
 int count(int i)
 {
-    int stats[] = {swapped, submitted, discarded, polled, waited, short_waits};
+    int stats[] = {swapped, submitted, discarded, polled, waited, short_waits, last_timeout};
     return stats[i];
 }
 '''
@@ -132,7 +134,7 @@ class Presenter(unittest.TestCase):
     def test_busy_and_fast(self):
         lines = self.exercise("6 5 5 3 3 0", "for i in range(6): frame(200000000)")
         self.assertEqual(lines[:2], ["ZGE-EGL api=GLES", "ZGE-EGL active opt=1"])
-        self.assertEqual(lines[2:], ["ZGE-EGL fps=5.0", "ZGE-EGL p95=200.0"])
+        self.assertEqual(lines[2:], ["ZGE-EGL fps=5.0", "ZGE-EGL p95=200.0", "ZGE-EGL peak=200.0"])
         lines = self.exercise("6 5 5 3 0 0", FAST="1")
         self.assertNotIn("ZGE-EGL fault", lines)
 
@@ -160,18 +162,50 @@ for phase in range(4):
 """)
 
     def test_unproductive_wait_budget_and_recovery(self):
-        self.exercise("600 599 599 597 597 595", "for i in range(600): frame()", EXPIRE="1")
-        self.exercise("10 9 9 7 7 3", """
+        # 597 checks, 2 long waits, 298 nonblocking polls and 297 short waits.
+        self.exercise("600 599 599 597 299 297", """
+for i in range(3): frame()
+for i in range(597):
+    frame()
+    assert egl.count(6) == (1000000 if i < 2 else 250000 if i % 2 else 0)
+""", EXPIRE="1")
+        self.exercise("10 9 9 7 5 2", """
 for i in range(7): frame()
 del os.environ['EXPIRE']
-for i in range(3): frame()
+for expected in (0, 250000, 1000000):
+    frame()
+    assert egl.count(6) == expected
 """, EXPIRE="1")
-        self.exercise("10 9 9 7 4 2", """
+        self.exercise("10 9 9 7 3 1", """
 for i in range(7): frame()
 del os.environ['EXPIRE']
 os.environ['FAST'] = '1'
-for i in range(3): frame()
+for expected in (0, 1000000, 1000000):
+    frame()
+    assert egl.count(6) == expected
 """, EXPIRE="1")
+
+    def test_isolated_timeouts_and_repeated_stalls(self):
+        self.exercise(None, """
+for i in range(3): frame()
+for _ in range(8):
+    for mode, budget in [('EXPIRE', 1000000), ('BUSY', 1000000),
+                         ('EXPIRE', 1000000), ('EXPIRE', 1000000),
+                         ('EXPIRE', 0), ('EXPIRE', 250000), ('FAST', 0),
+                         ('BUSY', 1000000)]:
+        os.environ[mode] = '1'
+        frame()
+        del os.environ[mode]
+        assert egl.count(6) == budget
+assert egl.count(3) == 64
+""")
+        lines = self.exercise("10 4 4 3 2 0", """
+for i in range(5): frame()
+os.environ['FAIL_WAIT'] = '1'
+for i in range(5): frame()
+assert egl.count(6) == 0
+""", EXPIRE="1")
+        self.assertEqual(lines.count("ZGE-EGL fault"), 1)
 
     def test_p95_matches_sorted_reference(self):
         rng = random.Random(123)
@@ -190,6 +224,24 @@ for gaps in {windows!r}:
             rank = samples[-1 - len(samples) // 20]
             expected.append(f"ZGE-EGL p95={rank // 10}.{rank % 10}")
         self.assertEqual([line for line in lines if line.startswith("ZGE-EGL p95=")], expected)
+        peaks = [(max(gaps) + 50000) // 100000 for gaps in windows]
+        self.assertEqual([line for line in lines if line.startswith("ZGE-EGL peak=")],
+                         [f"ZGE-EGL peak={p // 10}.{p % 10}" for p in peaks])
+
+    def test_peak_survives_ring_wrap_and_resets_after_each_window(self):
+        lines = self.exercise(None, """
+frame()
+frame(100150000)
+for i in range(300): frame(3000000)
+for i in range(100): frame(10000000)
+frame(850000000)
+frame(-1)
+for i in range(50): frame(20000000)
+""")
+        self.assertEqual(lines[2:], [
+            "ZGE-EGL fps=301.0", "ZGE-EGL p95=3.0", "ZGE-EGL peak=100.2",
+            "ZGE-EGL fps=100.0", "ZGE-EGL p95=10.0", "ZGE-EGL peak=10.0",
+            "ZGE-EGL fps=50.0", "ZGE-EGL p95=20.0", "ZGE-EGL peak=20.0"])
 
     def test_nearest_rank_wrap_and_surface_changes(self):
         lines = self.exercise(None, """
@@ -205,10 +257,10 @@ for i in range(60): frame(16666667, 2)
 """, FAST="1")
         self.assertEqual(lines, [
             "ZGE-EGL api=GLES", "ZGE-EGL active opt=1",
-            "ZGE-EGL fps=20.0", "ZGE-EGL p95=70.0",
-            "ZGE-EGL fps=301.0", "ZGE-EGL p95=3.0",
+            "ZGE-EGL fps=20.0", "ZGE-EGL p95=70.0", "ZGE-EGL peak=120.0",
+            "ZGE-EGL fps=301.0", "ZGE-EGL p95=3.0", "ZGE-EGL peak=100.0",
             "ZGE-EGL api=GLES", "ZGE-EGL active opt=1",
-            "ZGE-EGL fps=60.0", "ZGE-EGL p95=16.7"])
+            "ZGE-EGL fps=60.0", "ZGE-EGL p95=16.7", "ZGE-EGL peak=16.7"])
 
     def test_bad_clock_and_long_pause(self):
         lines = self.exercise("13 0 0 0 0 0", """
@@ -217,7 +269,7 @@ frame(61000000000)
 frame(-200000000)
 for i in range(10): frame(100000000)
 """, ZGE_OPT="0")
-        self.assertEqual(lines[2:], ["ZGE-EGL fps=10.0", "ZGE-EGL p95=100.0"])
+        self.assertEqual(lines[2:], ["ZGE-EGL fps=10.0", "ZGE-EGL p95=100.0", "ZGE-EGL peak=100.0"])
 
     def test_desktop_and_old_contexts(self):
         self.assertEqual(self.exercise("6 5 5 3 3 0", VERSION="3.3 Mesa"),

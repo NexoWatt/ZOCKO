@@ -15,10 +15,25 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
- const retryInput=d=>waiting(d)&&d.paired&&['failed','untrusted','paused'].includes(d.inputAction);
+ const pairHere=d=>waiting(d)&&(!d.paired||d.inputAction==='unpaired');
+ const retryInput=d=>waiting(d)&&d.paired&&(d.canRelink||
+   d.inputStatus==='missing'&&['failed','untrusted','paused'].includes(d.inputAction));
+ function diagnostic(d){
+   const model=/^[0-9A-F]{4}:[0-9A-F]{4}$/.test(d.padModel||'')?d.padModel:'';
+   if(!waiting(d))return '';
+   const replies={accepted:'Profil bestätigt',busy:'Profil belegt',timeout:'Antwort fehlt',
+     error:'Profilfehler',unavailable:'Profil fehlt',discovery:'Suche läuft'};
+   const reply=Object.hasOwn(replies,d.inputReply)?replies[d.inputReply]:'';
+   const info=[model,reply].filter(Boolean).join(' · ');
+   return info?' · '+esc(info):'';
+ }
  function reason(d){
+   if(pairHere(d))return 'Kopplung fehlt. Wähle „Jetzt koppeln“.';
+   if(d.canRelink)return 'Keine Eingabe erkannt. Wähle „Pad neu verbinden“.';
    switch(d.inputStatus){
-     case 'driver':return 'Der Controller-Treiber startet erneut.';
+     case 'driver':return d.inputAction==='reset'?'ZOCKO verbindet den Controller-Treiber erneut.':
+       d.inputAction==='failed'?'Controller-Treiber fehlt. USB-Datenkabel testen.':
+       'Controller-Treiber noch nicht bereit.';
      case 'permission':return 'Kein Zugriff auf die Spieleingabe.';
      case 'unsupported':return 'Das Gerät meldet keine nutzbaren Gamepad-Tasten.';
      case 'missing':
@@ -27,7 +42,6 @@ const osInputs=(()=>{
          case 'retry':return 'ZOCKO fordert die Spieleingabe erneut an …';
          case 'reset':return 'ZOCKO baut die Verbindung neu auf …';
          case 'failed':return 'Keine Eingabe erkannt. Wähle „Eingabe verbinden“.';
-         case 'unpaired':return 'Kopplung fehlt. Wähle das Pad bei der Gerätesuche aus.';
          case 'untrusted':return 'Wähle „Eingabe verbinden“ für dein eigenes Pad.';
          case 'no-hid':return 'Das Pad meldet noch kein Eingabeprofil.';
          case 'le':return 'Bluetooth LE richtet die Spieleingabe ein.';
@@ -50,7 +64,7 @@ const osInputs=(()=>{
  }
  function statusOf(d){
    if(!d.connected)return d.paired?'Gekoppelt':unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
-   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d);
+   if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d)+diagnostic(d);
    const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
    if(!player)return 'Verbunden';
    return 'Verbunden · <b class="bt-seat">'+(player.slot?'Spieler '+esc(player.slot):'Wartet auf freien Platz')+'</b>';
@@ -179,10 +193,10 @@ const osInputs=(()=>{
      if(!p&&!selected&&starting.has(n)){
        const d=starting.get(n);
        const details='<b class="bt-slot-num">'+n+'</b>'+
-         '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+'</small></span>';
+         '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+diagnostic(d)+'</small></span>';
        // Keep the seat provisional. Let another pad open the targeted
        // retry dialog here, without having to leave the player overview.
-       if(retryInput(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
+       if(retryInput(d)||pairHere(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
        return '<div class="bt-device bt-slot" aria-disabled="true">'+details+'</div>';
      }
      const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
@@ -209,6 +223,7 @@ const osInputs=(()=>{
       '<div class="bt-grid">'+[1,2,3,4].map(row).join('')+more+'</div>'+
       (pending.length?'<p role="status">'+pending.map(caption).join(', ')+' · Verbunden, noch keine Spieleingabe.</p>':'')+
       '<div class="bt-tools">'+(manual&&!selected?button('players-auto','Automatisch zuordnen'):'')+
+      (s.data?.busy?button('stop','Vorgang stoppen'):'')+
       button(selected?'players':'overview',selected?'Abbrechen':'Zurück zur Geräteübersicht')+'</div></div>';
  }
  async function assignPlayer(s,slot){
@@ -274,14 +289,18 @@ const osInputs=(()=>{
  }
  function confirmation(s,d){
    const retry=retryInput(d);
-   const pair=waiting(d)&&!d.paired&&s.data.scanning;
+   const pair=pairHere(d);
    const actions=s.forget?button('forget','Kopplung entfernen'):
-    (retry?button('connect','Eingabe verbinden','main'):pair?button('pair','Koppeln','main'):'')+
+    (retry?(d.canRelink?button('relink','Pad neu verbinden','main'):button('connect','Eingabe verbinden','main')):
+     pair?button('pair','Jetzt koppeln','main'):'')+
     button(d.connected?'disconnect':d.paired?'connect':'pair',d.connected?'Trennen':d.paired?'Verbinden':'Koppeln',retry||pair?'plain':'main')+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
-     waiting(d)?'Bluetooth verbunden. '+reason(d)+' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.':
+     pair?'Bluetooth verbunden. Kopple dieses Pad einmal mit „Jetzt koppeln“. Danach versucht ZOCKO beim Einschalten automatisch, es wieder zu verbinden und den nächsten freien Spielerplatz zu belegen.':
+     waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
+       ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
+       ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
@@ -388,6 +407,8 @@ const osInputs=(()=>{
      s.forget=false;return renderPanel(s,s.device?null:'os:bt:device:'+id);
    }
    if(cmd==='ask'&&s.device){s.forget=true;return renderPanel(s)}
+   if(cmd==='relink'&&s.device&&!s.forget&&s.data?.devices?.some(d=>d.id===s.device&&waiting(d)&&d.canRelink))
+     return request(s,cmd,{id:s.device});
    if(s.device&&(['connect','disconnect','pair'].includes(cmd)||cmd==='forget'&&s.forget)){
      return request(s,cmd,{id:s.device});
    }

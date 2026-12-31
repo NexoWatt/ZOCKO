@@ -23,6 +23,30 @@ import premium_service
 KEY = "zg-windinsel"
 
 
+class GodotWindow(unittest.TestCase):
+    def test_only_matched_pi_games_request_full_hd(self):
+        root = Path("/games")
+        for game_id, entry, full_hd in (
+                ("aschorbit", "ASCHORBIT", True), ("aschorbit-free", "ASCHORBIT", True),
+                ("kardyron", "KARDYRON", True), ("kardyron", "other", False),
+                ("aschorbit-free", "other", False), ("other", "ASCHORBIT", False),
+                ("other", "KARDYRON", False), ("windinsel", "play", False)):
+            with self.subTest(game_id=game_id, entry=entry):
+                meta = dict(id=game_id, entry=entry, runtime="godot", arch="aarch64")
+                argv = games.command(root, meta)
+                self.assertEqual(argv, [str(root / entry), "--resolution",
+                                        "1920x1080" if full_hd else "1280x720",
+                                        "--fullscreen", "--display-driver", "x11",
+                                        "--rendering-method", "gl_compatibility",
+                                        "--rendering-driver", "opengl3_es",
+                                        "--audio-driver", "PulseAudio", "--", "--zocko", "--pi"])
+                pc = games.command(root, dict(meta, arch="x86_64"))
+                self.assertNotIn("--resolution", pc)
+                self.assertNotIn("--pi", pc)
+                self.assertIn("opengl3", pc)
+                self.assertEqual(games.command(root, dict(meta, runtime="native")), [argv[0]])
+
+
 class USB(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -139,7 +163,7 @@ class USB(unittest.TestCase):
         self.assertFalse(self.root.exists())
         self.assertEqual((self.save / "slot").read_text(), "Kapitel 7")
 
-    @patch.object(slots, "VERSION", "0.12.35")
+    @patch.object(slots, "VERSION", "0.12.36")
     def test_session_authorisation_for_install_and_launch(self):
         self.auth.return_value = dict(ok=True, active=True)
         self.assertFalse(self.submit()["ok"])
@@ -166,7 +190,7 @@ class USB(unittest.TestCase):
         self.assertEqual(cwd, self.root)
         self.auth.assert_not_called()
         (self.save / "slot").write_text("Kapitel 7")
-        with patch.object(slots, "VERSION", "0.12.35"):
+        with patch.object(slots, "VERSION", "0.12.36"):
             self.assertFalse(self.entry()["entitled"])
             with self.assertRaises(ValueError):
                 games.launch([str(self.root / "play")], None)

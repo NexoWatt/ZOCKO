@@ -48,7 +48,7 @@ def nonpad(bits, axes):
 
 
 def gamepad(bits, axes=0):
-    """Same test at discovery and on the evdev fd before subscribing to buttons."""
+    """Include shortcut-only interfaces used by the independent recovery hold."""
     if nonpad(bits, axes):
         return False
 
@@ -66,6 +66,11 @@ def gamepad(bits, axes=0):
         return False
     return (any(all(map(has, group)) for group in ((103, 108, 105, 106), range(544, 548), range(704, 708)))
             or axes & 3 == 3 or (axes >> 16) & 3 == 3)
+
+
+def playable(bits, axes=0):
+    """The same action pair required by the evdev game readers."""
+    return ((bits >> 304 & 3 == 3 or bits >> 288 & 3 == 3) and gamepad(bits, axes))
 
 
 def _address(serial):
@@ -119,11 +124,16 @@ def _probe(node):
     # eventN can disappear or be recycled during these separate sysfs reads.
     # A half-removed Pro bridge must never look like a new wired master.
     input_node = device.resolve(strict=True)
-    bits = _bits(device / "capabilities/key")
-    if not gamepad(bits, _bits(device / "capabilities/abs")):
-        return
     bus, vendor, product = (int(_text(device / "id" / key), 16)
                             for key in ("bustype", "vendor", "product"))
+    # A Bluetooth pad may expose Guide before the game controls, on a
+    # separate input node. Never advertise that shortcut as player 1 even
+    # if its sibling is delayed, inaccessible or never appears. pad.py
+    # continues to discover recovery shortcuts independently of the seats.
+    bits = _bits(device / "capabilities/key")
+    accepts = playable if bus == 5 else gamepad
+    if not accepts(bits, _bits(device / "capabilities/abs")):
+        return
     kind = "gamepad"
     if vendor == 0x057e:
         if product == 0x2009 and bus in (3, 5):
@@ -142,14 +152,6 @@ def _probe(node):
     row = dict(id=key, path=str(path), name=name or "Controller", kind=kind,
                bus=bus, vendor=vendor, product=product, address=address,
                joined=int(index[1]) if index else int(node.name[5:]))
-    # A composite Bluetooth HID can expose Guide on a separate input node.
-    # Compare siblings only, never devices by name or by a shared clone serial.
-    if (bus == 5 and kind == "gamepad" and address and input_node.parent.name == "input"
-            and re.fullmatch(r"0005:[0-9A-F]{4}:[0-9A-F]{4}\.[0-9A-F]+",
-                             input_node.parent.parent.name, re.I)):
-        row["_hid"] = (input_node.parent, address, vendor, product)
-        # Match the minimum button pair required by the actual game readers.
-        row["_playable"] = (bits >> 304) & 3 == 3 or (bits >> 288) & 3 == 3
     if (bus, vendor, product) == (3, 0x045e, 0x028e):
         if name == "ZOCKO Joy-Con":
             row["wireless"] = True
@@ -190,14 +192,8 @@ def _scan():
     # Do not let a single pad occupy both a physical and a translated
     # seat. Preserve its identity even when the translator restarts.
     physical.sort(key=lambda p: p["joined"])
-    game_nodes = {p["_hid"] for p in physical if p.get("_playable")}
     wired = {(p["id"], p["address"]) for p in physical if p["bus"] == 3 and p["address"]}
     for pad in physical:
-        # A Guide-only sibling must not become player 1 or displace its
-        # game controls. Keep standalone shortcuts and distinct pads intact.
-        hid = pad.pop("_hid", None)
-        if not pad.pop("_playable", False) and hid in game_nodes:
-            continue
         if pad["bus"] == 5 and (pad["id"], pad["address"]) in wired:
             continue
         if pad["kind"] == "pro" and pad["joined"] in proxies:
