@@ -1,0 +1,205 @@
+/*
+ * ZGE 0.4.0, Pi 5 EGL presenter. The launcher selects this DSO only for
+ * compatible games. No replacement of system libraries, no GLES redirection.
+ *
+ * The two Linux targets share LP64. The ELF dependency supplies all original
+ * EGL entry points except the few explicitly wrapped below. Lookup through
+ * the real handle also works when an engine uses eglGetProcAddress.
+ */
+#define API __attribute__((visibility("default")))
+typedef void *Handle;
+typedef void (*Proc)(void);
+typedef unsigned int Bool;
+typedef unsigned long long Time;
+struct TSpec { long sec, nsec; };
+extern int clock_gettime(int, struct TSpec *);
+extern long write(int, const void *, unsigned long);
+extern int snprintf(char *, unsigned long, const char *, ...);
+extern const char *getenv(const char *);
+extern int strcmp(const char *, const char *);
+extern char *strstr(const char *, const char *);
+extern void *dlopen(const char *, int);
+extern void *dlsym(void *, const char *);
+extern Handle eglGetCurrentContext(void);
+
+#define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#define GL_TIMEOUT_EXPIRED 0x911b
+#define GL_WAIT_FAILED 0x911d
+#define GL_RENDERER 0x1f01
+#define GL_VERSION 0x1f02
+#define LOG(s) ((void)write(2, s "\n", sizeof(s)))
+
+static Bool (*swap)(Handle, Handle);
+static Bool (*make_current)(Handle, Handle, Handle, Handle);
+static Bool (*release_thread)(void);
+static Proc (*lookup)(const char *);
+static int optimize;
+
+__attribute__((constructor))
+static void init(void)
+{
+    Handle real = dlopen(ZGE_BACKEND, 2 /* RTLD_NOW */);
+    if (!real) return;
+    swap = dlsym(real, "eglSwapBuffers");
+    make_current = dlsym(real, "eglMakeCurrent");
+    release_thread = dlsym(real, "eglReleaseThread");
+    lookup = dlsym(real, "eglGetProcAddress");
+    const char *option = getenv("ZGE_OPT");
+    optimize = option && !strcmp(option, "1");
+}
+
+struct Session {
+    Handle context;
+    Handle fence[2];
+    Handle (*create)(unsigned, unsigned);
+    unsigned (*wait)(Handle, unsigned, Time);
+    void (*discard)(Handle);
+    Time start;
+    unsigned frames, next;
+    int checked, enabled, warned;
+};
+static __thread struct Session state;
+
+/* Discard syncs while the matching GL context is still current. */
+static void reset(void)
+{
+    struct Session *s = &state;
+    if (s->context && s->context == eglGetCurrentContext()) {
+        for (int i = 0; i < 2; ++i)
+            if (s->fence[i]) s->discard(s->fence[i]);
+    }
+    *s = (struct Session){0};
+}
+
+API Bool eglMakeCurrent(Handle display, Handle draw, Handle read, Handle context)
+{
+    if (context != state.context) reset();
+    return make_current && make_current(display, draw, read, context);
+}
+
+API Bool eglReleaseThread(void)
+{
+    reset();
+    return release_thread && release_thread();
+}
+
+static Time now(void)
+{
+    struct TSpec ts;
+    if (clock_gettime(1 /* CLOCK_MONOTONIC */, &ts)) return 0;
+    return (Time)ts.sec * 1000000000ULL + ts.nsec;
+}
+
+static void fault(void)
+{
+    if (!state.warned) LOG("ZGE-EGL fault");
+    state.warned = 1;
+}
+
+static void identify(Handle context)
+{
+    struct Session *s = &state;
+    s->context = context;
+    s->checked = 1;
+    const char *(*string)(unsigned) = (void *)lookup("glGetString");
+    const char *gpu = string ? string(GL_RENDERER) : 0;
+    const char *version = gpu ? string(GL_VERSION) : 0;
+    /* A software fallback must never be shown as an active Pi GPU. */
+    if (!gpu || !strstr(gpu, "V3D") || !version) {
+        fault();
+        return;
+    }
+    int es = strstr(version, "OpenGL ES") != 0;
+    if (es) LOG("ZGE-EGL api=GLES");
+    else LOG("ZGE-EGL api=OpenGL");
+    /* Core sync objects require GLES 3 or desktop OpenGL 3.2 and newer. */
+    int sync = es ? (strstr(version, "OpenGL ES 3.") != 0) :
+        (version[0] == '4' || (version[0] == '3' && version[1] == '.' && version[2] >= '2'));
+    if (optimize && sync) {
+        s->create = (void *)lookup("glFenceSync");
+        s->wait = (void *)lookup("glClientWaitSync");
+        s->discard = (void *)lookup("glDeleteSync");
+        s->enabled = s->create && s->wait && s->discard;
+    }
+    if (s->enabled) LOG("ZGE-EGL active opt=1");
+    else LOG("ZGE-EGL active opt=0");
+    s->start = now();
+}
+
+/*
+ * Allow two frames of parallel work. Only if the GPU still hasn't reached
+ * the oldest marker, yield up to 1 ms before submitting the next buffer.
+ * No glFinish, forced swap interval, dropped frame or resolution change.
+ * The application retains its own GL/EGL error state.
+ */
+static void pace(struct Session *s)
+{
+    Handle *slot = &s->fence[s->next];
+    if (*slot) {
+        unsigned result = s->wait(*slot, 0, 0);
+        if (result == GL_TIMEOUT_EXPIRED) result = s->wait(*slot, 0, 1000000ULL);
+        s->discard(*slot);
+        *slot = 0;
+        if (result == GL_WAIT_FAILED) {
+            s->enabled = 0;
+            fault();
+            return;
+        }
+    }
+    *slot = s->create(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!*slot) {
+        s->enabled = 0;
+        fault();
+    }
+    s->next ^= 1;
+}
+
+static void sample(struct Session *s)
+{
+    Time t = now();
+    if (!s->start || t < s->start) {
+        s->start = t;
+        s->frames = 0;
+        return;
+    }
+    Time elapsed = t - s->start;
+    ++s->frames;
+    if (elapsed < 1000000000ULL) return;
+    /* Report actual successful swaps, not the display refresh rate. */
+    Time fps10 = (s->frames * 10000000000ULL + elapsed / 2) / elapsed;
+    char line[64];
+    int n = snprintf(line, sizeof(line), "ZGE-EGL fps=%llu.%llu\n", fps10 / 10, fps10 % 10);
+    if (n > 0 && (unsigned)n < sizeof(line)) (void)write(2, line, (unsigned)n);
+    s->frames = 0;
+    s->start = t;
+}
+
+API Bool eglSwapBuffers(Handle display, Handle surface)
+{
+    Handle context = eglGetCurrentContext();
+    if (context != state.context) {
+        reset();
+        state.context = context;
+    }
+    if (state.enabled && !state.warned) pace(&state);
+    Bool ok = swap ? swap(display, surface) : 0;
+    if (!ok) {
+        fault();
+        return ok;
+    }
+    if (lookup && context && !state.warned) {
+        if (!state.checked) identify(context);
+        else sample(&state);
+    }
+    return ok;
+}
+
+API Proc eglGetProcAddress(const char *name)
+{
+    if (!lookup || !name) return 0;
+    if (!strcmp(name, "eglSwapBuffers")) return (Proc)eglSwapBuffers;
+    if (!strcmp(name, "eglMakeCurrent")) return (Proc)eglMakeCurrent;
+    if (!strcmp(name, "eglReleaseThread")) return (Proc)eglReleaseThread;
+    if (!strcmp(name, "eglGetProcAddress")) return (Proc)eglGetProcAddress;
+    return lookup(name);
+}

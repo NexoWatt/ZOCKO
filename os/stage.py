@@ -220,7 +220,7 @@ config_save_on_exit = "false"
 quit_press_twice = "false"
 system_directory = "/media/zocko/BIOS"
 ''')
-for item in ['setup','bluetooth','display','kiosk','start_cover.py','shutdown','pad.py','nintendo.py','wiiled.py','browser_bar.py','web_keyboard.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
+for item in ['setup','bluetooth','display','kiosk','start_cover.py','shutdown','pad.py','zge_overlay.py','nintendo.py','wiiled.py','browser_bar.py','web_keyboard.py','browser_input.py','browser_pad.py','zocko','xdg-open']:
     write(('usr/local/bin/' if item in ('zocko','xdg-open') else 'usr/lib/zocko/')+item,(src/'bin'/item).read_text(),0o755)
 for item in ['manifest.json','buffer.js']:
     write('usr/share/zocko/stream-buffer/'+item,(src/'stream-buffer'/item).read_text())
@@ -256,6 +256,8 @@ stage_kipu(root)
 if arch=='aarch64':
     from zge import driver
     driver.stage(base/'linux')
+    from zge.egl import build as egl
+    egl.stage(base/'linux')
     shutil.copyfile(src/'pi_start.py',base/'linux/pi_start.py')
     shutil.copyfile(src/'pi_throttled.py',base/'linux/pi_throttled.py')
 for name in ['slots.py','ota.py', 'oc_testboot.py','usb_update.py','previous-system.json']:

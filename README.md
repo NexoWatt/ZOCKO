@@ -4,19 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.32 (Beta)
+## Neu in ZOCKO OS 0.12.33 (Beta)
 
-**Spiele suchen** · Klicke oder tippe in die Suchzeile. Mit dem Controller öffnest du die Tastatur über **Y** oder über **↑** vom ersten Treffer und **A**. **Suchen** oder **Start** markiert den ersten Treffer in der aktuellen Rubrik, **B** verwirft die Eingabe. Das funktioniert in Bibliothek, Retro, Game Center, Store und Cloud.
+**ZOCKO Graphics Engine 0.4.0** · Kipu & Taro erhält eine eigene EGL-Bildausgabe auf dem Pi 5. Private KARDYRON-Testpakete werden per USB erkannt. Drücke im Spiel auf Controller 1 beide Sticks **L3 + R3** eine Sekunde und lass sie los, um den erkannten Treiber und die Leistung zu sehen. Wähle den Treiber unter **System → Konsole → Videotreiber**. Die Auswahl für den nächsten Start und der im Spiel erkannte Treiber können voneinander abweichen. [Grafiktest und Treiberauswahl](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
-**Grafiktest auf dem Raspberry Pi 5** · Für **Automatisch pro Spiel** genügt der **1080p-Kurztest** unter **System → Konsole → Videotreiber → 3D-Test**. 720p und der fünfminütige Lasttest sind optional. Du siehst die laufende Runde und den Treiber. Das Ergebnis nennt die Bildzeit in Prozent als „kürzer“ oder „länger“ im Vergleich zum Werkstreiber. Bleibt ein Schutzwert beim Lasttest unlesbar, stoppt der Test und nennt ihn.
+**Update mit Dauerboost** · Beende offene Spiele und wähle unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten**. Deine Boost-Einstellung bleibt gespeichert. Öffne anschließend **System → Softwareupdate → Beta → Jetzt prüfen**. Nach dem erfolgreichen Teststart kann ZOCKO den Dauerboost beim nächsten sauberen Neustart wieder laden.
 
-**Pi 5 mit Dauerboost** · Unter **System → Konsole → Übertaktung** kannst du **Dauerboost …** wählen. Nach der einmaligen Bestätigung gilt der Spieltakt auch im Menü. Das Beenden oder Wechseln von Spielen löst keinen Neustart aus. Nach sauberem Ausschalten lädt der Pi das Profil mit einem zusätzlichen Startschritt. Bei einem Fehlstart bleibt der Boost pausiert. Für Updates kannst du vorübergehend mit Werkstakt starten. Die Einstellung bleibt gespeichert. [Risiken und Ablauf](os/README.md#grafik-und-takt-am-raspberry-pi-5)
-
-**Nach dem Ausschalten** · Unter **System → Konsole → Grafik & Leistung** zeigt der Pi 5 Informationen zum aktuellen Start und zum letzten erfassten Systemlauf. Ein Tastendruck vor dem Laden von ZOCKO lässt sich damit nicht erkennen. [Startproblem eingrenzen](os/README.md#start-am-raspberry-pi-5-prüfen)
-
-**USB-Testspiele** · Signierte Entwicklungsfassungen lassen sich auch in dieser Beta ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Für Premium-Vollversionen ist weiterhin eine Freischaltung erforderlich.
-
-Für das Update aus einem früheren Taktversuch zunächst normal neu starten. Dann **System → Softwareupdate → Beta → Jetzt prüfen** wählen. [Anleitung und Grenzen](os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Spiele vom USB-Stick](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
+**Spiele per USB** · Private Testspiele werden separat verteilt. [USB-Spielespeicher einrichten und Spiele installieren](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Falls du Android im Hintergrund genutzt hast, sichere dort deine Spielstände und melde dich ab. Die bisherige Umgebung lässt sich danach in ZOCKO OS nicht mehr öffnen. [Hinweise zum Wechsel](os/android/README.md)
 

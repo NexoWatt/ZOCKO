@@ -1,4 +1,4 @@
-# 3D-Test und Messwerte · ZGE 0.3.0
+# 3D-Test und Messwerte · ZGE 0.4.0
 
 ## Kurzvergleich
 

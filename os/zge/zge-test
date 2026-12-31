@@ -16,7 +16,8 @@ APIS=('gles','vulkan','zink')
 NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
 LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
 SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
-VERSION='0.3.0'
+VERSION='0.4.0'
+MESA_BUILD='0.3.0'  # renderer fingerprint, independent of the runtime release
 STRESS_SECONDS=300
 SENSORS={'temp_c':'Temperatur','throttled':'Drosselungsstatus','available_mib':'freier RAM'}
 BOOT_ID=Path('/proc/sys/kernel/random/boot_id')
@@ -63,7 +64,7 @@ def decode(info,stderr,api,mode,height,n,heavy=False):
         or any(k in name for k in ('software','lavapipe','llvmpipe','softpipe','swiftshader'))
         or (('zink' in name)!=(api=='zink'))):
         raise Invalid('Falsches Grafikgerät oder Softwaregrafik')
-    marker='ZGE '+VERSION+' '
+    marker='ZGE '+MESA_BUILD+' '
     sig=marker+('v3d' if api=='gles' else 'v3dv')+' opt='+str(int(mode=='zge'))
     if (mode=='stock' and 'ZGE ' in stderr) or (mode!='stock' and sig not in stderr.splitlines()):
         raise Invalid('Treiberkennung oder Optimierung nicht bestätigt')
@@ -345,7 +346,7 @@ def display(result):
     return [line[:140] for line in lines]
 
 def main():
-    parser=argparse.ArgumentParser(description='ZGE 0.3.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser=argparse.ArgumentParser(description='ZGE 0.4.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
     parser.add_argument('--height',type=int,choices=(720,1080),default=1080)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)

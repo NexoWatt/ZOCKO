@@ -1,6 +1,12 @@
-# ZOCKO Graphics Engine 0.3.0
+# ZOCKO Graphics Engine 0.4.0
 
-Experimenteller Mesa-Build für Raspberry Pi 5 Model B unter ARM64. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
+Die Engine für den Raspberry Pi 5 Model B (ARM64) kombiniert eine neue [EGL-Bildausgabe](egl/README.md) mit dem unveränderten Mesa-Build aus ZGE 0.3.0. Die Versionskennung des Mesa-Moduls bleibt deshalb 0.3.0. Der Starter und der Benchmark tragen die Versionsnummer 0.4.0. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
+
+## Erkennung während des Spiels
+
+Der Starter verwendet für unterstützte lokale Spiele nur prozessbezogene Einstellungen. Die EGL-Ausgabe von Kipu & Taro bleibt innerhalb der musl-Laufzeit. Godot nutzt die glibc-Laufzeit. Ein Spielstart mit ZGE ist erst nach passender Treibermeldung und Abgleich mit den geladenen Bibliotheken bestätigt. Der Launcher schreibt einen kurzen Status mit PID und Startzeit in das flüchtige Benutzerverzeichnis. Die Anzeige prüft außerdem das aktive Fenster. Konsolenausgaben, ROM-Namen und Leistungsprotokolle der Spiele werden dabei nicht dauerhaft gespeichert.
+
+Die Anzeige lässt sich auf dem ersten Controller mit **L3 + R3** für eine Sekunde und anschließendem Loslassen umschalten. Nicht jede Grafik-API liefert FPS. Bei einem gemeldeten Kontextverlust, einem erfolglosen Start oder einem Absturz bleibt der nächste Start beim Werkstreiber. Für die automatischen Profile werden Fehler nach Spiel und gegebenenfalls Emulatorkern getrennt.
 
 ## Änderungen und Vergleich
 

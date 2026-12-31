@@ -328,12 +328,28 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                 env = _pairing_environment(argv)
             argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
 
+        live = None
+        if os.uname().machine == 'aarch64' and zge_recipe and zge_recipe[0] != '/usr/bin/bwrap':
+            with contextlib.suppress(ImportError, OSError, RuntimeError, TypeError, ValueError, AttributeError):
+                import zge_live
+                live = zge_live.create(zge_recipe, env if env is not None else os.environ, game_id)
+
         def spawn():
+            streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
+            if live and live.requested:
+                streams['stderr'] = subprocess.PIPE
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
                                     pass_fds=(session.fileno(),), **extra,
                                     **({"env": env} if env is not None else {}),
-                                    **({"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}))
-
+                                    **streams)
+            if live:
+                try:
+                    live.start(proc)
+                    return proc
+                except (OSError, RuntimeError, AttributeError):
+                    if proc.stderr is not None:
+                        proc.stderr.close()
+                    # No duplicate launch or automatic retry.
             for observer, child in zge_observers:
                 try:
                     observer(child, proc)

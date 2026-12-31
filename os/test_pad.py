@@ -281,6 +281,41 @@ class PadTests(unittest.TestCase):
         self.send(writer, press(LB), press(RB), press(START), press(START, 0), press(START))
         self.assertEqual(self.home.call_count, 8)
 
+    def test_meter_requires_fresh_isolated_dual_stick_hold_on_master(self):
+        guest, master = self.plug(), self.plug(self.preferred)
+        self.monitor.scan()
+        def combo(keys, duration, *extra):
+            left, right = keys
+            return (press(left), press(right, 1, 200000), *extra,
+                    press(left, 0, 200000 + duration), press(right, 0, 200001 + duration))
+        with patch.object(self.monitor, 'toggle_meter') as toggle:
+            self.send(guest, *combo((317,318), 1200000))
+            self.send(master, *combo((317,318), 999999), *combo((317,318), 10000001),
+                      *combo((317,318), 1100000, sync(3), sync(0)),
+                      *combo((317,318), 1100000, press(304), press(304,0)))
+            toggle.assert_not_called()
+            self.send(master, *combo((318,317), 1000000, press(318,2)))
+            toggle.assert_called_once_with()
+            self.send(master, *combo((298,299), 1500000))
+            toggle.assert_called_once_with()
+            self.home.assert_not_called()
+            self.send(master, press(PS), press(PS,0,80000))
+            self.home.assert_called_once_with()
+
+    def test_meter_does_not_replace_a_running_helper(self):
+        with patch.object(pad.os, 'uname', return_value=Mock(machine='aarch64')), \
+                patch.object(pad.Path, 'is_file', return_value=True), \
+                patch.object(pad.subprocess, 'Popen') as launch:
+            self.monitor.toggle_meter()
+            launch.assert_called_once_with([sys.executable, '-I', '-B', '/usr/lib/zocko/zge_overlay.py', str(os.getpid())])
+            launch.return_value.poll.return_value = None
+            self.monitor.toggle_meter()
+            launch.return_value.terminate.assert_called_once_with()
+            self.assertEqual(launch.call_count, 1)
+            launch.return_value.poll.return_value = 0
+            self.monitor.scan()
+            self.assertIsNone(self.monitor.meter)
+
     def test_guide_only_short_release(self):
         writer = self.plug()
         self.monitor.scan()

@@ -81,7 +81,9 @@ class Host:
         if action in ('video-driver-status', 'video-driver-select'):
             if action == 'video-driver-select':
                 self.mode = payload['mode']
-            return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode))
+            return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode,
+                                           live="Zuletzt · Kipu & Taro – Die Windinseln · ZGE 0.4.0 · EGL",
+                                           info="Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber."))
         assert action == 'video-driver-benchmark', payload
         task = payload['task']
         if task in ('720', '1080'):
@@ -156,6 +158,7 @@ def check(page, host, preview):
 
     selected(DRIVER + ':stock')
     assert page.locator('#zge-drivers button').count() == 4
+    assert 'L3 + R3' in page.inner_text('#popup') and 'ZGE 0.4.0 · EGL' in page.inner_text('#popup')
     fit()
     pad('down a')
     selected(DRIVER)

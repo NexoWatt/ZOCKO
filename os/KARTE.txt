@@ -1,4 +1,4 @@
-ZOCKO OS 0.12.32 / Testbild 1
+ZOCKO OS 0.12.33 / Testbild 1
 Schließe HDMI 0 am Pi 5 und für die Einrichtung ein USB-Eingabegerät an.
 Bluetooth und USB-Kopplung findest du unter System > Controller & Bluetooth.
 Spielerplätze 1 bis 4 dort auswählen. Controller 1 steuert Menü und Browser.
@@ -38,7 +38,7 @@ Bildfrequenz und, wenn verfügbar, Browserzeiten der letzten Spielminute.
 Der Powerbutton neben der Uhr öffnet das Menü für Neustart und Ausschalten.
 System A und B wechseln bei Updates. Es bleiben die aktuelle und die letzte Version.
 Bei Platzmangel prüft ZOCKO, ob es das Update im RAM speichern kann.
-Nach dem Update von 0.11.7 bei Bedarf System > Softwareupdate > Zur Vorversion.
+Nach erfolgreichem Update bei Bedarf System > Softwareupdate > Zur Vorversion.
 System > Softwareupdate > Update vom USB-Stick prüft neuere OS-Versionen.
 Kopiere .ota.zip und .ota.zip.sig direkt auf einen separaten FAT32-/exFAT-Stick.
 Entferne den Update-Stick erst bei „Update bereit“. Lass das Startmedium stecken.

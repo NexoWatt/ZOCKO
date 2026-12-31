@@ -21,7 +21,7 @@ def check(browser):
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     errors, calls, sessions = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    update = dict(current="0.12.32", slot="A", version="0.13.0", previous="0.12.31", previousSlot="B",
+    update = dict(current="0.12.33", slot="A", version="0.13.0", previous="0.12.32", previousSlot="B",
                   source="online", auto=True, beta=True, busy=False, ready=False, message="Update verfügbar.")
     clock = dict(supported=True, enabled=True, active=False, verified=False)
 
