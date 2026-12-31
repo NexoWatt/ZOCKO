@@ -29,7 +29,8 @@ def check(browser, plan, mode):
                       'OpenGL ES 10.00 / 9.00 / 7.00 ms · ZGE -30.0 % zu Werk',
                       'Render-FPS 100 / 111 / 143', 'Vulkan · Kein Ergebnis',
                       'Max. · 55 °C','3 Runden · 15 s · Schutzwerte erfasst'])
-    reload=mode in ('session','invalid-session','maintenance')
+    fixed=mode.startswith('fixed-')
+    reload=fixed or mode in ('session','invalid-session','maintenance')
     active=supervise or reload or mode in ('resume','lost','missing','slow','unreadable','late')
     page=browser.new_page(viewport=dict(width=1280,height=720))
     page.set_default_timeout(6500)
@@ -62,8 +63,12 @@ def check(browser, plan, mode):
                 if mode=='unknown':return route.abort()
                 if mode=='staged':out.update(bootProfile='unbekannt')
                 if mode=='active':out.update(active=True)
-                if mode=='invalid-session':out.update(verified=False)
-                if mode=='maintenance':out.update(active=False,verified=False,bootProfile='werk')
+                if fixed:out.update(fixed=True,bootProfile='fixed2800-v3d1050')
+                if mode=='fixed-no-flag':out.update(fixed=False)
+                if mode=='fixed-mismatch':out.update(bootProfile='cpu2800-v3d1050')
+                if mode=='fixed-transient':out.update(continuous=False)
+                if mode in ('invalid-session','fixed-unverified'):out.update(verified=False)
+                if mode in ('maintenance','fixed-maintenance'):out.update(active=False,verified=False,bootProfile='werk')
             elif action=='oc-startup':
                 out.update(active=active,plan=None if mode=='lost' else plan)
                 if reload:out.update(plan=None,session=True)
@@ -206,19 +211,24 @@ def check(browser, plan, mode):
         assert not page.locator('[data-action="os:gameclock:return"]').count()
         page.evaluate('window.__clockTest.native()')
         assert count('ota-status'),calls[-10:]
-        if mode=='session':
+        if mode in ('session','fixed-session'):
             assert count('native-play')==1
+            if fixed:
+                page.evaluate('window.__clockTest.rom()')
+                assert count('rom')==1 and count('native-play')==1
             page.evaluate('window.__clockTest.sessionTest()')
-            assert 'ohne Neustart' in page.inner_text('#popup') and 'Ausschalten' in page.inner_text('#popup')
+            assert 'ohne Neustart' in page.inner_text('#popup')
+            assert ('Festtaktprofil' if fixed else 'Ausschalten') in page.inner_text('#popup')
             page.locator('[data-action="os:gameclock:1080"]').click()
             page.locator('#zge-result').wait_for()
             assert [r['task'] for r in calls if r['action']=='video-driver-benchmark']==['1080']
             assert not page.locator('[data-action="os:gameclock:return"]').count()
             assert not page.evaluate('window.clockResult')
-        elif mode=='maintenance':
-            assert count('native-play')==1 and 'Dauerboost' in page.text_content('#toast')
+        elif mode in ('maintenance','fixed-maintenance'):
+            name='Festtakt' if fixed else 'Dauerboost'
+            assert count('native-play')==1 and name in page.text_content('#toast')
             page.evaluate('window.__clockTest.sessionTest()')
-            assert 'Dauerboost nicht aktiv' in page.inner_text('#popup')
+            assert name+' nicht aktiv' in page.inner_text('#popup')
             assert not page.locator('[data-action^="os:gameclock:"]').count()
         else:
             assert not count('native-play') and page.locator('[data-action="os:gameclock:return"]').count()==1
@@ -290,6 +300,7 @@ def check(browser, plan, mode):
 if __name__=='__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('ZOCKO_CHROMIUM'))
+        for m in ('session','maintenance','no-flag','mismatch','transient','unverified'):check(browser,ROM,'fixed-'+m)
         for p in (GAME,ROM,TEST):check(browser,p,'continuous')
         for m in ('session','invalid-session','maintenance','lost','missing','slow','unreadable','late'):check(browser,ROM,m)
         for p in (GAME,ROM):

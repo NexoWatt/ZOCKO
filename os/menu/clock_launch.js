@@ -10,7 +10,9 @@ const osGameClock=(()=>{
  const duration='Der Spieltakt bleibt bis zum nächsten normalen Neustart oder Ausschalten aktiv.';
  const readyForGames=(state,active)=>state?.ok===true&&state.supported===true&&state.gameOnly===true&&
    state.enabled===true&&state.canEnable===false&&state.canDisable===true&&
-   state.active===active&&state.verified===active&&state.bootProfile===(active?'cpu2800-v3d1050':'werk');
+   state.active===active&&state.verified===active&&
+   (state.fixed===true?active&&state.continuous===true&&state.bootProfile==='fixed2800-v3d1050':
+     (state.fixed===false||state.fixed===undefined)&&state.bootProfile===(active?'cpu2800-v3d1050':'werk'));
  function manualReturn(reason){
    dialog('Spieltakt prüfen',reason+' Speichere offene Daten, bevor du zum Werkstakt zurückkehrst.',
      [['dismiss','Schließen'],['os:gameclock:return','Zurück zum Werkstakt']]);
@@ -60,13 +62,14 @@ const osGameClock=(()=>{
    }
    // A continuous profile at stock speed can be in maintenance or a
    // safety fallback. Never replace that decision with a one-shot boot.
-   if(state?.continuous===true&&state.active===false){
+   if((state?.continuous===true||state?.fixed===true)&&state.active===false){
+     const name=state.fixed===true?'Festtakt':'Dauerboost';
      if(plan.kind==='benchmark'){
-       dialog('Dauerboost nicht aktiv','Prüfe System → Konsole → Übertaktung. Den normalen 3D-Test kannst du direkt starten.',
+       dialog(name+' nicht aktiv','Prüfe System → Konsole → Übertaktung. Den normalen 3D-Test kannst du direkt starten.',
          [cancel,['os:oc-status','Einstellung öffnen']]);
        return true;
      }
-     show('Dauerboost ist nicht aktiv. Start ohne Neustart.');
+     show(name+' ist nicht aktiv. Start ohne Neustart.');
      return false;
    }
    const active=session||state?.active===true;
@@ -90,7 +93,8 @@ const osGameClock=(()=>{
        return true;
      }
      if(!plan.id){
-       dialog('3D-Test mit Spieltakt',active?'Der Test startet ohne Neustart. '+duration:
+       const note=state.fixed===true?'Das Festtaktprofil bleibt nach dem Test eingestellt.':duration;
+       dialog('3D-Test mit Spieltakt',active?'Der Test startet ohne Neustart. '+note:
          'Zwei Neustarts sind nötig. Nach deiner Bestätigung startet der Pi in den Test und danach mit Werkstakt. Speichere vorher offene Daten.',
          [['os:gameclock:1080','1080p wählen'],['os:gameclock:720','720p optional'],cancel]);
        pending={panel:modal.firstChild,plan,allowed:false};

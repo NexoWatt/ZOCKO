@@ -202,7 +202,7 @@ function osAction(cmd){
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
  if(cmd==='video-driver'||cmd.startsWith('video-driver:'))return osVideoDriver.action(cmd);
- if(['oc-status','oc-on','oc-off','oc-boost-ask','oc-boost'].includes(cmd))return osConsoleClock.action(cmd);
+ if(['oc-status','oc-on','oc-off','oc-boost-ask','oc-boost','oc-fixed-ask','oc-fixed'].includes(cmd))return osConsoleClock.action(cmd);
  if(cmd.startsWith('hdmi-'))return osSystem.hdmi(cmd);
  if(cmd==='benchmark')return osSystem.benchmark();
  if(cmd.startsWith('section:'))return osSystem.jump(cmd.slice(8));

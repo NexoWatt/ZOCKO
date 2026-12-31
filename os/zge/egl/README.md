@@ -7,6 +7,7 @@ Der Starter wählt die Bibliothek nur für passende lokale Spiele auf dem Pi 5. 
 Nach der ersten erfolgreichen Bildübergabe prüft die Bibliothek, ob V3D rendert. Die Optimierung benötigt OpenGL ES ab 3.0 oder Desktop-OpenGL ab 3.2 und die zugehörigen Sync-Funktionen. Auflösung, Texturen und das vom Spiel gesetzte VSync-Intervall bleiben erhalten.
 
 - ZGE setzt zunächst pro Bild eine GPU-Marke und prüft sie zwei Bildübergaben später. Sind 16 Marken in Folge sofort fertig, setzt ZGE nur noch bei jedem vierten Bild eine neue Marke. Bereits gesetzte Marken werden weiter nach zwei Bildern geprüft.
+- Ein einzelner Aufruf von `glClientWaitSync` prüft die Marke und wartet bei Bedarf. War die Marke bereits fertig, kehrt der Aufruf sofort zurück. Die gesonderte Abfrage mit einer Frist von null entfällt.
 - Ist eine geprüfte Marke offen, setzt ZGE ab diesem Bild wieder bei jedem Bild eine Marke. Bei anhaltendem Rückstau liegen höchstens vier Bildübergaben zwischen zwei Prüfungen. Kurze Lastspitzen zwischen zwei Stichproben können unentdeckt bleiben.
 - Bei einer offenen Marke fordert ZGE einmal bis zu 1 ms Wartezeit an. Laufen zwei solche Fristen nacheinander ab, sinkt die angeforderte Frist auf 0,25 ms, bis wieder eine Marke rechtzeitig fertig wird. Die tatsächliche Wartezeit hängt auch vom Betriebssystem ab.
 
@@ -39,5 +40,9 @@ Für den Vergleich mit ZGE 0.4.0 aus dem Git-Tag `v0.12.33` wurde der EGL-Code b
 | Alle Wartefristen laufen ab, Summe der angeforderten Zeitlimits | 597 ms | 150,75 ms |
 
 Die erste Bildübergabe dient der Erkennung. Die Zeitlimits sind Vorgaben an den Treiber. Aus diesen Zahlen lassen sich weder der FPS-Gewinn noch die Eingabeverzögerung auf dem Pi ableiten.
+
+Gegenüber dem Stand von `present.c` aus `d24225f` (0.12.34) sinkt bei derselben Simulation die Anzahl der Aufrufe von `glClientWaitSync`. Bei 600 erfolgreichen Bildübergaben und durchgehend beschäftigter GPU sind es 597 statt 1.194 Aufrufe. Bei stets sofort fertigen Marken bleibt es bei 162 Aufrufen. Die Zahl der gesetzten Marken und die Wartefristen bleiben in beiden Fällen gleich.
+
+Der P95-Ringpuffer belegt 512 statt 1.024 Byte pro Thread. Vor Ablauf der ersten Sekunde passen die gerundeten Abstände in 16 Bit. Der letzte Abstand kann länger sein und fließt mit 32 Bit direkt in die Auswahl der bis zu 13 größten Werte ein. Die Tests vergleichen das Ergebnis mit vollständig sortierten Messreihen, auch nach mehreren Pufferumläufen und bei langen Pausen. Bei beiden ARM64-Bibliotheken sinkt der Speicherbedarf des TLS-Segments laut `readelf -lW` von 1.128 auf 616 Byte pro Thread.
 
 Im Projektstamm führt `python3 -B os/zge/egl/test_egl.py -v` die Tests mit einem simulierten Grafikgerät und dem lokalen C-Compiler aus. Mit `clang-19` und `ld.lld-19` im Suchpfad prüft der Test zusätzlich den reproduzierbaren ARM64-Bau und erkennt eine beschädigte Ausgabedatei. Ein Praxistest am Pi 5 bleibt erforderlich.

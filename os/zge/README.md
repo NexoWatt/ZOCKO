@@ -35,6 +35,15 @@ sh benchmark/gles/build.sh
 sh benchmark/vulkan/build.sh
 ```
 
+Die aktualisierte ARM64-Probe für GLES und Zink wurde separat mit Clang 19 und LLD 19 für Debian 13 gebaut. Für einen passenden ARM64-Sysroot in `$RT` und die Debian-Clang-Header unter `$RT/usr/lib/llvm-19/lib/clang/19` lautet der Aufruf
+
+```sh
+CC=clang-19 \
+CFLAGS="--target=aarch64-linux-gnu -mcpu=cortex-a76 --sysroot=$RT --gcc-toolchain=$RT/usr -resource-dir=$RT/usr/lib/llvm-19/lib/clang/19 -fuse-ld=lld -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Werror" \
+LDFLAGS="-pie -Wl,--as-needed,-z,now,-z,relro,-z,noexecstack,--build-id=sha1" \
+sh benchmark/gles/build.sh
+```
+
 Für ein neues Archiv das erzeugte zge-mesa sowie die beiden Programme als zge-tools/bin/glprobe und zge-tools/bin/vkprobe in einem leeren Ausgabeordner zusammenführen. Im Ausgabeordner ausführen.
 
 ```sh

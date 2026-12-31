@@ -75,9 +75,26 @@ class Meter(unittest.TestCase):
         self.assertEqual(measured['Drosselung'],'Keine')
         self.assertEqual(values(self.record,dict(sample,throttled=4))['Drosselung'],'Aktiv')
         self.assertEqual(values(self.record,dict(sample,throttled=1))['Drosselung'],'Unterspannung')
-        self.assertEqual(hud.usage((100,5),(120,10)),75)
-        self.assertIsNone(hud.usage(None,(120,10)))
-        self.assertIsNone(hud.usage((20,5),(10,0)))
+        self.assertEqual(measured['Lüfter'],'— U/min')
+
+    def test_v3d_render_usage_and_stalled_fan(self):
+        import pi
+        device = Mock()
+        device.render_ticks.side_effect = [('renderD128',1000,70,100), ('renderD128',1200,73,250), None, None]
+        drm = self.live.parent/'renderD128'
+        (drm/'device').mkdir(parents=True)
+        before, value, render = hud.gpu_load(pi,device,drm,None)
+        self.assertTrue(render)
+        self.assertIsNone(value)
+        current, value, render = hud.gpu_load(pi,device,drm,before)
+        self.assertEqual(value,75)
+        labels = {k:(v,t) for k,v,t in hud.rows(self.record,
+                  dict(v3d_mhz=1048,temp_c=61,fan_rpm=0),None,value,render)}
+        self.assertEqual(labels['V3D Render'][0],'1048 MHz  ·  75 %')
+        self.assertEqual(labels['Lüfter'],('0 U/min','warning'))
+        self.assertEqual(hud.gpu_load(pi,device,drm,current),(None,None,False))
+        (drm/'device/gpu_busy_percent').write_text('40')
+        self.assertEqual(hud.gpu_load(pi,device,drm,None),(None,40,False))
 
     def test_p95_measured_missing_and_faulted(self):
         def interval(**fields):

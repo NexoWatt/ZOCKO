@@ -455,6 +455,22 @@ class DriverTest(unittest.TestCase):
         self.assertTrue(drv.prepare(env:={},self.core()))
         self.observe(env,0)
 
+    def test_auto_compares_drivers_within_each_clock_profile(self):
+        self.auto_setup()
+        # Matching the Pi tests, gains can differ between firmware profiles.
+        # Only the short benchmarks should drive the decision, never a stress run.
+        self.write_report(self.report(gles=(7790,5580,5520)))
+        boost=dict(self.report(gles=(5100,5120,5200)),boot_profile='cpu2800-v3d1050')
+        self.write_report(boost,'20261230-215001-abcdefgh')
+        for profile, expected in (('werk',True), ('cpu2800-v3d1050',False), ('fixed2800-v3d1050',False), ('werk',True)):
+            self.boot.return_value=('boot_profile',profile)
+            env={}
+            self.assertEqual(drv.prepare(env,self.core()),expected)
+            if expected:
+                self.observe(env,0)
+            else:
+                self.assertNotIn('ZGE_DRIVER',env)
+
     def test_auto_latest_results_resolution_and_profile(self):
         self.auto_setup()
         path=self.write_report(self.report(720))
@@ -499,6 +515,7 @@ class DriverTest(unittest.TestCase):
                 lambda d:d.update(version='stale'),
                 lambda d:d.update(manifest='bad'),
                 lambda d:d['settings'].update(stress=True),
+                lambda d:d['settings'].update(combined=True),
                 lambda d:d['settings'].update(rounds=1),
                 lambda d:d['summary']['gles'].update(monitoring_complete=False),
                 lambda d:d['summary']['gles']['median_p95_ms'].update(zge=1),
@@ -568,6 +585,8 @@ class DriverTest(unittest.TestCase):
             channel.recv.return_value=b'{"ok":true,"bootProfile":"werk"}'
             self.assertEqual(drv._boot(),('boot_profile','werk'))
             channel.sendall.assert_called_once_with(b'{"action":"oc-status"}')
+            channel.recv.return_value=b'{"ok":true,"bootProfile":"fixed2800-v3d1050"}'
+            self.assertEqual(drv._boot(),('boot_profile','fixed2800-v3d1050'))
             channel.recv.return_value=b'{"ok":true,"bootProfile":"unbekannt"}'
             boot='01234567-89ab-cdef-0123-456789abcdef'
             with patch.object(Path,'read_text',return_value=boot):
@@ -581,9 +600,10 @@ class DriverTest(unittest.TestCase):
         return drv.request(dict(action="video-driver-benchmark",task=task,**kwargs))
 
     def test_probe_inputs(self):
-        for task in ('1080p',720,'--help',None,'','/tmp/file'):
+        for task in ('1080p',720,'--help',None,'','/tmp/file','combo720','combo','combo1080 --frames 30'):
             self.assertFalse(self.bench(task)['ok'])
         self.assertFalse(self.bench('720',path='file')['ok'])
+        self.assertFalse(self.bench('stress1080',combined=True)['ok'])
         self.assertTrue(self.bench('status')['ok'])
         self.os.real=0
         self.assertFalse(self.bench('status')['ok'])
@@ -634,6 +654,19 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(len(self.bench('status')['lines']),9)
         self.assertTrue(self.bench('status')['stress'])
         self.assertEqual(self.bench('status')['height'],'720')
+        self.assertFalse(self.bench('status')['combined'])
+
+        self.assertTrue(self.bench('combo1080')['running'])
+        self.assertEqual(spawn.call_args.args[0][-8:],
+                         ['--height','1080','--frames','120','--rounds','3','--stress','--combined'])
+        self.assertTrue(self.bench('status')['combined'])
+        self.assertFalse(self.bench('1080')['ok'])
+        proc.returncode=0
+        proc.communicate.return_value=('P95 in ms\nKombitest\n','')
+        drv._probe_done(proc,worker.call_args.kwargs["args"][1])
+        self.assertEqual(self.bench('status'),dict(ok=True,running=False,height='1080',stress=True,
+                                                 combined=True,lines=['P95 in ms','Kombitest']))
+        self.assertEqual(self.status()['mode'],'once')
 
     def test_missing_probe(self):
         with patch.object(drv,'PROBE',drv.RETRO/'missing'):

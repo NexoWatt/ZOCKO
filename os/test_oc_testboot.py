@@ -29,6 +29,7 @@ with patch.dict(sys.modules, usb_update=SimpleNamespace(), android_boot=android,
     import zocko_os as daemon
 
 ON = {"action": "oc-on", "confirm": "yes"}
+FIXED_ON = {"action": "oc-fixed", "confirm": "yes"}
 BOOST_ON = {"action": "oc-boost", "confirm": "yes"}
 OFF = {"action": "oc-off", "confirm": "yes"}
 STATUS = {"action": "oc-status"}
@@ -72,7 +73,7 @@ class TestBoot(unittest.TestCase):
         # ota.confirm() hard-codes /run/healthy. Redirect every such access.
         self.bind(patch.object(ota, "Path", side_effect=lambda path:
                                self.run/Path(path).name if str(path).startswith("/run/") else Path(path)))
-        self.bind(patch.multiple(oc, PI=pi, DT=self.dt, VCIO=home/"vcio"))
+        self.bind(patch.multiple(oc, PI=pi, DT=self.dt, VCIO=home/"vcio", HWMON=home/"hwmon"))
         self.bind(patch.object(os, "sync"))
         self.reboot = self.bind(patch.object(subprocess, "run"))
         self.set_clock(2400, 960)
@@ -161,6 +162,135 @@ class TestBoot(unittest.TestCase):
         self.assertFalse(daemon.dispatch(GAME)["ok"])
         self.assertFalse(self.flag.exists() or self.once.exists())
         self.assertEqual(self.test.read_bytes(), slots.config(self.slot))
+
+    def start_fixed(self):
+        self.assertEqual(daemon.dispatch(FIXED_ON), {"ok":True, "reboot":True, "enabled":True})
+        self.assertTrue(self.flag.exists())
+        self.assertEqual(self.cfg.read_bytes(), slots.config(self.slot))
+        raw = self.test.read_bytes()
+        self.assertEqual(raw, oc.profile(self.slot, fixed=True))
+        self.assertEqual(len(raw), 512)
+        self.assertNotEqual(raw, oc.profile(self.slot))
+        self.assertIn(b"[board-type=0x17]\narm_freq=2800\narm_freq_min=2800\nv3d_freq=1050\nv3d_freq_min=1050\n[all]",raw)
+        for option in (b"force_turbo", b"over_voltage", b"temp_limit", b"gpu_freq"):
+            self.assertNotIn(option,raw)
+
+    def verify_fixed(self):
+        self.clock.side_effect = lambda tag, ident: 700 if tag == oc.MEASURED else {3:2800, 5:1050}[ident]
+        self.assertTrue(self.next_boot(True)["ok"])
+        state = daemon.dispatch(STATUS)
+        self.assertEqual(state["bootProfile"], "fixed2800-v3d1050", state)
+        for prop in ("fixed", "enabled", "active", "continuous", "verified", "canDisable"):
+            self.assertIs(state[prop], True)
+        self.assertEqual([state[k] for k in ("cpuMinMHz","v3dMinMHz","cpuNowMHz","v3dNowMHz")],
+                         [2800,1050,700,700])
+        self.assertEqual(daemon.dispatch(RESUME)["token"], "")
+        self.assertTrue(all(oc.blocked(action) for action in oc.PROTECTED))
+        self.assertFalse(daemon.dispatch(GAME)["ok"])
+
+    def test_fixed_confirmed_slots_clean_rearm_and_off(self):
+        for slot in "AB":
+            self.load(slot)
+            self.assertIs(daemon.dispatch(STATUS)["fixed"], False)
+            self.start_fixed()
+            self.verify_fixed()
+            self.stock_after()
+            self.assertEqual(self.test.read_bytes(), oc.profile(slot, fixed=True))
+            self.verify_fixed()
+            self.assertTrue(daemon.dispatch(OFF)["reboot"])
+            self.stock_after()
+            self.assertEqual(self.test.read_bytes(), slots.config(slot))
+            self.assertFalse(daemon.dispatch(STATUS)["fixed"] or self.flag.exists())
+
+    def test_fixed_reject_wrong_missing_bounds_or_sector(self):
+        for error in ("minimum", "unknown", "sector", "upper", "thermal"):
+            with self.subTest(error=error):
+                self.start_fixed()
+                if error=="sector":
+                    self.test.write_bytes(oc.profile("A"))
+                def value(tag, ident):
+                    if tag==oc.MIN_CLOCK and ident==5 and error in ("minimum","unknown"):
+                        return 500 if error=="minimum" else None
+                    if tag==oc.MAX_CLOCK and ident==3 and error=="upper":return 2400
+                    return {3:2800, 5:1050}[ident]
+                self.clock.side_effect=value
+                with patch.object(hardware,"_temperature",return_value=76 if error=="thermal" else 45):
+                    self.assertTrue(self.next_boot(True)["ok"])
+                self.assertTrue(self.u.busy)
+                self.assertFalse(daemon.dispatch(STATUS)["verified"])
+                self.stock_after()
+                self.assert_boost_paused()
+                state = daemon.dispatch(STATUS)
+                self.assertTrue(state["fixed"])
+                if error in ("upper","minimum","unknown"):
+                    self.assertIn("Mindest- oder Höchstwerte",state["message"])
+                if error=="thermal":
+                    self.assertIn("Temperatur",state["message"])
+                self.assertTrue(daemon.dispatch(OFF)["ok"])
+
+    def test_stopped_fan_at_sixty_denies_boost_and_pauses_after_restart(self):
+        fan=oc.HWMON/"hwmon1"
+        fan.mkdir(parents=True)
+        (fan/"name").write_text("pwmfan\n")
+        (fan/"fan1_input").write_text("0\n")
+        hardware._temperature=lambda:61
+        self.assertIn("Lüfter",daemon.dispatch(STATUS)["message"])
+        self.assertFalse(daemon.dispatch(FIXED_ON)["ok"])
+        self.assertFalse(self.flag.is_file() or self.reboot.called)
+        hardware._temperature=lambda:46
+        self.start_fixed()
+        hardware._temperature=lambda:60
+        self.assertTrue(self.next_boot(True)["ok"])
+        self.assertTrue(self.u.busy)
+        (fan/"fan1_input").write_text("3100\n")
+        self.stock_after()
+        self.assert_boost_paused()
+        self.assertIn("Lüfter",daemon.dispatch(STATUS)["message"])
+
+    def test_fixed_ota_and_failure_recovery(self):
+        self.start_fixed()
+        self.verify_fixed()
+        self.assertTrue(daemon.dispatch(RETURN)["reboot"])
+        self.stock_after()
+        self.assertTrue(daemon.dispatch(STATUS)["fixed"])
+        self.test.write_bytes(slots.config("B"))
+        ota.publish_ready("B")
+        self.assertFalse(daemon.dispatch(FIXED_ON)["ok"])
+        ota.arm_trial("A","B","ready")
+        self.slot="B"
+        (self.run/"slot").write_text("B")
+        with patch.object(ota,"promote_previous"):
+            self.assertTrue(self.next_boot(True)["ok"])
+        self.assertTrue(daemon.dispatch(STATUS)["fixed"])
+        self.assertFalse(self.flag.exists())
+        self.stock_after()
+        self.verify_fixed()
+        self.stock_after(phase="crash")
+        self.assert_boost_paused()
+        self.request_boost()
+        self.boot_boost()
+        self.assertFalse(daemon.dispatch(STATUS)["fixed"])
+
+    def test_fixed_only_via_confirmed_profile(self):
+        for request in ({"action":"oc-fixed"},dict(FIXED_ON,confirm=True),
+                        dict(FIXED_ON,min=2800),dict(BOOST_ON,fixed=True),dict(GAME,fixed=True)):
+            self.assertFalse(daemon.dispatch(request)["ok"])
+        with self.u.transfer_guard():
+            self.assertFalse(daemon.dispatch(FIXED_ON)["ok"])
+        for bogus in (1,"yes",False,None):
+            ota.save_record(oc.BOOST,{"phase":"active","fixed":bogus})
+            self.assertFalse(daemon.dispatch(FIXED_ON)["ok"])
+        self.assertFalse(self.flag.exists() or self.reboot.called)
+
+    def test_fixed_never_consumes_game_intent(self):
+        self.enable()
+        self.game()
+        self.test.write_bytes(oc.profile("A",fixed=True))
+        self.set_clock(2800,1050)
+        self.assertTrue(self.next_boot(True)["ok"])
+        self.assertFalse(daemon.dispatch(STATUS)["verified"])
+        self.assertEqual(daemon.dispatch(RESUME)["token"],"")
+        self.assertTrue(self.u.busy)
 
     def test_boost_rearms_once_after_clean_shutdown(self):
         self.request_boost()
@@ -391,6 +521,7 @@ class TestBoot(unittest.TestCase):
         status = daemon.dispatch(STATUS)
         self.assertTrue(status["continuous"] and status["enabled"])
         self.assertFalse(status["active"] or status["canBoost"] or self.flag.exists())
+        self.assertIn("Energie → Neu starten", status["message"])
         self.assertEqual(self.cfg.read_bytes(), slots.config("B"))
         self.assertEqual(self.test.read_bytes(), slots.config("B"))
         self.assertEqual(self.reboot.call_count, 2)
@@ -574,8 +705,11 @@ class TestBoot(unittest.TestCase):
             self.clock.assert_any_call(oc.MEASURED, 5)
             android.property_call.assert_called_once_with(0x30046)
             alt.read.assert_not_called()
+            alt.arm_mhz.assert_not_called()
+            alt.v3d_mhz.assert_not_called()
             self.clock.side_effect = lambda tag, ident: None
             android.property_call.side_effect = android.Unavailable("no firmware")
+            alt.arm_mhz.return_value = alt.v3d_mhz.return_value = None
             alt.read.return_value = None
             self.assertEqual(daemon.dispatch(SAMPLE), dict(ok=True, cpuNowMHz=None,
                              v3dNowMHz=None, throttled=None, tempC=47))
@@ -585,6 +719,27 @@ class TestBoot(unittest.TestCase):
             self.assertEqual(daemon.dispatch(SAMPLE)["throttled"], 0)
             self.assertIsNone(oc._sensors()["throttled"])
             self.assertEqual(alt.read.call_count, 3)
+        self.reboot.assert_not_called()
+
+    def test_clock_fallback_is_display_only_and_never_grants_boost(self):
+        alt = Mock()
+        self.bind(patch.dict(sys.modules, pi_throttled=alt))
+        alt.arm_mhz.return_value, alt.v3d_mhz.return_value = 2800, 1050
+        self.clock.side_effect = lambda tag, ident: 1500 if (tag, ident) == (oc.MEASURED, 3) else None
+        first = daemon.dispatch(SAMPLE)
+        self.assertEqual((first["cpuNowMHz"], first["v3dNowMHz"]), (1500, 1050))
+        alt.arm_mhz.assert_not_called()
+        alt.v3d_mhz.assert_called_once_with()
+        self.clock.side_effect = lambda *_: None
+        android.property_call = Mock(side_effect=android.Unavailable("no firmware"))
+        alt.read.return_value = 0
+        self.assertEqual(daemon.dispatch(SAMPLE)["throttled"], 0)
+        status = daemon.dispatch(STATUS)
+        self.assertEqual((status["cpuNowMHz"], status["v3dNowMHz"]), (2800, 1050))
+        self.assertEqual((status["cpuMHz"], status["v3dMHz"], status["throttled"]), (None, None, None))
+        self.assertFalse(status["verified"] or status["canBoost"] or status["canEnable"])
+        alt.read.assert_called_once_with()
+        self.assertTrue(all(v is None for k, v in oc._sensors().items() if k != "tempC"))
         self.reboot.assert_not_called()
 
     def test_sample_rejects_foreign_boards_and_arguments(self):

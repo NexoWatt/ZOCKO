@@ -20,21 +20,30 @@ import slots
 PI = Path("/etc/pi5")
 DT = Path("/proc/device-tree")
 VCIO = Path("/dev/vcio")
+HWMON = Path("/sys/class/hwmon")
+FAN_STOPPED = "Lüfter meldet 0 U/min ab 60 °C. Kühlung prüfen."
+FIXED_FAILURES = {
+    "limits": "Die Firmware hat die Mindest- oder Höchstwerte für CPU und V3D nicht bestätigt.",
+    "fan": FAN_STOPPED,
+    "protection": "Temperatur oder Versorgung beim Start unsicher oder nicht messbar.",
+}
 # Pin only the two approved 512-byte factory sectors, independent of OS version.
 STOCK = {
     "A": "2ef653c5faf82cb9d3be225e76a5aa3c83c4542aa15860dbab641cd6ec8390c4",
     "B": "2fa241ee3c10286261d85dbb21093770004c453db63cfbfb3594555475a06d0c",
 }
 PROFILE = b"# ZOCKO OC 1\n[all]\n[board-type=0x17]\narm_freq=2800\nv3d_freq=1050\n[all]\n#"
+FIXED_PROFILE = PROFILE.replace(b"arm_freq=2800\n", b"arm_freq=2800\narm_freq_min=2800\n").replace(
+    b"v3d_freq=1050\n", b"v3d_freq=1050\nv3d_freq_min=1050\n")
 PROTECTED = ("ota-install", "ota-usb-install", "ota-apply", "ota-rollback", "ota-grow", "android-boot")
 UPDATE = ("Systemprüfung, Update oder Teststart noch nicht abgeschlossen. Deine Wahl bleibt erhalten. "
           "Spieltakt und Änderungen sind vorübergehend gesperrt.")
 NORMAL = "Für diese Aktion zuerst mit Werkstakt neu starten."
-AFTER_UPDATE = ("Deine Wahl bleibt erhalten. Nach dem Update-Teststart für Spieltakt oder Änderungen "
-                "einmal normal neu starten.")
+AFTER_UPDATE = ("Beim Update-Teststart ist der Spieltakt gesperrt. Deine Wahl bleibt erhalten. "
+                "Wähle nach Abschluss des Updates einmal Energie → Neu starten.")
 UNSAFE = "Startdateien oder Slot stimmen nicht mit dem bestätigten System überein."
 ERRORS = (OSError, ValueError, ota.Failure, subprocess.SubprocessError)
-MAX_CLOCK, MEASURED = 0x30004, 0x30047
+MAX_CLOCK, MIN_CLOCK, MEASURED = 0x30004, 0x30007, 0x30047
 PREF = "game-clock.json"
 INTENT = "game-clock-once.json"
 BOOST = "game-clock-boost.json"
@@ -77,20 +86,34 @@ def _enabled():
     return pref["enabled"]
 
 
-def _boost():
-    # Keep the existing preference backward compatible. Only explicit
-    # opt-in via oc-boost may extend it to the menu and subsequent boots.
+def _boost_record():
+    # Keep the original format for dynamic boost. Only an explicit oc-fixed
+    # confirmation may add the higher minimum clocks to the saved preference.
     record = _record(BOOST)
     if not record:
-        return ""
-    ota.check(set(record) == {"phase"} and record["phase"] in
-              ("starting", "active", "maintenance", "armed", "paused"), UNSAFE)
-    return record["phase"]
+        return record
+    ota.check(record.get("phase") in ("starting", "active", "maintenance", "armed", "paused"), UNSAFE)
+    if "fixed" in record:
+        ota.check(record["fixed"] is True, UNSAFE)
+    if "reason" in record:
+        ota.check(record.get("fixed") and record["phase"] == "paused"
+                  and isinstance(record["reason"], str) and record["reason"] in FIXED_FAILURES, UNSAFE)
+    ota.check(set(record) <= {"phase", "fixed", "reason"}, UNSAFE)
+    return record
 
 
-def _phase(value):
+def _boost():
+    return _boost_record().get("phase", "")
+
+
+def _phase(value, *, fixed=None, reason=None):
     _private()
-    ota.save_record(BOOST, {"phase":value})
+    if fixed is None:
+        fixed = _boost_record().get("fixed", False)
+    record = {"phase":value, "fixed":True} if fixed else {"phase":value}
+    if value == "paused" and fixed and reason in FIXED_FAILURES:
+        record["reason"] = reason
+    ota.save_record(BOOST, record)
 
 
 def _clean_shutdown(slot):
@@ -111,11 +134,13 @@ def _discard():
     ota.forget_record(INTENT)
 
 
-def profile(slot):
+def profile(slot, *, fixed=False):
     ota.check(slot in STOCK, UNSAFE)
     raw = slots.config(slot)
     ota.check(len(raw) == 512 and hashlib.sha256(raw).hexdigest() == STOCK[slot], UNSAFE)
-    return (raw[:raw.rindex(b"#")] + PROFILE).ljust(511, b" ") + b"\n"
+    data = raw[:raw.rindex(b"#")] + (FIXED_PROFILE if fixed else PROFILE)
+    ota.check(len(data) <= 511, UNSAFE)
+    return data.ljust(511, b" ") + b"\n"
 
 
 def _board():
@@ -147,7 +172,7 @@ def _pending():
 
 def _clock(tag, ident):
     # Read-only property channel, clock IDs 3 (ARM) and 5 (V3D).
-    if tag not in (MAX_CLOCK, MEASURED) or ident not in (3, 5):
+    if tag not in (MAX_CLOCK, MIN_CLOCK, MEASURED) or ident not in (3, 5):
         return None
     packet = struct.pack("<8I", 32, 0, tag, 8, 4, ident, 0, 0)
     try:
@@ -178,8 +203,43 @@ def _sample():
                 tempC=hardware._temperature(), throttled=flags)
 
 
-def _sensors():
-    return dict(cpuMHz=_clock(MAX_CLOCK, 3), v3dMHz=_clock(MAX_CLOCK, 5), **_sample())
+def _sensors(*, fixed=False):
+    values = dict(cpuMHz=_clock(MAX_CLOCK, 3), v3dMHz=_clock(MAX_CLOCK, 5), **_sample())
+    if fixed:
+        values.update(cpuMinMHz=_clock(MIN_CLOCK, 3), v3dMinMHz=_clock(MIN_CLOCK, 5))
+    return values
+
+
+def _confirmed(values, fixed):
+    # Confirm the firmware limits. Never substitute a target or one instant
+    # of measured frequency for the configured minimum.
+    return (values["cpuMHz"] == 2800 and values["v3dMHz"] == 1050 and
+            (not fixed or (values.get("cpuMinMHz") == 2800 and values.get("v3dMinMHz") == 1050)))
+
+
+def _display_clocks(sample):
+    """Fill missing instantaneous readings only after all permission checks."""
+    if sample["cpuNowMHz"] is None or sample["v3dNowMHz"] is None:
+        import pi_throttled
+        if sample["cpuNowMHz"] is None:
+            sample["cpuNowMHz"] = pi_throttled.arm_mhz()
+        if sample["v3dNowMHz"] is None:
+            sample["v3dNowMHz"] = pi_throttled.v3d_mhz()
+
+
+def _fan_stopped(temp):
+    # The Pi fan may be stopped at idle. A missing tachometer is not a
+    # positive stall reading, e.g. with an externally powered cooler.
+    if temp is None or temp < 60:
+        return False
+    for chip in HWMON.glob("hwmon[0-9]*"):
+        try:
+            if ((chip/"name").read_text().strip() in ("pwmfan", "pwm_fan", "cooling_fan")
+                    and (chip/"fan1_input").read_text().strip() == "0"):
+                return True
+        except (OSError, UnicodeError):
+            continue
+    return False
 
 
 def _safe(values):
@@ -187,6 +247,7 @@ def _safe(values):
               "Temperatur oder Versorgung nicht prüfbar.")
     ota.check(0 < values["tempC"] < 70 and not values["throttled"] & 0x1ffff,
               "Vor dem Test abkühlen lassen und Stromversorgung prüfen.")
+    ota.check(not _fan_stopped(values["tempC"]), FAN_STOPPED)
 
 
 def _read(name):
@@ -202,8 +263,12 @@ def _inspect(slot):
     stock = slots.config(slot)
     ota.check(_read("config.txt") == stock, UNSAFE)
     test = _read("tryboot.txt")
-    ota.check(test in (stock, target), UNSAFE)
-    return test == target
+    ota.check(test in (stock, target, profile(slot, fixed=True)), UNSAFE)
+    return test != stock
+
+
+def _fixed_sector(slot):
+    return _read("tryboot.txt") == profile(slot, fixed=True)
 
 
 def _idle(updates):
@@ -213,7 +278,7 @@ def _idle(updates):
 
 def status(updates):
     out = dict(ok=True, supported=False, active=False, verified=False, bootProfile="unbekannt",
-               continuous=False, paused=False, canBoost=False,
+               continuous=False, paused=False, canBoost=False, fixed=False,
                gameOnly=True, enabled=None, canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
                cpuNowMHz=None, v3dNowMHz=None, tempC=None, throttled=None,
                message="Nur für Raspberry Pi 5 Model B unter ZOCKO OS.")
@@ -225,7 +290,9 @@ def status(updates):
         # saved preference belongs to /data, independent of either boot file.
         phase = None
         try:
-            phase = _boost()
+            record = _boost_record()
+            phase = record.get("phase", "")
+            out["fixed"] = record.get("fixed", False)
             out["enabled"] = _enabled()
             out.update(continuous=bool(phase), paused=phase=="paused")
         except ERRORS:
@@ -235,16 +302,16 @@ def status(updates):
             if out["enabled"] is not None:
                 out.update(message=UPDATE)
             return out
-        out.update(_sensors())
+        out.update(_sensors(fixed=out["fixed"]))
         slot = (ota.RUN/"slot").read_text().strip()
         trial = _trial()
         ours = _inspect(slot)
         active = trial and ours
         verified = (active and phase in ("", "active")
-                    and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050)
+                    and _fixed_sector(slot) == out["fixed"] and _confirmed(out, out["fixed"]))
         out.update(active=active, verified=verified)
         if verified:
-            out["bootProfile"] = "cpu2800-v3d1050"
+            out["bootProfile"] = "fixed2800-v3d1050" if out["fixed"] else "cpu2800-v3d1050"
         elif not ours:
             out["bootProfile"] = "werk"
         if out["enabled"] is None:
@@ -252,14 +319,17 @@ def status(updates):
         _idle(updates)
         if active:
             out.update(canDisable=True, message=(
+                "Festtakt aktiv. Firmware bestätigt die Taktgrenzen." if verified and out["fixed"] else
                 "Spieltakt aktiv. Firmware bestätigt beide Höchstwerte." if verified else
                 "Spieltakt nicht bestätigt. Zum Werkstakt zurückkehren."))
         elif trial or ours:
             out.update(message=AFTER_UPDATE if trial else NORMAL)
         elif out["continuous"]:
+            name = "Festtakt" if out["fixed"] else "Dauerboost"
+            detail = FIXED_FAILURES.get(record.get("reason"), "Start oder Schutzwerte nicht bestätigt. Vor einem neuen Versuch prüfen.")
             out.update(canDisable=True, message=(
-                "Dauerboost pausiert. Start oder Schutzwerte nicht bestätigt. Bitte vor einem neuen Versuch prüfen."
-                if out["paused"] else "Für Wartung mit Werkstakt gestartet. Dauerboost bleibt gespeichert."))
+                f"{name} pausiert. {detail}"
+                if out["paused"] else f"Für Wartung mit Werkstakt gestartet. {name} bleibt gespeichert."))
             _safe(out)
             out["canBoost"] = True
         elif out["enabled"]:
@@ -273,6 +343,8 @@ def status(updates):
         out.update(message=str(exc))
     except ERRORS:
         out.update(message="Pi-Startzustand nicht prüfbar.")
+    if out["supported"] and out["bootProfile"] != "unbekannt":
+        _display_clocks(out)
     return out
 
 
@@ -307,13 +379,14 @@ def healthy(updates, *, ota_trial=False):
         ours = _inspect(slot)
         if trial and not ours:
             return
-        phase = _boost()
+        record = _boost_record()
+        phase, fixed = record.get("phase", ""), record.get("fixed", False)
         if ota_trial and not trial and phase:
             # The new system failed before confirmation. Do not mask the
             # rollback with another automatic reboot.
             _phase("paused")
             return
-        if not phase and (trial or not ours):
+        if not phase and (not ours or (trial and not _fixed_sector(slot))):
             return
         with updates.session_marker.open("rb") as session:
             fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -322,19 +395,24 @@ def healthy(updates, *, ota_trial=False):
             if trial:
                 # "starting" is durable BEFORE tryboot. Without positive
                 # confirmation the next normal boot must never try again.
+                reason = None
                 try:
-                    ota.check(phase == "starting" and _enabled(), UNSAFE)
-                    values = _sensors()
+                    ota.check(phase == "starting" and _enabled() and _fixed_sector(slot) == fixed, UNSAFE)
+                    reason = "protection"
+                    values = _sensors(fixed=fixed)
                     _safe(values)
-                    ota.check(values["cpuMHz"] == 2800 and values["v3dMHz"] == 1050, UNSAFE)
+                    reason = "limits"
+                    ota.check(_confirmed(values, fixed), UNSAFE)
+                    reason = None
                     _phase("active")
-                except ERRORS:
+                except ERRORS as exc:
                     with contextlib.suppress(*ERRORS):
-                        _phase("paused")
+                        _phase("paused", reason="fan" if str(exc)==FAN_STOPPED else reason)
                     _switch(updates, "")
                     updates.busy = True
                     return "Schutzprüfung fehlgeschlagen. Neustart mit Werkstakt."
                 return
+            matched = ours and _fixed_sector(slot) == fixed
             _restore(slot)
             if not phase or phase == "paused":
                 return
@@ -343,15 +421,17 @@ def healthy(updates, *, ota_trial=False):
                 _phase("armed")
                 return
             if (phase not in ("active", "armed") or not _clean_shutdown(slot)
-                    or (phase == "active" and not ours) or not _enabled()):
+                    or (phase == "active" and not matched) or not _enabled()):
                 _phase("paused")
                 return
             try:
-                _switch(updates, "", continuous=True)
+                _switch(updates, "", continuous=True, fixed=fixed)
             except ERRORS:
                 _phase("paused")
                 return
             updates.busy = True
+            if fixed:
+                return "Festtakt wird geladen. ZOCKO prüft die Taktgrenzen beim Start."
             return "Dauerboost wird geladen. ZOCKO startet mit Spieltakt."
     except ERRORS:
         # Never interfere with confirmation of a real OTA boot.
@@ -366,7 +446,8 @@ def blocked(action):
             return True
         if not _board() or not _trial():
             return False
-        return _read("tryboot.txt") == profile((ota.RUN/"slot").read_text().strip())
+        slot = (ota.RUN/"slot").read_text().strip()
+        return _read("tryboot.txt") in (profile(slot), profile(slot, fixed=True))
     except ERRORS:
         return True
 
@@ -377,7 +458,8 @@ def _reboot():
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _switch(updates, token, *, continuous=False):
+def _switch(updates, token, *, continuous=False, fixed=False):
+    ota.check(not fixed or (continuous and not token), UNSAFE)
     _idle(updates)
     ota.check(_board(), "Dieses Gerät wird nicht unterstützt.")
     _, _, slot, _, _ = ota.devices()
@@ -411,12 +493,12 @@ def _switch(updates, token, *, continuous=False):
         # The trusted service never receives an executable, path or arguments.
         if continuous:
             _discard()
-            _phase("starting")
+            _phase("starting", fixed=fixed)
             ota.save_record(PREF, {"enabled":True})
         else:
             ota.save_record(INTENT, {"slot":slot, "token":token})
-        _sector(profile(slot))
-        ota.check(_inspect(slot), UNSAFE)
+        _sector(profile(slot, fixed=fixed))
+        ota.check(_inspect(slot) and _fixed_sector(slot) == fixed, UNSAFE)
         _idle(updates)
         _safe(_sensors())
         # os/bin/shutdown consumes only this transient marker and runs
@@ -449,7 +531,7 @@ def _resume(updates):
         if not _inspect(slot):
             return out
         out["active"] = True
-        if _boost():
+        if _boost() or _fixed_sector(slot):
             return out
         try:
             record = _record(INTENT)
@@ -503,6 +585,7 @@ def handle(request, updates):
                     # benchmark sampling. It must never authorize a clock change.
                     import pi_throttled
                     sample["throttled"] = pi_throttled.read()
+                _display_clocks(sample)
                 return dict(ok=True, **sample)
         except ERRORS:
             pass
@@ -516,7 +599,7 @@ def handle(request, updates):
         if (set(request) != {"action", "confirm", "token"} or request["confirm"] != "yes"
                 or not isinstance(request["token"], str) or not TOKEN.fullmatch(request["token"])):
             return {"ok": False, "error": "Spielstart nicht bestätigt."}
-    elif action not in ("oc-on", "oc-off", "oc-boost", "oc-return") or request != {"action":action, "confirm":"yes"}:
+    elif action not in ("oc-on", "oc-off", "oc-boost", "oc-fixed", "oc-return") or request != {"action":action, "confirm":"yes"}:
         return {"ok": False, "error": "Taktwechsel ausdrücklich bestätigen."}
     try:
         # Root daemon dispatches serially. OTA workers and game sessions
@@ -533,11 +616,11 @@ def handle(request, updates):
                 if reboot:
                     updates.busy = True
                 return {"ok":True, "enabled":enable, "reboot":reboot}
-            if action == "oc-boost":
+            if action in ("oc-boost", "oc-fixed"):
                 _private()
                 _enabled()
                 _boost()
-                _switch(updates, "", continuous=True)
+                _switch(updates, "", continuous=True, fixed=action == "oc-fixed")
                 updates.busy = True
                 return {"ok":True, "enabled":True, "reboot":True}
             maintenance = action == "oc-return" and _board() and _trial() and _boost() == "active"

@@ -74,7 +74,7 @@ def screen(root):
 ROW = "os:oc-status"
 STATUS = {"action":"oc-status"}
 NORMAL = dict(ok=True, supported=True, gameOnly=True, enabled=False, active=False,
-              verified=False, canEnable=True, canDisable=False,
+              verified=False, canEnable=True, canDisable=False, fixed=False,
               cpuMHz=2400, v3dMHz=960, cpuNowMHz=1500, v3dNowMHz=500, tempC=47.5, message="")
 ENABLED = dict(NORMAL, enabled=True, canEnable=False, canDisable=True)
 ACTIVE = dict(ENABLED, active=True, verified=True,
@@ -173,13 +173,72 @@ class ClockMenu(unittest.TestCase):
         self.page.wait_for_selector("#modal-title:text('startet neu')")
         self.assertEqual(self.eval("calls"),[STATUS,STATUS,{"action":"oc-boost","confirm":"yes"}])
 
+    def test_fixed_requires_its_own_confirmation(self):
+        state = dict(NORMAL, continuous=False, canBoost=True, bootProfile="werk")
+        self.visit(state)
+        self.eval("dispatchOS('oc-fixed')")
+        self.press("right right a")
+        self.eval("dispatchOS('oc-fixed-ask');dispatchOS('oc-fixed')")
+        self.assertIn("Dauerboost", self.page.inner_text("#modal-title"))
+        self.press("b")
+        self.visit(state)
+        self.press("right right right")
+        self.selected("os:oc-fixed-ask")
+        self.press("a")
+        self.selected("dismiss")
+        text = self.page.inner_text("#popup")
+        for word in ("Festtakt", "2.800 MHz CPU", "1.050 MHz V3D", "Unter- und Obergrenze",
+                     "drosseln", "Instabilität", "Datensicherung", "Kühlung", "Stromversorgung",
+                     "Fehlstart", "Werkstakt", "Updates"):
+            self.assertIn(word, text)
+        self.eval("dispatchOS('oc-boost');dispatchOS('oc-on')")
+        self.press("b")
+        self.eval("dispatchOS('oc-fixed')")
+        self.assertEqual(self.eval("calls"), [STATUS]*2)
+        self.eval("window.change={ok:true,enabled:true,reboot:true}")
+        self.visit(state)
+        self.press("right right right a right")
+        self.selected("os:oc-fixed")
+        self.press("a")
+        self.page.wait_for_selector("#popup p:text('Festtakt wird beim Start geprüft')")
+        self.assertEqual(self.eval("calls"), [STATUS]*3+[{"action":"oc-fixed","confirm":"yes"}])
+
+    def test_fixed_status_pause_and_off(self):
+        self.visit(dict(ENABLED, continuous=True, fixed=True, canBoost=True, bootProfile="werk",
+                        paused=True, message="Fehlstart. Werkstakt aktiv."))
+        self.assertIn("Festtakt · Ein. Fehlstart", self.page.inner_text("#popup p"))
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),
+                         ["Abbrechen","Ausschalten","Dauerboost …","Festtakt fortsetzen …"])
+        self.press("b")
+        self.visit(dict(ACTIVE, continuous=True, fixed=True, bootProfile="fixed2800-v3d1050",
+                        cpuMinMHz=2800, v3dMinMHz=1050, cpuNowMHz=2750, v3dNowMHz=None))
+        text = self.page.inner_text("#popup")
+        for word in ("Festtakt · Ein.", "Taktgrenzen bestätigt", "Minimum 2.800 MHz",
+                     "Minimum 1.050 MHz", "Aktuell 2.750 MHz", "Ist-Takt unbekannt"):
+            self.assertIn(word, text)
+        self.eval("dispatchOS('oc-fixed-ask');dispatchOS('oc-fixed')")
+        self.assertEqual(self.eval("calls"), [STATUS]*2)
+        self.eval("window.change={ok:true,enabled:false,reboot:true}")
+        self.press("right a")
+        self.page.wait_for_selector("#popup p:text('Werkstakt')")
+        self.assertEqual(self.eval("calls.at(-1)"), {"action":"oc-off","confirm":"yes"})
+
+    def test_no_fixed_mode_on_old_host(self):
+        state = dict(NORMAL, continuous=False, canBoost=True, bootProfile="werk")
+        del state["fixed"]
+        self.visit(state)
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),
+                         ["Abbrechen","Ab erstem Spiel","Dauerboost …"])
+        self.eval("dispatchOS('oc-fixed-ask');dispatchOS('oc-fixed')")
+        self.assertEqual(self.eval("calls"), [STATUS])
+
     def test_boost_protection_pause_and_updates(self):
         for label in ("Fehlstart", "Wartung"):
             self.visit(dict(ENABLED, continuous=True, paused=label=="Fehlstart",
                             message=label, canBoost=True, bootProfile="werk"))
             self.assertIn("Dauerboost · Ein. "+label,self.page.locator("#popup p").inner_text())
             self.assertEqual(self.page.locator("#popup button").all_text_contents(),
-                             ["Abbrechen","Ausschalten","Boost fortsetzen …"])
+                             ["Abbrechen","Ausschalten","Boost fortsetzen …","Festtakt …"])
             self.press("b")
         self.visit(dict(ACTIVE, continuous=True))
         self.assertIn("Dauerboost · Ein. Spieltakt aktiv.",self.page.locator("#popup p").inner_text())
@@ -214,6 +273,32 @@ class ClockMenu(unittest.TestCase):
         self.assertEqual(self.eval("calls"),[STATUS,{"action":"oc-off","confirm":"yes"}])
         self.press("a")
         self.selected(ROW)
+
+    def test_blocked_boost_explains_reason_and_keeps_off_available(self):
+        reason="Temperatur oder Versorgung nicht prüfbar."
+        self.visit(dict(ENABLED, continuous=False, canBoost=False, bootProfile="werk", message=reason))
+        popup=self.page.locator("#popup")
+        for word in ("Ab erstem Spiel · Ein", "Werkstakt", "Dauerboost", reason):
+            self.assertIn(word,popup.locator("p").inner_text())
+        self.assertNotIn("ohne Rückfrage neu",popup.inner_text())
+        self.assertEqual(popup.locator("button").all_text_contents(),["Abbrechen","Ausschalten"])
+        self.eval("dispatchOS('oc-boost-ask');dispatchOS('oc-boost');dispatchOS('oc-fixed-ask');dispatchOS('oc-fixed')")
+        self.assertEqual(self.eval("calls"),[STATUS])
+        self.eval("window.change={ok:true,enabled:false,reboot:false}")
+        self.press("right a")
+        self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
+        self.assertEqual(self.eval("calls"),[STATUS,{"action":"oc-off","confirm":"yes"}])
+
+    def test_stock_with_game_preference_can_offer_boost(self):
+        self.visit(dict(ENABLED, continuous=False, canBoost=True, bootProfile="werk",
+                        message="Werkstakt. Unterstützte lokale Spiele starten automatisch mit Spieltakt."))
+        popup=self.page.locator("#popup")
+        self.assertIn("Ab erstem Spiel · Ein",popup.locator("p").inner_text())
+        self.assertIn("Werkstakt",popup.locator("p").inner_text())
+        self.assertNotIn("gesperrt",popup.inner_text())
+        self.assertEqual(popup.locator("button").all_text_contents(),
+                         ["Abbrechen","Ausschalten","Dauerboost …","Festtakt …"])
+        self.assertEqual(self.eval("calls"),[STATUS])
 
     def test_disable_active_firmware_reboots(self):
         self.eval("window.change={ok:true,enabled:false,reboot:true}")
@@ -292,13 +377,22 @@ class ClockMenu(unittest.TestCase):
         self.assertEqual(self.eval("calls.at(-1)"), {"action":"video-driver-benchmark","task":"status"})
 
     def test_resolutions(self):
+        def check_fit():
+            self.assertFalse(self.eval("""[...document.querySelectorAll('#popup button, #popup .dialog')]
+                .some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1)"""),(w,h))
         for w,h in [(3840,2160),(1280,720),(800,480),(480,854)]:
             self.page.set_viewport_size({"width":w,"height":h})
             self.visit(dict(NORMAL, canBoost=True, bootProfile="werk"),portrait=w<h)
-            self.assertFalse(self.eval("""[...document.querySelectorAll('#popup button, #popup .dialog')]
-                .some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1)"""),(w,h))
+            check_fit()
             self.press("right")
             self.selected("os:oc-on")
+            wrapped = self.eval("""document.querySelector('[data-action="os:oc-fixed-ask"]').offsetTop >
+                                    document.querySelector('[data-action="os:oc-on"]').offsetTop""")
+            self.press("down" if wrapped else "right right")
+            self.selected("os:oc-fixed-ask")
+            self.press("a")
+            self.selected("dismiss")
+            check_fit()
             self.press("b")
         self.visit(dict(NORMAL,tempC=None,cpuMHz=None,cpuNowMHz=None,v3dMHz=None,v3dNowMHz=None),portrait=True)
         text = self.page.locator("#popup").inner_text()

@@ -675,7 +675,7 @@ def dispatch(request):
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
         import rom_import
         return rom_import.handle(request, updates)
-    if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-boost", "oc-game", "oc-resume", "oc-return"):
+    if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-boost", "oc-fixed", "oc-game", "oc-resume", "oc-return"):
         import oc_testboot
         return oc_testboot.handle(request, updates)
     if updates is not None and action in ("ota-install", "ota-usb-install", "ota-apply",
@@ -1046,7 +1046,7 @@ def request(data):
         select = (action == "video-driver-select" and set(data) == {"action", "mode"}
                   and type(data["mode"]) is str and data["mode"] in ("stock", "once", "zge", "auto"))
         probe = (action == "video-driver-benchmark" and set(data) == {"action","task"}
-                 and data["task"] in ("status", "stop", "720", "1080", "stress720", "stress1080"))
+                 and data["task"] in ("status", "stop", "720", "1080", "stress720", "stress1080", "combo1080"))
         if os.getuid() != USER or os.geteuid() != USER or not (status or select or probe):
             return {"ok": False, "error": "Ungültige Treiberauswahl."}
         try:

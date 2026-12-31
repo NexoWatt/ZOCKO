@@ -2,6 +2,8 @@
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr
@@ -46,6 +48,28 @@ def marker(api, mode):
 
 
 class Integrity(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('cc'), 'C compiler required')
+    def test_gles_context_selection(self):
+        # Compile the actual EGL setup against a deterministic fake. No GPU,
+        # system EGL headers, display server or private game package required.
+        source=(HERE/'benchmark/gles/glprobe.c').read_text()
+        helpers=source[source.index('static void fatal('):source.index('static void check_gl(')]
+        helpers+=source[source.index('static int has_extension('):source.index('// The 1x1 pbuffer')]
+        fixture=(HERE/'tests/probe_egl.c').read_text()
+        with tempfile.TemporaryDirectory() as work:
+            exe=Path(work)/'probe'
+            subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-x','c','-','-o',exe],
+                           input=fixture.replace('/* EGL_SETUP */',helpers),text=True,check=True)
+            for case,error in (('core',''),('extension',''),('configless',''),('pbuffer',''),
+                               ('x11',''),('no-config','no EGL GLES3 surfaceless configuration'),
+                               ('native','no EGL GLES3 pbuffer configuration'),
+                               ('bad-extension','no EGL GLES3 pbuffer configuration')):
+                with self.subTest(case=case):
+                    run=subprocess.run([exe,case],env=dict(os.environ,EGL_PLATFORM='x11' if case=='x11' else 'surfaceless'),
+                                       text=True,capture_output=True)
+                    self.assertEqual(run.returncode,int(bool(error)),run.stderr)
+                    self.assertEqual(run.stderr,('glprobe: '+error+'\n') if error else '')
+
     def test_real_manifest(self):
         base = DEST / "zge-mesa"
         (base/"notices").rename(DEST/"notices")
@@ -305,7 +329,7 @@ class Processes(unittest.TestCase):
 
 class Suite(unittest.TestCase):
     def setUp(self):
-        self.pi = SimpleNamespace(model="Pi 5")
+        self.pi = SimpleNamespace(model="Pi 5",render_ticks=lambda:None)
         self.opts = SimpleNamespace(api="gles", height=720, frames=30, rounds=1)
         self.saved, self.calls = [], []
         self.stderr=io.StringIO()
@@ -313,7 +337,10 @@ class Suite(unittest.TestCase):
     def result(self, pi, api, mode, h, n, cache, rows, heavy=False, route="kopper"):
         self.calls.append((api, mode, cache))
         rows.append(SAFE.copy())
-        return probe.decode(frame(api, h, n, heavy), marker(api, mode), api, mode, h, n, heavy)
+        info=frame(api,h,n,heavy)
+        if api=='zink':
+            info.update(egl_platform='x11' if route=='x11' else 'surfaceless',egl_surface='none')
+        return probe.decode(info, marker(api, mode), api, mode, h, n, heavy)
 
     def run_suite(self, launch=None, keep_reports=True):
         def save(path, data):
@@ -498,6 +525,130 @@ class Suite(unittest.TestCase):
         self.assertIn("2/3 Grafikwege",lines[-1])
         self.assertNotIn("arbitrary",str(lines))
 
+    def test_zink_missing_pbuffer_restarts_all_modes_and_rejects_mixed_surfaces(self):
+        self.opts.api,self.opts.rounds='all',3
+        self.pi.boot_profile=lambda:'werk'
+        def start(*args):
+            if args[1]=='zink' and args[2]=='zge' and args[-1]!='x11':
+                raise probe.Invalid('glprobe: no EGL GLES3 pbuffer configuration')
+            return self.result(*args)
+        with patch.object(probe,'ZOCKO',True), patch.dict(os.environ,
+                DISPLAY=':0', XDG_SESSION_TYPE='x11', XAUTHORITY='/run/user/1000/Xauthority'):
+            out=self.run_suite(start)
+            self.assertTrue(out['complete'])
+            self.assertEqual(out['zink_route'],'x11')
+            for retry in ('zink_before_retry','zink_before_x11'):
+                self.assertEqual(len(out[retry]),3)
+            self.assertEqual([(r['mode'],r['route']) for r in out['runs'] if r['api']=='zink'],
+                             [(m,'x11') for i in range(3) for m in probe.order(i)])
+            for case in ('pbuffer','wrong-platform','legacy'):
+                def mismatch(*args):
+                    result=start(*args)
+                    if args[1:3]==('zink','base') and args[-1]=='x11':
+                        data=result['measurement']
+                        if case=='pbuffer':data['egl_surface']='pbuffer'
+                        if case=='wrong-platform':data['egl_platform']='surfaceless'
+                        if case=='legacy':
+                            del data['egl_platform'],data['egl_surface']
+                    return result
+                with self.subTest(case=case):
+                    out=self.run_suite(mismatch)
+                    self.assertFalse(out['summary']['zink']['ok'])
+                    self.assertIn('nicht vergleichbar',out['summary']['zink']['text'])
+                    self.assertTrue(out['summary']['gles']['ok'] and out['summary']['vulkan']['ok'])
+            with patch.dict(os.environ,DISPLAY='remote:0'):
+                out=self.run_suite(start)
+                self.assertEqual(out['zink_route'],'dri3')
+                self.assertIn('GLES-3-Bildpuffer',out['summary']['zink']['text'])
+
+    def test_render_queue_rejects_resets_missing_and_mismatches(self):
+        start=("renderD129",1000,40,500)
+        for end in (None, start, ("renderD129",1100,41,601), ("renderD129",1100,10,520),
+                    ("renderD128",1100,41,520),("renderD129",1100,41,499)):
+            self.assertIsNone(probe.render_usage(start,end))
+        self.assertEqual(probe.render_usage(start,("renderD129",1100,40,500)),0.0)
+
+    def test_combined_requires_explicit_1080_stress_and_valid_sensors(self):
+        self.opts.combined=True
+        with patch.object(probe,'LoadWorkers') as load:
+            for stress,height,api in ((False,1080,'all'),(True,720,'all'),(True,1080,'gles')):
+                self.opts.stress,self.opts.height,self.opts.api=stress,height,api
+                with self.assertRaisesRegex(probe.Stop,"1080p"):
+                    self.run_suite()
+            self.opts.api='all'
+            for fault,detail in ((dict(fan_rpm=0),"Lüfter"),(dict(throttled=1),"Unterspannung"),
+                                 (dict(temp_c=75),"75 °C"),(dict(throttled=None),"Drosselungsstatus"),
+                                 (dict(available_mib=100),"256 MiB")):
+                self.pi.sample=lambda:dict(SAFE,**fault)
+                with self.assertRaisesRegex(probe.Stop,detail):
+                    self.run_suite()
+            load.assert_not_called()
+            self.assertFalse(self.calls)
+
+    def test_cpu_occupancy_ignores_guest_and_iowait_and_rejects_bad_counters(self):
+        with patch('builtins.open',return_value=io.BytesIO(b"cpu 1 2 3 4 5 6 7 8 9 10\n")):
+            ticks=probe.cpu_ticks()
+            self.assertEqual(ticks,(1,2,3,4,5,6,7,8))
+        self.assertEqual(probe.cpu_usage((0,)*8,ticks),75.0)
+        self.assertIsNone(probe.cpu_usage(ticks,ticks))
+        self.assertIsNone(probe.cpu_usage(ticks,None))
+        self.assertIsNone(probe.cpu_usage(ticks,(3,6,9,12,4,20,21,30)))
+        with patch('builtins.open',return_value=io.BytesIO(b"bad value")):
+            self.assertIsNone(probe.cpu_ticks())
+
+    def test_combined_runs_load_through_rotations_and_displays_rpm_and_cpu(self):
+        self.opts.api,self.opts.height,self.opts.stress,self.opts.combined='all',1080,True,True
+        self.pi.render_ticks=Mock(side_effect=[("renderD129",1000,3,200),("renderD129",2000,5,1040)])
+        self.pi.sample=lambda:dict(SAFE,fan_rpm=3210,arm_measured_mhz=2799)
+        def launch(*args):
+            probe.monitor(args[0],args[6],True)
+            report=self.result(*args)
+            args[6][-1].update(arm_measured_mhz=2800,fan_rpm=3100)
+            return report
+        with patch.object(probe,'LoadWorkers') as load,patch.object(probe,'cpu_ticks',
+                side_effect=[(0,)*8,(70,10,12,7,1,0,0,0)]),patch.object(
+                probe.time,'monotonic',side_effect=[0,303,303]):
+            out=self.run_suite(launch)
+            self.assertTrue(out['complete'])
+            self.assertEqual(out['cpu_busy_percent'],92.0)
+            self.assertEqual(load.return_value.__enter__.return_value.check.call_count,28)
+            load.return_value.__exit__.assert_called_once()
+            self.assertEqual(len(self.calls),27)
+            lines=probe.display(dict(out,boot_profile="fixed2800-v3d1050"))
+            self.assertIn("ARM 2799–2800 MHz",lines[-2])
+            self.assertIn("Lüfter max. 3210 U/min",lines[-2])
+            self.assertIn("Festtakt · CPU Ø 92 % · V3D Render Ø 84 %",lines[-1])
+            self.assertEqual(out['v3d_render_percent'],84.0)
+            self.assertTrue(all(len(line)<=140 for line in lines))
+            self.assertEqual(self.saved[-1],out)
+
+    def test_combined_aborts_and_reaps_on_lost_load_or_sensor_fault(self):
+        self.opts.api,self.opts.height,self.opts.stress,self.opts.combined='all',1080,True,True
+        for error,detail in ((probe.LoadError("CPU-Helfer"),"CPU-Helfer"),(None,"75 °C")):
+            self.pi.sample=Mock(side_effect=[SAFE,dict(SAFE,temp_c=76)])
+            with patch.object(probe,"LoadWorkers") as load:
+                load.return_value.__enter__.return_value.check.side_effect=error
+                with self.assertRaisesRegex(probe.Stop,detail):
+                    self.run_suite(lambda *a:probe.monitor(a[0],a[6],True))
+                load.return_value.__exit__.assert_called_once()
+                self.assertFalse(self.saved[-1]['complete'])
+
+    def test_combined_tachometer_grace_and_no_load_by_default(self):
+        self.pi.sample=Mock(side_effect=[SAFE,dict(SAFE,fan_rpm=0,temp_c=47),
+               dict(SAFE,fan_rpm=0),dict(SAFE,fan_rpm=1210)]+[dict(SAFE,fan_rpm=0)]*3)
+        device=probe.Combined(self.pi)
+        device.workers=Mock()
+        with patch.object(probe.time,'monotonic',side_effect=[1,4,6,7]):
+            for _ in range(6):probe.monitor(device,[],True)
+            with self.assertRaisesRegex(probe.Stop,'Lüfter'):
+                probe.monitor(device,[],True)
+        with patch.object(probe,'LoadWorkers') as load:
+            self.run_suite()
+            self.opts.stress=True
+            with patch.object(probe.time,'monotonic',side_effect=[0,300,300]):
+                self.run_suite()
+            load.assert_not_called()
+
     def test_stress_repeats_rotations_and_displays_all_results(self):
         self.opts.api="all"
         self.opts.stress=True
@@ -578,6 +729,17 @@ class Suite(unittest.TestCase):
             out=self.run_suite()
             self.assertEqual(out["boot_id"],uuid)
             self.assertEqual(out["boot_profile"],"werk")
+            for profile, label in (("werk", "Werkstakt"), ("cpu2800-v3d1050", "Boostprofil"),
+                                   ("fixed2800-v3d1050", "Festtakt"),
+                                   ("unbekannt", "Taktprofil unbestätigt"), ("extern", "Taktprofil unbestätigt")):
+                # Neither CPU-Soll nor missing instantaneous readings can select a profile.
+                for row in out["runs"]:
+                    for sensor in row["sensors"]:
+                        sensor.update(cpu_mhz=2800,arm_measured_mhz=None,v3d_mhz=None)
+                lines=probe.display(dict(out,boot_profile=profile))
+                self.assertTrue(lines[-1].startswith(label+" · "),lines)
+                self.assertIn("V3D nicht lesbar",lines[-2])
+                self.assertIn("CPU-Soll 2800 MHz",lines[-2])
             boot.read_text.return_value="sensitive data"
             self.assertIsNone(probe.boot_id())
             boot.read_text.side_effect=OSError()

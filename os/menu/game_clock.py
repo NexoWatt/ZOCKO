@@ -141,7 +141,9 @@ def _startup(system):
             if (all(state.get(k) is True for k in ("ok", "supported", "gameOnly", "active",
                                                    "enabled", "verified", "canDisable"))
                     and state.get("canEnable") is False
-                    and state.get("bootProfile") == "cpu2800-v3d1050"):
+                    and ((state.get("bootProfile") == "cpu2800-v3d1050" and not state.get("fixed"))
+                         or (state.get("bootProfile") == "fixed2800-v3d1050"
+                             and state.get("fixed") is True and state.get("continuous") is True))):
                 out["session"] = True
             return out
         if _waiting or _attached:

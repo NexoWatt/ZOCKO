@@ -56,20 +56,44 @@ static void check_gl(const char *what) {
     }
 }
 
-static EGLDisplay open_display(void) {
+static int has_extension(const char *list, const char *name) {
+    size_t n = strlen(name);
+    if (!list) return 0;
+    for (const char *p = list; (p = strstr(p, name)); p += n)
+        if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1;
+    return 0;
+}
+
+static EGLDisplay open_display(int zink, const char **platform, int *core_surfaceless) {
+    const char *requested = getenv("EGL_PLATFORM");
     PFNEGLGETPLATFORMDISPLAYEXTPROC get_platform =
         (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
-    if (get_platform) {
-        EGLDisplay d = get_platform(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
-        if (d != EGL_NO_DISPLAY && eglInitialize(d, NULL, NULL)) return d;
-        (void)eglGetError();
+    EGLDisplay d = EGL_NO_DISPLAY;
+    EGLint major = 0, minor = 0;
+    if (zink && requested && !strcmp(requested, "x11")) {
+        // A successful surfaceless eglInitialize can still yield zero configs.
+        // An X11 retry must therefore request the actual X11 platform directly.
+        if (!get_platform) fatal("EGL X11 platform unavailable");
+        d = get_platform(EGL_PLATFORM_X11_EXT, EGL_DEFAULT_DISPLAY, NULL);
+        check_egl(d != EGL_NO_DISPLAY && eglInitialize(d, &major, &minor), "initialize EGL");
+        *platform = "x11";
+    } else {
+        if (get_platform)
+            d = get_platform(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+        if (d != EGL_NO_DISPLAY && eglInitialize(d, &major, &minor)) {
+            *platform = "surfaceless";
+        } else {
+            (void)eglGetError();
+            d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+            check_egl(d != EGL_NO_DISPLAY && eglInitialize(d, &major, &minor), "initialize EGL");
+            *platform = "default";
+        }
     }
-    EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    check_egl(d != EGL_NO_DISPLAY && eglInitialize(d, NULL, NULL), "initialize EGL");
+    *core_surfaceless = major > 1 || (major == 1 && minor >= 5);
     return d;
 }
 
-static EGLContext open_context(EGLDisplay d, EGLSurface *surface) {
+static EGLContext open_context(EGLDisplay d, EGLSurface *surface, int zink, int core_surfaceless) {
     const EGLint attr[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_RED_SIZE, 8,
         EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE };
@@ -80,10 +104,9 @@ static EGLContext open_context(EGLDisplay d, EGLSurface *surface) {
     check_egl(eglBindAPI(EGL_OPENGL_ES_API), "bind GLES");
     /* Zink can expose a usable surfaceless context without an EGL pbuffer
      * format. Our colour/depth targets are independent FBOs in either case. */
-    const char *driver = getenv("MESA_LOADER_DRIVER_OVERRIDE");
     const char *ext = eglQueryString(d, EGL_EXTENSIONS);
-    if (driver && !strcmp(driver, "zink") && ext &&
-        strstr(ext, "EGL_KHR_no_config_context") && strstr(ext, "EGL_KHR_surfaceless_context")) {
+    int offscreen = zink && (core_surfaceless || has_extension(ext, "EGL_KHR_surfaceless_context"));
+    if (offscreen && has_extension(ext, "EGL_KHR_no_config_context")) {
         EGLContext ctx = eglCreateContext(d, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, version);
         if (ctx != EGL_NO_CONTEXT) {
             if (eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) {
@@ -95,6 +118,19 @@ static EGLContext open_context(EGLDisplay d, EGLSurface *surface) {
         (void)eglGetError();
     }
     check_egl(eglChooseConfig(d, attr, &cfg, 1, &count), "choose config");
+    if (count == 0 && offscreen) {
+        // No pbuffer or configless context is necessary to draw into our FBO.
+        // Explicitly clear EGL's default EGL_WINDOW_BIT requirement.
+        const EGLint any[] = { EGL_SURFACE_TYPE, 0,
+            EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_NONE };
+        check_egl(eglChooseConfig(d, any, &cfg, 1, &count), "choose config");
+        if (count != 1) fatal("no EGL GLES3 surfaceless configuration");
+        EGLContext ctx = eglCreateContext(d, cfg, EGL_NO_CONTEXT, version);
+        check_egl(ctx != EGL_NO_CONTEXT, "create GLES3 context");
+        check_egl(eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx), "make current");
+        *surface = EGL_NO_SURFACE;
+        return ctx;
+    }
     if (count != 1) fatal("no EGL GLES3 pbuffer configuration");
     *surface = eglCreatePbufferSurface(d, cfg, pbuf);
     check_egl(*surface != EGL_NO_SURFACE, "create pbuffer");
@@ -274,9 +310,11 @@ int main(int argc, char **argv) {
     int w = h * 16 / 9;
     uint64_t *samples = calloc((size_t)frames, sizeof *samples);
     if (!samples) fatal("sample allocation failed");
-    EGLDisplay display = open_display();
+    const char *driver = getenv("MESA_LOADER_DRIVER_OVERRIDE"), *platform;
+    int zink = driver && !strcmp(driver, "zink"), core_surfaceless;
+    EGLDisplay display = open_display(zink, &platform, &core_surfaceless);
     EGLSurface surface;
-    EGLContext context = open_context(display, &surface);
+    EGLContext context = open_context(display, &surface, zink, core_surfaceless);
     const GLubyte *renderer = glGetString(GL_RENDERER), *version = glGetString(GL_VERSION);
     if (!renderer || !version) fatal("GLES identity unavailable");
     GLuint fbo, rb[2], vao, bo[2], texture;
@@ -291,6 +329,8 @@ int main(int argc, char **argv) {
     uint64_t hash = readback(w, h);
     printf("{\"heavy\":%s,\"renderer\":", layers == 2 ? "true" : "false"); json_string(renderer);
     printf(",\"api\":\"gles\",\"version\":"); json_string(version);
+    printf(",\"egl_platform\":\"%s\",\"egl_surface\":\"%s\"", platform,
+           surface == EGL_NO_SURFACE ? "none" : "pbuffer");
     printf(",\"width\":%d,\"height\":%d,\"warmup\":%d,\"draws_per_frame\":%d,"
            "\"triangles_per_frame\":%d,\"samples_us\":[", w, h, WARMUP, layers*COLS*ROWS, layers*COLS*ROWS*INDICES/3);
     for (int i = 0; i < frames; i++) printf("%s%" PRIu64, i ? "," : "", samples[i]);

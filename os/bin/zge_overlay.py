@@ -39,26 +39,17 @@ def foreground(data, owner, process):
     return False
 
 
-def cpu_sample():
-    try:
-        with open('/proc/stat', 'rb') as f:
-            fields = f.readline(512).split()
-        # User and nice include guest already. Exclude idle and I/O wait.
-        ticks = list(map(int, fields[1:9]))
-        if fields[0] == b'cpu' and len(ticks) == 8:
-            return sum(ticks), sum(ticks[3:5])
-    except (OSError, ValueError, IndexError):
-        pass
+def gpu_load(pi, sensors, drm, previous):
+    # Prefer the same render-queue measure as the combined test. An explicit
+    # busy gauge is a different metric and keeps its own label.
+    current = sensors.render_ticks()
+    if current is not None:
+        return current, pi.render_usage(previous, current), True
+    gauge = pi._number(pi._read(drm/'device/gpu_busy_percent'), 0, 100) if drm else None
+    return None, gauge, False
 
 
-def usage(before, after):
-    if before and after:
-        total, idle = after[0] - before[0], after[1] - before[1]
-        if total > 0 and 0 <= idle <= total:
-            return round(100 * (total - idle) / total)
-
-
-def rows(data, sample, cpu, gpu):
+def rows(data, sample, cpu, gpu, render=False):
     def number(value, suffix):
         return f'{value:.0f} {suffix}' if value is not None else f'{MISSING} {suffix}'
 
@@ -95,9 +86,11 @@ def rows(data, sample, cpu, gpu):
         ('Bildabstand P95', interval, 'plain'),
         ('Grafik-API', api if api in ('GLES', 'Vulkan', 'OpenGL') else MISSING, 'plain'),
         (cpu_label, number(arm or sample.get('cpu_mhz'), 'MHz') + '  ·  ' + number(cpu, '%'), 'plain'),
-        ('V3D', number(sample.get('v3d_mhz'), 'MHz') + '  ·  ' + number(gpu, '%'), 'plain'),
+        ('V3D Render' if render else 'V3D', number(sample.get('v3d_mhz'), 'MHz') + '  ·  ' + number(gpu, '%'), 'plain'),
         ('RAM', memory, 'plain'),
         ('Temperatur', number(sample.get('temp_c'), '°C'), 'plain'),
+        ('Lüfter', number(sample.get('fan_rpm'), 'U/min'),
+         'warning' if sample.get('fan_rpm') == 0 and (sample.get('temp_c') or 0) >= 60 else 'plain'),
         ('Drosselung', throttle, 'warning' if throttle in ('Unterspannung', 'Aktiv') else 'plain')
     )
 
@@ -176,22 +169,22 @@ def run(parent, pi, process):
     connection = c.c_void_p(x.XOpenDisplay(None))
     if not connection:
         return
-    paint, previous = None, None
+    paint, previous, render_ticks = None, None, None
     sensors = pi.Pi()
     drm = pi._v3d(sensors.sysclass)
     screen = Gdk.Screen.get_default()
 
     def update():
-        nonlocal paint, previous
+        nonlocal paint, previous, render_ticks
         data = live(LIVE, process, time.monotonic())
         win = screen.get_active_window()
         if (os.getppid() != parent or not data or not win
                 or (data['pid'], data['start']) != (first['pid'], first['start'])
                 or not foreground(data, _client_pid(connection, GdkX11.X11Window.get_xid(win)), process)):
             return False
-        current = cpu_sample()
-        gpu = pi._number(pi._read(drm/'device/gpu_busy_percent'), 0, 100) if drm else None
-        values = rows(data, sensors.sample(), usage(previous, current), gpu)
+        current = pi.cpu_ticks()
+        render_ticks, gpu, render = gpu_load(pi, sensors, drm, render_ticks)
+        values = rows(data, sensors.sample(), pi.cpu_usage(previous, current), gpu, render)
         if not paint:
             paint = panel(Gtk, win.get_display().get_monitor_at_window(win).get_geometry(), values)
         else:

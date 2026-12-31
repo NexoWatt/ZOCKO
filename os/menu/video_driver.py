@@ -243,7 +243,7 @@ def _boot():
                 raise PermissionError()
             channel.sendall(b'{"action":"oc-status"}')
             reply=json.loads(channel.recv(8192))
-        if reply.get('ok') is True and reply.get('bootProfile') in ('werk','cpu2800-v3d1050'):
+        if reply.get('ok') is True and reply.get('bootProfile') in ('werk','cpu2800-v3d1050','fixed2800-v3d1050'):
             return 'boot_profile',reply['bootProfile']
     except (OSError,ValueError,AttributeError,struct.error):
         pass
@@ -298,7 +298,7 @@ def _reports():
                     or report.get(field)!=value):
                 continue
             opts=report['settings']
-            if opts.get('stress') is not False or opts.get('api')!='all':
+            if opts.get('stress') is not False or opts.get('combined',False) is not False or opts.get('api')!='all':
                 continue
             height=opts['height']
             if height not in (720,1080):
@@ -598,14 +598,15 @@ def _probe_done(child, guard, remember=False):
             elif remember and child.returncode in (0,2):
                 try:_remember_comparison(_probe_info['height'],result)
                 except (OSError,ValueError,RuntimeError):pass  # Never block the return to stock.
-            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],stress=_probe_info['stress'])
+            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],
+                             stress=_probe_info['stress'],combined=_probe_info.get('combined',False))
             _probe_job=None
 
 def bench_request(data):
     global _probe_job,_probe_info,_expected_clock_test
     if (os.getuid()!=USER or os.geteuid()!=USER or not supported() or
         set(data)!={'action','task'} or data.get('action')!='video-driver-benchmark' or
-        data.get('task') not in ('720','1080','stress720','stress1080','status','stop')):
+        data.get('task') not in ('720','1080','stress720','stress1080','combo1080','status','stop')):
         return dict(ok=False,error='Ungültiger Test.')
     task=data['task']
     with _probe_guard:
@@ -633,18 +634,20 @@ def bench_request(data):
                 return dict(ok=False,error='Beende zuerst das laufende Spiel.')
             guard=SYSTEM.open('rb')
             fcntl.flock(guard,fcntl.LOCK_SH|fcntl.LOCK_NB)
-            stress=task.startswith('stress')
-            height=task.removeprefix('stress')
+            combined=task=='combo1080'
+            stress=combined or task.startswith('stress')
+            height='1080' if combined else task.removeprefix('stress')
             args=['/usr/bin/python3','-IBS',str(PROBE),'--height',height,
                   '--frames','120' if stress else '60','--rounds','3']
             if stress:args.append('--stress')
+            if combined:args.append('--combined')
             proc=subprocess.Popen(args,
                     start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                     text=True,encoding='utf-8',errors='replace')
         except (OSError,ImportError,ValueError):
             if guard is not None:guard.close()
             return dict(ok=False,error='Grafiktest konnte nicht gestartet werden.')
-        _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,started=time.monotonic())
+        _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,combined=combined,started=time.monotonic())
         _probe_job=proc
         try:threading.Thread(target=_probe_done,args=(proc,guard,remember),daemon=True,name='ZGE-benchmark').start()
         except RuntimeError:

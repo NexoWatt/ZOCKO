@@ -1,4 +1,4 @@
-"""Exercise the fixed throttling query without opening a device."""
+"""Exercise the fixed Pi diagnostic queries without opening a device."""
 from pathlib import Path
 import os
 import stat
@@ -19,12 +19,13 @@ class FirmwareStatus(unittest.TestCase):
         self.info.st_mode = stat.S_IFCHR
         self.ioctl = self.enterContext(patch.object(pi_throttled.fcntl, "ioctl", side_effect=self.reply))
         self.text = b"throttled=0x50001"
+        self.command = b"get_throttled"
         self.corrupt = {}
 
     def reply(self, fd, op, packet, mutate):
         self.assertEqual((fd, op, mutate), (91, 0xC0086400, True))
         self.assertEqual(struct.unpack_from("<6I", packet), (4124, 0, 0x30080, 4100, 0, 0))
-        self.assertEqual(packet[24:], b"get_throttled".ljust(4100, b"\0"))
+        self.assertEqual(packet[24:], self.command.ljust(4100, b"\0"))
         struct.pack_into("<I", packet, 4, 0x80000000)
         struct.pack_into("<I", packet, 16, 0x80000000 | (5 + len(self.text)))
         packet[24:-4] = self.text.ljust(4096, b"\0")
@@ -45,6 +46,36 @@ class FirmwareStatus(unittest.TestCase):
         self.assertEqual(pi_throttled.read(), 0x50001)
         self.assertEqual([c.args[0] for c in self.open.call_args_list], ["/dev/vcio_gencmd", "/dev/vcio"])
         self.close.assert_called_once_with(91)
+
+    def test_fixed_clock_commands_and_units(self):
+        for cmd, read, raw, expected in (
+            (b"arm", pi_throttled.arm_mhz, b"frequency(0)=2400023808", 2400),
+            (b"v3d", pi_throttled.v3d_mhz, b"frequency(0)=500004288\n", 500),
+            (b"arm", pi_throttled.arm_mhz, b"frequency(48)=2799810000\r\n", 2799.8),
+            (b"v3d", pi_throttled.v3d_mhz, b"frequency(46)=1050000000", 1050),
+        ):
+            with self.subTest(cmd=cmd, raw=raw):
+                self.command = b"measure_clock " + cmd
+                self.text = raw
+                self.assertEqual(read(), expected)
+                with self.assertRaises(TypeError):
+                    read("other")
+        self.assertEqual(self.ioctl.call_count, 4)
+
+    def test_no_assumed_clock_on_invalid_replies(self):
+        self.command = b"measure_clock v3d"
+        for raw in (b"", b"frequency(0)=0", b"frequency(0)=-12345678", b"frequency(0)=1000",
+                    b"frequency(0)=2000000001", b"frequency(0)=1050000000\0extra",
+                    b"frequency(0)=1050000000\ntrailer", b"throttled=0x0", b"1050 MHz"):
+            self.text = raw
+            with self.subTest(raw=raw):
+                self.assertIsNone(pi_throttled.v3d_mhz())
+        self.command = b"measure_clock arm"
+        self.text = b"frequency(0)=4000000001"
+        self.assertIsNone(pi_throttled.arm_mhz())
+        self.text = b"frequency(0)=2400000000"
+        self.corrupt = {5: 1}
+        self.assertIsNone(pi_throttled.arm_mhz())
 
     def test_accepted_status_including_zero_and_all_warning_bits(self):
         for raw, value in ((b"throttled=0x0", 0), (b"throttled=0xF000F\n", 0xF000F),

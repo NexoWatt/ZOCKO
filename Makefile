@@ -115,6 +115,7 @@ test: ui
 	python3 -B os/test_pi_throttled.py
 	python3 -B os/menu/test_sensor_socket.py
 	python3 -B os/zge/tests/test_pi.py
+	python3 -B os/zge/tests/test_load_workers.py
 	python3 -B os/zge/tests/test_video_driver.py
 	python3 -B os/menu/test_kardyron.py
 	python3 -B os/test_zge_overlay.py
