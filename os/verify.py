@@ -129,6 +129,9 @@ for tool in ("glxinfo", "vulkaninfo"):
 kernel, = (src / "lib/modules").glob("*-*-*")
 modules = {Path(line.partition(":")[0]).name.split(".ko")[0] for index in ("modules.builtin", "modules.dep")
            for line in (kernel / index).read_text().splitlines()}
+if src.name == "aarch64":
+    for helper in ("pi_start.py", "pi_throttled.py"):
+        assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / helper).read_bytes()
 graphics = {"vc4", "v3d", "vcio"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
 if src.name == "x86_64":

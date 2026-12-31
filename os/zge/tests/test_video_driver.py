@@ -333,7 +333,7 @@ class DriverTest(unittest.TestCase):
             parent /= name
             parent.mkdir(mode=0o700)
 
-    def report(self, height=720, *, gles=(5000,4800,4300), vulkan=(5000,4800,4300), zink=None):
+    def report(self, height=1080, *, gles=(5000,4800,4300), vulkan=(5000,4800,4300), zink=None):
         data = dict(version=drv.VERSION,manifest=drv.DIGEST,boot_profile='werk',
                     settings=dict(height=height,api='all',stress=False,rounds=3,frames=60),
                     summary={},runs=[],rounds_completed=3,zink_route='kopper')
@@ -350,7 +350,7 @@ class DriverTest(unittest.TestCase):
                                samples_us=[us]*60,checksum='abc123',heavy=False)
                     data['runs'].append(dict(api=api,mode=mode,cycle=cycle,measurement=image,
                                              statistics=dict(p95_ms=us/1000),
-                                             sensors=[dict(temp_c=57,throttled=0)]))
+                                             sensors=[dict(temp_c=57,throttled=0,available_mib=1024)]))
         return data
 
     def write_report(self,data,folder='20261230-214100-aznb_3rd'):
@@ -438,7 +438,8 @@ class DriverTest(unittest.TestCase):
 
     def test_auto_latest_results_resolution_and_profile(self):
         self.auto_setup()
-        path=self.write_report(self.report())
+        path=self.write_report(self.report(720))
+        self.assertFalse(drv.prepare({},self.core()))
         other=self.write_report(self.report(1080,gles=(4400,4450,4900)),'20261230-215000-abcdefgh')
         self.assertFalse(drv.prepare({},RETRO))
         env={}
@@ -458,6 +459,21 @@ class DriverTest(unittest.TestCase):
         os.utime(path.parent, (10,10))
         self.assertFalse(drv.prepare({},self.core()))
 
+    def test_1080_is_required_and_optional_720_is_local_to_known_targets(self):
+        self.auto_setup()
+        self.write_report(self.report(720,gles=(4400,4450,4900)))
+        self.assertFalse(drv.prepare({},RETRO))
+        self.write_report(self.report(),'20261230-215000-abcdefgh')
+        self.assertTrue(drv.prepare(env:={},RETRO))
+        self.observe(env,0)
+        self.assertFalse(drv.prepare({},self.core()))  # 720p data favours stock on N64
+        self.write_report(dict(self.report(720),rounds_completed=0))
+        self.assertTrue(drv.prepare(env:={},self.core()))  # Incomplete optional data
+        self.observe(env,0)
+        self.write_report(self.report(720))
+        self.write_report(dict(self.report(),rounds_completed=0),'20261230-215000-abcdefgh')
+        self.assertFalse(drv.prepare({},self.core()))
+
     def test_auto_checks_every_round_and_rejects_bogus_results(self):
         self.auto_setup()
         for change in (
@@ -475,6 +491,8 @@ class DriverTest(unittest.TestCase):
                 lambda d:d['runs'][2]['measurement'].update(samples_us=[4300]*59+[800000]),
                 lambda d:d['runs'][0]['sensors'][0].update(throttled=1),
                 lambda d:d['runs'][0]['sensors'][0].update(temp_c=75),
+                lambda d:d['runs'][0]['sensors'][0].pop('available_mib'),
+                lambda d:d['runs'][0]['sensors'][0].update(available_mib=255),
                 lambda d:d.update(rounds_completed=1),
                 lambda d:d.update(runs=None),
                 lambda d:d.update(summary=None),
@@ -569,7 +587,8 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(spawn.call_args.args[0],['/usr/bin/python3','-IBS',str(script),'--height','1080','--frames','60','--rounds','3'])
         worker.return_value.start.assert_called_once()
         self.assertFalse(self.bench('720')['ok'])
-        self.bench('stop')
+        self.assertTrue(self.bench('stop')['stopping'])
+        self.assertTrue(self.bench('stop')['stopping'])
         proc=spawn.return_value
         proc.terminate.assert_called_once()
         proc.returncode=1
@@ -600,6 +619,40 @@ class DriverTest(unittest.TestCase):
     def test_missing_probe(self):
         with patch.object(drv,'PROBE',drv.RETRO/'missing'):
             self.assertFalse(self.bench('720')['ok'])
+
+    def test_running_probe_only_exposes_validated_progress(self):
+        state=dict(ok=True,running=True,started=0,height='1080',stress=False,lines=[])
+        proc=Mock(returncode=2)
+        self.enterContext(patch.multiple(drv,_probe_job=proc,_probe_info=state))
+        stderr=b'Bericht \xc2\xb7 /private/path\nZGE_PROGRESS 1 gles stock\nZGE_PROGRESS 2 zink b'
+        def replies(timeout):
+            if not state.get('step'):
+                raise drv.subprocess.TimeoutExpired('test',timeout,stderr=stderr)
+            status=self.bench('status')
+            self.assertNotIn('private',str(status))
+            if status['step']==1:
+                self.assertEqual(status['phase'],'Runde 1 · OpenGL ES · Werkstreiber')
+                raise drv.subprocess.TimeoutExpired('test',timeout,stderr=stderr+b'ase\n')
+            self.assertEqual(status['step'],2)
+            self.assertEqual(status['phase'],'Runde 2 · GLES über Zink · ZGE Basis')
+            return ('Vulkan\nGLES über Zink · EGL-Start fehlgeschlagen\n','')
+        proc.communicate.side_effect=replies
+        guard=Mock()
+        drv._probe_done(proc,guard)
+        guard.close.assert_called_once()
+        self.assertFalse(self.bench('status')['running'])
+        self.assertNotIn('phase',self.bench('status'))
+        self.assertEqual(self.bench('status')['lines'][0],'Vulkan')
+        self.assertEqual(drv._progress(b'ZGE_PROGRESS 4 gles invalid\n'),{})
+
+    def test_unresponsive_probe_has_a_deadline(self):
+        proc=Mock()
+        timeout=drv.subprocess.TimeoutExpired('probe',1)
+        proc.communicate.side_effect=[timeout,timeout,('','')]
+        with patch.object(drv.time,'monotonic',side_effect=[0,901]):
+            self.assertIsNone(drv._probe_output(proc))
+        proc.terminate.assert_called_once()
+        proc.kill.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()

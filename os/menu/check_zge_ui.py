@@ -26,7 +26,7 @@ def report(source, height, fault=False):
         sys.path[:] = old
     samples = {'gles': (4000, 3900, 3600), 'vulkan': (5000, 5050, 5250),
                'zink': (6100, 6150, 6100)}
-    sensor = dict(temp_c=52, throttled=0, arm_measured_mhz=2380, cpu_mhz=2400, v3d_mhz=960)
+    sensor = dict(temp_c=52, throttled=0, available_mib=1024, arm_measured_mhz=2380, cpu_mhz=2400, v3d_mhz=960)
     rows = []
     for cycle in range(3):
         for api in samples:
@@ -53,6 +53,7 @@ class Host:
         self.mode = 'stock'
         self.status = dict(ok=True, running=False, lines=[])
         self.fault = False
+        self.failures = 0
 
     def request(self, route):
         req = route.request
@@ -82,14 +83,21 @@ class Host:
         if task in ('720', '1080'):
             self.status = dict(ok=True, running=False, height=task, stress=False,
                                lines=self.failure if self.fault else self.samples[task])
+            if self.fault == 'fallback':
+                self.status['lines'] = ['OpenGL ES 10.00 / 9.00 / 7.00 ms · ZGE -30.0 % zu Werk']
         elif task in ('stress720', 'stress1080'):
-            self.status = dict(ok=True, running=True, height=task[6:], stress=True, elapsed=72, lines=[])
+            self.status = dict(ok=True, running=True, height=task[6:], stress=True, elapsed=72, lines=[],
+                               phase='Runde 1 · Vulkan · Basis <img src=x>', step=4)
         elif task == 'stop':
             self.status.update(running=False, lines=['Abgebrochen'])
         else:
             assert task == 'status', payload
+            if self.failures:
+                self.failures -= 1
+                return route.fulfill(json=dict(ok=False))
             if self.status['running']:
-                self.status['elapsed'] += 2
+                self.status.update(elapsed=self.status['elapsed'] + 2, step=self.status['step'] + 1,
+                                   phase='Runde 2 · Vulkan · ZGE')
         return route.fulfill(json=self.status)
 
     def tasks(self):
@@ -148,22 +156,27 @@ def check(page, host, preview):
     pad('down down down')
     selected(DRIVER + ':check')
     pad('a')
-    selected(DRIVER)
+    selected(TEST+'1080')
+    assert 'genügt der 1080p-Kurztest' in page.inner_text('#popup p')
+    assert '720p optional' in page.inner_text('#popup')
     assert host.tasks() == ['status']
 
-    for height in ('720', '1080'):
-        pad('right' if height == '720' else 'right right')
+    for height in ('1080', '720'):
+        if height == '720':
+            pad('right')
         selected(TEST + height)
         pad('a')
         page.locator('#modal-title', has_text=height + 'p').wait_for()
-        selected(DRIVER)
+        selected(TEST+'1080')
         assert host.tasks()[-1] == height
         table = page.get_by_role('table', name='P95-Bildzeiten und Render-FPS')
-        assert table.locator('thead th').all_text_contents() == ['Grafik', 'Werk', 'Basis', 'ZGE', 'Δ P95']
+        assert table.locator('thead th').all_text_contents() == ['Grafik', 'Werk', 'Basis', 'ZGE', 'ZGE zu Werk']
         assert table.locator('tbody th').all_text_contents() == ['OpenGL ES', 'Vulkan', 'GLES über Zink']
         assert table.locator('.zge-fps td').count() == 9
-        assert table.locator('.lower').text_content() == '-10,0 %'
-        assert table.locator('.higher').text_content() == '+5,0 %'
+        assert table.locator('.lower').text_content() == '10 % kürzer'
+        assert table.locator('.higher').text_content() == '5 % länger'
+        assert table.locator('.same').text_content() == 'gleich'
+        assert 'Kürzere P95-Bildzeiten sind besser.' in page.inner_text('#popup p')
         assert table.locator('tbody tr').first.locator('td').first.text_content() == (
             '4,00 ms' if height == '720' else '8,00 ms')
         assert table.locator('.zge-fps td').first.text_content() == (
@@ -175,7 +188,7 @@ def check(page, host, preview):
             page.screenshot(path=str(preview))
 
     host.fault = True
-    pad('right right a')
+    pad('a')
     fault = page.locator('#zge-result .zge-fault')
     fault.wait_for()
     assert fault.inner_text() == 'GLES über Zink · Basis · EGL-Start fehlgeschlagen'
@@ -183,22 +196,23 @@ def check(page, host, preview):
     assert page.locator('#zge-result .zge-fps td').count() == 6
     fit()
 
-    for height in ('720', '1080'):
-        selected(DRIVER)
+    for height in ('1080', '720'):
+        selected(TEST+'1080')
         previous = host.tasks()
-        pad('right right right')
+        pad('right right')
         selected(TEST + 'stress')
         pad('a')
-        selected(TEST + 'back')
+        selected(TEST + 'stress1080')
         assert '5 Minuten' in page.inner_text('#popup p')
         assert host.tasks() == previous
         if height == '720':
-            pad('a')
-            selected(DRIVER)
+            pad('right right a')
+            selected(TEST+'1080')
             assert host.tasks() == previous + ['status']
-            pad('right right right a')
-            selected(TEST + 'back')
-        pad('right' if height == '720' else 'right right')
+            pad('right right a')
+            selected(TEST + 'stress1080')
+            pad('right')
+        host.failures = 1 if height == '1080' else 0
         selected(TEST + 'stress' + height)
         pad('a')
         progress = page.locator('#zge-result progress')
@@ -208,14 +222,49 @@ def check(page, host, preview):
         assert height + 'p' in page.inner_text('#modal-title')
         pad('right')
         selected(TEST + 'stop')
+        assert 'Messung 4 · Runde 1 · Vulkan · Basis <img src=x>' in page.inner_text('#zge-result')
+        assert page.locator('#zge-result img').count() == 0
         if height == '1080':
+            page.evaluate("window.originalStop=document.querySelector('#popup .sel')")
+            page.locator('#zge-result', has_text='Status verzögert').wait_for()
             page.locator('#zge-result progress[value="74"]').wait_for()
+            assert 'Messung 5 · Runde 2 · Vulkan · ZGE' in page.inner_text('#zge-result')
+            assert page.evaluate("originalStop===document.querySelector('#popup .sel')")
             selected(TEST + 'stop')
         pad('a')
         page.locator('#zge-result', has_text='Abgebrochen').wait_for()
         assert page.locator('#zge-result progress').count() == 0
         assert host.tasks()[-1] == 'stop'
         assert host.tasks().count('stress' + height) == 1
+    # Keep one read-only query pending until its deadline. After three such
+    # failures, manual recovery may only ask for status, never launch a test.
+    page.evaluate("""() => {
+      const original=window.fetch, schedule=window.setTimeout;
+      window.setTimeout=(fn,ms,...a)=>schedule(fn,abortedStatus<3&&(ms===5000||ms===1600)?180:ms,...a);
+      window.abortedStatus=0;
+      window.fetch=(url,options)=>{
+        const body=JSON.parse(options?.body||'{}');
+        if(body.action==='video-driver-benchmark'&&body.task==='status'&&abortedStatus<3)
+          return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>{
+            abortedStatus++;reject(new Error('timeout'));
+          }));
+        return original(url,options);
+      };
+    }""")
+    pad('right right a')
+    selected(TEST+'stress1080')
+    pad('a')
+    selected(TEST+'status')
+    assert page.evaluate("abortedStatus") == 3
+    previous=host.tasks()
+    host.status.update(running=False, lines=host.samples['1080'])
+    pad('a')
+    page.locator('#zge-result table').wait_for()
+    assert host.tasks() == previous+['status']
+    host.fault = 'fallback'
+    pad('a')
+    page.locator('#zge-result',has_text='30 % kürzer').wait_for()
+    assert '-30' not in page.inner_text('#zge-result')
     assert not [c for c in host.calls if c['action'].startswith('oc-') and
                 c['action'] not in ('oc-status', 'oc-startup')], host.calls
     assert not errors, errors

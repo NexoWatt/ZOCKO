@@ -2,22 +2,28 @@
 
 ## Kurzvergleich
 
-Unter **System → Konsole → Videotreiber → 3D-Test** zuerst 720p und dann 1080p testen. Vorher alle Spiele beenden. Pro Grafikweg wechseln in drei Runden die Startpositionen von Werkstreiber, ZGE-Basis und ZGE mit Optimierungen. Jeder Messprozess rendert 24 Aufwärmbilder und anschließend 60 Messbilder. Die Auswahl für den Spielstart spielt dabei keine Rolle.
+Beende alle Spiele und wähle **System → Konsole → Videotreiber → 3D-Test → 1080p testen**. Diese Messung dient der Automatik als Referenz. Den 720p-Vergleich kannst du zusätzlich ausführen. Die Szenen werden im Hintergrund gerendert. Das Menü zeigt die aktuelle Runde, den Grafikweg und die Treibervariante an.
+
+In drei Runden wechseln Werkstreiber, ZGE-Basis und ZGE mit Optimierungen ihre Startpositionen. Jeder Messprozess rendert 24 Aufwärmbilder und anschließend 60 Messbilder. Die Treiberauswahl für den Spielstart spielt dabei keine Rolle. Antwortet eine einzelne Probe im Kurztest nach 30 Sekunden nicht, überspringt ZOCKO diesen Grafikweg und prüft die übrigen. Ein Teilergebnis wie **2/3 Grafikwege** bedeutet, dass nur zwei Wege vergleichbare Bildzeiten geliefert haben.
 
 - Die Bildzeit P95 ist die Zeit, die mindestens 95 % der gemessenen Bilder einhalten. Angezeigt wird der Median der drei P95-Werte. Bei gleicher Szene und Auflösung ist ein kleinerer Wert besser.
-- Δ P95 ist die prozentuale Änderung von ZGE mit Optimierungen gegenüber dem Werkstreiber. Minus steht für kürzere Bildzeiten. Für die isolierte Wirkung der Optimierungen die Spalten Basis und ZGE vergleichen. Der Werkstreiber kann aus einem anderen Mesa-Stand stammen.
+- Für den Vergleich im selben Taktprofil zeigt das Menü an, wie viel kürzer oder länger die optimierte ZGE pro Bild braucht als der Werkstreiber. Bei 7 ms gegenüber 10 ms steht dort „30 % kürzer“. Im Rohbericht entspricht das −30 % bei Δ P95. Der Wert sagt nichts darüber aus, wie viel das Übertakten allein bringt. Für die isolierte Wirkung der Optimierungen die Spalten Basis und ZGE vergleichen. Der Werkstreiber kann aus einem anderen Mesa-Stand stammen.
 - Die Render-FPS sind die Anzahl gemessener Bilder geteilt durch ihre gesamte Renderzeit. Synchronisation je Bild ist enthalten. Bildschirm, Controller-Latenz und Spiellogik werden dabei nicht gemessen.
 - ARM und V3D sind gemessene Höchstwerte der Stichproben. Die Werte kommen über eine reine Leseabfrage beim Systemdienst, ersatzweise aus lokal verfügbaren Firmwarewerten bzw. devfreq für V3D. CPU-Soll ist die Angabe des Linux-Treibers. Ein Strich bedeutet, dass der Wert fehlt. Die Maxima können aus unterschiedlichen Zeitpunkten stammen.
 
 ## Grafikszenen und Lasttest
 
-OpenGL ES zeichnet 480 bewegte Objekte mit 184.320 Dreiecken pro Bild. Zink wiederholt diese Szene über Vulkan. Der Vulkan-Test zeichnet 576 Würfel und wechselt zwischen 24 Deskriptorsätzen. Der Lasttest ergänzt eine zweite bewegte Ebene. Er verwendet 120 Messbilder je Durchgang und wiederholt vollständige Dreiergruppen für mindestens fünf Minuten. Bei fehlenden Schutzwerten, aktuellen Firmwarewarnungen, mindestens 75 °C oder weniger als 256 MiB verfügbarem RAM wird der Lasttest abgebrochen. Die Kontrollen sind Stichproben.
+OpenGL ES zeichnet 480 bewegte Objekte mit 184.320 Dreiecken pro Bild. Zink wiederholt diese Szene über Vulkan. Der Vulkan-Test zeichnet 576 Würfel und wechselt zwischen 24 Deskriptorsätzen. Der Lasttest ergänzt eine zweite bewegte Ebene. Er verwendet 120 Messbilder je Durchgang und wiederholt vollständige Dreiergruppen für mindestens fünf Minuten.
+
+ZOCKO prüft Temperatur, Drosselungsstatus und verfügbaren Arbeitsspeicher stichprobenartig. Fehlt ein Wert, nennt die Anzeige den betroffenen Messwert. Der Lasttest stoppt in diesem Fall. Eine fehlende Messung bedeutet für sich genommen weder Überhitzung noch Speichermangel. Bei aktuellen Firmwarewarnungen, mindestens 75 °C oder weniger als 256 MiB verfügbarem RAM stoppen beide Tests. Bei einer Warnung zuerst die Ursache beheben und mit Werkstakt testen.
+
+ZOCKO fragt die Messwerte über eine separate Verbindung zum Systemdienst ab. Liefert die direkte Firmwareabfrage keinen Drosselungsstatus, versucht der Dienst zusätzlich den festen [Statusbefehl get_throttled](https://www.raspberrypi.com/documentation/computers/os.html#vcgencmd). Fehlt der Wert weiterhin, unterscheidet die Meldung zwischen einer fehlenden Antwort des Dienstes und einem fehlenden Firmwarewert. Diese Ersatzabfrage dient nur der Messung und kann keine Übertaktung freigeben.
 
 Die Messung prüft die Identität des Treibers, die Bildanzahl, den Renderer und die Prüfsumme des letzten Kontrollbildes. Softwaregrafik wird abgelehnt. Zink verwendet bevorzugt einen EGL-Kontext ohne Hilfsfläche. Bei passenden Startfehlern wird der komplette Grafikweg einheitlich ohne Kopper erneut versucht. Ein ungültiger Grafikweg liefert eine Diagnose und kann nicht gewinnen. Ein gleiches Kontrollbild schließt Bildfehler in anderen Szenen nicht aus.
 
 ## Automatik
 
-**Automatisch pro Spiel** ist freiwillig. Die Automatik liest nur reguläre Kurztests desselben Builds und Startprofils. Bei nicht bestätigtem Profil gelten nur Messungen desselben Systemstarts. Für N64 und ASCHORBIT wird die 720p-Messung bevorzugt. Für Play! wird eine passende Zink-Messung benötigt. Bei unbekannter Grafik-API müssen die OpenGL-ES- und Vulkan-Ergebnisse übereinstimmen.
+**Automatisch pro Spiel** ist freiwillig. Die Automatik liest nur reguläre Kurztests desselben Builds und Startprofils. Bei nicht bestätigtem Profil gelten nur Messungen desselben Systemstarts. Die Automatik verwendet die 1080p-Referenz. Spiele mit 720p-Profil wie N64 und ASCHORBIT bevorzugen eine zusätzlich gemessene 720p-Reihe, sonst gilt auch dort 1080p. Für Play! wird eine passende Zink-Messung benötigt. Bei unbekannter Grafik-API müssen die OpenGL-ES- und Vulkan-Ergebnisse übereinstimmen.
 
 Für die Wahl der ZGE-Basis oder der optimierten Variante muss die P95-Bildzeit mindestens 3 % kürzer sein, in mindestens zwei von drei Runden besser ausfallen und die Render-FPS dürfen höchstens 3 % niedriger liegen. Bei uneindeutigen oder fehlenden Daten gilt der Werkstreiber. Ein abgebrochener automatischer Versuch sperrt weitere automatische Versuche für dieses Spiel und diesen Kern innerhalb der Treiberversion. Manuelle Auswahl bleibt möglich. Die Automatik misst synthetische Szenen und kann die schnellste Variante im konkreten Spiel nicht garantieren.
 

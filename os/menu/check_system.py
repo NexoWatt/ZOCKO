@@ -72,6 +72,8 @@ def exercise(browser, arch, model):
                    cpuTemp=61, cores=4, renderer='V3D <img src=x>' if pi else 'Intel HD Graphics 500' if mini else 'AMD',
                    accelerated=True, vulkan='Test GPU', vulkanVersion='1.3.0',
                    cpuModel='Intel(R) Celeron(R) CPU J3455 @ 1.50GHz' if mini else 'CPU',
+                   startInfo=dict(current='Slot B · max. 5000 mA · PMIC 0x02 · USB-Überstrom gemeldet',
+                                  previous='Slot A · Datenordner beim Abschalten noch eingebunden'),
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
@@ -197,6 +199,9 @@ def exercise(browser, arch, model):
         assert '3840 × 2160 · %d Hz' % metrics['display']['hz'] in info
         assert ('60 Hz wählen' in info) == (pi or mini)
         assert ('V3D nutzt den RAM nach Bedarf' in info) == pi
+        assert ('Dieser Start' in info and metrics['startInfo']['current'] in info) == pi
+        assert ('Zuletzt erfasst' in info and metrics['startInfo']['previous'] in info) == pi
+        assert ('Startversuche vor dem Laden von ZOCKO' in info) == pi
         if mini:
             assert 'J3455' in info and 'Intel HD Graphics 500' in info
         assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (model,w,h)
@@ -267,6 +272,21 @@ def exercise(browser, arch, model):
         page.locator('.os-title', has_text=model).wait_for()
         tap('os:hardware')
         page.locator('#os-hardware').wait_for()
+        # A visible window with no new animation frames must finish without
+        # inventing or storing a frame rate. Keep other UI timers running.
+        page.evaluate("""() => {
+            const raf=window.requestAnimationFrame;
+            window.requestAnimationFrame=fn=>fn.name==='draw'?0:raf(fn);
+            document.querySelector('#popup [data-action="os:benchmark"]').click();
+            window.requestAnimationFrame=raf;
+        }""")
+        assert '2D-Menü' in page.inner_text('#modal-title')
+        page.clock.fast_forward(15100)
+        page.locator('#popup', has_text='Zu lange keine Bilder').wait_for()
+        assert 'FPS' not in page.inner_text('#popup')
+        page.locator('#popup [data-action="os:hardware"]').tap()
+        page.locator('#os-hardware').wait_for()
+        assert 'Letzter 720p-Test' not in page.inner_text('#os-hardware')
         # A fullscreen stream on X11 need not change visibilityState.
         assert page.evaluate("""() => {
             document.hasFocus=()=>false;

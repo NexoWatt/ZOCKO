@@ -27,6 +27,9 @@
 #zge-result .higher,#zge-result .zge-fault{color:#ffce85}
 #zge-result .zge-fault{padding-block:.55em}
 #zge-result .zge-sensors{border-top:1px solid var(--line);margin:.2em 0;padding-top:.45em;font-weight:600}
+#zge-result .zge-running{display:grid;gap:.58em;padding:.9em 1em;border-radius:.72em;background:#252e42}
+#zge-result .zge-running strong{color:var(--acid)}
+#zge-result .zge-running span{font-size:.92em;color:#ced3e3}
 #zge-result progress{width:100%;accent-color:var(--acid)}
 #popup .dialog:has(#zge-result) .actions{margin-top:1.1em}
 @media(max-height:600px),(max-width:640px){

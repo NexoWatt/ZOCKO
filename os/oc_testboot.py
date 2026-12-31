@@ -377,7 +377,13 @@ def handle(request, updates):
     if request == {"action": "oc-sample"}:
         try:
             if _board():
-                return dict(ok=True, **_sample())
+                sample = _sample()
+                if sample["throttled"] is None:
+                    # The diagnostic fallback is read-only and restricted to
+                    # benchmark sampling. It must never authorize a clock change.
+                    import pi_throttled
+                    sample["throttled"] = pi_throttled.read()
+                return dict(ok=True, **sample)
         except ERRORS:
             pass
         return {"ok": False}

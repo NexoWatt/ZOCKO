@@ -145,7 +145,7 @@ def _native(argv):
 
 # The report is user data. It can only help select one of the packaged
 # renderers, never supply a command, library path, environment or game ID.
-_AUTO_DEFAULT = 'Automatik pro Spiel. Ohne passenden 3D-Test gilt der Werkstreiber.'
+_AUTO_DEFAULT = 'Automatik pro Spiel. Ohne passenden 1080p-Kurztest gilt der Werkstreiber.'
 _auto_info = _AUTO_DEFAULT
 _VARIANTS = ('stock','base','zge')
 _NATIVE_APIS = ('gles','vulkan')
@@ -265,6 +265,7 @@ def _scores(report,api):
         samples=frame['samples_us']
         if ('error' in row or frame.get('heavy') is not False or not row['sensors']
                 or any(not 0<s['temp_c']<75 or type(s['throttled'])!=int or s['throttled']&0xffff
+                       or type(s.get('available_mib'))!=int or s['available_mib']<256
                        for s in row['sensors'])
                 or frame['height']!=settings['height'] or frame['width']!=settings['height']*16//9
                 or frame['api']!=('gles' if api=='zink' else api)
@@ -292,16 +293,20 @@ def _scores(report,api):
 
 def _automatic(fd,argv,game_id,orbit):
     global _auto_info
-    _auto_info='Automatik · Werkstreiber. Bitte einen passenden 3D-Test ausführen.'
+    _auto_info='Automatik · Werkstreiber. Bitte den 1080p-Kurztest ausführen.'
     try:
         key,apis,height=_target(argv,game_id,orbit)
         reports=_reports()
-        if not reports:
-            return None
-        relevant=[reports[height]] if height in reports else reports.values()
-        scores=[_scores(r,api) for r in relevant for api in apis]
-        # Unknown renderers must improve both GLES and Vulkan. Unknown target
-        # resolutions must improve all measured sizes. Break ties in favour of base.
+        # Always validate Full HD for the active driver, profile and API.
+        # An optional 720p run can refine the choice for known 720p targets.
+        # Other games must not depend on a second resolution.
+        scores=[_scores(reports[1080],api) for api in apis]
+        if height==720 and 720 in reports:
+            try:
+                scores=[_scores(reports[720],api) for api in apis]
+            except (ValueError,KeyError,AttributeError,TypeError,OverflowError):
+                pass  # An incomplete optional run does not replace valid Full HD data.
+        # Unknown renderers must improve both GLES and Vulkan.
         candidates=[m for m in ('base','zge') if all(m in s for s in scores)]
         if not candidates:
             _auto_info='Automatik · Zuletzt Werkstreiber. Kein eindeutiger Vorteil im 3D-Test.'
@@ -412,27 +417,60 @@ _probe_job=None
 _probe_info={'ok':True,'running':False,'lines':[]}
 PROBE=BUNDLE.parent/'zge-tools/zge-test'
 
+def _progress(pending):
+    """communicate() reports cumulative, potentially incomplete stderr bytes."""
+    if not pending:return {}
+    if isinstance(pending,bytes):pending=pending.decode('utf-8','replace')
+    markers=re.findall(r'^ZGE_PROGRESS ([1-9][0-9]{0,5}) (gles|vulkan|zink) (stock|base|zge)\n',
+                       pending,re.MULTILINE)
+    if not markers:return {}
+    cycle,api,mode=markers[-1]
+    graphics={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
+    driver={'stock':'Werkstreiber','base':'ZGE Basis','zge':'ZGE aktiv'}
+    return dict(step=len(markers),phase=f'Runde {cycle} · {graphics[api]} · {driver[mode]}')
+
+def _probe_output(child):
+    # Keep draining both pipes. Only publish complete, validated progress
+    # markers, never the driver's stderr or the path to the saved report.
+    deadline=time.monotonic()+900
+    while True:
+        try:return child.communicate(timeout=0.75)
+        except subprocess.TimeoutExpired as pending:
+            progress=_progress(pending.stderr)
+            with _probe_guard:
+                if _probe_job is child:
+                    _probe_info.update(progress)
+                    if _probe_info.get('stopping'):
+                        deadline=min(deadline,_probe_info['stopAt']+5)
+        if time.monotonic()>=deadline:
+            child.terminate()
+            try:child.communicate(timeout=3)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.communicate()
+            return None
+
 def _probe_done(child, guard):
     global _probe_job,_probe_info
     try:
-        try:out,err=child.communicate(timeout=900)
-        except subprocess.TimeoutExpired:
-            child.terminate()
-            try:out,err=child.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                out,err=child.communicate()
-        # The child has no game or network inputs. Only the formatted summary is displayed.
-        rows=out.splitlines()[:9]
-        if child.returncode not in (0,2):
-            rows=[err.strip().splitlines()[-1] if err.strip() else 'Grafiktest beendet.']
-        result=[line[:140] for line in rows]
+        output=_probe_output(child)
+        if output is None:
+            result=['Zeitlimit des Grafiktests erreicht.']
+        else:
+            out,err=output
+            result=[line[:140] for line in out.splitlines()[:9]]
+            if child.returncode not in (0,2) or not result:
+                last=err.strip().splitlines()[-1] if err.strip() else ''
+                if child.returncode<0 or last.startswith(('ZGE_PROGRESS ','Bericht ·')):
+                    last=''
+                result=[last[:140] or 'Grafiktest ohne Ergebnis beendet.']
     except (OSError,ValueError):
         result=['Grafiktest konnte nicht ausgewertet werden.']
     finally:
         guard.close()
     with _probe_guard:
         if _probe_job is child:
+            if _probe_info.get('stopping'):result=['Abgebrochen']
             _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],stress=_probe_info['stress'])
             _probe_job=None
 
@@ -450,7 +488,9 @@ def bench_request(data):
                 info['elapsed']=max(0,int(time.monotonic()-info['started']))
             return info
         if task=='stop':
-            if _probe_job is not None:_probe_job.terminate()
+            if _probe_job is not None and not _probe_info.get('stopping'):
+                _probe_info.update(stopping=True,stopAt=time.monotonic())
+                _probe_job.terminate()
             return dict(_probe_info)
         if _probe_job is not None:return dict(ok=False,error='Ein Grafiktest läuft bereits.')
         try:ready=available() and _safe(PROBE)

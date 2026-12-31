@@ -409,7 +409,7 @@ def frontend(text):
     # Keep the dialog's selection and rebind its return button separately.
     text = change(text, ' choose(next||preferred(),false);', """ if(keep&&!modal.hidden&&returnTarget&&!returnTarget.isConnected){
    const target=returnTarget, hero=!!target.closest('.play-hub');
-   returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled),#cloud-search')].find(b=>
+   returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled),#stage input[type=search]')].find(b=>
      b.dataset.action===target.dataset.action&&idOf(b)===idOf(target)&&
      !!b.closest('.play-hub')===hero&&b.getClientRects().length);
  }
@@ -644,7 +644,7 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "const heads=[1,0,2].map", "if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,0,3,2].map")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
  if(id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
-    text = change(text, "async function hostAPI(endpoint,body){", """async function hostAPI(endpoint,body){
+    text = change(text, "async function hostAPI(endpoint,body,signal){", """async function hostAPI(endpoint,body,signal){
   if(endpoint==='launch'&&body?.id?.startsWith('screen:')){
     body={...body,id:osStreams.launchId(body.id)};
   }""")
@@ -679,7 +679,7 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
                   "const key=tab===1&&!pcOpen&&e.key==='F1'?'profile':map[e.key];if(!key)return;")
     text = change(text, "if(tab===0&&modal.hidden&&!pcOpen){", """if(tab===1&&modal.hidden&&!pcOpen){
    const mini=$('footer .mini');
-   if(mini)mini.textContent=romErase.target(el)?'Select · Löschen    R3 · Spielprofil':'Gedrückt halten für Favoriten';
+   if(mini)mini.textContent=romErase.target(el)?'Select · Löschen    R3 · Spielprofil':searchField()?'Y · Suche öffnen':'Gedrückt halten für Favoriten';
  }
  if(tab===0&&modal.hidden&&!pcOpen){""")
     # Keep the save and its backup for cartridges reimported with the same content ID.

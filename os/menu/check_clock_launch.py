@@ -19,7 +19,8 @@ TEST=dict(kind='benchmark',id='720')
 
 def check(browser, plan, mode):
     calls,errors=[],[]
-    active=mode in ('resume','lost','missing','slow','unreadable','late')
+    supervise=mode in ('delayed','offline')
+    active=supervise or mode in ('resume','lost','missing','slow','unreadable','late')
     page=browser.new_page(viewport=dict(width=1280,height=720))
     page.set_default_timeout(6500)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -47,11 +48,30 @@ def check(browser, plan, mode):
             elif action=='oc-attached':out.update(attached=mode in ('resume','slow'))
             elif action in ('oc-stage','oc-return'):out.update(reboot=True)
             elif action=='rom-usb-status':out.update(active=True,remembered=False)
-            elif action=='video-driver-benchmark':out.update(height='720',lines=['Bericht'])
+            elif action=='video-driver-benchmark':
+                out.update(height=plan['id'],lines=['Bericht'])
+                if supervise:
+                    if data['task']=='status':
+                        if mode=='offline' or calls.count(data)<3:
+                            return route.abort()
+                        out.update(lines=['P95 in ms · Werk / Basis / ZGE · kürzer ist besser',
+                                          'OpenGL ES 10.00 / 9.00 / 7.00 ms · ZGE -30.0 % zu Werk',
+                                          'Render-FPS 100 / 111 / 143', 'Vulkan · Kein Ergebnis',
+                                          'Max. · 55 °C','3 Runden · 15 s · Schutzwerte erfasst'])
+                    elif data['task']!='stop':
+                        out.update(running=True, lines=[], step=1, phase='Runde 1 · Vulkan · Basis')
         elif req.url.endswith('/rom'):calls.append(dict(req.post_data_json,action='rom'))
         elif req.url.endswith(('/premium','/steam-library')):out.update(ok=False,active=False)
         return route.fulfill(json=out)
     page.route('**/*',serve)
+    if supervise:
+        page.add_init_script("""{
+          const schedule=window.setTimeout;
+          window.setTimeout=(fn,ms,...a)=>{
+            if(ms===45000)window.clockResult=document.querySelector('#popup')?.innerText;
+            return schedule(fn,[1600,10000,45000].includes(ms)?250:ms,...a);
+          };
+        }""")
     if mode=='late':
         page.add_init_script("""{
           window.holdInventory=true;
@@ -97,7 +117,20 @@ def check(browser, plan, mode):
     else:raise AssertionError(errors or 'Katalog fehlt')
     count=lambda act:sum(row.get('action')==act for row in calls)
     play='native-play' if plan==GAME else 'rom' if plan==ROM else 'video-driver-benchmark'
-    if active:
+    if supervise:
+        page.evaluate('window.__clockTest.boot()')
+        # A hidden panel must not cancel supervision of the one-shot test.
+        page.evaluate("window.padKey('b'); window.padKeyUp('b')")
+        for _ in range(60):
+            page.wait_for_timeout(80)
+            if count('oc-return'):break
+        assert count('oc-return')==1 and not count('oc-stage'),calls
+        tasks=[r['task'] for r in calls if r['action']==play]
+        assert tasks==[plan['id'],'status','status','status']+(['stop'] if mode=='offline' else []),tasks
+        if mode=='delayed':
+            result=page.evaluate('window.clockResult')
+            assert 'Spieltakt' in result and '30 % kürzer' in result and '-30' not in result,result
+    elif active:
         if not early:page.evaluate('window.__clockTest.boot()')
         assert count('oc-startup')==1 and not count('oc-stage'),calls[-10:]
         if mode in ('slow','resume'):
@@ -127,4 +160,5 @@ if __name__=='__main__':
         for p in (GAME,ROM,TEST):
             for m in ('boost','resume','stock'):check(browser,p,m)
         for m in ('lost','usb','off','missing','slow','unreadable','late'):check(browser,ROM,m)
+        for m in ('delayed','offline'):check(browser,dict(TEST,id='1080'),m)
         browser.close()

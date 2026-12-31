@@ -256,6 +256,8 @@ stage_kipu(root)
 if arch=='aarch64':
     from zge import driver
     driver.stage(base/'linux')
+    shutil.copyfile(src/'pi_start.py',base/'linux/pi_start.py')
+    shutil.copyfile(src/'pi_throttled.py',base/'linux/pi_throttled.py')
 for name in ['slots.py','ota.py', 'oc_testboot.py','usb_update.py','previous-system.json']:
     shutil.copyfile(src/name,base/'linux'/name)
 shutil.copyfile(repo/'linux/update-public.pem',base/'linux/update-public.pem')

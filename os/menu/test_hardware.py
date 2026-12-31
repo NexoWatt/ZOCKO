@@ -12,7 +12,8 @@ import hardware
 import zocko_os
 
 HERE = Path(__file__).resolve().parent
-sys.path.extend((str(HERE.parent / "steam"), str(HERE.parents[1] / "linux")))
+sys.path.extend((str(HERE.parent / "steam"), str(HERE.parents[1] / "linux"), str(HERE.parent)))
+import pi_start
 import zocko_deck
 
 
@@ -116,6 +117,28 @@ class HardwareTests(unittest.TestCase):
             self.assertEqual(data["arch"], "x86_64")
             self.assertEqual(data["cpuModel"], "AMD Custom APU")
             self.assertEqual(data["cpuTemp"], 61)
+
+    def test_only_pi_panel_reads_current_boot_and_previous_observation(self):
+        self.write("proc/device-tree/model", "Raspberry Pi 5 Model B Rev 1.0\0")
+        self.write("run/slot", "B\n")
+        self.write("run/.zocko-start", "A stop")
+        self.write("run/trial", "")
+        self.enterContext(patch.object(pi_start, "RUN", self.root / "run"))
+        with patch.object(pi_start, "report", wraps=pi_start.report) as report:
+            for action in ("hardware", "performance", "display-mode"):
+                self.assertNotIn("startInfo", self.sample(action))
+            report.assert_not_called()
+            panel = {"action": "hardware", "display": "current"}
+            power = self.root / "proc/device-tree/chosen/power"
+            power.mkdir(parents=True)
+            for key, value in (("max_current", 5000), ("reset_event", 2), ("usb_over_current_detected", 1)):
+                (power / key).write_bytes(value.to_bytes(4, "big"))
+            info = zocko_os.request(panel)["startInfo"]
+            self.assertEqual(info["current"], "Teststart B · max. 5000 mA · PMIC 0x02 · USB-Überstrom gemeldet")
+            self.assertEqual(info["previous"], "Slot A · Abschaltroutine erreicht")
+            hardware.os.uname.return_value = SimpleNamespace(machine="x86_64")
+            self.assertNotIn("startInfo", zocko_os.request(panel))
+            report.assert_called_once_with(hardware.PROC)
 
     def test_acceleration_requires_evidence(self):
         self.assertIsNone(hardware._gl("direct rendering: Yes\nOpenGL renderer string: Unknown")[1])

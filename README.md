@@ -4,17 +4,15 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.31 (Beta)
+## Neu in ZOCKO OS 0.12.32 (Beta)
 
-**Spielesticks mit mehreren Partitionen** funktionieren, wenn genau eine geeignete Partition den Ordner `ROMs` enthält. Wähle **Retro → Spiel hinzufügen → USB-Spielespeicher → Als Spielespeicher nutzen**. ZOCKO sucht schreibgeschützt. Bei mehreren passenden Spieleordnern meldet es den Konflikt. Das Premium-Menü unterscheidet Verbindungsfehler, fehlende Dateien und einen Testpass für eine andere Beta.
+**Spiele suchen** · Klicke oder tippe in die Suchzeile. Mit dem Controller öffnest du die Tastatur über **Y** oder über **↑** vom ersten Treffer und **A**. **Suchen** oder **Start** markiert den ersten Treffer in der aktuellen Rubrik, **B** verwirft die Eingabe. Das funktioniert in Bibliothek, Retro, Game Center, Store und Cloud.
 
-**Signierte Entwicklungsfassungen** lassen sich in dieser Beta per USB ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Premium-Vollversionen und die übrigen Premium-Funktionen brauchen weiterhin eine Freischaltung.
+**Grafiktest auf dem Raspberry Pi 5** · Für **Automatisch pro Spiel** genügt der **1080p-Kurztest** unter **System → Konsole → Videotreiber → 3D-Test**. 720p und der fünfminütige Lasttest sind optional. Du siehst die laufende Runde und den Treiber. Das Ergebnis nennt die Bildzeit in Prozent als „kürzer“ oder „länger“ im Vergleich zum Werkstreiber. Bleibt ein Schutzwert beim Lasttest unlesbar, stoppt der Test und nennt ihn.
 
-**Cloud durchsuchen** · Drücke **Y** oder wähle vom ersten Spiel aus **↑** und **A**. Auf der Bildschirmtastatur bestätigt **A** einen Buchstaben, **X** löscht und **Y** setzt ein Leerzeichen. **Start** markiert den ersten Treffer. **B** verwirft die Eingabe.
+**Nach dem Ausschalten** · Unter **System → Konsole → Grafik & Leistung** zeigt der Pi 5 Informationen zum aktuellen Start und zum letzten erfassten Systemlauf. Ein Tastendruck vor dem Laden von ZOCKO lässt sich damit nicht erkennen. [Startproblem eingrenzen](os/README.md#start-am-raspberry-pi-5-prüfen)
 
-**ZOCKO Graphics Engine 0.3.0 für den Raspberry Pi 5** vergleicht den Werkstreiber und zwei ZGE-Varianten. Unter **System → Konsole → Videotreiber** kannst du drei Messrunden starten, die Render-FPS und Bildzeiten vergleichen und die automatische Auswahl für kompatible Spiele einschalten. Der Lasttest dauert etwa fünf Minuten.
-
-**Übertaktung → Nur für Spiele** bleibt zunächst aus. Erst beim bestätigten Start eines unterstützten Spiels wechselt der Pi per Neustart auf 2.800 MHz CPU und 1.050 MHz V3D. Nach Spielende kehrt er per Neustart zum Werkstakt zurück. Aktive Kühlung, geeignete Stromversorgung und Sicherung verwenden.
+**USB-Testspiele** · Signierte Entwicklungsfassungen lassen sich auch in dieser Beta ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Für Premium-Vollversionen ist weiterhin eine Freischaltung erforderlich.
 
 Für das Update aus einem früheren Taktversuch zunächst normal neu starten. Dann **System → Softwareupdate → Beta → Jetzt prüfen** wählen. [Anleitung und Grenzen](os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Spiele vom USB-Stick](os/README.md#testspiele-per-usb-installieren-und-aktualisieren)
 

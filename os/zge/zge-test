@@ -18,6 +18,7 @@ LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
 SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
 VERSION='0.3.0'
 STRESS_SECONDS=300
+SENSORS={'temp_c':'Temperatur','throttled':'Drosselungsstatus','available_mib':'freier RAM'}
 BOOT_ID=Path('/proc/sys/kernel/random/boot_id')
 class Invalid(ValueError): pass
 class Stop(Exception): pass
@@ -97,21 +98,34 @@ def command(api,mode,height,n,cache,heavy=False,dri=False):
         if dri:env['LIBGL_KOPPER_DISABLE']='1'
     return args,env
 
+def missing_sensors(samples):
+    return [name for key,name in SENSORS.items()
+            if not samples or any(s.get(key) is None for s in samples)]
+
 def monitor(pi,rows,stress=False):
     s=pi.sample()
     rows.append(s)
-    if stress and any(s.get(k) is None for k in ('temp_c','throttled','available_mib')):
-        raise Stop('Lasttest abgebrochen · Temperatur, Drosselung oder RAM nicht lesbar.')
-    if (s['temp_c'] or 0)>=75 or (s['throttled'] or 0)&0xffff:
-        raise Stop('Temperatur oder Versorgung prüfen')
+    if (s['temp_c'] or 0)>=75:
+        raise Stop('Test gestoppt · Mindestens 75 °C. Pi abkühlen lassen.')
+    flags=(s['throttled'] or 0)&0xffff
+    if flags&1:
+        raise Stop('Test gestoppt · Unterspannung. Stromversorgung prüfen.')
+    if flags:
+        raise Stop('Test gestoppt · Firmware meldet eine Leistungsbegrenzung.')
     if s['available_mib'] is not None and s['available_mib']<256:
-        raise Stop('Weniger als 256 MiB RAM verfügbar')
+        raise Stop('Test gestoppt · Weniger als 256 MiB RAM verfügbar.')
+    if stress and (missing:=missing_sensors([s])):
+        detail=''
+        if s.get('throttled') is None:
+            if s.get('sensor_reply') is False:detail=' Keine gültige Antwort vom Messdienst.'
+            if s.get('sensor_reply') is True:detail=' Messdienst erreicht, Firmwarewert fehlt.'
+        raise Stop('Lasttest gestoppt · '+', '.join(missing)+' nicht lesbar.'+detail)
 
 def launch(pi,api,mode,height,n,cache,rows,heavy=False,dri=False):
     args,env=command(api,mode,height,n,cache,heavy,dri)
     monitor(pi,rows,heavy)
     with subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env) as p:
-        deadline=time.monotonic()+(30 if heavy else 90)
+        deadline=time.monotonic()+30
         interval=.15
         try:
             while True:
@@ -119,8 +133,8 @@ def launch(pi,api,mode,height,n,cache,rows,heavy=False,dri=False):
                     output,log=p.communicate(timeout=interval)
                     break
                 except subprocess.TimeoutExpired:
-                    if time.monotonic()>deadline:
-                        if heavy:raise Stop('Lasttest gestoppt · Grafikprogramm antwortet nicht.')
+                    if time.monotonic()>=deadline:
+                        if heavy:raise Stop('Lasttest gestoppt · '+LABELS[api]+' · '+SHORT[mode]+' antwortet nicht.')
                         raise Invalid('Zeitlimit des Grafiktests erreicht')
                     monitor(pi,rows,heavy)
                     interval=.5
@@ -130,9 +144,13 @@ def launch(pi,api,mode,height,n,cache,rows,heavy=False,dri=False):
                 try:p.wait(2)
                 except subprocess.TimeoutExpired:p.kill();p.wait()
     monitor(pi,rows,heavy)
-    if heavy and p.returncode<0:raise Stop('Lasttest gestoppt · Grafikprogramm unerwartet beendet.')
+    if p.returncode<0:
+        if heavy:raise Stop('Lasttest gestoppt · '+LABELS[api]+' · '+SHORT[mode]+' unerwartet beendet.')
+        raise Invalid('Grafikprogramm unerwartet beendet')
     if p.returncode:raise Invalid('Start- oder Renderfehler '+str(p.returncode)+' · '+log.decode(errors='replace')[-900:])
-    return decode(json.loads(output),log.decode(errors='replace'),api,mode,height,n,heavy)
+    try:info=json.loads(output)
+    except (ValueError,RecursionError) as exc:raise Invalid('Unvollständige Messung') from exc
+    return decode(info,log.decode(errors='replace'),api,mode,height,n,heavy)
 
 def reason(error):
     # Only these fixed labels appear in the launcher. Keep the driver's
@@ -140,6 +158,7 @@ def reason(error):
     message=error.lower()
     for part,label in (
         ('zeitlimit','Zeitlimit erreicht'),
+        ('unerwartet beendet','Grafikprogramm unerwartet beendet'),
         ('prüfprogramm','Prüfprogramm verändert'),
         ('treiberkennung','Treiberkennung fehlt'),
         ('falsches grafikgerät','Falscher Renderer oder Softwaregrafik'),
@@ -167,7 +186,7 @@ def evaluate(runs,api,count):
         return dict(ok=False,text=LABELS[api]+' · Test unvollständig')
     images={r['measurement']['checksum'] for r in rows}
     if len(images)!=1:return dict(ok=False,text=LABELS[api]+' · Abweichendes Kontrollbild')
-    missing=any(s.get('temp_c') is None or s.get('throttled') is None for r in rows for s in r['sensors'])
+    missing=any(missing_sensors(r['sensors']) for r in rows)
     p95={m:statistics.median(r['statistics']['p95_ms'] for r in group) for m,group in groups.items()}
     # Throughput is total frames divided by total render time, not 1/P95
     # or the mean of per-frame reciprocals. Warm-up and startup are excluded.
@@ -201,6 +220,7 @@ def suite(pi,options,folder):
             out['runs'].append(row)
             cache=Path(name)/mode/api
             cache.mkdir(parents=True,exist_ok=True)
+            print('ZGE_PROGRESS',cycles+1,api,mode,file=sys.stderr,flush=True)
             print(LABELS[api],NAMES[mode],flush=True,file=sys.stderr)
             try:
                 row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors'],
@@ -212,7 +232,6 @@ def suite(pi,options,folder):
             except (Stop,KeyboardInterrupt) as exc:
                 row['error']=str(exc) or 'Abgebrochen'
                 raise
-            if not stress:save(report,out)
             return row
 
         try:
@@ -230,18 +249,23 @@ def suite(pi,options,folder):
                             dri=True
                             out['zink_before_retry']=[r for r in out['runs'] if r['api']=='zink']
                             out['runs']=[r for r in out['runs'] if r['api']!='zink']
-                            for other in order(cycles):run(api,other)
+                            for other in order(cycles):
+                                if 'error' in run(api,other):break
                             break
-                    if stress:
-                        rows=[r for r in out['runs'] if r['api']==api]
-                        if any('error' in r for r in rows):
-                            # Do not keep relaunching an unsupported path.
-                            disabled.add(api)
-                        elif len({r['measurement']['checksum'] for r in rows})!=1:
-                            raise Stop('Lasttest gestoppt · Abweichendes Kontrollbild bei '+LABELS[api])
+                        # No complete comparison can be recovered for this
+                        # API. Don't relaunch a hung or broken renderer.
+                        break
+                    rows=[r for r in out['runs'] if r['api']==api]
+                    if any('error' in r for r in rows):
+                        disabled.add(api)
+                    elif stress and len({r['measurement']['checksum'] for r in rows})!=1:
+                        raise Stop('Lasttest gestoppt · Abweichendes Kontrollbild bei '+LABELS[api])
                 cycles+=1
                 if not stress:
-                    if cycles>=options.rounds:break
+                    if cycles>=options.rounds or len(disabled)==len(apis):break
+                    # Checkpoint between rounds, not between drivers. This
+                    # avoids an fsync per probe on the Pi's microSD.
+                    save(report,out)
                     continue
                 if len(disabled)==len(apis):
                     raise Stop('Lasttest gestoppt · Kein vollständiger Grafikweg. Bitte kurzen 3D-Test prüfen.')
@@ -249,7 +273,9 @@ def suite(pi,options,folder):
                 # once per block to limit writes on memory cards.
                 if cycles%3==0:
                     if time.monotonic()-started>=STRESS_SECONDS:break
-                    if cycles*len(apis)>=360:raise Stop('Lasttest zu kurz · Messung prüfen.')
+                    # A failed API no longer consumes a full rotation on
+                    # every pass. Bound the number of real measurements.
+                    if len(out['runs'])>=360*len(MODES):raise Stop('Lasttest zu kurz · Messung prüfen.')
                     save(report,out)
         except (Stop,KeyboardInterrupt):
             save(report,out)
@@ -272,16 +298,21 @@ def display(result):
         return '–' if value is None else str(round(value))
     lines.append('Max. · ARM '+peak('arm_measured_mhz')+' MHz · CPU-Soll '+peak('cpu_mhz')+
                  ' MHz · V3D '+peak('v3d_mhz')+' MHz · '+peak('temp_c')+' °C')
-    missing=not sensors or any(s.get('temp_c') is None or s.get('throttled') is None for s in sensors)
-    state='Schutzmesswerte fehlen' if missing else 'Schutzwerte erfasst'
+    missing=missing_sensors(sensors)
+    state=', '.join(missing)+' nicht lesbar' if missing else 'Schutzwerte erfasst'
+    total=len(result['summary'])
+    measured=sum(a['ok'] for a in result['summary'].values())
+    if measured<total:state=f'{measured}/{total} Grafikwege · '+state
     title='Lasttest · ' if result['settings'].get('stress') else ''
-    lines.append(f"{title}{result['rounds_completed']} Runden · {result['duration_seconds']:.0f} s · {state}")
+    cycles=result['rounds_completed']
+    rounds='1 Runde' if cycles==1 else f'{cycles} Runden'
+    lines.append(f"{title}{rounds} · {result['duration_seconds']:.0f} s · {state}")
     return [line[:95] for line in lines]
 
 def main():
     parser=argparse.ArgumentParser(description='ZGE 0.3.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
-    parser.add_argument('--height',type=int,choices=(720,1080),default=720)
+    parser.add_argument('--height',type=int,choices=(720,1080),default=1080)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)
     parser.add_argument('--rounds',type=int,choices=(1,3,6),default=3)
     parser.add_argument('--stress',action='store_true',help='Mindestens fünf Minuten mit doppelter Anzahl an Zeichenaufrufen')

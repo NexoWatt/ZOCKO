@@ -39,6 +39,8 @@ def controls(root):
         }""",
         part("const esc=", "const {apps:catalog"),
         line("const btn="),
+        line("const searchField="),
+        line("const typing="),
         part("function buttons(){", "function render("),
         part("function dialog(", "function changePage("),
         part("function back(){", "async function act("),

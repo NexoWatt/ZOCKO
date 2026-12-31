@@ -26,7 +26,7 @@
  .cloud-tools input{width:12%}
  .cloud-tools .link{display:none}
 }
-body.keys #cloud-search.sel{border-color:var(--acid);box-shadow:0 0 0 max(2px,.21vw) #0b0c13,0 0 0 max(4px,.45vw) var(--acid);background:#262f47}
+#stage input[type=search].sel{border-color:var(--acid);box-shadow:0 0 0 max(2px,.21vw) #0b0c13,0 0 0 max(4px,.45vw) var(--acid);background:#262f47}
 #popup .dialog.cloud-typing{width:min(94vw,48em);padding:1.55em}
 #popup .cloud-typing h2{margin-bottom:.2em}
 #popup .cloud-typing p{margin:.4em 0 .85em}
@@ -52,3 +52,5 @@ body.keys #cloud-search.sel{border-color:var(--acid);box-shadow:0 0 0 max(2px,.2
  #popup .cloud-typing .actions,.cloud-keys{margin-top:.65em}
  #popup .cloud-typing button{height:2.18em}
 }
+
+.retro-scroll.filtering > :is(.covers,.shelf-label){display:none}
