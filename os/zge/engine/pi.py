@@ -129,6 +129,42 @@ def _v3d(sysclass, devfreq=False):
     return matches[0] if len(matches) == 1 else None
 
 
+def cpu_ticks():
+    # Aggregate over all CPUs. guest and guest_nice are already included in
+    # user/nice by Linux. Do not count iowait as CPU execution.
+    try:
+        with open("/proc/stat", "rb") as f:
+            fields = f.readline(512).split()
+        if len(fields) >= 9 and fields[0] == b"cpu":
+            ticks = tuple(int(x) for x in fields[1:9])
+            if min(ticks) >= 0:
+                return ticks
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def cpu_usage(start, end):
+    if start is None or end is None:
+        return None
+    diff = [new - old for old, new in zip(start, end)]
+    total = sum(diff)
+    if min(diff) < 0 or not total:
+        return None
+    return round(100 * (total - diff[3] - diff[4]) / total, 1)
+
+
+def render_usage(start, end):
+    # Queues overlap. Summing bin, render, TFU etc. can exceed 100%.
+    if not start or not end or start[0] != end[0] or end[2] < start[2]:
+        return None
+    elapsed = end[1] - start[1]
+    busy = end[3] - start[3]
+    if elapsed <= 0 or not 0 <= busy <= elapsed:
+        return None
+    return round(100 * busy / elapsed, 1)
+
+
 class Pi:
     """Read-only. Non-default root is for local fixtures, never firmware."""
     def __init__(self, root=Path("/")):
@@ -147,7 +183,26 @@ class Pi:
     def boot_profile(self):
         """One check at start. The service validates the boot slot and trial."""
         profile = _service("oc-status").get("bootProfile") if self._zocko else None
-        return profile if profile in ("werk", "cpu2800-v3d1050") else "unbekannt"
+        return profile if profile in ("werk", "cpu2800-v3d1050", "fixed2800-v3d1050") else "unbekannt"
+
+    def render_ticks(self):
+        """One device-wide V3D render-queue snapshot in kernel nanoseconds."""
+        node = _v3d(self.sysclass) if self.pi5 else None
+        if not node:
+            return None
+        lines = _read(node / "device/gpu_stats").splitlines()
+        if not lines or lines[0].split() != ["queue", "timestamp", "jobs", "runtime"]:
+            return None
+        matches = [line.split() for line in lines[1:] if line.split()[:1] == ["render"]]
+        if len(matches) != 1 or len(matches[0]) != 4:
+            return None
+        values = matches[0][1:]
+        if not all(s.isascii() and s.isdecimal() and len(s) <= 20 for s in values):
+            return None
+        timestamp, jobs, runtime = map(int, values)
+        if not (0 <= runtime <= timestamp < 2**64 and jobs < 2**64):
+            return None
+        return node.name, timestamp, jobs, runtime
 
     def _property(self, tag):
         return _firmware(tag) if self.pi5 and self.root == Path("/") else None

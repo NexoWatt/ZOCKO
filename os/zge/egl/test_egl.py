@@ -1,6 +1,7 @@
 """Test actual EGL routing, V3D-only activation, frame pacing, telemetry and image builds."""
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import sys
@@ -56,12 +57,14 @@ static unsigned wait_fence(Handle f, unsigned flags, unsigned long long timeout)
 {
     assert(current && f && !flags);
     assert(*(int *)f == swapped - 2);
-    if (!timeout) {
-        ++polled;
-        if (getenv("FAIL_WAIT")) return 0x911d;
-        return getenv("FAST") ? 0x911a : 0x911b;
-    }
-    assert((timeout == 1000000 || timeout == 250000) && waited < polled);
+    /* A signaled fence completes immediately even with a nonzero budget.
+     * Count every driver call, including calls that need no wait. */
+    assert(timeout == 1000000 || timeout == 250000);
+    assert(polled < submitted);
+    ++polled;
+    if (getenv("FAIL_WAIT")) return 0x911d;
+    if (getenv("INVALID_WAIT")) return 0xffff;
+    if (getenv("FAST")) return 0x911a;
     if (timeout == 250000) ++short_waits;
     ++waited;
     if (getenv("FAIL_TIMED")) return 0x911d;
@@ -163,6 +166,30 @@ for i in range(7): frame()
 del os.environ['EXPIRE']
 for i in range(3): frame()
 """, EXPIRE="1")
+        self.exercise("10 9 9 7 4 2", """
+for i in range(7): frame()
+del os.environ['EXPIRE']
+os.environ['FAST'] = '1'
+for i in range(3): frame()
+""", EXPIRE="1")
+
+    def test_p95_matches_sorted_reference(self):
+        rng = random.Random(123)
+        windows = [[60000000000], [999999999, 1], [50000] * 255 + [1000000000]]
+        for count in (2, 18, 19, 20, 21, 39, 40, 59, 60, 120, 240, 255, 256, 257, 300, 511, 512, 513):
+            gaps = [rng.randrange(1000000) for _ in range(count - 1)]
+            windows.append(gaps + [60000000000])
+        lines = self.exercise(None, f"""
+frame()
+for gaps in {windows!r}:
+    for gap in gaps: frame(gap)
+""", ZGE_OPT="0")
+        expected = []
+        for gaps in windows:
+            samples = sorted((ns + 50000) // 100000 for ns in gaps[-256:])
+            rank = samples[-1 - len(samples) // 20]
+            expected.append(f"ZGE-EGL p95={rank // 10}.{rank % 10}")
+        self.assertEqual([line for line in lines if line.startswith("ZGE-EGL p95=")], expected)
 
     def test_nearest_rank_wrap_and_surface_changes(self):
         lines = self.exercise(None, """
@@ -203,6 +230,7 @@ for i in range(10): frame(100000000)
         for setting in (dict(RENDERER="llvmpipe"), dict(BAD_SWAP="1")):
             self.assertEqual(self.exercise("6 0 0 0 0 0", **setting), ["ZGE-EGL fault"])
         self.assertEqual(self.exercise("6 2 2 1 0 0", FAIL_WAIT="1").count("ZGE-EGL fault"), 1)
+        self.assertEqual(self.exercise("6 2 2 1 0 0", INVALID_WAIT="1").count("ZGE-EGL fault"), 1)
         self.assertEqual(self.exercise("6 2 2 1 1 0", FAIL_TIMED="1").count("ZGE-EGL fault"), 1)
         self.assertEqual(self.exercise("6 0 0 0 0 0", FAIL_CREATE="1").count("ZGE-EGL fault"), 1)
 

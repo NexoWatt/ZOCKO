@@ -1,5 +1,5 @@
 /*
- * ZGE 0.4.1, Pi 5 EGL presenter. The launcher selects this DSO only for
+ * ZGE 0.4.2, Pi 5 EGL presenter. The launcher selects this DSO only for
  * compatible games. No replacement of system libraries, no GLES redirection.
  *
  * The two Linux targets share LP64. The ELF dependency supplies all original
@@ -23,8 +23,9 @@ extern void *dlsym(void *, const char *);
 extern Handle eglGetCurrentContext(void);
 
 #define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#define GL_ALREADY_SIGNALED 0x911a
 #define GL_TIMEOUT_EXPIRED 0x911b
-#define GL_WAIT_FAILED 0x911d
+#define GL_CONDITION_SATISFIED 0x911c
 #define GL_RENDERER 0x1f01
 #define GL_VERSION 0x1f02
 #define LOG(s) ((void)write(2, s "\n", sizeof(s)))
@@ -63,8 +64,9 @@ struct Session {
     int checked, enabled, warned;
 };
 static __thread struct Session state;
-/* Only entries written during the current window are read. */
-static __thread unsigned intervals[MAX_SAMPLES];
+/* Only intervals inside the first second are stored (at most 10000
+ * tenths of a millisecond). The final, potentially longer gap stays wide. */
+static __thread unsigned short intervals[MAX_SAMPLES];
 
 /* Discard syncs while the matching GL context is still current. */
 static void reset(void)
@@ -134,7 +136,7 @@ static void identify(Handle context)
 
 /*
  * Always retire a marker two frames after submission. When the GPU keeps
- * up, insert fewer markers, not older ones. A single busy poll restores
+ * up, insert fewer markers, not older ones. A single busy marker restores
  * full sampling. If two successive 1 ms waits expire, use a smaller budget
  * until the GPU catches up.
  * No glFinish, forced swap interval, dropped frame or resolution change.
@@ -145,19 +147,19 @@ static void pace(struct Session *s)
     Handle *slot = &s->fence[s->next];
     s->next ^= 1;
     if (*slot) {
-        unsigned result = s->wait(*slot, 0, 0);
-        if (result == GL_TIMEOUT_EXPIRED) {
-            s->ready = s->skip = 0;
-            result = s->wait(*slot, 0, s->expired >= 2 ? 250000ULL : 1000000ULL);
-            if (result != GL_TIMEOUT_EXPIRED) s->expired = 0;
-            else if (s->expired < 2) ++s->expired;
-        } else {
-            s->expired = 0;
-            if (s->ready < READY_STREAK) ++s->ready;
-        }
+        /* A bounded client wait already returns immediately if signaled.
+         * Its result distinguishes an idle GPU from a completed wait. */
+        unsigned result = s->wait(*slot, 0, s->expired >= 2 ? 250000ULL : 1000000ULL);
         s->discard(*slot);
         *slot = 0;
-        if (result == GL_WAIT_FAILED) {
+        if (result == GL_ALREADY_SIGNALED) {
+            s->expired = 0;
+            if (s->ready < READY_STREAK) ++s->ready;
+        } else if (result == GL_CONDITION_SATISFIED || result == GL_TIMEOUT_EXPIRED) {
+            s->ready = s->skip = 0;
+            if (result == GL_CONDITION_SATISFIED) s->expired = 0;
+            else if (s->expired < 2) ++s->expired;
+        } else {
             s->enabled = 0;
             fault();
             return;
@@ -175,20 +177,25 @@ static void pace(struct Session *s)
     if (s->ready == READY_STREAK) s->skip = PROBE_INTERVAL - 1;
 }
 
-/* Exact nearest rank in tenths of a millisecond. Select only the top
- * floor(n / 20) + 1 entries once per window. No heap or driver calls. */
-static unsigned p95(unsigned count)
+/* Keep the top floor(n / 20) + 1 values sorted in one pass. A value
+ * at or below the current cutoff can be skipped, including ties. */
+static unsigned p95(unsigned frames, unsigned last)
 {
+    unsigned count = frames < MAX_SAMPLES ? frames : MAX_SAMPLES;
+    unsigned slot = (frames - 1) % MAX_SAMPLES;
     unsigned below = count / 20;
-    for (unsigned i = 0; i <= below; ++i) {
-        unsigned peak = i;
-        for (unsigned j = i + 1; j < count; ++j)
-            if (intervals[j] > intervals[peak]) peak = j;
-        unsigned tmp = intervals[i];
-        intervals[i] = intervals[peak];
-        intervals[peak] = tmp;
+    unsigned top[MAX_SAMPLES / 20 + 1] = {0};
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned value = i == slot ? last : intervals[i];
+        if (value <= top[0]) continue;
+        unsigned j = 0;
+        while (j < below && top[j + 1] < value) {
+            top[j] = top[j + 1];
+            ++j;
+        }
+        top[j] = value;
     }
-    return intervals[below];
+    return top[0];
 }
 
 static void sample(struct Session *s)
@@ -199,15 +206,18 @@ static void sample(struct Session *s)
         s->frames = 0;
         return;
     }
-    intervals[s->frames % MAX_SAMPLES] = (unsigned)((t - s->last + 50000ULL) / 100000ULL);
+    unsigned gap = (unsigned)((t - s->last + 50000ULL) / 100000ULL);
     s->last = t;
     Time elapsed = t - s->start;
     ++s->frames;
-    if (elapsed < 1000000000ULL) return;
+    if (elapsed < 1000000000ULL) {
+        intervals[(s->frames - 1) % MAX_SAMPLES] = (unsigned short)gap;
+        return;
+    }
     /* Report actual successful swaps, not the display refresh rate. */
     Time fps10 = (s->frames * 10000000000ULL + elapsed / 2) / elapsed;
     char line[64];
-    unsigned ms10 = p95(s->frames < MAX_SAMPLES ? s->frames : MAX_SAMPLES);
+    unsigned ms10 = p95(s->frames, gap);
     int n = snprintf(line, sizeof(line), "ZGE-EGL fps=%llu.%llu\nZGE-EGL p95=%u.%u\n",
                      fps10 / 10, fps10 % 10, ms10 / 10, ms10 % 10);
     if (n > 0 && (unsigned)n < sizeof(line)) (void)write(2, line, (unsigned)n);

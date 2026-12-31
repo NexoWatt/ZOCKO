@@ -4,19 +4,20 @@ import argparse,fcntl,hashlib,json,math,os,re,signal,statistics,subprocess,sys,t
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'engine'))
-from pi import Pi
+from pi import Pi, cpu_ticks, cpu_usage, render_usage
+from load_workers import LoadWorkers, LoadError
 from start import verify_bundle, SYS, DIGEST
 ZOCKO=ROOT==SYS.parent/'zge-tools'
 DRIVER=SYS if ZOCKO else ROOT/'zge-mesa'
 RETRO=Path('/opt/zocko-retro')
 STORE=Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')/'ZOCKO/GraphicsEngine/DriverTests'
-PROBES={'glprobe':'60ad3bd4ed993ca05ee4857dd9d29dec8cef9ad3f41d514daf6f2461fc4c0e7e','vkprobe':'fbc366db8cea5b83aca563aadea2a52fe2fd5f473990ffe767357fb3efa82447'}
+PROBES={'glprobe':'f6ef3729f44f98aa7f1b93c62ba47505536fedb4cedd64f21226de499685b853','vkprobe':'fbc366db8cea5b83aca563aadea2a52fe2fd5f473990ffe767357fb3efa82447'}
 MODES=('stock','base','zge')
 APIS=('gles','vulkan','zink')
 NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
 LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
 SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
-VERSION='0.4.1'
+VERSION='0.4.2'
 MESA_BUILD='0.3.0'  # renderer fingerprint, independent of the runtime release
 STRESS_SECONDS=300
 SENSORS={'temp_c':'Temperatur','throttled':'Drosselungsstatus','available_mib':'freier RAM'}
@@ -76,6 +77,26 @@ def local_x11():
             os.environ.get('XDG_SESSION_TYPE')=='x11' and
             os.environ.get('XAUTHORITY')=='/run/user/1000/Xauthority')
 
+def zink_path(measurement,route):
+    platform=measurement.get('egl_platform')
+    surface=measurement.get('egl_surface')
+    # Older pinned probes did not identify their platform. Their ordinary
+    # measurements remain usable but cannot substantiate an X11 attempt.
+    if route!='x11' and platform is None and surface is None:return (None,None)
+    if (platform not in ('default','x11','surfaceless') or surface not in ('none','pbuffer')
+            or (route=='x11')!=(platform=='x11')):
+        raise Invalid('EGL platform mismatch')
+    return platform,surface
+
+def retry_x11(error):
+    # A config or context can fail even after eglInitialize succeeded.
+    message=error.lower()
+    return local_x11() and any(step in message for step in (
+        'glprobe: initialize egl','glprobe: no egl gles3 pbuffer configuration',
+        'glprobe: no egl gles3 surfaceless configuration','glprobe: choose config (egl',
+        'glprobe: create pbuffer (egl','glprobe: create gles3 context (egl',
+        'glprobe: make current (egl','egl platform mismatch'))
+
 def command(api,mode,height,n,cache,heavy=False,route='kopper'):
     name='vkprobe' if api=='vulkan' else 'glprobe'
     binary=ROOT/'bin'/name
@@ -105,8 +126,8 @@ def command(api,mode,height,n,cache,heavy=False,route='kopper'):
         if route=='dri3':env['LIBGL_KOPPER_DISABLE']='1'
         elif route=='x11':
             if not local_x11():raise Invalid('Kein lokales X11')
-            # glprobe tries EGL_PLATFORM_SURFACELESS_MESA first, then
-            # eglGetDisplay. Use local X11 for that second initialization.
+            # The probe must explicitly open X11, even if a surfaceless
+            # display initialized but did not provide a usable GLES config.
             env.update(EGL_PLATFORM='x11',LIBGL_KOPPER_DRI2='1')
     return args,env
 
@@ -200,6 +221,12 @@ def diagnostic(error):
         if step:return f'EGL 0x{stage[2].upper()} · {step} fehlgeschlagen'
     if 'no egl gles3 pbuffer configuration' in error.lower():
         return 'EGL bietet keinen passenden GLES-3-Bildpuffer'
+    if 'no egl gles3 surfaceless configuration' in error.lower():
+        return 'EGL bietet keine GLES-3-Konfiguration ohne Bildpuffer'
+    if 'egl x11 platform unavailable' in error.lower():
+        return 'EGL unterstützt den X11-Start nicht'
+    if 'egl platform mismatch' in error.lower():
+        return 'EGL-Plattform oder Hilfsfläche nicht vergleichbar'
     if 'gles identity unavailable' in error.lower():
         return 'GLES-Treiber nicht erkennbar'
     if 'wrong elf class' in error.lower() or 'error while loading shared libraries' in error.lower():
@@ -233,7 +260,64 @@ def evaluate(runs,api,count):
                 render_fps=fps,p95_change_percent=delta,
                 text=f'{LABELS[api]}   {label} ms · ZGE {change} % zu Werk')
 
+class Combined:
+    """Supervise CPU workers from the graphics test's regular sensor loop."""
+    def __init__(self,pi):
+        self.pi=pi
+        self.model=pi.model
+        self.workers=None
+        self.stalled=None
+        self.history=None
+
+    def boot_profile(self):
+        return self.pi.boot_profile()
+
+    def render_ticks(self):
+        return self.pi.render_ticks()
+
+    def sample(self):
+        s=self.pi.sample()
+        if self.workers is not None:
+            self.workers.check()
+        # The sticky flags catch short warnings between samples. A flag that
+        # predates this test is not a new event. Never clear firmware history.
+        flags=s.get('throttled')
+        if flags is not None:
+            history=(flags>>16)&15
+            if self.history is None:self.history=history
+            fresh=history&~self.history
+            if fresh and not (flags&0xffff):
+                detail='Unterspannung' if fresh&1 else 'Drosselung oder Taktbegrenzung'
+                raise Stop('Kombitest gestoppt · '+detail+' zwischen zwei Messungen erkannt.')
+        # A missing tachometer (e.g. external cooler) is unknown, never 0.
+        # Allow a few seconds for the fan and its RPM counter to catch up.
+        if (s.get('temp_c') or 0)>=60 and s.get('fan_rpm')==0:
+            now=time.monotonic()
+            if self.stalled is None:self.stalled=now
+            if self.workers is None or now-self.stalled>=3:
+                raise Stop('Kombitest gestoppt · Lüfter meldet 0 U/min ab 60 °C. Kühlung prüfen.')
+        else:
+            self.stalled=None
+        return s
+
 def suite(pi,options,folder):
+    if not getattr(options,'combined',False):
+        return run_suite(pi,options,folder)
+    if not getattr(options,'stress',False) or options.height!=1080 or options.api!='all':
+        raise Stop('Kombitest nur als 1080p-Lasttest mit allen Grafikwegen verfügbar.')
+    device=Combined(pi)
+    monitor(device,[],True)
+    try:
+        with LoadWorkers() as workers:
+            device.workers=workers
+            return run_suite(device,options,folder)
+    except LoadError as exc:
+        raise Stop('Kombitest gestoppt · '+str(exc)) from exc
+
+def run_suite(pi,options,folder):
+    combined=getattr(options,'combined',False)
+    cpu_start=cpu_ticks() if combined else None
+    render_start=pi.render_ticks() if combined else None
     started=time.monotonic()
     stress=getattr(options,'stress',False)
     if stress:options.frames,options.rounds=120,3
@@ -244,9 +328,11 @@ def suite(pi,options,folder):
     save(report,out)
     cycles=0
     zink_route='kopper'
+    first_path=None
     disabled=set()
     with tempfile.TemporaryDirectory(prefix='zge-bench-') as name:
         def run(api,mode):
+            nonlocal first_path
             row=dict(api=api,mode=mode,cycle=cycles+1,sensors=[])
             out['runs'].append(row)
             cache=Path(name)/mode/api
@@ -259,6 +345,10 @@ def suite(pi,options,folder):
             try:
                 row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors'],
                                   stress,zink_route if api=='zink' else 'kopper'))
+                if api=='zink':
+                    path=zink_path(row['measurement'],zink_route)
+                    if first_path is None:first_path=path
+                    if path!=first_path:raise Invalid('EGL platform mismatch')
             except (OSError,ValueError) as exc:
                 row['error']=str(exc)
                 if stress and cycles:
@@ -285,9 +375,10 @@ def suite(pi,options,folder):
                             break
                         if zink_route=='kopper':
                             previous,zink_route='zink_before_retry','dri3'
-                        elif zink_route=='dri3' and local_x11() and 'initialize egl' in row['error'].lower():
+                        elif zink_route=='dri3' and retry_x11(row['error']):
                             previous,zink_route='zink_before_x11','x11'
                         else:break
+                        first_path=None
                         out[previous]=[r for r in out['runs'] if r['api']=='zink']
                         out['runs']=[r for r in out['runs'] if r['api']!='zink']
                     rows=[r for r in out['runs'] if r['api']==api]
@@ -316,6 +407,10 @@ def suite(pi,options,folder):
             save(report,out)
             raise
     out.update(rounds_completed=cycles,duration_seconds=round(time.monotonic()-started,1))
+    if combined:
+        pi.workers.check()
+        out['cpu_busy_percent']=cpu_usage(cpu_start,cpu_ticks())
+        out['v3d_render_percent']=render_usage(render_start,pi.render_ticks())
     if 'zink' in apis:out['zink_route']=zink_route
     out['summary']={api:evaluate(out['runs'],api,cycles) for api in apis}
     out['complete']=all(r['ok'] for r in out['summary'].values())
@@ -328,11 +423,21 @@ def display(result):
         lines.append(api['text'])
         if api['ok']:lines.append('Render-FPS   '+' / '.join(f"{api['render_fps'][m]:.1f}" for m in MODES))
     sensors=[s for r in result['runs'] for s in r['sensors']]
+    combined=result['settings'].get('combined')
     def peak(key,unit=' MHz'):
-        value=max((s[key] for s in sensors if s.get(key) is not None),default=None)
-        return 'nicht lesbar' if value is None else str(round(value))+unit
-    lines.append('Max. · ARM '+peak('arm_measured_mhz')+' · CPU-Soll '+peak('cpu_mhz')+
-                 ' · V3D '+peak('v3d_mhz')+' · '+peak('temp_c',' °C'))
+        values=[round(s[key]) for s in sensors if s.get(key) is not None]
+        if not values:return 'nicht lesbar'
+        top=max(values)
+        if combined and key in ('arm_measured_mhz','v3d_mhz') and min(values)!=top:
+            return f'{min(values)}–{top}'+unit
+        return str(top)+unit
+    fan=peak('fan_rpm',' U/min')
+    if fan=='nicht lesbar':fan='k. A.'
+    freq='ARM '+peak('arm_measured_mhz')+' · CPU-Soll '+peak('cpu_mhz')+' · V3D '+peak('v3d_mhz')
+    if combined:
+        lines.append(freq+' · max. '+peak('temp_c',' °C')+' · Lüfter max. '+fan)
+    else:
+        lines.append('Max. · '+freq+' · '+peak('temp_c',' °C')+' · Lüfter '+fan)
     missing=missing_sensors(sensors)
     state=', '.join(missing)+' nicht lesbar' if missing else 'Schutzwerte erfasst'
     total=len(result['summary'])
@@ -340,18 +445,28 @@ def display(result):
     if measured<total:state=f'{measured}/{total} Grafikwege · '+state
     if result.get('zink_route')=='x11':state+=' · Zink/X11-Versuch'
     title='Lasttest · ' if result['settings'].get('stress') else ''
+    if combined:
+        def percent(key):
+            value=result.get(key)
+            return 'k. A.' if value is None else str(round(value))+' %'
+        title='CPU Ø '+percent('cpu_busy_percent')+' · V3D Render Ø '+percent('v3d_render_percent')+' · '
     cycles=result['rounds_completed']
     rounds='1 Runde' if cycles==1 else f'{cycles} Runden'
-    lines.append(f"{title}{rounds} · {result['duration_seconds']:.0f} s · {state}")
+    # Identify the firmware session independently of the CPU request. Instantaneous
+    # readings may be absent, and a high requested clock cannot attest a profile.
+    profile={'werk':'Werkstakt','cpu2800-v3d1050':'Boostprofil','fixed2800-v3d1050':'Festtakt'}.get(
+        result.get('boot_profile'),'Taktprofil unbestätigt')
+    lines.append(f"{profile} · {title}{rounds} · {result['duration_seconds']:.0f} s · {state}")
     return [line[:140] for line in lines]
 
 def main():
-    parser=argparse.ArgumentParser(description='ZGE 0.4.1 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser=argparse.ArgumentParser(description='ZGE 0.4.2 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
     parser.add_argument('--height',type=int,choices=(720,1080),default=1080)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)
     parser.add_argument('--rounds',type=int,choices=(1,3,6),default=3)
     parser.add_argument('--stress',action='store_true',help='Mindestens fünf Minuten mit doppelter Anzahl an Zeichenaufrufen')
+    parser.add_argument('--combined',action='store_true',help='Zusätzlich drei CPU-Helfer im 1080p-Lasttest starten')
     args=parser.parse_args()
     pi=Pi()
     if not pi.pi5 or os.uname().machine!='aarch64':raise Stop('Ein Raspberry Pi 5 Model B unter ARM64 ist erforderlich.')

@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.35 · ZOCKO Graphics Engine 0.4.2**\n\n"
+           "- ZOCKO erkennt das separate USB-Paket ASCHORBIT – Gratis 0.3.8. Für dieses Spiel bevorzugt die Treiberautomatik die Ergebnisse des optionalen 720p-Tests.\n"
+           "- Auf dem Pi 5 startet Kipu & Taro mit 1080p. Die EGL-Ausgabe spart Warteaufrufe und Speicher. Im Spiel L3 + R3 eine Sekunde drücken und loslassen, um den Treiber und verfügbare Messwerte anzuzeigen.\n"
+           "- Neu unter **System → Konsole → Videotreiber → 3D-Test → Lasttest** ist der optionale Kombitest mit CPU und GPU in 1080p. Er zeigt auch V3D-Renderlast und Lüfterdrehzahl, sofern messbar. Die Zink-Prüfung kennt zusätzliche EGL-Startwege.\n"
+           "- **Festtakt** ist standardmäßig aus. Nur mit Datensicherung, aktiver Kühlung und stabiler Versorgung testen. Die Einstellung fordert 2.800 MHz CPU und 1.050 MHz V3D an. Bei unbestätigten Taktgrenzen wechselt ZOCKO zum Werkstakt. Übertakten kann zu Abstürzen und Datenverlust führen.\n"
+           "- Für Updates bei aktivem Boost unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten** wählen. Dann **Beta → Jetzt prüfen**. Bei einer Rückkehr zu einer älteren Beta ohne Festtakt bleibt der Boost pausiert.\n"
+           "- [Testanleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.35/os/zge/3D-Test.md) · [Spiele per USB](https://github.com/NexoWatt/ZOCKO/blob/v0.12.35/os/README.md#testspiele-per-usb-installieren-und-aktualisieren)\n"
+           if tag == "v0.12.35" else "")
         + ("\n\n**ZOCKO 0.12.34 · ZOCKO Graphics Engine 0.4.1**\n\n"
            "- Pi 5 · Kipu & Taro, ASCHORBIT und KARDYRON können bei aktiver ZGE die neue EGL-Bildausgabe nutzen. ZGE setzt bei freier GPU seltener Synchronisationsmarken und begrenzt wiederholte Wartezeiten. Die Treiberprüfung benötigt weniger Arbeitsspeicher.\n"
            "- Unter **System → Konsole → Videotreiber** ZGE manuell wählen. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Bei bestätigter EGL-Ausgabe zeigt das Fenster FPS und **Bildabstand P95**. Ein Strich steht für einen fehlenden Messwert.\n"

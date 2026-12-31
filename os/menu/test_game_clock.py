@@ -292,6 +292,11 @@ class Clock(unittest.TestCase):
         expected = {"ok":True,"active":True,"plan":None,"session":True}
         self.assertEqual(self.start(),expected)
         self.assertEqual(self.start(),expected)
+        with patch.dict(self.status,bootProfile="fixed2800-v3d1050",fixed=True,continuous=True):
+            self.assertEqual(self.start(),expected)
+            for key in ("fixed","continuous","verified"):
+                with patch.dict(self.status,{key:False}):
+                    self.assertNotIn("session",self.start())
         for key in tuple(self.status):
             with patch.dict(self.status, {key:None}):
                 self.assertEqual(self.start(),{"ok":True,"active":True,"plan":None})

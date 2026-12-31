@@ -6,12 +6,12 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ARCHIVE = HERE / 'pi5-arm64.tar.xz'
-SHA = '40767de5af755d99003f623f5de69f15e38e5637ccc98f18304b6a83f8eb6d76'
+SHA = 'b283eebc92bb946e9a8f99584e33a4ba6cfb29a03d52bdca18b70d38ed93c0c0'
 LIBS = ('libEGL_mesa.so.0', 'libGLX_mesa.so.0', 'libvulkan_broadcom.so',
         'libgallium-25.0.7.so', 'libxcb-keysyms.so.1', 'dri/v3d_dri.so',
         'dri/vc4_dri.so', 'dri/zink_dri.so')
 PROBES = ('bin/glprobe', 'bin/vkprobe')
-TOOLS = ('engine/pi.py', 'engine/start.py', 'zge-test')
+TOOLS = ('engine/pi.py', 'engine/load_workers.py', 'engine/start.py', 'zge-test')
 
 
 def check(ok, item):

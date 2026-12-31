@@ -17,7 +17,7 @@ DRIVER = 'os:video-driver'
 TEST = DRIVER + ':test:'
 
 
-def report(source, height, fault=False):
+def report(source, height, fault=False, combined=False):
     """Use the shipping text encoder. A format change must reach the table too."""
     old = sys.path.copy()
     try:
@@ -27,20 +27,27 @@ def report(source, height, fault=False):
     samples = {'gles': (4000, 3900, 2800), 'vulkan': (5000, 5050, 7950),
                'zink': (6100, 6150, 6100)}
     sensor = dict(temp_c=52, throttled=0, available_mib=1024, arm_measured_mhz=2380, cpu_mhz=2400, v3d_mhz=960)
+    sensors = [sensor]
+    if combined:
+        sensors = [dict(sensor, arm_measured_mhz=arm, cpu_mhz=2800, v3d_mhz=v3d, fan_rpm=3370)
+                   for arm, v3d in ((2798,1048), (2800,1050))]
     rows = []
     for cycle in range(3):
         for api in samples:
             for mode in probe['order'](cycle):
                 t = samples[api][probe['MODES'].index(mode)] * (2 if height == '1080' else 1)
                 times = [t] * 60
-                row = dict(api=api, mode=mode, cycle=cycle + 1, sensors=[sensor],
+                row = dict(api=api, mode=mode, cycle=cycle + 1, sensors=sensors,
                            measurement=dict(samples_us=times, checksum='ab12'),
                            statistics=probe['stats'](times))
                 if fault and api == 'zink' and mode == 'base':
                     row['error'] = 'glprobe: initialize EGL <img src=x>'
                 rows.append(row)
-    result = dict(runs=rows, settings=dict(stress=False), rounds_completed=3, duration_seconds=18,
+    result = dict(runs=rows, settings=dict(stress=combined, combined=combined), rounds_completed=3,
+                  duration_seconds=306 if combined else 18,
                   summary={api: probe['evaluate'](rows, api, 3) for api in samples})
+    if combined:
+        result.update(boot_profile='fixed2800-v3d1050', cpu_busy_percent=91.3, v3d_render_percent=83.7)
     return probe['display'](result)
 
 
@@ -48,6 +55,7 @@ class Host:
     def __init__(self, source):
         self.html = frontend((source / 'web/index.html').read_text())
         self.samples = {h: report(source, h) for h in ('720', '1080')}
+        self.combined = report(source, '1080', combined=True)
         self.failure = report(source, '1080', fault=True)
         self.calls = []
         self.mode = 'stock'
@@ -82,7 +90,7 @@ class Host:
             if action == 'video-driver-select':
                 self.mode = payload['mode']
             return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode,
-                                           live="Zuletzt · Kipu & Taro – Die Windinseln · ZGE 0.4.1 · EGL",
+                                           live="Zuletzt · Kipu & Taro – Die Windinseln · ZGE 0.4.2 · EGL",
                                            info="Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber."))
         assert action == 'video-driver-benchmark', payload
         task = payload['task']
@@ -94,8 +102,9 @@ class Host:
                                         'Vulkan 10.00 / 9.00 / 15.90 ms · ZGE +59.0 % zu Werk',
                                         'GLES über Zink 10.00 / 9.00 / 10.00 ms · ZGE +0.0 % zu Werk',
                                         'Vulkan · Fehler <img src=x>']
-        elif task in ('stress720', 'stress1080'):
-            self.status = dict(ok=True, running=True, height=task[6:], stress=True, elapsed=72, lines=[],
+        elif task in ('stress720', 'stress1080', 'combo1080'):
+            self.status = dict(ok=True, running=True, height='720' if task=='stress720' else '1080', stress=True,
+                               combined=task=='combo1080', elapsed=72, lines=[],
                                phase='Runde 1 · Vulkan · Basis <img src=x>', step=4)
         elif task == 'stop':
             self.status.update(running=False, lines=['Abgebrochen'])
@@ -158,7 +167,7 @@ def check(page, host, preview):
 
     selected(DRIVER + ':stock')
     assert page.locator('#zge-drivers button').count() == 4
-    assert 'L3 + R3' in page.inner_text('#popup') and 'ZGE 0.4.1 · EGL' in page.inner_text('#popup')
+    assert 'L3 + R3' in page.inner_text('#popup') and 'ZGE 0.4.2 · EGL' in page.inner_text('#popup')
     fit()
     pad('down a')
     selected(DRIVER)
@@ -254,9 +263,10 @@ def check(page, host, preview):
         pad('a')
         selected(TEST + 'stress1080')
         assert '5 Minuten' in page.inner_text('#popup p')
+        assert 'erfordert aktive Kühlung' in page.inner_text('#popup p')
         assert host.tasks() == previous
         if height == '720':
-            pad('right right a')
+            pad('right right right a')
             selected(TEST+'1080')
             assert host.tasks() == previous + ['status']
             pad('right right a')
@@ -270,6 +280,7 @@ def check(page, host, preview):
         assert progress.get_attribute('max') == '300'
         assert '1:12 min' in page.inner_text('#popup p')
         assert height + 'p' in page.inner_text('#modal-title')
+        assert 'Kombitest' not in page.inner_text('#modal-title')
         pad('right')
         selected(TEST + 'stop')
         assert 'Messung 4 · Runde 1 · Vulkan · Basis <img src=x>' in page.inner_text('#zge-result')
@@ -286,6 +297,29 @@ def check(page, host, preview):
         assert page.locator('#zge-result progress').count() == 0
         assert host.tasks()[-1] == 'stop'
         assert host.tasks().count('stress' + height) == 1
+
+    pad('right right a')
+    selected(TEST+'stress1080')
+    fit()
+    pad('right right')
+    selected(TEST+'combo1080')
+    assert 'combo1080' not in host.tasks()
+    pad('a')
+    page.locator('#zge-result progress').wait_for()
+    assert 'Kombitest · CPU + GPU · 1080p' in page.inner_text('#modal-title')
+    assert 'Aktive Kühlung erforderlich' in page.inner_text('#popup p')
+    pad('right')
+    selected(TEST+'stop')
+    host.status.update(running=False, lines=host.combined)
+    page.locator('#zge-result table').wait_for()
+    assert 'Kombitest · CPU + GPU · 1080p' in page.inner_text('#modal-title')
+    assert 'Aktive Kühlung erforderlich' in page.inner_text('#popup p')
+    readings = page.inner_text('#zge-result')
+    assert all(t in readings for t in ('ARM 2798–2800 MHz', 'V3D 1048–1050 MHz', '3370 U/min',
+                                        'Festtakt', 'CPU Ø 91 %', 'V3D Render Ø 84 %')), readings
+    assert host.tasks().count('combo1080') == 1
+    selected(TEST+'1080')
+    fit()
     # Keep one read-only query pending until its deadline. After three such
     # failures, manual recovery may only ask for status, never launch a test.
     page.evaluate("""() => {
@@ -334,7 +368,7 @@ def check(page, host, preview):
         dict(action='oc-stage',confirm='yes',kind='benchmark',id='1080')]
     assert host.tasks()==previous
     assert not errors, errors
-    print('OK · ZGE-Automatik, P95 und Render-FPS, Taktmessung, Zink-Hinweis und beide Lasttests mit Controller')
+    print('OK · ZGE-Automatik, P95 und Render-FPS, Taktmessung, Zink-Hinweis, Lasttests und Kombitest mit Controller')
 
 
 if __name__ == '__main__':

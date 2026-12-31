@@ -134,7 +134,7 @@ modules = {Path(line.partition(":")[0]).name.split(".ko")[0] for index in ("modu
 if src.name == "aarch64":
     for helper in ("pi_start.py", "pi_throttled.py"):
         assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / helper).read_bytes()
-graphics = {"vc4", "v3d", "vcio"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
+graphics = {"vc4", "v3d", "vcio", "pwm-fan"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
 if src.name == "x86_64":
     assert any((src / "lib/firmware/nvidia").glob("*/gsp/gsp-*.bin.zst"))

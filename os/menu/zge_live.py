@@ -165,7 +165,7 @@ class Session:
         state='ended' if ended else 'error' if self.fault else 'active'
         if not ended and not self.fault and self.driver=='unknown' and now-self.created<8:
             state='starting'
-        name={'zge':'ZGE 0.4.1','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
+        name={'zge':'ZGE 0.4.2','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
         if self.backend=='EGL':
             name+=' · EGL'
         if self.fault and self.requested:
@@ -268,6 +268,8 @@ def create(argv,env,game_id):
         slug=key[7:]
         if slug=='zg-kardyron':
             title='KARDYRON'
+        elif slug=='zg-aschorbit-free':
+            title='ASCHORBIT – Gratis'
         else:
             title=getattr(native_games.GAMES.get(slug),'name','Lokales Spiel')
     return Session(title,env)

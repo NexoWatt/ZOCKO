@@ -23,7 +23,7 @@ RETRO = Path('/opt/zocko-retro/lib')
 SYSTEM = Path('/etc/zocko-id')
 DT = Path('/proc/device-tree/compatible')
 USER = 1000
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 # The offscreen Mesa probe and automatic trial identity are unchanged by
 # the EGL presenter update. Preserve per-title crash guards across upgrades.
 PROFILE_VERSION = '0.4.0'
@@ -88,7 +88,7 @@ def _load(fd):
         if not stat.S_ISREG(st.st_mode) or st.st_size>1024: return {}
         try: d=json.loads(src.read(1025))
         except (ValueError,UnicodeError): return {}
-    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,VERSION) or d.get('mode') not in MODES: return {}
+    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,'0.4.1',VERSION) or d.get('mode') not in MODES: return {}
     if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing'): return {}
     if not isinstance(d['pending'],str) or not re.fullmatch(r'(?:[0-9a-f]{32})?',d['pending']): return {}
     if d['mode']!='stock' and (d['pending'] or d['reason']): return {}
@@ -220,7 +220,10 @@ _CORE_APIS = {'mupen64plus_next':('gles',), 'play':('zink',),
 def _target(argv,game_id,orbit):
     """Match the immutable Pi wrapper. Never infer an API from a ROM's name."""
     if orbit:
-        return 'native:'+str(orbit),('gles',),720 if orbit=='aschorbit' else None
+        # Both ASCHORBIT editions request the Pi's 720p window. Keep separate
+        # crash guards, keyed by the launch recipe verified in _godot_game.
+        height=720 if orbit in ('aschorbit','zg-aschorbit-free') else None
+        return 'native:'+str(orbit),('gles',),height
     if argv[0]!=WRAPPER:
         return argv[0],_NATIVE_APIS,None
     if argv[-3]!='-L':
@@ -243,7 +246,7 @@ def _boot():
                 raise PermissionError()
             channel.sendall(b'{"action":"oc-status"}')
             reply=json.loads(channel.recv(8192))
-        if reply.get('ok') is True and reply.get('bootProfile') in ('werk','cpu2800-v3d1050'):
+        if reply.get('ok') is True and reply.get('bootProfile') in ('werk','cpu2800-v3d1050','fixed2800-v3d1050'):
             return 'boot_profile',reply['bootProfile']
     except (OSError,ValueError,AttributeError,struct.error):
         pass
@@ -266,7 +269,7 @@ def _directory(name,parent=None):
         os.close(fd)
 
 
-def _reports():
+def _reports(*,include_720):
     field,value=_boot()
     found={}
     with ExitStack() as stack:
@@ -294,17 +297,21 @@ def _reports():
                     if len(raw)!=st.st_size:
                         raise ValueError()
                     report=json.loads(raw)
-            if (report.get('version') not in (PROFILE_VERSION,VERSION) or report.get('manifest')!=DIGEST
+            if (report.get('version') not in (PROFILE_VERSION,'0.4.1',VERSION) or report.get('manifest')!=DIGEST
                     or report.get(field)!=value):
                 continue
             opts=report['settings']
-            if opts.get('stress') is not False or opts.get('api')!='all':
+            if opts.get('stress') is not False or opts.get('combined',False) is not False or opts.get('api')!='all':
                 continue
             height=opts['height']
             if height not in (720,1080):
                 raise ValueError()
+            if height==720 and not include_720:
+                continue
             found.setdefault(height,report)
-            if len(found)==2:
+            # Newest first. Avoid opening older reports on the SD card when
+            # this game only uses the 1080p result.
+            if 1080 in found and (not include_720 or 720 in found):
                 break
     return found
 
@@ -360,7 +367,7 @@ def _automatic(fd,argv,game_id,orbit):
     _auto_info='Automatik · Werkstreiber. Bitte den 1080p-Kurztest ausführen.'
     try:
         key,apis,height=_target(argv,game_id,orbit)
-        reports=_reports()
+        reports=_reports(include_720=height==720)
         # Always validate Full HD for the active driver, profile and API.
         # An optional 720p run can refine the choice for known 720p targets.
         # Other games must not depend on a second resolution.
@@ -598,14 +605,15 @@ def _probe_done(child, guard, remember=False):
             elif remember and child.returncode in (0,2):
                 try:_remember_comparison(_probe_info['height'],result)
                 except (OSError,ValueError,RuntimeError):pass  # Never block the return to stock.
-            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],stress=_probe_info['stress'])
+            _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],
+                             stress=_probe_info['stress'],combined=_probe_info.get('combined',False))
             _probe_job=None
 
 def bench_request(data):
     global _probe_job,_probe_info,_expected_clock_test
     if (os.getuid()!=USER or os.geteuid()!=USER or not supported() or
         set(data)!={'action','task'} or data.get('action')!='video-driver-benchmark' or
-        data.get('task') not in ('720','1080','stress720','stress1080','status','stop')):
+        data.get('task') not in ('720','1080','stress720','stress1080','combo1080','status','stop')):
         return dict(ok=False,error='Ungültiger Test.')
     task=data['task']
     with _probe_guard:
@@ -633,18 +641,20 @@ def bench_request(data):
                 return dict(ok=False,error='Beende zuerst das laufende Spiel.')
             guard=SYSTEM.open('rb')
             fcntl.flock(guard,fcntl.LOCK_SH|fcntl.LOCK_NB)
-            stress=task.startswith('stress')
-            height=task.removeprefix('stress')
+            combined=task=='combo1080'
+            stress=combined or task.startswith('stress')
+            height='1080' if combined else task.removeprefix('stress')
             args=['/usr/bin/python3','-IBS',str(PROBE),'--height',height,
                   '--frames','120' if stress else '60','--rounds','3']
             if stress:args.append('--stress')
+            if combined:args.append('--combined')
             proc=subprocess.Popen(args,
                     start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                     text=True,encoding='utf-8',errors='replace')
         except (OSError,ImportError,ValueError):
             if guard is not None:guard.close()
             return dict(ok=False,error='Grafiktest konnte nicht gestartet werden.')
-        _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,started=time.monotonic())
+        _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,combined=combined,started=time.monotonic())
         _probe_job=proc
         try:threading.Thread(target=_probe_done,args=(proc,guard,remember),daemon=True,name='ZGE-benchmark').start()
         except RuntimeError:

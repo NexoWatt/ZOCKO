@@ -721,7 +721,11 @@ def rollback():
     forget_record("retained.json")
     write(STATE/"pending",target.encode())
     forget_record("previous.json")
+    prior_boost = None
     try:
+        if ARCH=="aarch64" and numeric(record.get("version","0.0.0")) < (0,12,35):
+            import oc_testboot
+            prior_boost = oc_testboot.pause_for_previous_version()
         arm_trial(active,target,"pending")
         sp.run(["/sbin/reboot"],check=True,timeout=10)
     except (OSError,sp.SubprocessError,Failure) as exc:
@@ -732,7 +736,10 @@ def rollback():
             with writable():
                 write(BOOT/"grubenv",slots.env(active),True)
         forget_record("trial")
+        forget_record("pending")
         save_record("previous.json",record)
+        if prior_boost:
+            save_record(oc_testboot.BOOST, prior_boost)
         raise Failure("Teststart nicht möglich. Das aktuelle System bleibt aktiv.") from exc
 
 def confirm():

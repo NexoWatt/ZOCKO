@@ -53,6 +53,22 @@ class PiFixture(unittest.TestCase):
         self.assertEqual(self.gpu.read_text().strip(), "simple_ondemand")
         self.assertFalse(self.b.journal.exists())
 
+    def test_render_queue_is_bound_to_one_v3d_device(self):
+        self.assertIsNone(self.pi.render_ticks())
+        device="sys/class/drm/renderD129/device/"
+        self.put(device+"uevent","DRIVER=v3d")
+        header="queue\ttimestamp\tjobs\truntime\n"
+        row="render 11111111111111111 7 125000\n"
+        stats=self.put(device+"gpu_stats",header+"bin 11111111111111111 7 65000\n"+row)
+        self.assertEqual(self.pi.render_ticks(),("renderD129",11111111111111111,7,125000))
+        for value in (row,header,header+row+row,header+"render 20 1 21",header+"render 99 2 -1",
+                      header+"render 99 20 10 ns",header+"render unknown 1 2"):
+            stats.write_text(value)
+            self.assertIsNone(self.pi.render_ticks())
+        stats.write_text(header+row)
+        self.put("sys/class/drm/renderD130/device/uevent","DRIVER=v3d")
+        self.assertIsNone(self.pi.render_ticks())
+
     def test_sensors(self):
         data = self.pi.sample()
         json.dumps(data, allow_nan=False)
@@ -167,9 +183,9 @@ class PiFixture(unittest.TestCase):
 
     def test_confirmed_boot_profiles_only(self):
         self.pi._zocko = True
-        for value in ("werk", "cpu2800-v3d1050", None, "arbitrary", {"test":"x"}):
+        for value in ("werk", "cpu2800-v3d1050", "fixed2800-v3d1050", None, "arbitrary", {"test":"x"}):
             with patch.object(mod, "_service", return_value={"bootProfile":value}) as service:
-                self.assertEqual(self.pi.boot_profile(), value if value in ("werk", "cpu2800-v3d1050")
+                self.assertEqual(self.pi.boot_profile(), value if value in ("werk", "cpu2800-v3d1050", "fixed2800-v3d1050")
                                  else "unbekannt")
                 service.assert_called_once_with("oc-status")
 

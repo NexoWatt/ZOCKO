@@ -4,9 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.34 (Beta)
+## Neu in ZOCKO OS 0.12.35 (Beta)
 
-**ZOCKO Graphics Engine 0.4.1** · Auf dem Pi 5 passt ZGE die Bildausgabe bei Kipu & Taro, ASCHORBIT und KARDYRON an die GPU-Last an. Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Drücke im Spiel auf Controller 1 **L3 + R3** eine Sekunde und lass los. Bei bestätigter EGL-Ausgabe siehst du FPS und den P95-Bildabstand. Kürzere Abstände sind bei gleicher Szene besser. Die privaten Spiele werden separat verteilt. [Grafiktest und Treiberauswahl](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+**ZOCKO Graphics Engine 0.4.2** spart auf dem Raspberry Pi 5 Warteaufrufe und Speicher bei der EGL-Bildausgabe. Kipu & Taro startet auf dem Pi 5 mit 1080p. Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige nennt den erkannten Treiber, die verfügbaren Bildzeiten, V3D-Renderlast und Lüfterdrehzahl.
+
+**Grafik testen** · Unter **Videotreiber → 3D-Test** bleibt der kurze 1080p-Test die Grundlage der Treiberautomatik. **Lasttest → CPU + GPU · 1080p** belastet zusätzlich die CPU. Die [Testanleitung](os/zge/3D-Test.md) erklärt die Messwerte und Abbruchgründe.
+
+**Festtakt für Tests** · Unter **System → Konsole → Übertaktung** kannst du 2.800 MHz für die CPU und 1.050 MHz für V3D als Unter- und Obergrenze anfordern. Dieses Profil ist standardmäßig aus. Nur mit Datensicherung, funktionierender aktiver Kühlung und stabiler Stromversorgung testen. Übertaktung kann Abstürze und Datenverlust verursachen. [Taktprofile und Rückkehr zum Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
 **Update mit Dauerboost** · Beende offene Spiele und wähle unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten**. Deine Boost-Einstellung bleibt gespeichert. Öffne anschließend **System → Softwareupdate → Beta → Jetzt prüfen**. Nach dem erfolgreichen Teststart kann ZOCKO den Dauerboost beim nächsten sauberen Neustart wieder laden.
 
