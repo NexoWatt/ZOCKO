@@ -74,11 +74,33 @@ class PlayerSlotsTests(unittest.TestCase):
             self.assertNotIn(field, data)
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
 
-    def test_legacy_and_home_only_devices_use_the_same_rules_as_shortcuts(self):
+    def test_legacy_usb_gets_seat_but_home_only_stays_a_recovery_shortcut(self):
         self.add(1, keys=(304, 316))
         self.add(2, keys=(288, 289, 310, 311, 315))
         self.add(3, keys=(304, 305), axes=())
-        self.assertEqual(ps.by_path(), {"/dev/input/event1": 1, "/dev/input/event2": 2})
+        self.assertTrue(ps.gamepad((1 << 304) | (1 << 316)))
+        self.assertEqual(ps.by_path(), {"/dev/input/event2": 1})
+
+    def test_partial_usb_handoff_never_hides_a_playable_wireless_controller(self):
+        # A USB shortcut node may arrive before the full controls and outlive
+        # them at unplug. Two identical pads have distinct Bluetooth addresses.
+        self.add(4, bus=5, serial="01:02:03:04:05:11")
+        self.add(5, bus=5, serial="01:02:03:04:05:12")
+        first, second = ps.snapshot()
+
+        def seats():
+            return [(p["slot"], p["id"], Path(p["path"]).name) for p in ps.snapshot(refresh=True)]
+
+        wireless = [(1, first["id"], "event4"), (2, second["id"], "event5")]
+        self.add(7, bus=3, keys=(304, 316), axes=(), serial="01-02-03-04-05-12")
+        self.assertEqual(seats(), wireless)
+        self.add(8, bus=3, serial="01-02-03-04-05-12")
+        self.assertEqual(seats(), [(1, second["id"], "event8"), (2, first["id"], "event4")])
+        (self.sys / "event8").rename(self.sys / "gone")
+        self.assertEqual(seats(), wireless)
+        (self.sys / "event7").rename(self.sys / "removed")
+        self.add(7, bus=3, keys=(304, 310, 311, 315), axes=())
+        self.assertEqual(seats(), wireless)
 
     def test_two_button_with_directions_and_composite_touch_rejection(self):
         self.add(1, keys=(288,289), axes=(0,1))

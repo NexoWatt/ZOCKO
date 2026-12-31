@@ -178,6 +178,152 @@ class Pairing(unittest.TestCase):
             self.assertFalse(status["busy"])
             self.assertEqual([x[:2] for x in self.io.pending], [(D,"Pair"),(D,"ConnectProfile")])
 
+    def test_temporary_pair_finishes_on_bond_before_pair_reply(self):
+        # Already paired but not yet bonded: the Bonded property can be
+        # the only completion signal. The Pair callback may time out later.
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=True, Bonded=False, UUIDs=[bt.HID])
+        with patch.object(bt, "input_status", return_value=bt.InputStatus("missing")):
+            self.assertTrue(self.send("pair", id=MAC)["busy"])
+            pair = self.io.pending[0]
+            self.c.tick()
+            self.assertNotIn("Trusted", self.io.device)
+            self.io.device["Bonded"] = True
+            self.c.tick()
+            self.assertTrue(self.io.device.get("Trusted"))
+            self.assertFalse(self.c.pending)
+            self.assertEqual([x[:2] for x in self.io.pending], [(D, "Pair"), (D, "ConnectProfile")])
+            before = self.c.message
+            pair[3](TimeoutError())
+            self.assertEqual(self.c.message, before)
+            self.assertEqual(len(self.io.pending), 2)
+
+    def test_early_bond_never_bypasses_challenge_or_accepts_changed_peer(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=True, Bonded=False, UUIDs=[bt.HID])
+        self.assertTrue(self.send("pair", id=MAC)["busy"])
+        self.assertTrue(self.c.ask(D, "confirm", "345678", self.ok, self.no))
+        self.io.device["Bonded"] = True
+        self.c.tick()
+        self.assertNotIn("Trusted", self.io.device)
+        self.assertTrue(self.c.challenge)
+        self.send("stop")
+        self.no.assert_called_once()
+        self.io.device["Bonded"] = False
+        self.assertTrue(self.send("pair", id=MAC)["busy"])
+        self.io.device.update(Bonded=True, Address="AA:BB:CC:DD:EE:FF")
+        self.c.tick()
+        self.io.pending[-1][2]()
+        self.assertNotIn("Trusted", self.io.device)
+        self.assertEqual([x[1] for x in self.io.pending], ["Pair", "Pair"])
+
+    def test_stop_wins_over_new_bond_in_same_refresh(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Bonded=False)
+        self.send("pair", id=MAC)
+        self.io.pending[0][2]()
+        self.assertEqual(self.c.pending[0], "bond")
+        self.io.device.update(Paired=True, Bonded=True, Connected=False)
+        self.assertFalse(self.send("stop")["busy"])
+        self.c.tick()
+        self.assertNotIn("Trusted", self.io.device)
+        self.assertEqual([x[1] for x in self.io.pending], ["Pair"])
+        self.assertFalse(self.io.calls)
+
+    def test_signal_racing_confirmation_cannot_auto_accept_or_cancel_a_replacement(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=True, Bonded=False, UUIDs=[bt.HID])
+        self.send("pair", id=MAC)
+        self.io.device.update(Bonded=True)
+        self.assertTrue(self.c.ask(D, "confirm", "345678", self.ok, self.no))
+        self.assertNotIn("Trusted", self.io.device)
+        self.send("stop")
+        self.io.device.update(Connected=False)
+        self.send("connect", id=MAC)
+        self.io.device.update(Address="AA:BB:CC:DD:EE:FF", Connected=True)
+        self.send("stop")
+        self.assertFalse(self.c.paused)
+        self.assertNotIn("Disconnect", [action for _, action, _ in self.io.calls])
+
+    def test_authorize_only_same_fresh_bond_while_input_service_is_arriving(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=False, Bonded=False, UUIDs=[bt.HID])
+        self.send("pair", id=MAC)
+        self.io.device.update(Paired=True)
+        self.io.pending[-1][2]()
+        self.assertFalse(self.c.authorize_input(D,bt.HID))
+        self.io.device.update(Bonded=True)
+        self.assertFalse(self.c.authorize_input(D + "0",bt.HID))
+        self.assertFalse(self.c.authorize_input(D,bt.PNP))
+        self.assertNotIn("Trusted",self.io.device)
+        self.assertTrue(self.c.authorize_input(D,bt.HID))
+        self.assertTrue(self.io.device["Trusted"])
+        self.assertFalse(self.c.authorize_input(D,bt.HID))
+
+    def test_queued_authorization_after_bond_is_scoped_to_single_live_link(self):
+        for scenario in ("live","blocked","revoked","expired","reconnected"):
+            self.c = bt.Controller(self.io)
+            self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                                  Paired=False, Bonded=False, Trusted=False, Blocked=False, UUIDs=[bt.HID])
+            self.send("pair", id=MAC)
+            self.io.device.update(Paired=True, Bonded=True)
+            self.io.pending[-1][2]()
+            if scenario=="blocked":
+                self.io.device.update(Blocked=True)
+            if scenario=="revoked":
+                self.io.device.update(Trusted=False)
+            if scenario=="reconnected":
+                self.c.link_changed(D,False)
+                self.c.link_changed(D,True)
+            with patch.object(bt.time, "monotonic",return_value=time.monotonic()+(10 if scenario=="expired" else 0)):
+                self.assertFalse(self.c.authorize_input(D+"0",bt.HID))
+                self.assertFalse(self.c.authorize_input(D,bt.PNP))
+                self.assertEqual(self.c.authorize_input(D,bt.HID),scenario=="live",scenario)
+                self.assertFalse(self.c.authorize_input(D,bt.HID))
+
+    def test_stop_wins_over_usb_confirmation_before_and_after_refresh(self):
+        self.io.device.update(Modalias="usb:v054Cp09CCd0001", Connected=False)
+        with patch.object(bt, "cable_nodes", return_value=[(None, "09cc")]):
+            for immediate in (False, True):
+                self.io.device["CablePairing"] = False
+                self.send("usb")
+                self.assertTrue(self.c.ask(D, "usb", "", self.ok, self.no))
+                self.send("accept", token=self.c.challenge[0]["token"])
+                self.assertEqual(self.c.pending[0], "usb")
+                self.io.device["CablePairing"] = immediate
+                self.assertFalse(self.send("stop")["busy"])
+                self.io.device["CablePairing"] = True
+                self.c.tick()
+                self.assertNotIn("Trusted", self.io.device)
+
+    def test_stop_after_connected_before_connect_reply_keeps_bonded_pad(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=False,
+                              AddressType="public", Paired=True, Bonded=True, Trusted=True, UUIDs=[bt.HID])
+        self.assertTrue(self.send("connect", id=MAC)["busy"])
+        self.assertEqual(self.io.pending[0][:2], (D, "Connect"))
+        self.io.device["Connected"] = True
+        self.assertFalse(self.send("stop")["busy"])
+        self.io.pending[0][3](TimeoutError())
+        self.assertFalse(self.c.paused or self.io.calls)
+        self.assertTrue(self.io.device["Trusted"])
+
+    def test_trust_only_for_connected_bonded_gamepad_without_disturbing_input(self):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=True, Bonded=True, Trusted=False, UUIDs=[bt.HID])
+        bt.player_slots.snapshot.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        for changes in (dict(Connected=False), dict(Blocked=True), dict(Bonded=False),
+                        dict(Paired=False, Bonded=False, CablePairing=True),
+                        dict(Class=0x2540, Icon="input-keyboard", Name="Tastatur")):
+            with patch.dict(self.io.device, changes):
+                self.assertFalse(self.send("trust", id=MAC)["ok"], changes)
+                self.assertFalse(self.io.device["Trusted"])
+        self.io.device.pop("Bonded")
+        self.assertFalse(self.send("trust", id=MAC)["ok"])
+        self.io.device["Bonded"] = True
+        self.assertTrue(self.send("trust", id=MAC)["ok"])
+        self.assertTrue(self.io.device["Trusted"])
+        self.assertFalse(self.io.pending or self.io.calls)
+
     def test_late_bond_does_not_authorize_another_device_or_cancelled_job(self):
         self.io.device.update(Name="Wireless Controller",Class=0x2508,Connected=True,Bonded=False)
         self.send("pair",id=MAC)
@@ -452,6 +598,70 @@ class Reconnect(unittest.TestCase):
         self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
                               Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
         self.io.device.update(kw)
+
+    def test_device_initiated_wake_prefers_input_and_host_mode_remains_immediate(self):
+        for mode, ready in (("device", True), ("any", False), ("host", False)):
+            self.players.return_value = []
+            self.io.pending.clear()
+            self.wireless(Connected=False)
+            self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode":mode}
+            self.c = bt.Controller(self.io)
+            self.tick(0)
+            self.io.device.update(Connected=True)
+            self.c.link_changed(D, True)
+            self.tick(.08)
+            if mode != "host":
+                self.assertFalse(self.io.pending)
+            if ready:
+                self.players.return_value = [dict(bus=5,id="a"*32,address=MAC)]
+            self.tick(bt.WAKE_GRACE)
+            self.assertEqual([x[:2] for x in self.io.pending], [] if ready else [(D,"ConnectProfile")])
+
+    def test_wireless_channel_and_service_failures_do_not_authorize_link_reset(self):
+        self.wireless()
+        for step, detail, code in ((0,"create-socket","channel"), (bt.HID_DELAYS[1],"sdp-search","services")):
+            self.tick(step)
+            error = Mock()
+            error.get_dbus_name.return_value = bt.BLUEZ + ".Error.Failed"
+            error.get_dbus_message.return_value = "br-connection-" + detail
+            self.io.pending[-1][3](error)
+            self.assertEqual(self.c.state()["devices"][0]["inputReply"], code)
+        self.tick(15)
+        self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile"] * 2)
+
+    def test_wireless_pnp_only_wake_connects_once_then_uses_late_input1(self):
+        for services in ([], [bt.PNP]):
+            self.c = bt.Controller(self.io)
+            self.io.pending.clear()
+            self.io.tree[D].pop("org.bluez.Input1", None)
+            self.wireless(UUIDs=services, ServicesResolved=False)
+            self.tick(0)
+            self.tick(1)
+            self.assertFalse(self.io.pending)
+            self.tick(1)
+            self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
+            self.io.pending[-1][2]()
+            for seconds in (2, 8, 60):
+                self.tick(seconds)
+            self.assertEqual(len(self.io.pending), 1)
+            self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode":"device"}
+            self.tick(1)
+            self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect"), (D, "ConnectProfile")])
+
+    def test_wireless_pnp_only_never_pages_unconfirmed_mixed_or_active_pads(self):
+        self.wireless(UUIDs=[bt.PNP])
+        for changes in (dict(Bonded=False), dict(Trusted=False), dict(Blocked=True),
+                        dict(AddressType="random"), dict(UUIDs=[bt.HOG]), dict(UUIDs=[bt.PNP, "audio"]),
+                        dict(Name="Other"), dict(Icon="input-keyboard", Class=0x2540)):
+            with patch.dict(self.io.device, changes):
+                self.tick(0)
+                self.tick(10)
+                self.assertFalse(self.io.pending, changes)
+        for bus in (3, 5):
+            self.players.return_value = [dict(bus=bus, id="a"*32, address=MAC)]
+            self.tick(0)
+            self.tick(10)
+            self.assertFalse(self.io.pending)
 
     def test_wireless_pad_second_slot_repair_uses_real_input_not_bluez_success(self):
         self.wireless(Modalias="usb:v1234p4321d0100")

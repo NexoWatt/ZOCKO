@@ -126,13 +126,12 @@ def _probe(node):
     input_node = device.resolve(strict=True)
     bus, vendor, product = (int(_text(device / "id" / key), 16)
                             for key in ("bustype", "vendor", "product"))
-    # A Bluetooth pad may expose Guide before the game controls, on a
-    # separate input node. Never advertise that shortcut as player 1 even
-    # if its sibling is delayed, inaccessible or never appears. pad.py
-    # continues to discover recovery shortcuts independently of the seats.
+    # Guide can appear on a separate node before the actual game controls.
+    # Only playable USB nodes may take priority over a working Bluetooth
+    # seat or replace its matching address. pad.py still discovers recovery
+    # shortcuts independently of the seats.
     bits = _bits(device / "capabilities/key")
-    accepts = playable if bus == 5 else gamepad
-    if not accepts(bits, _bits(device / "capabilities/abs")):
+    if not playable(bits, _bits(device / "capabilities/abs")):
         return
     kind = "gamepad"
     if vendor == 0x057e:

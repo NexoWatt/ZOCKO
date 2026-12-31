@@ -8,7 +8,7 @@
 
 **Bluetooth-Controller** · Bei „Kopplung fehlt“ unter **System → Controller & Bluetooth → Spielerplätze** das gewünschte Pad auswählen und **Jetzt koppeln** drücken. Das geht auch nach dem Ende der Suche. Beim nächsten Einschalten versucht ZOCKO, gespeicherte Pads automatisch zu verbinden. Sobald Linux die Spieltasten bereitstellt, erhält das Pad einen freien Platz. USB hat Vorrang. Controller 1 steuert das Menü.
 
-**PS4-kompatible Pads** · ZOCKO prüft verspätete Eingabeprofile und kann die Verbindung eines betroffenen Pads gezielt neu aufbauen. Wenn die Eingabe weiter aussteht, zeigen die Spielerplätze die Modellkennung und die Antwort des Bluetooth-Dienstes, soweit verfügbar.
+**PS4-kompatible Pads** · Bei „Kopplung gespeichert · Freigabe fehlt“ wähle für dein eigenes Pad **Pad freigeben**. Die Verbindung bleibt bestehen. ZOCKO prüft verspätete Eingabeprofile und kann die Verbindung eines betroffenen Pads gezielt neu aufbauen. Reine Home-Tasten belegen keinen Spielerplatz.
 
 **Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
