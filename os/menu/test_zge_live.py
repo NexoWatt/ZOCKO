@@ -80,7 +80,7 @@ class LiveTest(unittest.TestCase):
         kiosk.getuid=kiosk.geteuid=lambda:1000
         kiosk.uname=lambda:SimpleNamespace(machine='aarch64')
         kiosk.environ=dict(HOME='/home/zocko',ZOCKO_SESSION='1',XDG_CURRENT_DESKTOP='ZOCKO')
-        for module in (native_games,game_graphics,zocko_os,aschorbit,live):
+        for module in (native_games,game_graphics,zocko_os,aschorbit):
             self.enterContext(patch.object(module,'os',kiosk))
         self.enterContext(patch.object(native_games,'HOME',self.home))
         self.enterContext(patch.object(stream_performance,'_v3d_available',return_value=True))
@@ -109,15 +109,26 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(child['LD_LIBRARY_PATH'],f'{driver.GODOT_EGL.parent}:{driver.BUNDLE}:{driver.RETRO}')
         self.assertEqual(child['LIBGL_DRIVERS_PATH'],str(driver.BUNDLE/'dri'))
         self.assertEqual(child['ZOCKO_ORBIT_SESSION'],env['ZOCKO_ORBIT_SESSION'])
-        s=live._current=live.create(tuple(cmd),child,None)
+        # Only the Pi launch needs UID 1000. The report directory belongs to
+        # the real test runner, whose UID may differ on hosted Linux workers.
+        with patch.object(live,'os',native_games.os):
+            s=live._current=live.create(tuple(cmd),child,None)
         self.assertEqual((s.title,s.sdl,s.requested),('ASCHORBIT',False,True))
         s.feed(b'ZGE 0.3.0 v3d opt=1\nZGE-EGL api=GLES\nZGE-EGL active opt=1\n'
                b'ZGE-EGL fps=59.5\nZGE-EGL p95=17.2\n')
         s.confirm({str(driver.GODOT_EGL),str(driver.BUNDLE/'libgallium-25.0.7.so')})
+        live.LIVE.unlink(missing_ok=True)
         s.report(10,20,s.p95_sample)
         data=json.loads(live.LIVE.read_text())
         self.assertEqual((data['driver'],data['api'],data['fps'],data['p95_ms']),('zge','GLES',59.5,17.2))
         driver._ended(s.token,0)
+
+    def test_live_report_requires_directory_owner(self):
+        from types import SimpleNamespace
+        other=SimpleNamespace(geteuid=lambda:self.home.stat().st_uid+1)
+        with patch.object(live,'os',other):
+            live._publish({'state':'active'})
+        self.assertFalse(live.LIVE.exists())
 
     def test_aschorbit_legacy_installed_and_portable(self):
         from contextlib import ExitStack,nullcontext
