@@ -11,8 +11,11 @@ def verify_bundle(base):
     files=json.loads(raw)
     for name,digest in files.items():
         path=base/name
-        if path.resolve()!=path or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+        if path.resolve()!=path or not path.is_file():
             raise ValueError(f'Treiberdatei fehlt oder wurde geändert · {name}')
+        with path.open('rb') as lib:
+            if hashlib.file_digest(lib,'sha256').hexdigest()!=digest:
+                raise ValueError(f'Treiberdatei fehlt oder wurde geändert · {name}')
     if base!=SYS:
         other={f.relative_to(base).as_posix() for f in base.rglob('*') if f.is_file() or f.is_symlink()}
         if other!=set(files)|{'manifest.json'}:raise ValueError('Unbekannte Datei im lokalen Treiberordner.')

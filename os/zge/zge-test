@@ -16,7 +16,7 @@ APIS=('gles','vulkan','zink')
 NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
 LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
 SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
-VERSION='0.4.0'
+VERSION='0.4.1'
 MESA_BUILD='0.3.0'  # renderer fingerprint, independent of the runtime release
 STRESS_SECONDS=300
 SENSORS={'temp_c':'Temperatur','throttled':'Drosselungsstatus','available_mib':'freier RAM'}
@@ -346,7 +346,7 @@ def display(result):
     return [line[:140] for line in lines]
 
 def main():
-    parser=argparse.ArgumentParser(description='ZGE 0.4.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser=argparse.ArgumentParser(description='ZGE 0.4.1 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
     parser.add_argument('--height',type=int,choices=(720,1080),default=1080)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)

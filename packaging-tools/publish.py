@@ -329,6 +329,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO 0.12.34 · ZOCKO Graphics Engine 0.4.1**\n\n"
+           "- Pi 5 · Kipu & Taro, ASCHORBIT und KARDYRON können bei aktiver ZGE die neue EGL-Bildausgabe nutzen. ZGE setzt bei freier GPU seltener Synchronisationsmarken und begrenzt wiederholte Wartezeiten. Die Treiberprüfung benötigt weniger Arbeitsspeicher.\n"
+           "- Unter **System → Konsole → Videotreiber** ZGE manuell wählen. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Bei bestätigter EGL-Ausgabe zeigt das Fenster FPS und **Bildabstand P95**. Ein Strich steht für einen fehlenden Messwert.\n"
+           "- ASCHORBIT 0.3.4 als entpackte `.zgame` installieren. Das private KARDYRON-Paket bleibt im ZIP. Beide Spiele werden separat verteilt und brauchen für den Test den Entwicklertest.\n"
+           "- Bei aktivem Spieltakt zuerst **System → Softwareupdate → Mit Werkstakt neu starten** wählen. Die Boost-Einstellung bleibt erhalten. Anschließend unter **System → Softwareupdate → Beta → Jetzt prüfen** aktualisieren.\n"
+           "- [Praxistest und Messwerte](https://github.com/NexoWatt/ZOCKO/blob/v0.12.34/os/zge/egl/README.md) · [Spielpakete installieren](https://github.com/NexoWatt/ZOCKO/blob/v0.12.34/os/README.md#testspiele-per-usb-installieren-und-aktualisieren)\n"
+           if tag == "v0.12.34" else "")
         + ("\n\n**ZOCKO 0.12.33 · ZOCKO Graphics Engine 0.4.0**\n\n"
            "- Pi 5 · Unter **System → Konsole → Videotreiber** ZGE wählen. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde drücken und loslassen. Die Anzeige zeigt den erkannten Treiber und verfügbare Leistungswerte. Bei erkannten Grafikfehlern greift der Werkstreiber beim nächsten Spielstart.\n"
            "- Kipu & Taro und passende LÖVE-Spiele erhalten eine eigene EGL-Bildausgabe. Für private KARDYRON-Testfassungen auf dem Pi 5 gibt es einen geprüften USB-Import. Die Spielarchive bleiben privat.\n"

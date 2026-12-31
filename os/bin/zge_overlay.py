@@ -68,15 +68,20 @@ def rows(data, sample, cpu, gpu):
     elif data['state'] == 'starting':
         name, tone = 'Treiber wird geprüft', 'pending'
     elif driver == 'zge':
-        name, tone = ('ZGE 0.4.0 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.0'), 'active'
+        name, tone = ('ZGE 0.4.1 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.1'), 'active'
     elif driver == 'base':
         name, tone = 'ZGE · Basis', 'plain'
     elif driver == 'stock':
         name, tone = 'Werkstreiber', 'plain'
     else:
         name, tone = 'Treiber unbestätigt', 'pending'
-    fps = data.get('fps')
+    # Never carry a previous interval across a failed or pending context.
+    measuring = data['state'] == 'active' and not data.get('fault')
+    fps = data.get('fps') if measuring else None
     fps = fps if type(fps) in (float, int) and 0 <= fps < 100000 else None
+    p95 = data.get('p95_ms') if measuring else None
+    interval = (f'{p95:.1f} ms'.replace('.', ',')
+                if type(p95) in (float, int) and 0.1 <= p95 <= 60000 else f'{MISSING} ms')
     ram, free = sample.get('total_mib'), sample.get('available_mib')
     memory = (f'{(ram-free)/1024:.1f} / {ram/1024:.1f} GiB'.replace('.', ',')
               if ram and free is not None and 0 <= free <= ram else MISSING)
@@ -87,6 +92,7 @@ def rows(data, sample, cpu, gpu):
     cpu_label = 'CPU-Soll' if not arm and sample.get('cpu_mhz') else 'CPU'
     return (
         (name, number(fps, 'FPS'), tone),
+        ('Bildabstand P95', interval, 'plain'),
         ('Grafik-API', api if api in ('GLES', 'Vulkan', 'OpenGL') else MISSING, 'plain'),
         (cpu_label, number(arm or sample.get('cpu_mhz'), 'MHz') + '  ·  ' + number(cpu, '%'), 'plain'),
         ('V3D', number(sample.get('v3d_mhz'), 'MHz') + '  ·  ' + number(gpu, '%'), 'plain'),
@@ -96,7 +102,7 @@ def rows(data, sample, cpu, gpu):
     )
 
 
-def panel(Gtk, rect):
+def panel(Gtk, rect, values):
     # Override-redirect, pass-through input region. Keep X11 focus and the full
     # display resolution with the game even when it runs in exclusive fullscreen.
     hud = Gtk.Window(type=Gtk.WindowType.POPUP, title='ZOCKO · Leistung')
@@ -123,9 +129,10 @@ def panel(Gtk, rect):
     grid = Gtk.Grid(column_spacing=unit, row_spacing=unit // 4, margin=unit)
     hud.add(grid)
     cells = []
-    for line in range(7):
-        pair = Gtk.Label(xalign=0), Gtk.Label(xalign=1)
+    for line, (key, value, tone) in enumerate(values):
+        pair = Gtk.Label(label=key, xalign=0), Gtk.Label(label=value, xalign=1)
         for column, cell in enumerate(pair):
+            cell.get_style_context().add_class(tone)
             if column:
                 cell.set_size_request(unit * 10, -1)  # Keep the panel stable as metrics fluctuate.
             if line == 0 or column:
@@ -134,20 +141,23 @@ def panel(Gtk, rect):
         cells.append(pair)
     hint = Gtk.Label(label='L3 + R3  ·  1 s halten, loslassen', xalign=0, margin_top=unit // 3)
     hint.get_style_context().add_class('hint')
-    grid.attach(hint, 0, 7, 2, 1)
+    grid.attach(hint, 0, len(cells), 2, 1)
+    hud.show_all()
 
-    def paint(values):
-        for pair, (key, value, tone) in zip(cells, values):
-            for cell, text in zip(pair, (key, value)):
-                context = cell.get_style_context()
-                if not context.has_class(tone):
-                    for kind in ('active', 'warning', 'pending', 'plain'):
-                        context.remove_class(kind)
-                    context.add_class(tone)
-                if cell.get_text() != text:
-                    cell.set_text(text)
-        if not hud.get_visible():
-            hud.show_all()
+    def paint(updated):
+        # Compare plain Python values before crossing the GTK boundary.
+        nonlocal values
+        for pair, old, new in zip(cells, values, updated):
+            if old == new:
+                continue
+            for column, cell in enumerate(pair):
+                if old[2] != new[2]:
+                    context = cell.get_style_context()
+                    context.remove_class(old[2])
+                    context.add_class(new[2])
+                if old[column] != new[column]:
+                    cell.set_text(new[column])
+        values = updated
     return paint
 
 
@@ -179,11 +189,13 @@ def run(parent, pi, process):
                 or (data['pid'], data['start']) != (first['pid'], first['start'])
                 or not foreground(data, _client_pid(connection, GdkX11.X11Window.get_xid(win)), process)):
             return False
-        if not paint:
-            paint = panel(Gtk, win.get_display().get_monitor_at_window(win).get_geometry())
         current = cpu_sample()
         gpu = pi._number(pi._read(drm/'device/gpu_busy_percent'), 0, 100) if drm else None
-        paint(rows(data, sensors.sample(), usage(previous, current), gpu))
+        values = rows(data, sensors.sample(), usage(previous, current), gpu)
+        if not paint:
+            paint = panel(Gtk, win.get_display().get_monitor_at_window(win).get_geometry(), values)
+        else:
+            paint(values)
         previous = current
         return True
 
