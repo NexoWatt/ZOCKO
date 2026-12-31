@@ -158,6 +158,158 @@ class Pairing(unittest.TestCase):
             self.assertFalse(boot.profiles or cold.calls)
             self.assertEqual(len(cold.pending),2)
 
+    def waiting_pad(self, **props):
+        self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
+                              AddressType="public", Paired=False, Bonded=False, UUIDs=[bt.HID])
+        self.io.device.update(props)
+        self.c.tick()
+
+    def pair_error(self, name):
+        error = Mock()
+        error.get_dbus_name.return_value = name if "." in name else bt.BLUEZ + ".Error." + name
+        error.get_dbus_message.return_value = "private device details"
+        self.io.pending[-1][3](error)
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_explicit_pair_keeps_bondable_only_for_selected_radio(self, _input):
+        radio2 = dict(Powered=True, Pairable=True, Discoverable=True)
+        self.io.tree["/org/bluez/hci1"] = {bt.ADAPTER: radio2}
+        self.waiting_pad()
+        for cmd in ("status", "scan"):
+            self.send(cmd)
+            self.assertFalse(self.io.radio["Pairable"] or radio2["Pairable"])
+        self.assertFalse(self.send("pair", id="00:11:22:33:44:55")["ok"])
+        self.assertFalse(self.io.radio["Pairable"])
+        self.assertEqual(self.send("pair", id=MAC)["pairingId"], MAC)
+        self.assertTrue(self.io.radio["Pairable"])
+        self.c.tick()
+        self.assertFalse(self.c.ask(D+"0", "confirm", done=self.ok))
+        self.assertTrue(self.c.ask(D, "confirm", "035271", self.ok, self.no))
+        prompt = self.send("status")["prompt"]
+        self.assertFalse(radio2["Pairable"] or self.io.radio["Discoverable"])
+        self.send("accept", token=prompt["token"])
+        self.c.tick()
+        # Simulate a pad which retains the key only if the host requests bonding.
+        self.io.device.update(Paired=True, Bonded=self.io.radio["Pairable"])
+        self.io.pending[0][2]()
+        self.assertFalse(self.io.radio["Pairable"])
+        row, = self.send("status")["devices"]
+        self.assertTrue(row["trusted"] and row["bonded"])
+        self.assertIsNone(row["playerId"])
+        self.assertEqual([x[1] for x in self.io.pending], ["Pair", "ConnectProfile"])
+
+    def test_pair_window_off_after_abort_timeout_radio_or_device_loss(self):
+        for event in ("reject","stop","timeout","power","changed","adapter","blocked","expired"):
+            with self.subTest(event=event):
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.waiting_pad()
+                self.assertTrue(self.send("pair", id=MAC)["busy"])
+                self.assertTrue(self.io.radio["Pairable"])
+                if event == "reject":
+                    self.c.ask(D,"confirm","",self.ok,self.no)
+                    self.send("reject",token=self.c.challenge[0]["token"])
+                elif event == "stop":
+                    self.send("stop")
+                elif event == "timeout":
+                    with patch.object(bt.time, "monotonic",return_value=time.monotonic()+bt.PAIR_WINDOW+1):
+                        self.c.tick()
+                else:
+                    if event == "power":
+                        self.io.radio["Powered"]=False
+                    elif event == "changed":
+                        self.io.device["Address"]="00:11:22:33:44:55"
+                    elif event == "adapter":
+                        self.io.tree.clear()
+                    elif event == "blocked":
+                        self.io.device["Blocked"]=True
+                    else:
+                        self.io.radio["Pairable"]=False
+                    self.c.tick()
+                self.assertFalse(self.c.pending or self.c.pair_adapter)
+                if event != "adapter":
+                    self.assertFalse(self.io.radio["Pairable"])
+                self.io.device.update(Paired=True,Bonded=True)
+                self.io.pending[0][2]()
+                self.assertNotIn("Trusted",self.io.device)
+
+    def test_failed_radio_setup_prevents_pair_and_close_failure_recovers(self):
+        self.waiting_pad()
+        with patch.object(self.io, "set", side_effect=OSError()):
+            self.assertEqual(self.send("pair",id=MAC)["pairError"],"Window")
+            self.assertFalse(self.io.pending or self.c.pending)
+        self.send("pair",id=MAC)
+        with patch.object(self.io, "set", side_effect=OSError()):
+            self.pair_error("AuthenticationRejected")
+        self.assertTrue(self.io.radio["Pairable"])
+        state=self.send("status")
+        self.assertFalse(self.io.radio["Pairable"])
+        self.assertNotIn("private device details",str(state))
+        self.assertEqual(state["pairError"],"AuthenticationRejected")
+        self.assertFalse(state["busy"] or state["pairingId"])
+        self.assertEqual([x[1] for x in self.io.pending],["Pair"])
+        self.assertFalse(self.send("scan")["pairError"])
+
+    def test_pair_retry_once_only_for_same_idle_target(self):
+        for event in ("busy","abort","same","replaced","input","bonded"):
+            with self.subTest(event=event):
+                self.io=Radio()
+                self.c=bt.Controller(self.io)
+                bt.player_slots.snapshot.return_value=[]
+                self.waiting_pad()
+                self.send("pair",id=MAC)
+                self.pair_error("InProgress")
+                self.assertEqual(self.c.state()["pairingId"],MAC)
+                self.assertTrue(self.io.radio["Pairable"])
+                if event=="abort":
+                    self.send("stop")
+                if event=="input":
+                    bt.player_slots.snapshot.return_value=[dict(bus=5,id="a"*32,address=MAC)]
+                if event=="replaced":
+                    self.io.device["Address"]="00:11:22:33:44:55"
+                if event=="bonded":
+                    self.io.device.update(Bonded=True,Paired=True)
+                with patch.object(bt.time,"monotonic",return_value=time.monotonic()+2):
+                    self.c.tick()
+                if event in ("same","busy"):
+                    self.assertEqual([x[1] for x in self.io.pending],["Pair","Pair"])
+                    if event=="busy":
+                        self.pair_error("Busy")
+                        self.assertEqual(self.c.state()["pairError"],"Busy")
+                    else:
+                        self.io.device.update(Paired=True,Bonded=True)
+                        self.io.pending[-1][2]()
+                else:
+                    self.assertEqual(sum(call[1]=="Pair" for call in self.io.pending),1)
+                self.assertFalse(self.io.radio["Pairable"] or self.c.pending)
+                self.assertEqual(bool(self.io.device.get("Trusted")),event in ("same","bonded"))
+                self.assertNotIn("CancelPairing",[x[1] for x in self.io.calls])
+
+    def test_no_reply_cancels_only_same_outstanding_pair(self):
+        for changed in (False, True):
+            self.io=Radio()
+            self.c=bt.Controller(self.io)
+            self.waiting_pad()
+            self.send("pair",id=MAC)
+            if changed:
+                self.io.device["Address"]="00:11:22:33:44:55"
+            self.pair_error("org.freedesktop.DBus.Error.NoReply")
+            self.assertFalse(self.c.pending or self.io.radio["Pairable"])
+            self.assertEqual([c[1] for c in self.io.calls],[] if changed else ["CancelPairing"])
+            self.assertEqual(self.c.state()["pairError"],"Changed" if changed else "NoReply")
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_disconnected_temporary_pad_repair_requires_new_scan(self, _input):
+        self.waiting_pad(Paired=True,Connected=False)
+        self.assertFalse(self.send("pair",id=MAC)["ok"])
+        row,=self.send("scan")["devices"]
+        self.assertTrue(row["canPair"])
+        self.assertTrue(self.send("pair",id=MAC)["busy"])
+        self.io.device.update(Paired=True,Bonded=True,Connected=True,UUIDs=[bt.PNP])
+        self.io.pending[0][2]()
+        self.assertEqual([call[1] for call in self.io.pending],["Pair","Connect"])
+        self.assertFalse(self.io.radio["Pairable"])
+
     def test_temporary_pair_is_not_persistent_until_bluez_confirms_the_bond(self):
         self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
                               UUIDs=[bt.HID], Paired=True, Bonded=False)
