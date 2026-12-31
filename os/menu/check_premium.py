@@ -118,6 +118,7 @@ def exercise(browser, width, height, configured):
     press("page:6")
     page.locator(".store-release").first.wait_for()
     pad("up")
+    page.locator('.store-tools #retro-search.sel').wait_for()
     pad("up")
     page.locator('.zp-entry.sel').wait_for()
     pad("a")

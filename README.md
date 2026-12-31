@@ -10,6 +10,8 @@
 
 **Grafiktest auf dem Raspberry Pi 5** · Für **Automatisch pro Spiel** genügt der **1080p-Kurztest** unter **System → Konsole → Videotreiber → 3D-Test**. 720p und der fünfminütige Lasttest sind optional. Du siehst die laufende Runde und den Treiber. Das Ergebnis nennt die Bildzeit in Prozent als „kürzer“ oder „länger“ im Vergleich zum Werkstreiber. Bleibt ein Schutzwert beim Lasttest unlesbar, stoppt der Test und nennt ihn.
 
+**Pi 5 mit Dauerboost** · Unter **System → Konsole → Übertaktung** kannst du **Dauerboost …** wählen. Nach der einmaligen Bestätigung gilt der Spieltakt auch im Menü. Das Beenden oder Wechseln von Spielen löst keinen Neustart aus. Nach sauberem Ausschalten lädt der Pi das Profil mit einem zusätzlichen Startschritt. Bei einem Fehlstart bleibt der Boost pausiert. Für Updates kannst du vorübergehend mit Werkstakt starten. Die Einstellung bleibt gespeichert. [Risiken und Ablauf](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+
 **Nach dem Ausschalten** · Unter **System → Konsole → Grafik & Leistung** zeigt der Pi 5 Informationen zum aktuellen Start und zum letzten erfassten Systemlauf. Ein Tastendruck vor dem Laden von ZOCKO lässt sich damit nicht erkennen. [Startproblem eingrenzen](os/README.md#start-am-raspberry-pi-5-prüfen)
 
 **USB-Testspiele** · Signierte Entwicklungsfassungen lassen sich auch in dieser Beta ohne Testpass installieren, aktualisieren und offline spielen. Die Spiele werden separat verteilt. Für Premium-Vollversionen ist weiterhin eine Freischaltung erforderlich.

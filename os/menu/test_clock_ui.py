@@ -129,10 +129,10 @@ class ClockMenu(unittest.TestCase):
         self.visit()
         text = self.page.locator("#popup").inner_text()
         for word in ("2.800 MHz", "1.050 MHz", "Kühlung", "Stromversorgung", "Abstürzen",
-                     "Nur für Spiele · Aus", "Werkstakt", "ohne Neustart", "zwei Neustarts", "Bestätigung",
+                     "Ab erstem Spiel · Aus", "Werkstakt", "ohne Neustart", "erste unterstützte lokale Spiel", "ohne Rückfrage",
                      "Spielende", "Updates", "48 °C", "Aktuell 1.500 MHz", "Maximum 960 MHz"):
             self.assertIn(word, text)
-        self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Abbrechen","Einschalten"])
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Abbrechen","Ab erstem Spiel"])
         self.assertEqual(self.page.locator("#popup .sel").inner_text(),"Abbrechen")
         if args.preview:
             self.page.screenshot(path=str(args.preview))
@@ -148,14 +148,61 @@ class ClockMenu(unittest.TestCase):
         self.selected("os:oc-on")
         self.press("a")
         self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
-        self.assertIn("Nur für Spiele · Ein",self.page.locator("#popup p").inner_text())
+        self.assertIn("Ab erstem Spiel · Ein",self.page.locator("#popup p").inner_text())
+        self.assertIn("automatisch mit Spieltakt",self.page.locator("#popup p").inner_text())
+        self.assertIn("Updates behalten",self.page.locator("#popup p").inner_text())
         self.assertEqual(self.eval("calls"), [STATUS, STATUS, {"action":"oc-on","confirm":"yes"}])
+
+    def test_boost_requires_visible_confirmation_and_reboot(self):
+        boost = dict(NORMAL,continuous=False,canBoost=True,bootProfile="werk")
+        self.eval("window.change={ok:true,enabled:true,reboot:true}")
+        self.visit(boost)
+        self.eval("dispatchOS('oc-boost')")
+        self.press("right right a")
+        self.eval("dispatchOS('oc-boost-ask')")
+        self.assertEqual(self.eval("calls"),[STATUS])
+        self.selected("dismiss")
+        self.assertIn("auch im Menü",self.page.locator("#popup p").inner_text())
+        self.press("b")
+        self.eval("dispatchOS('oc-boost')")
+        self.assertEqual(self.eval("calls"),[STATUS])
+        self.visit(boost)
+        self.press("right right a right")
+        self.selected("os:oc-boost")
+        self.press("a")
+        self.page.wait_for_selector("#modal-title:text('startet neu')")
+        self.assertEqual(self.eval("calls"),[STATUS,STATUS,{"action":"oc-boost","confirm":"yes"}])
+
+    def test_boost_protection_pause_and_updates(self):
+        for label in ("Fehlstart", "Wartung"):
+            self.visit(dict(ENABLED, continuous=True, paused=label=="Fehlstart",
+                            message=label, canBoost=True, bootProfile="werk"))
+            self.assertIn("Dauerboost · Ein. "+label,self.page.locator("#popup p").inner_text())
+            self.assertEqual(self.page.locator("#popup button").all_text_contents(),
+                             ["Abbrechen","Ausschalten","Boost fortsetzen …"])
+            self.press("b")
+        self.visit(dict(ACTIVE, continuous=True))
+        self.assertIn("Dauerboost · Ein. Spieltakt aktiv.",self.page.locator("#popup p").inner_text())
+        self.eval("dispatchOS('oc-boost')")
+        self.assertEqual(self.eval("calls"),[STATUS]*3)
+
+    def test_locked_status_shows_saved_choice_or_unknown(self):
+        for enabled, label in ((True, "Ein."), (False, "Aus."), (None, "Einstellung nicht lesbar.")):
+            self.visit(dict(NORMAL,enabled=enabled,canEnable=False,canDisable=False,
+                            message="Update läuft." if enabled is not None else "Bitte erneut prüfen."))
+            text = self.page.locator("#popup p").inner_text()
+            self.assertIn("Ab erstem Spiel · "+label, text)
+            self.assertIn("Update läuft." if enabled is not None else "Bitte erneut prüfen.", text)
+            self.assertEqual(self.page.locator("#popup button").all_text_contents(), ["Zurück"])
+            self.eval("dispatchOS('oc-on');dispatchOS('oc-off')")
+            self.press("b")
+        self.assertEqual(self.eval("calls"), [STATUS]*3)
 
     def test_disable_preference_at_stock_speed(self):
         self.eval("window.change={ok:true,enabled:false,reboot:false}")
         self.visit(dict(ENABLED,tempC=73))
         text=self.page.locator("#popup").inner_text()
-        self.assertIn("Nur für Spiele · Ein",text)
+        self.assertIn("Ab erstem Spiel · Ein",text)
         self.assertIn("Werkstakt",text)
         self.assertNotIn("Spieltakt aktiv",text)
         self.assertEqual(self.page.locator("#popup button").all_text_contents(),["Abbrechen","Ausschalten"])
@@ -163,7 +210,7 @@ class ClockMenu(unittest.TestCase):
         self.assertEqual(self.eval("calls"),[STATUS])
         self.press("right a")
         self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
-        self.assertIn("Nur für Spiele · Aus",self.page.locator("#popup p").inner_text())
+        self.assertIn("Übertaktung · Aus",self.page.locator("#popup p").inner_text())
         self.assertEqual(self.eval("calls"),[STATUS,{"action":"oc-off","confirm":"yes"}])
         self.press("a")
         self.selected(ROW)
@@ -247,7 +294,7 @@ class ClockMenu(unittest.TestCase):
     def test_resolutions(self):
         for w,h in [(3840,2160),(1280,720),(800,480),(480,854)]:
             self.page.set_viewport_size({"width":w,"height":h})
-            self.visit(portrait=w<h)
+            self.visit(dict(NORMAL, canBoost=True, bootProfile="werk"),portrait=w<h)
             self.assertFalse(self.eval("""[...document.querySelectorAll('#popup button, #popup .dialog')]
                 .some(b=>b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1)"""),(w,h))
             self.press("right")

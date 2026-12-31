@@ -188,7 +188,12 @@ function osPassword(index,mode=''){
   '<div id="os-keys"></div><div class="os-modes">'+[['abc','abc'],['ABC','ABC'],['symbols','#+=']].map(([key,title])=>btn('os:'+key,title,'plain')).join('')+'</div>');
  osKeyboard();choose($('#os-keys button'),false);
 }
+const osClockGameOpen=()=>osSessions.playing()||Retro.active||window.jetInput||portal.game();
 function osAction(cmd){
+ if(cmd==='gameclock:return'){
+   if(modal.hidden||document.hidden||!modal.querySelector('[data-action="os:gameclock:return"]'))return;
+   if(osClockGameOpen())return show('Beende zuerst das laufende Spiel.');
+ }
  if(cmd.startsWith('gameclock:'))return osGameClock.action(cmd.slice(10));
  if(cmd==='boost'||cmd.startsWith('boost-'))return playBoost.action(cmd);
  if(cmd.startsWith('n64:'))return osN64.action(cmd);
@@ -197,7 +202,7 @@ function osAction(cmd){
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
  if(cmd==='video-driver'||cmd.startsWith('video-driver:'))return osVideoDriver.action(cmd);
- if(['oc-status','oc-on','oc-off'].includes(cmd))return osConsoleClock.action(cmd);
+ if(['oc-status','oc-on','oc-off','oc-boost-ask','oc-boost'].includes(cmd))return osConsoleClock.action(cmd);
  if(cmd.startsWith('hdmi-'))return osSystem.hdmi(cmd);
  if(cmd==='benchmark')return osSystem.benchmark();
  if(cmd.startsWith('section:'))return osSystem.jump(cmd.slice(8));
@@ -499,26 +504,46 @@ function osUpdate(cmd){
  if(cmd==='ota-install'||cmd==='ota-usb-install')payload.version=osUpdateVersion;
  const storage=['ota-storage','ota-grow'].includes(cmd);
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
-   cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',data=>{
+   cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',async data=>{
     if(storage)return osStorageDialog(data,cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'');
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     if((cmd==='ota-status'&&(data.ready||data.installing))||data.storageHelp)osTask.track(data);
+    // The preference survives a stock boot. Only the current firmware
+    // session blocks installation. The daemon still checks each write.
+    let active=false;
+    if(!data.busy&&osVideoDriver.pi(hub.profile())){
+      const panel=modal.firstChild;
+      let state;
+      try{state=await hostAPI('os',{action:'oc-status'})}catch{}
+      if(modal.hidden||modal.firstChild!==panel)return;
+      active=state?.ok===true&&state.supported===true&&state.active===true;
+    }
     osUpdateVersion=data.version;
     osUpdateTarget=osOtherSlot(data.slot);
     const usb=data.source==='usb';
-    osPrevious=!data.busy&&!data.installing&&!data.ready&&data.previous&&
+    osPrevious=!active&&!data.busy&&!data.installing&&!data.ready&&data.previous&&
       ['A','B'].includes(data.previousSlot)&&data.previousSlot!==data.slot?
       data.previous+' · System '+data.previousSlot:'';
-    const actions=data.busy?[]:data.ready?[['os:ota-test','Neustart zum Testen']]:[
+    const actions=data.busy?[]:data.ready?(active?[]:[['os:ota-test','Neustart zum Testen']]):[
      ...(data.storageHelp?[['os:ota-storage','Speicherplatz prüfen']]:[]),
-     ...(data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+(data.resume?' fortsetzen':' installieren')]]:[]),
+     ...(!active&&data.version?[[usb?'os:ota-usb-ask':'os:ota-ask',(usb?'USB · ':'Version ')+data.version+(data.resume?' fortsetzen':' installieren')]]:[]),
      ['os:ota-check','Jetzt prüfen'],['os:ota-usb-help',usb?'Erneut vom USB-Stick prüfen':'Update vom USB-Stick'],
      ...(osPrevious?[['os:ota-rollback-ask','Zur Vorversion']]:[]),
      ['os:ota-beta','Kanal · '+(data.beta?'Beta':'Stabil')],
      ['os:ota-auto','Automatisch prüfen · '+(data.auto?'An':'Aus')]];
-    dialog('Softwareupdate',osUpdateSummary(data)+
-       (osPrevious?' Vorversion '+osPrevious+'.':''),
-       [...actions,['dismiss',data.busy?'Im Hintergrund weiter':'Schließen']]);
+    let summary=osUpdateSummary(data)+(osPrevious?' Vorversion '+osPrevious+'.':'');
+    if(active){
+      if(data.version)summary+=' '+(usb?'USB · ':'')+'Version '+data.version+'.';
+      summary+=' Spieltakt aktiv. Zum Installieren mit Werkstakt neu starten. Deine Einstellung bleibt erhalten.';
+      if(osClockGameOpen()){
+        summary+=' Beende zuerst das laufende Spiel.';
+      }else{
+        summary+=' Wähle das Update danach erneut aus.';
+        actions.unshift(['os:gameclock:return','Mit Werkstakt neu starten']);
+      }
+      actions.unshift(['dismiss','Schließen']);
+    }else actions.push(['dismiss',data.busy?'Im Hintergrund weiter':'Schließen']);
+    dialog('Softwareupdate',summary,actions);
     if(data.busy){
      // Keep focus on the same button while copying. Only replace this
      // dialog when the operation completes, never reopen a closed dialog.
@@ -541,6 +566,7 @@ async function osBoot(){
   if(!document.querySelector('main [data-action]'))return setTimeout(osBoot,3000);
   const healthy=await hostAPI('os',{action:'ota-healthy'});
   if(!healthy?.ok)throw Error();
+  if(healthy.clockRestart)return dialog('Übertaktung',healthy.clockRestart,[]);
   if(healthy.usbRestored){await refresh();render(true)}
   if(typeof osGameClock!=='undefined'&&await osGameClock.afterBoot())return;
   osTask.recover();
