@@ -208,6 +208,10 @@ def check(browser, source):
         elif action == "bt-relink":
             target = next(d for d in state["devices"] if d["id"] == payload["id"])
             target.update(canRelink=False,inputAction="reset")
+        elif action == "bt-trust":
+            target = next(d for d in state["devices"] if d["id"] == payload["id"])
+            assert target["bonded"] and target["connected"] and not target["trusted"]
+            target.update(trusted=True)
         elif action in ("bt-connect", "bt-disconnect"):
             target = next(d for d in state["devices"] if d["id"] == payload["id"])
             target.update(connected=action == "bt-connect")
@@ -432,6 +436,16 @@ def check(browser, source):
         button("players").tap()
         assert "Eingabe ausstehend" in pending.nth(2).inner_text()
     print("OK · Wireless Controller · direkte Kopplung ohne Suche nur nach ausdrücklicher Auswahl")
+    start=len(calls)
+    pro[1].update(trusted=False)
+    second.get_by_text("Pad freigeben",exact=False).wait_for()
+    second.tap()
+    assert button("trust").inner_text()=="Pad freigeben"
+    assert not button("connect").count() and not button("pair").count()
+    assert all(c["action"]=="bt-status" for c in calls[start:])
+    button("trust").tap()
+    second.get_by_text("Eingabe verbinden",exact=False).wait_for()
+    assert [c for c in calls[start:] if c["action"]!="bt-status"]==[{"action":"bt-trust","id":KEYS}]
     pro[1]["name"]="Pro Controller"
     pro[1].pop("padModel")
     pro[1].pop("bonded")

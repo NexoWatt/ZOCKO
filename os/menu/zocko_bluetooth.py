@@ -38,6 +38,7 @@ HID_TIMEOUT = 4
 HID_GRACE = 2
 HID_RESOLUTION_GRACE = 8  # bounded wait for ServicesResolved or Input1 after profile replies
 HID_PARALLEL = 2
+WAKE_GRACE = 0.4  # only for a saved controller initiating its own input link
 DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 # DS4: two-second probe poll, ten seconds before drivers_probe, then two
 # three-second BlueZ feature requests. Any partial interface cancels repair.
@@ -153,18 +154,30 @@ def device_properties(row):
     # This evidence is internal, never supplied by the UI.
     mode = interface.get("ReconnectMode")
     return dict(device, UUIDs=sorted(uuids | {HID}),
-                _classic_input=mode in ("none", "host", "device", "any"))
+                _classic_input=mode in ("none", "host", "device", "any"),
+                _pad_initiates=mode in ("device", "any"))
+
+
+def classic_controls(p):
+    cls = int(p.get("Class", 0))
+    return (p.get("AddressType", "public") == "public"
+            and p.get("Icon") not in ("input-keyboard", "input-mouse")
+            and int(p.get("Appearance", 0)) not in (961, 962)
+            and not (cls & 0x1f00 == 0x0500 and cls & 0xc0))
 
 
 def classic_pad(p):
     """Only request BR/EDR HID for an identified pad, never HOG or mixed LE."""
     uuids = {str(uuid).lower() for uuid in p.get("UUIDs", ())}
-    cls = int(p.get("Class", 0))
-    return (reconnectable(p) and HID in uuids and HOG not in uuids
-            and p.get("AddressType", "public") == "public"
-            and p.get("Icon") not in ("input-keyboard", "input-mouse")
-            and int(p.get("Appearance", 0)) not in (961, 962)
-            and not (cls & 0x1f00 == 0x0500 and cls & 0xc0))
+    return HID in uuids and HOG not in uuids and classic_controls(p) and reconnectable(p)
+
+
+def incomplete_wireless(p):
+    """A known DS4-style classic link for which SDP hasn't exposed HID yet."""
+    return (p.get("Connected") and p.get("Bonded") and p.get("AddressType") == "public"
+            and wireless_controller(p) and reconnectable(p)
+            and not {str(u).lower() for u in p.get("UUIDs", ())} - {PNP}
+            and classic_controls(p))
 
 
 @dataclass(frozen=True)
@@ -256,6 +269,7 @@ def player_links(devices, *, refresh=False):
 @dataclass
 class MissingInput:
     due: float
+    discovery: bool = False
     attempts: int = 0
     busy: int = 0
     acknowledged: int = 0
@@ -384,6 +398,8 @@ class Controller:
         self.adapter = self.pending = self.challenge = None
         self.devices = {}
         self.connected_pads = {}
+        self.incoming = {}
+        self.new_bonds = {}
         self.scan_end = self.usb_end = 0
         self.message = ""
         self.powered = False
@@ -413,11 +429,9 @@ class Controller:
     def stop(self):
         self.stop_search()
         self.cancel_challenge()
-        if self.pending and self.pending[0] == "bond":
-            self.pending = None
         # A manual input repair was requested on an already connected
         # controller. Leaving the menu must never tear down that link.
-        if self.pending and self.pending[0] == "input":
+        if self.pending and self.pending[0] in ("input", "bond", "usb"):
             self.pending = None
         if self.pending and self.pending[0] in ("pair", "connect"):
             method = "CancelPairing" if self.pending[0] == "pair" else "Disconnect"
@@ -427,7 +441,7 @@ class Controller:
                 self.io.call(path, DEVICE, method)
         self.message = ""
 
-    def refresh(self):
+    def refresh(self, *, settle=True):
         now = time.monotonic()
         tree = self.io.objects()
         adapters = sorted(path for path, obj in tree.items() if ADAPTER in obj)
@@ -456,6 +470,8 @@ class Controller:
             self.profiles.clear()
             self.restore.clear()
             self.connected_pads.clear()
+            self.incoming.clear()
+            self.new_bonds.clear()
             self.background = None
             self.started = now
         props = tree.get(current, {}).get(ADAPTER, {})
@@ -465,6 +481,8 @@ class Controller:
             self.profiles.clear()
             self.restore.clear()
             self.connected_pads.clear()
+            self.incoming.clear()
+            self.new_bonds.clear()
             self.background = None
             self.started = now
         self.powered = powered
@@ -478,6 +496,8 @@ class Controller:
                      if powered and p.get("Connected") and not p.get("Blocked") and kind_of(p) == "pad"}
         self.connected_pads = {a: None for a in self.connected_pads if a in connected}
         self.connected_pads.update(connected)
+        self.incoming = {a: t for a, t in self.incoming.items() if a in connected and t > now}
+        self.new_bonds = {key: t for key, t in self.new_bonds.items() if key[1] in connected and t > now}
         self.profiles = {a: profile for a, profile in self.profiles.items() if a in connected}
         if not current:
             return
@@ -496,16 +516,39 @@ class Controller:
         if self.challenge and now >= self.challenge[4]:
             self.stop()
             self.message = "Die Bestätigung ist abgelaufen."
-        if self.pending and self.pending[0] == "usb":
-            _, path, until = self.pending
-            if self.devices.get(path, {}).get("CablePairing"):
-                self.io.set(path, DEVICE, "Trusted", True)
-                self.paused.discard(self.devices[path]["Address"])
-                self.message = "Per USB gekoppelt. Kabel abziehen und die PS-Taste drücken."
+        if self.pending and self.pending[0] == "connect":
+            _, path, _, address = self.pending
+            peer = self.devices.get(path, {})
+            if peer.get("Address") != address:
                 self.pending = None
-            elif now >= until:
+            elif peer.get("Connected") and reconnectable(peer):
+                # The ACL can be ready long before Device1.Connect replies.
+                # Don't cancel that link at menu close or block other pads.
+                self.pending = None
+                self.message = "Bluetooth verbunden."
+                if incomplete_wireless(peer):
+                    self.profiles[address] = MissingInput(float("inf"), discovery=True, action="failed")
+        if not settle:
+            return
+        if self.pending and self.pending[0] == "usb":
+            _, path, until, address = self.pending
+            peer = self.devices.get(path, {})
+            if (not powered or now >= until or peer.get("Address") != address or peer.get("Blocked")):
                 self.pending = None
                 self.message = "USB-Kopplung fehlgeschlagen. Datenkabel prüfen und erneut einstecken."
+            elif peer.get("CablePairing"):
+                self.io.set(path, DEVICE, "Trusted", True)
+                self.paused.discard(address)
+                self.message = "Per USB gekoppelt. Kabel abziehen und die PS-Taste drücken."
+                self.pending = None
+        if self.pending and self.pending[0] == "pair" and not self.challenge:
+            # A session-only pairing may become persistent before Pair
+            # returns. Only consume this transition for that exact request.
+            _, path, started, address, temporary = self.pending
+            peer = self.devices.get(path, {})
+            if (temporary and peer.get("Bonded") and peer.get("Paired")
+                    and wireless_controller(peer) and peer.get("AddressType") != "random"):
+                self.pending = ("bond", path, started + 65, address)
         if self.pending and self.pending[0] == "bond":
             # Pair() can finish before BlueZ publishes the final properties.
             # Never initiate a new pairing or trust an unrelated link here.
@@ -517,21 +560,37 @@ class Controller:
                 self.message = "Kopplung nicht dauerhaft bestätigt. Am Pad den Kopplungsmodus starten."
             elif device.get("Bonded") or (device.get("Paired") and "Bonded" not in device):
                 self.pending = None
-                self.io.set(path, DEVICE, "Trusted", True)
-                self.devices[path] = dict(device, Trusted=True)
-                self.paused.discard(address)
+                self._trust_pair(path, device)
                 self.message = "Bluetooth-Kopplung bestätigt."
                 if not device.get("Connected"):
                     self.operation("connect", path)
+
+    def _trust_pair(self, path, device):
+        self.io.set(path, DEVICE, "Trusted", True)
+        self.devices[path] = dict(device, Trusted=True)
+        address = device["Address"]
+        self.paused.discard(address)
+        if device.get("Bonded") and device.get("Connected") and kind_of(device) == "pad":
+            # A request queued before Set(Trusted) may reach Agent1 after
+            # the last Bonded poll. Keep a single, short, device-bound grant.
+            self.new_bonds[path, address] = time.monotonic() + 6
 
     def link_changed(self, path, connected):
         """Invalidate stale callbacks even when a whole reconnect fits between polls."""
         p = self.devices.get(path)
         if not p:
             return
+        now = time.monotonic()
+        attempts, retry_at = self.retries.get(p["Address"], (0, 0))
         if self.background and self.background[0] == path:
             self.background = None
+        elif (connected and not self.pending and p.get("Bonded") and p.get("Trusted")
+              and not (attempts and now < retry_at)
+              and wireless_controller(p) and p.get("Address") not in self.connected_pads):
+            self.incoming.setdefault(p["Address"], now + WAKE_GRACE)
         if not connected:
+            self.new_bonds.pop((path, p["Address"]), None)
+            self.incoming.pop(p["Address"], None)
             self.profiles.pop(p["Address"], None)
             self.connected_pads.pop(p["Address"], None)
         elif kind_of(p) == "pad" and not p.get("Blocked"):
@@ -573,9 +632,20 @@ class Controller:
                     and (address in waiting or not p.get("Connected"))):
                 restore[address] = deadline
             status = waiting.get(address)
-            if not status or not classic_pad(p):
+            if not status:
                 continue
             old = self.profiles.get(address)
+            # A paired controller can wake with only its PnP record.
+            # Let BlueZ finish enumeration first, then ask it once to
+            # connect. Input1 or HID replaces this job immediately.
+            if status.state == "missing" and incomplete_wireless(p):
+                profiles[address] = (old if old and old.discovery else
+                                     MissingInput(now + 2, discovery=True))
+                continue
+            if not classic_pad(p):
+                continue
+            if old and old.discovery:
+                old = None
             # A node can disappear before DisconnectProfile returns.
             if old and old.unbound and (old.reconnect or old.pending) and status.state == "missing":
                 profiles[address] = old
@@ -584,11 +654,12 @@ class Controller:
                 profiles[address] = (old if old and old.unbound == status.unbound else
                                      MissingInput(now + delay, unbound=status.unbound))
             elif status.state == "missing":
-                # The Bluetooth link can appear without a gamepad. Request
-                # the missing DS4 profile on this poll, after checking USB
-                # precedence and Linux input, even during discovery.
-                delay = 0 if wireless_controller(p) else HID_DELAYS[0]
-                profiles[address] = old if old and not old.unbound else MissingInput(now + delay)
+                # If the pad initiates HID itself, give its channel time
+                # to arrive before adding our own profile request.
+                due = now if wireless_controller(p) else now + HID_DELAYS[0]
+                if p.get("_pad_initiates"):
+                    due = max(due, self.incoming.get(address, 0))
+                profiles[address] = old if old and not old.unbound else MissingInput(due)
         self.profiles = profiles
         self.restore = restore
         for address, profile in profiles.items():
@@ -672,7 +743,11 @@ class Controller:
         """Two requests, one deferral for discovery, at most one repair per peer per boot."""
         address = p["Address"]
         profile.due = float("inf")
-        if profile.reconnect:
+        if profile.discovery:
+            if not incomplete_wireless(p) or player_links((p,), refresh=True)[2].get(address) != InputStatus("missing"):
+                return False
+            method = "Connect"
+        elif profile.reconnect:
             profile.reconnect = False
             method = "ConnectProfile"
         elif profile.unbound or profile.attempts >= len(HID_DELAYS):
@@ -726,6 +801,10 @@ class Controller:
                 elif name == BLUEZ + ".Error.Failed" and detail == "br-connection-busy":
                     profile.busy += 1
                     profile.response = "busy"
+                elif name == BLUEZ + ".Error.Failed" and detail == "br-connection-create-socket":
+                    profile.response = "channel"
+                elif name == BLUEZ + ".Error.Failed" and detail == "br-connection-sdp-search":
+                    profile.response = "services"
                 elif (name in (BLUEZ + ".Error.NotAvailable", BLUEZ + ".Error.BREDR.ProfileUnavailable")
                       or (name == BLUEZ + ".Error.Failed" and detail == "br-connection-profile-unavailable")):
                     profile.unavailable = True
@@ -788,17 +867,17 @@ class Controller:
 
     def input_action(self, p):
         address = p["Address"]
-        if address in self.paused:
-            return "paused"
         if not (p.get("Paired") or p.get("Bonded")):
             return "unpaired"
+        if address in self.paused:
+            return "paused"
         if not p.get("Trusted"):
             return "untrusted"
         if p.get("AddressType") == "random" or HOG in (str(u).lower() for u in p.get("UUIDs", ())):
             return "le"
-        if not classic_pad(p):
-            return "no-hid"
         profile = self.profiles.get(address)
+        if not classic_pad(p) and not (profile and profile.discovery and incomplete_wireless(p)):
+            return "no-hid"
         return profile.action if profile else "request"
 
     def state(self):
@@ -845,9 +924,27 @@ class Controller:
                     usbReady=bool(self.usb_end), busy=bool(self.pending), inputs=inputs(),
                     devices=rows[:64], message=self.message, prompt=self.challenge[0] if self.challenge else None)
 
+    def authorize_input(self, path, uuid):
+        """Only the selected device can finish its HID setup during Pair."""
+        job = self.pending
+        if uuid not in (HID, HOG):
+            return False
+        if job and job[:2] == ("pair", path):
+            return True
+        address = self.devices.get(path, {}).get("Address")
+        if not ((job and job[:2] == ("bond", path)) or (path, address) in self.new_bonds):
+            return False
+        # Service authorization and the Bonded signal may arrive in either order.
+        self.refresh()
+        peer = self.devices.get(path, {})
+        until = self.new_bonds.pop((path, address), 0)
+        return bool(self.powered and peer.get("Address") == address and peer.get("Connected")
+                    and peer.get("Bonded") and peer.get("Trusted") and not peer.get("Blocked")
+                    and address not in self.paused and kind_of(peer) == "pad" and time.monotonic() < until)
+
     def ask(self, path, mode, code="", done=None, denied=None):
         # No authorization of arbitrary nearby HID devices, even during discovery.
-        self.refresh()
+        self.refresh(settle=False)
         p = self.devices.get(path, {})
         if mode == "usb":
             product = re.fullmatch(r"usb:v054Cp([0-9a-f]{4})d[0-9a-f]{4}", str(p.get("Modalias", "")), re.I)
@@ -877,7 +974,7 @@ class Controller:
             self.challenge = None
             if prompt["mode"] == "usb":
                 self.stop_search()
-                self.pending = ("usb", path, time.monotonic() + 6)
+                self.pending = ("usb", path, time.monotonic() + 6, self.devices[path]["Address"])
                 self.message = "USB-Kopplung wird geprüft …"
             done()
         return self.state()
@@ -886,9 +983,11 @@ class Controller:
         private_le = self.devices[path].get("AddressType") == "random"
         linked_pad = (action == "connect" and self.devices[path].get("Connected")
                       and classic_pad(self.devices[path]))
-        job = ("input" if linked_pad else action, path, time.monotonic())
-        self.pending = job
         address = self.devices[path]["Address"]
+        job = ("input" if linked_pad else action, path, time.monotonic(), address)
+        if action == "pair":
+            job += (temporary_pad(self.devices[path]) and not private_le,)
+        self.pending = job
         self.profiles.pop(address, None)
         self.restore.pop(address, None)
         if action == "disconnect":
@@ -935,10 +1034,9 @@ class Controller:
                             or not (device.get("Paired") or device.get("Bonded"))):
                         self.message = "Bluetooth-Kopplung nicht bestätigt. Kopplungsmodus starten und erneut versuchen."
                         return
-                    self.io.set(path, DEVICE, "Trusted", True)
-                    self.devices[path] = dict(device, Trusted=True)
-                    self.paused.discard(device["Address"])
-                    if device.get("Connected") and wireless_controller(device) and classic_pad(self.devices[path]):
+                    self._trust_pair(path, device)
+                    if (device.get("Connected") and wireless_controller(device)
+                            and (classic_pad(self.devices[path]) or incomplete_wireless(self.devices[path]))):
                         # Pairing can finish after the Connected signal.
                         # Reconcile now and track this request in the same
                         # bounded job as later wake-ups. A link is not input.
@@ -964,13 +1062,13 @@ class Controller:
     def handle(self, data):
         cmd = data.get("action")
         simple = {"bt-status", "bt-scan", "bt-usb", "bt-stop", "bt-enable"}
-        by_id = {"bt-pair", "bt-forget", "bt-connect", "bt-disconnect", "bt-relink"}
+        by_id = {"bt-pair", "bt-forget", "bt-connect", "bt-disconnect", "bt-relink", "bt-trust"}
         if not all(type(v) is str for v in data.values()) or not (
             (cmd in simple and len(data) == 1) or
             (cmd in by_id and set(data) == {"action", "id"} and ADDRESS.fullmatch(data["id"])) or
             (cmd in ("bt-reject", "bt-accept") and set(data) == {"action", "token"})):
             return failure("Unbekannte Bluetooth-Aktion.")
-        self.refresh()
+        self.refresh(settle=cmd != "bt-stop")
         if cmd == "bt-stop":
             if self.pending and self.pending[0] == "connect" and self.pending[1] in self.devices:
                 self.paused.add(self.devices[self.pending[1]]["Address"])
@@ -1021,6 +1119,14 @@ class Controller:
                 return failure("Bitte zuerst koppeln.")
             if cmd == "bt-relink":
                 return self.relink(path, p)
+            if cmd == "bt-trust":
+                if not (p.get("Connected") and p.get("Bonded") and kind_of(p) == "pad"):
+                    return failure("Die gespeicherte Kopplung ist nicht mehr verfügbar.")
+                self.io.set(path, DEVICE, "Trusted", True)
+                self.devices[path] = dict(p, Trusted=True)
+                self.paused.discard(p["Address"])
+                self.message = "Dieses Pad darf sich automatisch verbinden."
+                return self.state()
             self.stop_search()
             if cmd == "bt-forget":
                 self.profiles.pop(p["Address"], None)
@@ -1085,7 +1191,7 @@ def register_agent(transport, service):
         @handler("os", True)
         def AuthorizeService(self, path, uuid, done, error, sender=None):
             self.check(sender)
-            if uuid in (HID, HOG) and service.pending and service.pending[:2] == ("pair", path):
+            if service.authorize_input(str(path), str(uuid)):
                 done()  # user selected this specific device
             elif uuid == HID:
                 self.ask(sender, path, "usb", "", done, error)
@@ -1184,7 +1290,10 @@ class Bluetooth:
                 item.pending or item.reconnect or (not item.unbound and item.due != float("inf"))
                 for item in service.profiles.values()))
             if next_poll is None:
-                next_poll = GLib.timeout_add(1000 if quick else 2000, poll)
+                delay = 1000 if quick else 2000
+                if self.online and service.incoming:
+                    delay = min(delay, max(50, int(1000 * (min(service.incoming.values()) - time.monotonic())) + 1))
+                next_poll = GLib.timeout_add(delay, poll)
             return False
 
         def soon():
