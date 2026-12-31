@@ -116,6 +116,25 @@ def _phase(value, *, fixed=None, reason=None):
     ota.save_record(BOOST, record)
 
 
+def pause_for_previous_version():
+    """A deliberate downgrade to an older OS cannot carry a fixed profile.
+
+    Its reader only accepts {"phase": ...}. Keep boost paused until the user
+    makes a new selection on the older build. Regular upgrades never use this.
+    """
+    if not os.path.lexists(ota.STATE/BOOST):
+        return None
+    try:
+        record = _boost_record()
+    except ERRORS:
+        # Corrupt settings must not prevent recovery of a system slot.
+        return None
+    if record.get("fixed"):
+        _phase("paused", fixed=False)
+        return record
+    return None
+
+
 def _clean_shutdown(slot):
     # setup copies the previous root-owned phase to tmpfs, then records
     # the current boot as unfinished. A missing or ambiguous record is unsafe.
@@ -315,6 +334,9 @@ def status(updates):
         elif not ours:
             out["bootProfile"] = "werk"
         if out["enabled"] is None:
+            _idle(updates)
+            _private()
+            out["canReset"] = active or (not trial and not ours)
             return out
         _idle(updates)
         if active:
@@ -379,7 +401,24 @@ def healthy(updates, *, ota_trial=False):
         ours = _inspect(slot)
         if trial and not ours:
             return
-        record = _boost_record()
+        try:
+            record = _boost_record()
+        except ERRORS:
+            # Even a damaged profile must allow a return from *our* one-shot
+            # boot. Do not repair preferences, write FAT while boosted, or
+            # touch an OTA trial, an unrecognised sector or a busy session.
+            if not ours or ota_trial:
+                return
+            with updates.session_marker.open("rb") as session:
+                fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _idle(updates)
+                ota.check(ota.devices()[2] == slot, UNSAFE)
+                if trial:
+                    _switch(updates, "")
+                    updates.busy = True
+                    return "Spieltakt-Einstellung beschädigt. Neustart mit Werkstakt."
+                _restore(slot)
+                return
         phase, fixed = record.get("phase", ""), record.get("fixed", False)
         if ota_trial and not trial and phase:
             # The new system failed before confirmation. Do not mask the
@@ -623,7 +662,11 @@ def handle(request, updates):
                 _switch(updates, "", continuous=True, fixed=action == "oc-fixed")
                 updates.busy = True
                 return {"ok":True, "enabled":True, "reboot":True}
-            maintenance = action == "oc-return" and _board() and _trial() and _boost() == "active"
+            maintenance = False
+            if action == "oc-return" and _board() and _trial():
+                # Read failures must never block an explicit return to stock.
+                with contextlib.suppress(*ERRORS):
+                    maintenance = _boost() == "active"
             if maintenance:
                 _phase("maintenance")
             try:

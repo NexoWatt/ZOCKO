@@ -257,6 +257,17 @@ class ClockMenu(unittest.TestCase):
             self.press("b")
         self.assertEqual(self.eval("calls"), [STATUS]*3)
 
+    def test_damaged_preference_allows_only_explicit_reset(self):
+        self.visit(dict(NORMAL,enabled=None,canEnable=False,canReset=True,canBoost=False))
+        self.assertEqual(self.page.locator("#popup button").all_text_contents(),
+                         ["Abbrechen","Taktwahl zurücksetzen"])
+        self.eval("dispatchOS('oc-on'); dispatchOS('oc-fixed');dispatchOS('oc-boost')")
+        self.assertEqual(self.eval("calls"),[STATUS])
+        self.eval("window.change={ok:true,enabled:false,reboot:false}")
+        self.press("right a")
+        self.page.wait_for_selector("#modal-title:text('Einstellung gespeichert')")
+        self.assertEqual(self.eval("calls"),[STATUS,{"action":"oc-off","confirm":"yes"}])
+
     def test_disable_preference_at_stock_speed(self):
         self.eval("window.change={ok:true,enabled:false,reboot:false}")
         self.visit(dict(ENABLED,tempC=73))

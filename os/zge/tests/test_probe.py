@@ -568,6 +568,16 @@ class Suite(unittest.TestCase):
             self.assertIsNone(probe.render_usage(start,end))
         self.assertEqual(probe.render_usage(start,("renderD129",1100,40,500)),0.0)
 
+    def test_combined_detects_new_firmware_history_not_preexisting_events(self):
+        for flag,detail in ((1,"Unterspannung"),(2,"Taktbegrenzung"),(4,"Drosselung"),(8,"Drosselung")):
+            before=(15 ^ flag)<<16
+            self.pi.sample=Mock(side_effect=[dict(SAFE,throttled=before),dict(SAFE,throttled=before),
+                                             dict(SAFE,throttled=15<<16)])
+            device=probe.Combined(self.pi)
+            for _ in range(2):probe.monitor(device,[],True)
+            with self.assertRaisesRegex(probe.Stop,detail):
+                probe.monitor(device,[],True)
+
     def test_combined_requires_explicit_1080_stress_and_valid_sensors(self):
         self.opts.combined=True
         with patch.object(probe,'LoadWorkers') as load:

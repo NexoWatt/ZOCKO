@@ -365,6 +365,17 @@ class DriverTest(unittest.TestCase):
         return [RETRO[0],'--appendconfig','/run/pads.cfg','-L',
                 f'/opt/zocko-retro/cores/{name}_libretro.so',rom]
 
+    def test_041_existing_driver_and_trial_keep_their_1080_reference(self):
+        self.auto_setup()
+        with patch.object(drv, 'VERSION', '0.4.1'):
+            self.select('auto')
+            self.write_report(self.report())
+        self.assertEqual(self.status()['mode'], 'auto')
+        session = {}
+        self.assertTrue(drv.prepare(session, self.core()))
+        self.assertEqual(session['ZGE_DRIVER'], drv.VERSION)
+        self.observe(session, 0)
+
     def test_040_upgrade_keeps_choice_benchmarks_and_fault_guards(self):
         self.auto_setup()
         with patch.object(drv, 'VERSION', '0.4.0'):
@@ -454,6 +465,36 @@ class DriverTest(unittest.TestCase):
         self.assertFalse(drv.prepare({},self.core('play')))
         self.assertTrue(drv.prepare(env:={},self.core()))
         self.observe(env,0)
+
+    def test_auto_reads_older_reports_only_if_resolution_still_needed(self):
+        self.auto_setup()
+        older=self.write_report(self.report(720,gles=(4400,4450,4900)))
+        newer=self.write_report(self.report(),'20261230-215000-abcdefgh')
+        os.utime(older.parent,(10,10))
+        os.utime(newer.parent,(20,20))
+        for command,reads,enable in ((RETRO,1,True),(self.core(),2,False)):
+            with patch.object(drv.os,'open',wraps=os.open) as opened:
+                self.assertEqual(drv.prepare(env:={},command),enable)
+                self.assertEqual(sum(call.args[0]=='bericht.json' for call in opened.call_args_list),reads)
+            self.observe(env,0)
+
+    def test_aschorbit_free_optional_720_and_separate_fault_guard(self):
+        self.auto_setup()
+        def choose(slug='zg-aschorbit-free'):
+            with drv._lock() as fd:
+                return drv._automatic(fd,[],None,slug)
+        self.write_report(self.report(720,gles=(5000,4100,4700)))
+        self.assertIsNone(choose())  # 1080p is still required.
+        self.write_report(self.report(),'20261230-215000-abcdefgh')
+        mode,token=choose()
+        self.assertEqual(mode,'base')
+        drv._ended(token,0)
+        self.write_report(dict(self.report(720),rounds_completed=0))
+        mode,token=choose()
+        self.assertEqual(mode,'zge')  # Incomplete optional run, use 1080p.
+        drv._ended(token,-11)
+        self.assertIsNone(choose())
+        self.assertEqual(choose('aschorbit')[0],'zge')
 
     def test_auto_compares_drivers_within_each_clock_profile(self):
         self.auto_setup()

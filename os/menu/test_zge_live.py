@@ -51,7 +51,7 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(driver.prepare(self.env,self.kipu))
         self.assertEqual(self.env['SDL_VIDEO_EGL_DRIVER'],str(driver.SDL_EGL))
         self.assertEqual(self.env['SDL_EGL_LIBRARY'],str(driver.SDL_EGL))
-        self.assertEqual(self.env['ZGE_DRIVER'],'0.4.1')
+        self.assertEqual(self.env['ZGE_DRIVER'],'0.4.2')
         for k in ('LD_LIBRARY_PATH','LD_PRELOAD','LIBGL_DRIVERS_PATH','VK_DRIVER_FILES'):
             self.assertNotIn(k,self.env)
 
@@ -98,14 +98,15 @@ class LiveTest(unittest.TestCase):
         session.flush()
         return session,native_games.STORE/'aarch64/aschorbit'
 
-    def check_aschorbit(self,argv,env):
+    def check_aschorbit(self,argv,env,title='ASCHORBIT'):
         self.select('zge')
+        self.assertEqual(argv[argv.index('--resolution')+1],'1280x720')
         self.assertEqual(argv[argv.index('--rendering-driver')+1],'opengl3_es')
         self.assertEqual(argv[-3:],['--','--zocko','--pi'])
         cmd,child=zocko_os._zge_prepare(tuple(argv),None,argv,env,[])
         self.assertEqual(cmd,argv)
         self.assertNotIn('ZGE_DRIVER',env)
-        self.assertEqual((child['ZGE_DRIVER'],child['ZGE_OPT']),('0.4.1','1'))
+        self.assertEqual((child['ZGE_DRIVER'],child['ZGE_OPT']),('0.4.2','1'))
         self.assertEqual(child['LD_LIBRARY_PATH'],f'{driver.GODOT_EGL.parent}:{driver.BUNDLE}:{driver.RETRO}')
         self.assertEqual(child['LIBGL_DRIVERS_PATH'],str(driver.BUNDLE/'dri'))
         self.assertEqual(child['ZOCKO_ORBIT_SESSION'],env['ZOCKO_ORBIT_SESSION'])
@@ -113,7 +114,7 @@ class LiveTest(unittest.TestCase):
         # the real test runner, whose UID may differ on hosted Linux workers.
         with patch.object(live,'os',native_games.os):
             s=live._current=live.create(tuple(cmd),child,None)
-        self.assertEqual((s.title,s.sdl,s.requested),('ASCHORBIT',False,True))
+        self.assertEqual((s.title,s.sdl,s.requested),(title,False,True))
         s.feed(b'ZGE 0.3.0 v3d opt=1\nZGE-EGL api=GLES\nZGE-EGL active opt=1\n'
                b'ZGE-EGL fps=59.5\nZGE-EGL p95=17.2\n')
         s.confirm({str(driver.GODOT_EGL),str(driver.BUNDLE/'libgallium-25.0.7.so')})
@@ -144,31 +145,66 @@ class LiveTest(unittest.TestCase):
                 valid.assert_called_once_with(root,'aarch64',183,full=True)
                 self.check_aschorbit(argv,env)
 
-    @unittest.skipUnless(os.getenv('ZOCKO_ASCHORBIT_ZIP'),'Private ASCHORBIT 0.3.4 package not provided')
-    def test_aschorbit_signed_pi_install_and_launch(self):
+    def test_aschorbit_free_requires_the_authenticated_recipe(self):
+        import aschorbit,studio_games as games
+        session,legacy=self.aschorbit_pi()
+        meta=dict(id='aschorbit-free',name='ASCHORBIT – Gratis',version='0.3.8',runtime='godot',
+                  arch='aarch64',entry='ASCHORBIT',access='free',channel='release')
+        root=legacy.parent/games.slug(meta)
+        argv=games.command(root,meta)
+        env=dict(aschorbit.godot_environment(session,'aarch64',self.home),
+                 ZOCKO_GAME_ID=meta['id'],ZOCKO_GAME_VERSION=meta['version'])
+        self.assertFalse(driver.prepare(dict(env),argv))
+        with patch.object(live,'os',native_games.os):
+            self.assertIsNone(live.create(argv,env,'native:zg-aschorbit-free'))
+        with patch.object(games,'installed',return_value=games.Item('',meta,b'')):
+            self.assertFalse(driver.prepare(dict(env,ZOCKO_GAME_ID='aschorbit'),argv))
+            self.assertFalse(driver.prepare(dict(env,ZOCKO_GAME_VERSION='0.3.4'),argv))
+            self.assertFalse(driver.prepare(dict(env),argv+['--extra']))
+            self.assertEqual(driver._godot_game(env,argv),'zg-aschorbit-free')
+            self.check_aschorbit(argv,env,meta['name'])
+
+    def check_signed_pi_install_and_launch(self,archive,game_id,version,title,*,free):
         from contextlib import nullcontext
         import premium_service,shutil,studio_games as games,zipfile
-        session,root=self.aschorbit_pi()
+        session,legacy=self.aschorbit_pi()
+        key='zg-'+game_id if free else game_id
+        root=legacy.parent/key
         usb=self.home/'ROMs'
-        package=usb/'ZOCKO-Spiele/aschorbit-aarch64.zgame'
+        package=usb/'ZOCKO-Spiele'/f'{game_id}-aarch64.zgame'
         package.parent.mkdir(parents=True)
-        with zipfile.ZipFile(os.environ['ZOCKO_ASCHORBIT_ZIP']) as z, \
+        with zipfile.ZipFile(archive) as z, \
                 z.open('ROMs/ZOCKO-Spiele/'+package.name) as src,package.open('xb') as dest:
             shutil.copyfileobj(src,dest)
-        self.enterContext(patch.object(premium_service,'handle',return_value=dict(ok=True,active=True,developer=True)))
+        access=dict(ok=True,active=not free,developer=not free)
+        self.enterContext(patch.object(premium_service,'handle',return_value=access))
         fd=os.open(usb,games.downloads.DIR)
         self.addCleanup(os.close,fd)
         with patch.object(games.usb_games,'_mounted',side_effect=lambda:nullcontext((fd,None))):
             catalogue,errors=games.catalogue(root.parent,'aarch64',native_games.GAMES,native_games.Game)
             self.assertFalse(errors)
-            product=catalogue['aschorbit'].distribution
-            self.assertEqual(product.VERSION,'0.3.4')
+            product=catalogue[key].distribution
+            self.assertEqual(product.VERSION,version)
+            if free:
+                self.assertEqual((product.meta['name'],product.meta['access'],product.meta['channel']),
+                                 (title,'free','release'))
             root.mkdir(parents=True)
             product.install(self.home,root,'aarch64',lambda:None,lambda *_:None)
         argv=games.command(root,games.installed(root,'aarch64').meta)
         local,env=games.launch(argv,session)
-        self.assertEqual((local,env['ZOCKO_GAME_ID'],env['ZOCKO_GAME_VERSION']),(root,'aschorbit','0.3.4'))
-        self.check_aschorbit(argv,env)
+        self.assertEqual((local,env['ZOCKO_GAME_ID'],env['ZOCKO_GAME_VERSION']),(root,game_id,version))
+        self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),720))
+        self.check_aschorbit(argv,env,title)
+
+    @unittest.skipUnless(os.getenv('ZOCKO_ASCHORBIT_ZIP'),'Private ASCHORBIT 0.3.4 package not provided')
+    def test_aschorbit_signed_pi_install_and_launch(self):
+        self.check_signed_pi_install_and_launch(os.environ['ZOCKO_ASCHORBIT_ZIP'],
+                                               'aschorbit','0.3.4','ASCHORBIT',free=False)
+
+    @unittest.skipUnless(os.getenv('ZOCKO_ASCHORBIT_FREE_ZIP'),'Private ASCHORBIT Gratis package not provided')
+    def test_aschorbit_free_signed_pi_install_and_launch(self):
+        self.check_signed_pi_install_and_launch(os.environ['ZOCKO_ASCHORBIT_FREE_ZIP'],
+                                               'aschorbit-free','0.3.8','ASCHORBIT – Gratis',free=True)
 
     def test_catalogue_ports_not_random_commands(self):
         choices=[]
@@ -186,7 +222,7 @@ class LiveTest(unittest.TestCase):
         for marker,library,api,mode in [
             (b'ZGE 0.3.0 v3d opt=1','libgallium-25.0.7.so','GLES','zge'),
             (b'ZGE 0.3.0 v3dv opt=0','libvulkan_broadcom.so','Vulkan','base')]:
-            s=live.Session('KARDYRON',dict(ZGE_DRIVER='0.4.1',ZGE_OPT=str(int(mode=='zge'))))
+            s=live.Session('KARDYRON',dict(ZGE_DRIVER='0.4.2',ZGE_OPT=str(int(mode=='zge'))))
             libs={str(driver.BUNDLE/library)}
             s.confirm(libs)
             self.assertEqual(s.driver,'unknown')

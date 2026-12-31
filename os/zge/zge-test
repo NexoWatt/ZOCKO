@@ -17,7 +17,7 @@ APIS=('gles','vulkan','zink')
 NAMES={'stock':'Werkstreiber','base':'ZGE ohne Optimierungen','zge':'ZGE aktiv'}
 LABELS={'gles':'OpenGL ES','vulkan':'Vulkan','zink':'GLES über Zink'}
 SHORT={'stock':'Werk','base':'Basis','zge':'ZGE'}
-VERSION='0.4.1'
+VERSION='0.4.2'
 MESA_BUILD='0.3.0'  # renderer fingerprint, independent of the runtime release
 STRESS_SECONDS=300
 SENSORS={'temp_c':'Temperatur','throttled':'Drosselungsstatus','available_mib':'freier RAM'}
@@ -267,6 +267,7 @@ class Combined:
         self.model=pi.model
         self.workers=None
         self.stalled=None
+        self.history=None
 
     def boot_profile(self):
         return self.pi.boot_profile()
@@ -278,6 +279,16 @@ class Combined:
         s=self.pi.sample()
         if self.workers is not None:
             self.workers.check()
+        # The sticky flags catch short warnings between samples. A flag that
+        # predates this test is not a new event. Never clear firmware history.
+        flags=s.get('throttled')
+        if flags is not None:
+            history=(flags>>16)&15
+            if self.history is None:self.history=history
+            fresh=history&~self.history
+            if fresh and not (flags&0xffff):
+                detail='Unterspannung' if fresh&1 else 'Drosselung oder Taktbegrenzung'
+                raise Stop('Kombitest gestoppt · '+detail+' zwischen zwei Messungen erkannt.')
         # A missing tachometer (e.g. external cooler) is unknown, never 0.
         # Allow a few seconds for the fan and its RPM counter to catch up.
         if (s.get('temp_c') or 0)>=60 and s.get('fan_rpm')==0:
@@ -449,7 +460,7 @@ def display(result):
     return [line[:140] for line in lines]
 
 def main():
-    parser=argparse.ArgumentParser(description='ZGE 0.4.1 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
+    parser=argparse.ArgumentParser(description='ZGE 0.4.2 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')
     parser.add_argument('--api',choices=(*APIS,'all'),default='all')
     parser.add_argument('--height',type=int,choices=(720,1080),default=1080)
     parser.add_argument('--frames',type=int,choices=(30,60,120),default=60)

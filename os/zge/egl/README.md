@@ -1,4 +1,4 @@
-# ZGE 0.4.1 · Bildausgabe über EGL
+# ZGE 0.4.2 · Bildausgabe über EGL
 
 Der Starter wählt die Bibliothek nur für passende lokale Spiele auf dem Pi 5. Für Kipu & Taro und die ausgewählten SDL-Spiele bleibt Mesa aus Alpine zuständig. Die EGL-Bibliothek von ZGE leitet die Aufrufe an `/usr/lib/libEGL.so.1` weiter. Für ASCHORBIT und KARDYRON mit Godot führt der zweite Weg über `/opt/zocko-retro/lib/libEGL.so.1` und die getrennte glibc-Laufzeit. Beide Bibliotheken werden beim Bau des Pi-Abbilds aus `present.c` übersetzt.
 
@@ -33,7 +33,7 @@ Bei 30 FPS stehen pro Bild rund 33,3 ms zur Verfügung, bei 60 FPS rund 16,7 ms.
 
 Für den Vergleich mit ZGE 0.4.0 aus dem Git-Tag `v0.12.33` wurde der EGL-Code beider Versionen auf dem Entwicklungsrechner gegen dasselbe simulierte Grafikgerät ausgeführt. Die Testfolge umfasst 600 erfolgreiche Bildübergaben.
 
-| Simuliertes Verhalten | ZGE 0.4.0 | ZGE 0.4.1 |
+| Simuliertes Verhalten | ZGE 0.4.0 | ZGE 0.4.2 |
 |---|---:|---:|
 | Sofort fertig, gesetzte GPU-Marken | 599 | 163 |
 | Durchgehend beschäftigt, gesetzte GPU-Marken | 599 | 599 |

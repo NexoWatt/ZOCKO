@@ -1,4 +1,4 @@
-# 3D-Test und Messwerte · ZGE 0.4.1
+# 3D-Test und Messwerte · ZGE 0.4.2
 
 Im Menü misst der 3D-Test die Renderzeit der Testszene ohne die EGL-Bildausgabe der Spiele. Die [Leistungsanzeige im Spiel](egl/README.md#bildabstände-im-spiel) misst die Zeit zwischen erfolgreichen Bildübergaben. Ein direkter Vergleich dieser beiden P95-Werte wäre irreführend.
 
@@ -34,7 +34,7 @@ Unter **3D-Test → Lasttest → CPU + GPU · 1080p** startet die gleiche schwer
 - **CPU Ø** zeigt den mittleren Anteil der Rechenzeit aller Kerne über den ganzen Lauf. Die Zeit für Leerlauf und E/A-Warten ist ausgenommen.
 - **V3D Render Ø** zeigt den aktiven Zeitanteil der Render-Warteschlange des Geräts. Gemessen wird über die Differenzen von Laufzeit und Zeitstempel in [gpu_stats des V3D-Treibers](https://codebrowser.dev/linux/linux/drivers/gpu/drm/v3d/v3d_sysfs.c.html). Andere Warteschlangen können gleichzeitig aktiv sein. Ihre Zeiten werden deshalb nicht addiert. Beide Prozentangaben umfassen ebenfalls das übrige System und Pausen beim Wechsel der Testszenen. Fehlende oder widersprüchliche Zähler ergeben **k. A.**
 - Der Kombitest zeigt die kleinsten und größten verfügbaren ARM- und V3D-Stichproben sowie Temperatur- und Drehzahlspitzen. Bei durchgehend gleichem Takt erscheint ein Wert. Die Lüfterdrehzahl allein gibt keine Auskunft über die GPU-Last.
-- Meldet der Lüfter schon vor dem Start bei mindestens 60 °C eine Drehzahl von null, startet der Kombitest nicht. Im laufenden Kombitest führen drei Sekunden mit diesen Messwerten zum Abbruch. Ein fehlender Drehzahlmesser bleibt unbekannt. Die CPU-Prozesse enden mit dem Test, bei Verlust des Elternprozesses, nach zehn Sekunden ohne Rückmeldung oder spätestens nach 360 Sekunden.
+- Meldet der Lüfter schon vor dem Start bei mindestens 60 °C eine Drehzahl von null, startet der Kombitest nicht. Im laufenden Kombitest führen drei Sekunden mit diesen Messwerten zum Abbruch. Ein fehlender Drehzahlmesser bleibt unbekannt. Die Messung überwacht auch neu gesetzte Firmwarewarnungen zwischen zwei Stichproben. Schon zuvor gespeicherte Ereignisse lösen allein keinen Abbruch aus. Die CPU-Prozesse enden mit dem Test, bei Verlust des Elternprozesses, nach zehn Sekunden ohne Rückmeldung oder spätestens nach 360 Sekunden.
 - Der Kombitest dient der Stabilitätsprüfung. Für die Treiberwahl zählt weiter der Kurztest. Für den Vergleich im Spiel nach dem Aufwärmen denselben Spielstand bei gleicher Auflösung nutzen und **L3 + R3** eine Sekunde halten und loslassen. FPS und P95 mehrmals in derselben Szene vergleichen.
 
 ## Schutzwerte

@@ -1,5 +1,5 @@
 /*
- * ZGE 0.4.1, Pi 5 EGL presenter. The launcher selects this DSO only for
+ * ZGE 0.4.2, Pi 5 EGL presenter. The launcher selects this DSO only for
  * compatible games. No replacement of system libraries, no GLES redirection.
  *
  * The two Linux targets share LP64. The ELF dependency supplies all original

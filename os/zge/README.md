@@ -1,6 +1,6 @@
-# ZOCKO Graphics Engine 0.4.1
+# ZOCKO Graphics Engine 0.4.2
 
-Die Engine für den Raspberry Pi 5 Model B (ARM64) kombiniert eine neue [EGL-Bildausgabe](egl/README.md) mit dem unveränderten Mesa-Build aus ZGE 0.3.0. Die Versionskennung des Mesa-Moduls bleibt deshalb 0.3.0. Der Starter und der Benchmark tragen die Versionsnummer 0.4.1. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
+Die Engine für den Raspberry Pi 5 Model B (ARM64) kombiniert eine neue [EGL-Bildausgabe](egl/README.md) mit dem unveränderten Mesa-Build aus ZGE 0.3.0. Die Versionskennung des Mesa-Moduls bleibt deshalb 0.3.0. Der Starter und der Benchmark tragen die Versionsnummer 0.4.2. Der Treiber bleibt auf kompatible lokale Spiele und die Messprogramme begrenzt. Das Systemmenü sowie die PC- und Android-Treiber verwenden weiterhin ihre bisherigen Laufzeiten. [Bedienung](../README.md#grafik-und-takt-am-raspberry-pi-5) und [3D-Test](3D-Test.md).
 
 ## Erkennung während des Spiels
 
@@ -8,9 +8,11 @@ Der Starter verwendet für unterstützte lokale Spiele nur prozessbezogene Einst
 
 Die Anzeige lässt sich auf dem ersten Controller mit **L3 + R3** für eine Sekunde und anschließendem Loslassen umschalten. Nicht jede Grafik-API liefert FPS. Bei einem gemeldeten Kontextverlust, einem erfolglosen Start oder einem Absturz bleibt der nächste Start beim Werkstreiber. Für die automatischen Profile werden Fehler nach Spiel und gegebenenfalls Emulatorkern getrennt.
 
-## Neu in 0.4.1
+## Neu in 0.4.2
 
-Die EGL-Bildausgabe passt die Häufigkeit der GPU-Marken und das Wartezeitlimit an. Die Anzeige nennt zusätzlich den P95-Bildabstand im Spiel. Der Starter prüft die Dateien des Mesa-Pakets blockweise, damit er beim Spielstart weniger temporären Speicher benötigt. Die Treiberauswahl, bereits geprüfte 0.4.0-Messungen für dasselbe Mesa-Paket und Taktprofil sowie bestehende Sperren nach Grafikfehlern bleiben erhalten.
+Die EGL-Ausgabe überprüft offene GPU-Marken mit einem einzigen begrenzten Warteaufruf. Die P95-Messung benötigt 512 Byte weniger Speicher je Thread. Die [Simulation](egl/README.md) misst den Aufwand der Bildausgabe. Wie sich diese Änderung auf ein bestimmtes Spiel auswirkt, lässt sich an der Konsole mit derselben Spielszene vergleichen.
+
+**L3 + R3** zeigt bei unterstützter Hardware zusätzlich Lüfterdrehzahl und die Auslastung der V3D-Renderwarteschlange. Im [Kombitest](3D-Test.md#kombitest) laufen drei CPU-Helfer parallel zur Grafikszene. Die Automatik verwendet ausschließlich Kurztests desselben Taktprofils, einschließlich passender 0.4.0- und 0.4.1-Messungen. Bestehende Sperren nach Grafikfehlern bleiben erhalten.
 
 ## Änderungen und Vergleich
 

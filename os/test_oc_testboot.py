@@ -188,6 +188,69 @@ class TestBoot(unittest.TestCase):
         self.assertTrue(all(oc.blocked(action) for action in oc.PROTECTED))
         self.assertFalse(daemon.dispatch(GAME)["ok"])
 
+    def test_corrupt_fixed_record_restores_factory_and_offers_explicit_reset(self):
+        self.start_fixed()
+        broken = self.state / oc.BOOST
+        broken.write_bytes(b'{"phase":"st')
+        self.set_clock(2800, 1050)
+        with patch.object(oc, "_sector", side_effect=AssertionError):
+            self.assertTrue(self.next_boot(True)["ok"])
+        self.assertTrue(self.u.busy)
+        self.assertFalse(self.flag.exists())
+        self.assertEqual(self.reboot.call_count, 2)
+        self.stock_after()
+        self.assertEqual(self.test.read_bytes(), self.cfg.read_bytes())
+        self.assertEqual(broken.read_bytes(), b'{"phase":"st')
+        status = daemon.dispatch(STATUS)
+        self.assertTrue(status["canReset"])
+        self.assertFalse(status["canBoost"] or status["active"])
+        self.assertTrue(daemon.dispatch(OFF)["ok"])
+        self.assertFalse(broken.exists())
+        self.assertFalse(daemon.dispatch(STATUS)["enabled"])
+
+    def test_manual_stock_return_even_after_boost_record_is_lost(self):
+        self.start_fixed()
+        self.verify_fixed()
+        (self.state / oc.BOOST).write_bytes(b"broken")
+        self.assertTrue(daemon.dispatch(STATUS)["canReset"])
+        self.assertFalse(daemon.dispatch(STATUS)["verified"])
+        self.assertTrue(daemon.dispatch(RETURN)["reboot"])
+        self.assertFalse(self.flag.exists())
+        self.stock_after()
+        self.assertEqual(self.cfg.read_bytes(), self.test.read_bytes())
+
+    def test_corrupt_boost_never_overwrites_ota_trial(self):
+        ota.save_record(oc.BOOST, {"phase":"invalid"})
+        self.test.write_bytes(slots.config("B"))
+        (self.state/"ready").write_bytes(b"B")
+        oc.healthy(self.u)
+        self.assertFalse(daemon.dispatch(STATUS).get("canReset"))
+        self.assertEqual(self.test.read_bytes(), slots.config("B"))
+        self.reboot.assert_not_called()
+
+    def legacy_rollback(self):
+        self.start_fixed()
+        self.verify_fixed()
+        self.assertTrue(daemon.dispatch(RETURN)["reboot"])
+        self.stock_after()
+        self.assertEqual(oc._boost_record(), {"fixed":True,"phase":"armed"})
+        record = dict(slot="B", version="0.12.34", boot={}, size=4096, sha256="fake")
+        with patch.multiple(ota, devices=lambda: (None, {slots.SLOTS["B"]:None}, "A", 0, 0),
+                            read_record=Mock(return_value=record), system_size=Mock(return_value=4096),
+                            system_hash=Mock(return_value="fake"), pi_check=Mock()):
+            return daemon.dispatch({"action":"ota-rollback","confirm":"yes"})
+
+    def test_fixed_downgrade_is_readable_as_paused_by_legacy_os(self):
+        self.assertTrue(self.legacy_rollback()["ok"])
+        self.assertEqual(json.loads((self.state/oc.BOOST).read_bytes()), {"phase":"paused"})
+        self.assertEqual(self.test.read_bytes(), slots.config("B"))
+
+    def test_failed_legacy_rollback_restores_preference(self):
+        self.reboot.side_effect=[None, None, subprocess.TimeoutExpired("reboot",10)]
+        self.assertFalse(self.legacy_rollback()["ok"])
+        self.assertEqual(oc._boost_record(), {"fixed":True,"phase":"armed"})
+        self.assertFalse(oc._pending())
+
     def test_fixed_confirmed_slots_clean_rearm_and_off(self):
         for slot in "AB":
             self.load(slot)

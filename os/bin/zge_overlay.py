@@ -59,7 +59,7 @@ def rows(data, sample, cpu, gpu, render=False):
     elif data['state'] == 'starting':
         name, tone = 'Treiber wird geprüft', 'pending'
     elif driver == 'zge':
-        name, tone = ('ZGE 0.4.1 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.1'), 'active'
+        name, tone = ('ZGE 0.4.2 · EGL' if data.get('backend') == 'EGL' else 'ZGE 0.4.2'), 'active'
     elif driver == 'base':
         name, tone = 'ZGE · Basis', 'plain'
     elif driver == 'stock':
