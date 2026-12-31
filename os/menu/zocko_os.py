@@ -95,13 +95,18 @@ def _launch_steam(spawn, resources):
     return started.result()
 
 
+def _is_kipu(argv):
+    if len(argv) != 1 or Path(argv[0]).name != "Spielen.sh":
+        return False
+    import native_games
+    root = native_games.STORE / os.uname().machine / "kipu"
+    return argv == native_games._argv(native_games.KIPU, root)
+
+
 def _pairing_environment(argv):
     """Give exact launch recipes their process-local window settings."""
-    if len(argv) == 1 and Path(argv[0]).name == "Spielen.sh":
-        import native_games
-        root = native_games.STORE / os.uname().machine / "kipu"
-        if argv == native_games._argv(native_games.KIPU, root):
-            return dict(os.environ, SDL_APP_ID="ZockoKipu", SDL_VIDEO_X11_WMCLASS="ZockoKipu")
+    if _is_kipu(argv):
+        return dict(os.environ, SDL_APP_ID="ZockoKipu", SDL_VIDEO_X11_WMCLASS="ZockoKipu")
     if len(argv) == 5 and argv[:3] == ["/usr/bin/chiaki", "--fullscreen", "stream"]:
         return dict(os.environ, QT_STYLE_OVERRIDE="Zocko", QT_PLUGIN_PATH="/usr/lib/zocko/remote")
     if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
@@ -333,6 +338,13 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             with contextlib.suppress(ImportError, OSError, RuntimeError, TypeError, ValueError, AttributeError):
                 import zge_live
                 live = zge_live.create(zge_recipe, env if env is not None else os.environ, game_id)
+
+        # Keep the original command intact for package verification and ZGE.
+        # Kipu's fixed render size applies only to this child, never to HDMI.
+        if env and env.get("SDL_APP_ID") == "ZockoKipu" and _is_kipu(argv) and os.uname().machine == "aarch64":
+            import hardware
+            if hardware._model("aarch64").startswith("Raspberry Pi 5"):
+                argv = [*argv, "--aufloesung=1080"]
 
         def spawn():
             streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}

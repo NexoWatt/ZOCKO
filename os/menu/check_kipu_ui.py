@@ -149,6 +149,11 @@ def test(browser, arch, model, package):
     title()
     expect(item("games:play:kipu")).to_be_visible()
     expect(popup).to_contain_text("Pause → Bildqualität")
+    if model == "Raspberry Pi 5":
+        expect(popup).to_contain_text("1080p")
+        expect(popup).to_contain_text("bis zum nächsten Start")
+    else:
+        expect(popup).not_to_contain_text("1080p")
     assert not item("games:graphics:zlocal:native:kipu").count()
     fit()
     capture("installed")
