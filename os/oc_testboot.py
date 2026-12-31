@@ -1,4 +1,4 @@
-"""One confirmed, game-bound Pi 5 boot in the active AB1 slot. Root daemon only.
+"""Checked Pi 5 sessions in the active AB1 slot. Root daemon only.
 
 The bootloader consumes the flag. No OTA transaction or permanent slot
 change is made. Firmware settings are fixed and supplied by this module.
@@ -27,14 +27,17 @@ STOCK = {
 }
 PROFILE = b"# ZOCKO OC 1\n[all]\n[board-type=0x17]\narm_freq=2800\nv3d_freq=1050\n[all]\n#"
 PROTECTED = ("ota-install", "ota-usb-install", "ota-apply", "ota-rollback", "ota-grow", "android-boot")
-UPDATE = "Zuerst Systemprüfung, Update oder Teststart abschließen."
+UPDATE = ("Systemprüfung, Update oder Teststart noch nicht abgeschlossen. Deine Wahl bleibt erhalten. "
+          "Spieltakt und Änderungen sind vorübergehend gesperrt.")
 NORMAL = "Für diese Aktion zuerst mit Werkstakt neu starten."
-AFTER_UPDATE = "Nach dem Update-Teststart vor dem ersten Spieltakt einmal normal neu starten."
+AFTER_UPDATE = ("Deine Wahl bleibt erhalten. Nach dem Update-Teststart für Spieltakt oder Änderungen "
+                "einmal normal neu starten.")
 UNSAFE = "Startdateien oder Slot stimmen nicht mit dem bestätigten System überein."
 ERRORS = (OSError, ValueError, ota.Failure, subprocess.SubprocessError)
 MAX_CLOCK, MEASURED = 0x30004, 0x30047
 PREF = "game-clock.json"
 INTENT = "game-clock-once.json"
+BOOST = "game-clock-boost.json"
 TOKEN = re.compile("[0-9a-f]{64}")
 
 
@@ -60,12 +63,47 @@ def _record(name):
         data = json.loads(os.read(fd, 257))
     finally:
         os.close(fd)
-    return data if isinstance(data, dict) else {}
+    # Only an absent file means there is no record. Never treat damaged
+    # preferences as an explicit opt-out.
+    ota.check(isinstance(data, dict) and data, UNSAFE)
+    return data
 
 
 def _enabled():
     pref = _record(PREF)
-    return set(pref) == {"enabled"} and pref["enabled"] is True
+    if not pref:
+        return False
+    ota.check(set(pref) == {"enabled"} and type(pref["enabled"]) is bool, UNSAFE)
+    return pref["enabled"]
+
+
+def _boost():
+    # Keep the existing preference backward compatible. Only explicit
+    # opt-in via oc-boost may extend it to the menu and subsequent boots.
+    record = _record(BOOST)
+    if not record:
+        return ""
+    ota.check(set(record) == {"phase"} and record["phase"] in
+              ("starting", "active", "maintenance", "armed", "paused"), UNSAFE)
+    return record["phase"]
+
+
+def _phase(value):
+    _private()
+    ota.save_record(BOOST, {"phase":value})
+
+
+def _clean_shutdown(slot):
+    # setup copies the previous root-owned phase to tmpfs, then records
+    # the current boot as unfinished. A missing or ambiguous record is unsafe.
+    try:
+        path = ota.RUN/".zocko-start"
+        info = path.lstat()
+        return (stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid()
+                and not info.st_mode & 0o022 and info.st_size == 6
+                and path.read_bytes() == (slot+" stop").encode("ascii"))
+    except OSError:
+        return False
 
 
 def _discard():
@@ -175,25 +213,42 @@ def _idle(updates):
 
 def status(updates):
     out = dict(ok=True, supported=False, active=False, verified=False, bootProfile="unbekannt",
-               gameOnly=True, enabled=False, canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
+               continuous=False, paused=False, canBoost=False,
+               gameOnly=True, enabled=None, canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
                cpuNowMHz=None, v3dNowMHz=None, tempC=None, throttled=None,
                message="Nur für Raspberry Pi 5 Model B unter ZOCKO OS.")
     try:
         if not _board():
             return out
         out.update(supported=True)
+        # A/B updates deliberately point tryboot.txt at the other slot. The
+        # saved preference belongs to /data, independent of either boot file.
+        phase = None
+        try:
+            phase = _boost()
+            out["enabled"] = _enabled()
+            out.update(continuous=bool(phase), paused=phase=="paused")
+        except ERRORS:
+            # Still identify an active game boot so it can return to stock.
+            out.update(message="Gespeicherte Spieltakt-Einstellung nicht lesbar.")
+        if _pending() or (updates.busy and getattr(updates, "install_job", False)):
+            if out["enabled"] is not None:
+                out.update(message=UPDATE)
+            return out
         out.update(_sensors())
         slot = (ota.RUN/"slot").read_text().strip()
         trial = _trial()
         ours = _inspect(slot)
         active = trial and ours
-        verified = active and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050
+        verified = (active and phase in ("", "active")
+                    and out["cpuMHz"] == 2800 and out["v3dMHz"] == 1050)
         out.update(active=active, verified=verified)
         if verified:
             out["bootProfile"] = "cpu2800-v3d1050"
         elif not ours:
             out["bootProfile"] = "werk"
-        out["enabled"] = _enabled()
+        if out["enabled"] is None:
+            return out
         _idle(updates)
         if active:
             out.update(canDisable=True, message=(
@@ -201,11 +256,19 @@ def status(updates):
                 "Spieltakt nicht bestätigt. Zum Werkstakt zurückkehren."))
         elif trial or ours:
             out.update(message=AFTER_UPDATE if trial else NORMAL)
+        elif out["continuous"]:
+            out.update(canDisable=True, message=(
+                "Dauerboost pausiert. Start oder Schutzwerte nicht bestätigt. Bitte vor einem neuen Versuch prüfen."
+                if out["paused"] else "Für Wartung mit Werkstakt gestartet. Dauerboost bleibt gespeichert."))
+            _safe(out)
+            out["canBoost"] = True
         elif out["enabled"]:
-            out.update(canDisable=True, message="Werkstakt. Spieltakt erst nach Bestätigung beim Spielstart.")
+            out.update(canDisable=True, message="Werkstakt. Unterstützte lokale Spiele starten automatisch mit Spieltakt.")
+            _safe(out)
+            out["canBoost"] = True
         else:
             _safe(out)
-            out.update(canEnable=True, message="Werkstakt. Spieltakt ist ausgeschaltet.")
+            out.update(canEnable=True, canBoost=True, message="Werkstakt. Spieltakt ist ausgeschaltet.")
     except ota.Failure as exc:
         out.update(message=str(exc))
     except ERRORS:
@@ -227,26 +290,69 @@ def _restore(slot):
         _sector(slots.config(slot))
 
 
-def healthy(updates):
-    # Called after ota.confirm(). A normal boot after a crash or a finished
-    # test can retire our exact, now inert tryboot file. Never touch OTA files.
+def healthy(updates, *, ota_trial=False):
+    # Only the first healthy kiosk in a boot may request automatic re-entry.
+    # Never turn an OTA trial into a clock boot.
     try:
-        if not _board() or _trial():
+        if not _board():
             return
+        trial = _trial()
         # A normal boot never resumes an abandoned intent. Even a staged
         # update must not leave a previous game's token usable.
-        if not os.path.lexists(ota.RUN/"tryboot"):
+        if not trial and not os.path.lexists(ota.RUN/"tryboot"):
             _discard()
         if _pending():
             return
         slot = (ota.RUN/"slot").read_text().strip()
-        if not _inspect(slot):
+        ours = _inspect(slot)
+        if trial and not ours:
+            return
+        phase = _boost()
+        if ota_trial and not trial and phase:
+            # The new system failed before confirmation. Do not mask the
+            # rollback with another automatic reboot.
+            _phase("paused")
+            return
+        if not phase and (trial or not ours):
             return
         with updates.session_marker.open("rb") as session:
             fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
             _idle(updates)
             ota.check(ota.devices()[2] == slot, UNSAFE)
+            if trial:
+                # "starting" is durable BEFORE tryboot. Without positive
+                # confirmation the next normal boot must never try again.
+                try:
+                    ota.check(phase == "starting" and _enabled(), UNSAFE)
+                    values = _sensors()
+                    _safe(values)
+                    ota.check(values["cpuMHz"] == 2800 and values["v3dMHz"] == 1050, UNSAFE)
+                    _phase("active")
+                except ERRORS:
+                    with contextlib.suppress(*ERRORS):
+                        _phase("paused")
+                    _switch(updates, "")
+                    updates.busy = True
+                    return "Schutzprüfung fehlgeschlagen. Neustart mit Werkstakt."
+                return
             _restore(slot)
+            if not phase or phase == "paused":
+                return
+            if phase == "maintenance":
+                # Allow one full stock session, even if no update is installed.
+                _phase("armed")
+                return
+            if (phase not in ("active", "armed") or not _clean_shutdown(slot)
+                    or (phase == "active" and not ours) or not _enabled()):
+                _phase("paused")
+                return
+            try:
+                _switch(updates, "", continuous=True)
+            except ERRORS:
+                _phase("paused")
+                return
+            updates.busy = True
+            return "Dauerboost wird geladen. ZOCKO startet mit Spieltakt."
     except ERRORS:
         # Never interfere with confirmation of a real OTA boot.
         return
@@ -271,19 +377,20 @@ def _reboot():
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _switch(updates, token):
+def _switch(updates, token, *, continuous=False):
     _idle(updates)
     ota.check(_board(), "Dieses Gerät wird nicht unterstützt.")
     _, _, slot, _, _ = ota.devices()
     ota.check(slot == (ota.RUN/"slot").read_text().strip(), UNSAFE)
     ours, trial = _inspect(slot), _trial()
-    if not token:
+    if not token and not continuous:
         ota.check(ours and trial, "Kein aktiver Spieltakt.")
         # Normal reboot, no flag. Do not write to the FAT while overclocked.
         _reboot()
         return
     ota.check(not ours and not trial, AFTER_UPDATE if trial and not ours else NORMAL)
-    ota.check(_enabled(), "Spieltakt zuerst unter System und Konsole erlauben.")
+    if not continuous:
+        ota.check(_enabled() and not _boost(), "Spieltakt zuerst unter System und Konsole erlauben.")
     ota.check(not any(os.path.lexists(ota.BOOT/p)
                       for p in ("autoboot.txt", "boot.img", "tryboot.img")), UNSAFE)
     ota.check((DT/"chosen/bootloader/partition").read_bytes() == b"\0\0\0\1", UNSAFE)
@@ -302,7 +409,12 @@ def _switch(updates, token):
     owned = False
     try:
         # The trusted service never receives an executable, path or arguments.
-        ota.save_record(INTENT, {"slot":slot, "token":token})
+        if continuous:
+            _discard()
+            _phase("starting")
+            ota.save_record(PREF, {"enabled":True})
+        else:
+            ota.save_record(INTENT, {"slot":slot, "token":token})
         _sector(profile(slot))
         ota.check(_inspect(slot), UNSAFE)
         _idle(updates)
@@ -313,6 +425,9 @@ def _switch(updates, token):
         owned = True
         _reboot()
     except ERRORS:
+        if continuous:
+            with contextlib.suppress(*ERRORS):
+                _phase("paused")
         if owned:
             flag.unlink(missing_ok=True)
         with contextlib.suppress(*ERRORS):
@@ -324,8 +439,8 @@ def _switch(updates, token):
 
 def _resume(updates):
     # Consume before validation or delivery. A rejected or lost response
-    # must never cause a second launch. The kiosk returns to stock on
-    # active=True with no token, including after a kiosk restart.
+    # must never cause a second launch. A verified continuous session
+    # has no game plan and must never consume a stale one.
     out = dict(ok=True, active=False, token="")
     try:
         if not _board() or not _trial():
@@ -334,6 +449,8 @@ def _resume(updates):
         if not _inspect(slot):
             return out
         out["active"] = True
+        if _boost():
+            return out
         try:
             record = _record(INTENT)
         finally:
@@ -359,14 +476,17 @@ def _toggle(updates, enable):
     ota.check(_board(), "Dieses Gerät wird nicht unterstützt.")
     slot = (ota.RUN/"slot").read_text().strip()
     trial, ours = _trial(), _inspect(slot)
+    ota.check(not trial or ours, AFTER_UPDATE)
     _private()
     if enable:
-        ota.check(not trial and not ours, AFTER_UPDATE if trial and not ours else NORMAL)
+        ota.check(not trial and not ours, NORMAL)
+        ota.check(not _boost(), "Dauerboost ist bereits eingerichtet.")
         _safe(_sensors())
         ota.save_record(PREF, {"enabled":True})
     else:
         _discard()
         ota.forget_record(PREF)
+        ota.forget_record(BOOST)
         if trial and ours:
             _switch(updates, "")
             return True
@@ -396,7 +516,7 @@ def handle(request, updates):
         if (set(request) != {"action", "confirm", "token"} or request["confirm"] != "yes"
                 or not isinstance(request["token"], str) or not TOKEN.fullmatch(request["token"])):
             return {"ok": False, "error": "Spielstart nicht bestätigt."}
-    elif action not in ("oc-on", "oc-off", "oc-return") or request != {"action":action, "confirm":"yes"}:
+    elif action not in ("oc-on", "oc-off", "oc-boost", "oc-return") or request != {"action":action, "confirm":"yes"}:
         return {"ok": False, "error": "Taktwechsel ausdrücklich bestätigen."}
     try:
         # Root daemon dispatches serially. OTA workers and game sessions
@@ -413,7 +533,22 @@ def handle(request, updates):
                 if reboot:
                     updates.busy = True
                 return {"ok":True, "enabled":enable, "reboot":reboot}
-            _switch(updates, request["token"] if action == "oc-game" else "")
+            if action == "oc-boost":
+                _private()
+                _enabled()
+                _boost()
+                _switch(updates, "", continuous=True)
+                updates.busy = True
+                return {"ok":True, "enabled":True, "reboot":True}
+            maintenance = action == "oc-return" and _board() and _trial() and _boost() == "active"
+            if maintenance:
+                _phase("maintenance")
+            try:
+                _switch(updates, request["token"] if action == "oc-game" else "")
+            except ERRORS:
+                if maintenance:
+                    _phase("active")
+                raise
             updates.busy = True
         return {"ok": True, "reboot": True}
     except ota.Failure as exc:

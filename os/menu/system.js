@@ -173,23 +173,26 @@ const osVideoDriver=(()=>{
    }
    setTimeout(tick,1600);
  }
- function drawTest(data){
+ function drawTest(data,atBoot=false){
    const busy=data.running===true,stress=data.stress===true;
    const clockTest=typeof osGameClock!=='undefined'&&osGameClock.inTest();
+   const restored=!clockTest&&!busy&&!stress&&data.restored===true;
    const opts=clockTest&&!busy?[['os:gameclock:return','Zurück zum Werkstakt']]:[['os:video-driver',busy?'Ausblenden':'Zurück']];
    if(busy)opts.push(['os:video-driver:test:stop','Test stoppen']);
-   else if(!clockTest)opts.unshift(['os:video-driver:test:1080','1080p testen'],['os:video-driver:test:720','720p optional'],['os:video-driver:test:stress','Lasttest']);
+   else if(!clockTest)opts.unshift(['os:video-driver:test:1080','1080p testen'],['os:video-driver:test:720','720p optional'],
+     ['os:video-driver:test:stress','Lasttest'],['os:video-driver:test:clock','Spieltakt …']);
    const lines=Array.isArray(data.lines)?data.lines:[];
    const complete=lines[0]?.startsWith('P95 in ms');
    const info=complete?'ZGE und Werkstreiber im selben Taktprofil. Kürzere P95-Bildzeiten sind besser.':
       stress&&lines[0]?.includes('nicht lesbar')?'Der Lasttest braucht alle Schutzwerte. Die fehlenden Werte stehen unten.':
       lines.length?'Der Test lieferte keinen vollständigen Vergleich.':
-      'Für die Automatik genügt der 1080p-Kurztest. Drei Runden vergleichen Werkstreiber, ZGE-Basis und ZGE mit Optimierungen. 720p und Lasttest sind optional.';
+      'Für die Automatik genügt der 1080p-Kurztest. 1080p und 720p starten direkt ohne Neustart. „Spieltakt …“ wechselt bei Bedarf das Taktprofil.';
    const results=busy?'<div class="zge-running"><strong role="status"></strong>'+
       (stress?'<progress aria-label="Zeit im Lasttest" max="300" value="0"></progress>':'')+'<span></span></div>':resultView(lines);
    dialog((stress?'3D-Lasttest':'3D-Test')+(data.height?' · '+data.height+'p':''),
-       (clockTest&&!busy?'Spieltakt · Neustart mit Werkstakt in 45 Sekunden. ':'')+info,opts,
-       '<div id="zge-result">'+results+'</div>');
+       (clockTest&&!busy?'Spieltakt · Neustart mit Werkstakt in 45 Sekunden. ':'')+info,
+       restored&&atBoot?[['dismiss','Schließen']]:opts,
+       '<div id="zge-result">'+(restored?'<strong class="zge-restored">Ergebnis vom Spieltakt · jetzt Werkstakt</strong>':'')+results+'</div>');
    active=modal.firstChild;testing=true;stressChoice=false;
    if(busy){
      updateRun(data);
@@ -234,10 +237,8 @@ const osVideoDriver=(()=>{
      if(task==='stress')return lastTest();
      if(task==='stop')return stopTest();
      if(task==='status')return test(task);
-     if(['720','1080'].includes(task)){
-       if(typeof osGameClock==='undefined')return test(task);
-       return osGameClock.offer({kind:'benchmark',id:task}).then(handled=>{if(!handled)return test(task)});
-     }
+     if(['720','1080'].includes(task))return test(task);
+     if(task==='clock'&&typeof osGameClock!=='undefined')return osGameClock.offer({kind:'benchmark'});
      return;
    }
    if(!confirm&&cmd==='video-driver:check'&&allowed.length===modes.length)return test('status');
@@ -264,19 +265,21 @@ const osVideoDriver=(()=>{
 // Only the current status dialog can authorize one change.
 const osConsoleClock=(()=>{
  const title='Übertaktung · Raspberry Pi 5',back=['dismiss','Zurück'];
- let current=null,permitted='',pending=false,restart=false;
+ let current=null,permitted='',pending=false,restart=false,offerBoost=false;
  function display(data){
-   const active=data.active===true;
+   const active=data.active===true,continuous=data.continuous===true;
    const supported=data.ok===true&&data.supported===true&&data.gameOnly===true&&
      typeof data.active==='boolean'&&typeof data.enabled==='boolean';
-   const enable=supported&&!active&&!data.enabled&&data.canEnable===true&&data.canDisable===false;
-   const disable=supported&&(active||data.enabled)&&data.canDisable===true&&data.canEnable===false;
+   const enable=supported&&!active&&!continuous&&!data.enabled&&data.canEnable===true&&data.canDisable===false;
+   const disable=supported&&(active||data.enabled||continuous)&&data.canDisable===true&&data.canEnable===false;
    const message=typeof data.message==='string'?data.message:'';
    permitted=enable?'oc-on':disable?'oc-off':'';
+   offerBoost=!!permitted&&!active&&data.canBoost===true&&data.verified===false&&data.bootProfile==='werk';
    restart=active&&disable;
-   const setting=supported?'Nur für Spiele · '+(data.enabled?'Ein':'Aus')+'. ':'';
+   const setting=data.supported===true&&data.gameOnly===true?
+     (continuous?'Dauerboost':'Ab erstem Spiel')+' · '+(data.enabled===true?'Ein':data.enabled===false?'Aus':'Einstellung nicht lesbar')+'. ':'';
    const state=data.verified===true?'Spieltakt aktiv.':'Spielstart mit Testprofil. Takt nicht bestätigt.';
-   const status=setting+(active?state:'Menü und Updates laufen mit Werkstakt.');
+   const status=setting+(active?state:continuous?message:'Der Pi läuft mit Werkstakt.');
    if(!permitted){
      dialog(title,setting+(active?state+' ':'')+(message||'Die Einstellung ist zurzeit gesperrt.'),[back]);
      return;
@@ -289,29 +292,42 @@ const osConsoleClock=(()=>{
    const targets='<div class="oc-targets">'+card('CPU','2.800',data.cpuMHz,data.cpuNowMHz)+
      card('V3D','1.050',data.v3dMHz,data.v3dNowMHz)+temp+'</div>';
    const warning=enable?'<div class="oc-warning"><b>Risiko für Spielstände</b>Übertakten kann zu Abstürzen und Datenverlust führen. Nur mit aktiver Kühlung, stabiler Stromversorgung und Sicherung testen.</div>':'';
-   const save=active?'Speichere deinen Fortschritt. Ausschalten beendet das Spiel und startet den Pi wieder mit Werkstakt.':
-     'Diese Einstellung wird ohne Neustart gespeichert. Mit Übertaktung braucht der Pi zwei Neustarts. Nach deiner Bestätigung startet er direkt ins unterstützte lokale Spiel. Nach Spielende kehrt er per Neustart zum Werkstakt zurück.';
-   const label=enable?'Einschalten':active?'Ausschalten & neu starten':'Ausschalten';
-   dialog(title,status,[['dismiss','Abbrechen'],['os:'+permitted,label]],
+   const save=active?'Speichere deinen Fortschritt und beende laufende Spiele. Ausschalten startet den Pi wieder mit Werkstakt. Unter Softwareupdate kannst du vorübergehend mit Werkstakt neu starten.':
+     continuous?'Für Updates bleibt der Werkstakt aktiv. Nach einem Fehlstart bleibt der Boost bis zu deiner Bestätigung pausiert.':
+     'Ab erstem Spiel wird ohne Neustart gespeichert. Das erste unterstützte lokale Spiel startet den Pi ohne Rückfrage neu. Nach Spielende bleibt der Spieltakt bis zum Ausschalten aktiv. Updates behalten die Wahl.';
+   const label=enable?'Ab erstem Spiel':active?'Ausschalten & neu starten':'Ausschalten';
+   const actions=[['dismiss','Abbrechen'],['os:'+permitted,label]];
+   if(offerBoost)actions.push(['os:oc-boost-ask',continuous?'Boost fortsetzen …':'Dauerboost …']);
+   dialog(title,status,actions,
      '<div id="zge-clock" role="note">'+targets+'<div>'+save+'</div>'+warning+'</div>');
    current=modal.firstChild;
  }
  async function action(cmd){
    if(pending||!osVideoDriver.pi(hub.profile()))return;
    const status=cmd==='oc-status';
-   if(!status&&(!permitted||cmd!==permitted||!current||modal.hidden||modal.firstChild!==current))return;
+   if(!status&&(!current||modal.hidden||modal.firstChild!==current))return;
+   if(cmd==='oc-boost-ask'&&offerBoost){
+     offerBoost=false;
+     dialog('Dauerboost einschalten?',
+       'Der Pi startet jetzt neu. Die Ziele 2.800 MHz CPU und 1.050 MHz V3D gelten auch im Menü. Nach sauberem Ausschalten lädt ZOCKO den Boost beim Hochfahren mit einem zusätzlichen Startschritt. Bei einem Fehlstart bleibt der Werkstakt aktiv. Updates behalten die Wahl.',
+       [['dismiss','Abbrechen'],['os:oc-boost','Einschalten & neu starten']],
+       '<div id="zge-clock"><div class="oc-warning"><b>Risiko für Spielstände</b>Abstürze und Datenverlust sind möglich. Speichere offene Daten. Nur mit Sicherung, aktiver Kühlung und stabiler Stromversorgung testen.</div></div>');
+     permitted='oc-boost';restart=true;current=modal.firstChild;
+     return;
+   }
+   if(!status&&(!permitted||cmd!==permitted))return;
    const reboot=restart;
-   current=null;permitted='';restart=false;
+   current=null;permitted='';restart=false;offerBoost=false;
    if(status)return osRequest({action:'oc-status'},title,'Taktstatus wird geprüft …',display);
    pending=true;
    try{
      await osRequest({action:cmd,confirm:'yes'},title,reboot?'Neustart wird angefordert …':'Einstellung wird gespeichert …',data=>{
-       if(data.ok!==true||data.reboot!==reboot||data.enabled!==(cmd==='oc-on'))
+       if(data.ok!==true||data.reboot!==reboot||data.enabled!==(cmd!=='oc-off'))
          return dialog(title,'Änderung nicht bestätigt. Bitte den Taktstatus erneut prüfen.',[back]);
-       if(reboot)return dialog('ZOCKO startet neu …','Übertaktung ausgeschaltet. ZOCKO startet mit Werkstakt.',[]);
+       if(reboot)return dialog('ZOCKO startet neu …',data.enabled?'Dauerboost wird beim Start geprüft.':'Übertaktung ausgeschaltet. ZOCKO startet mit Werkstakt.',[]);
        dialog('Einstellung gespeichert',data.enabled?
-         'Nur für Spiele · Ein. Beim nächsten unterstützten Spiel fragt ZOCKO vor dem Neustart nach.':
-         'Nur für Spiele · Aus. Spiele starten mit Werkstakt.',[back]);
+         'Ab erstem Spiel · Ein. Unterstützte lokale Spiele starten automatisch mit Spieltakt, bis du hier ausschaltest. Updates behalten die Einstellung.':
+         'Übertaktung · Aus. Spiele starten mit Werkstakt.',[back]);
      });
    }finally{pending=false}
  }
@@ -328,7 +344,7 @@ const osSystem=(()=>{
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 2D-Menütest')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
-     (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Nur für lokale Spiele · im Menü bleibt der Werkstakt'):'')+
+     (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel oder Dauerboost · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+

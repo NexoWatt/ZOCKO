@@ -11,6 +11,12 @@ In drei Runden wechseln Werkstreiber, ZGE-Basis und ZGE mit Optimierungen ihre S
 - Die Render-FPS sind die Anzahl gemessener Bilder geteilt durch ihre gesamte Renderzeit. Synchronisation je Bild ist enthalten. Bildschirm, Controller-Latenz und Spiellogik werden dabei nicht gemessen.
 - ARM und V3D sind gemessene Höchstwerte der Stichproben. Die Werte kommen über eine reine Leseabfrage beim Systemdienst, ersatzweise aus lokal verfügbaren Firmwarewerten bzw. devfreq für V3D. CPU-Soll ist die Angabe des Linux-Treibers. Bei fehlenden Taktwerten steht dort „nicht lesbar“. Die Maxima können aus unterschiedlichen Zeitpunkten stammen.
 
+## Ohne Neustart testen
+
+**1080p testen** und **720p optional** beginnen die Messung direkt im aktuellen Taktprofil. Ist der Spieltakt bereits aktiv, bleibt er nach der Messung erhalten.
+
+**Spieltakt …** öffnet eine eigene Auswahl. Nur der bestätigte Sonderstart aus dem Werkstakt bei der Einstellung „Ab erstem Spiel“ benötigt zwei Neustarts. Auf den ersten folgt die Messung und auf den zweiten die Rückkehr zum Werkstakt. Die Konsole übernimmt die Ergebnistabelle einmalig in den normalen Start. Sie bleibt im 3D-Test bis zur nächsten Messung in dieser Sitzung abrufbar. Die Anzeige selbst startet weder einen weiteren Test noch einen Neustart.
+
 ## Grafikszenen und Lasttest
 
 OpenGL ES zeichnet 480 bewegte Objekte mit 184.320 Dreiecken pro Bild. Zink wiederholt diese Szene über Vulkan. Der Vulkan-Test zeichnet 576 Würfel und wechselt zwischen 24 Deskriptorsätzen. Der Lasttest ergänzt eine zweite bewegte Ebene. Er verwendet 120 Messbilder je Durchgang und wiederholt vollständige Dreiergruppen für mindestens fünf Minuten.

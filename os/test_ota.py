@@ -140,7 +140,7 @@ class Updates(unittest.TestCase):
     def test_storage_removes_only_confirmed_incomplete_offer_and_preserves_everything_else(self):
         self.online()
         self.partial.write_bytes(b"partial")
-        protected=[self.state/"preferences",self.state/"previous.json",self.state/"retained.json",
+        protected=[self.state/"preferences",self.state/"game-clock.json",self.state/"previous.json",self.state/"retained.json",
                    self.state/"pi-boot.json",self.state/("resume-"+"0"*64),self.state/"rom.zip",
                    self.work/"savegame",self.boot/"game.zip"]
         for file in protected:file.write_bytes(b"user-data")
@@ -364,6 +364,9 @@ class Updates(unittest.TestCase):
 
     def test_pi_recheck_missing_or_modified_tree_before_reboot(self):
         self.pi_bundle()
+        ota.save_record("game-clock.json",{"enabled":True})
+        clock=self.state/"game-clock.json"
+        saved=clock.read_bytes()
         dtb=self.boot/"B/bcm2712-rpi-5-b.dtb"
         dtb.parent.mkdir()
         shutil.copyfile(self.boot/"A"/dtb.name,dtb)
@@ -383,6 +386,7 @@ class Updates(unittest.TestCase):
             self.assertFalse((self.state/"trial").exists())
             self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("A"))
             self.assertEqual(self.parts[2].read_bytes(),b"untouched")
+            self.assertEqual(clock.read_bytes(),saved)
             ota.install(self.new,self.v)
         with patch.object(ota.Path,'touch') as touch, patch.object(ota.os,"sync"):
             ota.arm()
@@ -391,6 +395,7 @@ class Updates(unittest.TestCase):
             self.slot="B"
             self.assertIn("bestätigt",ota.confirm())
             self.assertEqual((self.boot/"config.txt").read_bytes(),slots.config("B"))
+            self.assertEqual(clock.read_bytes(),saved)
 
     def test_pi_bad_tree_fails_before_writing(self):
         self.pi_bundle()
@@ -517,6 +522,9 @@ class Updates(unittest.TestCase):
             self.assertEqual((self.state/"ready").read_text(),"B")
 
     def test_ram_stages_usb_from_b_to_a(self):
+        ota.save_record("game-clock.json",{"enabled":True})
+        clock=self.state/"game-clock.json"
+        saved=clock.read_bytes()
         call=self.usb_source()
         self.slot="B"
         (self.work/"active").write_text("B")
@@ -529,6 +537,7 @@ class Updates(unittest.TestCase):
             self.assertEqual(self.parts[2].read_bytes(),self.root)
             self.assertEqual(self.parts[3].read_bytes(),b"untouched")
             self.assertEqual((self.state/"ready").read_text(),"A")
+            self.assertEqual(clock.read_bytes(),saved)
             ota.remote.assert_not_called()
 
     def test_ram_staging_fails_closed_on_bad_signature(self):
@@ -793,6 +802,7 @@ class Updates(unittest.TestCase):
 
     def test_usb_offline_install_and_manual_test(self):
         call=self.usb_source()
+        self.assertFalse((self.state/"game-clock.json").exists())
         with patch.object(usb_update,"_mounted",side_effect=AssertionError("mounted on detection")):
             self.assertTrue(call(dict(action="ota-usb-status"))["usbPresent"])
         self.service.offer=("0.99.0",[])
@@ -822,6 +832,7 @@ class Updates(unittest.TestCase):
         ota.remote.assert_not_called()
         with self.assertRaises(ota.Failure):call(dict(action="ota-usb"))
         self.assertFalse((self.state/"trial").exists())
+        self.assertFalse((self.state/"game-clock.json").exists())
 
     def test_usb_tamper_cannot_reach_installer(self):
         call=self.usb_source()

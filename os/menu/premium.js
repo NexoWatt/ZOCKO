@@ -41,8 +41,8 @@ const premium=(()=>{
  function move(key){
    if(modal.hidden){
      if(tab!==6||!selection)return false;
-     // The first filters are closer to the top logo than to the Store header.
-     if(key==='up'&&selection.closest('.store-tools .categories')){
+     // Keep the Store shortcut from both the search field and the category row.
+     if(key==='up'&&selection.closest('.store-tools')){
        const entry=stage.querySelector('.zp-entry');
        if(entry){choose(entry);return true}
      }

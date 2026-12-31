@@ -1,4 +1,4 @@
-"""One local game per Pi 5 test boot. The kiosk stores only catalogue IDs.
+"""Resume the first local game once per Pi 5 gaming session. The kiosk stores only catalogue IDs.
 
 The system service keeps the digest and controls the boot flag. After reboot
 the menu must resolve the plan against the live catalogue and use the normal
@@ -129,13 +129,30 @@ def _startup(system):
         if reply.get("ok") is not True or type(reply.get("active")) is not bool:
             return {"ok":False, "active":False, "plan":None, "error":_BAD}
         out = {"ok":True, "active":reply["active"], "plan":None}
-        if not out["active"] or _waiting or _attached:
+        if not out["active"]:
+            result = video_driver.restore_comparison(system)
+            if result:
+                out["result"] = result
+            return out
+        # A reloaded menu must never replay a consumed launch. It may keep
+        # using an already verified session with no new firmware transition.
+        if reply.get("token") == "":
+            state = system({"action":"oc-status"})
+            if (all(state.get(k) is True for k in ("ok", "supported", "gameOnly", "active",
+                                                   "enabled", "verified", "canDisable"))
+                    and state.get("canEnable") is False
+                    and state.get("bootProfile") == "cpu2800-v3d1050"):
+                out["session"] = True
+            return out
+        if _waiting or _attached:
             return out
         try:
             plan = _consume(reply.get("token"))
         except (OSError, ValueError, RuntimeError):
             return out
-        if plan and plan["kind"] != "benchmark":
+        if plan and plan["kind"] == "benchmark":
+            video_driver.expect_clock_test(plan["id"])
+        elif plan:
             key = "zlocal:native:"+plan["id"] if plan["kind"] == "native" else plan["id"]
             _waiting = (key, time.monotonic()+180)
         out["plan"] = plan
@@ -147,7 +164,7 @@ def _kiosk():
 
 
 def request(data, system):
-    global _waiting
+    global _waiting, _attached
     if type(data) is not dict or not _kiosk():
         return {"ok":False, "error":_BAD}
     try:
@@ -158,7 +175,8 @@ def request(data, system):
                 # The UI asks after the real launch request. A failed launch
                 # must not attach to a later manual retry of the same game.
                 _waiting = None
-                return {"ok":True, "attached":_attached}
+                attached, _attached = _attached, False
+                return {"ok":True, "attached":attached}
         if data.get("action") == "oc-stage" and data.get("confirm") == "yes":
             return _stage({k:v for k,v in data.items() if k not in ("action","confirm")}, system)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, ImportError):
@@ -166,45 +184,13 @@ def request(data, system):
     return {"ok":False, "error":_BAD}
 
 
-def _watch(key, proc, system):
-    import game_sessions
-    try:
-        proc.wait()  # Home, focus loss and a minimized window are not an exit.
-        # The launcher closes its shared lock and any temporary USB copy in
-        # its own wait thread. Never reboot into a different or unknown session.
-        for _ in range(12):
-            time.sleep(.5)
-            with game_sessions.LOCK:
-                state = game_sessions.request({"action":"sessions"})
-                if state.get("ok") is not True or type(state.get("sessions")) is not list:
-                    return
-                if state["sessions"]:
-                    if any(s.get("kind") != "local" or s.get("game") != key for s in state["sessions"]):
-                        return
-                    continue
-                status = system({"action":"oc-status"})
-                if not all(status.get(flag) is True for flag in ("ok","active","enabled","verified")):
-                    return
-                result = system({"action":"oc-return", "confirm":"yes"})
-                if result.get("ok") is not False or result.get("error") != "Zuerst Spiele, Apps und Übertragungen beenden.":
-                    return
-    except (OSError, ValueError, RuntimeError, TypeError, AttributeError):
-        return
-
-
-def observe(key, proc, system):
-    """Called only by the actual launcher after registering its local Popen."""
+def observe(key, proc):
+    """Acknowledge the first real launch. Game exit never requests a reboot."""
     global _attached, _waiting
     with _LOCK:
         if not _waiting or _attached or proc is None or key != _waiting[0]:
             return
         expires = _waiting[1]
         _waiting = None
-        if time.monotonic() > expires or not _kiosk():
-            return
-        try:
-            threading.Thread(target=_watch, args=(key, proc, system),
-                             name="ZOCKO-game-clock", daemon=True).start()
+        if time.monotonic() <= expires and _kiosk():
             _attached = True
-        except RuntimeError:
-            pass

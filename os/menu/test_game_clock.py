@@ -4,8 +4,6 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import threading
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import sys
@@ -27,15 +25,14 @@ class Clock(unittest.TestCase):
         home = Path(tmp.name).resolve()
         self.path = home / ".zge-driver" / clock._FILE
         self.enterContext(patch.multiple(driver,USER=os.getuid(),STORE=self.path.parent,
-                                         supported=lambda:True))
+                                         supported=lambda:True,_expected_clock_test=None,
+                                         _probe_info=dict(ok=True,running=False,lines=[]),_probe_job=None))
         self.enterContext(patch.multiple(clock,_staged=False,_waiting=None,_attached=False))
         self.native = Mock()
         self.native.request.return_value = dict(ok=True, busy=False,
                 games=[dict(id="kipu",installed=True),dict(id="zg-robot",installed=True),
                        dict(id="aschorbit",usbPlayable=True,premiumRequired=True,entitled=True)])
-        self.sessions = Mock(LOCK=threading.RLock())
-        self.sessions.request.return_value = {"ok":True,"sessions":[]}
-        self.enterContext(patch.dict(sys.modules,native_games=self.native,game_sessions=self.sessions))
+        self.enterContext(patch.dict(sys.modules,native_games=self.native))
         self.calls = []
         self.token = ""
         self.active = False
@@ -145,7 +142,7 @@ class Clock(unittest.TestCase):
             self.assertIsNone(self.start()["plan"])
             self.assertFalse(self.path.exists())
         with patch.object(clock.threading,"Thread") as thread:
-            clock.observe("zlocal:native:kipu",Mock(),self.system)
+            clock.observe("zlocal:native:kipu",Mock())
             thread.assert_not_called()
         self.assertFalse(self.attached())
         self.assertNotIn(RETURN,self.calls)
@@ -179,85 +176,127 @@ class Clock(unittest.TestCase):
     def test_benchmark_missing_process_and_expired_window(self):
         self.bind(BENCH)
         with patch.object(clock.threading,"Thread") as thread:
-            clock.observe("1080",Mock(),self.system)
+            clock.observe("1080",Mock())
             self.assertFalse(self.attached())
             with patch.object(clock.time,"monotonic",return_value=10):
                 self.bind(ROM)
             with patch.object(clock.time,"monotonic",return_value=220):
-                clock.observe(ROM["id"],Mock(),self.system)
+                clock.observe(ROM["id"],Mock())
             self.assertFalse(self.attached())
             self.bind(ROM)
-            clock.observe(ROM["id"],None,self.system)
+            clock.observe(ROM["id"],None)
             self.assertFalse(self.attached())
-            clock.observe(ROM["id"],Mock(),self.system)
+            clock.observe(ROM["id"],Mock())
             thread.assert_not_called()
+
+    def test_return_from_clock_test_restores_a_read_only_result_once(self):
+        self.bind(BENCH)
+        self.assertEqual(driver._expected_clock_test,"1080")
+        lines=["P95 in ms · Werk / Basis / ZGE · kürzer ist besser",
+               "OpenGL ES   7.47 / 5.23 / 5.17 ms · ZGE -30.8 % zu Werk",
+               "Render-FPS   178.8 / 192.9 / 194.9",
+               "Vulkan   6.51 / 4.28 / 4.23 ms · ZGE -35.0 % zu Werk",
+               "Render-FPS   214.7 / 236.5 / 238.5",
+               "GLES über Zink · Werk · EGL-Start fehlgeschlagen",
+               "Max. · ARM nicht lesbar · CPU-Soll 2800 MHz · V3D nicht lesbar · 55 °C",
+               "3 Runden · 12 s · 2/3 Grafikwege · Schutzwerte erfasst"]
+        session=self.path.parent/"system"
+        session.touch()
+        proc=Mock(returncode=2)
+        proc.communicate.return_value=("\n".join(lines),"")
+        sessions=Mock()
+        sessions.request.return_value={"ok":True,"sessions":[]}
+        with patch.dict(sys.modules,game_sessions=sessions), \
+                patch.object(driver,"SYSTEM",session), patch.object(driver,"available",return_value=True), \
+                patch.object(driver,"_safe",return_value=True), patch.object(driver.threading,"Thread") as thread, \
+                patch.object(driver.subprocess,"Popen",return_value=proc) as spawn:
+            data={"action":"video-driver-benchmark","task":"1080"}
+            self.assertTrue(driver.bench_request(data)["running"])
+            args=thread.call_args.kwargs["args"]
+            self.assertTrue(args[2])
+            driver._probe_done(*args)
+            self.assertIsNone(driver._expected_clock_test)
+            record=self.path.parent/driver._RETURN
+            self.assertEqual(record.stat().st_mode & 0o777,0o600)
+            self.assertNotIn("result",self.start())  # Runtime restarted in boost.
+            self.active=False
+            driver._probe_info=dict(ok=True,running=False,lines=[])
+            self.assertNotIn("result",self.start())  # No verified profile.
+            self.assertTrue(record.exists())
+            self.status.update(active=False,bootProfile="werk")
+            answer=self.start()
+            self.assertIsNone(answer["plan"])
+            self.assertEqual(answer["result"],dict(ok=True,restored=True,running=False,
+                                                   height="1080",lines=lines,stress=False))
+            self.assertFalse(record.exists())
+            self.assertNotIn("result",self.start())
+            self.assertEqual(driver.bench_request(dict(data,task="status")),answer["result"])
+            spawn.assert_called_once()
+            self.assertNotIn(RETURN,self.calls)
+            self.assertTrue(driver.bench_request(data)["running"])
+            args=thread.call_args.kwargs["args"]
+            self.assertFalse(args[2])
+            driver._probe_done(*args)
+            self.assertFalse(record.exists())
+
+    def test_comparison_is_not_a_command_and_never_opens_links(self):
+        self.path.parent.mkdir(mode=0o700)
+        record=self.path.parent/driver._RETURN
+        self.status.update(active=False,bootProfile="werk")
+        lines=["P95 in ms"]+["foo"]*6
+        data=dict(driver=driver.DIGEST,height="1080",lines=lines)
+        for invalid in [dict(data,action="oc-stage"),dict(data,height="stress1080"),
+                        dict(data,lines=lines+["a"*500]),dict(data,driver="old"),
+                        dict(data,lines=lines+["unterminated\n"]),[],{"plan":BENCH}]:
+            record.write_text(json.dumps(invalid))
+            record.chmod(0o600)
+            self.assertNotIn("result",self.start())
+        record.write_text(json.dumps(data))
+        record.chmod(0o666)
+        self.assertNotIn("result",self.start())
+        self.path.write_text(json.dumps(data))
+        self.path.chmod(0o600)
+        record.symlink_to(self.path)
+        self.assertNotIn("result",self.start())
+        self.assertEqual(json.loads(self.path.read_text()),data)
+        self.assertTrue(all(c["action"] in ("oc-status","oc-resume") for c in self.calls))
         self.assertNotIn(RETURN,self.calls)
 
-    def test_only_the_expected_issuer_binds_once(self):
-        self.bind(NATIVE)
-        with patch.object(clock.threading,"Thread") as thread:
-            proc = Mock()
-            for key in ("kipu","zlocal:native:kipu2",ROM["id"],None):
-                clock.observe(key,proc,self.system)
-            thread.assert_not_called()
-            clock.observe("zlocal:native:kipu",proc,self.system)
-            clock.observe("zlocal:native:kipu",proc,self.system)
-            thread.return_value.start.assert_called_once_with()
-            self.assertEqual(thread.call_args.kwargs["args"][1],proc)
-            self.assertTrue(self.attached())
-
-    def test_wait_for_real_exit_before_return(self):
-        self.bind(ROM)
-        waiting,exited,finished = threading.Event(),threading.Event(),threading.Event()
-        def wait():
-            waiting.set()
-            exited.wait(5)
-            return 0
-        def system(data):
-            answer = self.system(data)
-            if data == RETURN:
-                finished.set()
-            return answer
-        with patch.object(clock.time,"sleep"):
-            clock.observe(ROM["id"],SimpleNamespace(wait=wait),system)
-            try:
-                self.assertTrue(waiting.wait(3))
-                self.assertTrue(self.attached())
+    def test_first_game_attaches_once_without_any_exit_hook(self):
+        for plan, key in [(NATIVE,"zlocal:native:kipu"),(ROM,ROM["id"])]:
+            with self.subTest(key=key):
+                self.bind(plan)
+                with patch.object(clock.threading,"Thread") as thread:
+                    proc = Mock()
+                    for other in ("kipu","zlocal:native:kipu2",None):
+                        clock.observe(other,proc)
+                    self.assertFalse(clock._attached)
+                    clock.observe(key,proc)
+                    self.assertTrue(self.attached())
+                    # The normal launcher handles process exit and cleanup.
+                    proc.returncode = 0
+                    clock.observe(key,proc)
+                    clock.observe("zlocal:native:aschorbit",Mock())
+                    self.assertFalse(self.attached())
+                    thread.assert_not_called()
+                    proc.wait.assert_not_called()
                 self.assertNotIn(RETURN,self.calls)
-                self.sessions.request.assert_not_called()
-            finally:
-                exited.set()
-            self.assertTrue(finished.wait(3))
-        self.assertEqual(self.calls.count(RETURN),1)
+                self.assertIsNone(self.start()["plan"])
 
-    def test_no_return_for_other_sessions_or_unverified_clock(self):
-        self.bind(ROM)
-        with patch.object(clock.time,"sleep"):
-            for session in ({"ok":False},{"ok":True},
-                            {"ok":True,"sessions":[{"kind":"web","game":"browser"}]},
-                            {"ok":True,"sessions":[{"kind":"local","game":"another"}]}):
-                self.sessions.request.return_value=session
-                clock._watch(ROM["id"],Mock(),self.system)
-            self.sessions.request.return_value={"ok":True,"sessions":[]}
-            for flag in ("enabled","verified","active","ok"):
-                self.status[flag] = False
-                clock._watch(ROM["id"],Mock(),self.system)
-                self.status[flag] = True
-            broken=Mock()
-            broken.wait.side_effect = OSError()
-            clock._watch(ROM["id"],broken,self.system)
+    def test_reloaded_kiosk_keeps_verified_profile_without_replaying(self):
+        self.bind(NATIVE)
+        clock.observe("zlocal:native:kipu",Mock())
+        self.assertTrue(self.attached())
+        self.status.update(supported=True,gameOnly=True,canDisable=True,canEnable=False,
+                           bootProfile="cpu2800-v3d1050")
+        expected = {"ok":True,"active":True,"plan":None,"session":True}
+        self.assertEqual(self.start(),expected)
+        self.assertEqual(self.start(),expected)
+        for key in tuple(self.status):
+            with patch.dict(self.status, {key:None}):
+                self.assertEqual(self.start(),{"ok":True,"active":True,"plan":None})
         self.assertNotIn(RETURN,self.calls)
-
-    def test_return_is_bounded_and_only_retries_known_lock(self):
-        self.bind(ROM)
-        self.return_answer={"ok":False,"error":"Zuerst Spiele, Apps und Übertragungen beenden."}
-        with patch.object(clock.time,"sleep") as pause:
-            clock._watch(ROM["id"],Mock(),self.system)
-            self.assertEqual(pause.call_count,12)
-            self.assertEqual(self.calls.count(RETURN),12)
-            self.return_answer={"ok":False,"error":"Dienst nicht erreichbar"}
-            clock._watch(ROM["id"],Mock(),self.system)
-            self.assertEqual(self.calls.count(RETURN),13)
+        self.assertEqual([d["action"] for d in self.calls].count("oc-game"),1)
 
 
 if __name__ == "__main__":

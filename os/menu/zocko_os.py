@@ -72,7 +72,7 @@ def launch_native(argv, game_id=None, n64="auto", *, quiet=False, session_id=Non
             # retain the process. A failure to attach must never replay it.
             with contextlib.suppress(ImportError, OSError, RuntimeError, ValueError):
                 import game_clock
-                game_clock.observe(key, proc, _system)
+                game_clock.observe(key, proc)
         return proc
 
 
@@ -647,7 +647,7 @@ def dispatch(request):
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
         import rom_import
         return rom_import.handle(request, updates)
-    if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-game", "oc-resume", "oc-return"):
+    if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-boost", "oc-game", "oc-resume", "oc-return"):
         import oc_testboot
         return oc_testboot.handle(request, updates)
     if updates is not None and action in ("ota-install", "ota-usb-install", "ota-apply",
@@ -675,10 +675,16 @@ def dispatch(request):
                         return {"ok": False, "error": "Beende zuerst alle Spiele, Apps und Browserfenster."}
                     return updates.handle(request)
             first_boot = action == "ota-healthy" and not updates.ok
+            # /run survives service restarts, but never a firmware boot.
+            first_kiosk = first_boot and not os.path.lexists(ota.RUN/"healthy")
+            ota_trial = first_kiosk and os.path.lexists(ota.STATE/"trial")
             result = updates.handle(request)
             if first_boot and result.get("ok"):
                 import oc_testboot
-                oc_testboot.healthy(updates)
+                message = oc_testboot.healthy(updates, ota_trial=ota_trial) if first_kiosk else None
+                if message:
+                    result["clockRestart"] = message
+                    return result
                 import rom_usb
                 result["usbRestored"] = bool(rom_usb.restore(updates))
             return result

@@ -32,7 +32,9 @@
 #zge-result .zge-running strong{color:var(--acid)}
 #zge-result .zge-running span{font-size:.92em;color:#ced3e3}
 #zge-result progress{width:100%;accent-color:var(--acid)}
-#popup .dialog:has(#zge-result) .actions{margin-top:1.1em}
+#zge-result .zge-restored{display:block;color:#78efa1;margin-bottom:.6em}
+#popup .dialog:has(#zge-result) .actions{margin-top:1.1em;gap:.72em}
+#popup .dialog:has(#zge-result) .actions button{padding-inline:.74em;font-size:.94em}
 @media(max-height:600px),(max-width:640px){
  #popup .dialog:has(#zge-result){padding:.92em}
  #zge-result th,#zge-result td,#zge-result .zge-fps td{padding-inline:.26em}

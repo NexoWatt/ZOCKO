@@ -416,6 +416,62 @@ _probe_guard=threading.Lock()
 _probe_job=None
 _probe_info={'ok':True,'running':False,'lines':[]}
 PROBE=BUNDLE.parent/'zge-tools/zge-test'
+_RETURN='benchmark-once'
+_expected_clock_test=None
+
+def expect_clock_test(height):
+    """Only a consumed start plan from the verified Pi boot can arm a recap."""
+    global _expected_clock_test
+    with _probe_guard:
+        _expected_clock_test=height if height in ('720','1080') else None
+
+def _remember_comparison(height,lines):
+    # Store only the short display summary. This is separate from auto reports,
+    # pending launch tokens and the privileged service's boot state.
+    if not lines or not lines[0].startswith('P95 in ms'):return
+    tmp=_RETURN+'.'+secrets.token_hex(10)
+    with _lock() as fd:
+        try:
+            with os.fdopen(os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,
+                                   0o600,dir_fd=fd),'w',encoding='utf-8') as stream:
+                json.dump(dict(driver=DIGEST,height=height,lines=lines),stream,ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp,_RETURN,src_dir_fd=fd,dst_dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            try:os.unlink(tmp,dir_fd=fd)
+            except FileNotFoundError:pass
+
+def restore_comparison(system):
+    """Consume once on a confirmed stock boot. Never execute saved actions."""
+    global _probe_info
+    try:
+        if not (STORE/_RETURN).is_file():return
+        profile=system({'action':'oc-status'})
+        if (profile.get('ok') is not True or profile.get('bootProfile')!='werk'
+                or profile.get('active') is not False):return
+        with _probe_guard:
+            if _probe_job is not None or _probe_info.get('lines'):return
+            with _lock() as fd:
+                with os.fdopen(os.open(_RETURN,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd),'rb') as src:
+                    s=os.fstat(src.fileno())
+                    os.unlink(_RETURN,dir_fd=fd)
+                    os.fsync(fd)
+                    if (not stat.S_ISREG(s.st_mode) or s.st_nlink!=1 or s.st_uid!=USER
+                            or s.st_mode&0o077 or not 0<s.st_size<=8192):return
+                    saved=json.loads(src.read(8193))
+            if (not isinstance(saved,dict) or set(saved)!={'driver','height','lines'}
+                    or saved['driver']!=DIGEST or saved['height'] not in ('720','1080')):return
+            lines=saved['lines']
+            if (not isinstance(lines,list) or not 6<=len(lines)<=9
+                    or not all(isinstance(s,str) and 0<len(s)<=140 and s.isprintable() for s in lines)
+                    or not lines[0].startswith('P95 in ms')):return
+            _probe_info=dict(ok=True,running=False,restored=True,stress=False,
+                             height=saved['height'],lines=lines)
+            return dict(_probe_info)
+    except (OSError,ValueError,TypeError,AttributeError,RuntimeError,RecursionError):
+        return None
 
 def _progress(pending):
     """communicate() reports cumulative, potentially incomplete stderr bytes."""
@@ -450,7 +506,7 @@ def _probe_output(child):
                 child.communicate()
             return None
 
-def _probe_done(child, guard):
+def _probe_done(child, guard, remember=False):
     global _probe_job,_probe_info
     try:
         output=_probe_output(child)
@@ -471,11 +527,14 @@ def _probe_done(child, guard):
     with _probe_guard:
         if _probe_job is child:
             if _probe_info.get('stopping'):result=['Abgebrochen']
+            elif remember and child.returncode in (0,2):
+                try:_remember_comparison(_probe_info['height'],result)
+                except (OSError,ValueError,RuntimeError):pass  # Never block the return to stock.
             _probe_info=dict(ok=True,running=False,lines=result,height=_probe_info['height'],stress=_probe_info['stress'])
             _probe_job=None
 
 def bench_request(data):
-    global _probe_job,_probe_info
+    global _probe_job,_probe_info,_expected_clock_test
     if (os.getuid()!=USER or os.geteuid()!=USER or not supported() or
         set(data)!={'action','task'} or data.get('action')!='video-driver-benchmark' or
         data.get('task') not in ('720','1080','stress720','stress1080','status','stop')):
@@ -493,6 +552,8 @@ def bench_request(data):
                 _probe_job.terminate()
             return dict(_probe_info)
         if _probe_job is not None:return dict(ok=False,error='Ein Grafiktest läuft bereits.')
+        remember=task==_expected_clock_test
+        _expected_clock_test=None
         try:ready=available() and _safe(PROBE)
         except (OSError,ValueError,RuntimeError):ready=False
         if not ready:return dict(ok=False,error='Prüfprogramm oder Treiber fehlt.')
@@ -517,7 +578,7 @@ def bench_request(data):
             return dict(ok=False,error='Grafiktest konnte nicht gestartet werden.')
         _probe_info=dict(ok=True,running=True,lines=[],height=height,stress=stress,started=time.monotonic())
         _probe_job=proc
-        try:threading.Thread(target=_probe_done,args=(proc,guard),daemon=True,name='ZGE-benchmark').start()
+        try:threading.Thread(target=_probe_done,args=(proc,guard,remember),daemon=True,name='ZGE-benchmark').start()
         except RuntimeError:
             proc.terminate()
             guard.close()

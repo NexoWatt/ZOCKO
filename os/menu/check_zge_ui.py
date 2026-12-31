@@ -54,6 +54,7 @@ class Host:
         self.status = dict(ok=True, running=False, lines=[])
         self.fault = False
         self.failures = 0
+        self.enabled = True
 
     def request(self, route):
         req = route.request
@@ -70,7 +71,10 @@ class Host:
         action = payload['action']
         if action.startswith('oc-'):
             self.calls.append(payload)
-            return route.fulfill(json=dict(ok=True, gameOnly=True, enabled=False, active=False))
+            if action=='oc-stage':
+                return route.fulfill(json=dict(ok=True, reboot=True))
+            return route.fulfill(json=dict(ok=True, supported=True, gameOnly=True, enabled=self.enabled,
+                                           canEnable=not self.enabled, canDisable=self.enabled, active=False))
         if not action.startswith('video-driver'):
             return route.fulfill(json=dict(ok=True, sessions=[]) if action == 'sessions' else dict(ok=False))
         self.calls.append(payload)
@@ -202,6 +206,34 @@ def check(page, host, preview):
         if height == '1080' and preview:
             page.screenshot(path=str(preview))
 
+    # Even with the game clock enabled, a normal test runs immediately.
+    assert host.tasks() == ['status','1080','720']
+    assert not [r for r in host.calls if r['action'].startswith('oc-') and r['action']!='oc-startup']
+    host.enabled=False
+    pad('right right right')
+    selected(TEST+'clock')
+    pad('a')
+    page.locator('#modal-title',has_text='Spieltakt ausgeschaltet').wait_for()
+    assert 'System → Konsole → Übertaktung' in page.inner_text('#popup p')
+    assert page.locator('#popup [data-action="os:oc-status"]').count()==1
+    assert not page.locator('#popup [data-action="os:oc-on"]').count()
+    assert host.tasks()==['status','1080','720']
+    pad('b')
+    host.enabled=True
+    page.locator('[data-action="os:video-driver"]').first.click()
+    page.locator('[data-action="os:video-driver:check"]').click()
+    selected(TEST+'1080')
+    pad('right right right a')
+    selected('os:gameclock:1080')
+    assert 'Zwei Neustarts' in page.inner_text('#popup p')
+    pad('right a')
+    page.locator('#modal-title',has_text='720p').wait_for()
+    selected('dismiss')
+    assert 'zweimal neu' in page.inner_text('#popup p')
+    pad('right a')
+    selected(TEST+'1080')
+    assert host.tasks()[-2:]==['status','720']
+
     host.fault = True
     pad('a')
     fault = page.locator('#zge-result .zge-fault')
@@ -285,6 +317,19 @@ def check(page, host, preview):
     fit()
     assert not [c for c in host.calls if c['action'].startswith('oc-') and
                 c['action'] not in ('oc-status', 'oc-startup')], host.calls
+    previous=host.tasks()
+    pad('right right right a')
+    selected('os:gameclock:1080')
+    pad('a')
+    page.locator('[data-action="os:gameclock:boost"]').wait_for()
+    selected('dismiss')
+    assert 'Datenverlust' in page.inner_text('#popup p')
+    assert not [r for r in host.calls if r['action']=='oc-stage']
+    pad('right right a')
+    page.locator('#popup',has_text='ZOCKO startet neu').wait_for()
+    assert [r for r in host.calls if r['action']=='oc-stage']==[
+        dict(action='oc-stage',confirm='yes',kind='benchmark',id='1080')]
+    assert host.tasks()==previous
     assert not errors, errors
     print('OK · ZGE-Automatik, P95 und Render-FPS, Taktmessung, Zink-Hinweis und beide Lasttests mit Controller')
 

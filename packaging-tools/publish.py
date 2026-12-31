@@ -333,6 +333,8 @@ def publish(tag, files, beta):
            "- Auf der vorhandenen Karte **System → Softwareupdate → Beta → Jetzt prüfen** wählen. Aus einem laufenden Taktversuch vorher normal neu starten.\n"
            "- In Bibliothek, Retro, Game Center, Store und Cloud die Suchzeile antippen oder mit Y öffnen. Start oder Suchen markiert den ersten Treffer in der aktuellen Rubrik. B verwirft den Text.\n"
            "- Pi 5 · Für die Treiberautomatik genügt der 1080p-Kurztest. 720p und Lasttest sind optional. Die Anzeige nennt Runde, Treiber und bei einem Sicherheitsstopp den Grund. Die Bildzeit wird als „kürzer“ oder „länger“ als beim Werkstreiber angezeigt.\n"
+           "- 1080p und 720p starten direkt. Der separate Spieltakt-Test aus dem Werkstakt zeigt das Ergebnis nach der Rückkehr erneut.\n"
+           "- Pi 5 · Unter Übertaktung gilt der optionale Dauerboost auch im Menü. Keine Taktfrage und kein Neustart nach Spielende. Beim Einschalten nach sauberer Abschaltung folgt ein zusätzlicher Startschritt. Für Updates mit Werkstakt neu starten. Die Wahl bleibt gespeichert. Nur mit aktiver Kühlung, stabiler Stromversorgung und Sicherung testen. Abstürze und Datenverlust sind möglich.\n"
            "- System → Konsole → Grafik & Leistung zeigt den aktuellen Pi-Start und den letzten erfassten Systemlauf. Frühe Fehlstarts vor ZOCKO bleiben unsichtbar.\n"
            "- Signierte USB-Entwicklungsfassungen bleiben für diese Beta ohne Testpass spielbar. Premium-Vollversionen benötigen weiterhin eine Freischaltung.\n"
            "- [Testanleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.32/os/README.md#grafik-und-takt-am-raspberry-pi-5) · [Wechsel von 0.12.22 oder 0.12.23](https://github.com/NexoWatt/ZOCKO/blob/v0.12.32/os/android/README.md)\n"
