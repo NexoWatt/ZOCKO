@@ -167,11 +167,17 @@ class LiveTest(unittest.TestCase):
     def check_signed_pi_install_and_launch(self,archive,game_id,version,title,*,free):
         from contextlib import nullcontext
         import premium_service,shutil,studio_games as games,zipfile
+        # Match the actual launcher's home-relative game store, including
+        # executables that are not named ASCHORBIT.
+        self.enterContext(patch.object(zocko_os,'_ZGE_HOME',self.home))
+        self.enterContext(patch.object(native_games,'STORE',self.home/'.local/share/zocko-native'))
         session,legacy=self.aschorbit_pi()
+        native_games.os.environ['HOME']=str(self.home)
         key='zg-'+game_id if free else game_id
         root=legacy.parent/key
         usb=self.home/'ROMs'
-        package=usb/'ZOCKO-Spiele'/f'{game_id}-aarch64.zgame'
+        name='KARDYRON-1.0.1-Pi5.zgame' if game_id=='kardyron' else f'{game_id}-aarch64.zgame'
+        package=usb/'ZOCKO-Spiele'/name
         package.parent.mkdir(parents=True)
         with zipfile.ZipFile(archive) as z, \
                 z.open('ROMs/ZOCKO-Spiele/'+package.name) as src,package.open('xb') as dest:
@@ -193,8 +199,27 @@ class LiveTest(unittest.TestCase):
         argv=games.command(root,games.installed(root,'aarch64').meta)
         local,env=games.launch(argv,session)
         self.assertEqual((local,env['ZOCKO_GAME_ID'],env['ZOCKO_GAME_VERSION']),(root,game_id,version))
+        if game_id=='kardyron':
+            self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),None))
+            self.assertNotIn('ZOCKO_KARDYRON_QUALITY',env)
+            for enabled in (True,False):
+                access['active']=enabled
+                _,env=games.launch(argv,session)
+                cmd,child=zocko_os._zge_prepare(tuple(argv),None,argv,env,[])
+                self.assertEqual(child.get('ZOCKO_KARDYRON_QUALITY'),'1' if enabled else None)
+                self.assertEqual(child['ZGE_DRIVER'],'0.4.2')
+                with patch.object(live,'os',native_games.os):
+                    observer=live.create(tuple(cmd),child,None)
+                self.assertEqual(observer.title,title)
+                driver._ended(observer.token,0)
+            return
         self.assertEqual(driver._target(argv,None,driver._godot_game(env,argv)),('native:'+key,('gles',),720))
         self.check_aschorbit(argv,env,title)
+
+    @unittest.skipUnless(os.getenv('ZOCKO_KARDYRON_FREE_ZIP'),'Separate KARDYRON 1.0.1 package not provided')
+    def test_kardyron_free_signed_pi_install_and_launch(self):
+        self.check_signed_pi_install_and_launch(os.environ['ZOCKO_KARDYRON_FREE_ZIP'],
+                                               'kardyron','1.0.1','KARDYRON',free=True)
 
     @unittest.skipUnless(os.getenv('ZOCKO_ASCHORBIT_ZIP'),'Private ASCHORBIT 0.3.4 package not provided')
     def test_aschorbit_signed_pi_install_and_launch(self):

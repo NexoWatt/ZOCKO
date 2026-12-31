@@ -218,5 +218,79 @@ class ProDriver(unittest.TestCase):
         (self.node/'uevent').write_text('HID_ID=0005:057E\nHID_UNIQ=unknown')
         self.assertFalse(pro_recovery.stalled(self.node))
 
+
+class WirelessDriver(unittest.TestCase):
+    def setUp(self):
+        self.bus = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(pro_recovery, 'BUS', self.bus))
+        self.probe = self.bus / 'drivers_probe'
+        self.probe.touch()
+        self.devices = self.bus / 'devices'
+        self.devices.mkdir()
+        self.seen = {}
+
+    def pad(self, product='09CC', peer='02:aB:00:00:00:0f'):
+        node = self.devices / f'0005:054C:{product}.00AC'
+        node.mkdir()
+        (node / 'uevent').write_text(f'HID_ID=0005:0000054C:0000{product}\nHID_UNIQ={peer}\n')
+        return node
+
+    def test_only_verified_ds4_ids_once_per_attachment(self):
+        for product in ('05C4', '09CC'):
+            with self.subTest(product=product):
+                node = self.pad(product)
+                pro_recovery.tick(self.seen, 1)
+                pro_recovery.tick(self.seen, 10)
+                self.assertEqual(self.probe.read_text(), '')
+                pro_recovery.tick(self.seen, 11)
+                self.assertEqual(self.probe.read_text(), node.name)
+                self.probe.write_text('')
+                pro_recovery.tick(self.seen, 99)
+                self.assertEqual(self.probe.read_text(), '')
+                (node / 'uevent').unlink()
+                node.rmdir()
+                pro_recovery.tick(self.seen, 100)
+                self.assertFalse(self.seen)
+
+    def test_skip_wrong_id_or_ambiguous_address(self):
+        node = self.pad()
+        uevent = node / 'uevent'
+        valid = uevent.read_text()
+        for bad in (valid.replace('09CC', '05C4'), valid.replace('054C', '1234'),
+                    valid + 'HID_UNIQ=12:13:14:15:16:17\n', valid + valid,
+                    valid + 'DRIVER=playstation\n', valid.replace('02:aB:00:00:00:0f', '00:00:00:00:00:00'),
+                    valid.replace('02:aB:00:00:00:0f', 'ff:ff:ff:ff:ff:ff')):
+            uevent.write_text(bad)
+            self.assertFalse(pro_recovery.stalled(node))
+        uevent.write_text(valid)
+        self.assertTrue(pro_recovery.stalled(node))
+        for name in ('0003:054C:09CC.0001', '0005:054C:0CE6.0001', '0005:1234:09CC.0001'):
+            other = self.devices / name
+            other.mkdir()
+            (other / 'uevent').write_text(valid)
+            self.assertFalse(pro_recovery.stalled(other))
+            self.assertFalse(pro_recovery.stalled(node))
+            (other / 'uevent').write_text('HID_UNIQ=02-AB-00-00-00-0F\n')
+            self.assertFalse(pro_recovery.stalled(node))
+            (other / 'uevent').write_text('HID_UNIQ=02:AB:00:00:00:04\n')
+            self.assertTrue(pro_recovery.stalled(node))
+
+    def test_skip_partial_interfaces_and_recheck_after_grace(self):
+        node = self.pad()
+        for name in ('driver', 'hidraw', 'input', 'leds', 'power_supply'):
+            pro_recovery.tick(self.seen, 1)
+            (node / name).mkdir()
+            pro_recovery.tick(self.seen, 11)
+            self.assertFalse(self.seen)
+            (node / name).rmdir()
+        pro_recovery.tick(self.seen, 12)
+        uevent = node / 'uevent'
+        uevent.write_text(uevent.read_text().replace('00:0f', '00:0e'))
+        pro_recovery.tick(self.seen, 22)
+        self.assertEqual(self.probe.read_text(), '')
+        with patch.object(pro_recovery, '_candidate', side_effect=[self.seen[node][0], None]):
+            pro_recovery.tick(self.seen, 32)
+        self.assertEqual(self.probe.read_text(), '')
+
 if __name__ == '__main__':
     unittest.main()

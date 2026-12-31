@@ -101,6 +101,33 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual(pads[0]["id"], before)
         self.assertEqual(len({p["id"] for p in pads}), 3)
 
+    def test_wireless_controller_reappears_with_guide_motion_touch_and_game_nodes(self):
+        def attach(event, joined, hid, **options):
+            base = self.add(event, bus=5, serial="00:00:00:00:00:00", **options)
+            node = hid / "input" / f"input{joined}"
+            node.parent.mkdir(parents=True, exist_ok=True)
+            base.rename(node)
+            base.symlink_to(node)
+            (node / "device").symlink_to(hid)
+            (hid / "uevent").write_text("HID_UNIQ=01:02:03:04:05:AB\n")
+
+        hid = self.root / "0005:054C:09CC.0004"
+        attach(4, 20, hid, keys=(304, 316), axes=())
+        attach(5, 21, hid, keys=(), axes=range(6))
+        attach(6, 22, hid, keys=(272, 330), axes=(0, 1, 53, 54))
+        first, = ps.snapshot()
+        attach(9, 23, hid)
+        game, = ps.snapshot(refresh=True)
+        self.assertEqual(game["id"], first["id"])
+        self.assertEqual(game["address"], "01:02:03:04:05:AB")
+        self.assertEqual(ps.by_path(), {"/dev/input/event9": 1})
+        self.assertFalse(any(key.startswith("_") for key in game))
+        # A separate HID with the same placeholder identity is not a sibling.
+        attach(1, 24, self.root / "0005:054C:09CC.0005", keys=(304, 316), axes=())
+        one, two = ps.snapshot(refresh=True)
+        self.assertEqual((one["path"], two["path"]), ("/dev/input/event9", "/dev/input/event1"))
+        self.assertNotEqual(one["id"], two["id"])
+
     def test_two_same_name_pro_pads_with_motion_nodes_and_reversed_reconnect(self):
         # Synthetic HID identities, not an assumed vendor or product ID.
         pair = dict(vendor=0x1234, product=0x5678, name='Pro Controller', bus=5)

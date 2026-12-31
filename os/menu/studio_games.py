@@ -479,4 +479,17 @@ def launch(argv,session):
         env.update(SDL_APP_ID="ZockoKipu",SDL_VIDEO_X11_WMCLASS="ZockoKipu")
     if m["runtime"]=="godot":
         env.update(aschorbit.godot_environment(session,m["arch"],store.HOME))
+    # The Godot environment copies desktop variables. Set the optional
+    # graphics hint last, only from this launch's verified local status.
+    env.pop("ZOCKO_KARDYRON_QUALITY", None)
+    if (m["id"] == "kardyron" and m["entry"] == "KARDYRON" and m["runtime"] == "godot"
+            and m["access"] == "free" and m["channel"] == "release"
+            and number(m["version"]) >= (1, 0, 1)):
+        try:
+            active = store._premium_access()
+        except Exception:
+            # Even a broken optional service must not interrupt free gameplay.
+            active = False
+        if active is True:
+            env["ZOCKO_KARDYRON_QUALITY"] = "1"
     return root,env

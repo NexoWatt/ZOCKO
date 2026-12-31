@@ -201,7 +201,8 @@ def check(browser, source):
         elif action == "bt-forget":
             pad.update(paired=False, connected=False)
         elif action in ("bt-connect", "bt-disconnect"):
-            pad.update(connected=action == "bt-connect")
+            target = next(d for d in state["devices"] if d["id"] == payload["id"])
+            target.update(connected=action == "bt-connect")
         else:
             errors.append(str(payload))
         route.fulfill(json=state)
@@ -372,6 +373,19 @@ def check(browser, source):
         assert "Eingabe ausstehend" in pending.nth(2).inner_text()
         assert panel.locator("#bt-live").inner_text().split()[1]=="1"
     assert before==[p for p in calls if p["action"] in ("bt-connect","bt-disconnect","bt-pair","bt-forget")]
+    # A missing PS4-style pad can be retried from its reserved seat. Never
+    # disconnect player 1 or treat the failed seat as a usable gamepad.
+    pro[1]["name"]="Wireless Controller"
+    second.get_by_text("Wireless Controller",exact=False).wait_for()
+    assert not panel.locator(".bt-slot.current:has-text('Wireless Controller')").count()
+    second.tap()
+    button("connect").wait_for()
+    assert button("connect").inner_text()=="Eingabe verbinden"
+    button("connect").tap()
+    second.wait_for()
+    assert [p for p in calls if p["action"] in ("bt-connect","bt-disconnect","bt-pair","bt-forget")]==before+[{"action":"bt-connect","id":KEYS}]
+    assert panel.locator("#bt-live").inner_text().split()[1]=="1"
+    pro[1]["name"]="Pro Controller"
     gamepad("b")
     second.tap()
     assert button("connect").inner_text()=="Eingabe verbinden"
