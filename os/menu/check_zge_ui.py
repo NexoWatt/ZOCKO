@@ -24,7 +24,7 @@ def report(source, height, fault=False):
         probe = runpy.run_path(str(source / 'os/zge/zge-test'))
     finally:
         sys.path[:] = old
-    samples = {'gles': (4000, 3900, 3600), 'vulkan': (5000, 5050, 5250),
+    samples = {'gles': (4000, 3900, 2800), 'vulkan': (5000, 5050, 7950),
                'zink': (6100, 6150, 6100)}
     sensor = dict(temp_c=52, throttled=0, available_mib=1024, arm_measured_mhz=2380, cpu_mhz=2400, v3d_mhz=960)
     rows = []
@@ -84,7 +84,10 @@ class Host:
             self.status = dict(ok=True, running=False, height=task, stress=False,
                                lines=self.failure if self.fault else self.samples[task])
             if self.fault == 'fallback':
-                self.status['lines'] = ['OpenGL ES 10.00 / 9.00 / 7.00 ms · ZGE -30.0 % zu Werk']
+                self.status['lines'] = ['OpenGL ES 10.00 / 9.00 / 7.00 ms · ZGE -30.0 % zu Werk',
+                                        'Vulkan 10.00 / 9.00 / 15.90 ms · ZGE +59.0 % zu Werk',
+                                        'GLES über Zink 10.00 / 9.00 / 10.00 ms · ZGE +0.0 % zu Werk',
+                                        'Vulkan · Fehler <img src=x>']
         elif task in ('stress720', 'stress1080'):
             self.status = dict(ok=True, running=True, height=task[6:], stress=True, elapsed=72, lines=[],
                                phase='Runde 1 · Vulkan · Basis <img src=x>', step=4)
@@ -122,6 +125,20 @@ def check(page, host, preview):
 
     def selected(action):
         page.locator('#popup .sel[data-action="' + action + '"]').wait_for()
+
+    def comparisons():
+        for key, text, color in [('lower','30 % kürzer','rgb(120, 239, 161)'),
+                                 ('higher','59 % länger','rgb(255, 179, 91)'),
+                                 ('same','gleich','rgb(206, 211, 227)')]:
+            cell=page.locator('#zge-result .'+key)
+            assert cell.text_content()==text
+            assert cell.evaluate('e=>getComputedStyle(e).color')==color
+
+    def failure():
+        cell=page.locator('#zge-result .zge-fault')
+        assert cell.inner_text().startswith('Messfehler · ')
+        assert cell.evaluate('e=>getComputedStyle(e).color')=='rgb(255, 158, 174)'
+        assert page.locator('#zge-result img').count()==0
 
     def fit():
         # Include both compact handheld layouts and TV aspect ratios.
@@ -173,9 +190,7 @@ def check(page, host, preview):
         assert table.locator('thead th').all_text_contents() == ['Grafik', 'Werk', 'Basis', 'ZGE', 'ZGE zu Werk']
         assert table.locator('tbody th').all_text_contents() == ['OpenGL ES', 'Vulkan', 'GLES über Zink']
         assert table.locator('.zge-fps td').count() == 9
-        assert table.locator('.lower').text_content() == '10 % kürzer'
-        assert table.locator('.higher').text_content() == '5 % länger'
-        assert table.locator('.same').text_content() == 'gleich'
+        comparisons()
         assert 'Kürzere P95-Bildzeiten sind besser.' in page.inner_text('#popup p')
         assert table.locator('tbody tr').first.locator('td').first.text_content() == (
             '4,00 ms' if height == '720' else '8,00 ms')
@@ -191,8 +206,8 @@ def check(page, host, preview):
     pad('a')
     fault = page.locator('#zge-result .zge-fault')
     fault.wait_for()
-    assert fault.inner_text() == 'GLES über Zink · Basis · EGL-Start fehlgeschlagen'
-    assert page.locator('#zge-result img').count() == 0
+    assert fault.inner_text() == 'Messfehler · GLES über Zink · Basis · EGL-Start fehlgeschlagen'
+    failure()
     assert page.locator('#zge-result .zge-fps td').count() == 6
     fit()
 
@@ -264,7 +279,10 @@ def check(page, host, preview):
     host.fault = 'fallback'
     pad('a')
     page.locator('#zge-result',has_text='30 % kürzer').wait_for()
-    assert '-30' not in page.inner_text('#zge-result')
+    assert '-30' not in page.inner_text('#zge-result') and '+59' not in page.inner_text('#zge-result')
+    comparisons()
+    failure()
+    fit()
     assert not [c for c in host.calls if c['action'].startswith('oc-') and
                 c['action'] not in ('oc-status', 'oc-startup')], host.calls
     assert not errors, errors

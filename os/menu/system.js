@@ -72,26 +72,37 @@ const osVideoDriver=(()=>{
      data=>display(data,!!mode));
  }
  function resultView(lines){
+   const metric=/^(OpenGL ES|Vulkan|GLES über Zink) +(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) ms · ZGE ([+-]?\d+(?:\.\d+)?) % zu Werk$/;
+   const rate=/^Render-FPS +(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?)$/;
+   const tone=change=>change<0?'lower':change>0?'higher':'same';
    const comparison=change=>change===0?'gleich':
      String(Math.abs(change)).replace('.',',')+' % '+(change<0?'kürzer':'länger');
-   const explain=line=>esc(line.replace(/ · ZGE ([+-]?\d+(?:\.\d+)?) % zu Werk$/,
-      (_,value)=>' · ZGE-Bildzeit gegenüber Werk '+comparison(Number(value))));
-   const fallback=()=>lines.map(line=>'<div>'+explain(line)+'</div>').join('');
+   const fault=line=>'Messfehler · '+esc(line);
+   const fallback=()=>lines.map(line=>{
+     const hit=metric.exec(line);
+     if(hit){
+       const change=Number(hit[5]);
+       return '<div>'+esc(line.split(' · ZGE ')[0])+' · ZGE zu Werk <span class="'+tone(change)+'">'+comparison(change)+'</span></div>';
+     }
+     if(/^(OpenGL ES|Vulkan|GLES über Zink|Render-FPS)\b/.test(line)&&!rate.test(line))
+       return '<div class="zge-fault">'+fault(line)+'</div>';
+     return '<div>'+esc(line)+'</div>';
+   }).join('');
    if(!lines[0]?.startsWith('P95 in ms')||lines.length<6)return fallback();
    const num=value=>esc(value.replace('.',','));
    const cells=(values,unit)=>values.map(t=>'<td>'+num(t)+'<small>'+unit+'</small></td>').join('');
    let body='';
    for(let i=1;i<lines.length-2;i++){
-     const hit=/^(OpenGL ES|Vulkan|GLES über Zink) +([\d.]+) \/ ([\d.]+) \/ ([\d.]+) ms · ZGE ([+-]?\d+(?:\.\d+)?) % zu Werk$/.exec(lines[i]);
+     const hit=metric.exec(lines[i]);
      if(!hit){
-       body+='<tr><td class="zge-fault" colspan="5">'+explain(lines[i])+'</td></tr>';
+       body+='<tr><td class="zge-fault" colspan="5">'+fault(lines[i])+'</td></tr>';
        continue;
      }
-     const fps=/^Render-FPS +([\d.]+) \/ ([\d.]+) \/ ([\d.]+)$/.exec(lines[++i]);
+     const fps=rate.exec(lines[++i]);
      if(!fps)return fallback();
-     const change=Number(hit[5]),tone=change<0?'lower':change>0?'higher':'same';
+     const change=Number(hit[5]);
      body+='<tr><th scope="rowgroup" rowspan="2">'+esc(hit[1])+'</th>'+cells(hit.slice(2,5),' ms')+
-       '<td rowspan="2" class="'+tone+'">'+comparison(change)+'</td></tr>'+
+       '<td rowspan="2" class="'+tone(change)+'">'+comparison(change)+'</td></tr>'+
        '<tr class="zge-fps">'+cells(fps.slice(1),' FPS')+'</tr>';
    }
    return '<table aria-label="P95-Bildzeiten und Render-FPS"><thead><tr><th>Grafik</th><th>Werk</th><th>Basis</th><th>ZGE</th><th>ZGE zu Werk</th></tr></thead><tbody>'+

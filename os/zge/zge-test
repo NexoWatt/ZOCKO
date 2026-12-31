@@ -69,7 +69,13 @@ def decode(info,stderr,api,mode,height,n,heavy=False):
         raise Invalid('Treiberkennung oder Optimierung nicht bestätigt')
     return dict(measurement=info,statistics=stats(t),driver_log=[x for x in stderr.splitlines() if x.startswith('ZGE ')][:20])
 
-def command(api,mode,height,n,cache,heavy=False,dri=False):
+def local_x11():
+    # Only permit the dedicated console server, never a remote DISPLAY.
+    return (ZOCKO and os.environ.get('DISPLAY')==':0' and
+            os.environ.get('XDG_SESSION_TYPE')=='x11' and
+            os.environ.get('XAUTHORITY')=='/run/user/1000/Xauthority')
+
+def command(api,mode,height,n,cache,heavy=False,route='kopper'):
     name='vkprobe' if api=='vulkan' else 'glprobe'
     binary=ROOT/'bin'/name
     if binary.resolve()!=binary or hashlib.sha256(binary.read_bytes()).hexdigest()!=PROBES[name]:
@@ -95,7 +101,12 @@ def command(api,mode,height,n,cache,heavy=False,dri=False):
         env.update(MESA_LOADER_DRIVER_OVERRIDE='zink',GALLIUM_DRIVER='zink')
         if ZOCKO:args[1:1]=['--preload',str(lib/'libvulkan.so.1')]
         if 'VK_DRIVER_FILES' in env:env['VK_ICD_FILENAMES']=env['VK_DRIVER_FILES']
-        if dri:env['LIBGL_KOPPER_DISABLE']='1'
+        if route=='dri3':env['LIBGL_KOPPER_DISABLE']='1'
+        elif route=='x11':
+            if not local_x11():raise Invalid('Kein lokales X11')
+            # glprobe tries EGL_PLATFORM_SURFACELESS_MESA first, then
+            # eglGetDisplay. Use local X11 for that second initialization.
+            env.update(EGL_PLATFORM='x11',LIBGL_KOPPER_DRI2='1')
     return args,env
 
 def missing_sensors(samples):
@@ -121,8 +132,8 @@ def monitor(pi,rows,stress=False):
             if s.get('sensor_reply') is True:detail=' Messdienst erreicht, Firmwarewert fehlt.'
         raise Stop('Lasttest gestoppt · '+', '.join(missing)+' nicht lesbar.'+detail)
 
-def launch(pi,api,mode,height,n,cache,rows,heavy=False,dri=False):
-    args,env=command(api,mode,height,n,cache,heavy,dri)
+def launch(pi,api,mode,height,n,cache,rows,heavy=False,route='kopper'):
+    args,env=command(api,mode,height,n,cache,heavy,route)
     monitor(pi,rows,heavy)
     with subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env) as p:
         deadline=time.monotonic()+30
@@ -175,11 +186,30 @@ def reason(error):
         if part in message:return label
     return 'Kein gültiges Ergebnis'
 
+def diagnostic(error):
+    """Only known probe stages and a four-digit EGL status may reach the TV."""
+    label=reason(error)
+    if label in ('Kein passendes Vulkan-Gerät','Vulkan-Loader fehlt','Vulkan-Gerät nicht verfügbar'):
+        return label
+    stage=re.search(r'glprobe: ([a-z0-9 ]+) \(egl 0x([0-9a-f]{4})\)',error.lower())
+    if stage:
+        step={'initialize egl':'Initialisierung', 'bind gles':'GLES-Anbindung',
+              'choose config':'Konfiguration', 'create pbuffer':'Bildpuffer',
+              'create gles3 context':'GLES-3-Kontext', 'make current':'Kontextaktivierung'}.get(stage[1])
+        if step:return f'EGL 0x{stage[2].upper()} · {step} fehlgeschlagen'
+    if 'no egl gles3 pbuffer configuration' in error.lower():
+        return 'EGL bietet keinen passenden GLES-3-Bildpuffer'
+    if 'gles identity unavailable' in error.lower():
+        return 'GLES-Treiber nicht erkennbar'
+    if 'wrong elf class' in error.lower() or 'error while loading shared libraries' in error.lower():
+        return 'Grafikbibliothek fehlt oder passt nicht'
+    return label
+
 def evaluate(runs,api,count):
     rows=[r for r in runs if r['api']==api]
     bad=next((r for r in rows if 'error' in r),None)
     if bad:
-        detail=SHORT[bad['mode']]+' · '+reason(bad['error'])
+        detail=SHORT[bad['mode']]+' · '+diagnostic(bad['error'])
         return dict(ok=False,text=LABELS[api]+' · '+detail)
     groups={m:[r for r in rows if r['mode']==m] for m in MODES}
     if not count or any(len(group)!=count for group in groups.values()):
@@ -212,23 +242,26 @@ def suite(pi,options,folder):
     report=folder/'bericht.json'
     save(report,out)
     cycles=0
-    dri=False
+    zink_route='kopper'
     disabled=set()
     with tempfile.TemporaryDirectory(prefix='zge-bench-') as name:
         def run(api,mode):
             row=dict(api=api,mode=mode,cycle=cycles+1,sensors=[])
             out['runs'].append(row)
             cache=Path(name)/mode/api
+            if api=='zink':
+                row['route']=zink_route
+                cache=cache/zink_route
             cache.mkdir(parents=True,exist_ok=True)
             print('ZGE_PROGRESS',cycles+1,api,mode,file=sys.stderr,flush=True)
             print(LABELS[api],NAMES[mode],flush=True,file=sys.stderr)
             try:
                 row.update(launch(pi,api,mode,options.height,options.frames,cache,row['sensors'],
-                                  stress,dri and api=='zink'))
+                                  stress,zink_route if api=='zink' else 'kopper'))
             except (OSError,ValueError) as exc:
                 row['error']=str(exc)
                 if stress and cycles:
-                    raise Stop('Lasttest gestoppt · '+LABELS[api]+' · '+SHORT[mode]+' · '+reason(row['error']))
+                    raise Stop('Lasttest gestoppt · '+LABELS[api]+' · '+SHORT[mode]+' · '+diagnostic(row['error']))
             except (Stop,KeyboardInterrupt) as exc:
                 row['error']=str(exc) or 'Abgebrochen'
                 raise
@@ -238,23 +271,24 @@ def suite(pi,options,folder):
             while True:
                 for api in apis:
                     if api in disabled:continue
-                    for mode in order(cycles):
-                        row=run(api,mode)
-                        if 'error' not in row:continue
-                        if (api=='zink' and cycles==0 and not dri and
-                                reason(row['error']) in ('EGL-Start fehlgeschlagen',
-                                                       'Falscher Renderer oder Softwaregrafik')):
-                            # DRI3 can open the same Zink driver without Kopper.
-                            # Redo this entire API to avoid mixing launch paths.
-                            dri=True
-                            out['zink_before_retry']=[r for r in out['runs'] if r['api']=='zink']
-                            out['runs']=[r for r in out['runs'] if r['api']!='zink']
-                            for other in order(cycles):
-                                if 'error' in run(api,other):break
+                    while True:
+                        for mode in order(cycles):
+                            row=run(api,mode)
+                            if 'error' in row:break
+                        else:break
+                        # Only retry a startup failure in round one. Discard
+                        # the entire affected API so no two paths are mixed.
+                        if (api!='zink' or cycles!=0 or reason(row['error']) not in
+                                ('EGL-Start fehlgeschlagen','Falscher Renderer oder Softwaregrafik',
+                                 'Kein passendes Vulkan-Gerät','Vulkan-Gerät nicht verfügbar')):
                             break
-                        # No complete comparison can be recovered for this
-                        # API. Don't relaunch a hung or broken renderer.
-                        break
+                        if zink_route=='kopper':
+                            previous,zink_route='zink_before_retry','dri3'
+                        elif zink_route=='dri3' and local_x11() and 'initialize egl' in row['error'].lower():
+                            previous,zink_route='zink_before_x11','x11'
+                        else:break
+                        out[previous]=[r for r in out['runs'] if r['api']=='zink']
+                        out['runs']=[r for r in out['runs'] if r['api']!='zink']
                     rows=[r for r in out['runs'] if r['api']==api]
                     if any('error' in r for r in rows):
                         disabled.add(api)
@@ -281,7 +315,7 @@ def suite(pi,options,folder):
             save(report,out)
             raise
     out.update(rounds_completed=cycles,duration_seconds=round(time.monotonic()-started,1))
-    if 'zink' in apis:out['zink_route']='dri3' if dri else 'kopper'
+    if 'zink' in apis:out['zink_route']=zink_route
     out['summary']={api:evaluate(out['runs'],api,cycles) for api in apis}
     out['complete']=all(r['ok'] for r in out['summary'].values())
     save(report,out)
@@ -293,21 +327,22 @@ def display(result):
         lines.append(api['text'])
         if api['ok']:lines.append('Render-FPS   '+' / '.join(f"{api['render_fps'][m]:.1f}" for m in MODES))
     sensors=[s for r in result['runs'] for s in r['sensors']]
-    def peak(key):
+    def peak(key,unit=' MHz'):
         value=max((s[key] for s in sensors if s.get(key) is not None),default=None)
-        return '–' if value is None else str(round(value))
-    lines.append('Max. · ARM '+peak('arm_measured_mhz')+' MHz · CPU-Soll '+peak('cpu_mhz')+
-                 ' MHz · V3D '+peak('v3d_mhz')+' MHz · '+peak('temp_c')+' °C')
+        return 'nicht lesbar' if value is None else str(round(value))+unit
+    lines.append('Max. · ARM '+peak('arm_measured_mhz')+' · CPU-Soll '+peak('cpu_mhz')+
+                 ' · V3D '+peak('v3d_mhz')+' · '+peak('temp_c',' °C'))
     missing=missing_sensors(sensors)
     state=', '.join(missing)+' nicht lesbar' if missing else 'Schutzwerte erfasst'
     total=len(result['summary'])
     measured=sum(a['ok'] for a in result['summary'].values())
     if measured<total:state=f'{measured}/{total} Grafikwege · '+state
+    if result.get('zink_route')=='x11':state+=' · Zink/X11-Versuch'
     title='Lasttest · ' if result['settings'].get('stress') else ''
     cycles=result['rounds_completed']
     rounds='1 Runde' if cycles==1 else f'{cycles} Runden'
     lines.append(f"{title}{rounds} · {result['duration_seconds']:.0f} s · {state}")
-    return [line[:95] for line in lines]
+    return [line[:140] for line in lines]
 
 def main():
     parser=argparse.ArgumentParser(description='ZGE 0.3.0 · Spieleunabhängiger 3D-Test für Raspberry Pi 5')

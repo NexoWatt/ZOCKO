@@ -245,7 +245,7 @@ class Processes(unittest.TestCase):
         self.assertEqual(self.pi.sample.call_count,4)
 
     def test_heavy_process_and_dri(self):
-        args,env=probe.command("zink","base",720,120,CACHE,True,True)
+        args,env=probe.command("zink","base",720,120,CACHE,True,"dri3")
         self.assertEqual(args[-1],"--heavy")
         self.assertEqual(env["MESA_LOADER_DRIVER_OVERRIDE"],"zink")
         self.assertEqual(env["GALLIUM_DRIVER"],"zink")
@@ -300,7 +300,7 @@ class Suite(unittest.TestCase):
         self.saved, self.calls = [], []
         self.stderr=io.StringIO()
 
-    def result(self, pi, api, mode, h, n, cache, rows, heavy=False, dri=False):
+    def result(self, pi, api, mode, h, n, cache, rows, heavy=False, route="kopper"):
         self.calls.append((api, mode, cache))
         rows.append(SAFE.copy())
         return probe.decode(frame(api, h, n, heavy), marker(api, mode), api, mode, h, n, heavy)
@@ -322,7 +322,7 @@ class Suite(unittest.TestCase):
         self.assertTrue(out["complete"])
         self.assertEqual(out["manifest"], probe.DIGEST)
         self.assertEqual(len(out["runs"]), 27)
-        self.assertEqual(self.calls, [(api, mode, CACHE/mode/api) for i in range(3)
+        self.assertEqual(self.calls, [(api, mode, CACHE/mode/api/'kopper' if api=='zink' else CACHE/mode/api) for i in range(3)
                                       for api in probe.APIS for mode in probe.order(i)])
         self.assertEqual([len(s["runs"]) for s in self.saved], [0,9,18,27])
         messages=self.stderr.getvalue().splitlines()
@@ -388,6 +388,28 @@ class Suite(unittest.TestCase):
         self.assertFalse(out["summary"]["gles"]["monitoring_complete"])
         self.assertIn("Drosselungsstatus nicht lesbar",probe.display(out)[-1])
 
+    def test_egl_failure_names_the_stage_and_keeps_raw_log_private(self):
+        error="Start- oder Renderfehler 2 · glprobe: create GLES3 context (EGL 0x300a)\n<img src=x>"
+        failed=probe.evaluate([dict(mode="base",api="zink",error=error)],"zink",1)
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["text"],"GLES über Zink · Basis · EGL 0x300A · GLES-3-Kontext fehlgeschlagen")
+        self.assertIn("Initialisierung",probe.diagnostic("glprobe: initialize EGL (EGL 0x3001)"))
+        self.assertNotIn("secret",probe.diagnostic("glprobe: secret path (EGL 0x3001)"))
+        self.assertIn("Bildpuffer",probe.diagnostic("glprobe: no EGL GLES3 pbuffer configuration"))
+        self.assertEqual(probe.diagnostic("ZINK: failed to choose pdev\nglprobe: initialize EGL (EGL 0x3001)"),
+                         "Kein passendes Vulkan-Gerät")
+        self.assertIn("GLES-Treiber",probe.diagnostic("glprobe: GLES identity unavailable"))
+
+    def test_unknown_clocks_are_identified_and_never_replaced_by_targets(self):
+        out=self.run_suite()
+        for row in out["runs"]:
+            for sample in row["sensors"]:
+                sample.update(cpu_mhz=2800,arm_measured_mhz=None,v3d_mhz=None)
+        readings=probe.display(out)[-2]
+        self.assertIn("ARM nicht lesbar",readings)
+        self.assertIn("CPU-Soll 2800 MHz",readings)
+        self.assertIn("V3D nicht lesbar",readings)
+
     def test_fps_uses_total_time_and_p95_delta_uses_stock(self):
         def measured(*args):
             row=self.result(*args)
@@ -408,7 +430,7 @@ class Suite(unittest.TestCase):
         routes=[]
         def start(*args):
             routes.append((args[2],args[-1]))
-            if args[2]=="base" and not args[-1]:
+            if args[2]=="base" and args[-1]=="kopper":
                 raise probe.Invalid("glprobe: initialize EGL")
             return self.result(*args)
         out=self.run_suite(start)
@@ -416,9 +438,36 @@ class Suite(unittest.TestCase):
         self.assertEqual(out["zink_route"],"dri3")
         self.assertEqual(len(out["zink_before_retry"]),2)
         self.assertEqual(len(out["runs"]),9)
-        self.assertEqual(routes,[("stock",False),("base",False)]+[
-            (m,True) for i in range(3) for m in probe.order(i)])
+        self.assertEqual(routes,[("stock","kopper"),("base","kopper")]+[
+            (m,"dri3") for i in range(3) for m in probe.order(i)])
         self.assertTrue(out["summary"]["zink"]["ok"])
+
+    def test_zink_egl_retry_only_on_local_x11_with_matched_modes(self):
+        self.opts.api="all"
+        self.opts.rounds=3
+        def start(*args):
+            if args[1]=="zink" and args[2]=="base" and args[-1]!="x11":
+                raise probe.Invalid("glprobe: initialize EGL (EGL 0x3001)")
+            return self.result(*args)
+        self.pi.boot_profile=lambda:"werk"
+        with patch.object(probe,"ZOCKO",True), patch.dict(os.environ,
+                DISPLAY=":0", XDG_SESSION_TYPE="x11", XAUTHORITY="/run/user/1000/Xauthority"):
+            out=self.run_suite(start)
+            self.assertTrue(out["complete"])
+            self.assertEqual(out["zink_route"],"x11")
+            self.assertEqual(len(out["zink_before_x11"]),2)
+            self.assertEqual([r["route"] for r in out["runs"] if r["api"]=="zink"],["x11"]*9)
+            self.assertEqual(len(out["runs"]),27)
+            for mode in probe.MODES:
+                _,env=probe.command("zink",mode,1080,60,CACHE,route="x11")
+                self.assertEqual(env["EGL_PLATFORM"],"x11")
+                self.assertEqual(env["LIBGL_KOPPER_DRI2"],"1")
+                self.assertNotIn("LIBGL_KOPPER_DISABLE",env)
+                self.assertNotIn("LIBGL_ALWAYS_SOFTWARE",env)
+            with patch.dict(os.environ, DISPLAY="host:0"):
+                self.assertFalse(probe.local_x11())
+                with self.assertRaises(probe.Invalid):
+                    probe.command("zink","stock",1080,60,CACHE,route="x11")
 
     def test_zink_failure_does_not_leak_logs_or_mix_drivers(self):
         self.opts.api="all"

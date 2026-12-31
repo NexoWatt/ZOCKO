@@ -23,9 +23,10 @@
 #zge-result tbody tr:not(.zge-fps){border-top:1px solid var(--line)}
 #zge-result .zge-fps td{padding:.06em .56em .46em;color:#ced3e3}
 #zge-result small{font-size:.8em;color:var(--muted)}
-#zge-result .lower{color:var(--acid);font-weight:bold}
-#zge-result .higher,#zge-result .zge-fault{color:#ffce85}
-#zge-result .zge-fault{padding-block:.55em}
+#zge-result .lower{color:#78efa1;font-weight:bold}
+#zge-result .higher{color:#ffb35b;font-weight:bold}
+#zge-result .same{color:#ced3e3}
+#zge-result .zge-fault{padding-block:.55em;color:#ff9eae}
 #zge-result .zge-sensors{border-top:1px solid var(--line);margin:.2em 0;padding-top:.45em;font-weight:600}
 #zge-result .zge-running{display:grid;gap:.58em;padding:.9em 1em;border-radius:.72em;background:#252e42}
 #zge-result .zge-running strong{color:var(--acid)}
