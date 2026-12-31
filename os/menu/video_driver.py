@@ -23,7 +23,10 @@ RETRO = Path('/opt/zocko-retro/lib')
 SYSTEM = Path('/etc/zocko-id')
 DT = Path('/proc/device-tree/compatible')
 USER = 1000
-VERSION = '0.4.0'
+VERSION = '0.4.1'
+# The offscreen Mesa probe and automatic trial identity are unchanged by
+# the EGL presenter update. Preserve per-title crash guards across upgrades.
+PROFILE_VERSION = '0.4.0'
 EGL = Path('/usr/share/zocko/linux/zge-egl')
 SDL_EGL = EGL / 'sdl/libzge-egl.so'
 GODOT_EGL = EGL / 'glibc/libEGL.so.1'
@@ -53,7 +56,10 @@ def available():
         if not {'libvulkan_broadcom.so','dri/v3d_dri.so','dri/vc4_dri.so','dri/zink_dri.so','broadcom_icd.json','libgallium-25.0.7.so'} <= files.keys(): return False
         for name,digest in files.items():
             f=BUNDLE/name
-            if not _safe(f) or hashlib.sha256(f.read_bytes()).hexdigest()!=digest: return False
+            if not _safe(f): return False
+            # Keep validation on every launch without buffering all of Gallium.
+            with f.open('rb') as lib:
+                if hashlib.file_digest(lib,'sha256').hexdigest()!=digest: return False
         return all((RETRO/name).is_file() for name in ('ld-linux-aarch64.so.1','libEGL_mesa.so.0','libvulkan.so.1'))
     except (OSError,ValueError,TypeError,RuntimeError,AttributeError):
         return False
@@ -82,7 +88,7 @@ def _load(fd):
         if not stat.S_ISREG(st.st_mode) or st.st_size>1024: return {}
         try: d=json.loads(src.read(1025))
         except (ValueError,UnicodeError): return {}
-    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',VERSION) or d.get('mode') not in MODES: return {}
+    if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,VERSION) or d.get('mode') not in MODES: return {}
     if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing'): return {}
     if not isinstance(d['pending'],str) or not re.fullmatch(r'(?:[0-9a-f]{32})?',d['pending']): return {}
     if d['mode']!='stock' and (d['pending'] or d['reason']): return {}
@@ -288,7 +294,7 @@ def _reports():
                     if len(raw)!=st.st_size:
                         raise ValueError()
                     report=json.loads(raw)
-            if (report.get('version')!=VERSION or report.get('manifest')!=DIGEST
+            if (report.get('version') not in (PROFILE_VERSION,VERSION) or report.get('manifest')!=DIGEST
                     or report.get(field)!=value):
                 continue
             opts=report['settings']
@@ -370,7 +376,7 @@ def _automatic(fd,argv,game_id,orbit):
             _auto_info='Automatik · Zuletzt Werkstreiber. Kein eindeutiger Vorteil im 3D-Test.'
             return None
         choice=min(candidates,key=lambda m:max(s[m] for s in scores))
-        title=hashlib.sha256(os.fsencode(VERSION+'\0'+DIGEST+'\0'+key)).hexdigest()
+        title=hashlib.sha256(os.fsencode(PROFILE_VERSION+'\0'+DIGEST+'\0'+key)).hexdigest()
         token=secrets.token_hex(16)
         # Write BEFORE spawn. Power loss, a launch exception or a crash leaves
         # this title on stock. Never block another title or change its selection.

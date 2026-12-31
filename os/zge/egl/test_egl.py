@@ -18,6 +18,16 @@ BACKEND = r'''
 typedef void *Handle;
 typedef void (*Proc)(void);
 static int submitted, discarded, swapped, polled, waited, current = 1;
+static int short_waits, marks[8192];
+static long long ns = 1000000000;
+void advance(long long delta) { ns += delta; }
+int test_clock(int clock, long *ts)
+{
+    assert(clock == 1);
+    ts[0] = ns / 1000000000;
+    ts[1] = ns % 1000000000;
+    return 0;
+}
 Handle eglGetCurrentContext(void) { return current ? (Handle)1 : NULL; }
 unsigned eglMakeCurrent(Handle d, Handle w, Handle r, Handle c) { current = !!c; return 1; }
 unsigned eglReleaseThread(void) { current = 0; return 1; }
@@ -32,20 +42,30 @@ static const char *info(unsigned what)
 static Handle fence(unsigned condition, unsigned flags)
 {
     assert(condition == 0x9117 && flags == 0 && current);
-    ++submitted;
-    return (Handle)1;
+    if (getenv("FAIL_CREATE")) return NULL;
+    assert(submitted < 8192);
+    marks[submitted] = swapped;
+    return marks + submitted++;
 }
-static void release(Handle f) { assert(f && current); ++discarded; }
+static void release(Handle f) {
+    assert(f && current && *(int *)f > 0);
+    *(int *)f = -1;
+    ++discarded;
+}
 static unsigned wait_fence(Handle f, unsigned flags, unsigned long long timeout)
 {
     assert(current && f && !flags);
+    assert(*(int *)f == swapped - 2);
     if (!timeout) {
         ++polled;
         if (getenv("FAIL_WAIT")) return 0x911d;
         return getenv("FAST") ? 0x911a : 0x911b;
     }
-    assert(timeout == 1000000 && waited < polled);
+    assert((timeout == 1000000 || timeout == 250000) && waited < polled);
+    if (timeout == 250000) ++short_waits;
     ++waited;
+    if (getenv("FAIL_TIMED")) return 0x911d;
+    if (getenv("EXPIRE")) return 0x911b;
     return 0x911c;
 }
 Proc eglGetProcAddress(const char *name)
@@ -58,24 +78,27 @@ Proc eglGetProcAddress(const char *name)
 }
 int count(int i)
 {
-    int stats[] = {swapped, submitted, discarded, polled, waited};
+    int stats[] = {swapped, submitted, discarded, polled, waited, short_waits};
     return stats[i];
 }
 '''
 
 RUN = r'''
-import ctypes as c, os, sys, time
+import ctypes as c, os, sys
 egl = c.CDLL(sys.argv[1])
+egl.advance.argtypes = [c.c_longlong]
 egl.eglGetProcAddress.restype = c.c_void_p
 via = c.CFUNCTYPE(c.c_uint, c.c_void_p, c.c_void_p)(egl.eglGetProcAddress(b'eglSwapBuffers'))
 assert egl.eglGetProcAddress(b'glGetString') and not egl.eglGetProcAddress(b'nonexistent')
-for i in range(6):
-    if i == 3 and os.getenv('MEASURE'): time.sleep(1.02)
-    assert bool((egl.eglSwapBuffers if i % 2 else via)(1, 1)) == ('BAD_SWAP' not in os.environ)
+def frame(ns=16666667, surface=1):
+    egl.advance(ns)
+    swap = egl.eglSwapBuffers if egl.count(0) % 2 else via
+    assert bool(swap(1, surface)) == ('BAD_SWAP' not in os.environ)
+# FRAME_SEQUENCE
 assert egl.eglGetError() == 0x300e
 assert egl.eglMakeCurrent(1, None, None, None)
 assert egl.eglReleaseThread()
-print(*(egl.count(i) for i in range(5)))
+print(*(egl.count(i) for i in range(6)))
 '''
 
 
@@ -90,35 +113,98 @@ class Presenter(unittest.TestCase):
         subprocess.run(["cc", "-fPIC", "-shared", "-x", "c", "-", "-o", backend],
                        input=BACKEND, check=True, text=True)
         cls.lib = folder / 'libzge-egl.so'
-        cls.lib.write_bytes(build.compile_one(folder, str(backend), cc=['cc']))
+        cls.lib.write_bytes(build.compile_one(folder, str(backend), cc=['cc', '-Dclock_gettime=test_clock']))
 
-    def exercise(self, stats, **settings):
+    def exercise(self, stats, script="for i in range(6): frame()", **settings):
         env = dict(RENDERER="V3D 7.1.10.2", VERSION="OpenGL ES 3.1 Mesa", ZGE_OPT="1")
         env.update(settings)
-        run = subprocess.run([sys.executable, "-B", "-c", RUN, self.lib], env=env,
+        program = RUN.replace("# FRAME_SEQUENCE", script)
+        run = subprocess.run([sys.executable, "-B", "-c", program, self.lib], env=env,
                              capture_output=True, text=True, timeout=15)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout.strip(), stats)
+        if stats is not None:
+            self.assertEqual(run.stdout.strip(), stats)
         return run.stderr.splitlines()
 
     def test_busy_and_fast(self):
-        lines = self.exercise("6 5 5 3 3", MEASURE="1")
+        lines = self.exercise("6 5 5 3 3 0", "for i in range(6): frame(200000000)")
         self.assertEqual(lines[:2], ["ZGE-EGL api=GLES", "ZGE-EGL active opt=1"])
-        self.assertRegex(lines[2], r"^ZGE-EGL fps=[0-9]+\.[0-9]$")
-        lines = self.exercise("6 5 5 3 0", FAST="1")
+        self.assertEqual(lines[2:], ["ZGE-EGL fps=5.0", "ZGE-EGL p95=200.0"])
+        lines = self.exercise("6 5 5 3 0 0", FAST="1")
         self.assertNotIn("ZGE-EGL fault", lines)
 
+    def test_idle_sampling_and_return_to_load(self):
+        # Expected counters in the order of count() above. The same 600
+        # swaps under ordinary load must still probe every eligible frame.
+        self.exercise("600 599 599 597 597 0", "for i in range(600): frame()")
+        self.exercise("600 163 163 162 0 0", "for i in range(600): frame()", FAST="1")
+        # Switch load at every phase of the sparse cycle. Markers must always
+        # be exactly two swaps old, even if a slot was intentionally skipped.
+        self.exercise(None, """
+for phase in range(4):
+    os.environ['FAST'] = '1'
+    for i in range(96 + phase): frame()
+    before = egl.count(1)
+    for i in range(40): frame()
+    assert egl.count(1) - before == 10
+    del os.environ['FAST']
+    waited = egl.count(4)
+    for i in range(4): frame()
+    assert egl.count(4) > waited
+    before = egl.count(1)
+    for i in range(20): frame()
+    assert egl.count(1) - before == 20
+""")
+
+    def test_unproductive_wait_budget_and_recovery(self):
+        self.exercise("600 599 599 597 597 595", "for i in range(600): frame()", EXPIRE="1")
+        self.exercise("10 9 9 7 7 3", """
+for i in range(7): frame()
+del os.environ['EXPIRE']
+for i in range(3): frame()
+""", EXPIRE="1")
+
+    def test_nearest_rank_wrap_and_surface_changes(self):
+        lines = self.exercise(None, """
+frame()
+for i in range(18): frame(45000000)
+frame(70000000)
+frame(120000000)
+for i in range(300): frame(3000000)
+frame(100000000)
+frame(900000000)
+frame(150000000, 2)
+for i in range(60): frame(16666667, 2)
+""", FAST="1")
+        self.assertEqual(lines, [
+            "ZGE-EGL api=GLES", "ZGE-EGL active opt=1",
+            "ZGE-EGL fps=20.0", "ZGE-EGL p95=70.0",
+            "ZGE-EGL fps=301.0", "ZGE-EGL p95=3.0",
+            "ZGE-EGL api=GLES", "ZGE-EGL active opt=1",
+            "ZGE-EGL fps=60.0", "ZGE-EGL p95=16.7"])
+
+    def test_bad_clock_and_long_pause(self):
+        lines = self.exercise("13 0 0 0 0 0", """
+frame()
+frame(61000000000)
+frame(-200000000)
+for i in range(10): frame(100000000)
+""", ZGE_OPT="0")
+        self.assertEqual(lines[2:], ["ZGE-EGL fps=10.0", "ZGE-EGL p95=100.0"])
+
     def test_desktop_and_old_contexts(self):
-        self.assertEqual(self.exercise("6 5 5 3 3", VERSION="3.3 Mesa"),
+        self.assertEqual(self.exercise("6 5 5 3 3 0", VERSION="3.3 Mesa"),
                          ["ZGE-EGL api=OpenGL", "ZGE-EGL active opt=1"])
         for setting in (dict(VERSION="3.1 Mesa"), dict(VERSION="OpenGL ES 2.0 Mesa"),
                         dict(MISSING="1"), dict(ZGE_OPT="0")):
-            self.assertIn("ZGE-EGL active opt=0", self.exercise("6 0 0 0 0", **setting))
+            self.assertIn("ZGE-EGL active opt=0", self.exercise("6 0 0 0 0 0", **setting))
 
     def test_faults(self):
         for setting in (dict(RENDERER="llvmpipe"), dict(BAD_SWAP="1")):
-            self.assertEqual(self.exercise("6 0 0 0 0", **setting), ["ZGE-EGL fault"])
-        self.assertEqual(self.exercise("6 2 2 1 0", FAIL_WAIT="1").count("ZGE-EGL fault"), 1)
+            self.assertEqual(self.exercise("6 0 0 0 0 0", **setting), ["ZGE-EGL fault"])
+        self.assertEqual(self.exercise("6 2 2 1 0 0", FAIL_WAIT="1").count("ZGE-EGL fault"), 1)
+        self.assertEqual(self.exercise("6 2 2 1 1 0", FAIL_TIMED="1").count("ZGE-EGL fault"), 1)
+        self.assertEqual(self.exercise("6 0 0 0 0 0", FAIL_CREATE="1").count("ZGE-EGL fault"), 1)
 
 
 @unittest.skipUnless(shutil.which('clang-19') and shutil.which('ld.lld-19'), 'Pi cross compiler required')

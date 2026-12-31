@@ -1,5 +1,5 @@
 /*
- * ZGE 0.4.0, Pi 5 EGL presenter. The launcher selects this DSO only for
+ * ZGE 0.4.1, Pi 5 EGL presenter. The launcher selects this DSO only for
  * compatible games. No replacement of system libraries, no GLES redirection.
  *
  * The two Linux targets share LP64. The ELF dependency supplies all original
@@ -28,6 +28,9 @@ extern Handle eglGetCurrentContext(void);
 #define GL_RENDERER 0x1f01
 #define GL_VERSION 0x1f02
 #define LOG(s) ((void)write(2, s "\n", sizeof(s)))
+#define READY_STREAK 16u
+#define PROBE_INTERVAL 4u
+#define MAX_SAMPLES 256u
 
 static Bool (*swap)(Handle, Handle);
 static Bool (*make_current)(Handle, Handle, Handle, Handle);
@@ -49,16 +52,19 @@ static void init(void)
 }
 
 struct Session {
-    Handle context;
+    Handle context, surface;
     Handle fence[2];
     Handle (*create)(unsigned, unsigned);
     unsigned (*wait)(Handle, unsigned, Time);
     void (*discard)(Handle);
-    Time start;
+    Time start, last;
     unsigned frames, next;
+    unsigned ready, skip, expired;
     int checked, enabled, warned;
 };
 static __thread struct Session state;
+/* Only entries written during the current window are read. */
+static __thread unsigned intervals[MAX_SAMPLES];
 
 /* Discard syncs while the matching GL context is still current. */
 static void reset(void)
@@ -123,21 +129,32 @@ static void identify(Handle context)
     }
     if (s->enabled) LOG("ZGE-EGL active opt=1");
     else LOG("ZGE-EGL active opt=0");
-    s->start = now();
+    s->last = s->start = now();
 }
 
 /*
- * Allow two frames of parallel work. Only if the GPU still hasn't reached
- * the oldest marker, yield up to 1 ms before submitting the next buffer.
+ * Always retire a marker two frames after submission. When the GPU keeps
+ * up, insert fewer markers, not older ones. A single busy poll restores
+ * full sampling. If two successive 1 ms waits expire, use a smaller budget
+ * until the GPU catches up.
  * No glFinish, forced swap interval, dropped frame or resolution change.
  * The application retains its own GL/EGL error state.
  */
 static void pace(struct Session *s)
 {
     Handle *slot = &s->fence[s->next];
+    s->next ^= 1;
     if (*slot) {
         unsigned result = s->wait(*slot, 0, 0);
-        if (result == GL_TIMEOUT_EXPIRED) result = s->wait(*slot, 0, 1000000ULL);
+        if (result == GL_TIMEOUT_EXPIRED) {
+            s->ready = s->skip = 0;
+            result = s->wait(*slot, 0, s->expired >= 2 ? 250000ULL : 1000000ULL);
+            if (result != GL_TIMEOUT_EXPIRED) s->expired = 0;
+            else if (s->expired < 2) ++s->expired;
+        } else {
+            s->expired = 0;
+            if (s->ready < READY_STREAK) ++s->ready;
+        }
         s->discard(*slot);
         *slot = 0;
         if (result == GL_WAIT_FAILED) {
@@ -146,29 +163,53 @@ static void pace(struct Session *s)
             return;
         }
     }
+    if (s->skip) {
+        --s->skip;
+        return;
+    }
     *slot = s->create(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!*slot) {
         s->enabled = 0;
         fault();
     }
-    s->next ^= 1;
+    if (s->ready == READY_STREAK) s->skip = PROBE_INTERVAL - 1;
+}
+
+/* Exact nearest rank in tenths of a millisecond. Select only the top
+ * floor(n / 20) + 1 entries once per window. No heap or driver calls. */
+static unsigned p95(unsigned count)
+{
+    unsigned below = count / 20;
+    for (unsigned i = 0; i <= below; ++i) {
+        unsigned peak = i;
+        for (unsigned j = i + 1; j < count; ++j)
+            if (intervals[j] > intervals[peak]) peak = j;
+        unsigned tmp = intervals[i];
+        intervals[i] = intervals[peak];
+        intervals[peak] = tmp;
+    }
+    return intervals[below];
 }
 
 static void sample(struct Session *s)
 {
     Time t = now();
-    if (!s->start || t < s->start) {
-        s->start = t;
+    if (!s->start || t < s->last || t - s->last > 60000000000ULL) {
+        s->last = s->start = t;
         s->frames = 0;
         return;
     }
+    intervals[s->frames % MAX_SAMPLES] = (unsigned)((t - s->last + 50000ULL) / 100000ULL);
+    s->last = t;
     Time elapsed = t - s->start;
     ++s->frames;
     if (elapsed < 1000000000ULL) return;
     /* Report actual successful swaps, not the display refresh rate. */
     Time fps10 = (s->frames * 10000000000ULL + elapsed / 2) / elapsed;
     char line[64];
-    int n = snprintf(line, sizeof(line), "ZGE-EGL fps=%llu.%llu\n", fps10 / 10, fps10 % 10);
+    unsigned ms10 = p95(s->frames < MAX_SAMPLES ? s->frames : MAX_SAMPLES);
+    int n = snprintf(line, sizeof(line), "ZGE-EGL fps=%llu.%llu\nZGE-EGL p95=%u.%u\n",
+                     fps10 / 10, fps10 % 10, ms10 / 10, ms10 % 10);
     if (n > 0 && (unsigned)n < sizeof(line)) (void)write(2, line, (unsigned)n);
     s->frames = 0;
     s->start = t;
@@ -177,9 +218,10 @@ static void sample(struct Session *s)
 API Bool eglSwapBuffers(Handle display, Handle surface)
 {
     Handle context = eglGetCurrentContext();
-    if (context != state.context) {
+    if (context != state.context || surface != state.surface) {
         reset();
         state.context = context;
+        state.surface = surface;
     }
     if (state.enabled && !state.warned) pace(&state);
     Bool ok = swap ? swap(display, surface) : 0;

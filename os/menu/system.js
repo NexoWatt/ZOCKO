@@ -52,7 +52,7 @@ const osVideoDriver=(()=>{
    }
    allowed=modes.filter(([id])=>id==='stock'||data.available===true);
    const selected=allowed.find(([id])=>id===data.mode);
-   const detail=data.available===true?'ZGE 0.4.0 · Im Spiel L3 + R3 1 Sekunde halten und loslassen.':
+   const detail=data.available===true?'ZGE 0.4.1 · Im Spiel L3 + R3 1 Sekunde halten und loslassen.':
      'Der Testtreiber ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
    const rows=allowed.map(([id,label,hint])=>{
      const mark=id===selected?.[0]?'<span class="zge-choice">Gewählt</span>':'';
@@ -338,7 +338,7 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.33';
+   const version='0.12.34';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+

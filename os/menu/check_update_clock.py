@@ -21,7 +21,7 @@ def check(browser):
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     errors, calls, sessions = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    update = dict(current="0.12.33", slot="A", version="0.13.0", previous="0.12.32", previousSlot="B",
+    update = dict(current="0.12.34", slot="A", version="0.13.0", previous="0.12.33", previousSlot="B",
                   source="online", auto=True, beta=True, busy=False, ready=False, message="Update verfügbar.")
     clock = dict(supported=True, enabled=True, active=False, verified=False)
 
@@ -53,7 +53,15 @@ def check(browser):
 
     page.route("**/*", serve)
     page.goto(URL)
-    page.wait_for_function("window.updateTest?.ready()")
+    # Poll the actual boot hook without the string eval used by Playwright's
+    # wait_for_function. Keep the shipping kiosk content policy in force.
+    page.evaluate("""async () => {
+        const deadline = performance.now() + 30000;
+        while (!window.updateTest?.ready()) {
+            if (performance.now() > deadline) throw Error('Pi update host did not become ready');
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    }""")
     page.locator('[data-action="page:3"]').first.click()
     popup = page.locator("#popup")
 

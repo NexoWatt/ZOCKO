@@ -11,12 +11,14 @@ import time
 
 LIVE = Path('/run/user/1000/zge-live.json')
 LIB = '/usr/share/zocko/linux/'
+_ROOTS = (b'/usr/lib/', b'/opt/zocko-retro/lib/', LIB.encode())
 _LOCK = threading.Lock()
 _current = None
 _last = ''
 _MESA = re.compile(rb'ZGE 0\.3\.0 (v3d|v3dv) opt=([01])')
 _EGL = re.compile(rb'ZGE-EGL active opt=([01])')
 _FPS = re.compile(rb'ZGE-EGL fps=([0-9]{1,5}\.[0-9])')
+_P95 = re.compile(rb'ZGE-EGL p95=([0-9]{1,5}\.[0-9])')
 _LOST = re.compile(rb'\b(?:VK_ERROR_DEVICE_LOST|EGL_CONTEXT_LOST|GL_CONTEXT_LOST|VK_ERROR_INITIALIZATION_FAILED)\b')
 
 
@@ -33,7 +35,7 @@ def _libraries(pid):
             if i>=16384:
                 break
             parts=line.split(maxsplit=5)
-            if len(parts)==6 and parts[5].startswith((b'/usr/lib/', b'/opt/zocko-retro/lib/', LIB.encode())):
+            if len(parts)==6 and parts[5].startswith(_ROOTS):
                 result.add(os.fsdecode(parts[5].rstrip()))
         return result
 
@@ -61,13 +63,18 @@ class Session:
         self.created=time.monotonic()
         self.api=''
         self.mesa=self.egl=None
-        self.fps=None
-        self.sample=0.
+        self.reset_samples()
         self.fault=False
         self.driver='unknown'
         self.backend=''
         self.tail=b''
         self.skip=False
+
+    def reset_samples(self):
+        self.next_scan=0.
+        self.egl_verified=False
+        self.fps=self.p95_ms=None
+        self.sample=self.p95_sample=0.
 
     def feed(self,data):
         # Never accumulate arbitrary game logs. Parse only complete, bounded lines.
@@ -84,28 +91,52 @@ class Session:
     def line(self,line):
         match=_MESA.fullmatch(line)
         if match:
-            self.mesa=match[2]==b'1'
-            self.api='Vulkan' if match[1]==b'v3dv' else 'GLES'
+            vulkan=match[1]==b'v3dv'
+            optimized=match[2]==b'1'
+            if self.mesa is not None or vulkan:
+                self.reset_samples()
+            if self.mesa!=optimized or (self.api=='Vulkan')!=vulkan:
+                self.driver,self.backend='unknown',''
+            if vulkan:
+                self.egl=None
+            self.mesa=optimized
+            if vulkan or self.api!='OpenGL':
+                self.api='Vulkan' if vulkan else 'GLES'
         elif (match:=_EGL.fullmatch(line)):
+            self.reset_samples()
             self.egl=match[1]==b'1'
+            # Rebinding the same renderer just before a clean exit is normal.
+            if self.sdl and self.driver!=('zge' if self.egl else 'base'):
+                self.driver,self.backend='unknown',''
             if not self.api:
                 self.api='GLES'
-        elif (match:=_FPS.fullmatch(line)):
+        elif self.egl is not None and (match:=_FPS.fullmatch(line)):
             self.fps=float(match[1])
             self.sample=time.monotonic()
-        elif line==b'ZGE-EGL api=GLES':
-            self.api='GLES'
-        elif line==b'ZGE-EGL api=OpenGL':
-            self.api='OpenGL'
+        elif self.egl is not None and (match:=_P95.fullmatch(line)):
+            ms=float(match[1])
+            if 0 < ms <= 60000:
+                self.p95_ms=ms
+                self.p95_sample=time.monotonic()
+        elif line in (b'ZGE-EGL api=GLES',b'ZGE-EGL api=OpenGL'):
+            self.reset_samples()
+            self.egl=None
+            if self.api=='Vulkan':
+                self.mesa=None
+                self.driver,self.backend='unknown',''
+            self.api='GLES' if line.endswith(b'=GLES') else 'OpenGL'
         elif line==b'ZGE-EGL fault' or _LOST.search(line):
             self.fault=True
 
     def confirm(self,libs):
         """A launch flag alone is never evidence of a working renderer."""
-        if self.sdl and self.egl is not None and LIB+'zge-egl/sdl/libzge-egl.so' in libs:
+        presenter='sdl/libzge-egl.so' if self.sdl else 'glibc/libEGL.so.1'
+        self.egl_verified=(self.requested and self.egl is not None and
+                           LIB+'zge-egl/'+presenter in libs)
+        if self.sdl and self.egl_verified:
             self.backend='EGL'
             self.driver='zge' if self.egl else 'base'
-        elif self.requested and self.mesa is not None:
+        elif self.requested and not self.sdl and self.mesa is not None:
             filename='libvulkan_broadcom.so' if self.api=='Vulkan' else 'libgallium-25.0.7.so'
             if LIB+'zge-mesa/'+filename in libs:
                 self.backend='Mesa'
@@ -117,16 +148,30 @@ class Session:
         if self.driver=='base' and self.wanted and not self.sdl:
             self.fault=True
 
+    def probe(self,pid,now):
+        # A requested renderer cannot be confirmed until it emits a marker.
+        # Keep the 1 Hz HUD heartbeat even when a late stock driver loads.
+        if self.requested and (self.egl if self.sdl else self.mesa) is None:
+            return
+        if self.driver!='unknown' and not (self.requested and self.egl is not None and not self.egl_verified):
+            return
+        if now>=self.next_scan:
+            self.next_scan=now+(1 if now-self.created<8 else 5)
+            with contextlib.suppress(OSError,ValueError):
+                self.confirm(_libraries(pid))
+
     def report(self,pid,start,now,ended=False):
         global _last
         state='ended' if ended else 'error' if self.fault else 'active'
         if not ended and not self.fault and self.driver=='unknown' and now-self.created<8:
             state='starting'
-        name={'zge':'ZGE 0.4.0','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
+        name={'zge':'ZGE 0.4.1','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
         if self.backend=='EGL':
             name+=' · EGL'
         if self.fault and self.requested:
             name='Grafikstart oder Spiel abgebrochen · Rückfall auf Werkstreiber'
+        valid=(state=='active' and self.driver in ('zge','base') and self.egl_verified
+               and self.api in ('GLES','OpenGL'))
         with _LOCK:
             if _current is not self:
                 return
@@ -134,7 +179,8 @@ class Session:
             with contextlib.suppress(OSError,ValueError,RuntimeError):
                 _publish(dict(pid=pid,start=start,updated=now,title=self.title,state=state,
                               driver=self.driver,api=self.api,backend=self.backend,fault=self.fault,
-                              fps=self.fps if now-self.sample<2.5 and self.egl is not None else None))
+                              fps=self.fps if valid and 0<=now-self.sample<2.5 else None,
+                              p95_ms=self.p95_ms if valid and 0<=now-self.p95_sample<2.5 else None))
 
     def watch(self,proc):
         from game_sessions import _process
@@ -143,14 +189,13 @@ class Session:
         start=identity[1] if identity and identity[0]==proc.pid else 0
         stream=proc.stderr
         deadline=0.
+        seen_mesa=seen_egl=False
         try:
             while proc.poll() is None:
                 now=time.monotonic()
                 if now>=deadline:
                     if start and _process(proc.pid)==identity:
-                        if self.driver=='unknown' or self.api=='Vulkan' and self.backend!='Mesa':
-                            with contextlib.suppress(OSError,ValueError):
-                                self.confirm(_libraries(proc.pid))
+                        self.probe(proc.pid,now)
                         self.report(proc.pid,start,now)
                     deadline=now+1
                 timeout=max(0.,deadline-time.monotonic())
@@ -159,10 +204,15 @@ class Session:
                 elif select.select([stream],[],[],timeout)[0]:
                     data=os.read(stream.fileno(),65536)
                     if data:
-                        ready=self.mesa is not None or self.egl is not None
                         self.feed(data)
-                        if not ready and (self.mesa is not None or self.egl is not None):
-                            deadline=0.
+                        # Wake early only on first identification. Multiple
+                        # windows may emit repeated context markers per frame.
+                        if not seen_mesa and self.mesa is not None:
+                            seen_mesa=True
+                            self.next_scan=deadline=0.
+                        if not seen_egl and self.egl is not None:
+                            seen_egl=True
+                            self.next_scan=deadline=0.
                     else:
                         stream.close()
                         stream=None

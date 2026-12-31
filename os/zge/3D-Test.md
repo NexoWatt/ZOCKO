@@ -1,4 +1,6 @@
-# 3D-Test und Messwerte · ZGE 0.4.0
+# 3D-Test und Messwerte · ZGE 0.4.1
+
+Im Menü misst der 3D-Test die Renderzeit der Testszene ohne die EGL-Bildausgabe der Spiele. Die [Leistungsanzeige im Spiel](egl/README.md#bildabstände-im-spiel) misst die Zeit zwischen erfolgreichen Bildübergaben. Ein direkter Vergleich dieser beiden P95-Werte wäre irreführend.
 
 ## Kurzvergleich
 

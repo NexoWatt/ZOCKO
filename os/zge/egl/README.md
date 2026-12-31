@@ -1,11 +1,43 @@
-# ZGE 0.4.0 · Bildausgabe über EGL
+# ZGE 0.4.1 · Bildausgabe über EGL
 
-Der Starter wählt die Bibliothek nur für passende lokale Spiele auf dem Pi 5. Für Kipu & Taro und die ausgewählten SDL-Spiele bleibt Mesa aus Alpine zuständig. Die EGL-Bibliothek von ZGE leitet die Aufrufe an `/usr/lib/libEGL.so.1` weiter. Bei Godot führt der zweite Weg über `/opt/zocko-retro/lib/libEGL.so.1` und die getrennte glibc-Laufzeit. Beide Bibliotheken werden beim Bau des Pi-Abbilds aus `present.c` übersetzt.
+Der Starter wählt die Bibliothek nur für passende lokale Spiele auf dem Pi 5. Für Kipu & Taro und die ausgewählten SDL-Spiele bleibt Mesa aus Alpine zuständig. Die EGL-Bibliothek von ZGE leitet die Aufrufe an `/usr/lib/libEGL.so.1` weiter. Für ASCHORBIT und KARDYRON mit Godot führt der zweite Weg über `/opt/zocko-retro/lib/libEGL.so.1` und die getrennte glibc-Laufzeit. Beide Bibliotheken werden beim Bau des Pi-Abbilds aus `present.c` übersetzt.
 
-Nach der ersten erfolgreichen Bildübergabe prüft die Bibliothek die Rendererkennung. Erst ein V3D-Kontext erlaubt die Meldung „aktiv“. Bei OpenGL ES ab 3.0 oder Desktop-OpenGL ab 3.2 und verfügbaren Sync-Funktionen kann ZGE pro Bild eine GPU-Marke setzen. Ist die Marke von vor zwei Bildübergaben noch offen, wartet ZGE einmal mit einem Zeitlimit von einer Millisekunde auf die GPU. Das kann bei Rückstau die Verzögerung von Eingaben verringern. Die Wirkung hängt vom Spiel ab. Auflösung, Bildinhalt und das vom Spiel gesetzte VSync-Intervall bleiben erhalten.
+## Wartezeiten anpassen
 
-Die FPS-Anzeige zählt erfolgreiche Übergaben an EGL pro Messzeitraum. Sie misst weder die Bildwiederholrate des Fernsehers noch die Anzahl unterschiedlicher Spielzustände. Beim Verlust des Kontexts oder einem Fehler in der Bildübergabe kann der Starter für den nächsten Start zum Werkstreiber zurückkehren. Ein fehlgeschlagener Grafiktest im Menü und ein Fehler im Spiel sind getrennte Ereignisse.
+Nach der ersten erfolgreichen Bildübergabe prüft die Bibliothek, ob V3D rendert. Die Optimierung benötigt OpenGL ES ab 3.0 oder Desktop-OpenGL ab 3.2 und die zugehörigen Sync-Funktionen. Auflösung, Texturen und das vom Spiel gesetzte VSync-Intervall bleiben erhalten.
+
+- ZGE setzt zunächst pro Bild eine GPU-Marke und prüft sie zwei Bildübergaben später. Sind 16 Marken in Folge sofort fertig, setzt ZGE nur noch bei jedem vierten Bild eine neue Marke. Bereits gesetzte Marken werden weiter nach zwei Bildern geprüft.
+- Ist eine geprüfte Marke offen, setzt ZGE ab diesem Bild wieder bei jedem Bild eine Marke. Bei anhaltendem Rückstau liegen höchstens vier Bildübergaben zwischen zwei Prüfungen. Kurze Lastspitzen zwischen zwei Stichproben können unentdeckt bleiben.
+- Bei einer offenen Marke fordert ZGE einmal bis zu 1 ms Wartezeit an. Laufen zwei solche Fristen nacheinander ab, sinkt die angeforderte Frist auf 0,25 ms, bis wieder eine Marke rechtzeitig fertig wird. Die tatsächliche Wartezeit hängt auch vom Betriebssystem ab.
+
+## Bildabstände im Spiel
+
+Bei bestätigter EGL-Ausgabe zählt die Leistungsanzeige erfolgreiche Bildübergaben pro Sekunde. **Bildabstand P95** zeigt den Abstand, den 95 % der gemessenen Intervalle höchstens erreichen. Der Wert wird auf 0,1 ms gerundet. Bei identischem Spieltempo und identischer Szene deutet ein kleinerer Wert auf weniger lange Unterbrechungen hin. Einzelne seltene Hänger können im P95 fehlen.
+
+Die Auswertung erfolgt einmal pro Messfenster von mindestens einer Sekunde und verwendet für P95 höchstens die letzten 256 Abstände. Ein Wechsel des Kontexts oder der Zeichenfläche startet die Messung neu. Bei fehlenden, fehlerhaften oder mehr als 2,5 Sekunden alten Messwerten erscheinen Striche. Die Bildwiederholrate des Fernsehers, die Eingabeverzögerung und die Zahl verschiedener Spielzustände werden hier nicht gemessen.
+
+## Vergleich am Pi 5
+
+Für Kipu & Taro, ASCHORBIT und KARDYRON pro Spiel denselben Spielstand, Grafikmodus, Bildschirm und Takt verwenden. In beiden Fassungen ZGE manuell auswählen. Nach dem Aufwärmen mit Controller 1 **L3 + R3** eine Sekunde drücken und loslassen. Eine ruhige und eine aufwendige Szene jeweils dreimal spielen, dabei FPS, Bildabstand, Temperatur und Drosselung beobachten. Die bisherige 0.4.0 zeigt nur FPS an. Zum direkten P95-Vergleich mit ihr ist eine separate Zeitmessung erforderlich. Der 3D-Test im Menü misst den Mesa-Treiber ohne diese Bildausgabe.
+
+| Spiel | Vergleichsszene und Einstellung | Worauf achten? |
+|---|---|---|
+| Kipu & Taro 1.7.0 | In der 3D-Zwischenwelt dieselbe Strecke mit festem 720p-Profil wiederholen. Danach Auto getrennt testen. | Bleiben die Abstände auch bei Drehungen gleichmäßig? Bei Auto kann sich die interne Auflösung ändern. |
+| ASCHORBIT 0.3.4 | **Pi 5 · Auto** wählen und den **Boss-Stresstest** dreimal wiederholen. | Das Profil zielt auf 30 FPS. Die Spielauswertung nennt auch einzelne Bilder über 50 ms. Die kurze P95-Messung im Fenster kann solche Ausreißer übersehen. |
+| KARDYRON 1.0.0 | Dieselbe Fahrt zuerst mit **Ausgewogen**, dann mit **Performance** wiederholen. | 30 und 60 FPS sind Ziele. Auch auf die Schärfe bewegter Objekte achten, da das Spiel je nach Profil weniger Pixel berechnen kann. |
+
+Bei 30 FPS stehen pro Bild rund 33,3 ms zur Verfügung, bei 60 FPS rund 16,7 ms. Für den Versionsvergleich Profil, Spielerzahl und Bildschirmauflösung jeweils gleich lassen. Die ersten Sekunden nach Laden einer Szene getrennt betrachten. Sinken die Bildabstände durch eine niedrigere interne Auflösung deutlich, lohnt sich eine genauere Prüfung der Pixel- und Effektkosten. Bleiben die Abstände trotz verfehltem Ziel ähnlich, als Nächstes Spiellogik und Zeichenaufrufe untersuchen. Für Aussagen über eine CPU- oder GPU-Grenze sind zusätzliche Messungen erforderlich.
 
 ## Entwicklung
+
+Für den Vergleich mit ZGE 0.4.0 aus dem Git-Tag `v0.12.33` wurde der EGL-Code beider Versionen auf dem Entwicklungsrechner gegen dasselbe simulierte Grafikgerät ausgeführt. Die Testfolge umfasst 600 erfolgreiche Bildübergaben.
+
+| Simuliertes Verhalten | ZGE 0.4.0 | ZGE 0.4.1 |
+|---|---:|---:|
+| Sofort fertig, gesetzte GPU-Marken | 599 | 163 |
+| Durchgehend beschäftigt, gesetzte GPU-Marken | 599 | 599 |
+| Alle Wartefristen laufen ab, Summe der angeforderten Zeitlimits | 597 ms | 150,75 ms |
+
+Die erste Bildübergabe dient der Erkennung. Die Zeitlimits sind Vorgaben an den Treiber. Aus diesen Zahlen lassen sich weder der FPS-Gewinn noch die Eingabeverzögerung auf dem Pi ableiten.
 
 Im Projektstamm führt `python3 -B os/zge/egl/test_egl.py -v` die Tests mit einem simulierten Grafikgerät und dem lokalen C-Compiler aus. Mit `clang-19` und `ld.lld-19` im Suchpfad prüft der Test zusätzlich den reproduzierbaren ARM64-Bau und erkennt eine beschädigte Ausgabedatei. Ein Praxistest am Pi 5 bleibt erforderlich.

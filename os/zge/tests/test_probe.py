@@ -50,12 +50,22 @@ class Integrity(unittest.TestCase):
         base = DEST / "zge-mesa"
         (base/"notices").rename(DEST/"notices")
         probe.verify_bundle(base)
-        read = Path.read_bytes
-        for leaf in ("manifest.json", "broadcom_icd.json"):
-            with self.subTest(leaf=leaf), patch.object(
-                    Path, "read_bytes", lambda p: read(p) + (b" " if p.name == leaf else b"")):
-                with self.assertRaises(ValueError):
-                    probe.verify_bundle(base)
+        for leaf in ("manifest.json", "broadcom_icd.json", "libgallium-25.0.7.so"):
+            # Change the last byte in the staged copy, past the first read
+            # buffer for the real Gallium library. Restore even on failure.
+            with self.subTest(leaf=leaf), (base/leaf).open('r+b') as f:
+                f.seek(-1, os.SEEK_END)
+                last = f.read(1)
+                try:
+                    f.seek(-1, os.SEEK_END)
+                    f.write(bytes([last[0] ^ 1]))
+                    f.flush()
+                    with self.assertRaises(ValueError):
+                        probe.verify_bundle(base)
+                finally:
+                    f.seek(-1, os.SEEK_END)
+                    f.write(last)
+        probe.verify_bundle(base)
 
     def test_reject_modified_probe(self):
         with patch.object(Path, "read_bytes", return_value=b"changed"):

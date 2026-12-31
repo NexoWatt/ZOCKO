@@ -4,9 +4,9 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.33 (Beta)
+## Neu in ZOCKO OS 0.12.34 (Beta)
 
-**ZOCKO Graphics Engine 0.4.0** · Kipu & Taro erhält eine eigene EGL-Bildausgabe auf dem Pi 5. Private KARDYRON-Testpakete werden per USB erkannt. Drücke im Spiel auf Controller 1 beide Sticks **L3 + R3** eine Sekunde und lass sie los, um den erkannten Treiber und die Leistung zu sehen. Wähle den Treiber unter **System → Konsole → Videotreiber**. Die Auswahl für den nächsten Start und der im Spiel erkannte Treiber können voneinander abweichen. [Grafiktest und Treiberauswahl](os/README.md#grafik-und-takt-am-raspberry-pi-5)
+**ZOCKO Graphics Engine 0.4.1** · Auf dem Pi 5 passt ZGE die Bildausgabe bei Kipu & Taro, ASCHORBIT und KARDYRON an die GPU-Last an. Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Drücke im Spiel auf Controller 1 **L3 + R3** eine Sekunde und lass los. Bei bestätigter EGL-Ausgabe siehst du FPS und den P95-Bildabstand. Kürzere Abstände sind bei gleicher Szene besser. Die privaten Spiele werden separat verteilt. [Grafiktest und Treiberauswahl](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
 **Update mit Dauerboost** · Beende offene Spiele und wähle unter **System → Softwareupdate** zuerst **Mit Werkstakt neu starten**. Deine Boost-Einstellung bleibt gespeichert. Öffne anschließend **System → Softwareupdate → Beta → Jetzt prüfen**. Nach dem erfolgreichen Teststart kann ZOCKO den Dauerboost beim nächsten sauberen Neustart wieder laden.
 

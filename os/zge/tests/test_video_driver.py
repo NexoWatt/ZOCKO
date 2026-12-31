@@ -365,6 +365,24 @@ class DriverTest(unittest.TestCase):
         return [RETRO[0],'--appendconfig','/run/pads.cfg','-L',
                 f'/opt/zocko-retro/cores/{name}_libretro.so',rom]
 
+    def test_040_upgrade_keeps_choice_benchmarks_and_fault_guards(self):
+        self.auto_setup()
+        with patch.object(drv, 'VERSION', '0.4.0'):
+            self.select('zge')
+        self.assertEqual(self.status()['mode'], 'zge')
+        with patch.object(drv, 'VERSION', '0.4.0'):
+            self.select('auto')
+            self.write_report(self.report())
+            session = {}
+            self.assertTrue(drv.prepare(session, self.core()))
+            self.observe(session, -11)
+        self.assertEqual(self.status()['mode'], 'auto')
+        self.assertFalse(drv.prepare({}, self.core()))
+        session = {}
+        self.assertTrue(drv.prepare(session, self.core('xemu')))
+        self.assertEqual(session['ZGE_DRIVER'], drv.VERSION)
+        self.observe(session, 0)
+
     def test_auto_is_per_renderer_and_falls_back_on_uncertainty(self):
         self.auto_setup()
         self.assertFalse(drv.prepare({}, self.core()))
