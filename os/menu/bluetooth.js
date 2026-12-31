@@ -15,7 +15,9 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
- const pairHere=d=>waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
+ // A temporary link can leave a "paired" record even after the pad has
+ // gone away. Only the service can tell us when it is safe to pair again.
+ const pairHere=d=>d.canPair===true||waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
  const trustHere=d=>d.connected&&d.kind==='pad'&&d.bonded===true&&d.trusted===false;
  function bondLabel(d){
    if(d.kind!=='pad')return '';
@@ -23,7 +25,7 @@ const osInputs=(()=>{
    if(d.bonded===false&&d.paired&&d.inputAction!=='unpaired')return ' · Dauerhafte Kopplung unbestätigt';
    return '';
  }
- const retryInput=d=>waiting(d)&&d.paired&&(d.canRelink||
+ const retryInput=d=>waiting(d)&&!pairHere(d)&&d.paired&&(d.canRelink||
    d.inputStatus==='missing'&&['failed','untrusted','paused'].includes(d.inputAction));
  function diagnostic(d){
    const model=/^[0-9A-F]{4}:[0-9A-F]{4}$/.test(d.padModel||'')?d.padModel:'';
@@ -73,6 +75,7 @@ const osInputs=(()=>{
    return slots;
  }
  function statusOf(d){
+   if(!d.connected&&pairHere(d))return 'Kopplung nicht gespeichert · Zum Koppeln wählen';
    if(!d.connected)return d.paired?(bondLabel(d).slice(3)||'Gekoppelt'):unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
    if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d)+diagnostic(d)+bondLabel(d);
    const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
@@ -86,7 +89,7 @@ const osInputs=(()=>{
    modal.innerHTML='<section id="bt-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">'+
     '<div class="bt-title"><div><small>'+(first?'Willkommen bei ZOCKO':'ZOCKO OS · System')+'</small>'+
       '<h2 id="modal-title">Controller &amp; Bluetooth</h2></div><div class="bt-input" id="bt-live"></div></div>'+
-    '<div id="bt-body"></div><div class="bt-foot">'+
+    '<div id="bt-feedback" role="status" hidden></div><div id="bt-body"></div><div class="bt-foot">'+
      '<div><span class="bt-hint"><kbd>A</kbd> Wählen</span><span class="bt-hint"><kbd>B</kbd> Zurück</span></div>'+
      button('done',(first?'Weiter zu ZOCKO':'Zurück zu System')+ico('arrow'),'main')+'</div></section>';
    const s=current={first,root:$('#bt-panel'),body:$('#bt-body'),data:null,seq:0,waiting:false,writing:false,
@@ -301,22 +304,31 @@ const osInputs=(()=>{
    const retry=retryInput(d);
    const pair=pairHere(d);
    const trust=trustHere(d);
+   const partial=d.kind==='pad'&&!d.connected&&d.paired&&d.bonded===false;
+   const scan=partial&&!pair&&s.data.powered&&!s.data.busy&&!s.data.scanning;
    const actions=s.forget?button('forget','Kopplung entfernen'):
     (trust?button('trust','Pad freigeben','main'):
      retry?(d.canRelink?button('relink','Pad neu verbinden','main'):button('connect','Eingabe verbinden','main')):
-     pair?button('pair','Jetzt koppeln','main'):'')+
-    button(d.connected?'disconnect':d.paired?'connect':'pair',d.connected?'Trennen':d.paired?'Verbinden':'Koppeln',retry||pair||trust?'plain':'main')+
+     pair?button('pair','Jetzt koppeln','main'):scan?button('scan','Geräte suchen','main'):'')+
+    (d.connected?button('disconnect','Trennen',retry||pair||trust?'plain':'main'):
+     pair?'':d.paired?button('connect','Verbinden',scan?'plain':'main'):button('pair','Koppeln','main'))+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      trust?'Kopplung gespeichert. Gib nur dein eigenes Pad für die automatische Verbindung frei. Die aktuelle Verbindung bleibt bestehen.':
-     pair?'Bluetooth verbunden. Kopple dieses Pad einmal mit „Jetzt koppeln“. Danach versucht ZOCKO beim Einschalten automatisch, es wieder zu verbinden und den nächsten freien Spielerplatz zu belegen.':
+     pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.':
+     partial?'Die dauerhafte Kopplung ist noch nicht bestätigt.'+(scan?' Starte den Kopplungsmodus am Pad und wähle „Geräte suchen“.':''):
      waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
        ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
        ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
+ }
+ function pairing(data){
+   const d=data.devices?.find(d=>d.id===data.pairingId);
+   return '<section class="bt-question bt-pairing"><h3 dir="auto">'+(d?caption(d):'Bluetooth-Kopplung')+'</h3>'+
+    '<p>'+esc(data.pairingId)+'</p><div>'+button('stop','Kopplung abbrechen')+'</div></section>';
  }
  function passkey(prompt){
    const display=prompt.mode==='display',usb=prompt.mode==='usb';
@@ -336,27 +348,47 @@ const osInputs=(()=>{
    if(current!==s||!s.root.isConnected)return;
    const data=s.data||{},prompt=data.prompt;
    const d=(data.devices||[]).find(d=>d.id===s.device);
-   if(!d||prompt){s.device=null;s.forget=false}
+   const pairingId=data.busy&&data.pairingId;
+   if(!d||prompt||pairingId){s.device=null;s.forget=false}
+   if(pairingId)s.pairingId=pairingId;
+   else if(s.pairingId&&!prompt){
+     const target=data.devices?.find(d=>d.id===s.pairingId);
+     preferred=s.guide==='players'&&target?.playerId?'os:bt:player:'+target.playerId:'os:bt:device:'+s.pairingId;
+     s.pairingId=null;
+   }
    if(s.player&&!osPlayers.players().some(p=>p.id===s.player))s.player=null;
    const previous=s.screen;
-   s.screen=prompt?'prompt:'+prompt.token:d?'device:'+d.id+':'+s.forget:(s.guide==='players'&&s.player?'select:'+s.player:s.guide)||'overview';
-   const content=prompt?passkey(prompt):d?confirmation(s,d):overview(s,data);
-   const message=s.error||data.message||(data.busy?'Verbindung wird hergestellt …':'');
-   const html=(message?'<p role="status" class="bt-message'+(s.error?' bt-error':'')+'">'+esc(message)+'</p>':'')+content;
-   if(html===s.html&&previous===s.screen)return;
+   s.screen=prompt?'prompt:'+prompt.token:pairingId?'pairing:'+pairingId:d?'device:'+d.id+':'+s.forget:(s.guide==='players'&&s.player?'select:'+s.player:s.guide)||'overview';
+   const html=prompt?passkey(prompt):pairingId?pairing(data):d?confirmation(s,d):overview(s,data);
+   const message=s.error||data.message||(data.pairError?'Kopplung fehlgeschlagen.':data.busy?'Verbindung wird hergestellt …':'');
+   // Async completion often arrives while the last controller in a long
+   // discovery list is selected. Keep the result outside that scroll area.
+   const feedback=message?'<p class="bt-message'+(s.error||data.pairError?' bt-error':'')+'">'+esc(message)+'</p>':'';
+   const changed=s.feedback!==feedback;
+   if(changed){
+     const box=s.root.querySelector('#bt-feedback');
+     box.hidden=!feedback;
+     box.innerHTML=feedback;
+     s.feedback=feedback;
+   }
+   if(html===s.html&&previous===s.screen){
+     if(changed&&s.body.contains(selection))selection.scrollIntoView({block:'nearest'});
+     return;
+   }
    const old=selection?.dataset.action,focused=s.root.contains(document.activeElement);
    const scroll=s.body.scrollTop;
    s.body.innerHTML=html;s.html=html;
    const choices=[...s.root.querySelectorAll('button')];
    const same=previous===s.screen;
-   const keep=preferred||(same&&old);
+   // An additional A press must not cancel a pairing that just started.
+   const keep=pairingId&&!prompt&&!same?'os:bt:done':preferred||(same&&old);
    const item=choices.find(b=>b.dataset.action===keep)||choices[0];
    if(same)s.body.scrollTop=scroll;
    else s.body.scrollTop=0;
    choose(item,false);
    if(focused)item.focus({preventScroll:true});
    // Start with step 1 even when a narrow screen pushes the scan button below the fold.
-   if(s.error||previous==='overview'&&s.screen===s.guide)s.body.scrollTop=0;
+   if(previous==='overview'&&s.screen===s.guide)s.body.scrollTop=0;
    else if(previous&&item.closest('#bt-body'))item.scrollIntoView({block:'nearest'});
  }
  async function request(s,cmd,payload={}){
@@ -379,8 +411,11 @@ const osInputs=(()=>{
      if(cmd!=='status'||data.prompt||performance.now()>=s.errorUntil)s.error='';
    }
    const previous=s.device;
-   if(cmd!=='status'){s.device=null;s.forget=false}
-   renderPanel(s,previous&&cmd!=='status'?'os:bt:device:'+previous:null);
+   // A selected temporary record can become eligible while searching. Keep
+   // only that address open and require a second, explicit choice to pair.
+   const searching=cmd==='scan'&&previous&&data?.ok&&data.devices?.some(d=>d.id===previous);
+   if(cmd!=='status'&&!searching){s.device=null;s.forget=false}
+   renderPanel(s,searching?'os:bt:cancel':previous&&cmd!=='status'?'os:bt:device:'+previous:null);
    live(s);
  }
  function action(cmd){
@@ -395,6 +430,10 @@ const osInputs=(()=>{
    const prompt=s.data?.prompt;
    if(prompt){
      if(cmd==='reject'||cmd==='accept'&&prompt.mode!=='display')return request(s,cmd,{token:prompt.token});
+     return;
+   }
+   if(s.data?.busy&&s.data.pairingId){
+     if(cmd==='stop')return request(s,cmd);
      return;
    }
    if(cmd==='real-wii'&&s.guide==='wii')return request(s,cmd,{enabled:!s.realWii});

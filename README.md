@@ -4,15 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.36 (Beta)
+## Neu in ZOCKO OS 0.12.37 (Beta)
 
-**Bluetooth-Controller** · Bei „Kopplung fehlt“ unter **System → Controller & Bluetooth → Spielerplätze** das gewünschte Pad auswählen und **Jetzt koppeln** drücken. Das geht auch nach dem Ende der Suche. Beim nächsten Einschalten versucht ZOCKO, gespeicherte Pads automatisch zu verbinden. Sobald Linux die Spieltasten bereitstellt, erhält das Pad einen freien Platz. USB hat Vorrang. Controller 1 steuert das Menü.
+**Bluetooth-Controller koppeln** · Öffne **System → Geräte → Controller & Bluetooth → Geräte suchen**. Wähle dein Pad und drücke **Koppeln**. ZOCKO lässt das Speichern einer neuen Kopplung am Funkadapter während dieses Vorgangs zu und schaltet die Freigabe danach automatisch aus. Die Bluetooth-Sichtbarkeit bleibt ausgeschaltet.
 
-**PS4-kompatible Pads** · Bei „Kopplung gespeichert · Freigabe fehlt“ wähle für dein eigenes Pad **Pad freigeben**. Die Verbindung bleibt bestehen. ZOCKO prüft verspätete Eingabeprofile und kann die Verbindung eines betroffenen Pads gezielt neu aufbauen. Reine Home-Tasten belegen keinen Spielerplatz.
+**Kopplung wiederholen** · Steht bei deinem PS4-kompatiblen Pad „Kopplung fehlt“ oder „Nur vorübergehend gekoppelt“, starte den Kopplungsmodus am Pad erneut. Wähle den Controller und **Jetzt koppeln**. Das Menü zeigt den laufenden Versuch und meldet Fehler. Achte auf **Kopplung gespeichert**.
+
+**Nach dem Einschalten** · ZOCKO versucht, gespeicherte und freigegebene Pads automatisch zu verbinden. Sobald Linux die Spieltasten bereitstellt, erhält das Pad einen freien Platz. USB hat Vorrang. Controller 1 steuert das Menü. Der Praxistest mit einem ACEGAMER-Pad am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
 
 **Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
-**ZOCKO Graphics Engine 0.4.3** · Bei anhaltender GPU-Last wartet die EGL-Ausgabe kürzer. Kipu & Taro behält 1080p. Die Pi-Starter von KARDYRON und ASCHORBIT fordern jetzt ebenfalls 1920 × 1080 an. Interne Auflösung und Bildrate hängen vom Spiel und seinem Grafikprofil ab.
+**ZOCKO Graphics Engine 0.4.3** · Bei anhaltender GPU-Last wartet die EGL-Ausgabe kürzer. Kipu & Taro behält 1080p. Die Pi-Starter von KARDYRON und ASCHORBIT fordern ebenfalls 1920 × 1080 an. Interne Auflösung und Bildrate hängen vom Spiel und seinem Grafikprofil ab.
 
 Unter **System → Konsole → Videotreiber** kannst du ZGE testen. Im Spiel auf Controller 1 **L3 + R3** eine Sekunde halten und loslassen. Die Anzeige zeigt bei unterstützter EGL-Ausgabe auch den längsten Bildabstand im letzten Messfenster. [Vergleich am Pi 5](os/zge/egl/README.md#vergleich-am-pi-5)
 

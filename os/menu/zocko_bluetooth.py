@@ -43,6 +43,25 @@ DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 # DS4: two-second probe poll, ten seconds before drivers_probe, then two
 # three-second BlueZ feature requests. Any partial interface cancels repair.
 DS4_DRIVER_GRACE = 20
+# The OS also configures a 60-second BlueZ timeout in case the kiosk exits.
+PAIR_WINDOW = 55
+PAIR_RETRY = 0.8
+PAIR_ERRORS = {
+    "AuthenticationRejected": "Kopplung abgelehnt. Kopplungsmodus am Gerät erneut starten.",
+    "AuthenticationCanceled": "Kopplung wurde abgebrochen. Kopplungsmodus erneut starten.",
+    "AuthenticationFailed": "Gerätebestätigung fehlgeschlagen. Kopplungsmodus erneut starten.",
+    "AuthenticationTimeout": "Zeit für die Bestätigung abgelaufen. Kopplungsmodus erneut starten.",
+    "ConnectionAttemptFailed": "Gerät antwortet nicht. Kopplungsmodus starten und erneut suchen.",
+    "NotReady": "Bluetooth ist noch nicht bereit. Kurz warten und erneut versuchen.",
+    "InProgress": "Bluetooth ist noch beschäftigt. Kurz warten und erneut koppeln.",
+    "Busy": "Bluetooth ist noch beschäftigt. Kurz warten und erneut koppeln.",
+    "NoReply": "Keine Antwort auf die Kopplung. Kopplungsmodus starten und erneut suchen.",
+    "Window": "Kopplung konnte nicht gestartet werden. Bluetooth-Adapter prüfen.",
+    "Changed": "Gerät nicht mehr verfügbar. Erneut suchen und das gewünschte Gerät wählen.",
+    "Storage": "Kopplung konnte nicht gespeichert werden. Erneut verbinden.",
+    "Bond": "Kopplung nicht dauerhaft bestätigt. Kopplungsmodus starten und erneut suchen.",
+    "Failed": "Kopplung fehlgeschlagen. Kopplungsmodus starten und erneut suchen.",
+}
 CONNECT_TIMEOUT = 12
 RADIO_GAP = 8
 ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
@@ -396,6 +415,8 @@ class Controller:
     def __init__(self, transport, paused=None):
         self.io = transport
         self.adapter = self.pending = self.challenge = None
+        self.pair_adapter = None
+        self.pair_error = ""
         self.devices = {}
         self.connected_pads = {}
         self.incoming = {}
@@ -426,12 +447,28 @@ class Controller:
                 self.io.call(self.adapter, ADAPTER, "StopDiscovery")
         self.usb_end = 0
 
+    def _close_pairing(self):
+        adapter, self.pair_adapter = self.pair_adapter, None
+        if adapter:
+            # Retry a lost Set via the idle policy in refresh. BlueZ also
+            # has its own PairableTimeout in case the process disappears.
+            with contextlib.suppress(Exception):
+                self.io.set(adapter, ADAPTER, "Pairable", False)
+
+    def _pair_failure(self, reason):
+        self.pending = None
+        self._close_pairing()
+        self.pair_error = reason if reason in PAIR_ERRORS else "Failed"
+        self.message = PAIR_ERRORS[self.pair_error]
+
     def stop(self):
         self.stop_search()
+        self._close_pairing()
+        self.pair_error = ""
         self.cancel_challenge()
         # A manual input repair was requested on an already connected
         # controller. Leaving the menu must never tear down that link.
-        if self.pending and self.pending[0] in ("input", "bond", "usb"):
+        if self.pending and self.pending[0] in ("input", "bond", "retry", "usb"):
             self.pending = None
         if self.pending and self.pending[0] in ("pair", "connect"):
             method = "CancelPairing" if self.pending[0] == "pair" else "Disconnect"
@@ -501,12 +538,26 @@ class Controller:
         self.profiles = {a: profile for a, profile in self.profiles.items() if a in connected}
         if not current:
             return
-        # A default agent can set Pairable back to true. Only initiate outbound
-        # pairing on an explicit selection. Never advertise this console.
+        # BlueZ maps Pairable to MGMT_SETTING_BONDABLE. Linux can force
+        # SSP to no-bonding even as initiator if we clear it during Pair.
+        # Stay non-discoverable and scope the exception to the one radio.
         for adapter in adapters:
             for key in ("Discoverable", "Pairable"):
+                if key == "Pairable" and adapter == self.pair_adapter:
+                    continue
                 if tree[adapter][ADAPTER].get(key):
                     self.io.set(adapter, ADAPTER, key, False)
+        if self.pending and self.pending[0] in ("pair", "retry"):
+            action, path, started, address = self.pending[:4]
+            peer = self.devices.get(path, {})
+            if (not powered or peer.get("Blocked") or not peer
+                    or (peer.get("Address") != address and not self.pending[5])):
+                self.pending = None  # never cancel a replacement
+                self.cancel_challenge()
+                self._pair_failure("Changed")
+            elif now >= started + PAIR_WINDOW or not props.get("Pairable"):
+                self.stop()
+                self._pair_failure("NoReply" if now >= started + PAIR_WINDOW else "Window")
         if self.scan_end and now >= self.scan_end:
             self.stop_search()
             self.message = "Suche beendet. Bei Bedarf erneut suchen."
@@ -515,6 +566,7 @@ class Controller:
             self.message = "USB-Kopplung beendet."
         if self.challenge and now >= self.challenge[4]:
             self.stop()
+            self.pair_error = "AuthenticationTimeout"
             self.message = "Die Bestätigung ist abgelaufen."
         if self.pending and self.pending[0] == "connect":
             _, path, _, address = self.pending
@@ -541,14 +593,22 @@ class Controller:
                 self.paused.discard(address)
                 self.message = "Per USB gekoppelt. Kabel abziehen und die PS-Taste drücken."
                 self.pending = None
-        if self.pending and self.pending[0] == "pair" and not self.challenge:
-            # A session-only pairing may become persistent before Pair
-            # returns. Only consume this transition for that exact request.
-            _, path, started, address, temporary = self.pending
+        if self.pending and self.pending[0] in ("pair", "retry") and not self.challenge:
+            # A real bond may arrive before the reply or while waiting for
+            # a previous Connect to finish. A stale reply then has no effect.
+            action, path, started, address, pad, private_le, retry_at = self.pending
             peer = self.devices.get(path, {})
-            if (temporary and peer.get("Bonded") and peer.get("Paired")
-                    and wireless_controller(peer) and peer.get("AddressType") != "random"):
-                self.pending = ("bond", path, started + 65, address)
+            if (pad and peer.get("Bonded") and peer.get("Paired") and peer.get("Address") == address
+                    and kind_of(peer) == "pad" and classic_controls(peer) and wireless_controller(peer)):
+                self._close_pairing()
+                self.pending = ("bond", path, started + PAIR_WINDOW, address)
+            elif action == "retry" and now >= retry_at:
+                if (not pad or private_le or not wireless_controller(peer) or not classic_controls(peer)
+                        or kind_of(peer) != "pad" or peer.get("Bonded")
+                        or not self._pair_target_free(peer)):
+                    self._pair_failure("Changed")
+                else:
+                    self._send_pair(path, started, retried=True)
         if self.pending and self.pending[0] == "bond":
             # Pair() can finish before BlueZ publishes the final properties.
             # Never initiate a new pairing or trust an unrelated link here.
@@ -556,11 +616,14 @@ class Controller:
             device = self.devices.get(path, {})
             if (not powered or now >= until or device.get("Address") != address
                     or device.get("Blocked") or kind_of(device) != "pad"):
-                self.pending = None
-                self.message = "Kopplung nicht dauerhaft bestätigt. Am Pad den Kopplungsmodus starten."
+                self._pair_failure("Bond")
             elif device.get("Bonded") or (device.get("Paired") and "Bonded" not in device):
                 self.pending = None
-                self._trust_pair(path, device)
+                try:
+                    self._trust_pair(path, device)
+                except Exception:
+                    self._pair_failure("Storage")
+                    return
                 self.message = "Bluetooth-Kopplung bestätigt."
                 if not device.get("Connected"):
                     self.operation("connect", path)
@@ -574,6 +637,10 @@ class Controller:
             # A request queued before Set(Trusted) may reach Agent1 after
             # the last Bonded poll. Keep a single, short, device-bound grant.
             self.new_bonds[path, address] = time.monotonic() + 6
+            # A fresh DS4-style pad can leave pairing mode in the usual
+            # discovery grace period. Start its bounded profile job now.
+            if incomplete_wireless(self.devices[path]):
+                self.profiles[address] = MissingInput(time.monotonic(), discovery=True)
 
     def link_changed(self, path, connected):
         """Invalidate stale callbacks even when a whole reconnect fits between polls."""
@@ -895,6 +962,8 @@ class Controller:
             address = p["Address"]
             if address in order:
                 rows[-1]["connectedOrder"] = order[address]
+            if self.scan_end and not p.get("Connected") and temporary_pad(p) and classic_controls(p):
+                rows[-1]["canPair"] = True
             if kind == "pad" and "Bonded" in p:
                 rows[-1]["bonded"] = bool(p["Bonded"])
                 rows[-1]["trusted"] = bool(p.get("Trusted"))
@@ -922,7 +991,10 @@ class Controller:
         rows.sort(key=lambda row: (not row["connected"], not row["paired"], row["name"], row["id"]))
         return dict(ok=True, available=True, powered=self.powered, scanning=bool(self.scan_end),
                     usbReady=bool(self.usb_end), busy=bool(self.pending), inputs=inputs(),
-                    devices=rows[:64], message=self.message, prompt=self.challenge[0] if self.challenge else None)
+                    devices=rows[:64], message=self.message, prompt=self.challenge[0] if self.challenge else None,
+                    pairingId=(str(self.pending[3]) if self.pending and
+                               self.pending[0] in ("pair", "retry", "bond") else ""),
+                    pairError=self.pair_error)
 
     def authorize_input(self, path, uuid):
         """Only the selected device can finish its HID setup during Pair."""
@@ -930,7 +1002,10 @@ class Controller:
         if uuid not in (HID, HOG):
             return False
         if job and job[:2] == ("pair", path):
-            return True
+            peer = self.devices.get(path, {})
+            return bool(self.pair_adapter == self.adapter and self.powered and not peer.get("Blocked")
+                        and (peer.get("Address") == job[3] or (job[5] and peer))
+                        and time.monotonic() < job[2] + PAIR_WINDOW)
         address = self.devices.get(path, {}).get("Address")
         if not ((job and job[:2] == ("bond", path)) or (path, address) in self.new_bonds):
             return False
@@ -979,14 +1054,117 @@ class Controller:
             done()
         return self.state()
 
+    def _pair_target_free(self, p):
+        address = p["Address"]
+        links, wired, waiting = player_links((p,), refresh=True)
+        return (address not in wired and address not in self.restore
+                and not (self.background and self.devices.get(self.background[0], {}).get("Address") == address)
+                and not (address in self.profiles and self.profiles[address].pending)
+                and (not p.get("Connected") or (address in waiting and links == {address: None})))
+
+    def _send_pair(self, path, started, *, retried=False):
+        device = self.devices[path]
+        address = device["Address"]
+        private_le = device.get("AddressType") == "random"
+        pad = (not private_le and kind_of(device) == "pad" and classic_controls(device)
+               and wireless_controller(device))
+        job = ("pair", path, started, address, pad, private_le, 0)
+        self.pending = job
+        self.message = "Kopplung läuft …" if not retried else "Zweiter Kopplungsversuch …"
+
+        def finish(error=None):
+            if self.pending is not job:
+                return
+            name = str(getattr(error, "get_dbus_name", lambda: "")())
+            code = name.removeprefix(BLUEZ + ".Error.") if name.startswith(BLUEZ + ".Error.") else "Failed"
+            if name == "org.freedesktop.DBus.Error.NoReply" or isinstance(error, TimeoutError):
+                code = "NoReply"
+            now = time.monotonic()
+            if now >= started + PAIR_WINDOW or code == "NoReply":
+                # A D-Bus timeout does not cancel BlueZ's outstanding Pair.
+                # Re-read identity before cancellation, never affect a new
+                # peer, another agent's retry, or a bond that arrived late.
+                try:
+                    self.refresh()
+                except Exception:
+                    self.pending = None
+                if self.pending is job:
+                    self.stop()
+                    self._pair_failure("NoReply")
+                elif self.pair_adapter:
+                    self.cancel_challenge()
+                    self._pair_failure("NoReply")
+                return
+            if (pad and not retried and not self.challenge and code in ("InProgress", "Busy")
+                    and now + PAIR_RETRY < started + PAIR_WINDOW):
+                # BlueZ reports InProgress when a Connect is still completing.
+                # Never remove the device, retry authentication failures or
+                # cancel another client's operation.
+                self.pending = ("retry", *job[1:-1], now + PAIR_RETRY)
+                self.message = "Bluetooth ist beschäftigt. ZOCKO versucht die Kopplung erneut …"
+                return
+            if self.challenge and self.challenge[0]["mode"] != "display":
+                self.cancel_challenge()
+                self._pair_failure("AuthenticationRejected")
+                return
+            self.cancel_challenge(False)
+            self.pending = None
+            self._close_pairing()
+            if error is not None and code != "AlreadyExists":
+                self._pair_failure(code)
+                return
+            try:
+                self.refresh()
+                device = self.devices.get(path, {})
+                if (not self.powered or (not private_le and device.get("Address") != address)
+                        or device.get("Blocked") or not kind_of(device)):
+                    self._pair_failure("Changed")
+                    return
+                # Pair() and AlreadyExists can precede the final properties.
+                # Never promote a session-only or cable-only association.
+                if (not private_le and kind_of(device) == "pad" and wireless_controller(device)
+                        and not device.get("Bonded") and ("Bonded" in device or not device.get("Paired"))):
+                    self.pending = ("bond", path, now + 6, address)
+                    self.message = "Warte auf die Bestätigung der dauerhaften Kopplung …"
+                    return
+                if not (device.get("Paired") or device.get("Bonded")):
+                    self._pair_failure("Bond")
+                    return
+                self._trust_pair(path, device)
+                if (device.get("Connected") and wireless_controller(device)
+                        and (classic_pad(self.devices[path]) or incomplete_wireless(self.devices[path]))):
+                    self.message = "Gekoppelt."
+                    self.tick()
+                elif (nintendo_pad(device) or not device.get("Connected") or wireless_controller(device)
+                      or (kind_of(device) == "pad" and pro_controller(device))):
+                    self.operation("connect", path)
+                else:
+                    self.message = "Gekoppelt."
+            except Exception:
+                self._pair_failure("Storage")
+
+        try:
+            self.io.invoke(path, "Pair", finish, finish,
+                           timeout=max(1, started + PAIR_WINDOW - time.monotonic()))
+        except Exception as exc:
+            finish(exc)
+
     def operation(self, action, path):
-        private_le = self.devices[path].get("AddressType") == "random"
+        if action == "pair":
+            # Pairable is adapter-wide, so only open it after a validated
+            # explicit selection. The Agent still checks the exact target.
+            self.pair_adapter = self.adapter
+            try:
+                self.io.set(self.adapter, ADAPTER, "Pairable", True)
+            except Exception:
+                self._pair_failure("Window")
+                return
+            self._send_pair(path, time.monotonic())
+            return
         linked_pad = (action == "connect" and self.devices[path].get("Connected")
                       and classic_pad(self.devices[path]))
         address = self.devices[path]["Address"]
         job = ("input" if linked_pad else action, path, time.monotonic(), address)
-        if action == "pair":
-            job += (temporary_pad(self.devices[path]) and not private_le,)
         self.pending = job
         self.profiles.pop(address, None)
         self.restore.pop(address, None)
@@ -995,7 +1173,7 @@ class Controller:
         elif action == "connect":
             self.paused.discard(address)
             self.retries[address] = (0, time.monotonic() + BACKOFF[0])
-        self.message = {"pair": "Kopplung läuft …", "connect": "Verbindung wird hergestellt …",
+        self.message = {"connect": "Verbindung wird hergestellt …",
                         "disconnect": "Verbindung wird getrennt …"}[action]
 
         def finish(error=None):
@@ -1007,55 +1185,15 @@ class Controller:
                     getattr(error, "get_dbus_name", lambda: None)(),
                     getattr(error, "get_dbus_message", lambda: None)()):
                 error = None
-            if (action == "pair" and error is not None
-                    and getattr(error, "get_dbus_name", lambda: None)() == BLUEZ + ".Error.AlreadyExists"):
-                # The controller may finish bonding during our call. Verify
-                # the fresh BlueZ properties below before trusting anything.
-                error = None
             if error is not None:
-                self.message = {"pair": "Kopplung fehlgeschlagen. Kopplungsmodus starten und erneut suchen.",
-                                "disconnect": "Trennen fehlgeschlagen.",
-                                "connect": "Noch keine Verbindung. Gerät einschalten und erneut verbinden."}[action]
+                self.message = ("Trennen fehlgeschlagen." if action == "disconnect" else
+                                "Noch keine Verbindung. Gerät einschalten und erneut verbinden.")
                 return
-            if action == "pair":
-                try:
-                    self.refresh()
-                    device = self.devices.get(path, {})
-                    # A cable setup record alone is not a Bluetooth bond.
-                    if (device.get("Address") == address and not device.get("Blocked")
-                            and kind_of(device) == "pad" and wireless_controller(device)
-                            and not private_le and not device.get("Bonded")
-                            and ("Bonded" in device or not device.get("Paired"))):
-                        self.pending = ("bond", path, time.monotonic() + 6, address)
-                        self.message = "Warte auf die Bestätigung der dauerhaften Kopplung …"
-                        return
-                    if ((not private_le and device.get("Address") != address)
-                            or device.get("Blocked") or not kind_of(device)
-                            or not (device.get("Paired") or device.get("Bonded"))):
-                        self.message = "Bluetooth-Kopplung nicht bestätigt. Kopplungsmodus starten und erneut versuchen."
-                        return
-                    self._trust_pair(path, device)
-                    if (device.get("Connected") and wireless_controller(device)
-                            and (classic_pad(self.devices[path]) or incomplete_wireless(self.devices[path]))):
-                        # Pairing can finish after the Connected signal.
-                        # Reconcile now and track this request in the same
-                        # bounded job as later wake-ups. A link is not input.
-                        self.message = "Gekoppelt."
-                        self.tick()
-                        return
-                    # An ACL link during bonding doesn't imply a live HID profile.
-                    if (nintendo_pad(device) or not device.get("Connected") or wireless_controller(device)
-                            or (kind_of(device) == "pad" and pro_controller(device))):
-                        self.operation("connect", path)
-                        return
-                except Exception:
-                    self.message = "Kopplung konnte nicht gespeichert werden. Erneut verbinden."
-                    return
             self.message = "Getrennt." if action == "disconnect" else "Verbunden."
 
         try:
             self.io.invoke(path, "ConnectProfile" if linked_pad else action.capitalize(), finish, finish,
-                           timeout=HID_TIMEOUT if linked_pad else (65 if action == "pair" else 20))
+                           timeout=HID_TIMEOUT if linked_pad else 20)
         except Exception as exc:
             finish(exc)
 
@@ -1088,6 +1226,7 @@ class Controller:
         elif not self.powered:
             return failure("Bitte Bluetooth einschalten.")
         elif cmd in ("bt-scan", "bt-usb"):
+            self.pair_error = ""
             self.stop_search()
             if cmd == "bt-scan":
                 self.io.call(self.adapter, ADAPTER, "StartDiscovery")
@@ -1106,17 +1245,15 @@ class Controller:
                 # finish pairing this connected, waiting pad from its seat.
                 # Do not let a stale click pair a replacement or active pad.
                 if p.get("Connected") and kind_of(p) == "pad":
-                    links, _, waiting = player_links((p,), refresh=True)
-                    address = p["Address"]
-                    if (p.get("Bonded") or (p.get("Paired") and not temporary_pad(p)) or address not in waiting
-                            or links != {address: None} or address in self.restore
-                            or (address in self.profiles and self.profiles[address].pending)
-                            or (self.background and self.background[0] == path)):
+                    if (p.get("Bonded") or (p.get("Paired") and not temporary_pad(p))
+                            or not self._pair_target_free(p)):
                         return failure("Controller-Status geändert. Prüfe den Spielerplatz.")
-                elif not self.scan_end or saved(p):
+                elif not self.scan_end or (saved(p) and not (temporary_pad(p) and classic_controls(p)
+                                                             and self._pair_target_free(p))):
                     return failure("Bitte erneut suchen oder ein gekoppeltes Gerät verbinden.")
             elif not saved(p) and not (cmd == "bt-disconnect" and p.get("Connected")):
                 return failure("Bitte zuerst koppeln.")
+            self.pair_error = ""
             if cmd == "bt-relink":
                 return self.relink(path, p)
             if cmd == "bt-trust":
@@ -1286,11 +1423,13 @@ class Bluetooth:
                 self.online = True
             except (dbus.DBusException, OSError, ValueError):
                 self.online = False
-            quick = self.online and (service.restore or any(
+            quick = self.online and (service.pending or service.restore or any(
                 item.pending or item.reconnect or (not item.unbound and item.due != float("inf"))
                 for item in service.profiles.values()))
             if next_poll is None:
                 delay = 1000 if quick else 2000
+                if self.online and service.pending and service.pending[0] in ("retry", "bond"):
+                    delay = 200
                 if self.online and service.incoming:
                     delay = min(delay, max(50, int(1000 * (min(service.incoming.values()) - time.monotonic())) + 1))
                 next_poll = GLib.timeout_add(delay, poll)

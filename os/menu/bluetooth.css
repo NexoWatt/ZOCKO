@@ -17,7 +17,8 @@
 #bt-panel h3 .ico{color:var(--acid)}
 #bt-panel p{margin:.62em 0;line-height:1.4;color:#cbd2e4;font-size:.94em;overflow-wrap:anywhere}
 #bt-panel p:is(.bt-state,.bt-on){color:var(--acid)}
-#bt-panel p.bt-message{margin:0 0 .76em;padding:.6em .9em;border-radius:.6em;background:#2c354b;color:var(--fg)}
+#bt-feedback{flex:none;max-height:24vh;overflow:auto}
+#bt-panel p.bt-message{margin:0;padding:.6em .9em;border-radius:.6em;background:#2c354b;color:var(--fg)}
 #bt-panel p.bt-error{background:#462933;color:#ffddce}
 #bt-panel button{white-space:normal;min-height:max(42px,2.7em);height:auto;padding:.65em 1em;font-size:1em;border-radius:.7em}
 #bt-panel button.sel{box-shadow:0 0 0 .14em #0b0c13,0 0 0 .29em var(--acid)}

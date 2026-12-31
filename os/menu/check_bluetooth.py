@@ -120,6 +120,7 @@ def check(browser, source):
     pad = dict(id=PAD, name="<img src=x> Controller", kind="pad", paired=False, connected=False)
     keyboard = dict(id=KEYS, name="Tastatur" + "W"*52, kind="keyboard", paired=False, connected=False)
     nintendo = []
+    slow_pad = "02:34:56:78:90:0F"
     failed_scan = False
     state = dict(ok=True, realWii=False, available=True, powered=True, scanning=False, usbReady=False,
                  inputs=[dict(name="ZOCKO Pro Controller 1", kind="pad", bus="usb")], devices=[],
@@ -178,6 +179,9 @@ def check(browser, source):
             state.update(usbReady=True, prompt=dict(token="usb", name="DualShock 4", code="", mode="usb"))
         elif action in ("bt-reject", "bt-accept"):
             assert payload["token"] == state["prompt"]["token"]
+            if action == "bt-accept" and payload["token"] == "late":
+                state.update(prompt=None, message="Warte auf die dauerhafte Kopplung …")
+                return route.fulfill(json=state)
             if action == "bt-accept" and payload["token"] == "number":
                 pad.update(paired=True, connected=True)
             state.update(prompt=None, usbReady=False, busy=False)
@@ -186,9 +190,18 @@ def check(browser, source):
         elif action == "bt-scan":
             if failed_scan:
                 return route.fulfill(json={"ok": False, "error": "Testfehler <img src=x>"})
-            state.update(scanning=True, devices=[pad, keyboard] + nintendo)
+            temporary=next((d for d in state["devices"] if d["id"]==slow_pad and d.get("bonded") is False),None)
+            if temporary:
+                temporary.update(canPair=True)
+                state.update(scanning=True)
+            else:
+                state.update(scanning=True, devices=[pad, keyboard] + nintendo)
         elif action == "bt-stop":
-            state.update(scanning=False, usbReady=False, busy=False, prompt=None)
+            state.update(scanning=False, usbReady=False, busy=False, prompt=None, pairingId="", pairError="")
+        elif action == "bt-pair" and payload["id"] == slow_pad:
+            assert not state["busy"]
+            state.update(scanning=False, busy=True, prompt=None, pairingId=slow_pad,
+                         message="Kopplung läuft …", pairError="")
         elif action == "bt-pair" and (target := next((d for d in state["devices"]
               if d["id"] == payload["id"] and d.get("inputAction") in ("unpaired","temporary")), None)):
             # A PS4-style pad can be linked before the user authorises pairing.
@@ -779,8 +792,86 @@ def check(browser, source):
         assert panel.locator("button.sel").get_attribute("data-action") == last, width
         gamepad("b")
         panel.wait_for(state="detached")
-    state["devices"] = []
     print("OK · Systemcontroller bis 4K, alle Geräte per Gamepad erreichbar, Fokus nach Zurück")
+    # A temporary session can still advertise "paired" after disconnect.
+    # Keep the pairing result in view even with 16 devices in the list.
+    page.set_viewport_size(dict(width=1280,height=720))
+    target=next(d for d in state["devices"] if d["id"]==slow_pad)
+    target.update(name="ACEGAMER Wireless Controller", paired=True, bonded=False,
+                  trusted=False, connected=False)
+    state.update(scanning=False)
+    start=len(calls)
+    system()
+    entry=button("device:"+slow_pad)
+    entry.get_by_text("Dauerhafte Kopplung unbestätigt",exact=False).wait_for()
+    entry.tap()
+    assert "noch nicht bestätigt" in panel.inner_text() and not button("pair").count()
+    button("scan").tap()
+    button("pair").wait_for()
+    assert slow_pad in panel.inner_text() and button("cancel").evaluate("b=>b.classList.contains('sel')")
+    assert [c for c in calls[start:] if c["action"]!="bt-status"]==[{"action":"bt-scan"}]
+    start=len(calls)
+    assert button("pair").inner_text()=="Jetzt koppeln" and not button("connect").count()
+    button("pair").focus()
+    gamepad("a")
+    progress=panel.locator(".bt-pairing")
+    progress.wait_for()
+    assert slow_pad in progress.inner_text() and target["name"] in progress.inner_text()
+    assert button("done").evaluate("b=>b.classList.contains('sel')")
+    gamepad("a")
+    gamepad("b")
+    assert button("stop").is_visible() and not button("pair").count()
+    # A transient BlueZ device removal must not strand the operation.
+    state["devices"].remove(target)
+    state.update(message="Kopplung wird erneut versucht.")
+    panel.get_by_text(state["message"],exact=True).wait_for()
+    assert slow_pad in progress.inner_text() and button("stop").is_visible()
+    state["devices"].append(target)
+    state.update(prompt=dict(name=target["name"],token="late",code="",mode="confirm"))
+    button("accept").wait_for()
+    assert not progress.count() and button("reject").evaluate("b=>b.classList.contains('sel')")
+    button("accept").tap()
+    progress.wait_for()
+    assert not button("pair").count() and not button("accept").count()
+    assert [c for c in calls[start:] if c["action"]!="bt-status"]==[
+        {"action":"bt-pair","id":slow_pad},{"action":"bt-accept","token":"late"}]
+    target.pop("canPair")
+    target.update(connected=True,playerId=None,inputAction="temporary")
+    state.update(busy=False, pairingId="", pairError="timeout",message="Kopplung fehlgeschlagen. <img src=x>")
+    panel.locator(".bt-error").wait_for()
+    assert not panel.locator("img").count() and entry.evaluate("b=>b.classList.contains('sel')")
+    for width,height in ((1280,720),(640,320),(320,568),(1920,1080)):
+        page.set_viewport_size(dict(width=width,height=height))
+        check_panel(panel)
+        page.wait_for_function("""()=> {
+            const el=document.querySelector('#bt-feedback .bt-error');
+            const r=el.getBoundingClientRect();
+            return el.textContent.includes('fehlgeschlagen') &&
+              el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }""")
+    entry.click()
+    button("pair").tap()
+    progress.wait_for()
+    assert not panel.locator(".bt-error").count()
+    button("stop").tap()
+    entry.wait_for()
+    assert sum(c["action"]=="bt-stop" for c in calls[start:])==1
+    entry.click()
+    button("pair").click()
+    progress.wait_for()
+    target.update(paired=True,bonded=True,trusted=True,inputStatus="missing",inputAction="request")
+    state.update(busy=False,pairingId="",message="Bluetooth-Kopplung bestätigt.")
+    entry.get_by_text("Noch keine Spieleingabe",exact=False).wait_for()
+    assert "Kopplung gespeichert" in entry.inner_text() and not entry.locator(".bt-seat").count()
+    players.append(dict(original[2],slot=4,order=3,id="e"*32,name=target["name"]))
+    target.update(playerId=players[-1]["id"])
+    entry.get_by_text("Spieler 4",exact=True).wait_for()
+    assert entry.evaluate("b=>b.classList.contains('sel')")
+    players.pop()
+    gamepad("b")
+    panel.wait_for(state="detached")
+    state.update(devices=[],message="")
+    print("OK · Vorübergehende Kopplung, Fortschritt, verspätete Bestätigung, sichtbare Fehler und Abbruch")
     state.update(powered=False)
     system()
     button("enable").click()

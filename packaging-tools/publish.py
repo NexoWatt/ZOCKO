@@ -329,6 +329,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.37 · Bluetooth-Controller**\n\n"
+           "- **Koppeln** · ZOCKO erlaubt dem Funkadapter während des von dir gestarteten Kopplungsvorgangs, die Verbindung dauerhaft zu speichern. Danach schaltet ZOCKO die Freigabe automatisch aus. Die Bluetooth-Sichtbarkeit bleibt ausgeschaltet.\n"
+           "- **Erneut versuchen** · Bei fehlender oder vorübergehender Kopplung den Kopplungsmodus am Pad starten, unter **System → Geräte → Controller & Bluetooth** das Pad auswählen und **Jetzt koppeln** wählen. Das Menü zeigt den laufenden Versuch und meldet Fehler.\n"
+           "- **Prüfen** · Achte auf **Kopplung gespeichert** und den Spielerplatz. Schalte das Pad aus und wieder ein und teste das Steuerkreuz. Der Praxistest mit dem ACEGAMER-Pad am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.37/os/README.md#controller-und-bluetooth)\n"
+           if tag == "v0.12.37" else "")
         + ("\n\n**ZOCKO 0.12.36 · ZOCKO Graphics Engine 0.4.3**\n\n"
            "- **Bluetooth** · Bei „Kopplung fehlt“ unter **System → Controller & Bluetooth → Spielerplätze** das Pad auswählen und **Jetzt koppeln** drücken. Das geht auch nach dem Ende der Suche. Für gespeicherte Pads prüft ZOCKO beim Einschalten die Eingabe und vergibt freie Plätze automatisch. USB hat Vorrang. Bleibt ein PS4-kompatibles Pad ohne Eingabe, gibt es zusätzliche Diagnose und je nach Zustand **Pad neu verbinden**.\n"
            "- **Wechsel aus 0.12.35** · Bei aktivem Boost zuerst **System → Softwareupdate → Mit Werkstakt neu starten** wählen. Anschließend **Beta → Jetzt prüfen**. Ab 0.12.36 lassen sich Online- und USB-Updates im bestätigten Dauerboost oder Festtakt vorbereiten. Nach deiner Freigabe wechselt ZOCKO zur Installation selbst zum Werkstakt, prüft das Paket erneut und startet zum Test. Das Profil bleibt gespeichert.\n"
