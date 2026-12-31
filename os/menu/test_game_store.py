@@ -12,8 +12,11 @@ from unittest.mock import patch, Mock
 from check_kipu_install import InstallTests as _Fixture
 import gaming
 import game_graphics
+import hardware
 import native_games as games
 import premium_service
+import studio_games
+import zge_live
 import zocko_games as packages
 import zocko_os
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bin'))
@@ -279,7 +282,48 @@ class GameStore(unittest.TestCase):
             self.assertEqual(self.wait()["progress"], 100)
             self.assertEqual(gaming.inventory(), [])
 
-    def test_start_keeps_game_auto_and_classifies_only_its_window(self):
+    def test_kipu_pi5_full_hd_after_package_and_driver_checks(self):
+        marker = self.home / "os-id"
+        marker.touch()
+        self.enterContext(patch.object(zocko_os, "OS_ID", marker))
+        model = self.enterContext(patch.object(hardware, "_model", return_value="Raspberry Pi 5 Model B Rev 1.0"))
+        prepare = self.enterContext(patch.object(zocko_os, "_zge_prepare", wraps=zocko_os._zge_prepare))
+        live = self.enterContext(patch.object(zge_live, "create", return_value=None))
+        run = self.enterContext(patch.object(zocko_os.subprocess, "Popen"))
+        cmd = games._argv(games.KIPU, self.root)
+        original = cmd.copy()
+        for _ in range(2):
+            zocko_os._launch_native(cmd)
+            self.assertEqual(prepare.call_args.args[2], original)
+            self.assertEqual(live.call_args.args[0], tuple(original))
+            self.assertEqual(run.call_args.args[0], [*original, "--aufloesung=1080"])
+            self.assertEqual(run.call_args.kwargs["env"]["SDL_APP_ID"], "ZockoKipu")
+            self.assertEqual(cmd, original)
+
+        # A USB installation authenticates the unmodified command before launch.
+        meta = dict(id="kipu", version="1.7.0", runtime="script", entry="Spielen.sh", channel="release", access="free")
+        with patch.object(studio_games, "installed", return_value=Mock(meta=meta)), \
+             patch.object(studio_games.fmt, "verify_tree", return_value=True) as verify:
+            zocko_os._launch_native(cmd)
+            verify.assert_called_once_with(self.root, meta, full=True, with_receipt=True)
+            self.assertEqual(run.call_args.kwargs["cwd"], self.root)
+            self.assertEqual(run.call_args.args[0], [*original, "--aufloesung=1080"])
+            with self.assertRaises(ValueError):
+                zocko_os._launch_native([*cmd, "--aufloesung=720"])
+            self.assertEqual(run.call_count, 3)
+
+        for other in (["/tmp/Spielen.sh"], [*cmd, "--extra"]):
+            zocko_os._launch_native(other, "native:kipu")
+            self.assertEqual(run.call_args.args[0], other)
+        model.return_value = "Raspberry Pi 4 Model B"
+        zocko_os._launch_native(cmd)
+        self.assertEqual(run.call_args.args[0], original)
+        self.cpu.machine = "x86_64"
+        pc = games._argv(games.KIPU, self.root)
+        zocko_os._launch_native(pc)
+        self.assertEqual(run.call_args.args[0], pc)
+
+    def test_start_preserves_game_recipe_and_classifies_only_its_window(self):
         cmd = games._argv(games.KIPU, self.root)
         env = zocko_os._pairing_environment(cmd)
         self.assertEqual(env["SDL_VIDEO_X11_WMCLASS"], "ZockoKipu")

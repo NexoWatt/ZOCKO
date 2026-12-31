@@ -64,7 +64,9 @@ In der Zwischenwelt springt ihr mit **A** ins Portal. Auf goldenen Plattformen f
 - **Raspberry Pi 5** · Das signierte Systemupdate enthält das Spielpaket. Wähle **Auf Gerät installieren → Installieren**. Du brauchst keinen weiteren Download.
 - **PC mit x86-64** · Wähle **Herunterladen und installieren** und bestätige den Download.
 
-**Offline spielen** · Öffne **Bibliothek → Alle** oder **Bibliothek → Lokal**, wähle die Kachel und drücke **A**. Die Auflösung änderst du im Spiel unter **Pause → Bildqualität**.
+**Offline spielen** · Öffne **Bibliothek → Alle** oder **Bibliothek → Lokal**, wähle die Kachel und drücke **A**.
+
+**Bildqualität** · Auf dem Raspberry Pi 5 startet Kipu & Taro immer mit **1920 × 1080 Pixeln**. Auch bei niedriger Bildrate bleibt die Spielauflösung fest. Unter **Pause → Bildqualität** kannst du sie bis zum nächsten Spielstart ändern. Die HDMI-Ausgabe und andere Spiele bleiben unverändert.
 
 **Zu zweit spielen** · Drückt auf beiden Controllern eine Taste. Wählt mit dem ersten Controller **Spielen**, einen der drei Speicherplätze und **Kipu & Taro**.
 

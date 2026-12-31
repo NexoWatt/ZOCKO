@@ -237,6 +237,12 @@ window.zockoGames=(()=>{
    menu(game.name,intro,[...actions,back,done],'<div class="local-note">'+esc(note)+'</div>'+path+last);
    titlePanel(id);
  }
+ function kipuNote(){
+   const {arch,model}=hub.profile();
+   return arch==='arm64'&&model?.startsWith('Raspberry Pi 5')?
+     'Das Spiel startet immer mit festen 1080p. Änderungen unter Pause → Bildqualität gelten bis zum nächsten Start.':
+     'Auf dem Gerät installiert. Die Auflösung änderst du im Spiel unter Pause → Bildqualität.';
+ }
  function packagePanel(game,r,back){
    const actions=[], id=game.id;
    const update=game.installed&&game.updateAvailable;
@@ -247,7 +253,7 @@ window.zockoGames=(()=>{
        'Für dieses Spiel brauchst du eine aktive Premium-Freischaltung.';
      actions.push(['premium:home',dev(game)?'Entwicklertest aktivieren':'Premium ansehen'],['games:native:'+id,'Freischaltung prüfen']);
    }else if(game.installed&&!update){
-     note='Auf dem Gerät installiert. Du kannst den Stick sicher auswerfen und das Spiel aus der Bibliothek starten.';
+     note=id==='kipu'?kipuNote():'Auf dem Gerät installiert. Du kannst den Stick sicher auswerfen und das Spiel aus der Bibliothek starten.';
      actions.push(['games:play:'+id,'Spielen']);
    }else if(packageReady(game)){
      note='Das Spiel bleibt nach der Installation ohne Stick spielbar. Lass den Stick bis zum Abschluss angeschlossen.';
@@ -283,7 +289,7 @@ window.zockoGames=(()=>{
    }else if(game.installed&&!game.updateAvailable){
      actions.push(['games:play:'+id,'Spielen']);
      if(id!=='kipu')actions.push(['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel']);
-     note=id==='kipu'?'Auf dem Gerät installiert. Die Auflösung änderst du im Spiel unter Pause → Bildqualität.':
+     note=id==='kipu'?kipuNote():
        'Auf diesem Gerät installiert. Du kannst direkt aus der Bibliothek spielen.';
    }else if(game.available&&(game.packageAvailable||cloud)){
      actions.push(['games:install:'+id,game.updateAvailable?'Aktualisieren':cloud?'Herunterladen und installieren':'Auf Gerät installieren']);

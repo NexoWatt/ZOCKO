@@ -70,6 +70,15 @@ class Profiles(unittest.TestCase):
                            renderer="Mesa Intel(R) HD Graphics 500 (APL 2)",
                            vulkan="Intel(R) HD Graphics 500 (APL 2)")
 
+    def test_kipu_fixed_render_size_on_pi5_only(self):
+        p = self.profile("native:kipu")
+        self.assertEqual((p["width"], p["height"]), (1920, 1080))
+        self.assertIn("1920 × 1080", p["summary"])
+        self.device.update(model="Raspberry Pi 4 Model B")
+        self.assertIn("Automatische", self.profile("native:kipu")["summary"])
+        self.pc()
+        self.assertIn("Automatische", self.profile("native:kipu")["summary"])
+
     def test_j3455_auto_targets_only_supported_game_parameters(self):
         self.mini_pc()
         steam = ["/usr/bin/flatpak", "run", "--user", "com.valvesoftware.Steam", "-applaunch"]

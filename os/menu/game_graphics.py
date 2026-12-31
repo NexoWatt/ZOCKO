@@ -377,6 +377,9 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     elif key.startswith("native:zg-"):
         profile.update(summary="Grafik im Spiel einstellen",
                        note="Das Spiel verwaltet seine Grafikqualität selbst.")
+    elif key == "native:kipu" and pi5:
+        profile.update(width=1920, height=1080, summary="Feste Startauflösung · 1920 × 1080",
+                       note="Änderungen unter Pause → Bildqualität gelten bis zum nächsten Spielstart.")
     elif key == "native:kipu":
         profile.update(summary="Automatische Bildqualität im Spiel",
                        note="Im Pausenmenü unter Bildqualität kannst du die Auflösung ändern.")
