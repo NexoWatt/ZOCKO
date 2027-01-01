@@ -58,7 +58,7 @@ class Host:
         self.combined = report(source, '1080', combined=True)
         self.failure = report(source, '1080', fault=True)
         self.calls = []
-        self.mode = 'stock'
+        self.mode = None
         self.status = dict(ok=True, running=False, lines=[])
         self.fault = False
         self.failures = 0
@@ -89,9 +89,11 @@ class Host:
         if action in ('video-driver-status', 'video-driver-select'):
             if action == 'video-driver-select':
                 self.mode = payload['mode']
-            return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode,
+            return route.fulfill(json=dict(ok=True, supported=True, available=True, mode=self.mode or 'zge',
+                                           defaulted=self.mode is None,
                                            live="Zuletzt · Kipu & Taro – Die Windinseln · ZGE 0.4.3 · EGL",
-                                           info="Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber."))
+                                           info=("ZGE ist Standard für kompatible Spiele. Menü und andere Spiele nutzen den Werkstreiber."
+                                                 if self.mode is None else "Die Auswahl gilt ab dem nächsten Spiel.")))
         assert action == 'video-driver-benchmark', payload
         task = payload['task']
         if task in ('720', '1080'):
@@ -165,14 +167,25 @@ def check(page, host, preview):
                 .map(el=>[el.tagName,el.className,el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight])""")
             assert not overflow, ((w, h), overflow)
 
-    selected(DRIVER + ':stock')
+    selected(DRIVER + ':zge')
     assert page.locator('#zge-drivers button').count() == 4
+    marker = page.locator('#zge-drivers [aria-pressed=true] .zge-choice')
+    assert marker.inner_text() == 'Standard'
+    assert 'Standard für kompatible Spiele' in page.locator('#zge-drivers .sel').inner_text()
+    assert 'Standard für alle Spiele' not in page.inner_text('#zge-drivers')
     assert 'L3 + R3' in page.inner_text('#popup') and 'ZGE 0.4.3 · EGL' in page.inner_text('#popup')
     fit()
+    pad('up up up a')
+    selected(DRIVER)
+    assert not any(c['action'] == 'video-driver-select' for c in host.calls)
+    pad('right a')
+    selected(DRIVER + ':stock')
+    assert marker.inner_text() == 'Gewählt' and host.mode == 'stock'
+    stock = dict(action='video-driver-select', mode='stock')
     pad('down a')
     selected(DRIVER)
     assert 'Automatisch pro Spiel' in page.inner_text('#modal-title')
-    assert not any(c['action'] == 'video-driver-select' for c in host.calls)
+    assert [r for r in host.calls if r['action'] == 'video-driver-select'] == [stock]
     pad('a')
     selected(DRIVER + ':stock')
     pad('down a')
@@ -185,7 +198,7 @@ def check(page, host, preview):
         page.locator('#zge-drivers .sel').text_content()]
     assert 'Gespeichert' in page.inner_text('#popup p')
     assert [r for r in host.calls if r['action'] == 'video-driver-select'] == [
-        dict(action='video-driver-select', mode='auto')]
+        stock, dict(action='video-driver-select', mode='auto')]
     pad('down down down')
     selected(DRIVER + ':check')
     pad('a')

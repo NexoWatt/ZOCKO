@@ -33,6 +33,9 @@ _tokens = {}
 _targets = {}
 _closing = set()
 _native = {}
+_browsers = {}
+_STOPPABLE_GAMES = frozenset(('zlocal:native:kipu', 'zlocal:native:aschorbit',
+                              'zlocal:native:zg-aschorbit-free', 'zlocal:native:zg-kardyron'))
 _stop_after = {}
 _pending = {}
 # A dedicated Chromium process can outlive every game window (downloads,
@@ -157,12 +160,15 @@ def register(proc, kind, game):
             return
         record = Identity(kind, game, proc.pid, owner[1])
         _started[game] = record
-        if (kind == 'local' and game in ('zlocal:native:kipu', 'zlocal:native:aschorbit',
-                                         'zlocal:native:zg-aschorbit-free', 'zlocal:native:zg-kardyron')
-                and type(proc) is subprocess.Popen and hasattr(os, 'pidfd_open') and hasattr(signal, 'pidfd_send_signal')):
+        if (kind == 'local' and game.startswith(('rom:', 'pack:', 'zlocal:native:'))
+                and type(proc) is subprocess.Popen):
             _native[record] = proc
         if kind == 'stream' and game.startswith('screen:'):
             _stream_deadlines[game] = time.monotonic() + _STREAM_GRACE
+            if (type(proc) is subprocess.Popen and isinstance(proc.args, (list, tuple)) and proc.args
+                    and proc.args[0] in ('/usr/bin/chromium', '/usr/bin/chromium-browser')
+                    and stream_key(proc.args) == game):
+                _browsers[record] = proc
 
 
 def pending(game):
@@ -319,6 +325,37 @@ def _windows():
     return result
 
 
+def _process_pending(key):
+    """Keep waiting after the last window. A process handle outranks procfs."""
+    proc = _browsers.get(key) or _native.get(key)
+    if proc is not None and proc.poll() is None:
+        return True
+    owner = _process(key.pid)
+    if owner:
+        return owner[1] == key.start
+    if proc is None:
+        return False
+    # Only for a known private Linux session, only after its leader exits.
+    # A surviving child keeps the status open but is never a signal target.
+    return session_busy(key.pid, key.start)
+
+
+def session_busy(sid, start=0):
+    """Check the launcher's private Linux session for survivors, without signals."""
+    try:
+        with os.scandir(PROC) as entries:
+            for n, entry in enumerate(entries):
+                if n >= 8192:
+                    return True
+                if entry.name.isdecimal():
+                    member = _process(int(entry.name))
+                    if member and member[0] == sid and member[1] >= start:
+                        return True
+    except OSError:
+        return True
+    return False
+
+
 def _snapshot():
     current = {}
     seen = set()
@@ -350,6 +387,10 @@ def _snapshot():
             del _pending[game]
         else:
             current[Identity('local', game, 0, 0)] = None
+    for key in _closing:
+        if (key not in current and (key in _native or key.kind == 'stream' and key.game.startswith('screen:'))
+                and _process_pending(key)):
+            current[key] = None
     # A provider may replace or restack its main windows while a confirmation
     # is open. Never redirect a previous confirmation to a different window.
     targets = {key: (w.xid, w.pid, w.start, w.app, w.popup) for key, w in current.items() if w}
@@ -371,14 +412,15 @@ def _snapshot():
         if identity not in _closing or not any(key == identity and win.xid == xid for key, win in windows):
             _closing_windows.pop(identity)
             provider = identity.kind == 'stream' and identity.game.startswith('screen:')
-            if provider or current.get(identity):
+            if current.get(identity):
                 _closing.discard(identity)
             if provider and identity.game not in games:
                 import stream_router
                 stream_router.closed(identity.game)
-    for key in list(_native):
+    for key in set(_native) | set(_browsers):
         if key not in current:
-            _native.pop(key)
+            _native.pop(key, None)
+            _browsers.pop(key, None)
         if key not in _closing:
             _stop_after.pop(key, None)
     return {tokens[key]:(key, win) for key, win in current.items()}
@@ -426,7 +468,8 @@ def guard(game):
         return False
     with LOCK:
         try:
-            active = [pair for pair in _snapshot().values() if pair[0].kind != 'web']
+            active = [(key, win) for key, win in _snapshot().values()
+                      if key.kind != 'web' and not (key.kind == 'stream' and not win and key in _closing)]
             for identity, window in active:
                 if identity.game == game:
                     if not window:
@@ -442,34 +485,45 @@ def guard(game):
 
 
 def _can_stop(identity, win):
-    """Only our own windowless native child after a normal close has stalled."""
-    proc = _native.get(identity)
-    return bool(not win and proc and identity in _closing and identity in _stop_after
-                and time.monotonic() >= _stop_after[identity]
-                and _started.get(identity.game) == identity and proc.pid == identity.pid
-                and proc.poll() is None and _process(proc.pid) == (identity.pid, identity.start))
+    """Only the verified original child after a normal close has stalled."""
+    proc = _native.get(identity) or _browsers.get(identity)
+    if (win or proc is None or identity not in _closing or identity not in _stop_after
+            or time.monotonic() < _stop_after[identity]
+            or not hasattr(os, 'pidfd_open') or not hasattr(signal, 'pidfd_send_signal')
+            or proc.pid != identity.pid or proc.poll() is not None
+            or _process(proc.pid) != (identity.pid, identity.start)):
+        return False
+    if identity in _browsers:
+        if identity.game in _started or not stream_session.exclusive_owner(identity.pid, identity.game):
+            return False
+    elif identity.game not in _STOPPABLE_GAMES or _started.get(identity.game) != identity:
+        return False
+    try:
+        return not stream_session._run('xdotool', 'search', '--pid', str(identity.pid), search=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
-def _stop_local(identity, win):
+def _stop_owner(identity, win):
     if not _can_stop(identity, win):
         return {'ok': False, 'error': GONE}
-    # Pin before the last check. Never signal a process group, launcher
-    # helper, browser or PID supplied by the UI. Leave any save prompt alone.
+    # Pin before the last check. Never signal a process group, shared browser,
+    # helper or PID supplied by the UI. Leave even hidden windows alone.
+    proc = _native.get(identity) or _browsers.get(identity)
     fd = os.pidfd_open(identity.pid)
     try:
-        if (stream_session._run('xdotool', 'search', '--pid', str(identity.pid), search=True)
-                or not _can_stop(identity, win)):
+        if not _can_stop(identity, win):
             return {'ok': False, 'error': UNCONFIRMED}
         signal.pidfd_send_signal(fd, signal.SIGTERM)
     finally:
         os.close(fd)
     _stop_after.pop(identity, None)
     try:
-        _native[identity].wait(timeout=1)
+        proc.wait(timeout=1)
     except subprocess.TimeoutExpired:
         return {'ok': False, 'closing': True, 'error': UNCONFIRMED}
     if any(key.game == identity.game for key, _ in _snapshot().values()):
-        return {'ok': False, 'error': UNCONFIRMED}
+        return {'ok': False, 'closing': True, 'error': UNCONFIRMED}
     return {'ok': True}
 
 
@@ -517,7 +571,7 @@ def _end(identity, win):
             else:
                 stream_session._window_request(str(win.xid), close=True)
             _closing_windows[identity] = win.xid
-            if identity in _native and win.pid == identity.pid:
+            if (identity in _native or identity in _browsers) and win.pid == identity.pid:
                 _stop_after[identity] = time.monotonic() + 15
         except OSError:
             _closing.discard(identity)
@@ -537,6 +591,8 @@ def _end(identity, win):
             return {'ok': True}
         if any(remaining) and not any(w and w.xid == win.xid for w in remaining):
             return {'ok': False, 'error': 'Es ist noch ein Fenster offen. Bitte einzeln bestätigen.'}
+        if not any(remaining):
+            return {'ok': False, 'closing': True}
         if waiting or time.monotonic() >= deadline:
             return {'ok': False, 'closing':True, 'error':CONFIRM}
 
@@ -545,7 +601,7 @@ def request(data):
     if type(data) is not dict or not _user():
         return {'ok': False}
     listing = data == {'action':'sessions'}
-    ending = data.get('action') == 'session-end' and data.get('confirm') in ('yes', 'stop-local', 'close-popup')
+    ending = data.get('action') == 'session-end' and data.get('confirm') in ('yes', 'stop-local', 'stop-stream', 'close-popup')
     if not listing and (set(data) != ({'action','id','confirm'} if ending else {'action','id'})
                         or not ending and data['action'] != 'session-resume'
                         or type(data['id']) is not str or not re.fullmatch('[a-f0-9]{32}', data['id'])):
@@ -561,6 +617,8 @@ def request(data):
                         row['closing'] = True
                         if not win:
                             row['windowMissing'] = True
+                            if key.kind == 'stream':
+                                row['background'] = True
                             if _can_stop(key, win):
                                 row['canStop'] = True
                     elif not win:
@@ -582,8 +640,10 @@ def request(data):
                 if ending:
                     if key.kind == 'web':
                         return {'ok': False, 'error': GONE}
-                    if data['confirm'] == 'stop-local':
-                        return _stop_local(key, win)
+                    if data['confirm'] in ('stop-local', 'stop-stream'):
+                        if data['confirm'] != 'stop-' + key.kind:
+                            return {'ok': False, 'error': GONE}
+                        return _stop_owner(key, win)
                     if bool(win and win.popup) != (data['confirm'] == 'close-popup'):
                         return {'ok': False, 'error': UNCONFIRMED}
                     return _end(key, win)

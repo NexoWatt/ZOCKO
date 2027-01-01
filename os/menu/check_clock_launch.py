@@ -59,6 +59,7 @@ def check(browser, plan, mode):
                            continuous=reload or mode=='continuous',
                            canEnable=not enabled,verified=active,bootProfile='cpu2800-v3d1050' if active else 'werk')
                 if mode=='blocked':out.update(canDisable=False,message='Softwareupdate läuft.')
+                if mode=='dynamic':out.update(dynamicGames=True)
                 if mode=='invalid':out.update(enabled='true')
                 if mode=='unknown':return route.abort()
                 if mode=='staged':out.update(bootProfile='unbekannt')
@@ -268,7 +269,7 @@ def check(browser, plan, mode):
     else:
         page.evaluate('window.__clockTest.'+plan['kind']+'()')
         assert not page.locator('[data-action="os:gameclock:boost"]').count()
-        if mode in ('off','usb','usb-error','blocked','unknown','invalid','staged','continuous'):
+        if mode in ('off','dynamic','usb','usb-error','blocked','unknown','invalid','staged','continuous'):
             assert count(play)==1 and not count('oc-stage'),calls[-10:]
             if mode!='off':assert 'ohne Neustart' in page.text_content('#toast')
             if mode=='blocked':assert 'Softwareupdate' in page.text_content('#toast')
@@ -304,7 +305,7 @@ if __name__=='__main__':
         for p in (GAME,ROM,TEST):check(browser,p,'continuous')
         for m in ('session','invalid-session','maintenance','lost','missing','slow','unreadable','late'):check(browser,ROM,m)
         for p in (GAME,ROM):
-            for m in ('boost','resume','off','blocked','usb','usb-ready'):check(browser,p,m)
+            for m in ('boost','resume','off','dynamic','blocked','usb','usb-ready'):check(browser,p,m)
         for m in ('boost','resume','stock'):check(browser,TEST,m)
         check(browser,GAME,'locked')
         for m in ('unknown','invalid','staged','active','busy','usb-error','refused','lostreply',

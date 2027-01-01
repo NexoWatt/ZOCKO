@@ -1,5 +1,6 @@
 """Offline checks for the artwork, cue and on-disk preference on both targets."""
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -24,7 +25,52 @@ class LogoTest(unittest.TestCase):
             self.assertNotIn(b'href=', frame)
         self.assertIn(assets[1].encode(), frame)
         self.assertIn(assets[2].encode(), frame)
+        self.assertIn(assets[0].encode(), frame)
         self.assertEqual(frame, boot.frame(2.1, assets, 1920, 1080))
+
+    def test_solid_mark(self):
+        mark = boot.artwork(boot.BASE.parent.parent / 'design')[0]
+        outer, left, right = boot.contours(mark)
+        # Back-face culling depends on the eyes winding opposite to the outline.
+        for ring, sign in ((outer, 1), (left, -1), (right, -1)):
+            area = sum(a*y-b*x for (a, b), (x, y) in zip(ring, ring[1:] + ring[:1]))
+            self.assertGreater(sign*area, 0)
+        poses = []
+        for t in (.35, .58, 1.12):
+            body, profile = boot.solid_mark(t, mark)
+            face = ElementTree.fromstring(profile)
+            self.assertEqual(face.get('fill-rule'), 'evenodd')
+            self.assertEqual(face.get('d').count('M'), 3)
+            poses.append(face.get('d'))
+            walls = ElementTree.fromstring(f'<svg>{body}</svg>').findall('g/path[@stroke]')
+            self.assertGreater(len({wall.get('fill') for wall in walls}), 5)
+            # Perspective gives edges receding into the body different lengths.
+            lengths = []
+            for wall in walls:
+                p, q, _, _ = wall.get('d')[1:-1].split()
+                x, y = map(float, p.split(','))
+                a, b = map(float, q.split(','))
+                lengths.append((x-a)**2 + (y-b)**2)
+            self.assertGreater(max(lengths), 1.2*min(lengths))
+        self.assertEqual(len(set(poses)), 3)
+
+    def test_zoom_fits_render_tile(self):
+        assets = boot.artwork(boot.BASE.parent.parent / 'design')
+        for n in range(6, 117):
+            t = n/60
+            view, raster, _ = boot.tile_geometry(t, 1.5)
+            x, y, width, height = map(int, view.split())
+            svg = ElementTree.fromstring(boot.frame(t, assets, *raster, view))
+            # The active crop gets smaller while the Z is still moving.
+            body = next(g for g in svg.findall('{*}g') if g.find('{*}g[@fill="url(#face)"]') is not None)
+            transform = re.match(r'translate\(640 ([\d.]+)\) scale\(([\d.]+)\)', body.get('transform'))
+            center, scale = map(float, transform.groups())
+            for path in body.findall('{*}g/{*}path'):
+                points = re.findall(r'(-?[\d.]+),(-?[\d.]+)', path.get('d'))
+                self.assertTrue(points)
+                for px, py in points:
+                    self.assertTrue(x+3 < 640 + (float(px)-634.5)*scale < x+width-3, t)
+                    self.assertTrue(y+3 < center + (float(py)-531.5)*scale < y+height-3, t)
 
     def test_native_full_hd_tiles_and_larger_displays(self):
         assets = boot.artwork(boot.BASE.parent.parent / 'design')

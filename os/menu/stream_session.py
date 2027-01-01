@@ -9,6 +9,7 @@ import subprocess
 PROFILES = Path.home() / ".local/share"
 PROVIDERS = {"luna", "luna-compat", "geforcenow", "xbox", "boosteroid", "shadow", "antstream"}
 PROC = Path("/proc")
+INBOX = Path.home() / "ZOCKO/Downloads"
 ERROR = "Das offene Streaming-Fenster konnte nicht sicher aktiviert werden. Bitte erneut versuchen."
 
 
@@ -49,6 +50,31 @@ def _arguments(pid):
 
 def _owner(pid):
     return _profile(_arguments(pid))
+
+
+def exclusive_owner(pid, game):
+    """Revalidate the dedicated browser. Never authorize from a lock alone."""
+    argv = _arguments(pid)
+    profile = _profile(argv, require_class=True)
+    if not profile or game != "screen:" + profile.name.removeprefix("zocko-"):
+        return False
+    flags = argv[1:argv.index("--")] if "--" in argv else argv[1:]
+    if ("--disable-background-mode" not in flags
+            or [s for s in flags if s.partition("=")[0] == "--profile-directory"] != ["--profile-directory=Default"]):
+        return False
+    try:
+        if (profile.resolve(strict=True) != profile or profile.stat().st_uid != os.geteuid()
+                or (profile / "SingletonLock").readlink().name.rsplit("-", 1)[-1] != str(pid)):
+            return False
+        # A browser can be between creating a transfer and mapping its
+        # minimized keeper window. Don't read the history, URLs or content.
+        with os.scandir(INBOX) as entries:
+            for n, entry in enumerate(entries):
+                if n >= 4096 or entry.name.lower().endswith(".crdownload"):
+                    return False
+        return True
+    except (OSError, RuntimeError):
+        return False
 
 
 def _running(profile, *, allow_background=False):

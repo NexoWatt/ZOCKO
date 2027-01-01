@@ -39,6 +39,24 @@ class LiveTest(unittest.TestCase):
     def select(self,mode):
         self.assertTrue(driver.request(dict(action='video-driver-select',mode=mode))['ok'])
 
+    def test_fresh_kipu_default_is_guarded_without_asking_for_a_benchmark(self):
+        selection=driver.STORE/'selection'
+        selection.unlink()
+        unsupported=dict(self.env,SDL_VIDEO_EGL_DRIVER='custom')
+        self.assertFalse(driver.prepare(unsupported,self.kipu))
+        self.assertNotIn('ZGE_DRIVER',unsupported)
+        self.assertFalse(selection.exists())
+        env=dict(self.env)
+        self.assertTrue(driver.prepare(env,self.kipu))
+        self.assertEqual(env['SDL_VIDEO_EGL_DRIVER'],str(driver.SDL_EGL))
+        self.assertEqual(env['ZGE_OPT'],'1')
+        driver._ended(env['ZGE_SESSION'],0)
+        self.assertFalse(selection.exists())
+        self.select('stock')
+        env=dict(self.env)
+        self.assertFalse(driver.prepare(env,self.kipu))
+        self.assertEqual(env,self.env)
+
     def test_exact_kipu_sdl_only(self):
         for args in (self.kipu+['anything'],['/tmp/Spielen.sh']):
             env=dict(self.env)

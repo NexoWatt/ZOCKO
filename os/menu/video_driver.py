@@ -81,18 +81,26 @@ def _lock():
 def _load(fd):
     try:
         f=os.open('selection',os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=fd)
+    except FileNotFoundError:
+        # Older releases wrote no selection until the first explicit choice.
+        # Other settings and test results may already exist in this directory.
+        # Absence alone opts into the default, never corrupt or unreadable data.
+        return {'mode':'zge','defaulted':True}
     except OSError:
         return {}
     with os.fdopen(f,'rb') as src:
         st=os.fstat(f)
-        if not stat.S_ISREG(st.st_mode) or st.st_size>1024: return {}
+        if (not stat.S_ISREG(st.st_mode) or st.st_size>1024 or st.st_uid!=USER
+                or st.st_nlink!=1 or st.st_mode&0o022): return {}
         try: d=json.loads(src.read(1025))
         except (ValueError,UnicodeError): return {}
     if not isinstance(d,dict) or d.get('version') not in ('0.3.0',PROFILE_VERSION,'0.4.1','0.4.2',VERSION) or d.get('mode') not in MODES: return {}
-    if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing'): return {}
+    if set(d)!={'mode','reason','pending','version'} or d['reason'] not in ('','fault','missing','default'): return {}
     if not isinstance(d['pending'],str) or not re.fullmatch(r'(?:[0-9a-f]{32})?',d['pending']): return {}
     if d['mode']!='stock' and (d['pending'] or d['reason']): return {}
-    if d['pending'] and d['reason']:return {}
+    if d['reason']=='default':
+        if not d['pending']:return {}
+    elif d['pending'] and d['reason']:return {}
     return d
 
 def _save(fd,mode,reason='',pending=''):
@@ -126,17 +134,22 @@ def request(data):
                 current=_save(fd,data['mode'])
                 _auto_info=_AUTO_DEFAULT
             if not avail and current.get('mode','stock')!='stock':
-                current=_save(fd,'stock','missing')
+                # Reading status must not silently turn a missing package
+                # into a user choice on a fresh install.
+                current={'mode':'stock'} if current.get('defaulted') else _save(fd,'stock','missing')
             mode=current.get('mode','stock')
+            defaulted=current.get('defaulted',False)
             info={'auto':_auto_info,
                   'stock':'Werkstreiber aktiv. Das Systemmenü bleibt beim Werkstreiber.',
                   'once':'Ein Teststart mit ZGE. Danach ist der Werkstreiber wieder ausgewählt.',
                   'zge':'ZGE für kompatible Spiele. Nach einem Absturz gilt wieder der Werkstreiber.'}[mode]
             if not avail: info='Werkstreiber aktiv. Das geprüfte ZGE-Paket ist nicht verfügbar.'
-            elif current.get('reason')=='fault': info='Der letzte Test ist abgebrochen. Der Werkstreiber ist wieder aktiv.'
-            elif current.get('pending'):info='Werkstreiber vorgemerkt. Ein sauberer Spielabschluss bestätigt die Dauerwahl.'
+            elif not current: info='Auswahl nicht lesbar. Der Werkstreiber bleibt aktiv.'
+            elif defaulted: info='ZGE ist Standard für kompatible Spiele. Menü und andere Spiele nutzen den Werkstreiber.'
+            elif current.get('reason')=='fault': info='Das letzte Spiel wurde abgebrochen. Der Werkstreiber ist wieder aktiv.'
+            elif current.get('pending'):info='Werkstreiber vorgemerkt. Erst ein sauberer Spielabschluss bestätigt ZGE.'
             import zge_live
-            return dict(result,mode=mode,ok=True,info=info,live=zge_live.summary())
+            return dict(result,mode=mode,defaulted=defaulted,ok=True,info=info,live=zge_live.summary())
     except (OSError,ValueError,RuntimeError):
         return dict(result,error='Die lokale Treiberauswahl ist gesperrt. Der Werkstreiber bleibt verfügbar.')
 
@@ -183,13 +196,25 @@ def _godot_game(env,argv):
         return 'aschorbit'
     # Installed signed games use a verified receipt. Only the authenticated
     # Godot command and environment may select the ARM64 glibc runtime.
-    if env.get('ZOCKO_GAME_ID') and Path(argv[0]).is_relative_to(root):
+    if env.get('ZOCKO_GAME_ID'):
         import studio_games
+        # Engine 1.0 keeps the executable in the immutable OS and the signed
+        # data in the title's installation. Validate the same recipe as launch.
+        exe=Path(argv[0])
+        central=exe.parent==studio_games.ZGE_DIR
+        if not central and not exe.is_relative_to(root):
+            return None
         item=studio_games.resolve_command(argv)
         if item:
             path,meta=item
-            if (meta['runtime']=='godot' and meta['arch']=='aarch64' and meta['id']==env['ZOCKO_GAME_ID']
-                    and meta['version']==env.get('ZOCKO_GAME_VERSION') and path.parent==root):
+            if (meta['arch']!='aarch64' or meta['id']!=env['ZOCKO_GAME_ID']
+                    or meta['version']!=env.get('ZOCKO_GAME_VERSION') or path.parent!=root):
+                return None
+            if central:
+                if (meta['runtime']=='zge1' and env.get('ZOCKO_ENGINE_ABI')=='1'
+                        and studio_games.zge_ready(meta)):
+                    return path.name
+            elif meta['runtime']=='godot':
                 return path.name
     return None
 
@@ -438,8 +463,10 @@ def prepare(env,argv,game_id=None):
             state=_load(fd)
             mode=state.get('mode','stock')
             if mode=='stock':return False
+            defaulted=state.get('defaulted',False)
+            if defaulted and not compatible:return False
             if not available():
-                _save(fd,'stock','missing')
+                if not defaulted:_save(fd,'stock','missing')
                 return False
             if not compatible: return mode=='zge'  # cache only, never consume a one-off
             if mode=='auto':
@@ -455,7 +482,9 @@ def prepare(env,argv,game_id=None):
             else:
                 choice='zge'
                 nonce=secrets.token_hex(16) if mode=='zge' else ''
-                _save(fd,'stock',pending=nonce)  # safe even after power loss
+                # Record the implicit choice only in the pending guard. A
+                # crash or a power loss must leave a durable stock fallback.
+                _save(fd,'stock',reason='default' if defaulted else '',pending=nonce)
             env.update(ZGE_DRIVER=VERSION,ZGE_OPT='1' if choice=='zge' else '0',
                        ZGE_BO_PROBES='3' if choice=='zge' else '1',ZGE_BO_STATS='1')
             if sdl:
@@ -476,8 +505,18 @@ def _ended(token,code):
             trial=re.fullmatch(r'auto[.]([0-9a-f]{64})[.]([0-9a-f]{32})',token)
             if trial:
                 _finish_auto(fd,trial,code)
-            elif _load(fd).get('pending')==token:
-                _save(fd,'zge' if code==0 and available() else 'stock','fault' if code else '')
+            else:
+                state=_load(fd)
+                if state.get('pending')!=token:return
+                if code or not available():
+                    _save(fd,'stock','fault' if code else 'missing')
+                elif state.get('reason')=='default':
+                    # The exact guard is still ours. Restore the implicit
+                    # default without creating a permanent manual selection.
+                    os.unlink('selection',dir_fd=fd)
+                    os.fsync(fd)
+                else:
+                    _save(fd,'zge')
     except (OSError,ValueError,RuntimeError): pass
 
 def observe(env,proc):

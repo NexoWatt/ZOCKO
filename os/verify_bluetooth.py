@@ -30,7 +30,8 @@ def verify_bluetooth(root):
         if plugin not in daemon:
             raise ValueError(f"Missing built-in BlueZ plugin: {plugin!r}")
     for name, options in {
-        "main": {"General": {"AlwaysPairable": "false", "PairableTimeout": "60",
+        "main": {"General": {"FastConnectable": "true" if root.name == "aarch64" else "false",
+                             "AlwaysPairable": "false", "PairableTimeout": "60",
                              "DiscoverableTimeout": "60", "JustWorksRepairing": "never"},
                  "Policy": {"AutoEnable": "true"}},
         "input": {"General": {"UserspaceHID": "true", "ClassicBondedOnly": "true",

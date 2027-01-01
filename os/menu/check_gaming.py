@@ -68,6 +68,15 @@ def check_boost(page, tap, pc, calls, state):
         page.set_viewport_size(dict(width=w,height=h))
         assert page.evaluate("""() => [...document.querySelectorAll('#popup button,#popup .dialog')].every(e=>e.scrollWidth<=e.clientWidth+1)""")
     if not pc:
+        tap('os:boost-dynamic')
+        expect(popup).to_contain_text('nach Last')
+        assert not any(c['action']=='boost-dynamic' for c in calls)
+        tap('os:boost-confirm-dynamic')
+        expect(popup).to_contain_text('Dynamisch')
+        expect(popup).to_contain_text('1500–2400 MHz erlaubt')
+        expect(popup).to_contain_text('Maximal …')
+        assert calls.count(dict(action='boost-dynamic',confirm='yes'))==1
+        assert not any(c['action'].startswith('oc-') for c in calls)
         tap('os:boost-cloud')
         expect(popup).to_contain_text('Cloud-Boost einschalten?')
         expect(popup).to_contain_text('Home')
@@ -424,13 +433,14 @@ def test(browser, pc):
                     return route.fulfill(json=dict(ok=True,busy=True,message='Messung läuft'))
                 if action=='net-result':
                     return route.fulfill(json=dict(ok=True,busy=False,message='121 Mbit/s'))
-                if action=='boost-on':boost.update(enabled=True,available=False)
+                if action=='boost-dynamic':boost.update(enabled=True,dynamic=True)
+                if action=='boost-on':boost.update(enabled=True,available=False,dynamic=False)
                 if action=='boost-cloud-on':boost.update(enabled=True,cloud=True)
                 if action=='boost-cloud-off':boost.update(cloud=False)
-                if action=='boost-off':boost.update(enabled=False,cloud=False)
+                if action=='boost-off':boost.update(enabled=False,cloud=False,dynamic=False)
                 return route.fulfill(json=dict(ok=True,enabled=boost['enabled'],active=boost['enabled'],
                                    cloud=boost.get('cloud',False),lastCloud=dict(priority=True,gpu=True,mhz=806,gpuPollMs=16,memoryHint=True),
-                                   available=boost['available'],mhz=2400,temp=54,message='Temperatur prüfen'))
+                                   available=boost['available'],canDynamic=boost['available'],minMHz=1500,maxMHz=2400,dynamic=boost.get('dynamic',False),mhz=2400,temp=54,message='Temperatur prüfen'))
             if action.startswith(('games-','native-')):requests.append(body)
             if action.startswith(('rom-', 'share-')):
                 requests.append(body)
@@ -820,6 +830,17 @@ def test(browser, pc):
     tap('session:end:'+game_id)
     expect(page.locator('#toast')).to_have_text('Fenster geschlossen.')
     assert operations[-1]==dict(action='session-end',id=game_id,confirm='close-popup')
+    sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',closing=True,
+                         background=True,windowMissing=True))
+    page.keyboard.press('F9')
+    expect(page.locator('#popup')).to_contain_text('Cloud-Browser läuft noch')
+    assert not page.locator('#popup [data-action^="session:stopAsk:"]').count()
+    sessions[0]['canStop']=True
+    tap('session:stopAsk:'+game_id)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:stop:'+game_id)
+    expect(page.locator('#toast')).to_have_text('Cloud-Sitzung beendet.')
+    assert operations[-1]==dict(action='session-end',id=game_id,confirm='stop-stream')
     # A provider that never mapped a game window must not trap Home in a
     # refresh-only loop. Exercise both the manual and automatic recovery.
     sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',starting=True,remaining=15))

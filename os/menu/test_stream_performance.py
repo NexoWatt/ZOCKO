@@ -1,4 +1,5 @@
 """Offline launch checks against simulated Pi 5 device-tree and DRM nodes."""
+from contextlib import ExitStack
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -98,6 +99,62 @@ class StreamTests(unittest.TestCase):
         stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
         with patch.object(stream.shutil,"disk_usage",return_value=SimpleNamespace(free=2**20)):
             self.assertFalse(stream.cache_flags(flags))
+
+    def private(self, resources):
+        user = stream.RUN/"user/1000"
+        user.mkdir(mode=0o700,parents=True,exist_ok=True)
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
+        disk = user/"zocko-cache-luna"
+        shaders = user/"zocko-shaders-luna"
+        for folder in (disk, shaders):
+            folder.mkdir(mode=0o700,exist_ok=True)
+        args = [*self.argv[:-2],"--disable-background-mode","--disk-cache-dir="+str(disk),
+                "--disk-cache-size=33554432",*self.argv[-2:]]
+        env = {"MESA_SHADER_CACHE_DIR":str(shaders)}
+        with patch("stream_session.PROFILES",stream.cloud_boost.PROFILES):
+            tuned, newenv, scratch = stream.private_caches(args,env,resources)
+        self.assertIsNotNone(scratch)
+        self.assertEqual(env["MESA_SHADER_CACHE_DIR"],str(shaders))
+        target = Path(next(s.split("=",1)[1] for s in tuned if s.startswith("--disk-cache-dir=")))
+        self.assertEqual(target.parent,disk)
+        return target, Path(newenv["MESA_SHADER_CACHE_DIR"]), scratch
+
+    def test_only_the_finished_sessions_temporary_cache_is_removed(self):
+        with ExitStack() as other:
+            other_disk,other_shader,_ = self.private(other)
+            with ExitStack() as resources:
+                disk,shader,scratch=self.private(resources)
+                self.assertNotEqual(disk,other_disk)
+                self.assertNotEqual(shader,other_shader)
+                foreign = disk.parent/'existing'
+                foreign.write_text('leave')
+                (disk/'content').write_text('cache')
+                (shader/'link').symlink_to(other_disk)
+                (other_disk/'login').write_text('untouched')
+                scratch.proc=SimpleNamespace(pid=40,poll=lambda:0)
+                with patch("game_sessions.session_busy",return_value=False) as busy:
+                    resources.close()
+                    busy.assert_called_once_with(40)
+            self.assertFalse(disk.exists() or shader.exists())
+            self.assertEqual(foreign.read_text(),'leave')
+            self.assertEqual((other_disk/'login').read_text(),'untouched')
+        self.assertFalse(other_disk.exists() or other_shader.exists())
+
+    def test_scratch_retained_for_live_owner_children_or_path_replacement(self):
+        for code in (None,0):
+            with patch("game_sessions.session_busy",return_value=True), patch.object(stream.time,"sleep"), ExitStack() as resources:
+                disk,shader,scratch=self.private(resources)
+                scratch.proc=SimpleNamespace(pid=40,poll=lambda:code)
+            self.assertTrue(disk.is_dir() and shader.is_dir())
+        with ExitStack() as resources:
+            disk,shader,_=self.private(resources)
+            disk.rmdir()
+            disk.symlink_to(shader.parent)
+            shader.rmdir()
+            shader.mkdir(mode=0o700)
+            (shader/'user-file').write_text('remain')
+        self.assertTrue(disk.is_symlink())
+        self.assertEqual((shader/'user-file').read_text(),'remain')
 
     def test_mesa_driver_cache_only_for_verified_cloud_boost_in_private_tmpfs(self):
         user = stream.RUN/"user/1000"

@@ -114,17 +114,102 @@ class DriverTest(unittest.TestCase):
         else:
             proc.wait.assert_not_called()
 
-    def test_stock_is_default_and_never_touches_ui_or_argv(self):
-        self.assertEqual(self.status()["mode"], "stock")
+    def test_fresh_default_uses_zge_without_benchmark_only_for_compatible_games(self):
+        state = self.status()
+        self.assertEqual(state["mode"], "zge")
+        self.assertTrue(state["defaulted"])
+        self.assertIn("Standard", state["info"])
         self.assertFalse(self.selection.exists())
         baseline = dict(os.environ)
-        for command in (TITLE, RETRO, NATIVE):
+        for command in (NATIVE, ["/tmp/Spielen.sh"], ["/usr/bin/chromium"], ["steam"]):
             env = {"HOME":"fixture", "DISPLAY":":0"}
             args = list(command)
             self.assertFalse(drv.prepare(env, args))
             self.assertEqual(args, command)
             self.assertEqual(env, {"HOME":"fixture", "DISPLAY":":0"})
+            self.assertFalse(self.selection.exists())
+        for command in (TITLE, RETRO):
+            env, args = {}, list(command)
+            self.assertTrue(drv.prepare(env, args))
+            self.assertEqual(args, command)
+            self.assertEqual((env["ZGE_DRIVER"], env["ZGE_OPT"]), (drv.VERSION,"1"))
+            self.assertRegex(env["ZGE_SESSION"], "^[a-f0-9]{32}$")
+            self.assertEqual(self.status()["mode"], "stock")
+            self.assertFalse(drv.prepare({}, command))
+            self.observe(env, 0)
+            self.assertFalse(self.selection.exists())
+            self.assertTrue(self.status()["defaulted"])
         self.assertEqual(dict(os.environ), baseline)
+
+    def test_old_profile_directory_without_selection_uses_default_on_first_launch(self):
+        drv.STORE.mkdir(mode=0o700)
+        other = drv.STORE / "benchmark-once"
+        other.write_text("unchanged")
+        env = {}
+        self.assertTrue(drv.prepare(env, RETRO))
+        self.assertEqual(env["ZGE_OPT"], "1")
+        self.observe(env, 0)
+        self.assertEqual(other.read_text(), "unchanged")
+        self.assertFalse(self.selection.exists())
+
+    def test_upgrade_preserves_each_explicit_selection_and_existing_fallback(self):
+        for version in ("0.3.0","0.4.0","0.4.1","0.4.2",drv.VERSION):
+            for mode in ("stock","once","auto","zge"):
+                with self.subTest(version=version, mode=mode):
+                    with patch.object(drv, "VERSION", version):
+                        self.select(mode)
+                    before = self.selection.read_bytes()
+                    state = self.status()
+                    self.assertFalse(state["defaulted"])
+                    self.assertEqual(state["mode"], mode)
+                    if mode == "stock":
+                        self.assertFalse(drv.prepare({}, TITLE))
+                    self.assertEqual(self.selection.read_bytes(), before)
+            for reason, pending in (("fault",""), ("missing",""), ("","f"*32)):
+                with patch.object(drv, "VERSION", version), drv._lock() as fd:
+                    drv._save(fd, "stock", reason, pending)
+                self.assertEqual(self.status()["mode"], "stock")
+                self.assertFalse(drv.prepare({}, TITLE))
+
+    def test_default_crash_and_lost_callback_leave_durable_stock(self):
+        env = {}
+        self.assertTrue(drv.prepare(env, TITLE))
+        self.assertEqual(self.status()["mode"], "stock")
+        self.assertFalse(drv.prepare({}, RETRO))
+        drv._ended("a"*32, 0)
+        self.assertFalse(drv.prepare({}, TITLE))
+        self.observe(env, -11)
+        state = self.status()
+        self.assertEqual(state["mode"], "stock")
+        self.assertIn("abgebrochen", state["info"])
+        self.observe(env, 0)
+        self.assertFalse(drv.prepare({}, TITLE))
+
+    def test_default_exit_never_clears_a_newer_manual_selection(self):
+        for choice in ("stock","auto","once","zge"):
+            for code in (0,-11):
+                env = {}
+                self.assertTrue(drv.prepare(env, TITLE))
+                self.select(choice)
+                before = self.selection.read_bytes()
+                self.observe(env, code)
+                self.assertEqual(self.selection.read_bytes(), before)
+                self.assertFalse(self.status()["defaulted"])
+                self.selection.unlink()
+
+    def test_default_verifies_package_and_requires_savable_guard(self):
+        with patch.object(drv, "DIGEST", "0"*64):
+            self.assertEqual(self.status()["mode"], "stock")
+            self.assertFalse(drv.prepare({}, TITLE))
+            self.assertFalse(self.selection.exists())
+        with patch.object(drv, "_save", side_effect=PermissionError()):
+            self.assertFalse(drv.prepare({}, TITLE))
+        env = {}
+        self.assertTrue(drv.prepare(env, TITLE))
+        with patch.object(drv, "DIGEST", "0"*64):
+            self.observe(env, 0)
+        self.assertEqual(self.status()["mode"], "stock")
+        self.assertFalse(drv.prepare({}, TITLE))
 
     def test_once_only_for_eligible_glibc_games_and_no_ld_paths(self):
         for command in (TITLE, RETRO):
@@ -451,6 +536,57 @@ class DriverTest(unittest.TestCase):
         self.observe(old,0)
         self.assertTrue(drv.prepare({},self.core(),key))
         self.assertNotIn('game.rom',str(list(drv.STORE.iterdir())))
+
+    def test_default_central_engine_uses_verified_pi_games_and_fault_guard(self):
+        import studio_games
+        store=sys.modules['native_games']
+        store.os=self.os
+        store.STORE=self.d/'library'
+        engine=self.d/'zge1'
+        engine.mkdir(mode=0o755)
+        (engine/'core.gd').write_bytes(b'fixture')
+        self.enterContext(patch.multiple(studio_games,ZGE_DIR=engine,ZGE_OWNER=os.geteuid()))
+        # Stub the receipt only. Exercise the real OS command, immutable PCK
+        # link checks, private Mesa selection and durable crash guard together.
+        receipt=self.enterContext(patch.object(studio_games,'installed'))
+        for game,title in (('aschorbit-free','ASCHORBIT'),('kardyron','KARDYRON')):
+            with self.subTest(game=game):
+                root=studio_games.zge_root(game)
+                root.mkdir(parents=True)
+                meta=dict(id=game,runtime='zge1',arch='aarch64',version='1.2.3',entry=title+'.pck')
+                receipt.return_value=SimpleNamespace(meta=meta)
+                (engine/title).write_bytes(b'fixture')
+                (engine/title).chmod(0o755)
+                (root/meta['entry']).write_bytes(b'fixture')
+                link=engine/meta['entry']
+                link.symlink_to(root/meta['entry'])
+                argv=studio_games.command(root,meta)
+                base=dict(LD_LIBRARY_PATH=str(drv.RETRO),LIBGL_DRIVERS_PATH=str(drv.RETRO/'dri'),
+                          ZOCKO_ORBIT_SESSION='8',ZOCKO_GAME_ID=game,ZOCKO_GAME_VERSION=meta['version'],
+                          ZOCKO_ENGINE_ABI='1')
+                for bad in (dict(ZOCKO_GAME_ID='other'),dict(ZOCKO_GAME_VERSION='0.0.0'),
+                            dict(ZOCKO_ENGINE_ABI=''),dict(ZOCKO_ENGINE_ABI='2')):
+                    self.assertFalse(drv.prepare(dict(base,**bad),argv))
+                self.assertFalse(drv.prepare(dict(base),argv+['--main-pack','other.pck']))
+                self.assertFalse(drv.prepare(dict(base),[str(root/title),*argv[1:]]))
+                link.unlink()
+                link.symlink_to(root/'other.pck')
+                self.assertFalse(drv.prepare(dict(base),argv))
+                self.assertFalse(self.selection.exists())
+                link.unlink()
+                link.symlink_to(root/meta['entry'])
+                env=dict(base)
+                self.assertTrue(drv.prepare(env,argv))
+                self.assertEqual(env['ZGE_DRIVER'],drv.VERSION)
+                self.assertEqual(env['ZOCKO_ENGINE_ABI'],'1')
+                self.assertEqual(env['LIBGL_DRIVERS_PATH'],str(drv.BUNDLE/'dri'))
+                self.assertEqual(self.status()['mode'],'stock')
+                self.observe(env,0)
+                self.assertTrue(self.status()['defaulted'])
+        self.assertTrue(drv.prepare(env:=dict(base),argv))
+        self.observe(env,-11)
+        self.assertFalse(drv.prepare(dict(base),argv))
+        self.assertIn('abgebrochen',self.status()['info'])
 
     def test_auto_orbit_shares_one_guard_for_usb_and_installed(self):
         self.auto_setup()

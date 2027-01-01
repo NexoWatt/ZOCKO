@@ -115,6 +115,10 @@ const osGameClock=(()=>{
    // Only the saved, explicitly enabled preference can authorize a game
    // reboot. An update or an incomplete reply leaves the normal launcher in control.
    if(state?.ok===true&&state.enabled===false)return false;
+   if(!active&&state?.ok===true&&state.dynamicGames===true){
+     show('Dynamisch · Start ohne Neustart.');
+     return false;
+   }
    if(!active&&!readyForGames(state,false)){
      const reason=typeof state?.message==='string'&&state.canDisable===false&&state.message;
      show((reason||'Spieltakt nicht bestätigt.')+' Start ohne Neustart.');

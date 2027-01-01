@@ -4,13 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.39 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.39)
+## Neu in ZOCKO OS 0.12.41 (Beta)
 
-**Xbox Cloud und Anmeldung** · Beim Tippen mit der Bildschirmtastatur erhält die Xbox-Seite im Hintergrund neutrale Controllerwerte. Im erkannten Google-E-Mail-Feld schließt **Start** die Tastatur. Bewege den Zeiger mit dem linken Stick auf **Weiter** und drücke **A**. Bei einem Xbox-Hinweis schickt **B** die Zurück-Taste. [Bedienung mit Controller](os/README.md#weiterspielen)
+**Bluetooth** · Bereits gekoppelte, freigegebene Pads beim Einschalten automatisch wieder verbinden. Unter **System → Geräte → Controller & Bluetooth** siehst du, ob die Automatik aktiv ist oder eine Freigabe fehlt. [Bedienung](os/README.md#controller-und-bluetooth)
 
-**Sitzung beenden** · Über **Home, PS oder Guide** kommst du zur Auswahl. Wähle **Weiterspielen**, **Spiel beenden** oder bei Cloud-Spielen **Verbindung beenden**. Bestätige das Beenden. Ein verbliebenes Anmeldefenster kannst du separat schließen. Die Spielzeit beim Anbieter kann weiterlaufen.
+**3D-Startlogo** · Das gelbe Z dreht sich mit beleuchteten Kanten ins Bild. Unter **System → Geräte → Startlogo & Ton** kannst du Ton und Animation auswählen.
 
-**Vollbildstart** · Bei Kipu & Taro, ASCHORBIT und KARDYRON verdeckt das ZOCKO-Startbild die kleinen Fenster beim Laden. Das Menü gibt das Bild frei, sobald das Spielfenster stabil im Vollbild steht. Rückfragen und Fehlerfenster bleiben erreichbar. KARDYRON wird beim aktivierten Leistungsprofil für Spiele berücksichtigt.
+**Spiele und Xbox Cloud beenden** · Speichere zuerst deinen Fortschritt. Drücke **Home, PS oder Guide** und bestätige **Spiel beenden** oder **Verbindung beenden**. ZOCKO zeigt an, wenn ein zugehöriger Prozess weiterläuft. Ein verbliebenes Fenster kannst du separat schließen. Laufende Downloads bleiben geschützt. [Sitzungen verwalten](os/README.md#weiterspielen)
+
+**Spieltakt am Pi 5** · Wähle **System → Konsole → Spiele-Boost → Dynamisch** und bestätige einmal. Linux regelt die CPU während erkannter Spiele nach Last. Der V3D-Treiber behält die Kontrolle über den Grafiktakt. Beim Wechsel ins Menü endet die Anforderung. Die Einstellung bleibt gespeichert. Ein aktiver Festtakt erfordert zuerst einen Neustart mit Werkstakt. [Taktprofile](os/README.md#leistung-und-messwerte)
+
+**Grafik am Pi 5** · ZGE 0.4.3 ist die Voreinstellung für kompatible Spiele, wenn noch keine Treiberwahl gespeichert ist. Eine bewusste Wahl des Werkstreibers und der Rückfall nach Abstürzen bleiben erhalten.
 
 **Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 

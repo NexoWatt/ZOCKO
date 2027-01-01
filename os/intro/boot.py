@@ -1,6 +1,8 @@
 """One-shot ZOCKO startup. Vector paths and sound come only from the OS image."""
-from math import cos, sin, pi
+from functools import lru_cache
+from math import cos, sin, pi, hypot, radians
 from pathlib import Path
+import re
 import subprocess
 import time
 
@@ -40,6 +42,108 @@ def sparkle(x, y, radius):
             'fill="#fff" d="M-1 0Q0 -.06 0 -1Q.06 0 1 0Q0 .06 0 1Q-.06 0 -1 0Z"/>')
 
 
+@lru_cache(maxsize=1)
+def contours(mark):
+    """Tessellate the shipped mark.svg once. Its two eye loops wind in reverse."""
+    rings = []
+    path = re.search(r' d="([^"]+)"', mark)[1]
+    for op, args in re.findall(r'([A-Z])([^A-Z]*)', path):
+        if op == 'Z':
+            if points[-1] == points[0]:
+                points.pop()
+            rings.append(tuple((x-634.5, y-531.5) for x, y in points))
+        elif op == 'H':
+            points.append((float(args), points[-1][1]))
+        else:
+            numbers = iter(map(float, args.split()))
+            controls = list(zip(numbers, numbers))
+            if op == 'M':
+                points = controls
+            elif op == 'L':
+                points.extend(controls)
+            elif op in ('Q', 'C'):
+                # De Casteljau subdivision for short corners and rounded ends.
+                start = points[-1]
+                steps = 6 if op == 'Q' else 12
+                for i in range(1, steps+1):
+                    u = i/steps
+                    curve = [start, *controls]
+                    while len(curve) > 1:
+                        curve = [(x+u*(a-x), y+u*(b-y))
+                                 for (x, y), (a, b) in zip(curve, curve[1:])]
+                    points.append(curve[0])
+            else:
+                raise ValueError('Unexpected ZOCKO mark contour')
+    return tuple(rings)
+
+
+def solid_mark(t, mark):
+    """Rotate a solid Z in camera space and paint its visible walls back to front."""
+    yaw = radians(-72 + 92*ease(t, .08, 1.07) - 24*ease(t, 1.07, 1.65) + 4*ease(t, 1.65, 1.94))
+    pitch = radians(22 - 33*ease(t, .56, 1.25) + 11*ease(t, 1.25, 1.94))
+    roll = radians(-18 + 23*ease(t, .12, .92) - 5*ease(t, .92, 1.82))
+    cy, sy, cp, sp, cr, sr = cos(yaw), sin(yaw), cos(pitch), sin(pitch), cos(roll), sin(roll)
+    amount = 1 - ease(t, 1.40, 1.94)
+    depth = 120*amount
+    lens = 1700
+
+    def rotate(x, y, z):
+        x, z = cy*x+sy*z, cy*z-sy*x
+        y, z = cp*y-sp*z, cp*z+sp*y
+        return cr*x-sr*y, sr*x+cr*y, z
+
+    def project(x, y, z):
+        x, y, z = rotate(x, y, z)
+        k = lens/(lens-z)
+        return 634.5+x*k, 531.5+y*k, z
+
+    def vertex(x, y, z):
+        x, y, z = project(x, y, z)
+        return f'{x:.2f},{y:.2f}', z
+
+    walls, front = [], []
+    for index, ring in enumerate(contours(mark)):
+        top = [vertex(x, y, 0) for x, y in ring]
+        base = [vertex(x, y, -depth) for x, y in ring]
+        front.append('M' + ' '.join(point for point, _ in top) + 'Z')
+        for i, (x, y) in enumerate(ring):
+            a, b = ring[i-1]
+            nx, ny = y-b, a-x
+            u, v, w = rotate(nx, ny, 0)
+            if lens*w <= nx*x + ny*y:  # Normal faces away from the camera.
+                continue
+            light = max(0., (.46*u - .75*v + .47*w)/hypot(nx, ny))
+            # Warm gold on the outside, dark inner walls in the eye sockets.
+            rgb = (186, 128, 28) if index else (255, 195, 40)
+            shade = .39 + .61*light
+            color = '#%02x%02x%02x' % tuple(round(c*shade) for c in rgb)
+            quad = (top[i-1], base[i-1], base[i], top[i])
+            d = ' '.join(point for point, _ in quad)
+            walls.append((sum(z for _, z in quad),
+                          f'<path fill="{color}" stroke="{color}" d="M{d}Z"/>'))
+
+    def gradient(name, colors):
+        stops = []
+        for offset, rgb in colors:
+            tint = tuple(round(a+(b-a)*amount) for a, b in zip((223, 255, 84), rgb))
+            stops.append(f'<stop offset="{offset}" stop-color="#%02x%02x%02x"/>' % tint)
+        return (f'<linearGradient id="{name}" x2=".24" y2="1">'
+                + ''.join(stops) + '</linearGradient>')
+
+    face = gradient('face', [(0, (255, 255, 201)), (.32, (255, 246, 79)), (1, (245, 183, 12))])
+    rim = gradient('rim', [(0, (255, 255, 255)), (.55, (255, 250, 156)), (1, (255, 210, 48))])
+    profile = f'<path fill-rule="evenodd" d="{"".join(front)}"/>'
+    # A thin shared stroke closes antialiasing seams between adjoining walls.
+    body = (f'<defs>{face}{rim}</defs><g stroke-width="1.5" stroke-linejoin="round">'
+            + ''.join(path for _, path in sorted(walls)) + '</g>'
+            + f'<g fill="url(#face)" stroke="url(#rim)" stroke-linejoin="round" '
+              f'stroke-width="{8*amount:.2f}">{profile}</g>')
+    if .42 < t < .72:
+        x, y, _ = project(298, -259, 0)
+        body += sparkle(x, y, 42*sin(pi*ease(t, .42, .72)))
+    return body, profile
+
+
 def tile_geometry(t, scale):
     """Centred SVG crop, raster size and GTK size in the 1280×720 design grid."""
     # Keep the effective resolution of the *whole* scene, not a fixed-size
@@ -75,14 +179,15 @@ def frame(t, art, width, height, view='0 0 1280 720'):
                 f'<rect x="{640-spread:.1f}" y="267" width="{spread*2:.1f}" height="2"/>'
                 + sparkle(640-spread, 268, 5) + sparkle(640+spread, 268, 5)
                 + '</g></svg>').encode()
-    z = ease(t, .13, .70)
-    pop = ease(t, .12, .46) - ease(t, .46, .84)
-    reveal = ease(t, .60, 1.10)
-    dock = ease(t, .94, 1.14)
-    pulse = ease(t, 1.02, 1.15) - ease(t, 1.15, 1.36)
+    reveal = ease(t, .84, 1.22)
+    dock = ease(t, 1.04, 1.26)
+    pulse = ease(t, 1.14, 1.27) - ease(t, 1.27, 1.50)
     halo = .26 * (ease(t, 0, .34) - ease(t, .47, 1.57)) + .11 * pulse
     shine = ease(t, 1.21, 1.94)
-    # The outline is clipped in original brand coordinates, so both eyes stay open.
+    # Keep the exact original Béziers once the 3D mark has settled.
+    scale = (.257 + .269*(1-ease(t, .53, .98))) * ease(t, .085, .38)
+    body, profile = solid_mark(t, mark) if scale and shine < 1 else (mark, mark)
+    clip = profile.replace('fill-rule','clip-rule') if 0 < shine < 1 else ''
     parts = [f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{view}">
     <defs>
       <radialGradient id="aura">
@@ -93,7 +198,7 @@ def frame(t, art, width, height, view='0 0 1280 720'):
       <linearGradient id="light"><stop stop-color="#fff" stop-opacity="0"/>
         <stop offset=".55" stop-color="#fff" stop-opacity=".85"/>
         <stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <clipPath id="symbol">{mark.replace('fill-rule','clip-rule')}</clipPath>
+      <clipPath id="symbol">{clip}</clipPath>
       <clipPath id="title"><rect x="85" y="790" width="{1100*reveal:.2f}" height="300"/></clipPath>
     </defs>
     <rect width="1280" height="720" fill="{DARK}"/>
@@ -118,19 +223,14 @@ def frame(t, art, width, height, view='0 0 1280 720'):
             else:
                 parts.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{size:.2f}" height="{size:.2f}" '
                              f'fill="{LIME}" opacity="{.82*(1-age):.2f}"/>')
-    scale = .257 * (.74 + .26*z + .21*pop)
-    parts.append(f'<g transform="translate(640 {314+39*(1-reveal):.2f}) scale({scale:.6f}) '
-                 'translate(-634.5 -531.5)">')
-    if z < 1:
-        parts.append(f'<g clip-path="url(#symbol)"><path fill="none" stroke="{LIME}" '
-                     f'stroke-width="254" stroke-linejoin="round" stroke-dasharray="{2010*z:.1f} 3000" '
-                     'd="M302 352H939L320 708H1040"/></g>')
-    else:
-        parts.append(mark)
-    if 0 < shine < 1:
-        parts.append(f'<g clip-path="url(#symbol)"><rect transform="skewX(-19)" x="{100+1250*shine:.2f}" '
-                     'y="255" width="216" height="550" fill="url(#light)"/></g>')
-    parts.append('</g>')
+    if scale:
+        y = 314 + 39*(1-ease(t, .55, .98))
+        parts.append(f'<g transform="translate(640 {y:.2f}) scale({scale:.6f}) '
+                     'translate(-634.5 -531.5)">' + body)
+        if 0 < shine < 1:
+            parts.append(f'<g clip-path="url(#symbol)"><rect transform="skewX(-19)" x="{100+1250*shine:.2f}" '
+                         'y="255" width="216" height="550" fill="url(#light)"/></g>')
+        parts.append('</g>')
     if reveal:
         parts.append(f'<g transform="translate(610 {431+12*(1-reveal):.2f}) scale(.227) '
                      'translate(-626.5 -934.5)" clip-path="url(#title)">'+word+'</g>')
