@@ -1,9 +1,9 @@
 name: AK1-Installationsmedium
-run-name: AK1 · ISO 0.12.43 · ${{ github.ref_name }}
+run-name: AK1 · ISO 0.12.43 R2 · ${{ github.ref_name }}
 
 on:
   push:
-    branches: [main, os/ak1-iso-0.12.43]
+    branches: [main, os/ak1-iso-0.12.43-r2]
     paths: [packaging-tools/ak1/release.json]
   workflow_dispatch:
 
@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     name: AK1 · Offline-ISO bauen und prüfen
-    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/ak1-iso-0.12.43')
+    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/ak1-iso-0.12.43-r2')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -32,13 +32,20 @@ jobs:
           persist-credentials: false
       - run: python3 -IB packaging-tools/ak1/tests/test_upload.py
       - run: bash packaging-tools/ak1/ci.sh
-      - run: python3 -I -B packaging-tools/ak1/promote.py check
+      - name: Geprüfte Größe und SHA-256 für den Freigabeplan ausgeben
+        run: |
+          file=dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
+          stat -c 'AK1_BYTES=%s' "$file"
+          sha256sum "$file"
+      - name: Nur eine vorab geprüfte ISO zur Signierung weitergeben
+        if: github.ref == 'refs/heads/main'
+        run: python3 -I -B packaging-tools/ak1/promote.py check
       - id: iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main'
         with:
           name: ak1-iso-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.43-AK1-Installer.iso
+          path: dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
@@ -76,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ak1-signatur-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.43-AK1-Installer.iso.sig
+          path: dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso.sig
           if-no-files-found: error
           retention-days: 1
 

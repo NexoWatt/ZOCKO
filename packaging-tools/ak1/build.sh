@@ -5,7 +5,7 @@ umask 022
 src=$(cd "$(dirname "$0")" && pwd)
 key="$src/../../linux/update-public.pem"
 pc="$PWD/ZOCKO-OS-0.12.43-PC-x86_64.img.zst"
-iso=/out/ZOCKO-OS-0.12.43-AK1-Installer.iso
+iso=/out/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
 check_sha() { printf '%s  %s\n' "$1" "$2" | sha256sum --check; }
 check_sha 96de2e687062d7aacedac1304ebc124e7eeb49e5dc0597fa38814e317789f96d "$key"
 check_sha d362c63b799d92a58df84bd0348108e4d2f8a0985528777b0ea2fc9a78e48a71 "$pc"
