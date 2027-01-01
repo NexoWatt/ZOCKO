@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.37 (Beta)
+## Neu in ZOCKO OS 0.12.38 (Beta)
 
-**Bluetooth-Controller koppeln** · Öffne **System → Geräte → Controller & Bluetooth → Geräte suchen**. Wähle dein Pad und drücke **Koppeln**. ZOCKO lässt das Speichern einer neuen Kopplung am Funkadapter während dieses Vorgangs zu und schaltet die Freigabe danach automatisch aus. Die Bluetooth-Sichtbarkeit bleibt ausgeschaltet.
+**Bluetooth-Controller** · ZOCKO erkennt vorübergehende Kopplungen bei weiteren klassischen Gamepads. Eine verspätete Bestätigung kann jetzt noch ankommen, wenn Linux die Tasten bereits anmelden will. Bei einem PS4-kompatiblen „Wireless Controller“ ohne Eingabe kann **Jetzt koppeln** eine hängende, vorübergehende Verbindung neu aufbauen.
 
-**Kopplung wiederholen** · Steht bei deinem PS4-kompatiblen Pad „Kopplung fehlt“ oder „Nur vorübergehend gekoppelt“, starte den Kopplungsmodus am Pad erneut. Wähle den Controller und **Jetzt koppeln**. Das Menü zeigt den laufenden Versuch und meldet Fehler. Achte auf **Kopplung gespeichert**.
+**Spielerplätze** · Nach dem Anstecken oder Entfernen anderer Geräte berücksichtigt ZOCKO bei gleichartigen Controllern die Reihenfolge der Linux-Joysticks für die Menüsteuerung. USB hat weiterhin Vorrang. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Praxistest mit ACEGAMER und GGiking am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
 
-**Nach dem Einschalten** · ZOCKO versucht, gespeicherte und freigegebene Pads automatisch zu verbinden. Sobald Linux die Spieltasten bereitstellt, erhält das Pad einen freien Platz. USB hat Vorrang. Controller 1 steuert das Menü. Der Praxistest mit einem ACEGAMER-Pad am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
+**Animiertes Startlogo** · ZOCKO zeichnet die Animation bis Full HD (1920 × 1080) direkt aus den Vektorgrafiken. Das Standbild hat dieselbe Auflösung. Ton und Ablauf bleiben unverändert. [Startlogo und Ton einstellen](os/README.md#startlogo-und-ton)
 
 **Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 

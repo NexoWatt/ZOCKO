@@ -40,8 +40,28 @@ def sparkle(x, y, radius):
             'fill="#fff" d="M-1 0Q0 -.06 0 -1Q.06 0 1 0Q0 .06 0 1Q-.06 0 -1 0Z"/>')
 
 
-def frame(t, art, width, height, view='240 120 800 480'):
-    """Monotonic seconds, with a final pose matching pc/splash.png (1280×720)."""
+def tile_geometry(t, scale):
+    """Centred SVG crop, raster size and GTK size in the 1280×720 design grid."""
+    # Keep the effective resolution of the *whole* scene, not a fixed-size
+    # intermediate texture. Only the glow needs the full moving area. The
+    # lead-in and the final logo are smaller, especially helpful on the Pi.
+    if t < 0:
+        width, height = 512, 208
+    elif t < 1.66:
+        width, height = 608, 464
+    else:
+        width, height = 384, 256
+    view = f'{640-width//2} {360-height//2} {width} {height}'
+
+    def size(factor):
+        return max(1, round(width * factor)), max(1, round(height * factor))
+
+    # 1.5 design pixels per unit = 1920×1080. Scale only for larger TVs.
+    return view, size(min(scale, 1.5)), size(scale)
+
+
+def frame(t, art, width, height, view='0 0 1280 720'):
+    """Monotonic seconds, with a final pose matching pc/splash.png (1920×1080)."""
     mark, word, badge = art
     if t < 0:
         # A short, silent lead-in while the TV locks on to the new video mode.
@@ -150,14 +170,13 @@ def run():
     window.add(image)
     # Only the central artwork changes. The surrounding background stays solid.
     scale = min(box.width/1280, box.height/720)
-    w, h = round(800*scale), round(480*scale)
-    rw, rh = (960, 576) if w > 960 else (w, h)
 
     def paint(t):
-        svg = Rsvg.Handle.new_from_data(frame(t, art, rw, rh))
+        view, raster, target = tile_geometry(t, scale)
+        svg = Rsvg.Handle.new_from_data(frame(t, art, *raster, view))
         pixels = svg.get_pixbuf()
-        if w != rw:
-            pixels = pixels.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
+        if target != raster:
+            pixels = pixels.scale_simple(*target, GdkPixbuf.InterpType.BILINEAR)
         image.set_from_pixbuf(pixels)
 
     paint(-HDMI_LEAD)
@@ -204,7 +223,7 @@ def run():
     # Rendering a large 4K pixbuf can take longer than a timer interval.
     # Always give GTK's layout and redraw events priority over the next
     # frame, otherwise the display can remain blank until the final logo.
-    GLib.timeout_add(32 if w > 1280 else 16, animate, priority=GLib.PRIORITY_DEFAULT_IDLE)
+    GLib.timeout_add(32 if scale > 1.5 else 16, animate, priority=GLib.PRIORITY_DEFAULT_IDLE)
     Gtk.main()
     return background is not None and background.poll() == 0
 

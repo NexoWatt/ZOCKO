@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (
 cat <<'SVG'
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1280 720">
   <rect width="1280" height="720" fill="#070b13"/>
   <g transform="translate(640 314) scale(.257) translate(-634.5 -531.5)">
 SVG

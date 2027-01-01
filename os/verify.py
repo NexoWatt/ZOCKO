@@ -176,6 +176,7 @@ for dependency in ('usr/lib/libXtst.so.6', 'usr/lib/libX11.so.6', 'usr/bin/xprop
                    'usr/bin/feh', 'usr/bin/xsetroot', 'usr/bin/timeout'):
     item = src / dependency
     assert item.is_symlink() or item.is_file(), dependency
+assert (src/'usr/share/zocko/splash.png').read_bytes() == (Path(__file__).parent/'pc/splash.png').read_bytes()
 for asset in ('boot.py', 'start.wav', 'badge.svg', 'mark.svg', 'type.svg'):
     base = Path(__file__).parent
     source = base.parent/'design' if asset in ('mark.svg', 'type.svg') else base/'intro'
