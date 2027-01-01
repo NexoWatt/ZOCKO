@@ -1,9 +1,9 @@
-name: AK1-Installationsmedium
-run-name: AK1 · ISO 0.12.43 R2 · ${{ github.ref_name }}
+name: PC- und AK1-Installationsmedium
+run-name: PC und AK1 · ISO 0.12.45 R3 · ${{ github.ref_name }}
 
 on:
   push:
-    branches: [main, os/ak1-iso-0.12.43-r2]
+    branches: [main, os/pc-ak1-iso-0.12.45-r3]
     paths: [packaging-tools/ak1/release.json]
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ak1-iso-0.12.43
+  group: ak1-iso-0.12.45
   cancel-in-progress: false
 
 defaults:
@@ -20,8 +20,8 @@ defaults:
 
 jobs:
   build:
-    name: AK1 · Offline-ISO bauen und prüfen
-    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/ak1-iso-0.12.43-r2')
+    name: PC und AK1 · Offline-ISO bauen und prüfen
+    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/pc-ak1-iso-0.12.45-r3')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -34,7 +34,7 @@ jobs:
       - run: bash packaging-tools/ak1/ci.sh
       - name: Geprüfte Größe und SHA-256 für den Freigabeplan ausgeben
         run: |
-          file=dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
+          file=dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
           stat -c 'AK1_BYTES=%s' "$file"
           sha256sum "$file"
       - name: Nur eine vorab geprüfte ISO zur Signierung weitergeben
@@ -44,13 +44,13 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           name: ak1-iso-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
+          path: dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
 
   sign:
-    name: AK1 · Geprüfte ISO signieren
+    name: PC und AK1 · Geprüfte ISO signieren
     if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
@@ -82,12 +82,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ak1-signatur-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso.sig
+          path: dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso.sig
           if-no-files-found: error
           retention-days: 1
 
   publish:
-    name: AK1 · Signatur und ISO zur bestehenden Beta hinzufügen
+    name: PC und AK1 · Signatur und ISO zur bestehenden Beta hinzufügen
     if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
     needs: [build, sign]
     permissions:

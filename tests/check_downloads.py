@@ -14,7 +14,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-AK1 = json.loads((ROOT / 'packaging-tools/ak1/release.json').read_text())
+AK1 = json.loads((ROOT / 'packaging-tools/ak1/release-r2.json').read_text())
 assert AK1['tag'] == 'v0.12.43' and AK1['file'] == 'ZOCKO-OS-0.12.43-AK1-Installer-r2.iso'
 assert isinstance(AK1['bytes'], int) and AK1['bytes'] > 0, 'AK1 R2 size not approved'
 assert re.fullmatch(r'[0-9a-f]{64}', AK1['sha256'] or ''), 'AK1 R2 SHA-256 not approved'
@@ -58,7 +58,7 @@ def check(page, version, beta, *, fallback=False):
     assert all(term in help_text for term in ('DD-Abbild-Modus', 'ext4', 'weder Windows',
                'x86-64', 'UEFI', 'BIOS', 'SATA', 'NVMe', 'eMMC', '2 TiB',
                'alle Partitionen und Daten', 'BACKUP', 'LOESCHEN', 'AUS'))
-    assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release.json"]').count() == 1
+    assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release-r2.json"]').count() == 1
     card = page.locator('[data-card]')
     if tuple(map(int,version.split('.'))) >= (0,12,1):
         url = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz'

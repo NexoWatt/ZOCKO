@@ -91,19 +91,23 @@ class Inventory(unittest.TestCase):
             baseline.append(add(f"package-{n}", 11, "sha256:" + "a"*64))
         data = json.dumps(sorted(baseline), separators=(",", ":")).encode()
         self.enterContext(patch.object(release, "BASE", hashlib.sha256(data).hexdigest()))
-        for name, (size, digest) in release.PREVIOUS.items():
-            add(name, size, digest)
         self.add = add
 
-    def test_r2_is_additive(self):
-        self.assertEqual(len(release.inventory(self.info)), 24)
+    def test_r3_is_additive(self):
+        self.assertEqual(len(release.inventory(self.info)), 22)
         self.add(release.SIG.name, 384, "sha256:" + "b"*64)
-        self.assertEqual(len(release.inventory(self.info)), 25)
+        self.assertEqual(len(release.inventory(self.info)), 23)
         self.add(release.ISO.name, 2047148032, "sha256:" + "c"*64)
-        self.assertEqual(len(release.inventory(self.info)), 26)
+        self.assertEqual(len(release.inventory(self.info)), 24)
+
+    def test_wrong_release(self):
+        for changed in [dict(tag_name="v0.12.43"), dict(id=506600218),
+                        dict(target_commitish="main"), dict(immutable=True), dict(draft=True)]:
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                release.inventory(dict(self.info, **changed))
 
     def test_protect_previous_files(self):
-        for index in (0, 22, 23):
+        for index in (0, 11, 21):
             with self.subTest(index=index), patch.dict(self.info['assets'][index], digest="changed"):
                 with self.assertRaises(ValueError):
                     release.inventory(self.info)
