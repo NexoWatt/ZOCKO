@@ -394,6 +394,21 @@ class LiveTest(unittest.TestCase):
         s.feed(b'ZGE-EGL active opt=1\n')
         self.assertEqual((s.p95_ms,s.peak_ms),(None,None))
 
+    def test_scan_backoff_and_hud_share_startup_deadline(self):
+        # A floating-point subtraction here used to give 7.999999999999972.
+        with patch.object(live.time,'monotonic',return_value=250.00001):
+            s=live._current=live.Session('RetroArch',{})
+        deadline=s.created+8
+        s.report(5,20,deadline-.001)
+        self.assertEqual(json.loads(live.LIVE.read_text())['state'],'starting')
+        s.report(5,20,deadline)
+        self.assertEqual(json.loads(live.LIVE.read_text())['state'],'active')
+        with patch.object(live,'_libraries',return_value=set()) as maps:
+            for i in range(60):
+                s.probe(5,s.created+i)
+            self.assertEqual(maps.call_count,19)
+            self.assertEqual(s.next_scan,s.created+63)
+
     def test_maps_scan_backoff_and_late_detection(self):
         stock=live.Session('RetroArch',{})
         with patch.object(live,'_libraries',return_value=set()) as maps:

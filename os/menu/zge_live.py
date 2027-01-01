@@ -162,14 +162,16 @@ class Session:
         if self.driver!='unknown' and not (self.requested and self.egl is not None and not self.egl_verified):
             return
         if now>=self.next_scan:
-            self.next_scan=now+(1 if now-self.created<8 else 5)
+            # Compare absolute deadlines. (created + 8) - created can
+            # round below 8 when the monotonic clock crosses a power of 2.
+            self.next_scan=now+(1 if now < self.created+8 else 5)
             with contextlib.suppress(OSError,ValueError):
                 self.confirm(_libraries(pid))
 
     def report(self,pid,start,now,ended=False):
         global _last
         state='ended' if ended else 'error' if self.fault else 'active'
-        if not ended and not self.fault and self.driver=='unknown' and now-self.created<8:
+        if not ended and not self.fault and self.driver=='unknown' and now < self.created+8:
             state='starting'
         name={'zge':'ZGE 0.4.3','base':'ZGE Basis','stock':'Werkstreiber','unknown':'Treiber unbestätigt'}[self.driver]
         if self.backend=='EGL':
