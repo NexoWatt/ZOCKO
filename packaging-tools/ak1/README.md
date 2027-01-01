@@ -1,10 +1,15 @@
-# AK1-Installationsmedium für die Beta 0.12.43
+# AK1-Installationsmedium R2 für die Beta 0.12.43
 
 Das Offline-Medium für x86-64 enthält das unveränderte, signierte PC-Abbild
 aus [v0.12.43](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.43).
-Die öffentlich signierte Fassung ist erst verfügbar, wenn sowohl die ISO
-als auch ihre separate Signatur im Release vorhanden sind. Ältere Dateien
-aus dem fünfteiligen Testdownload haben einen anderen Hash.
+R2 ändert den Installer. Auf dem AK1 ist keine Windows-Installation mehr
+erforderlich. Auch leere Laufwerke, Linux mit ext4 und bestehende
+ZOCKO-Installationen kommen für eine Neuinstallation infrage.
+
+Verwende nur die zusammengehörigen Dateien mit den Endungen `-r2.iso`
+und `-r2.iso.sig`. Vergleiche den Dateinamen, die Größe in Byte und den
+SHA-256-Wert der ISO mit [release.json](release.json). Die ursprüngliche
+ISO hat eine eigene Signatur und einen anderen Hash.
 
 ## Vor dem Schreiben
 
@@ -16,17 +21,34 @@ sichern. In einem verifizierten ZOCKO-Checkout funktioniert die Prüfung mit
 
 ```sh
 openssl dgst -sha256 -verify linux/update-public.pem \
-  -signature ZOCKO-OS-0.12.43-AK1-Installer.iso.sig \
-  ZOCKO-OS-0.12.43-AK1-Installer.iso
+  -signature ZOCKO-OS-0.12.43-AK1-Installer-r2.iso.sig \
+  ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
 ```
 
-[Anleitung für Rufus und die Installation](live/ZOCKO.txt). Die Installation
-ersetzt **alle Partitionen einschließlich Windows und Wiederherstellung** auf
-dem ausgewählten internen Laufwerk. Vorher sichern und die Sicherungsplatte
-abziehen. Keine Vorformatierung. Der Installer verlangt eine geeignete
-Windows-Partitionierung und zwei Bestätigungen auf der lokalen Konsole.
-Diese Beta ist für die Neuinstallation, keine Aktualisierung einer bereits
-installierten ZOCKO-Version. Anwendungen und Spiele werden separat installiert.
+## Internes Laufwerk neu einrichten
+
+**Alle Partitionen und Daten auf dem ausgewählten Laufwerk gehen verloren.**
+Das betrifft auch Wiederherstellungspartitionen, Spiele, Spielstände und
+Einstellungen. Für eine Aktualisierung mit Datenerhalt verwende in ZOCKO
+**System → Softwareupdate**. Zur sicheren Datenlöschung eignet sich die
+Neuinstallation nicht. In ungenutzten Bereichen können Daten zurückbleiben.
+
+1. Sichere alle wichtigen Daten extern, prüfe die Sicherung und trenne die
+   Sicherungsplatte. Formatiere das Ziellaufwerk vorher nicht.
+2. Folge der [Anleitung für Rufus und den Start vom Stick](live/ZOCKO.txt).
+   Der Installer bietet interne SATA-, NVMe- und eMMC-Laufwerke mit
+   512 Byte logischer Sektorgröße an, die gerade von keinem Systemdienst
+   genutzt werden und deren Partitionen nicht eingehängt sind.
+   Sie müssen mindestens 17 GiB
+   plus 1 MiB und höchstens 2 TiB groß sein. Wir empfehlen mindestens 32 GB.
+3. Vergleiche Modell, Größe und die letzten Stellen der Seriennummer.
+   Wähle das interne Laufwerk über seine Nummer aus. Bei Unsicherheit
+   brichst du mit einer leeren Eingabe ab.
+4. Bestätige die Sicherung mit `BACKUP` und kontrolliere das Laufwerk erneut.
+   Erst wenn du `LOESCHEN`, ein Leerzeichen und den angezeigten sechsstelligen
+   Code eingibst, beginnt die Neuinstallation.
+5. Lass Strom und USB-Stick angeschlossen. Gib nach erfolgreicher Prüfung
+   `AUS` ein und ziehe den Stick erst nach dem Ausschalten ab.
 
 ## Reproduzieren und prüfen
 
@@ -51,13 +73,15 @@ Erweiterung der Datenpartition.
 ## Ergänzung des bestehenden Release
 
 Der [separate Workflow](../../.github/workflows/ak1-iso.yml) baut bei einem
-Push des ISO-Plans im Vorbereitungszweig ohne Signaturschlüssel. Nach der
-Übernahme in main ermöglicht nur die geschützte Umgebung zocko-release
-die Signierung. Vor Freigabe den Quellstand und den SHA-256-Wert aus
-[release.json](release.json) mit der lokal getesteten ISO vergleichen.
+Push des ISO-Plans im Vorbereitungszweig ohne Signaturschlüssel. Vergleiche
+die im Lauf ausgegebene Größe und den SHA-256-Wert mit der lokal getesteten
+ISO. Übernimm beide Werte erst nach der Prüfung in [release.json](release.json).
+Auf `main` prüft der Workflow den Neubau gegen diesen Plan. Nur die
+geschützte Umgebung `zocko-release` ermöglicht die Signierung.
 Der finale Job ergänzt erst die Signatur und dann die ISO. Er ersetzt keine
 bestehenden Dateien und prüft beide öffentlichen Downloads erneut. Die
-ursprüngliche signierte SHA256SUMS bleibt unverändert.
+ursprüngliche signierte SHA256SUMS bleibt unverändert. Stelle die Downloadseite
+erst auf R2 um, wenn beide öffentlichen R2-Dateien erfolgreich geprüft sind.
 
 ## Abgebrochene Übertragung
 
@@ -72,7 +96,6 @@ erfolgreichen Schritte gebunden. Solange diese Artefakte vorliegen, darf
 bei einem Übertragungsfehler der Veröffentlichungsjob allein wiederholt
 werden. Nur der geschützte Signierjob greift auf den Schlüssel zu.
 
-Für den ursprünglichen Lauf 53169845224 gibt es eine [gezielte Wiederaufnahme](../../.github/workflows/ak1-iso-resume.yml).
-Sie verwendet ausschließlich die beiden geprüften Artefakte des ersten
-Versuchs und prüft erneut die Signatur mit dem öffentlichen Schlüssel.
-Nach Ablauf der Artefakte ist ein regulärer Neubau erforderlich.
+Der frühere Wiederaufnahmelauf für 53169845224 gehört ausschließlich zur
+ersten ISO. Verwende für R2 nur Artefakte des geprüften R2-Baus. Nach Ablauf
+der Artefakte ist ein regulärer Neubau erforderlich.
