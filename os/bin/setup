@@ -80,6 +80,8 @@ done
 # framebuffers, missing sound cards, or a display still changing drivers.
 pc_display_ready() {
   [ "$(uname -m)" = x86_64 ] || return 1
+  # A pad or USB microphone can register controlC0 ahead of the HDMI codec.
+  grep -qis 'HDMI.*playback' /proc/asound/pcm || return 1
   for control in /dev/snd/controlC*; do
     [ -c "$control" ] || return 1
     break

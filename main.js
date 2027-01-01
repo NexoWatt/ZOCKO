@@ -491,10 +491,13 @@ function menuCandidates(){
  const scope=modal.hidden?$('#frame'):modal;
  return scope.querySelectorAll('button,#stage input[type=search]');
 }
+const pcMenu=()=>host==='linux'&&modal.hidden&&!previewsPaused&&
+ typeof window.zockoMenuPad==='function'&&hub.profile().arch==='x86_64';
+const menuScroll=el=>el.scrollIntoView({block:'nearest',inline:'nearest'});
 function choose(el,scroll=true){
  if(!el)return;
  selection?.classList.remove('sel');selection=el;el.classList.add('sel');
- if(scroll)el.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(scroll)menuScroll(el);
 }
 function preferred(){
  const field=searchField();
@@ -1067,7 +1070,13 @@ function move(key){
   const cost=forward+off*2.35+off*off/forward;
   if(cost<best){best=cost;winner=b}
  }
- if(winner)choose(winner)
+ if(winner){
+  // Use the layout just measured. In the kiosk, choose also rewrites
+  // the footer. Scrolling after that write would force a second layout.
+  const measured=pcMenu();
+  if(measured)menuScroll(winner);
+  choose(winner,!measured);
+ }
 }
 window.padNotice=show;
 const heldGameKeys=new Set();
@@ -1162,7 +1171,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('focusin',e=>{if(!Retro.active&&e.target.matches('button,#stage input[type=search]')&&!e.target.closest('footer'))choose(e.target,false)});
 const controller=ZPad.create({android:!!android,down:keyDown,up:keyUp,dialog,close,show,
  isGame:()=>!!Retro.active||!!window.jetInput||portal.game(),isTest:()=>testing,
- isMenu:()=>modal.hidden&&!previewsPaused});
+ isMenu:()=>modal.hidden&&!previewsPaused,isPCMenu:pcMenu});
 window.padKey=(key,profile)=>controller.input(key,true,profile);
 window.padKeyUp=(key,profile)=>controller.input(key,false,profile);
 let refreshTimer;

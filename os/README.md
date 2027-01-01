@@ -59,6 +59,8 @@ Bei einem erneuten Fehler bitte beide Zeilen, das Gehäusemodell und die Farbe o
 
 Öffne **System → Konsole → Grafikeinstellungen → 3D-Test**. Wähle **1080p** oder **720p** und beende vorher laufende Spiele. Die Messung rendert eine eigene Szene mit dem installierten Grafiktreiber. Sie zeigt die Bildrate dieser Szene und den Renderer. Eine Anzeige wie „Softwaregrafik“ bedeutet, dass die CPU rendert. Die Messung ändert die TV-Auflösung nicht und sagt die Bildrate eines bestimmten Spiels nicht voraus.
 
+ZOCKO OS bevorzugt am PC beim Start des Menüs **1920 × 1080 mit 60 Hz**. Ist 1080p mit 60 oder 59,94 Hz bereits aktiv, bleibt die Ausgabe unverändert. Bei einem einzelnen passenden HDMI-Fernseher prüft ZOCKO die angebotenen Modi, die Bildschirmkennung und den Verbindungsstatus. Falls nötig und verfügbar, wählt es 1080p mit 60 Hz oder ersatzweise 59,94 Hz. Höhere Bildfrequenzen, mehrere Monitore und abweichende Seitenverhältnisse bleiben unverändert. Bei einem fehlgeschlagenen Wechsel versucht ZOCKO, den ursprünglichen Modus am selben Bildschirm wiederherzustellen. Unter **Grafikeinstellungen → HDMI → Zurücksetzen** kannst du nach einem automatischen Wechsel für die aktuelle Sitzung zur ursprünglichen Ausgabe zurückkehren. Die interne Auflösung jedes Spiels kann abweichen.
+
 Unter **HDMI** kannst du bei einem einzelnen passenden Bildschirm einen angebotenen Modus testen. Bestätige das Bild innerhalb von zwölf Sekunden. Andernfalls stellt ZOCKO den vorherigen Modus wieder her. Unter **Spielprofile** kannst du Einstellungen für einzelne Spiele wählen. Die Videotreiber- und Übertaktungsoptionen des Pi bleiben gerätespezifisch.
 
 Bei einer vorhandenen Installation genügt das **Softwareupdate**. Die PC-Boot-ISO ist für Neuinstallationen gedacht. Sie löscht nach zweimaliger Bestätigung alle Partitionen auf dem ausgewählten internen Laufwerk, auch Spielstände und Kopplungen. Sichere deine Daten vorher extern.
@@ -361,7 +363,7 @@ Am PC kann ZOCKO auch ein inaktives HDMI-Stereoprofil der internen Soundkarte an
 
 Beim PC erscheint das Standbild beim Start der grafischen Oberfläche bereits während der Audiovorbereitung. Die Wartezeit im BIOS oder UEFI vor dem ersten Startbild bleibt davon unabhängig. Ziehe einen nicht mehr benötigten Installationsstick bei ausgeschaltetem PC ab.
 
-Im aktiven Konsolenmenü fragt ZOCKO bei langsamer Bildfolge ein angeschlossenes Pad zusätzlich zwischen zwei Bildern ab. Diese Abfrage pausiert bei Spielen und bei Fokusverlust.
+Das PC-Menü reagiert sofort auf einen Richtungsdruck. Hältst du die Richtung, wiederholt sich die Bewegung nach 290 Millisekunden und dann alle 90 Millisekunden. Im aktiven Konsolenmenü fragt ZOCKO bei langsamer Bildfolge ein angeschlossenes Pad zusätzlich zwischen zwei Bildern ab. Diese Abfrage pausiert bei Spielen und bei Fokusverlust.
 
 Der Pi bevorzugt beim Start die gespeicherte Ausgabe und sonst einen angeschlossenen HDMI-Ausgang. ZOCKO hebt eine Stummschaltung nie automatisch auf. Die Meldung nach dem Testton bestätigt die Wiedergabe durch den Audiodienst. Sie kann weder das Kabel noch die Lautsprecher prüfen.
 

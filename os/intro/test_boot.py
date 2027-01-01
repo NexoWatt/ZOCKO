@@ -136,6 +136,7 @@ class LogoTest(unittest.TestCase):
         start = setup.index('pc_display_ready()')
         end = setup.index('# Use BlueZ', start)
         script = setup[start:end].replace('/sys/class/drm/', './drm/').replace('/dev/', './dev/')
+        script = script.replace('/proc/asound/pcm', './pcm')
         # Regular files stand in for character devices only in this test.
         script = script.replace('[ -c ', '[ -f ')
         prelude = 'set -eu\nuname() { echo "$platform"; }\nudevadm() { echo "$2"; }\n'
@@ -155,6 +156,10 @@ class LogoTest(unittest.TestCase):
             link.symlink_to('../../drivers/i915')
             budget(10)
             (root/'dev/snd/controlC0').touch()
+            pcm = root/'pcm'
+            pcm.write_text('00-00: USB Audio : USB Audio : capture 1\n01-00: Analog : Analog : playback 1\n')
+            budget(10)
+            pcm.write_text('01-03: HDMI 0 : HDMI 0 : playback 1\n')
             budget(2)
             budget(10,'aarch64')
             status.write_text('disconnected\n')

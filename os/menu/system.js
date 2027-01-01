@@ -275,7 +275,7 @@ const osPcGraphics=(()=>{
  function settings(){
    const rows=[
      ['os:pc-3d','3D-Test','1080p oder 720p'],
-     ['os:hdmi-status','HDMI','Auflösung testen'],
+     ['os:hdmi-status','HDMI','Standard 1080p · 60 Hz bei passendem TV'],
      ['quality:list','Spielprofile','Grafik pro Spiel'],
      ['quality:open','Gameplay','Leistung und FPS']
    ];

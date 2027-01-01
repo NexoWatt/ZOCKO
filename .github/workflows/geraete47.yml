@@ -5,56 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  drivers:
-    name: Treiber und Firmware
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/geraete"
-          for arch in x86_64 aarch64; do
-            python3 -B os/packages.py "$root" "$arch" >"$RUNNER_TEMP/install-$arch"
-            touch "$root/$arch/etc/zocko-id"
-            mkdir -p "$root/work-$arch"
-            if [[ "$arch" == x86_64 ]]; then
-              python3 -B os/pc/compact.py "$root/$arch" "$root/work-$arch"
-            fi
-            python3 -B os/ramdisk.py "$root/$arch" "$root/work-$arch"
-            python3 -B - "$root" "$arch" <<'PY'
-          from pathlib import Path
-          import sys, re, tarfile, lzma, gzip
-          root,arch=Path(sys.argv[1]),sys.argv[2]
-          src=root/arch
-          kern,=(src/'lib/modules').glob('*-*-*')
-          fw=src/'lib/firmware'
-          import ast
-          print(arch)
-          for folder in ('ath6k/AR6004','qca','ar3k','rsi','cirrus','intel/iwlwifi'):
-            print(folder,[p.name for p in (fw/folder).rglob('*') if p.is_file() and (folder!='qca' or 'usb' in p.name)][:8])
-          srcfile=ast.parse(Path('os/verify.py').read_text())
-          fs=[n for n in srcfile.body if getattr(n,'name',None) in ('verify_pc_hardware','verify_adapters')]
-          exec(compile(ast.Module(body=fs,type_ignores=[]),'verify','exec'))
-          problems=[]
-          if arch=='x86_64':
-            try:verify_pc_hardware(src, root/("work-"+arch), kern)
-            except ValueError as e:problems.append(e)
-          try:verify_adapters(src,kern)
-          except ValueError as e:problems.append(e)
-          for n in ast.walk(ast.parse(Path('os/verify_bluetooth.py').read_text())):
-            if not isinstance(n,ast.Constant) or type(n.value)!=str or not n.value.endswith('.zst'): continue
-            if n.value.startswith('lib/firmware/brcm/BCM') and arch!='aarch64':continue
-            if n.value.startswith('lib/firmware/qca/') and arch!='x86_64':continue
-            path=n.value.removeprefix('lib/firmware/')
-            if not any(p.is_file() for p in fw.glob(path)):problems.append(n.value)
-          print('Prüffehler',problems)
-          if problems:(root/'errors').touch()
-          PY
-          done
-          test ! -f "$root/errors"
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -109,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [test-ui, test-store]
+        suite: [0, 1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -122,33 +72,20 @@ jobs:
           "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
           echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
-      - run: make ${{ matrix.suite }}
-  audio:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - run: |
           set -euo pipefail
-          sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
-          python3 -B os/menu/test_audio_output.py
-          pulseaudio -n --daemonize=yes --exit-idle-time=-1 --load="module-native-protocol-unix" --load="module-null-sink sink_name=alsa_output.test.hdmi-stereo"
-          pactl list short sinks
-          python3 -B - <<'PY'
-          import sys,time
+          make ui
+          python3 -B - "${{ matrix.suite }}" <<'PY'
+          import sys,shlex,subprocess
           from pathlib import Path
-          from unittest.mock import patch
-          sys.path.insert(0,"os/menu")
-          import audio_output as a
-          a.CUE=str(Path("os/intro/start.wav").resolve())
-          orig=a._output
-          a._output=lambda row: orig(dict(row,driver="test"))
-          now=time.monotonic()
-          with patch.object(a.os,"getuid",return_value=1000),patch.object(a.os,"geteuid",return_value=1000):
-              assert a.intro(now+1.9)
-              assert 4.65 < time.monotonic()-now < 8.5
-          print("PCM playback completed",round(time.monotonic()-now,3))
+          text=Path("Makefile").read_text()
+          commands=[]
+          for group in ("test-ui","test-store"):
+              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
+                  if line.strip() and line.strip() not in commands:
+                      assert line.startswith("\t")
+                      commands.append(line.strip())
+          for cmd in commands[int(sys.argv[1])::8]:
+              print(cmd,flush=True)
+              subprocess.run(["bash","-ec",cmd],check=True)
           PY

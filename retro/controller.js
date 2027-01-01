@@ -63,7 +63,7 @@
    }catch{}
    return [];
  }
- function create({android,down,up,dialog,close,show,isGame=()=>false,isTest=()=>false,isMenu=()=>false}){
+ function create({android,down,up,dialog,close,show,isGame=()=>false,isTest=()=>false,isMenu=()=>false,isPCMenu=()=>false}){
    const slots=new Map();
    const webPads=!android&&typeof navigator.getGamepads==='function';
    let last=null,wizard=null,repeat=null,frame=null,asleep=true;
@@ -121,15 +121,19 @@
    function repeating(key){
      stopRepeat();
      if(isGame()||isTest()||wizard?.step==='listen')return;
+     // Directional holds only. A single tap still fires immediately.
+     // Never carry accelerated navigation into a popup or another app.
+     const fast=menuVisible()&&isPCMenu();
      const task={key};
      repeat=task;
      function tick(){
        if(repeat!==task)return;
        if(asleep||!held(key)||isGame()||isTest()||wizard?.step==='listen')return stopRepeat();
+       if(fast&&!menuVisible())return stopRepeat();
        down(key);
-       if(repeat===task)task.timer=setTimeout(tick,110);
+       if(repeat===task)task.timer=setTimeout(tick,fast?90:110);
      }
-     task.timer=setTimeout(tick,390);
+     task.timer=setTimeout(tick,fast?290:390);
    }
    function lift(d,raw){
      const key=d.held.get(raw);
