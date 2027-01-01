@@ -4,7 +4,7 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.38 (Beta)
+## Neu in [ZOCKO OS 0.12.38 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.38)
 
 **Bluetooth-Controller** · ZOCKO erkennt vorübergehende Kopplungen bei weiteren klassischen Gamepads. Eine verspätete Bestätigung kann jetzt noch ankommen, wenn Linux die Tasten bereits anmelden will. Bei einem PS4-kompatiblen „Wireless Controller“ ohne Eingabe kann **Jetzt koppeln** eine hängende, vorübergehende Verbindung neu aufbauen.
 

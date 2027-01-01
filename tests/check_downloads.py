@@ -12,7 +12,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-FALLBACK_SIZES = ['1.036 MB', '752 MB', '758 MB', '262 MB', '793 kB', '1,1 MB', '770 MB', '384 B', '1.036 MB', '384 B']
+FALLBACK_SIZES = ['1.037 MB', '753 MB', '758 MB', '262 MB', '794 kB', '1,1 MB', '770 MB', '384 B', '1.037 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -77,7 +77,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.28', True, fallback=True)
+    check(nojs, '0.12.38', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
@@ -92,7 +92,7 @@ with sync_playwright() as pw:
     assert nojs.locator('#neu a[href="#remote-koppeln"]').count() == 1
     assert nojs.locator('#neu a[href="#spielerplaetze"]').count() == 1
     slots = nojs.locator('#spielerplaetze').text_content()
-    for word in ('Spieler 1', 'Automatisch zuordnen', 'Kopplung', 'Spieler-LEDs', 'Eingabe ausstehend', 'Home', 'zwei menschliche Spieler', 'Zu zweit am N64',
+    for word in ('Spieler 1', 'Jetzt koppeln', 'Kopplung gespeichert', 'Aktiv', 'Automatisch zuordnen', 'Kopplung', 'Spieler-LEDs', 'Eingabe ausstehend', 'Home', 'zwei menschliche Spieler', 'Zu zweit am N64',
                  'kein Menü öffnen', 'unabhängig vom Hersteller', 'Platz 2, 3 und 4'):
         assert word in slots, word
     setup = nojs.locator('#remote-koppeln').text_content()
@@ -288,7 +288,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.28', True, fallback=True)
+    check(page, '0.12.38', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
