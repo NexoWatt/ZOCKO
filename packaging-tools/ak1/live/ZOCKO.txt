@@ -1,16 +1,17 @@
-ZOCKO OS 0.12.43 Beta   /   AK1   /   Offline-Installer R2
+ZOCKO OS 0.12.45 Beta   /   PC x86-64 und AK1   /   Offline-Installer R3
+ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
 
-Diese ISO enthaelt die Startumgebung, den AK1-Installer und das signierte
-ZOCKO-PC-Abbild. Eine Internetverbindung ist am AK1 nicht erforderlich.
+Diese ISO enthaelt die Startumgebung, den Installer und das signierte
+ZOCKO-PC-Abbild. Eine Internetverbindung ist nicht erforderlich.
 Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
 
-1. Sichere alle Daten vom AK1 extern und pruefe die Sicherung.
+1. Sichere alle wichtigen Daten extern und pruefe die Sicherung.
    Halte bei BitLocker den Wiederherstellungsschluessel bereit.
    Entferne die Sicherungsplatte und alle weiteren externen Laufwerke.
 2. Waehle in Rufus die GESAMTE Installer-ISO und einen leeren USB-Stick ab
    8 GB. Rufus loescht den Stick. Bei der Auswahl des Schreibmodus den
    DD-Abbild-Modus waehlen. Windows-Formatierungsangebote abbrechen.
-3. Am AK1 eine Tastatur anschliessen. Vom USB-Stick starten und
+3. Am PC eine Tastatur anschliessen. Vom USB-Stick starten und
    "Installation vorbereiten" waehlen. ZOCKO OS braucht deaktiviertes
    Secure Boot. Bei schwarzem Bild "Einfache Grafik" versuchen.
 4. Waehle die Nummer der internen Platte anhand von Modell, Groesse und
@@ -19,23 +20,27 @@ Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
    Die Neuinstallation ersetzt ALLE Partitionen der ausgewaehlten Platte.
    Auch Spiele, Spielstaende und Einstellungen gehen verloren. Ungenutzte
    Sektoren werden dabei nicht sicher ueberschrieben.
-   Mit Enter ohne Eingabe brichst du ab. Zum Bestaetigen BACKUP eingeben,
-   dann LOESCHEN mit Leerzeichen und der angezeigten sechsstelligen Zahl.
+   Bestaetige die Datensicherung mit Ja und Enter. Pruefe das angezeigte
+   Laufwerk erneut. Mit einem zweiten Ja und Enter erlaubst du das
+   Loeschen und Installieren. Nein oder Enter ohne Eingabe bricht ab.
 5. Waehrend der Installation Strom und USB-Stick angeschlossen lassen.
-   Nach der erfolgreichen Lesekontrolle und Speichererweiterung mit AUS
-   ausschalten. Dann den Stick abziehen und von der internen Platte starten.
+   Nach der erfolgreichen Lesekontrolle und Speichererweiterung Enter
+   zum Ausschalten druecken. Dann den Stick abziehen und von der internen Platte starten.
 
 Start, System A und System B erhalten je 5 GiB. ROMs und Spiele nutzen
 den restlichen Platz auf ZOCKODATA. Ziel sind interne SATA-, NVMe- oder
 eMMC-Laufwerke mit 512 Byte logischen Sektoren, empfohlen ab 32 GB bis
 2 TiB. USB, schreibgeschuetzte und belegte Laufwerke bleiben gesperrt.
-Boot von der internen Platte haengt von der Firmware ab.
+Geeignet fuer Intel- und AMD-PCs mit x86-64, einschliesslich AK1.
+Der Start von der internen Platte erfordert ein kompatibles 64-Bit-UEFI
+oder klassisches BIOS. Grafik, WLAN und Speichercontroller haengen von
+den Treibern und der Firmware des PCs ab.
 
 Das offizielle PC-Abbild und die zugehoerige Signatur liegen in ZOCKO/.
 Die zugehoerige ISO-Signatur wird als separate .iso.sig-Datei angeboten.
 Die Signatur der ISO ist unabhaengig von UEFI Secure Boot.
 Veroeffentlichung, PC-System und Quelltexte
-https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.43
+https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.45
 Bauanleitung und Quelltext des Installers
 https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1
 Startumgebung auf Basis von SystemRescue 13.04 (amd64)

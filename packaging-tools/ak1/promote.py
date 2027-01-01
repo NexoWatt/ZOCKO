@@ -15,18 +15,12 @@ sys.path.insert(0, str(TOOLS))
 import publish
 
 REPO = "NexoWatt/ZOCKO"
-TAG = "v0.12.43"
-COMMIT = "8a3647f5199a3444f61f52c9d91839047a04c4d8"
-RELEASE = 506600218
+TAG = "v0.12.45"
+COMMIT = "3722e8bce6d70510a52d9b71b0eefa3762685643"
+RELEASE = 506855155
 # Canonical list of the 22 original assets (name, id, byte size and GitHub digest).
-BASE = "bf17ea7bbf88d493745defd718311a0b7332caab18e3a5d5e6203f25120083c0"
-NAME = "ZOCKO-OS-0.12.43-AK1-Installer-r2.iso"
-# Keep the signed first edition intact alongside R2.
-R1 = "ZOCKO-OS-0.12.43-AK1-Installer.iso"
-PREVIOUS = {
-    R1: (2047148032, "sha256:32917e032c9a742fa5329c30a86ba74353b589c79db989fe33f34426ba64a5eb"),
-    R1 + ".sig": (384, "sha256:87d88d852a263f82bdde7c5307da5c0f64fa2ad41e24e1a1f8930850cd367676"),
-}
+BASE = "a9443f37ce8dc7ceb25aee365636f2ed8958b8d3082c54f9e7914411aeab3e7f"
+NAME = "ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso"
 DIST = publish.ROOT / "dist"
 ISO = DIST / NAME
 SIG = DIST / (NAME + ".sig")
@@ -87,11 +81,10 @@ def inventory(release):
         require(name not in paths and asset["state"] == "uploaded")
         require(asset["browser_download_url"] == f"https://github.com/{REPO}/releases/download/{TAG}/{name}")
         paths[name] = (asset["size"], asset["digest"])
-        if name not in PREVIOUS and name not in (NAME, NAME + ".sig"):
+        if name not in (NAME, NAME + ".sig"):
             original.append([name, asset["id"], asset["size"], asset["digest"]])
     baseline = json.dumps(sorted(original), separators=(",", ":")).encode()
     require(len(original) == 22 and hashlib.sha256(baseline).hexdigest() == BASE)
-    require(all(paths.get(k) == v for k, v in PREVIOUS.items()))
     return paths
 
 
@@ -153,7 +146,7 @@ def upload():
     for path, _ in files:
         ensure_asset(path, expected)
     current = inventory(api(f"releases/{RELEASE}"))
-    require(len(current) == 26 and all(current.get(k) == v for k, v in expected.items()))
+    require(len(current) == 24 and all(current.get(k) == v for k, v in expected.items()))
     with tempfile.TemporaryDirectory() as tmp:
         for path, h in files:
             url = f"https://github.com/{REPO}/releases/download/{TAG}/{path.name}"
