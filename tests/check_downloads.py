@@ -12,7 +12,7 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-FALLBACK_SIZES = ['1.037 MB', '753 MB', '758 MB', '262 MB', '794 kB', '1,1 MB', '770 MB', '384 B', '1.037 MB', '384 B']
+FALLBACK_SIZES = ['1.066 MB', '2.047 MB', '780 MB', '786 MB', '262 MB', '794 kB', '1,1 MB', '798 MB', '384 B', '1.066 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -41,6 +41,12 @@ def check(page, version, beta, *, fallback=False):
     assert page.locator('article').count() == 3
     buttons = page.locator('[data-asset]')
     assert buttons.count() == 5
+    # The installer has its own release cycle, independent of OS updates.
+    iso = f'{REPO}/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso'
+    assert page.is_visible('#os #ak1') and page.get_attribute('#ak1', 'href') == iso
+    assert page.get_attribute('#ak1-signature', 'href') == iso + '.sig'
+    assert '0.12.43 Beta' in page.text_content('#ak1')
+    assert 'DD-Abbild-Modus' in page.text_content('#ak1-hilfe')
     card = page.locator('[data-card]')
     if tuple(map(int,version.split('.'))) >= (0,12,1):
         url = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz'
@@ -77,7 +83,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.39', True, fallback=True)
+    check(nojs, '0.12.44', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
@@ -241,6 +247,8 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=width,height=800))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         assert page.locator('[data-card]').evaluate('a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().height>=44'),width
+    page.tap('#os [href="#ak1-hilfe"]')
+    page.wait_for_selector('details#ak1-hilfe[open]')
     page.tap('#os [href="#speicher"]')
     page.wait_for_selector('details#speicher[open]')
     assert 'Formatieren' in page.inner_text('#speicher')
@@ -292,7 +300,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.39', True, fallback=True)
+    check(page, '0.12.44', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors

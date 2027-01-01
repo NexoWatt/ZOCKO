@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
   <title>ZOCKO · Downloads, USB-Updates und Spiele</title>
-  <meta name="description" content="ZOCKO für Steam Deck, PC, Raspberry Pi 5, Android und Linux. Lade ZOCKO OS oder die USB-Updates mit Signatur herunter und spiele direkt im Browser.">
+  <meta name="description" content="ZOCKO für AK1, Steam Deck, PC, Raspberry Pi 5, Android und Linux. Lade ZOCKO OS oder die USB-Updates mit Signatur herunter und spiele direkt im Browser.">
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css?release=121">
+  <link rel="stylesheet" href="style.css?release=122">
   <script defer src="releases.js?release=121"></script>
 </head>
 <body>
@@ -39,31 +39,35 @@
         <p>Wähle die passende ZOCKO-Version für dein Gerät. <a href="#neu">Spiele und Apps finden</a></p>
       </div>
       <div class="version">
-        <a id="notes" href="https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.39" aria-label="Versionshinweise zu ZOCKO 0.12.39 Beta">
-          <span id="channel">Beta</span><strong id="version">0.12.39</strong><svg aria-hidden="true"><use href="#arrow"/></svg>
+        <a id="notes" href="https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.44" aria-label="Versionshinweise zu ZOCKO 0.12.44 Beta">
+          <span id="channel">Beta</span><strong id="version">0.12.44</strong><svg aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <button id="switch" hidden type="button"></button>
       </div>
     </div>
-    <noscript><p>Ohne JavaScript siehst du die Beta 0.12.39. <a href="https://github.com/NexoWatt/ZOCKO/releases">Alle Versionen auf GitHub</a></p></noscript>
+    <noscript><p>Ohne JavaScript siehst du die Beta 0.12.44. <a href="https://github.com/NexoWatt/ZOCKO/releases">Alle Versionen auf GitHub</a></p></noscript>
     <p id="status" role="status" aria-live="polite"></p>
     <section class="products" aria-label="Downloads nach Gerät">
       <article id="os">
         <div class="scene"><img src="deck.svg" alt="" width="360" height="184"></div>
         <div class="body">
           <h2>ZOCKO OS</h2>
-          <p>Neuinstallation auf USB-SSD oder microSD. <a href="#speicher">Welche Karte passt?</a><br><a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>Zum USB-Update</a></p>
+          <p>Neuinstallation auf dem AK1, auf USB-SSD oder microSD. <a href="#speicher">Welche Karte passt?</a><br><a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>Zum USB-Update</a></p>
           <div class="downloads">
-            <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-PC-x86_64.img.zst">
-              <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>1.037 MB</small>
+            <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-PC-x86_64.img.zst">
+              <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>1.066 MB</small>
             </a>
-            <a data-asset="pi" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-RPi5-arm64.img.xz">
-              <svg aria-hidden="true"><use href="#down"/></svg>Pi 5 · Standard<small>753 MB</small>
+            <a id="ak1" data-card-ak1 href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso">
+              <svg aria-hidden="true"><use href="#down"/></svg><span>AK1 · Boot-ISO<span>Installer · 0.12.43 Beta</span></span><small>2.047 MB</small>
             </a>
-            <a data-card href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-RPi5-arm64-ROMs-40GiB.img.xz">
-              <svg aria-hidden="true"><use href="#down"/></svg><span>Pi 5 · ab 64 GB<span>40 GiB für Windows &amp; ROMs</span></span><small>758 MB</small>
+            <a data-asset="pi" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64.img.xz">
+              <svg aria-hidden="true"><use href="#down"/></svg>Pi 5 · Standard<small>780 MB</small>
+            </a>
+            <a data-card href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64-ROMs-40GiB.img.xz">
+              <svg aria-hidden="true"><use href="#down"/></svg><span>Pi 5 · ab 64 GB<span>40 GiB für Windows &amp; ROMs</span></span><small>786 MB</small>
             </a>
           </div>
+          <p><a href="#ak1-hilfe">AK1 mit Rufus installieren</a> · <a id="ak1-signature" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso.sig">ISO-Signatur</a></p>
           <p class="hint">Ein Image löscht das Ziel. Für vorhandene Karten das Software- oder USB-Update nutzen.</p>
         </div>
       </article>
@@ -73,7 +77,7 @@
           <h2>ZOCKO Mobile</h2>
           <p>Installiere ZOCKO als App auf deinem Android-Handheld oder Smartphone.</p>
           <div class="downloads">
-            <a data-asset="apk" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-0.12.39.apk">
+            <a data-asset="apk" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-0.12.44.apk">
               <svg aria-hidden="true"><use href="#down"/></svg>Android · APK<small>262 MB</small>
             </a>
             <a href="#android"><svg aria-hidden="true"><use href="#book"/></svg>APK installieren</a>
@@ -87,10 +91,10 @@
           <h2>ZOCKO Desktop</h2>
           <p>Nutze ZOCKO auf deinem vorhandenen Linux-Desktop, auch im Vollbild.</p>
           <div class="downloads">
-            <a data-asset="deb" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/zocko_0.12.39_all.deb">
+            <a data-asset="deb" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/zocko_0.12.44_all.deb">
               <svg aria-hidden="true"><use href="#down"/></svg>Debian · DEB<small>794 kB</small>
             </a>
-            <a data-asset="zip" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-0.12.39.zip">
+            <a data-asset="zip" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-0.12.44.zip">
               <svg aria-hidden="true"><use href="#down"/></svg>Linux · ZIP<small>1,1 MB</small>
             </a>
           </div>
@@ -102,7 +106,7 @@
       <div class="usb-head">
         <h2 id="usb-title">USB-Updates</h2>
         <div class="usb-version">
-          <span id="usb-state" role="status">ZOCKO OS 0.12.39 · Beta</span>
+          <span id="usb-state" role="status">ZOCKO OS 0.12.44 · Beta</span>
           <button id="usb-switch" type="button" hidden></button>
         </div>
       </div>
@@ -111,10 +115,10 @@
         <div class="usb-device" role="group" aria-labelledby="usb-pi">
           <h3 id="usb-pi"><svg aria-hidden="true"><use href="#board"/></svg>Raspberry Pi 5</h3>
           <div class="downloads">
-            <a data-usb="piUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-RPi5-arm64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.12.39-RPi5-arm64.ota.zip herunterladen">
-              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>770 MB</small>
+            <a data-usb="piUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.12.44-RPi5-arm64.ota.zip herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>798 MB</small>
             </a>
-            <a data-usb="piUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-RPi5-arm64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.12.39-RPi5-arm64.ota.zip.sig herunterladen">
+            <a data-usb="piUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.12.44-RPi5-arm64.ota.zip.sig herunterladen">
               <svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small>384 B</small>
             </a>
           </div>
@@ -122,10 +126,10 @@
         <div class="usb-device" role="group" aria-labelledby="usb-pc">
           <h3 id="usb-pc"><svg aria-hidden="true"><use href="#pc-screen"/></svg>PC &amp; Steam Deck</h3>
           <div class="downloads">
-            <a data-usb="pcUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-PC-x86_64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.12.39-PC-x86_64.ota.zip herunterladen">
-              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>1.037 MB</small>
+            <a data-usb="pcUpdate" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-PC-x86_64.ota.zip" aria-label="Updatepaket ZOCKO-OS-0.12.44-PC-x86_64.ota.zip herunterladen">
+              <svg aria-hidden="true"><use href="#down"/></svg>Updatepaket · .ota.zip<small>1.066 MB</small>
             </a>
-            <a data-usb="pcUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-PC-x86_64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.12.39-PC-x86_64.ota.zip.sig herunterladen">
+            <a data-usb="pcUpdate" data-signature href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-PC-x86_64.ota.zip.sig" aria-label="Signatur ZOCKO-OS-0.12.44-PC-x86_64.ota.zip.sig herunterladen">
               <svg aria-hidden="true"><use href="#down"/></svg>Signatur · .ota.zip.sig<small>384 B</small>
             </a>
           </div>
@@ -280,12 +284,23 @@
         <p>Beende zum Abziehen zuerst das Spiel und wähle <b>Sicher auswerfen</b>. Das beendet auch das automatische Verbinden. ZOCKO liest die Spiele schreibgeschützt. Downloads und Spielstände bleiben im internen Speicher.</p>
         <p>Über <b>System → Speicherplatz → Spiele löschen</b> kannst du einzelne interne Spiele nach einer Vorschau endgültig entfernen. Prüfe dabei die zugehörigen Downloads. Externe Originale und Spielstände bleiben erhalten.</p>
       </details>
+      <details id="ak1-hilfe">
+        <summary>AK1 · ZOCKO OS mit der Boot-ISO installieren</summary>
+        <p><b>Eine Neuinstallation löscht Windows und alle Daten auf der gewählten internen Platte.</b> Sichere deine Daten extern und trenne die Sicherungsplatte vor der Installation. Ist ZOCKO schon installiert, nutze das <a href="#online">Softwareupdate</a> oder das <a href="#usb">USB-Update für PC</a>.</p>
+        <ol>
+          <li>Lade die <a href="#ak1">Boot-ISO für den AK1</a> als eine Datei herunter. Die <a href="https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1">Anleitung zur Signaturprüfung</a> erklärt, wie du die ISO mit der separaten Signatur prüfst.</li>
+          <li>Wähle in Rufus die ISO und einen leeren USB-Stick ab 8 GB. Rufus löscht den Stick. Wähle bei Nachfrage den <b>DD-Abbild-Modus</b>. Brich anschließende Formatierungsangebote von Windows ab.</li>
+          <li>Starte den AK1 mit Tastatur vom Stick. Secure Boot muss deaktiviert sein. Wähle „Installation vorbereiten“ und prüfe Modell, Größe und Serienende der internen Platte vor beiden Bestätigungen. Eine vorherige Formatierung ist unnötig.</li>
+          <li>Nach erfolgreicher Prüfung ausschalten, Stick abziehen und von der internen Platte starten. Start, System A und System B erhalten je 5 GiB. Den Rest teilen sich Spiele, ROMs und Daten.</li>
+        </ol>
+        <p>Die ISO installiert die Beta 0.12.43 offline. Für neuere Betas wähle anschließend <b>System → Softwareupdate → Beta → Jetzt prüfen</b>.</p>
+      </details>
       <details id="speicher">
         <summary>Warum sehe ich im Windows-Explorer nur wenig Platz für ROMs?</summary>
         <p>Auf neuen PCs ab 0.12.43 belegen Start, System A und System B je 5 GiB. Über <b>System → Konsole → Spiele übertragen</b> kopierst du ROMs in den gemeinsamen Datenbereich ZOCKODATA. Beim Pi-Standardabbild gibt es zusätzlich einen sichtbaren Ordner <b>ROMs</b> auf der 3 GiB großen Startpartition. Ein Systemupdate behält die bisherige Aufteilung bei. Windows kann den getrennten Datenbereich normalerweise nicht öffnen. <strong>Brich jede Aufforderung zum Formatieren ab.</strong></p>
         <p><b>Karte behalten</b> · Sichere wichtige Daten. Wähle auf dem Pi bei Bedarf <b>System → Speicherplatz → Speicher erweitern</b>. Nach dem Update auf 0.12.39 öffnest du <b>System → Spiele übertragen</b>. Empfange Spiele vom PC über den angezeigten Einmalcode im vertrauten Heimnetz oder importiere sie vom USB-Stick beziehungsweise aus dem ROMs-Ordner. Die Originale bleiben erhalten. Die Übertragung im Heimnetz nutzt unverschlüsseltes HTTP.</p>
         <p><b>Leere Karte ab 64 GB</b> · Das zweite Pi-Abbild legt 40 GiB für Windows an. Startdateien und Spiele teilen sich diesen Platz. Beim Schreiben wird die Zielkarte gelöscht. Kopiere eigene Spiele etwa nach <code>ROMs/snes</code>. Für einzelne Dateien ab 4 GiB brauchst du den Heimnetzempfang oder einen separaten exFAT-Stick.</p>
-        <p><a href="https://github.com/NexoWatt/ZOCKO/blob/v0.12.39/os/card/README.md">Anleitung für die Systemkarte</a><span id="card-signature"> · <a href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.39/ZOCKO-OS-0.12.39-RPi5-arm64-ROMs-40GiB.img.xz.sig">Signatur des 40-GiB-Abbilds</a></span></p>
+        <p><a href="https://github.com/NexoWatt/ZOCKO/blob/v0.12.39/os/card/README.md">Anleitung für die Systemkarte</a><span id="card-signature"> · <a href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64-ROMs-40GiB.img.xz.sig">Signatur des 40-GiB-Abbilds</a></span></p>
       </details>
       <details id="konsolen">
         <summary>Wie starte ich PlayStation- und Xbox-Spiele?</summary>
@@ -391,7 +406,7 @@
       </details>
       <details id="linux">
         <summary>Welche Datei eignet sich für meinen Linux-Desktop?</summary>
-        <p>Unter Debian öffnest du die DEB-Datei mit deiner Paketverwaltung. Für die Installation im eigenen Benutzerkonto brauchst du Python ab 3.9 und Chromium. Öffne im Download-Ordner ein Terminal und führe <code id="command">python3 ZOCKO-0.12.39.zip</code> ohne sudo aus. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/linux/README.md">Linux-Anleitung</a></p>
+        <p>Unter Debian öffnest du die DEB-Datei mit deiner Paketverwaltung. Für die Installation im eigenen Benutzerkonto brauchst du Python ab 3.9 und Chromium. Öffne im Download-Ordner ein Terminal und führe <code id="command">python3 ZOCKO-0.12.44.zip</code> ohne sudo aus. <a href="https://github.com/NexoWatt/ZOCKO/blob/main/linux/README.md">Linux-Anleitung</a></p>
       </details>
       <details id="pi-check">
         <summary>Der Pi 5 startet nach einem Update wieder die alte Version. Was kann ich prüfen?</summary>
