@@ -1,5 +1,7 @@
 """Public download page. Simulated GitHub responses, no downloads or credentials."""
+import json
 import os
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -12,7 +14,12 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-FALLBACK_SIZES = ['1.066 MB', '2.047 MB', '780 MB', '786 MB', '262 MB', '794 kB', '1,1 MB', '798 MB', '384 B', '1.066 MB', '384 B']
+AK1 = json.loads((ROOT / 'packaging-tools/ak1/release.json').read_text())
+assert AK1['tag'] == 'v0.12.43' and AK1['file'] == 'ZOCKO-OS-0.12.43-AK1-Installer-r2.iso'
+assert isinstance(AK1['bytes'], int) and AK1['bytes'] > 0, 'AK1 R2 size not approved'
+assert re.fullmatch(r'[0-9a-f]{64}', AK1['sha256'] or ''), 'AK1 R2 SHA-256 not approved'
+AK1_SIZE = f"{(AK1['bytes'] + 500_000) // 1_000_000:,} MB".replace(',', '.')
+FALLBACK_SIZES = ['1.066 MB', AK1_SIZE, '780 MB', '786 MB', '262 MB', '794 kB', '1,1 MB', '798 MB', '384 B', '1.066 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -42,11 +49,16 @@ def check(page, version, beta, *, fallback=False):
     buttons = page.locator('[data-asset]')
     assert buttons.count() == 5
     # The installer has its own release cycle, independent of OS updates.
-    iso = f'{REPO}/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso'
+    iso = f"{REPO}/download/{AK1['tag']}/{AK1['file']}"
     assert page.is_visible('#os #ak1') and page.get_attribute('#ak1', 'href') == iso
     assert page.get_attribute('#ak1-signature', 'href') == iso + '.sig'
-    assert '0.12.43 Beta' in page.text_content('#ak1')
-    assert 'DD-Abbild-Modus' in page.text_content('#ak1-hilfe')
+    assert 'PC & AK1' in page.text_content('#ak1') and 'R2 · 0.12.43 Beta' in page.text_content('#ak1')
+    assert page.text_content('#ak1 small') == AK1_SIZE
+    help_text = page.text_content('#ak1-hilfe')
+    assert all(term in help_text for term in ('DD-Abbild-Modus', 'ext4', 'weder Windows',
+               'x86-64', 'UEFI', 'BIOS', 'SATA', 'NVMe', 'eMMC', '2 TiB',
+               'alle Partitionen und Daten', 'BACKUP', 'LOESCHEN', 'AUS'))
+    assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release.json"]').count() == 1
     card = page.locator('[data-card]')
     if tuple(map(int,version.split('.'))) >= (0,12,1):
         url = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz'
