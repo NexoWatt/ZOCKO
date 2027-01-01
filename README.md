@@ -36,7 +36,11 @@ ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
-**[AK1 · Boot-ISO herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert die Beta 0.12.43 auf der internen Platte und löscht dort Windows und alle Daten. Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus. Aktualisiere danach über **System → Softwareupdate**. Für die anderen Abbilder gilt die folgende Anleitung.
+**[AK1 · Boot-ISO R2 herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert die Beta 0.12.43 auch auf leeren Laufwerken oder über Linux mit ext4. Windows und eine Vorformatierung sind dafür unnötig. Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus.
+
+**Nach der Laufwerksauswahl und zwei Bestätigungen gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.** Sichere deine Daten vorher extern und trenne die Sicherungsplatte. Die Neuinstallation ersetzt keine sichere Datenlöschung. Aktualisiere ZOCKO danach über **System → Softwareupdate**.
+
+### Weitere Abbilder
 
 **Das Schreiben des Abbilds löscht alle Daten auf dem gewählten Laufwerk.** Sichere deine Daten und verwende ein separates Medium.
 

@@ -1,0 +1,37 @@
+name: AK1 R2 · Prüfung in isolierter VM
+on:
+  push:
+    branches: [test/ak1-r2-sata-ext4]
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash packaging-tools/ak1/ci.sh
+      - run: python3 -IB packaging-tools/ak1/promote.py check
+      - name: Virtuelle SATA-Platte und USB-Start vorbereiten
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl seabios qemu-system-x86 dosfstools fdisk tesseract-ocr tesseract-ocr-eng python3-pil
+          if test -c /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+      - name: Nur in der VM vom USB-Stick installieren und Partitionen prüfen
+        run: /usr/bin/python3 -IBu packaging-tools/ak1/tests/boot_r2.py
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip install playwright==1.51.0
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          make ui
+          python3 -B tests/check_downloads.py
