@@ -7,11 +7,16 @@ from dataclasses import dataclass
 from pathlib import Path
 import contextlib
 import hashlib
+import os
 import re
 import secrets
+import sys
 import threading
 import time
 
+if __name__ == "__main__":
+    # -I during the boot splash. Import only our installed sibling modules.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import player_slots
 import pro_recovery
 
@@ -35,7 +40,7 @@ BACKOFF = (16, 30, 45, 60)
 PRO_BACKOFF = (8, 12, 16, 24)
 # With no Bluetooth player, try known consoles' pads within a shorter
 # wake window. Retain the radio budget and longer gaps during wireless play.
-IDLE_BACKOFF = (8, 10, 12, 12)
+IDLE_BACKOFF = (8,) * len(BACKOFF)
 HID_DELAYS = (1, 3)
 HID_TIMEOUT = 4
 HID_GRACE = 2
@@ -45,6 +50,7 @@ WAKE_GRACE = 0.4  # only for a saved controller initiating its own input link
 SHORT_LINK = 30
 LOSS_WINDOW = 60
 REJOIN_WINDOW = 6
+LOCAL_SETTLE = 2  # let a local BlueZ teardown finish before recovering a lost player
 DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 # DS4: two-second probe poll, ten seconds before drivers_probe, then two
 # three-second BlueZ feature requests. Any partial interface cancels repair.
@@ -329,6 +335,8 @@ class DroppedLink:
     reason: str
     until: float
     retry_until: float
+    retry_after: float = 0
+    player: bool = False
 
 
 def sole_hid(p):
@@ -484,6 +492,13 @@ class Controller:
         self.next_attempt = 0
         self.discovering = False
         self.started = time.monotonic()
+        self.boot_until = self.started + 17 if (RUNTIME / "zocko-bt-boot/active").is_dir() else 0
+
+    def boot_busy(self, now):
+        if self.boot_until > now and (RUNTIME / "zocko-bt-boot/active").is_dir():
+            return True
+        self.boot_until = 0
+        return False
 
     def cancel_challenge(self, reject=True):
         if self.challenge:
@@ -582,7 +597,15 @@ class Controller:
                     p = obj.get(DEVICE)
                     if (p and path.startswith(adapter + "/dev_") and not p.get("Blocked")
                             and ADDRESS.fullmatch(str(p.get("Address", ""))) and kind_of(p)):
-                        rank = max(rank, 2 if p.get("Connected") else int(saved(p)))
+                        # A keyboard on hci0 must not indefinitely mask the
+                        # bonded pad on hci1. Keep a playing gamepad first.
+                        rating = 2 if p.get("Connected") else int(saved(p))
+                        if kind_of(p) == "pad":
+                            if p.get("Connected"):
+                                rating = 4
+                            elif reconnectable(p) and p["Address"] not in self.paused:
+                                rating = 3
+                        rank = max(rank, rating)
                 return rank, adapter == self.adapter
             current = max(active, key=preference)
         if current != self.adapter:
@@ -830,7 +853,8 @@ class Controller:
             # A pad can disappear shortly after receiving a player number.
             # Never keep paging a switched-off controller at a high rate.
             # Give a short-lived link one priority retry per minute, after
-            # Linux has dropped its old seat. Do not retry a local close.
+            # Linux has dropped its old seat. An explicit Disconnect or Stop
+            # is in paused. BlueZ can also close a working pad on its own.
             code = {BLUEZ + ".Reason.Timeout": "timeout", BLUEZ + ".Reason.Remote": "remote",
                     BLUEZ + ".Reason.Local": "local"}.get(reason, "unknown")
             drop = self.dropped.get(address)
@@ -838,11 +862,14 @@ class Controller:
                 drop.reason = code
                 drop.retry_until = 0
             else:
-                ready = now
+                player = address in self.played
+                retry_after = now + LOCAL_SETTLE if code == "local" else now
+                ready = retry_after
                 if self.background and self.background[0] != path:
                     ready = max(ready, self.background[1])
-                self.dropped[address] = DroppedLink(code, now + LOSS_WINDOW,
-                                                    0 if code == "local" else ready + REJOIN_WINDOW)
+                self.dropped[address] = DroppedLink(
+                    code, now + LOSS_WINDOW, 0 if code == "local" and not player else ready + REJOIN_WINDOW,
+                    retry_after, player)
         elif reason in (BLUEZ + ".Reason.Timeout", BLUEZ + ".Reason.Unknown"):
             self.wake_hint(path)
 
@@ -869,10 +896,11 @@ class Controller:
             self.connected_pads.pop(p["Address"], None)
             # Retain the timestamp until Disconnected or the next refresh.
             # Either signal order can occur across a busy GLib iteration.
-            self.played.discard(p["Address"])
+            # Keep seat evidence until Disconnected or the next refresh.
         elif kind_of(p) == "pad" and not p.get("Blocked"):
             # Preserve the order of two wake-ups within one coalesced poll.
             if p["Address"] not in self.connected_pads:
+                self.played.discard(p["Address"])
                 self.link_start[p["Address"]] = now
             self.connected_pads.setdefault(p["Address"], None)
 
@@ -883,6 +911,8 @@ class Controller:
             self.background = None  # watchdog if the transport lost a reply
         if not self.powered:
             return
+        if self.boot_busy(now):
+            return  # The one-shot wake still owns the radio.
 
         # Give controllers time to initiate their own connection. A real link
         # resets the delay even if it drops hours later. Do not retain retries
@@ -963,7 +993,7 @@ class Controller:
                 # If the pad initiates HID itself, give its channel time
                 # to arrive before adding our own profile request.
                 due = now if wireless_controller(p) else now + HID_DELAYS[0]
-                if p.get("_pad_initiates"):
+                if p.get("_pad_initiates") or not p.get("_classic_input"):
                     due = max(due, self.incoming.get(address, 0))
                 profiles[address] = old if old and not old.unbound else MissingInput(due)
         self.profiles = profiles
@@ -1015,7 +1045,9 @@ class Controller:
                 # and the explicit restore above are still handled normally.
                 elif address not in self.auth_failed and not (wireless and p.get("_no_host_reconnect")):
                     drop = self.dropped.get(address)
-                    if drop and drop.retry_until > now and not wireless:
+                    if drop and drop.retry_until > now and (not wireless or drop.player):
+                        if now < drop.retry_after:
+                            continue
                         rejoin.append((drop.retry_until, path))
                     elif deadline <= now:
                         fresh = address in self.advertised and deadline == 0
@@ -1037,7 +1069,8 @@ class Controller:
             elif self._profile_request(path, p, profiles[address], now):
                 active += 1
         if (self.background or active or self.scan_end or self.usb_end or self.discovering
-                or (not rejoin and (not sleeping or now < self.next_attempt or now - self.started < 4))):
+                or (not rejoin and (not sleeping or now < self.next_attempt
+                                    or (now - self.started < 4 and not self.advertised)))):
             return
         path = min(rejoin or sleeping)[-1]
         address = known[path]["Address"]
@@ -1047,8 +1080,7 @@ class Controller:
         pad = known[path]
         fast = pro_controller(pad) or pro_model(pad) or wireless_controller(pad)
         delays = PRO_BACKOFF if fast else BACKOFF
-        if (not wireless and pad.get("Bonded")
-                and (fast or pad.get("_classic_input") or any(str(u).lower() == HOG for u in pad.get("UUIDs", ())))):
+        if not wireless and pad.get("Bonded"):
             delays = IDLE_BACKOFF
         self.retries[address] = (min(count + 1, len(delays) - 1), now + delays[count])
         self.next_attempt = now + RADIO_GAP
@@ -1606,6 +1638,8 @@ class Controller:
             self.stop()
         elif cmd == "bt-status":
             pass
+        elif self.boot_busy(time.monotonic()):
+            return failure("Beim Start wird ein gespeicherter Controller verbunden. Bitte kurz warten.")
         elif not self.adapter:
             return failure("Kein Bluetooth-Adapter bereit. Verwende USB.")
         elif cmd in ("bt-accept", "bt-reject"):
@@ -1928,3 +1962,46 @@ class Bluetooth:
             return reply[0]
         complete.set()
         return failure("Bluetooth antwortet gerade nicht.")
+
+
+def boot_target(tree, pads):
+    """One trusted pad only. No search, pairing, adapter change or profile reset."""
+    peers = []
+    for path, row in tree.items():
+        if DEVICE not in row:
+            continue
+        radio = tree.get(path.rpartition("/dev_")[0], {}).get(ADAPTER, {})
+        if not radio.get("Powered") or radio.get("PowerState", "on") != "on":
+            continue
+        peer = device_properties(row)
+        if radio.get("Discovering") or (peer.get("Connected") and kind_of(peer) == "pad"):
+            return
+        address = str(peer.get("Address", ""))
+        if (peer.get("Bonded") and reconnectable(peer) and ADDRESS.fullmatch(address)
+                and path.endswith("/dev_" + address.replace(":", "_"))
+                and not any(p.get("address") == address or _wireless_player(p) for p in pads)):
+            peers.append((not bool(peer.get("Connectable")), str(path)))
+    if peers:
+        return min(peers)[1]
+
+
+def boot_wake():
+    if os.getuid() != 1000 or os.geteuid() != 1000 or not (RUNTIME / "zocko-bt-boot/active").is_dir():
+        return
+    import dbus
+    bus = None
+    try:
+        bus = dbus.SystemBus(private=True)
+        io = BlueZ(bus, dbus)
+        peer = boot_target(io.objects(), player_slots.snapshot(refresh=True))
+        if peer and peer == boot_target(io.objects(), player_slots.snapshot(refresh=True)):
+            io.interface(peer, DEVICE).Connect(timeout=CONNECT_TIMEOUT)
+    except (dbus.DBusException, OSError, ValueError):
+        pass  # The kiosk retries with the current adapter and player inventory.
+    finally:
+        if bus is not None:
+            bus.close()
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--boot"]:
+    boot_wake()

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+import wave
 
 PI = Path("/etc/pi5")
 DRM = Path("/sys/class/drm")
@@ -189,6 +190,10 @@ def startup():
         try:
             outputs, current = _snapshot()
             target = next((out for out in outputs if out["id"] == preferred), None)
+            if preferred and not pi and target is None and attempt < 2:
+                # The analogue port may appear before the TV reports its capabilities.
+                time.sleep(.25)
+                continue
             if not target and pi:
                 target = min((o for o in outputs if o["hdmi"]),
                              key=lambda o: o["priority"], default=None)
@@ -204,6 +209,53 @@ def startup():
             pass
         if attempt < 2:
             time.sleep(.25)
+    return False
+
+
+def intro(start_at):
+    """Run separately from GTK. Open one stream early to wake a sleeping HDMI receiver."""
+    if (os.getuid() != 1000 or os.geteuid() != 1000 or PI.is_file()
+            or not -.65 <= start_at - time.monotonic() <= 2.5):
+        return False
+    preferred = _preferred()
+    try:
+        with wave.open(CUE, "rb") as wav:
+            rate = wav.getframerate()
+            if (wav.getnchannels() != 2 or wav.getsampwidth() != 2 or
+                    not 8000 <= rate <= 48000 or wav.getnframes() != 3 * rate):
+                return False
+            cue = wav.readframes(wav.getnframes())
+            if len(cue) != 12 * rate:
+                return False
+        time.sleep(max(0, start_at - time.monotonic() - .68))
+        for attempt in range(10):
+            try:
+                outputs, current = _snapshot()
+            except _FAILURES:
+                outputs, current = [], None
+            target = (next((o for o in outputs if o["id"] == preferred), None)
+                      if preferred else current)
+            remaining = start_at - time.monotonic()
+            if remaining < -.65:
+                return False
+            if target:
+                if target != current:
+                    _pactl("set-default-sink", target["device"])
+                if target["muted"] or not target["volume"]:
+                    return False
+                # Play the existing PCM cue intact. Leading silence and sound share
+                # one sink input, so HDMI cannot suspend between the two.
+                lead = max(0, start_at - time.monotonic() - .05)
+                args = ["/usr/bin/paplay", "--device=" + target["device"],
+                        "--stream-name=ZOCKO", "--raw", "--format=s16le",
+                        "--channels=2", f"--rate={rate}", "--latency-msec=50"]
+                sp.run(args, input=bytes(round(rate * lead) * 4) + cue,
+                       stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=5)
+                return True
+            if attempt < 9:
+                time.sleep(.14)
+    except (*_FAILURES, wave.Error, EOFError):
+        pass
     return False
 
 
@@ -271,3 +323,11 @@ def request(data):
 
 if __name__ == "__main__" and sys.argv[1:] == ["--startup"]:
     sys.exit(0 if startup() else 1)
+if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--intro":
+    try:
+        if intro(float(sys.argv[2])):
+            sys.exit(0)
+    except ValueError:
+        pass
+    print("ZOCKO OS - Startton stumm oder Audioausgang noch nicht bereit", file=sys.stderr)
+    sys.exit(1)

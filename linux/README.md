@@ -33,7 +33,7 @@ Das separate Chromium-Profil unter `~/.local/share/zocko-profile/` bleibt mit de
 Erst **Update installieren** lädt die Datei aus dem Projekt NexoWatt/ZOCKO. ZOCKO prüft mit OpenSSL die abgetrennte SHA-256-Signatur an der mitgelieferten öffentlichen Schlüsseldatei und kontrolliert die Versionsnummer im Paket. Lass die App während der Aktualisierung geöffnet und starte sie nach der Erfolgsmeldung neu.
 
 - **DEB** benötigt eine grafische Polkit-Freigabe. Der Systemhelfer prüft eine private Kopie erneut und erlaubt nur ein neueres Paket namens `zocko` für die Architektur `all`. APT installiert es ohne Entfernen anderer Pakete.
-- **ZIP** aktualisiert die von ZOCKO verwaltete Installation im eigenen Benutzerkonto. Der Menüeintrag und die Autostart-Einstellung bleiben erhalten. Installiere für die erste Einrichtung mit `python3 ZOCKO-0.12.45.zip` und bei Bedarf dem Zusatz `--autostart`. Für die Updateprüfung und Installation müssen die CA-Zertifikate und `/usr/bin/openssl` verfügbar sein.
+- **ZIP** aktualisiert die von ZOCKO verwaltete Installation im eigenen Benutzerkonto. Der Menüeintrag und die Autostart-Einstellung bleiben erhalten. Installiere für die erste Einrichtung mit `python3 ZOCKO-0.12.46.zip` und bei Bedarf dem Zusatz `--autostart`. Für die Updateprüfung und Installation müssen die CA-Zertifikate und `/usr/bin/openssl` verfügbar sein.
 - **Quellordner** zeigt verfügbare Versionen an. Aktualisiere den Projektordner wie bisher mit Git und führe `python3 -B build.py` aus.
 
 Die Linux-App ersetzt ihre eigenen Programmdateien. Bewahre eigene Spiele und Spielstände außerhalb des Installationsordners auf. Das getrennte Browserprofil, der Ordner `~/ZOCKO/ROMs` und die SD-Karten-Verknüpfung bleiben bestehen.

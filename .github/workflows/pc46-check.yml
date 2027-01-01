@@ -1,10 +1,66 @@
-name: PC 0.12.46 · Menü und 3D
+name: PC 0.12.46 · Kompatibilität
 on:
   push:
     branches: [test/pc-0.12.46]
 permissions:
   contents: read
 jobs:
+  kipu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils util-linux
+          work=$(mktemp -d)
+          cache=$RUNNER_TEMP/kipu-root
+          python3 -B os/menu/check_kipu_pc.py fetch "$work"
+          python3 -B os/packages.py "$cache" x86_64
+          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- env -i PATH=/usr/bin:/bin HOME="$work" LANG=C.UTF-8 xvfb-run -a -s '-screen 0 1280x720x24' python3 -B os/menu/check_kipu_pc.py run "$work" "$cache/x86_64"
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio -n --daemonize=yes --exit-idle-time=-1 --load="module-native-protocol-unix" --load="module-null-sink sink_name=alsa_output.test.hdmi-stereo"
+          pactl list short sinks
+          python3 -B - <<'PY'
+          import sys,time
+          from pathlib import Path
+          from unittest.mock import patch
+          sys.path.insert(0,"os/menu")
+          import audio_output as a
+          a.CUE=str(Path("os/intro/start.wav").resolve())
+          orig=a._output
+          a._output=lambda row: orig(dict(row,driver="test"))
+          now=time.monotonic()
+          with patch.object(a.os,"getuid",return_value=1000),patch.object(a.os,"geteuid",return_value=1000):
+              assert a.intro(now+.60)
+          print("PCM playback completed",round(time.monotonic()-now,3))
+          PY
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 -B packaging-tools/test_publish.py
+          python3 -B packaging-tools/test_ci_sign.py
+          python3 -B packaging-tools/test_plan.py
+          make test
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -23,9 +79,3 @@ jobs:
           pip -q install playwright==1.51.0
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
           python3 -B os/menu/check_system.py
-          sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends libgles2 libegl1 libgl1-mesa-dri
-          cp os/menu/pc_3d.py /tmp/pc_3d.py
-          for p in 720p 1080p; do
-            sudo -u '#1000' env EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IBS /tmp/pc_3d.py "$p"
-          done

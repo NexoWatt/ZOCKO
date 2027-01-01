@@ -106,7 +106,15 @@ def _is_kipu(argv):
 def _pairing_environment(argv):
     """Give exact launch recipes their process-local window settings."""
     if _is_kipu(argv):
-        return dict(os.environ, SDL_APP_ID="ZockoKipu", SDL_VIDEO_X11_WMCLASS="ZockoKipu")
+        env = dict(os.environ, SDL_APP_ID="ZockoKipu", SDL_VIDEO_X11_WMCLASS="ZockoKipu")
+        if (os.uname().machine == "x86_64" and env.get("XDG_SESSION_TYPE") == "x11"
+                and env.get("DISPLAY")):
+            # The game resolves GLES symbols directly in libGLESv2. Bind its
+            # ES 3 context via EGL instead of GLX in SDL2 and sdl2-compat.
+            env.update(SDL_VIDEODRIVER="x11", SDL_VIDEO_DRIVER="x11",
+                       SDL_OPENGL_ES_DRIVER="1", SDL_VIDEO_X11_FORCE_EGL="1",
+                       SDL_VIDEO_FORCE_EGL="1", DISABLE_SYSTEM_FONTS_LOAD="1")
+        return env
     if len(argv) == 5 and argv[:3] == ["/usr/bin/chiaki", "--fullscreen", "stream"]:
         return dict(os.environ, QT_STYLE_OVERRIDE="Zocko", QT_PLUGIN_PATH="/usr/lib/zocko/remote")
     if not argv or len(argv) != 3 or argv[:2] != ["/usr/bin/moonlight", "pair"]:
