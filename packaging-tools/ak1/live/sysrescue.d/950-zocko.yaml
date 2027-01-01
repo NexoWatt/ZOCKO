@@ -1,0 +1,9 @@
+---
+global:
+    setkmap: "de"
+    copytoram: false
+    dostartx: false
+autorun:
+    ar_disable: true
+autoterminal:
+    tty1: "/usr/bin/python3 -I -B /run/archiso/bootmnt/ZOCKO/install.py"
