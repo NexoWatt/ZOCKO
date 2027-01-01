@@ -1,4 +1,4 @@
-# AK1-Installationsmedium R2 für die Beta 0.12.43
+# PC- und AK1-Installationsmedium R2 für die Beta 0.12.43
 
 Das Offline-Medium für x86-64 enthält das unveränderte, signierte PC-Abbild
 aus [v0.12.43](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.43).
@@ -26,6 +26,18 @@ openssl dgst -sha256 -verify linux/update-public.pem \
 ```
 
 ## Internes Laufwerk neu einrichten
+
+R2 hat keine Bindung an den AK1. Desktop-PCs, Notebooks und Mini-PCs mit
+Intel- oder AMD-Prozessor (x86-64) können die ISO über BIOS oder 64-Bit-UEFI
+starten. Das installierte System verwendet eine MBR-Partitionstabelle.
+Bei UEFI muss die Firmware den Start über `EFI/BOOT/BOOTX64.EFI` auf diesem
+Laufwerk unterstützen. Eine 32-Bit-Firmware oder ein ARM-PC benötigen ein
+anderes Startabbild. Secure Boot und native 4-KiB-Sektoren sind nicht unterstützt.
+
+Die Erkennung von RAID, Intel VMD und einzelnen eMMC-Controllern ist nicht
+gewährleistet. Grafik, WLAN und Bluetooth hängen von den vorhandenen Treibern
+ab. Trenne vor der Installation externe Laufwerke und weitere ZOCKO-Startmedien,
+damit beim ersten Neustart das gewünschte System startet.
 
 **Alle Partitionen und Daten auf dem ausgewählten Laufwerk gehen verloren.**
 Das betrifft auch Wiederherstellungspartitionen, Spiele, Spielstände und

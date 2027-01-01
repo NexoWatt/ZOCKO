@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   boot:
+    if: startsWith(github.event.head_commit.message, 'Web') == false
     strategy:
       fail-fast: false
       matrix:

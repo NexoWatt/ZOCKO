@@ -52,10 +52,11 @@ def check(page, version, beta, *, fallback=False):
     iso = f"{REPO}/download/{AK1['tag']}/{AK1['file']}"
     assert page.is_visible('#os #ak1') and page.get_attribute('#ak1', 'href') == iso
     assert page.get_attribute('#ak1-signature', 'href') == iso + '.sig'
-    assert 'R2 · 0.12.43 Beta' in page.text_content('#ak1')
+    assert 'PC & AK1' in page.text_content('#ak1') and 'R2 · 0.12.43 Beta' in page.text_content('#ak1')
     assert page.text_content('#ak1 small') == AK1_SIZE
     help_text = page.text_content('#ak1-hilfe')
     assert all(term in help_text for term in ('DD-Abbild-Modus', 'ext4', 'weder Windows',
+               'x86-64', 'UEFI', 'BIOS', 'SATA', 'NVMe', 'eMMC', '2 TiB',
                'alle Partitionen und Daten', 'BACKUP', 'LOESCHEN', 'AUS'))
     assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release.json"]').count() == 1
     card = page.locator('[data-card]')
