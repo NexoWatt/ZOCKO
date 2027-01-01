@@ -969,7 +969,7 @@ def player_request(data):
             devices = player_slots.assign(data["id"], data["slot"])
         else:
             return {"ok":False, "error":"Ungültige Spielerzuordnung."}
-        order = sorted((p["path"] for p in devices), key=lambda path:int(Path(path).name[5:]))
+        order = player_slots.browser_order(devices)
         return {"ok":True, "players":[dict(
             id=p["id"], slot=p["slot"], name=p["name"][:96], kind=p["kind"],
             bus=p["bus"], vendor=p["vendor"], product=p["product"], order=order.index(p["path"]),

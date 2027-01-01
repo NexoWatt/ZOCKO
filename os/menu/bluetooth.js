@@ -56,7 +56,7 @@ const osInputs=(()=>{
          case 'failed':return 'Keine Eingabe erkannt. Wähle „Eingabe verbinden“.';
          case 'untrusted':return 'Wähle „Eingabe verbinden“ für dein eigenes Pad.';
          case 'no-hid':return 'Das Pad meldet noch kein Eingabeprofil.';
-         case 'le':return 'Bluetooth LE richtet die Spieleingabe ein.';
+         case 'le':return 'Bluetooth LE wartet auf Tasten. Prüfe den Modus am Pad und schalte es bei Bedarf aus und wieder ein.';
          case 'paused':return 'Automatik pausiert. Wähle „Eingabe verbinden“.';
          default:return 'Noch kein Bluetooth-Eingabeprofil.';
        }
@@ -153,8 +153,8 @@ const osInputs=(()=>{
  function guideView(guide,devices,controls){
    if(guide==='pro'){
      return '<div class="bt-columns bt-guide"><section><h3>'+icon('pad')+'Pro Controller · Switch & PC</h3>'+
-       '<ol><li><span>Beim <b>GGiking</b> zum ersten Koppeln <b>Home 3 Sekunden</b> halten, bis die LEDs nacheinander blinken.</span></li>'+
-       '<li><span>Geräte suchen und die Pads einzeln als <b>Pro Controller</b> koppeln.</span></li>'+
+       '<ol><li><span>Wähle am Pad den gewünschten Modus. Beim <b>GGiking</b> im Switch-Modus <b>Home 3 Sekunden</b> halten, bis die LEDs blinken.</span></li>'+
+       '<li><span>Geräte suchen und die Pads einzeln koppeln. Je nach Modus erscheint ein <b>Pro Controller</b> oder ein Xbox-Pad. Beim Einschalten denselben Modus wählen.</span></li>'+
        '<li><span>Später genügt Einschalten. USB hat Vorrang. Spieler 1 steuert das Menü.</span></li></ol></section>'+
        '<section><h3>'+icon('radio')+' Bluetooth</h3><p>Beim GGiking sollte für Spieler 1 die erste LED dauerhaft leuchten. Zum Test Turbo ausschalten. Alternativ den PC-Modus per USB testen.</p>'+
        '<div class="bt-tools">'+controls.scan+button('players','Spielerplätze')+button('overview','Alle Geräte')+'</div>'+
@@ -295,7 +295,7 @@ const osInputs=(()=>{
       (data.usbReady?'<p class="bt-on">USB-Kopplung bereit. Schließe den Controller bei Bedarf erneut an und bestätige die Anfrage.</p>'+
          (!data.scanning&&!data.busy?button('stop','USB-Kopplung beenden'):''):button('usb','USB-Kopplung starten')):'')+
     '</section><section><h3>'+icon('radio')+' Bluetooth</h3>'+
-    '<p>Zum Koppeln bis zum Blinken halten. PS4 · SHARE + PS, DualSense · Create + PS, Xbox · Kopplungstaste. Später reicht meist die Home-Taste.</p>'+
+    '<p>Zum Koppeln bis zum Blinken halten. PS4 / ACEGAMER · SHARE + PS bzw. SHARE + Home, DualSense · Create + PS, Xbox · Kopplungstaste.</p>'+
     status+scan+'<div class="bt-guides">'+button('joy',icon('joy')+'Joy-Con','bt-help')+
     button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
@@ -311,12 +311,13 @@ const osInputs=(()=>{
      retry?(d.canRelink?button('relink','Pad neu verbinden','main'):button('connect','Eingabe verbinden','main')):
      pair?button('pair','Jetzt koppeln','main'):scan?button('scan','Geräte suchen','main'):'')+
     (d.connected?button('disconnect','Trennen',retry||pair||trust?'plain':'main'):
-     pair?'':d.paired?button('connect','Verbinden',scan?'plain':'main'):button('pair','Koppeln','main'))+
+     pair||d.temporary?'':d.paired?button('connect','Verbinden',scan?'plain':'main'):button('pair','Koppeln','main'))+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
     (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      trust?'Kopplung gespeichert. Gib nur dein eigenes Pad für die automatische Verbindung frei. Die aktuelle Verbindung bleibt bestehen.':
-     pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.':
+     pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.'+
+       (d.restartPair?' ZOCKO baut die vorübergehende Verbindung zu diesem Pad kurz neu auf.':''):
      partial?'Die dauerhafte Kopplung ist noch nicht bestätigt.'+(scan?' Starte den Kopplungsmodus am Pad und wähle „Geräte suchen“.':''):
      waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
        ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
@@ -335,14 +336,16 @@ const osInputs=(()=>{
    const code=prompt.code==null?'':String(prompt.code);
    const valid=/^\d{6}$/.test(code);
    const accept=usb||prompt.mode==='confirm'&&(!code||valid);
+   const pad=prompt.mode==='confirm'&&prompt.pad===true&&code==='000000';
    const info=display&&valid?'Gib den Code auf der neuen Tastatur ein und drücke dort Enter.':
     usb?'Möchtest du diesen per USB angeschlossenen Controller für Bluetooth zulassen?':
     !accept?'Unlesbare Kopplungsanfrage. Brich ab und starte die Kopplung erneut.':
+    pad?'Vergleiche den Code, falls das Pad ihn anzeigt. Ohne Anzeige nur bestätigen, wenn du dein eigenes Pad gerade zum Koppeln ausgewählt hast.':
     valid?'Stimmt der Code auf beiden Geräten überein?':'Erkennst du dieses Gerät und möchtest es koppeln?';
    return '<section class="bt-question"><h3 dir="auto">'+caption(prompt)+'</h3><p>'+info+'</p>'+
     (valid?'<strong class="bt-code">'+code+'</strong>':'')+'<div>'+
     button('reject',display?'Abbrechen':'Ablehnen')+
-    (accept?button('accept',valid?'Code stimmt überein':'Kopplung bestätigen','main'):'')+'</div></section>';
+    (accept?button('accept',valid&&!pad?'Code stimmt überein':'Kopplung bestätigen','main'):'')+'</div></section>';
  }
  function renderPanel(s,preferred){
    if(current!==s||!s.root.isConnected)return;
@@ -506,7 +509,7 @@ const osInputs=(()=>{
      if(marker?.ready){write(saved,true);return}
      if(old){remember();return}
      const devices=(await hostAPI('os',{action:'bt-status'}))?.devices||[];
-     if(devices.some(d=>d.paired&&d.kind==='pad')){remember();return}
+     if(devices.some(d=>d.paired&&!d.temporary&&d.kind==='pad')){remember();return}
    }catch{}
    if(!old&&modal.hidden&&!current)open(true)
  }

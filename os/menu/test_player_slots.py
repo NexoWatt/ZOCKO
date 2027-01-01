@@ -293,6 +293,62 @@ class PlayerSlotsTests(unittest.TestCase):
             self.assertEqual(radio["proxy"], "ZOCKO Pro Controller 9")
             self.assertNotIn("01:02", self.file.read_text())
 
+    def test_browser_rank_after_keyboard_unplug_and_wireless_pad_replug(self):
+        import zocko_os
+
+        def attach(event, joined, js, address):
+            source = self.add(event, serial=address, bus=5)
+            node = self.root / f"input{joined}"
+            source.rename(node)
+            source.symlink_to(node)
+            (node / f"js{js}").mkdir()
+
+        def order():
+            rows = zocko_os.player_request({"action": "players"})["players"]
+            self.assertTrue(all(not {"path", "address", "joined"} & row.keys() for row in rows))
+            return [(row["slot"], row["order"]) for row in rows]
+
+        # A keyboard frees event1. The next identical pad is js1, not js0.
+        attach(5, 12, 0, "01:02:03:04:05:11")
+        attach(1, 21, 1, "01:02:03:04:05:12")
+        master, other = ps.snapshot()
+        self.assertEqual(order(), [(1, 0), (2, 1)])
+        self.assertEqual(ps.master_path(), "/dev/input/event5")
+        (self.sys / "event5").rename(self.root / "gone")
+        self.assertEqual(order(), [(1, 0)])
+        attach(7, 26, 0, "01:02:03:04:05:11")
+        self.assertEqual(order(), [(1, 1), (2, 0)])
+        self.assertEqual(ps.master_path(), other["path"])
+        ps.assign(master["id"], 1)
+        self.assertEqual(order(), [(1, 0), (2, 1)])
+        self.assertEqual(ps.master_path(), "/dev/input/event7")
+
+    def test_browser_rank_uses_proxy_and_ignores_stale_or_partial_joystick(self):
+        def attach(event, joined, js, **fields):
+            node = self.root / f"input{joined}"
+            event_path = self.sys / f"event{event}" / "device"
+            event_path.parent.mkdir(parents=True)
+            event_path.symlink_to(node)
+            node.mkdir()
+            if js is not None:
+                (node / f"js{js}").mkdir()
+            return dict(path=f"/dev/input/event{event}", joined=joined, **fields)
+
+        # Chromium sees the bridge's js2, not its physical source js0.
+        attach(7, 10, 0)
+        pro = attach(1, 18, 2, source="/dev/input/event7", proxy="ZOCKO Pro Controller 10")
+        pro["joined"] = 10
+        (self.root / "input18/name").write_text(pro["proxy"])
+        wii = attach(2, 19, None)
+        xbox = attach(5, 23, 1)
+        paths = [p["path"] for p in (pro, wii, xbox)]
+        self.assertEqual(ps.browser_order([pro, wii, xbox]), paths[::-1])
+        self.assertEqual(ps.browser_order([pro, wii, dict(xbox, joined=24)]), paths)
+        with mock.patch.object(ps, "_readable", return_value=False):
+            self.assertEqual(ps.browser_order([pro, wii, xbox]), paths)
+        (self.root / "input23/js1").rename(self.root / "input23/js2")
+        self.assertEqual(ps.browser_order([pro, wii, xbox]), paths)
+
     def test_unplug_or_reuse_during_probe_cannot_create_a_wired_master(self):
         self.add(1, vendor=0x057e, product=0x2009, bus=5, name="Pro Controller")
         player, = ps.snapshot()

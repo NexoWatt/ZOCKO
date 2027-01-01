@@ -329,6 +329,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.38 · Controller und Startlogo**\n\n"
+           "- **Bluetooth** · ZOCKO erkennt weitere vorübergehende Kopplungen und wartet auf verspätete Bestätigungen. Bei einer hängenden Verbindung eines PS4-kompatiblen Pads wähle unter **System → Geräte → Controller & Bluetooth** dein Pad und **Jetzt koppeln**.\n"
+           "- **Spielerplätze** · Bei gleichen Controllern berücksichtigt das Menü die Reihenfolge der Linux-Joysticks. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Test mit echten ACEGAMER- und GGiking-Pads am Pi 5 steht noch aus. [Controller einrichten](https://github.com/NexoWatt/ZOCKO/blob/v0.12.38/os/README.md#controller-und-bluetooth)\n"
+           "- **Startlogo** · Animation und Standbild bis Full HD (1920 × 1080). Der HDMI-Modus und die Toneinstellung bleiben erhalten.\n"
+           if tag == "v0.12.38" else "")
         + ("\n\n**ZOCKO OS 0.12.37 · Bluetooth-Controller**\n\n"
            "- **Koppeln** · ZOCKO erlaubt dem Funkadapter während des von dir gestarteten Kopplungsvorgangs, die Verbindung dauerhaft zu speichern. Danach schaltet ZOCKO die Freigabe automatisch aus. Die Bluetooth-Sichtbarkeit bleibt ausgeschaltet.\n"
            "- **Erneut versuchen** · Bei fehlender oder vorübergehender Kopplung den Kopplungsmodus am Pad starten, unter **System → Geräte → Controller & Bluetooth** das Pad auswählen und **Jetzt koppeln** wählen. Das Menü zeigt den laufenden Versuch und meldet Fehler.\n"

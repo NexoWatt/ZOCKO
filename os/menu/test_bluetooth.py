@@ -298,6 +298,146 @@ class Pairing(unittest.TestCase):
             self.assertEqual([c[1] for c in self.io.calls],[] if changed else ["CancelPairing"])
             self.assertEqual(self.c.state()["pairError"],"Changed" if changed else "NoReply")
 
+    def test_confirmed_bond_survives_timeout_stop_and_expired_window(self):
+        for event in ("timeout", "stop", "window", "partial", "challenge"):
+            with self.subTest(event=event), patch.object(bt.time, "monotonic", return_value=100) as now:
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.waiting_pad()
+                self.send("pair", id=MAC)
+                if event == "challenge":
+                    self.assertTrue(self.c.ask(D, "confirm", "", self.ok, self.no))
+                self.io.device.update(Paired=event != "partial", Bonded=True)
+                if event == "stop":
+                    self.send("stop")
+                elif event == "window":
+                    self.io.radio.update(Pairable=False)
+                    self.c.tick()
+                else:
+                    now.return_value += bt.PAIR_WINDOW
+                    self.io.pending[0][3](TimeoutError())
+                self.assertFalse(self.io.calls, "CancelPairing can unpair an already bonded pad")
+                self.assertEqual(bool(self.io.device.get("Trusted")), event in ("timeout", "window"))
+                self.assertFalse(self.c.pending or self.io.radio["Pairable"])
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_explicit_pair_rebuilds_only_stale_temporary_wireless_link(self, _status):
+        for sparse in (True, False):
+            with self.subTest(sparse=sparse):
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.waiting_pad(Paired=True, Trusted=True, ServicesResolved=True)
+                if sparse:
+                    self.io.device.pop("Class")
+                    self.io.device.pop("Icon")
+                row, = self.send("status")["devices"]
+                self.assertTrue(row["temporary"] and row["restartPair"])
+                self.assertFalse(self.send("connect", id=MAC)["ok"])
+                self.assertFalse(self.io.pending)
+                self.assertEqual(self.send("pair", id=MAC)["pairingId"], MAC)
+                self.assertEqual([x[:2] for x in self.io.pending], [(D, "Disconnect")])
+                self.assertFalse(self.io.radio["Pairable"])
+                self.io.pending[0][2]()
+                self.io.device.update(Connected=False)
+                self.c.tick()
+                self.assertEqual(len(self.io.pending), 1)
+                self.io.device.update(Paired=False)
+                self.c.tick()
+                self.assertTrue(self.io.radio["Pairable"])
+                self.assertEqual([x[:2] for x in self.io.pending], [(D, "Disconnect"), (D, "Pair")])
+                self.io.pending[0][3](TimeoutError())  # Late completion cannot cancel the new Pair.
+                self.io.device.update(Paired=True, Bonded=True, Connected=True)
+                self.io.pending[1][2]()
+                self.assertTrue(self.io.device["Trusted"])
+                self.assertFalse(self.io.radio["Pairable"] or self.io.calls)
+                self.assertFalse(self.c.pair_error)
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_temporary_link_rebuild_detects_player_arriving_between_click_and_disconnect(self, _status):
+        self.waiting_pad(Paired=True, ServicesResolved=True)
+        player = dict(bus=5, id="a"*32, address=MAC)
+        bt.player_slots.snapshot.side_effect = [[], [player], [player]]
+        result = self.send("pair", id=MAC)
+        self.assertEqual(result["pairError"], "Changed")
+        self.assertEqual(result["devices"][0]["playerId"], player["id"])
+        self.assertFalse(self.io.pending or self.io.calls or self.io.radio["Pairable"])
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_temporary_link_rebuild_never_pairs_after_cancellation_or_change(self, _status):
+        for event in ("stop", "timeout", "removed", "replacement", "blocked", "bonded", "usb", "failure"):
+            with self.subTest(event=event), patch.object(bt.time, "monotonic", return_value=100) as now:
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                bt.player_slots.snapshot.return_value = []
+                self.waiting_pad(Paired=True, ServicesResolved=True)
+                self.send("pair", id=MAC)
+                self.io.device.update(Connected=False, Paired=False)
+                if event == "stop":
+                    self.send("stop")
+                elif event == "timeout":
+                    now.return_value += 6
+                elif event == "removed":
+                    self.io.tree.pop(D)
+                elif event == "replacement":
+                    self.io.device["Address"] = "00:11:22:33:44:55"
+                elif event == "blocked":
+                    self.io.device["Blocked"] = True
+                elif event == "bonded":
+                    self.io.device["Bonded"] = True
+                elif event == "usb":
+                    bt.player_slots.snapshot.return_value = [dict(bus=3, id="a"*32, address=MAC)]
+                elif event == "failure":
+                    self.io.pending[0][3](RuntimeError())
+                self.c.tick()
+                self.io.pending[0][2]()
+                self.c.tick()
+                self.assertEqual([x[:2] for x in self.io.pending], [(D, "Disconnect")])
+                self.assertFalse(self.c.pending or self.io.calls or self.io.radio["Pairable"])
+                self.assertNotIn("Trusted", self.io.device)
+
+    @patch.object(bt, "input_status")
+    def test_temporary_link_rebuild_excludes_other_families_or_partial_inputs(self, status):
+        for changes in (dict(Name="Pro Controller"), dict(Name="Xbox Wireless Controller"),
+                        dict(UUIDs=[bt.HID, "audio"]), dict(UUIDs=[bt.HID, bt.HOG]),
+                        dict(ServicesResolved=False), dict(AddressType="random"), dict(CablePairing=True),
+                        dict(Bonded=True), dict(Modalias="usb:v054Cp0CE6d0100"), {}):
+            with self.subTest(changes=changes):
+                status.return_value = bt.InputStatus("missing" if changes else "initializing")
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.waiting_pad(**dict({"Paired":True, "ServicesResolved":True}, **changes))
+                self.send("pair", id=MAC)
+                self.assertFalse(self.io.calls)
+                self.assertNotIn("Disconnect", [x[1] for x in self.io.pending])
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_classic_session_alone_never_grants_trust_or_starts_background_profiles(self, _status):
+        for name in ("Wireless Controller", "GGiking Wireless Pro Controller", "Xbox Wireless Controller"):
+            with self.subTest(name=name), patch.object(bt.time, "monotonic", return_value=100) as now:
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.waiting_pad(Name=name)
+                self.io.device.pop("Class")
+                self.io.device.pop("Icon")
+                self.send("pair", id=MAC)
+                self.io.device["Paired"] = True
+                self.io.pending[0][2]()
+                self.assertNotIn("Trusted", self.io.device)
+                self.io.device["Trusted"] = True  # stale flag from an earlier version
+                now.return_value += 7
+                self.c.tick()
+                self.assertEqual(self.c.pair_error, "Bond")
+                row, = self.send("status")["devices"]
+                self.assertTrue(row["temporary"])
+                self.assertEqual(row["inputAction"], "temporary")
+                self.io.device["Connected"] = False
+                now.return_value += 60
+                self.c.tick()
+                self.assertEqual([x[1] for x in self.io.pending], ["Pair"])
+                self.assertFalse(self.send("connect", id=MAC)["ok"])
+                row, = self.send("scan")["devices"]
+                self.assertTrue(row["canPair"] and row["temporary"])
+
     @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
     def test_disconnected_temporary_pad_repair_requires_new_scan(self, _input):
         self.waiting_pad(Paired=True,Connected=False)
@@ -432,6 +572,42 @@ class Pairing(unittest.TestCase):
                 self.assertFalse(self.c.authorize_input(D,bt.PNP))
                 self.assertEqual(self.c.authorize_input(D,bt.HID),scenario=="live",scenario)
                 self.assertFalse(self.c.authorize_input(D,bt.HID))
+
+    def test_early_service_waits_briefly_for_same_bond_without_approving_a_partial_link(self):
+        for event in ("confirmed", "stop", "blocked", "reconnect", "expired", "replaced"):
+            with self.subTest(event=event), patch.object(bt.time, "monotonic", return_value=100) as now:
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                accepted, denied = Mock(), Mock()
+                self.waiting_pad()
+                self.send("pair", id=MAC)
+                self.io.device["Paired"] = True
+                self.io.pending[0][2]()
+                self.assertFalse(self.c.authorize_input(D, bt.HID))
+                self.assertFalse(self.c.hold_hid(D, bt.HOG, accepted, denied))
+                self.assertFalse(self.c.hold_hid(D+"0", bt.HID, accepted, denied))
+                self.assertTrue(self.c.hold_hid(D, bt.HID, accepted, denied))
+                self.c.tick()
+                self.assertFalse(accepted.called or denied.called)
+                if event == "stop":
+                    self.send("stop")
+                elif event == "blocked":
+                    self.io.device["Blocked"] = True
+                elif event == "reconnect":
+                    self.c.link_changed(D, False)
+                    self.c.link_changed(D, True)
+                elif event == "expired":
+                    now.return_value += 1
+                    self.c.tick()
+                elif event == "replaced":
+                    self.io.device["Address"] = "00:11:22:33:44:55"
+                self.io.device["Bonded"] = True
+                self.c.tick()
+                self.assertEqual(accepted.call_count, int(event == "confirmed"))
+                self.assertEqual(denied.call_count, int(event != "confirmed"))
+                self.assertIsNone(self.c.held_hid)
+                if event == "confirmed":
+                    self.assertFalse(self.c.authorize_input(D, bt.HID))
 
     def test_stop_wins_over_usb_confirmation_before_and_after_refresh(self):
         self.io.device.update(Modalias="usb:v054Cp09CCd0001", Connected=False)
@@ -1004,6 +1180,9 @@ class Reconnect(unittest.TestCase):
             self.io.pending[-1][3](RuntimeError("no profile"))
         row, = self.c.state()["devices"]
         self.assertTrue(row["canRelink"])
+        with patch.object(bt, "input_status", return_value=bt.InputStatus("initializing")):
+            row, = self.c.state()["devices"]
+            self.assertNotIn("canRelink", row)
         self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
         self.assertFalse(self.c.handle(request)["ok"])
         self.players.return_value = []

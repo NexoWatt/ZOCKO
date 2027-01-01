@@ -431,5 +431,40 @@ def by_path():
     return {pad["path"]: pad["slot"] for pad in snapshot()}
 
 
+def browser_order(pads):
+    """Best-effort rank for Chromium pads sharing the same vendor/product.
+
+    Linux Chromium discovers joysticks via jsN. A keyboard disconnect can
+    free a lower eventN without freeing a browser slot. Use the actual
+    joystick sibling of the exposed input (including Pro proxies), never
+    the hidden source. This does not change player assignment itself.
+    """
+    paths = sorted((p["path"] for p in pads), key=lambda path: int(Path(path).name[5:]))
+    if len(paths) < 2:
+        return paths
+    joysticks = {}
+    for pad in pads:
+        path = pad["path"]
+        event = SYS / Path(path).name / "device"
+        try:
+            device = event.resolve(strict=True)
+            if pad.get("proxy"):
+                if _text(device / "name") != pad["proxy"]:
+                    continue
+            elif device.name != f"input{pad['joined']}":
+                continue  # Unplugged or replaced since the player snapshot.
+            node, = (p for p in device.iterdir() if re.fullmatch(r"js[0-9]+", p.name))
+            if _readable(DEV / node.name) and event.samefile(device):
+                joysticks[path] = int(node.name[2:])
+        except (OSError, ValueError):
+            continue
+    # Keep the existing fallback position for evdev-only devices. Never
+    # let an unrelated Wii remote prevent two identical pads from sorting.
+    if len(set(joysticks.values())) != len(joysticks):
+        return paths  # A js node was recycled mid-scan.
+    ranked = iter(sorted(joysticks, key=joysticks.get))
+    return [next(ranked) if path in joysticks else path for path in paths]
+
+
 def master_path():
     return next((pad["path"] for pad in snapshot() if pad["master"]), None)
