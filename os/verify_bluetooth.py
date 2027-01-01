@@ -84,21 +84,24 @@ def verify_bluetooth(root):
         path, deps = line.split(":")
         if all((kernel / part).is_file() for part in [path, *deps.split()]):
             modules.add(Path(path).name.split(".ko")[0])
-    required = {"bluetooth", "btusb", "btbcm", "btrtl", "rfkill", "uhid", "hidp", "evdev", "uinput", "hid-wiimote",
+    required = {"bluetooth", "btusb", "btbcm", "btrtl", "btintel", "btmtk", "ath3k",
+                "rfkill", "uhid", "hidp", "evdev", "uinput", "hid-wiimote", "xpad",
                 "hid-generic", "usbhid", "joydev", "hid-nintendo", "hid-playstation", "hid-sony",
                 "hid-microsoft", "hid-logitech-hidpp", "hid-magicmouse"}
     flags = set(require("boot/config-" + kernel.name).read_text().splitlines())
     features = {"BT_LE", "BT_BREDR", "HIDRAW", "FW_LOADER_COMPRESS_ZSTD"}
-    match("lib/firmware/rtl_bt/*_fw.bin.zst")
+    for pattern in ("rtl_bt/*_fw.bin.zst", "intel/ibt-*.sfi.zst", "intel/ibt-*.ddc.zst",
+                    "intel/ibt-*.bseq.zst", "qca/rampatch_usb_*.bin.zst", "qca/nvm_usb_*.bin.zst",
+                    "mediatek/BT_RAM_CODE_*.bin.zst", "brcm/*.hcd.zst", "ath3k-1.fw.zst",
+                    "ar3k/AthrBT_*.dfu.zst", "ar3k/ramps_*.dfu.zst"):
+        match("lib/firmware/" + pattern)
     if root.name == "aarch64":
         required.add("hci_uart")
         features.update({"BT_HCIUART_BCM", "BT_HCIUART_SERDEV", "SERIAL_DEV_BUS"})
         require("lib/firmware/brcm/BCM4345C0.raspberrypi,5-model-b.hcd.zst")
     else:
-        required.update({"btintel", "btmtk", "btqca"})
-        for pattern in ("intel/ibt-*.sfi.zst", "intel/ibt-*.ddc.zst", "intel/ibt-*.bseq.zst",
-                        "qca/*.tlv.zst", "mediatek/BT_RAM_CODE_*.bin.zst", "brcm/*.hcd.zst"):
-            match("lib/firmware/" + pattern)
+        required.add("btqca")
+        match("lib/firmware/qca/*.tlv.zst")
     if required - modules:
         raise ValueError(f"Incomplete Bluetooth/HID modules: {sorted(required - modules)}")
     for driver, vendor, products in (("wiimote", "057E", ("0306", "0330")),

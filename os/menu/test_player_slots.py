@@ -469,6 +469,37 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual([(p["id"], p["slot"]) for p in moved], [(b["id"], 1), (a["id"], 4)])
         self.assertEqual(ps.snapshot(refresh=True), moved)
 
+    def test_only_pad_remembers_vacant_seat_without_losing_menu_control(self):
+        serial = "01:02:03:04:05:06"
+        self.add(6, bus=5, serial=serial)
+        a, = ps.snapshot()
+        moved, = ps.assign(a["id"], 4)
+        self.assertEqual((moved["slot"], moved["preferred"], moved["master"]), (1, 4, True))
+        # A cold boot changes input numbers. The saved seat must survive
+        # whether the other controller starts first or arrives later.
+        self.sys.rename(self.root / "old-boot")
+        ps._cache, ps._expires = (), 0
+        self.add(8, bus=5, serial=serial)
+        self.assertEqual(ps.snapshot()[0]["preferred"], 4)
+        for bus in (5, 3):
+            with self.subTest(bus=bus):
+                self.add(9, bus=bus, serial="01:02:03:04:05:07")
+                b, restored = ps.snapshot(refresh=True)
+                self.assertEqual((b["slot"], b["master"]), (1, True))
+                self.assertEqual((restored["id"], restored["slot"]), (a["id"], 4))
+                (self.sys / "event9").rename(self.root / f"removed-{bus}")
+                alone, = ps.snapshot(refresh=True)
+                self.assertEqual((alone["slot"], alone["preferred"], alone["master"]), (1, 4, True))
+                self.assertEqual(json.loads(self.file.read_text())["seats"], [None, None, None, a["id"]])
+        (self.sys / "event8").rename(self.root / "unplugged")
+        self.add(9, bus=5, serial="01:02:03:04:05:07")
+        b, = ps.snapshot(refresh=True)
+        self.assertTrue(b["master"])
+        self.add(11, bus=5, serial=serial)
+        self.assertEqual([(p["id"], p["slot"]) for p in ps.snapshot(refresh=True)],
+                         [(b["id"], 1), (a["id"], 4)])
+        self.assertEqual([(p["id"], p["slot"]) for p in ps.automatic()], [(b["id"], 1), (a["id"], 2)])
+
     def test_validate_only_connected_ids_and_strict_integer_slots(self):
         self.add(0)
         key = ps.snapshot()[0]["id"]

@@ -21,7 +21,6 @@ jobs:
             touch "$root/$arch/etc/zocko-id"
             mkdir -p "$root/work-$arch"
             if [[ "$arch" == x86_64 ]]; then
-              (cd "$root/x86_64/lib/firmware"; du -ka mediatek | sort -rn | sed -n '1,55p'; echo IWL; ls intel/iwlwifi | grep ucode; du -ka ath12k|sort -rn|sed -n '1,18p'; du -ka ./ | grep -E '^\S+\s+\./[^/]+\.zst'| sort -rn | sed -n '1,18p')
               python3 -B os/pc/compact.py "$root/$arch" "$root/work-$arch"
             fi
             python3 -B os/ramdisk.py "$root/$arch" "$root/work-$arch"
@@ -32,53 +31,48 @@ jobs:
           src=root/arch
           kern,=(src/'lib/modules').glob('*-*-*')
           fw=src/'lib/firmware'
-          def name(p):return Path(p).name.split('.ko')[0].replace('-','_')
-          mods={name(p):None for p in (kern/'modules.builtin').read_text().splitlines()}
-          for line in (kern/'modules.dep').read_text().splitlines():
-            p,d=line.split(':')
-            if all((kern/q).is_file() for q in [p,*d.split()]):mods[name(p)]=kern/p
-          print(arch,'module count',len(mods))
-          print('USB/input/network/media', *sorted(m for m in mods if re.match('^(bt|ath|iwl|rt[wl]|rt[0-9]|mt7|brcm|xpad|hid_|snd_(usb|hda|soc_hdmi)|asix|ax88|r81|cdc_|vc4|v3d|rtl|atl|mt76|sky2|igc|lan7|bcmgen|e1000|rp1|broadcom|macb|rtsx|sdhci|sd_mod|nvme|rtl8|hci_|fan|pwm|ff_memless|uhid|usbhid|uinput|joydev|evdev|squashfs)',m)))
-          for p in sorted(fw.iterdir()):
-            if p.is_dir(): print('FW',p.name,len(list(p.rglob('*.zst'))),int(sum(f.stat().st_size for f in p.rglob('*') if f.is_file() and not f.is_symlink())/1024))
-          for m in sorted(mods):
-            if not re.match('^(bt|rtw|rtl|ath|iwl|brcm|r81|mt7|xpad|hid_|rt2|rsi|intel_ish|cfg80211|b43|carl9170|mwifiex|mt76|mt79|p54|ar5|ar9|zd1|sky2|cdc_|asix|rtsx|xilinx|usbnet|libertas)',m):continue
-            f=mods[m]
-            if not f:continue
-            data=f.read_bytes()
-            if f.suffix=='.xz':data=lzma.decompress(data)
-            if f.suffix=='.gz':data=gzip.decompress(data)
-            names=set(n.decode('ascii','ignore') for n in re.findall(rb'firmware=([^\x00]+)',data))
-            missing=[n for n in sorted(names) if not any((fw/(n+x)).is_file() for x in ('','.zst','.xz'))]
-            if missing: print('GAP',m,len(missing),missing[:4])
-          for f in sorted((root/('work-'+arch)/'early').glob('*.ko')):
-            print('early deps',f.name,re.findall(rb'depends=([^\x00]*)',f.read_bytes()))
-          print('Boot',*[name(m)[4:] for m in sorted((root/('work-'+arch)/'initrd/mods').glob('*.ko'))])
-          for r in ['main','community']:
-            with tarfile.open(root/'repo'/r/arch/'APKINDEX.tar.gz') as t:
-              for row in t.extractfile('APKINDEX').read().decode().split('\n\n'):
-                props={x[:1]:x[2:] for x in row.splitlines() if len(x)>2}
-                n=props.get('P','')
-                if n.startswith('linux-firmware-') and (arch=='x86_64' or n.split('firmware-')[-1] in ('intel','mediatek','qca','rtw88','rtw89')): print('APK',n,int(props['S'])//1024)
+          import ast
+          print(arch)
+          for folder in ('ath6k/AR6004','qca','ar3k','rsi','cirrus','intel/iwlwifi'):
+            print(folder,[p.name for p in (fw/folder).rglob('*') if p.is_file() and (folder!='qca' or 'usb' in p.name)][:8])
+          srcfile=ast.parse(Path('os/verify.py').read_text())
+          fs=[n for n in srcfile.body if getattr(n,'name',None) in ('verify_pc_hardware','verify_adapters')]
+          exec(compile(ast.Module(body=fs,type_ignores=[]),'verify','exec'))
+          problems=[]
+          if arch=='x86_64':
+            try:verify_pc_hardware(src, root/("work-"+arch), kern)
+            except ValueError as e:problems.append(e)
+          try:verify_adapters(src,kern)
+          except ValueError as e:problems.append(e)
+          for n in ast.walk(ast.parse(Path('os/verify_bluetooth.py').read_text())):
+            if isinstance(n,ast.Constant) and isinstance(n.value,str) and n.value.endswith('.zst') and not any(p.is_file() for p in fw.glob(n.value)):problems.append(n.value)
+          print('Prüffehler',problems)
+          if problems:(root/'errors').touch()
           PY
           done
-  tests:
+          test ! -f "$root/errors"
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
+          set -euo pipefail
+          node --check main.js
+          make ui
+          python3 -B os/menu/test_hdmi_test.py
+          python3 -B os/menu/test_pc_3d.py
           python3 -m venv "$RUNNER_TEMP/py"
-          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
-          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
-      - run: make test-store
-      - run: make test-ui
-        if: always()
-      - name: Alle weiteren Prüfungen der Oberfläche
-        if: failure()
-        run: |
-          make -n test-ui | tail -n +2 | xargs -P 2 -d '\n' -I CMD sh -c 'echo "Prüfe $1"; sh -c "$1" || { echo "FEHLER $1"; exit 1; }' _ CMD
+          source "$RUNNER_TEMP/py/bin/activate"
+          pip -q install playwright==1.51.0
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          python3 -B os/menu/test_bluetooth.py
+          python3 -B os/menu/test_player_slots.py
+          node os/menu/test_players.js
+          python3 -B os/menu/check_bluetooth.py
+          python3 -B os/menu/check_system.py
+          node os/menu/test_single_page.js
+          python3 -B os/test_web_keyboard.py KeyboardBridge.test_microsoft_six_box_keyboard_focus_and_gamepad KeyboardBridge.test_microsoft_manual_keyboard_guard KeyboardBridge.test_xbox_login_steps_and_frame_handoff KeyboardBridge.test_xbox_nonmodal_cookie_banner_never_makes_a_choice KeyboardBridge.test_xbox_banner_pointer_and_controller_choices KeyboardBridge.test_xbox_info_dialog_escape_and_account_navigation KeyboardBridge.test_xbox_keyboard_owns_the_pad_and_keeps_its_slot
+          python3 -B os/menu/check_kipu_ui.py
