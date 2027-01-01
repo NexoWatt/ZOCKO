@@ -54,11 +54,64 @@ for(const set of [b=>menu=!b,b=>game=b,b=>testing=b,b=>document.hidden=b,b=>focu
   assert.equal(timers.size,0);
   set(false);
 }
+// The PC menu should sleep only for an empty browser list. A press
+// exposing the device must count immediately, even before a new frame.
+const idleStart=reads;
 connected=false;run(frames,t+=33);
+assert.equal(frames.size,0);
+events.focus();
+assert.equal(frames.size,0);
+for(let i=0;i<4;i++)run(timers,t+=200,200);
+assert.equal(reads-idleStart,5);
+assert.equal(frames.size,0);
+const hotplug={type:'gamepadconnected'};
+pad.buttons[0].pressed=true;
+connected=true;events.gamepadconnected(hotplug);
+assert.equal(keys.at(-1),'+a');
+events.gamepadconnected(hotplug);
+assert.equal(frames.size,1);
 assert.equal(timers.size,0);
-connected=true;run(frames,t+=33);
+pad.buttons[0].pressed=false;
+run(frames,t+=16);
+assert.equal(keys.at(-1),'-a');
+// A controller which appears a frame after the event, and a controller
+// with no event, must both resume the single frame loop.
+connected=false;run(frames,t+=16);
+events.gamepadconnected(hotplug);
+connected=true;run(frames,t+=16);
+assert.equal(frames.size,1);
+connected=false;run(frames,t+=16);
+connected=true;run(timers,t+=200,200);
+assert.equal(frames.size,1);
+const neutral=reads;
+for(let i=0;i<60;i++)run(frames,t+=16);
+assert.equal(reads-neutral,60);
+// A permanently zero timestamp must not mask stick and trigger changes.
+pad.timestamp=0;
+pad.axes[0]=.25;
+run(frames,t+=16);
+assert.ok(window.ZPad.read().lx>0);
+pad.axes[0]=0;
+pad.buttons[6]={value:.35};
+run(frames,t+=16);
+assert.equal(window.ZPad.read().lt,.35);
+pad.buttons[6].value=0;
+run(frames,t+=16);
+assert.equal(window.ZPad.read().lt,0);
+connected=false;run(frames,t+=16);
 events.blur();
 assert.equal(timers.size+frames.size,0);
+events.gamepadconnected(hotplug);
+assert.equal(timers.size+frames.size,0);
+pc=false;
+events.focus();
+run(frames,t+=16);
+assert.equal(frames.size,1);
+pc=true;game=true;
+run(frames,t+=16);
+assert.equal(frames.size,1);
+game=false;connected=true;
+events.blur();
 events.focus();
 run(frames,t+=33);
 assert.equal(timers.size,0);
@@ -114,4 +167,4 @@ for(const arch of ['x86_64','arm64']){
     menuCandidates:()=>buttons,previewsPaused:false,searchField:()=>null});
   assert.deepEqual(trace,arch==='x86_64'?['scroll 35','remove 0','add 35']:['remove 0','add 35','scroll 35']);
 }
-console.log('OK · 30/60 Hz taps, PC hold timing, layout order, focus, games and dialogs');
+console.log('OK · empty PC idle, hotplug, 30/60 Hz taps, PC holds, layout, focus, games and dialogs');

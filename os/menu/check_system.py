@@ -79,6 +79,8 @@ def exercise(browser, arch, model):
 
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
     pc_calls=[]
+    fan=dict(ok=True,available=mini,enabled=False,temp=66.5,rpm=0 if mini else None,
+             message="Lüftertest")
     trial=dict(ok=True,state='idle',running=False)
     games=[]
     def fake(route):
@@ -97,6 +99,12 @@ def exercise(browser, arch, model):
             requests.append(action)
             if action=='sessions':
                 return route.fulfill(json=dict(ok=True,sessions=[]))
+            if action in ('fan-status','fan-on','fan-off'):
+                assert pc
+                if action != 'fan-status':
+                    assert mini and req.post_data_json==dict(action=action,confirm='yes')
+                    fan.update(enabled=action=='fan-on')
+                return route.fulfill(json=fan)
             if action=='diagnostics':
                 return route.fulfill(json=dict(ok=True,dock=True,pads=2))
             if action=='pad-measure':
@@ -153,6 +161,25 @@ def exercise(browser, arch, model):
     assert bool(page.locator('[data-action="os:oc-status"]').count())==pi
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
+    tap('os:boost')
+    assert bool(page.locator('#popup [data-action="os:boost-fan"]').count())==pc
+    if pc:
+        tap('os:boost-fan')
+        page.locator('#fan-note',has_text='Lüftertest').wait_for()
+        assert ('0 U/min' if mini else 'Drehzahl nicht lesbar') in page.inner_text('#popup')
+        if mini:
+            for mode in ('on','off'):
+                tap('os:boost-fan-toggle')
+                assert 'fan-'+mode not in requests
+                page.locator('#popup [data-action="os:boost-fan-confirm-'+mode+'"]').wait_for()
+                pad('right')
+                pad('a')
+                page.locator('#fan-note',has_text='Lüftertest').wait_for()
+                assert requests.count('fan-'+mode)==1
+        else:
+            assert page.locator('#popup [data-action="os:boost-fan-toggle"]').is_hidden()
+    pad('b')
+    assert page.locator('#popup').is_hidden()
     group=page.locator('.os-options [data-section="1"]')
     assert group.locator('button').count()<=8
     group.locator('[data-action="games:more"]').tap()

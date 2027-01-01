@@ -16,6 +16,7 @@ import uuid
 
 updates = None
 booster = None
+fan = None
 bluetooth = None
 last_usb = 0
 USER = 1000
@@ -720,6 +721,8 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if fan is not None and action in ("fan-status", "fan-on", "fan-off"):
+        return fan.handle(request)
     if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-dynamic", "boost-play",
                                           "boost-stop", "boost-stream", "boost-cloud-on", "boost-cloud-off"):
         return booster.handle(request)
@@ -876,7 +879,7 @@ def _start_sensors():
 def serve():
     if os.getuid() != 0:
         raise SystemExit("OS-Dienst benötigt Systemrechte.")
-    global updates, ota, booster
+    global updates, ota, booster, fan
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     import ota
@@ -895,6 +898,11 @@ def serve():
         fixed = state["fixed"] and state["active"]
     booster = boost.Controller(fixed=fixed)
     booster.start()
+    if os.uname().machine == "x86_64":
+        import pc_fan
+        fan = pc_fan.Controller()
+        with contextlib.suppress(OSError, RuntimeError):
+            fan.start()
     import pro_recovery
     threading.Thread(target=pro_recovery.watch, name="zocko-pro-recovery", daemon=True).start()
     _start_sensors()

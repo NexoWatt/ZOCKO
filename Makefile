@@ -111,6 +111,8 @@ test: ui
 	python3 -B os/menu/test_dolphin_pads.py
 	python3 -B os/menu/test_network.py
 	python3 -B os/menu/test_boost.py
+	python3 -B os/menu/test_pc_fan.py
+	node os/menu/test_pc_fan.js
 	python3 -B os/menu/test_cloud_gpu.py
 	python3 -B os/test_oc_testboot.py
 	python3 -B os/test_pi_start.py
