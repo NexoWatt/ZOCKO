@@ -1,28 +1,48 @@
-name: PC und AK1 · Release-Eingaben R3 prüfen
+name: PC und AK1 R3 · Prüfung in isolierter VM
 on:
   push:
     branches: [test/pc-ak1-r3-0.12.45]
 permissions:
   contents: read
 jobs:
-  verify:
+  boot:
+    if: startsWith(github.event.head_commit.message, 'Web') == false
+    strategy:
+      fail-fast: false
+      matrix:
+        pc: [sata-bios, nvme-uefi]
+    env:
+      PC_TYPE: ${{ matrix.pc }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
-      - name: Öffentliche Beta und Paketprüfsummen abgleichen
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash packaging-tools/ak1/ci.sh
+      - run: |
+          file=dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
+          stat -c 'AK1_BYTES=%s' "$file"
+          sha256sum "$file"
+      - name: Virtuelle PC-Platte und USB-Start vorbereiten
         run: |
-          gh api repos/NexoWatt/ZOCKO/releases/tags/v0.12.45 > release.json
-          python3 -IB <<'PY'
-          import hashlib,json
-          r=json.load(open('release.json'))
-          assert r['tag_name']=='v0.12.45' and r['prerelease'] and not r['draft'] and not r['immutable']
-          assert r['target_commitish']=='3722e8bce6d70510a52d9b71b0eefa3762685643'
-          assets=r['assets']
-          assert len(assets)==22 and all(a['state']=='uploaded' for a in assets)
-          files=sorted([a['name'],a['id'],a['size'],a['digest']] for a in assets)
-          print("INPUTS_R3",json.dumps(dict(release=r['id'],commit=r['target_commitish'],count=len(files),
-             baseline=hashlib.sha256(json.dumps(files,separators=(',',':')).encode()).hexdigest(),
-             pc=[f for f in files if 'PC-x86_64.img.zst' in f[0]])))
-          PY
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends acl ovmf seabios qemu-system-x86 dosfstools fdisk tesseract-ocr tesseract-ocr-eng python3-pil
+          if test -c /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+      - name: Nur in der VM vom USB-Stick installieren und Partitionen prüfen
+        run: /usr/bin/python3 -IBu packaging-tools/ak1/tests/boot_r3.py
+  web:
+    if: startsWith(github.event.head_commit.message, 'Web')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip install playwright==1.51.0
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          make ui
+          python3 -B tests/check_downloads.py

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Offline AK1 installer. Requires a local Linux virtual console and a signed PC image.
+"""Offline PC and AK1 installer. Requires a local Linux virtual console and a signed PC image.
 Only an explicitly selected, idle internal disk is eligible. No unattended mode.
 """
 from pathlib import Path
-import contextlib, fcntl, hashlib, json, os, re, secrets, stat, struct, subprocess as sp
+import contextlib, fcntl, hashlib, json, os, re, stat, struct, subprocess as sp
 import sys, tempfile, termios, shutil
 
 MEDIA = Path('/run/archiso/bootmnt')
 APP = MEDIA / 'ZOCKO'
-IMAGE = 'ZOCKO-OS-0.12.43-PC-x86_64.img.zst'
+IMAGE = 'ZOCKO-OS-0.12.45-PC-x86_64.img.zst'
 PUBSHA = '96de2e687062d7aacedac1304ebc124e7eeb49e5dc0597fa38814e317789f96d'
 MIB = 1024**2
 RAW = 17 * 1024 * MIB
@@ -44,7 +44,7 @@ def local_console():
 
 def ask(msg):
     termios.tcflush(0,termios.TCIFLUSH)
-    answer=input(msg+' > ').strip()
+    answer=input(msg+' > ')
     require(os.ttyname(0).split('/')[-1]==Path('/sys/class/tty/tty0/active').read_text().strip(),
             'Keine Bestaetigung auf der aktiven Konsole.')
     return answer
@@ -108,6 +108,8 @@ def candidates():
 
 def show_disk(d):
     parts=' | '.join(f"{clean(p.get('fstype'))} {int(p['size'])/1e9:.1f} GB" for p in (d.get('children') or []))
+    if len(parts)>150:
+        parts=parts[:147]+'...'
     print(f"  /dev/{clean(d['name'])}   {int(d['size'])/1e9:.1f} GB   {clean(d.get('model'))}   Serienende {clean(d.get('serial'))[-6:]}")
     print('  '+(parts or f"Keine Partitionen erkannt. Dateisystem des Laufwerks: {clean(d.get('fstype'))}"))
 
@@ -120,7 +122,7 @@ def choose(devices):
         show_disk(d)
     print('\nPruefe Modell, Groesse und Serienende. Gib nur die Nummer des Ziellaufwerks ein.')
     print('Die Neuinstallation ersetzt alle Partitionen auf diesem Laufwerk. Enter bricht ab.')
-    choice=ask('Ziellaufwerk')
+    choice=ask('Ziellaufwerk').strip()
     require(choice in [str(i+1) for i in range(len(devices))],'Auswahl abgebrochen.')
     return devices[int(choice)-1]
 
@@ -128,12 +130,13 @@ def confirm(d):
     print('\n\033[1;31mACHTUNG! ALLE PARTITIONEN UND DATEIEN AUF DIESEM LAUFWERK GEHEN VERLOREN.\033[0m')
     show_disk(d)
     print('Auch vorhandene ZOCKO-Spiele, Spielstaende und Einstellungen werden geloescht.')
-    print('Die Sicherung muss extern vorliegen. Den Sicherungsdatentraeger vorher abziehen.')
-    require(ask('Sicherung geprueft? Zum Bestaetigen BACKUP eingeben')=='BACKUP','Abgebrochen.')
-    code='LOESCHEN '+str(100000+secrets.randbelow(900000))
+    print('Pruefe die externe Sicherung und ziehe das Sicherungslaufwerk ab.')
+    print('Nur Ja bestaetigt. Nein oder Enter ohne Eingabe bricht ab.')
+    require(ask('1/2 Sind alle wichtigen Daten gesichert? (Ja/Nein)').lower()=='ja','Abgebrochen.')
     print('\nLetzte Kontrolle vor dem unwiderruflichen Schreiben')
     show_disk(d)
-    require(ask('Genau eingeben oder mit Enter abbrechen: '+code)==code,'Abgebrochen.')
+    require(ask('2/2 Dieses Laufwerk jetzt loeschen und ZOCKO OS installieren? (Ja/Nein)').lower()=='ja',
+            'Abgebrochen.')
 
 @contextlib.contextmanager
 def authenticated(app):
@@ -304,7 +307,7 @@ def main():
     print("\033[2J\033[H",end="",flush=True)
     require(all(shutil.which(x) for x in ('zstd','openssl','lsblk','udevadm','resize2fs','e2fsck')),
             'Werkzeuge fehlen. Mit SystemRescue starten.')
-    print('\n\033[1;36m  Z O C K O    O S     0.12.43 Beta\033[0m     AK1  /  x86-64  /  Installer R2\n')
+    print('\n\033[1;36m  Z O C K O    O S     0.12.45 Beta\033[0m     PC x86-64  /  AK1  /  Installer R3\n')
     print('Offline-Installation  |  Start, A und B je 5 GiB  |  Rest fuer Spiele')
     print('Neuinstallation auf einem leeren oder bereits genutzten internen Laufwerk.')
     print('Der Startstick ist als Ziel gesperrt. Deine Daten muessen extern gesichert sein.')
@@ -329,7 +332,7 @@ def main():
         finish_data(device,length)
     print('\nZOCKO OS ist geschrieben und vollstaendig zurueckgelesen.')
     print('Erst nach dem Ausschalten den USB-Stick abziehen. Dann vom internen Laufwerk starten.')
-    if ask('Zum Ausschalten AUS eingeben')=='AUS':
+    if ask('Zum Ausschalten Enter druecken') in ('', 'AUS'):
         sp.run(['systemctl','poweroff'],check=True)
 
 if __name__=='__main__':

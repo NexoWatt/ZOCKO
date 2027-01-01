@@ -104,31 +104,64 @@ class Check(unittest.TestCase):
         d=linux_disk()
         del d['children'][1]['mountpoints']
         self.assertFalse(candidate(d))
-    def test_confirm(self):
-        with patch.object(app.secrets,'randbelow',return_value=234567):
-            for vals in [[''],['BACKUP',''],['BACKUP','LOESCHEN 333333'],['JA','LOESCHEN 334567']]:
-                with patch.object(app,'ask',side_effect=vals),self.assertRaises(app.Stop):
-                    app.confirm(base)
-            with patch.object(app,'ask',side_effect=['BACKUP','LOESCHEN 334567']):
-                app.confirm(base)
-        for word in ['', '-1','99','0','sda']:
+    def test_choose(self):
+        for word in ['', '-1','99','0','sda','Ja']:
             with patch.object(app,'ask',return_value=word),self.assertRaises(app.Stop):
                 app.choose([base])
         with patch.object(app,'ask',return_value='1'):
             self.assertEqual(app.choose([base]),base)
+    def test_two_confirmations(self):
+        # Exercise the actual console parser so partial or padded answers cannot pass.
+        with (patch.object(app.termios,'tcflush') as flush,patch.object(app.os,'ttyname',return_value='/dev/tty1'),
+              patch.object(app.Path,'read_text',return_value='tty1\n')):
+            for yes in ['Ja','ja','jA','JA']:
+                with (self.subTest(yes=yes),patch('builtins.input',side_effect=[yes,yes]) as reply,
+                      contextlib.redirect_stdout(io.StringIO()) as out):
+                    flush.reset_mock()
+                    app.confirm(base)
+                    self.assertEqual(flush.call_count,2)
+                    self.assertEqual(reply.call_count,2)
+                    self.assertIn('1/2',reply.call_args_list[0].args[0])
+                    self.assertIn('2/2',reply.call_args_list[1].args[0])
+                    self.assertEqual(out.getvalue().count('/dev/sda'),2)
+            for invalid in ['', 'Nein','n','J','1','yes','ja ja','ja!',' Ja','ja ','BACKUP','LOESCHEN 123456']:
+                for answers in [[invalid],['Ja',invalid]]:
+                    with self.subTest(answers=answers),patch('builtins.input',side_effect=answers) as reply:
+                        with self.assertRaises(app.Stop):
+                            app.confirm(base)
+                        self.assertEqual(reply.call_count,len(answers))
+    def test_inactive_console(self):
+        with (patch.object(app.termios,'tcflush'),patch.object(app.os,'ttyname',return_value='/dev/tty1'),
+              patch.object(app.Path,'read_text',side_effect=['tty1\n','tty2\n']),
+              patch('builtins.input',side_effect=['Ja','Ja']),self.assertRaises(app.Stop)):
+            app.confirm(base)
     def test_abort_before_open(self):
         d=linux_disk()
-        for answers in [[''],['1',''],['1','BACKUP',''],['1','BACKUP','LOESCHEN 334567']]:
-            # Even the correct code must fail if the disk changed after selection.
+        for answers in [[''],['1',''],['1','Nein'],['1','Ja',''],['1','Ja','Nein'],['1','Ja','Ja']]:
+            # Even two affirmative answers must fail if the disk changed after selection.
             with (self.subTest(answers=answers),patch.object(app,'local_console'),
                   patch.object(app.shutil,'which',return_value='tool'),patch.object(app,'authenticated'),
-                  patch.object(app,'stream'),patch.object(app,'candidates',side_effect=[[d],[dict(d,seq=5)]]),
-                  patch.object(app.secrets,'randbelow',return_value=234567),
+                  patch.object(app,'stream'),patch.object(app,'candidates',side_effect=[[d],[dict(d,seq=5)]]) as scan,
                   patch.object(app,'ask',side_effect=answers) as ask,patch.object(app.os,'open') as op):
                 with self.assertRaises(app.Stop):
                     app.main()
                 self.assertEqual(ask.call_count,len(answers))
+                self.assertEqual(scan.call_count,2 if answers.count('Ja')==2 else 1)
                 op.assert_not_called()
+    def test_open_only_confirmed_target(self):
+        d=linux_disk()
+        other=dict(base,name='sdc',seq=8)
+        # Stop at the first open. No real device is touched, even if the order changes.
+        with (patch.object(app,'local_console'),patch.object(app.shutil,'which',return_value='tool'),
+              patch.object(app,'authenticated'),patch.object(app,'stream'),
+              patch.object(app,'candidates',side_effect=[[other,d],[d,other]]) as scan,
+              patch.object(app,'ask',side_effect=['2','Ja','ja']) as ask,
+              patch.object(app.os,'open',side_effect=OSError('simulated open')) as op):
+            with self.assertRaisesRegex(OSError,'simulated open'):
+                app.main()
+            self.assertEqual(ask.call_count,3)
+            self.assertEqual(scan.call_count,2)
+            op.assert_called_once_with('/dev/sda',os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW|os.O_CLOEXEC)
     def test_replaced(self):
         self.assertNotEqual(app.identity(base),app.identity(dict(base,seq=5)))
         with tempfile.TemporaryFile() as reg,self.assertRaises(app.Stop):
@@ -176,7 +209,7 @@ class Check(unittest.TestCase):
                 with self.assertRaises(app.Stop),app.authenticated(t):pass
     def test_material(self):
         self.assertEqual(hashlib.sha256((ROOT.parents[1]/'linux/update-public.pem').read_bytes()).hexdigest(),app.PUBSHA)
-        self.assertEqual(app.IMAGE,'ZOCKO-OS-0.12.43-PC-x86_64.img.zst')
+        self.assertEqual(app.IMAGE,'ZOCKO-OS-0.12.45-PC-x86_64.img.zst')
         self.assertIn(str(app.APP/'install.py'),(ROOT/'live/sysrescue.d/950-zocko.yaml').read_text())
         with self.assertRaises(app.Stop):app.local_console()
 
