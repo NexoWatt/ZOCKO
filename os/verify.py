@@ -64,7 +64,8 @@ assert (runtime / "ld-app").resolve(strict=True) == runtime.resolve() / "lib" / 
 for name in aschorbit.REQUIRED:
     assert (runtime / "lib" / name).is_file(), name
 subprocess.run([sys.executable, "-B", Path(__file__).parent / "retro-runtime/check_graphics.py",
-                runtime, src.name, "--squashfs", work / "rootfs"], check=True)
+                runtime, src.name, "--squashfs", work / "rootfs",
+                "--runner", src / game_runtime.INSTALL / "ASCHORBIT"], check=True)
 if src.name == "aarch64":
     from zge import driver as zge_driver
     zge_driver.verify(src/"usr/share/zocko/linux")

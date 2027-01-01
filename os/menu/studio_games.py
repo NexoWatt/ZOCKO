@@ -27,16 +27,16 @@ PREMIUM = "Für dieses Spiel ist eine aktive Premium-Freischaltung nötig."
 LOCKED = "Bitte das Spiel vor dem Aktualisieren oder Entfernen beenden."
 
 
-# These immutable files ship in the signed ARM64 system image. Hard links
+# These immutable files ship in the signed system image for the console architecture. Hard links
 # retain per-title PCK lookup without allowing command-line path overrides.
 ZGE_DIR = Path("/usr/lib/zocko/zge1")
 ZGE_OWNER = 0
-ZGE_ABSENT = "ZOCKO Game Engine 1.0 fehlt oder ist unvollständig. Bitte ZOCKO OS aktualisieren."
+ZGE_ABSENT = "ZOCKO Game Engine 1 fehlt oder ist unvollständig. Bitte ZOCKO OS aktualisieren."
 
 
 def zge_root(game_id):
     import native_games as store
-    return store.STORE / "aarch64" / ("zg-" + game_id)
+    return store.STORE / store.os.uname().machine / ("zg-" + game_id)
 
 
 def zge_ready(m):
@@ -45,7 +45,9 @@ def zge_ready(m):
         return True
     try:
         title = fmt.ZGE_TITLES[m["id"]]
-        if m["arch"] != "aarch64" or m["entry"] != title + ".pck":
+        import native_games as store
+        if (m["arch"] not in fmt.MACHINES or m["arch"] != store.os.uname().machine
+                or m["entry"] != title + ".pck"):
             return False
         if ZGE_DIR.resolve(strict=True) != ZGE_DIR:
             return False
@@ -467,9 +469,12 @@ def catalogue(base,arch,fixed,game_class):
 def command(root,m):
     if m["runtime"] == "zge1":
         title = fmt.ZGE_TITLES.get(m["id"])
-        if not title or m["entry"] != title + ".pck" or m["arch"] != "aarch64":
+        if not title or m["entry"] != title + ".pck" or m["arch"] not in fmt.MACHINES:
             raise ValueError(BAD)
-        return [str(ZGE_DIR / title), *aschorbit.command(root, m["arch"], full_hd=True)[1:]]
+        args = aschorbit.command(root, m["arch"], full_hd=True)[1:]
+        if m["arch"] == "x86_64":
+            args = ["--resolution", "1920x1080", *args]
+        return [str(ZGE_DIR / title), *args]
     exe=str(root/m["entry"])
     if m["runtime"]!="godot":
         return [exe]
@@ -497,7 +502,7 @@ def resolve_command(argv):
     if central:
         game_id = next((name for name, title in fmt.ZGE_TITLES.items()
                         if exe == ZGE_DIR / title), None)
-        if not game_id or arch != "aarch64":
+        if not game_id or arch not in fmt.MACHINES:
             raise ValueError(BAD)
         key = "zg-" + game_id
     else:
@@ -542,6 +547,7 @@ def launch(argv,session):
         env.update(SDL_APP_ID="ZockoKipu",SDL_VIDEO_X11_WMCLASS="ZockoKipu")
     if m["runtime"] in ("godot", "zge1"):
         env.update(aschorbit.godot_environment(session,m["arch"],store.HOME))
+    env.pop("ZOCKO_PC_PROFILE", None)  # Test fixture only. Games query their active renderer.
     env.pop("ZOCKO_ENGINE_ABI", None)
     if m["runtime"] == "zge1":
         # No user path overrides. The PCK comes from the authenticated tree.

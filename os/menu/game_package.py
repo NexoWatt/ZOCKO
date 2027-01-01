@@ -29,7 +29,7 @@ MAX_FILES = 16384
 MAX_SIZE = 128 * 1024**3
 BLOCK = 1024**2
 MACHINES = {"aarch64": 183, "x86_64": 62}
-# ZGE 1.0 uses the pinned Godot 4.8 ARM64 ABI. A signed data pack may
+# ZGE 1 uses the pinned Godot 4.8 runtime for the signed target. A signed data pack may
 # select a known title but can never provide an engine path or arguments.
 ZGE_TITLES = {"aschorbit-free": "ASCHORBIT", "kardyron": "KARDYRON"}
 RUNTIMES = ("native", "godot", "script", "zge1")
@@ -114,9 +114,9 @@ def validate(m):
             and entry["size"], "Startdatei fehlt oder Dateigröße stimmt nicht.")
     if m["runtime"] == "zge1":
         title = ZGE_TITLES.get(m["id"])
-        require(title and m["arch"] == "aarch64" and m["entry"] == title + ".pck"
+        require(title and m["entry"] == title + ".pck"
                 and not any(i["executable"] for i in m["files"]),
-                "ZGE 1 benötigt ein passendes Pi-5-Datenpaket ohne Startprogramm.")
+                "ZGE 1 benötigt ein passendes Datenpaket ohne Startprogramm.")
     else:
         require(entry["executable"], "Die Startdatei ist nicht ausführbar.")
 
