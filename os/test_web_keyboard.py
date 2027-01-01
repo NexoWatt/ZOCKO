@@ -99,7 +99,13 @@ class KeyboardBridge(unittest.TestCase):
         self.assertEqual(page['run_at'], 'document_start')
         self.assertFalse(page.get('all_frames'))
         self.assertEqual(page['js'], ['page.js'])
-        self.assertEqual(set(page['exclude_matches']), {'https://luna.amazon.de/*','https://luna.amazon.com/*'})
+        origins = {'https://login.live.com/*','https://account.live.com/*',
+                   'https://login.microsoftonline.com/*','https://account.xbox.com/*'}
+        self.assertEqual(set(page['exclude_matches']), origins | {'https://luna.amazon.de/*','https://luna.amazon.com/*'})
+        frames = next(s for s in manifest['content_scripts'] if s.get('all_frames') and 'page.js' in s['js'])
+        self.assertEqual(set(frames['matches']), origins)
+        self.assertEqual(frames['world'], 'MAIN')
+        self.assertEqual(frames['run_at'], 'document_start')
         self.assertNotIn('exclude_matches', manifest['content_scripts'][0])
         self.assertNotIn('chrome.runtime', (EXT / 'page.js').read_text())
 
@@ -381,6 +387,102 @@ class KeyboardBridge(unittest.TestCase):
                 page.wait_for_function("calls.length===4")
                 self.assertEqual(page.evaluate("calls"), ["dialog","dismissed"]*2)
                 self.assertEqual(page.evaluate("park"), ["zocko-dialog-park","zocko-dialog-resume"]*2)
+            browser.close()
+
+    def _mock_identity_pad(self, page):
+        self._mock_keyboard(page)
+        page.add_init_script("""
+            window.pad = {id:'Pad', index:1, connected:true, mapping:'standard',
+                axes:[1,0],buttons:[{pressed:true,value:1}]};
+            navigator.getGamepads = () => [null,pad,null,null];
+            window.quiet = () => {
+                const p = navigator.getGamepads()[1];
+                return p.connected && p.index===1 && !p.buttons[0].pressed && !p.axes[0];
+            };
+        """ + (EXT / 'page.js').read_text())
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_microsoft_six_box_keyboard_focus_and_gamepad(self):
+        """An offline form advances its own focus. Only count events, never collect a code."""
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(5000)
+            self._mock_identity_pad(page)
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            def fixture(route):
+                if route.request.url == "https://www.xbox.com/play":
+                    return route.fulfill(content_type="text/html", body="""
+                        <iframe width=600 height=250 src="https://login.microsoftonline.com/step"></iframe>""")
+                cell = 'type=number inputmode=numeric' if route.request.url.endswith('/step') else 'maxlength=1'
+                route.fulfill(content_type="text/html", body="""
+                    <form><div role=group>""" + ('<input style="width:28px" '+cell+'>' )*6 + """</div>
+                    <button id=done type=button>Done</button></form>
+                    <script>
+                      window.reads=window.writes=window.sent=window.edits=window.leaks=0;
+                      Object.defineProperty(HTMLInputElement.prototype,'value',{
+                        get(){++reads;return '';},set(){++writes}
+                      });
+                      const form=document.querySelector('form');
+                      form.onsubmit=e=>{e.preventDefault();++sent};
+                      window.boxes=Array.from(document.querySelectorAll('input'));
+                      form.oninput=e=>{
+                        if(!quiet())++leaks;
+                        const next=boxes[++edits];
+                        if(!next)return;
+                        if(edits===3){
+                          e.target.blur();
+                          setTimeout(()=>{if(!quiet())++leaks;next.focus()},120);
+                        }else next.focus();
+                      };
+                    </script>""")
+            page.route("**/*", fixture)
+            for url in ("https://login.live.com/", "https://www.xbox.com/play"):
+                page.goto(url)
+                frame = page.frames[-1]
+                self.assertTrue(frame.evaluate("boxes[0].focus(); quiet()"))
+                frame.wait_for_function("park.includes('zocko-pad-park')")
+                if frame != page.main_frame:
+                    page.evaluate("ask('frameTyping')")
+                for n in range(6):
+                    frame.wait_for_function(f"document.activeElement===boxes[{n}]")
+                    self.assertTrue(frame.evaluate("quiet()"))
+                    self.assertTrue(page.evaluate("quiet()"))
+                    page.keyboard.press("0")
+                frame.wait_for_timeout(750)
+                self.assertEqual(frame.evaluate("[edits,reads,writes,sent,leaks,calls,hides,quiet()]"),
+                                 [6,0,0,0,0,["show"],0,True])
+                frame.evaluate("done.focus()")
+                frame.wait_for_function("hides===1")
+                self.assertEqual(frame.evaluate("park"), ["zocko-pad-park","zocko-pad-resume"])
+                self.assertTrue(frame.evaluate("quiet()"))
+                frame.evaluate("pad.axes[0]=0;pad.buttons[0].pressed=false;quiet()")
+                self.assertFalse(frame.evaluate("pad.axes[0]=1;pad.buttons[0].pressed=true;quiet()"))
+            self.assertEqual(errors, [])
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_microsoft_manual_keyboard_guard(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(4500)
+            self._mock_identity_pad(page)
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
+                <input id=mail type=email><input id=cell maxlength=1>
+                <script>window.accept=false; window.edits=0; cell.oninput=()=>++edits</script>"""))
+            page.goto("https://login.live.com.invalid/")
+            self.assertFalse(page.evaluate("cell.focus();quiet()"))
+            page.goto("https://account.live.com/")
+            self.assertTrue(page.evaluate("mail.focus();quiet()"))
+            self.assertTrue(page.evaluate("cell.focus();quiet()"))
+            page.wait_for_timeout(800)
+            self.assertEqual(page.evaluate("[park,quiet()]"), [[], True])
+            page.keyboard.press("0")
+            self.assertEqual(page.evaluate("edits"), 1)
             browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")

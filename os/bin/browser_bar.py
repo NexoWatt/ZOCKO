@@ -413,6 +413,11 @@ class Navigation:
             return True
         return False
 
+    def can_switch(self, visible):
+        # A View + Menu chord must not hand the pad back to the game while
+        # the grid owns input. Keep B / the keyboard shortcut for closing.
+        return not (visible or self.pairing or self.popup or self.dialog)
+
     def field(self, request, visible):
         if request in ('google-mail', 'keyboard', 'hide'):
             self.mail_done = False
@@ -770,7 +775,7 @@ def main(heartbeat=None):
                 hint.set_text("ZOCKO nicht erreichbar. Bitte erneut versuchen.")
                 return
         elif command == 'switch':
-            if nav.pairing or nav.popup or nav.dialog:
+            if not nav.can_switch(panel.get_visible()):
                 return
             nav.manual = True
             return set_mode(not nav.game, announce=True)

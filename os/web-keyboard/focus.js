@@ -99,7 +99,7 @@
     clearTimeout(hideTimer);
     // Let a tap finish transferring focus, even for an async click handler.
     const switching = pressed || (gesture && !gesture.sent && !gesture.tab) ||
-      (signIn && document.hasFocus());
+      ((signIn || codeCell(shown)) && document.hasFocus());
     hideTimer = setTimeout(() => {
       if (!activeField()) hide();
     }, switching ? 650 : 100);
@@ -147,6 +147,15 @@
       const field = activeField();
       if (!field || !request.related(field)) return retry(request);
       request.sent = true;
+      // Microsoft advances or replaces individual cells while the user
+      // types. Keep the existing keyboard and pad lock in this document.
+      // An explicit click can still reopen a manually dismissed keyboard.
+      if (request.automatic && codeCell(shown) && codeCell(field)) {
+        clearTimeout(hideTimer);
+        shown = field;
+        reveal(field);
+        return;
+      }
       request.field = field;
       checking = request;
       try {
@@ -167,9 +176,9 @@
     if (!request) return;
     gesture = request;
     clearTimeout(expiry);
-    if (signIn) {
+    if (signIn || codePage) {
       const field = focused();
-      if (credential(field) && request.related(field)) request.login = field;
+      if (loginField(field) && request.related(field)) request.login = field;
     }
     expiry = setTimeout(() => { gesture = undefined; }, request.login ? 1700 : 650);
     check(request);
@@ -179,8 +188,9 @@
   // Never look at a field's contents or pass page information to the OS.
   const amazonLogin = (location.origin === 'https://www.amazon.de' ||
     location.origin === 'https://www.amazon.com') && /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
-  const identity = new Set(['https://accounts.google.com', 'https://login.live.com',
+  const microsoft = new Set(['https://login.live.com',
     'https://account.live.com', 'https://login.microsoftonline.com', 'https://account.xbox.com']);
+  const identity = new Set(['https://accounts.google.com', ...microsoft]);
   // Microsoft links from Xbox can replace the page without changing the
   // window. Enable navigation only, never automatic credential handling.
   const info = new Set(['https://account.microsoft.com','https://support.microsoft.com',
@@ -204,6 +214,7 @@
     return loginPage && foreground();
   }
   const xboxPage = window === window.top && self.origin === location.origin && xbox.has(location.origin);
+  const codePage = xboxPage || (loginPage && microsoft.has(location.origin));
   const modal = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
   // Microsoft can mount a non-modal banner without moving keyboard focus.
   // An empty placeholder can remain in the page for the entire game.
@@ -332,28 +343,38 @@
       });
     }
   }
-  function credential(field) {
-    return field instanceof HTMLInputElement && (field.type === 'email' || field.type === 'password' ||
+  function codeCell(field) {
+    if (!codePage || !(field instanceof HTMLInputElement) ||
+        !['text','number','password','tel'].includes(field.type)) return false;
+    if (field.maxLength === 1) return true;
+    // Number inputs can ignore maxlength. Require a group of six in that case.
+    const numeric = 'input[inputmode="numeric" i],input[type="number" i]';
+    const group = field.closest('[role="group"],form') || field.parentElement?.parentElement;
+    return field.matches(numeric) && group?.querySelectorAll(numeric).length === 6;
+  }
+  function loginField(field) {
+    return codeCell(field) || (signIn && field instanceof HTMLInputElement &&
+      (field.type === 'email' || field.type === 'password' ||
       (field.type === 'text' && field.inputMode === 'email') ||
-      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete));
+      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete)));
   }
   function signInFocus() {
-    if (!signIn || pressed || !document.hasFocus() || document.hidden) return;
+    if ((!signIn && !codePage) || pressed || !document.hasFocus() || document.hidden) return;
     const field = focused();
     // A framework may briefly blur and refocus the same control long after
     // the initial gesture. A fresh click or Tab still arms a new request.
-    if (!credential(field) || field === shown || (checking && gesture === checking && field === checking.field) ||
+    if (!loginField(field) || field === shown || (checking && gesture === checking && field === checking.field) ||
         (gesture && !gesture.sent && gesture.login === field)) return;
     // A Tab or delayed click may have armed a broad gesture before the
     // destination existed. Bind retries to the actual sign-in field now.
-    arm({related:next => next === field});
+    arm({automatic:true, related:next => next === field});
   }
   window.addEventListener('focusin', event => {
     if (!event.isTrusted) return;
     check(gesture);
     signInFocus();
   }, true);
-  if (signIn) {
+  if (signIn || codePage) {
     // A popup can receive native focus after its form was already rendered.
     window.addEventListener('focus', event => { if (event.isTrusted) signInFocus(); });
     window.addEventListener('pageshow', event => { if (event.isTrusted) signInFocus(); });
@@ -393,7 +414,7 @@
     if (event.button === 0 && Math.hypot(event.clientX-down.x,event.clientY-down.y) <= 12) {
       arm(down);
       // Some Next buttons move focus on mousedown, before pointerup.
-      if (signIn && down.before !== focused()) signInFocus();
+      if ((signIn || codePage) && down.before !== focused()) signInFocus();
     }
   }, true);
   window.addEventListener('click', event => {

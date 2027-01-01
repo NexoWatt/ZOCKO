@@ -10,6 +10,25 @@ from browser_bar import Keyboard, Navigation, PairWindows, external_window, help
 
 
 class KeyboardMode(unittest.TestCase):
+    def test_six_field_entry_keeps_the_same_panel_and_blocks_mode_switches(self):
+        for game in (True, False):
+            nav, keys = Navigation(main_stream=True), Keyboard()
+            nav.game = game
+            self.assertEqual(nav.field('keyboard', False), 'open')
+            self.assertIsNone(keys.action('up'))
+            for step in range(6):
+                self.assertIsNone(nav.field('keyboard', True))
+                self.assertFalse(nav.locked(True))
+                self.assertFalse(nav.can_switch(True))
+                self.assertFalse(nav.handoff('playing', True))
+                self.assertIsNone(keys.action('right'))
+                self.assertEqual(keys.action('ok'), str(step + 2))
+            self.assertEqual(nav.field('hide', True), 'close')
+            self.assertTrue(nav.can_switch(False))
+            self.assertEqual(nav.game, game)
+        for nav in (Navigation(popup=True), Navigation(pairing=True)):
+            self.assertFalse(nav.can_switch(False))
+
     def test_controller_keyboard_has_no_column_jumps(self):
         kb = Keyboard()
         for symbols in (False, True):

@@ -8,6 +8,13 @@ const assert = require('node:assert/strict');
 const read = file => fs.readFileSync(path.join(__dirname, '../web-keyboard', file), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
 const script = manifest.content_scripts.find(s => s.js.includes('page.js'));
+const microsoft = ['https://login.live.com','https://account.live.com',
+  'https://login.microsoftonline.com','https://account.xbox.com'];
+const loginFrames = manifest.content_scripts.find(s=>s.js.includes('page.js') && s.all_frames);
+assert.deepEqual(loginFrames.matches,microsoft.map(origin=>origin+'/*'));
+assert.equal(loginFrames.world,'MAIN');
+assert.equal(loginFrames.run_at,'document_start');
+for (const match of loginFrames.matches) assert(script.exclude_matches.includes(match));
 assert.equal(script.world, 'MAIN');
 assert.equal(script.run_at, 'document_start');
 assert(!script.all_frames);
@@ -216,12 +223,24 @@ function xboxPads(origin) {
     assert.equal(sample[1].axes[0],0);
     assert.equal(pads[1].buttons[0].pressed,true);
   };
-  if (origin !== 'https://www.xbox.com' && origin !== 'https://play.xbox.com') {
+  if (!microsoft.includes(origin) && origin !== 'https://www.xbox.com' && origin !== 'https://play.xbox.com') {
     assert.equal(nav.getGamepads,native);
     return;
   }
   assert.equal(nav.getGamepads(),pads);
   const event = name => handles.get(name)({target:page});
+  // The keyboard may be open manually without a native show acknowledgement.
+  for (let i=0;i<6;i++) {
+    const target = {tagName:'INPUT',type:'text',maxLength:1,get value(){assert.fail('read field')}};
+    doc.activeElement = target;
+    handles.get('focusin')({target,isTrusted:true});
+    state.now += 750;
+    held();
+  }
+  doc.activeElement = null;
+  held();
+  state.now += 451;
+  assert.equal(nav.getGamepads(),pads);
   event('zocko-dialog-park');
   event('zocko-pad-park');
   held();
@@ -251,6 +270,13 @@ function xboxPads(origin) {
   event('blur');
   held(); // no background polling while a popup was open
 }
-for (const origin of ['https://www.xbox.com','https://play.xbox.com',
+for (const origin of ['https://www.xbox.com','https://play.xbox.com',...microsoft,
     'https://www.xbox.com.example.org','http://www.xbox.com','https://accounts.google.com',
-    'https://login.live.com','https://luna.amazon.de']) xboxPads(origin);
+    'https://login.live.com.invalid','http://login.live.com','https://login.live.com:4433',
+    'https://luna.amazon.de']) xboxPads(origin);
+// The frame injection must never rewrite the frame's links or forms.
+const embedded={top:{},open(){},addEventListener(key){assert(!['click','submit'].includes(key))}};
+const originalOpen=embedded.open;
+vm.runInNewContext(read('page.js'),{window:embedded,navigator:{getGamepads(){return []}},
+  location:{origin:microsoft[0]}});
+assert.equal(embedded.open,originalOpen);
