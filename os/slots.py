@@ -6,8 +6,9 @@ import re
 import shutil
 import zipfile
 
-VERSION = "0.12.42"
+VERSION = "0.12.43"
 MODELS = {"aarch64": "RPi5-arm64", "x86_64": "PC-x86_64"}
+# Base layout shared by standard Pi images and existing 3 GiB PC installs.
 PARTS = ((1,3072,12), (3073,1024,131), (4097,1024,131), (5121,2047,131))
 MIB = 1024**2
 SLOTS = {"A": 2, "B": 3}
@@ -16,15 +17,36 @@ FLAGS = "quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 pa
 # Only these explicitly generated FAT sizes are supported. AB1 retains its
 # marker, sector size and MBR partition numbers on all existing installations.
 PI_ROM_GIB = (8, 16, 40, 88, 176)
+PC_FAT_MIB = 5 * 1024
+PC_SLOT_MIB = 5 * 1024
 
 
-def card_parts(fat_mib, arch):
-    if fat_mib == PARTS[0][1]:
-        return PARTS
-    if arch != "aarch64" or fat_mib not in [n * 1024 for n in PI_ROM_GIB]:
+def card_parts(fat_mib, arch, slot_mib=None):
+    if arch not in MODELS:
+        raise ValueError("Unbekannte Plattform")
+    # Only the PC's 5 GiB boot partition may be paired with larger slots.
+    # Previously written 3/1/1 and 5/1/1 GiB PC layouts keep their offsets.
+    pc = arch == "x86_64" and fat_mib == PC_FAT_MIB
+    pi = arch == "aarch64" and fat_mib in (n * 1024 for n in PI_ROM_GIB)
+    if not (fat_mib == PARTS[0][1] or pc or pi):
         raise ValueError("Unbekannte Kartengröße")
-    shift = fat_mib - PARTS[0][1]
-    return ((1, fat_mib, 12),) + tuple((start + shift, size, kind) for start, size, kind in PARTS[1:])
+    if slot_mib is None:
+        slot_mib = PC_SLOT_MIB if pc else PARTS[1][1]
+    if slot_mib != PARTS[1][1] and not (pc and slot_mib == PC_SLOT_MIB):
+        raise ValueError("Unbekannte Größe der Systempartitionen")
+    start = 1 + fat_mib
+    return ((1, fat_mib, 12), (start, slot_mib, 131), (start + slot_mib, slot_mib, 131),
+            (start + 2 * slot_mib, PARTS[3][1], 131))
+
+
+def image_parts(arch):
+    """Layout for a fresh standard image. OTA uses the existing disk's layout."""
+    return card_parts(PC_FAT_MIB if arch == "x86_64" else PARTS[0][1], arch)
+
+
+def image_bytes(arch):
+    start, size, _ = image_parts(arch)[-1]
+    return (start + size) * MIB
 
 
 def large_image(version=VERSION):
@@ -71,7 +93,7 @@ def validate(z,arch,version):
         raise ValueError("Invalid layout")
     if z.getinfo("system.json").file_size>512 or json.loads(z.read("system.json"))!=dict(layout=1,arch=arch,version=version):
         raise ValueError("Wrong target")
-    if not 96<z.getinfo("rootfs").file_size<PARTS[1][1]*MIB:
+    if not 96<z.getinfo("rootfs").file_size<image_parts(arch)[1][1]*MIB:
         raise ValueError("Slot size")
     with z.open("rootfs") as f:
         if f.read(4)!=b"hsqs": raise ValueError("Invalid system")

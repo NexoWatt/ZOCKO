@@ -1,4 +1,5 @@
 """No device, root operations, real mounts, network or changes to the user's library."""
+import base64
 import contextlib
 import fcntl
 import json
@@ -16,6 +17,9 @@ from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / "linux"))
+import launcher
+import rom_delete
 import rom_import as rom
 
 NES = b"NES\x1a" + bytes([1]) + bytes(11 + 16384)
@@ -149,6 +153,46 @@ class ImportTests(unittest.TestCase):
         self.assertEqual((self.library / name).read_bytes(), b"boot")
         self.assertEqual(card.read_bytes(), b"boot")
         self.assertEqual(external.read_bytes(), b"usb")
+
+    def test_pc_status_only_offers_real_legacy_source_without_scanning(self):
+        folder = self.boot / "ROMs"
+        with patch.object(rom, "ARCH", "aarch64"):
+            self.assertNotIn("cardSource", self.request("rom-status"))
+            rom.card.assert_not_called()
+        with patch.object(rom, "ARCH", "x86_64"), patch.object(rom, "inventory", side_effect=AssertionError):
+            self.assertIs(self.request("rom-status")["cardSource"], True)
+            with patch.object(rom, "card", side_effect=rom.Error("invalid mount")):
+                self.assertIs(self.request("rom-status")["cardSource"], False)
+            folder.rmdir()
+            self.assertIs(self.request("rom-status")["cardSource"], False)
+            folder.symlink_to(self.stick / "ROMs")
+            self.assertIs(self.request("rom-status")["cardSource"], False)
+            folder.unlink()
+            folder.touch()
+            self.assertIs(self.request("rom-status")["cardSource"], False)
+            self.assertNotIn("cardSource", self.manager.status)
+            self.mount.assert_not_called()
+
+    @patch.object(rom, "ARCH", "x86_64")
+    def test_pc_usb_import_launcher_and_removal_without_boot_library(self):
+        (self.boot / "ROMs").rmdir()
+        original = self.put("nes/Probe.nes", NES)
+        result = self.copy(self.scan())
+        self.assertTrue(result["allVerified"])
+        self.assertIs(result["cardSource"], False)
+        with patch.object(launcher, "ROM_HOME", self.library), patch.object(rom_delete, "OS_ID", self.lock):
+            games, partial = launcher.scan_games()
+            self.assertFalse(partial)
+            (key, entry), = games.items()
+            self.assertEqual(entry, Path("nes/Probe.nes"))
+            self.assertEqual(base64.b64decode(launcher.read_cart(self.library, entry)), NES)
+            remove = rom_delete.Removals(self.library, launcher.scan_games).request
+            preview = remove(dict(action="rom-delete-preview", id=key))
+            self.assertTrue(remove(dict(action="rom-delete", id=key, confirm="yes", token=preview["token"]))["ok"])
+            self.assertFalse(launcher.scan_games()[0])
+        self.assertFalse((self.library / entry).exists())
+        self.assertEqual(original.read_bytes(), NES)
+        self.assertEqual(list(self.boot.iterdir()), [])
 
     def test_existing_or_new_collision_is_never_replaced(self):
         self.put("ps2/a.iso")

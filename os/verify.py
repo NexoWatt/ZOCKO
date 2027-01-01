@@ -1,6 +1,7 @@
 """Read back the image, comparing partition contents to the staged build."""
 import hashlib,json,os,sys,struct
 import subprocess
+import slots
 from pathlib import Path
 from verify_remote import verify_remote
 from verify_bluetooth import verify_bluetooth
@@ -47,7 +48,8 @@ def verify_kipu(src, work):
 
 
 src,work,image=map(Path,sys.argv[1:])
-assert image.stat().st_size==7168*1024**2
+parts=slots.image_parts(src.name)
+assert image.stat().st_size==slots.image_bytes(src.name)
 if os.environ.get("ZOCKO_CI_TRIM") == "1":
     # Private merchant and party configurations never belong in the public OS.
     for config in ("zocko-store.json", "zocko-party.json"):
@@ -203,24 +205,30 @@ with image.open('rb') as f:
     if src.name=='x86_64':
         assert any(mbr[:440])
         assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
+        assert not (work/'boot/ROMs').exists()
+        assert (work/'boot/ZOCKO.txt').read_text(encoding="utf-8-sig").startswith(f"ZOCKO OS {slots.VERSION} / PC x86-64\n")
     else:
+        assert (work/'boot/ROMs').is_dir()
         assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
         assert b'dtparam=krnbt=on' in (work/'boot/config.txt').read_bytes().splitlines()
         assert (work/'boot/tryboot.txt').read_bytes()==(work/'boot/config.txt').read_bytes()
         assert b'os_prefix=A/' in (work/'boot/config.txt').read_bytes().splitlines()
         for dtb in ('bcm2712-rpi-5-b.dtb','bcm2712-d-rpi-5-b.dtb','bcm2712d0-rpi-5-b.dtb'):
             assert (work/'boot/A'/dtb).read_bytes()==(work/'boot/B'/dtb).read_bytes()
-    cursor=2048
+    cursor=parts[0][0]*2048
     for i,name in enumerate(('boot.fat','rootfs',None,'data.ext4')):
-        start,count=struct.unpack_from('<II',mbr,454+16*i)
+        offset,mib,kind=parts[i]
+        active,ptype,start,count=struct.unpack_from('<B3xB3xII',mbr,446+16*i)
+        assert (active,ptype,start,count)==(0 if i else 128,kind,offset*2048,mib*2048)
+        assert start==cursor
         if name is None:
-            assert start==cursor and count==1024*2048
             f.seek(start*512)
             assert f.read(4096)==bytes(4096)
             cursor=start+count
             continue
         p=work/name
-        assert start==cursor and 0<p.stat().st_size<=count*512
+        assert 0<p.stat().st_size<=count*512
+        if name!='rootfs':assert p.stat().st_size==count*512
         f.seek(start*512)
         with p.open('rb') as original:
             assert digest(f,p.stat().st_size)==digest(original,p.stat().st_size)

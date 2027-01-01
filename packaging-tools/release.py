@@ -4,10 +4,10 @@ import tempfile,hashlib,subprocess,sys
 from zipfile import ZipFile,ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=Path(sys.argv[1]).resolve()
-apk='ZOCKO-0.12.42.apk'
-deb='zocko_0.12.42_all.deb'
-sd='ZOCKO-SD-0.12.42.zip'
-out=dist/'ZOCKO-0.12.42.zip'
+apk='ZOCKO-0.12.43.apk'
+deb='zocko_0.12.43_all.deb'
+sd='ZOCKO-SD-0.12.43.zip'
+out=dist/'ZOCKO-0.12.43.zip'
 subprocess.run([sys.executable,'-B',str(root/'windows64/tests/check_assets.py'),str(dist/apk)],check=True)
 ui=(root/'web/index.html').read_bytes()
 with ZipFile(dist/apk) as az:

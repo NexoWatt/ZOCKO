@@ -504,6 +504,20 @@ def test(browser, pc):
         page.locator(root+' [data-action="'+key+'"]').first.tap()
     check_boost(page,tap,pc,boost_calls,boost)
     closed_calls=list(boost_calls)
+    if pc:
+        tap('os:ota-storage','body')
+        expect(page.locator('#popup')).to_contain_text('ROMs, Spiele und Daten')
+        expect(page.locator('#popup')).to_contain_text('Startdateien von ZOCKO OS')
+        tap('os:roms')
+        expect(page.locator('#popup [data-action="os:rom-usb"]')).to_be_visible()
+        expect(page.locator('#popup [data-action="os:rom-card"]')).to_have_count(0)
+        tap('dismiss')
+        state['cardSource']=True
+        tap('os:roms','body')
+        expect(page.locator('#popup [data-action="os:rom-card"]')).to_contain_text('Alte ROMs übernehmen')
+        tap('dismiss')
+        state.pop('cardSource')
+        requests.clear()
     if not pc:
         tap('os:ota-storage','body')
         expect(page.locator('#popup')).to_contain_text('Startpartition für Windows und ROMs')

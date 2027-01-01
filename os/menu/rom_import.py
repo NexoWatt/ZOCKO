@@ -27,6 +27,7 @@ import downloads
 import usb_update as usb
 
 USER = 1000
+ARCH = os.uname().machine
 HOME = Path("/home/zocko")
 DATA = Path("/data")
 BOOT = Path("/media/zocko")
@@ -119,6 +120,16 @@ def card():
     check(stat.S_ISBLK(device.st_mode) and BOOT.lstat().st_dev == device.st_rdev
           and os.statvfs(BOOT).f_flag & os.ST_RDONLY, "Die Startpartition ist nicht schreibgeschützt.")
     return ("card", prefix, device.st_rdev)
+
+
+def card_source():
+    """Older PC boot volumes may still contain ROMs. Do not scan or create them."""
+    try:
+        card()
+        with rom_root(BOOT):
+            return True
+    except (Error, OSError, ValueError):
+        return False
 
 
 def external(stop):
@@ -479,7 +490,10 @@ class Importer:
                 self.offer = None
                 self.status.update(stage="error", token="", message="Bestätigung abgelaufen. Bitte erneut suchen.")
             if request == {"action": "rom-status"}:
-                return self.status.copy()
+                result = self.status.copy()
+                if ARCH == "x86_64":
+                    result["cardSource"] = card_source()
+                return result
             if request == {"action": "rom-cancel"}:
                 if self.status["busy"]:
                     self.cancel.set()

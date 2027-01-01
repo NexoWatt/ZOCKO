@@ -1,0 +1,18 @@
+Dies ist der Startbereich von ZOCKO OS für PC. Er enthält die
+Startdateien für System A und System B. Lass die Dateien hier unverändert.
+Lehne Formatierungsangebote anderer Betriebssysteme ab.
+
+Bei einer neuen PC-Installation sind je 5 GiB für Start, System A und
+System B reserviert. Beim ersten Update wird System B befüllt. Der
+vorherige Stand bleibt für eine Rückkehr erhalten.
+
+ROMs, installierte Spiele und Spielstände liegen gemeinsam in ZOCKODATA.
+Öffne in ZOCKO OS unter System > Konsole die Seite Spiele übertragen.
+Mit Von USB kopieren oder Vom PC im Heimnetz importierst du eigene ROMs.
+Lege sie auf einem separaten Spielestick in ROMs/<System> ab.
+Signierte ZOCKO-Spiele gehören auf dem Spielestick in ROMs/ZOCKO-Spiele.
+Öffne den USB-Spielespeicher, wähle ZOCKO-Spiele öffnen und Installieren.
+
+Unter System > Konsole > Speicherplatz zeigt ZOCKO den freien Platz.
+Falls nach dem direkten Schreiben eines Abbilds noch Platz ungenutzt ist,
+nutze Speicher erweitern. Diese Funktion vergrößert den Datenbereich.

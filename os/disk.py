@@ -31,23 +31,27 @@ shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__
 (boot/'Retro'/'arch.txt').write_text(arch+'\n')
 (boot/'Retro'/'Start.cmd').write_text('@echo off\ncd /d "%~dp0"\npy -3 zocko_cores.py\npause\n',newline='\r\n')
 (boot/'BIOS'/'xbox').mkdir(parents=True)
-(boot/'ROMs').mkdir()
-catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
-for s in catalog['systems']:
-    assert s['id'].isalnum() or s['id'].replace('-','').replace('_','').isalnum()
-    (boot/'ROMs'/s['id']).mkdir()
-(boot/'ZOCKO.txt').write_text((src/'KARTE.txt').read_text(),encoding='utf-8-sig',newline='\r\n')
+if arch=='aarch64':
+    (boot/'ROMs').mkdir()
+    catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
+    for s in catalog['systems']:
+        assert s['id'].isalnum() or s['id'].replace('-','').replace('_','').isalnum()
+        (boot/'ROMs'/s['id']).mkdir()
+    notes=(src/'KARTE.txt').read_text()
+else:
+    notes=f"ZOCKO OS {slots.VERSION} / PC x86-64\n"+(src/'PC.txt').read_text()
+(boot/'ZOCKO.txt').write_text(notes,encoding='utf-8-sig',newline='\r\n')
 for name in ['Alpine.tsv','GRUB.txt','GPL-3.txt']:
     if (work/name).is_file():shutil.copyfile(work/name,boot/name)
-unit=1024**2
-parts=slots.PARTS
+unit=slots.MIB
+parts=slots.image_parts(arch)
 assert (work/'rootfs').stat().st_size < parts[1][1]*unit
 fat=work/'boot.fat'
 data=work/'data.ext4'
 for p,(_,mb,_) in zip([fat,data],[parts[0],parts[3]]):
     p.unlink(missing_ok=True)
     with p.open('xb') as f:f.truncate(mb*unit)
-run('mkfs.vfat','-F','32','-h','2048','-n','ZOCKO',fat)
+run('mkfs.vfat','-F','32','-h',parts[0][0]*2048,'-n','ZOCKO',fat)
 run('mcopy','-i',fat,'-s',*sorted(boot.iterdir()),'::/')
 run('fsck.fat','-n',fat)
 run('mke2fs','-q','-F','-t','ext4','-O','^orphan_file','-m','0','-L','ZOCKODATA','-E','lazy_itable_init=1,lazy_journal_init=1',data)
@@ -59,7 +63,7 @@ for i,(start,mb,typ) in enumerate(parts):
     struct.pack_into('<B3sB3sII',mbr,446+16*i,0 if i else 128,b'\xfe\xff\xff',typ,b'\xfe\xff\xff',start*2048,mb*2048)
 mbr[-2:]=b'\x55\xaa'
 with image.open('xb') as out:
-    out.truncate(7168*unit)
+    out.truncate(slots.image_bytes(arch))
     out.write(mbr)
     out.seek(2047*512)
     out.write(tag)
