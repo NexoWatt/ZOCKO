@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -13,15 +14,15 @@ import zocko_os
 ARCH = "x86_64"
 
 
-def check(command, env, root, label, play=False):
+def check(command, env, root, label, play=False, timeout=12):
     with subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
         try:
-            out, err = child.communicate(timeout=12)
+            out, err = child.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             child.kill()
             out, err = child.communicate()
-            if play and b"Kipu & Taro" in out and b"3D Auto" in out:
+            if play and b"Kipu & Taro" in out and (b"3D Auto" in out or b"3D 720p" in out):
                 print(label, "reached 3D startup and stayed alive")
                 return True
         if not play and child.returncode == 0:
@@ -33,7 +34,9 @@ def check(command, env, root, label, play=False):
                                      "EGL", "GLES", "ICU", "canvas", "koffi", "ENOENT",
                                      "permission denied", "not found", "X11", "Skia", "failed to load",
                                      "dirname", "Usage:", "bad option", "cd:", "PulseAudio",
-                                     "ALSA", "audio device", "no available video device", "XDG_RUNTIME")
+                                     "ALSA", "audio device", "no available video device", "XDG_RUNTIME",
+                                     "Illegal instruction", "SIGILL", "signal 4", "signal 11", "signal 6",
+                                     "FATAL ERROR", "V8", "Cannot allocate memory", "thread", "unsupported")
                  if token.lower().encode() in err.lower()]
         print(label, "exit", child.returncode, "missing", missing, "indicators", flags)
         return False
@@ -68,10 +71,45 @@ def run(work, root, image):
     return check(command, env, root, "ZOCKO PC", play=True)
 
 
+def cpu_test(qemu, root, baseline, env):
+    # The guest CPU must execute Node itself. An emulated /bin/sh can hand
+    # same-architecture child binaries back to the host's native loader.
+    for model in ("Goldmont", "Denverton", "Nehalem"):
+        prefix = [qemu, "-cpu", model]
+        result = subprocess.run([*prefix, "/bin/busybox", "true"], capture_output=True, timeout=8)
+        if result.returncode == 0:
+            break
+    else:
+        sys.exit("No compatible CPU model")
+    print("QEMU x86 CPU model", model)
+    node = root / "run/musl/node"
+    skia = root / "game/node_modules/@napi-rs/canvas-linux-x64-musl/skia.linux-x64-musl.node"
+    koffi = root / "game/node_modules/koffi/build/koffi/musl_x64/koffi.node"
+    common = dict(LD_LIBRARY_PATH=str(root / "run/musl/lib"), NAPI_RS_NATIVE_LIBRARY_PATH=str(skia),
+                  LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2", SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    original = dict(baseline, **common, XDG_CACHE_HOME="/home/zocko/.cache/original")
+    updated = dict(env, **common, XDG_CACHE_HOME="/home/zocko/.cache/updated")
+    command = [*prefix, node, root / "game/main.cjs"]
+    info = check([*command, "--info"], original, root, "No AVX --info", timeout=35)
+    if not info:
+        check([*prefix, node, "--version"], original, root, "No AVX Node")
+        check([*prefix, node, "--jitless", root / "game/main.cjs", "--info"], original,
+              root, "No AVX --info without JIT", timeout=35)
+        return False
+    for name, module in (("Koffi", koffi), ("Skia", skia)):
+        code = "const m=require(process.argv[1]);"
+        if name == "Skia":
+            code += "if(m.CanvasElement){new m.CanvasElement(32,32)}"
+        check([*prefix, node, "-e", code, module], updated, root, "No AVX " + name, timeout=30)
+    check(command, original, root, "No AVX original", play=True, timeout=60)
+    return check(command, updated, root, "No AVX EGL", play=True, timeout=60)
+
+
 def mounted():
     home = Path("/home/zocko")
     os.chdir(home)
     os.umask(0o077)
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.environ.update(HOME=str(home), USER="zocko", LOGNAME="zocko", LANG="de_DE.UTF-8",
                       XDG_CURRENT_DESKTOP="ZOCKO", XDG_SESSION_TYPE="x11", ZOCKO_SESSION="1",
                       XDG_CONFIG_HOME=str(home / ".config"), XDG_CACHE_HOME=str(home / ".cache"),
@@ -94,6 +132,9 @@ def mounted():
     check(["/lib/ld-musl-x86_64.so.1", "--list", node],
           dict(baseline, LD_LIBRARY_PATH=str(libs)), home, "musl dependencies")
     info = check([*argv, "--info"], baseline, home, "Original shell from HOME")
+    qemu = home / "qa/qemu-x86_64-static"
+    if qemu.exists():
+        return cpu_test(qemu, root, baseline, env)
     if info:
         check(argv, baseline, home, "Original shell", play=True)
         if check(argv, env, home, "PC shell with EGL", play=True):
@@ -124,6 +165,11 @@ def prepare(work, image):
     for name in (".local/share/zocko-native", ".cache", ".config", "qa", "runtime"):
         (work / name).mkdir(parents=True, mode=0o700, exist_ok=True)
     (work / ARCH).rename(work / ".local/share/zocko-native" / ARCH)
+    if os.environ.get("CHECK_KIPU_CPU") == "1":
+        qemu = shutil.which("qemu-x86_64-static")
+        if not qemu:
+            sys.exit("Install qemu-user-static first")
+        shutil.copy(qemu, work / "qa/qemu-x86_64-static")
     for module in ("check_kipu_pc", "zocko_os", "native_games", "zocko_games", "studio_games",
                    "kardyron", "downloads", "usb_games", "aschorbit", "game_package"):
         shutil.copyfile(Path(__file__).with_name(module + ".py"), work / "qa" / (module + ".py"))
