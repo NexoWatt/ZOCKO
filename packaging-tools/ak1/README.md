@@ -1,15 +1,15 @@
-# PC- und AK1-Installationsmedium R2 für die Beta 0.12.43
+# PC- und AK1-Installationsmedium R3 für die Beta 0.12.45
 
 Das Offline-Medium für x86-64 enthält das unveränderte, signierte PC-Abbild
-aus [v0.12.43](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.43).
-R2 ändert den Installer. Auf dem AK1 ist keine Windows-Installation mehr
-erforderlich. Auch leere Laufwerke, Linux mit ext4 und bestehende
+aus [v0.12.45](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.45).
+R3 installiert ZOCKO OS 0.12.45 Beta direkt. Du brauchst weder Windows noch
+eine ältere ZOCKO-Version. Auch leere Laufwerke, Linux mit ext4 und bestehende
 ZOCKO-Installationen kommen für eine Neuinstallation infrage.
 
-Verwende nur die zusammengehörigen Dateien mit den Endungen `-r2.iso`
-und `-r2.iso.sig`. Vergleiche den Dateinamen, die Größe in Byte und den
-SHA-256-Wert der ISO mit [release.json](release.json). Die ursprüngliche
-ISO hat eine eigene Signatur und einen anderen Hash.
+Verwende nur die zusammengehörigen Dateien mit den Endungen `-r3.iso`
+und `-r3.iso.sig`. Vergleiche den Dateinamen, die Größe in Byte und den
+SHA-256-Wert der ISO mit [release.json](release.json). Die Prüfdaten der
+früheren R2 sind separat in [release-r2.json](release-r2.json) archiviert.
 
 ## Vor dem Schreiben
 
@@ -21,15 +21,15 @@ sichern. In einem verifizierten ZOCKO-Checkout funktioniert die Prüfung mit
 
 ```sh
 openssl dgst -sha256 -verify linux/update-public.pem \
-  -signature ZOCKO-OS-0.12.43-AK1-Installer-r2.iso.sig \
-  ZOCKO-OS-0.12.43-AK1-Installer-r2.iso
+  -signature ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso.sig \
+  ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
 ```
 
 ## Internes Laufwerk neu einrichten
 
-R2 hat keine Bindung an den AK1. Desktop-PCs, Notebooks und Mini-PCs mit
-Intel- oder AMD-Prozessor (x86-64) können die ISO über BIOS oder 64-Bit-UEFI
-starten. Das installierte System verwendet eine MBR-Partitionstabelle.
+Desktop-PCs, Notebooks und Mini-PCs wie der AK1 mit Intel- oder AMD-Prozessor
+(x86-64) können die ISO über BIOS oder 64-Bit-UEFI starten.
+Das installierte System verwendet eine MBR-Partitionstabelle.
 Bei UEFI muss die Firmware den Start über `EFI/BOOT/BOOTX64.EFI` auf diesem
 Laufwerk unterstützen. Eine 32-Bit-Firmware oder ein ARM-PC benötigen ein
 anderes Startabbild. Secure Boot und native 4-KiB-Sektoren sind nicht unterstützt.
@@ -51,16 +51,20 @@ Neuinstallation nicht. In ungenutzten Bereichen können Daten zurückbleiben.
    Der Installer bietet interne SATA-, NVMe- und eMMC-Laufwerke mit
    512 Byte logischer Sektorgröße an, die gerade von keinem Systemdienst
    genutzt werden und deren Partitionen nicht eingehängt sind.
-   Sie müssen mindestens 17 GiB
-   plus 1 MiB und höchstens 2 TiB groß sein. Wir empfehlen mindestens 32 GB.
+   Sie müssen mindestens 17 GiB plus 1 MiB und höchstens 2 TiB groß sein.
+   Wir empfehlen mindestens 32 GB.
 3. Vergleiche Modell, Größe und die letzten Stellen der Seriennummer.
    Wähle das interne Laufwerk über seine Nummer aus. Bei Unsicherheit
    brichst du mit einer leeren Eingabe ab.
-4. Bestätige die Sicherung mit `BACKUP` und kontrolliere das Laufwerk erneut.
-   Erst wenn du `LOESCHEN`, ein Leerzeichen und den angezeigten sechsstelligen
-   Code eingibst, beginnt die Neuinstallation.
-5. Lass Strom und USB-Stick angeschlossen. Gib nach erfolgreicher Prüfung
-   `AUS` ein und ziehe den Stick erst nach dem Ausschalten ab.
+4. Bestätige die geprüfte Sicherung mit `Ja` und der Eingabetaste.
+   Der Installer zeigt das gewählte Laufwerk erneut an.
+5. Kontrolliere die Angaben. Erst wenn du auch die zweite Frage mit `Ja`
+   und der Eingabetaste bestätigst, beginnt die Neuinstallation.
+   Bei beiden Fragen akzeptiert der Installer nur `Ja`, `JA`, `ja` oder `jA`.
+   Eine leere Eingabe, `Nein` oder jede andere Antwort bricht den Vorgang ab.
+6. Lass Strom und USB-Stick angeschlossen. Nach erfolgreicher Installation
+   und Prüfung drücke zum Ausschalten `Enter`. Ziehe den Stick erst nach dem
+   Ausschalten ab und starte von der internen Platte.
 
 ## Reproduzieren und prüfen
 
@@ -93,7 +97,7 @@ geschützte Umgebung `zocko-release` ermöglicht die Signierung.
 Der finale Job ergänzt erst die Signatur und dann die ISO. Er ersetzt keine
 bestehenden Dateien und prüft beide öffentlichen Downloads erneut. Die
 ursprüngliche signierte SHA256SUMS bleibt unverändert. Stelle die Downloadseite
-erst auf R2 um, wenn beide öffentlichen R2-Dateien erfolgreich geprüft sind.
+erst auf R3 um, wenn beide öffentlichen R3-Dateien erfolgreich geprüft sind.
 
 ## Abgebrochene Übertragung
 
@@ -109,5 +113,5 @@ bei einem Übertragungsfehler der Veröffentlichungsjob allein wiederholt
 werden. Nur der geschützte Signierjob greift auf den Schlüssel zu.
 
 Der frühere Wiederaufnahmelauf für 53169845224 gehört ausschließlich zur
-ersten ISO. Verwende für R2 nur Artefakte des geprüften R2-Baus. Nach Ablauf
+ersten ISO. Verwende für R3 nur Artefakte des geprüften R3-Baus. Nach Ablauf
 der Artefakte ist ein regulärer Neubau erforderlich.
