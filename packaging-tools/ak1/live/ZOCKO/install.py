@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline AK1 installer. Requires a local Linux virtual console and a signed PC image.
-Only an explicitly selected, idle Windows disk is eligible. No unattended mode.
+Only an explicitly selected, idle internal disk is eligible. No unattended mode.
 """
 from pathlib import Path
 import contextlib, fcntl, hashlib, json, os, re, secrets, stat, struct, subprocess as sp
@@ -72,13 +72,9 @@ def eligible(d, source, syspath, kind):
     if any(p.get('ro') not in (0,False) or 'mountpoints' not in p or
            any(p['mountpoints'] or []) for p in family):
         return False
-    if any(p['type']!='part' for p in family[1:]):
-        return False
-    windows=[p for p in family[1:] if str(p.get('fstype')).lower() in ('ntfs','bitlocker') and int(p['size'])>=4_000_000_000]
-    # Require a Microsoft system partition in addition to Windows data.
-    system=any(str(p.get('parttype')).lower() in ('e3c9e316-0b5c-4db8-817d-f92df00215ae',
-        'de94bba4-06d1-4d40-a16a-bfd50179d6ac','0x27') for p in family[1:])
-    return bool(windows and system)
+    # A fresh install replaces the partition table, even on a blank disk.
+    # Reject active mappings (LVM, RAID, dm-crypt) regardless of filesystem.
+    return all(p['type']=='part' for p in family[1:])
 
 def identity(d):
     return (d['name'],d['maj:min'],d['size'],d.get('model'),d.get('serial'),d['seq'],
@@ -111,16 +107,19 @@ def candidates():
     return found
 
 def show_disk(d):
-    parts=' | '.join(f"{clean(p.get('fstype'))} {int(p['size'])/1e9:.1f} GB" for p in d.get('children',[]))
+    parts=' | '.join(f"{clean(p.get('fstype'))} {int(p['size'])/1e9:.1f} GB" for p in (d.get('children') or []))
     print(f"  /dev/{clean(d['name'])}   {int(d['size'])/1e9:.1f} GB   {clean(d.get('model'))}   Serienende {clean(d.get('serial'))[-6:]}")
-    print('  '+parts)
+    print('  '+(parts or f"Keine Partitionen erkannt. Dateisystem des Laufwerks: {clean(d.get('fstype'))}"))
 
 def choose(devices):
-    require(devices,'Kein geeignetes internes Windows-Laufwerk erkannt. Es wurde nichts veraendert.')
+    require(devices,'Kein geeignetes internes Laufwerk erkannt. Es wurde nichts veraendert.\n'
+            'SATA, NVMe oder eMMC mit 512-Byte-Sektoren erforderlich. Empfohlen ab 32 GB, max. 2 TiB.\n'
+            'USB, schreibgeschuetzte und belegte Laufwerke bleiben gesperrt. Nicht vorformatieren.')
     for number,d in enumerate(devices,1):
-        print(f'\n[{number}] Internes Laufwerk mit Windows-Partitionen')
+        print(f'\n[{number}] Internes Laufwerk')
         show_disk(d)
-    print('\nEnter ohne Eingabe bricht ab. Nur die Nummer des gesicherten Windows-Laufwerks eingeben.')
+    print('\nPruefe Modell, Groesse und Serienende. Gib nur die Nummer des Ziellaufwerks ein.')
+    print('Die Neuinstallation ersetzt alle Partitionen auf diesem Laufwerk. Enter bricht ab.')
     choice=ask('Ziellaufwerk')
     require(choice in [str(i+1) for i in range(len(devices))],'Auswahl abgebrochen.')
     return devices[int(choice)-1]
@@ -128,7 +127,7 @@ def choose(devices):
 def confirm(d):
     print('\n\033[1;31mACHTUNG! ALLE PARTITIONEN UND DATEIEN AUF DIESEM LAUFWERK GEHEN VERLOREN.\033[0m')
     show_disk(d)
-    print('Windows, Wiederherstellung und persoenliche Daten werden durch ZOCKO OS ersetzt.')
+    print('Auch vorhandene ZOCKO-Spiele, Spielstaende und Einstellungen werden geloescht.')
     print('Die Sicherung muss extern vorliegen. Den Sicherungsdatentraeger vorher abziehen.')
     require(ask('Sicherung geprueft? Zum Bestaetigen BACKUP eingeben')=='BACKUP','Abgebrochen.')
     code='LOESCHEN '+str(100000+secrets.randbelow(900000))
@@ -231,7 +230,8 @@ def check_fd(fd,d):
         require(got==wanted,'Kapazitaet, Sektorgroesse oder Laufwerk hat sich geaendert.')
 
 def transfer(data,fd,size,wanted):
-    # Drop a stale Windows backup GPT only outside the signed 17 GiB payload.
+    # Remove any backup GPT at the disk end. The image replaces the primary
+    # partition table. Repartitioning does not securely erase unused sectors.
     require(size>=RAW+MIB,'Ziellaufwerk zu klein.')
     os.lseek(fd,size-MIB,os.SEEK_SET)
     write_all(fd,bytes(MIB))
@@ -304,8 +304,9 @@ def main():
     print("\033[2J\033[H",end="",flush=True)
     require(all(shutil.which(x) for x in ('zstd','openssl','lsblk','udevadm','resize2fs','e2fsck')),
             'Werkzeuge fehlen. Mit SystemRescue starten.')
-    print('\n\033[1;36m  Z O C K O    O S     0.12.43 Beta\033[0m     AK1  /  x86-64\n')
+    print('\n\033[1;36m  Z O C K O    O S     0.12.43 Beta\033[0m     AK1  /  x86-64  /  Installer R2\n')
     print('Offline-Installation  |  Start, A und B je 5 GiB  |  Rest fuer Spiele')
+    print('Neuinstallation auf einem leeren oder bereits genutzten internen Laufwerk.')
     print('Der Startstick ist als Ziel gesperrt. Deine Daten muessen extern gesichert sein.')
     print('Bis zur ausdruecklichen Loeschbestaetigung wird nichts installiert.')
     with authenticated(APP) as data:

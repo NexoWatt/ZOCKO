@@ -11,6 +11,16 @@ base={'name':'sda','type':'disk','maj:min':'8:0','ro':False,'rm':False,'size':12
       {'name':'sda1','maj:min':'8:1','size':16000000,'type':'part','ro':False,'mountpoints':[None],'parttype':'e3c9e316-0b5c-4db8-817d-f92df00215ae'},
       {'name':'sda2','maj:min':'8:2','size':110000000000,'type':'part','ro':False,'mountpoints':[None],'fstype':'ntfs'}]}
 candidate=lambda d,source='8:17',path='/sys/devices/pci/ata1/host0/block/sda',typ='':app.eligible(d,source,path,typ)
+
+def linux_disk():
+    # AK1: 119.2 GiB SATA, EFI + Linux, no Microsoft partition.
+    d=copy.deepcopy(base)
+    d['size']=128_035_676_160
+    boot,data=d['children']
+    boot.update(size=512*app.MIB,fstype='vfat',parttype='c12a7328-f81f-11d2-ba4b-00a0c93ec93b')
+    data.update(size=d['size']-514*app.MIB,fstype='ext4',parttype='0fc63daf-8483-4772-8e79-3d69d8477de4')
+    return d
+
 def image(size):
     b=bytearray(size)
     for i,(start,count,typ) in enumerate(app.PARTS):
@@ -28,6 +38,41 @@ class Check(unittest.TestCase):
         d=copy.deepcopy(base)
         d['children'][1]['fstype']='BitLocker'
         self.assertTrue(candidate(d))
+    def test_linux_ak1(self):
+        d=linux_disk()
+        self.assertTrue(candidate(d))
+        with patch.object(app,'ask',return_value='2'),contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertIs(app.choose([dict(base,name='sdc'),d]),d)
+        self.assertIn('/dev/sda',out.getvalue())
+        self.assertIn('ext4',out.getvalue())
+        self.assertNotIn('Windows',out.getvalue())
+        self.assertFalse(candidate(d,source='8:1'))
+        self.assertFalse(candidate(dict(d,tran='usb')))
+    def test_blank_or_unrecognized(self):
+        blank=base.copy()
+        del blank['children']
+        for d in [blank,dict(blank,children=[]),dict(blank,children=None),dict(blank,fstype='ext4'),
+                  dict(blank,children=[dict(base['children'][0],parttype=None,fstype=None)])]:
+            with self.subTest(disk=d),patch.object(app,'ask',return_value='1'):
+                self.assertTrue(candidate(d))
+                self.assertIs(app.choose([d]),d)
+                self.assertFalse(candidate(d,source='8:0'))
+                self.assertFalse(candidate(dict(d,rm=True)))
+        self.assertTrue(candidate(dict(blank,name='nvme0n1',tran='nvme'),path='/sys/devices/pci/nvme/nvme0/nvme0n1'))
+        self.assertTrue(candidate(dict(blank,name='mmcblk1',tran=None),path='/sys/devices/platform/mmc_host/mmc1/mmcblk1',typ='MMC'))
+    def test_previous_installations(self):
+        self.assertTrue(candidate(dict(base,children=base['children'][1:])))  # NTFS without recovery
+        parts=[dict(base['children'][1],name=f'sda{i}',**{'maj:min':f'8:{i}'},fstype=fs,size=size*app.MIB)
+               for i,((_,size,_),fs) in enumerate(zip(app.PARTS,['vfat','ext4','ext4','ext4']),1)]
+        d=dict(base,children=parts)
+        self.assertTrue(candidate(d))
+        parts[-1]['mountpoints']=['/mnt/games']
+        self.assertFalse(candidate(d))
+    def test_no_targets(self):
+        with patch.object(app,'ask') as ask,self.assertRaises(app.Stop) as exc:
+            app.choose([])
+        ask.assert_not_called()
+        self.assertNotIn('Windows',str(exc.exception))
     def test_other_disks(self):
         for k,v in [('rm',True),('ro',True),('type','part'),('size',7999999999),('log-sec',4096),('size',2**41+1),('tran','usb'),('mountpoints',['/run/archiso/bootmnt']),('name','../sda')]:
             self.assertFalse(candidate(dict(base,**{k:v})),k)
@@ -35,7 +80,6 @@ class Check(unittest.TestCase):
         self.assertFalse(candidate(base,source='8:1'))
         self.assertFalse(candidate(base,path='/sys/devices/pci/usb1/ata1/sda'))
         self.assertFalse(candidate(dict(base,name='mmcblk0'),path='/sys/devices/platform/mmc_host/mmc/blk',typ='SD'))
-        self.assertFalse(candidate(dict(base,children=base['children'][1:])))
     def test_old_disk_too_small(self):
         for size in (8_000_000_000,16_000_000_000,app.RAW-512,app.RAW,app.RAW+app.MIB-512):
             self.assertFalse(candidate(dict(base,size=size)))
@@ -53,10 +97,13 @@ class Check(unittest.TestCase):
             struct.pack_into('<B3xB3xII',b,446+16*i,0 if i else 128,typ,start*2048,count*2048)
         with self.assertRaises(app.Stop):app.layout(b)
     def test_mount_or_swap(self):
-        for k,v in [('type','crypt'),('mountpoints',['/boot']),('ro',True),('mountpoints',['[SWAP]']),('fstype','ext4')]:
-            d=copy.deepcopy(base)
+        for k,v in [('type','crypt'),('mountpoints',['/boot']),('ro',True),('mountpoints',['[SWAP]'])]:
+            d=linux_disk()
             d['children'][1][k]=v
             self.assertFalse(candidate(d))
+        d=linux_disk()
+        del d['children'][1]['mountpoints']
+        self.assertFalse(candidate(d))
     def test_confirm(self):
         with patch.object(app.secrets,'randbelow',return_value=234567):
             for vals in [[''],['BACKUP',''],['BACKUP','LOESCHEN 333333'],['JA','LOESCHEN 334567']]:
@@ -69,6 +116,19 @@ class Check(unittest.TestCase):
                 app.choose([base])
         with patch.object(app,'ask',return_value='1'):
             self.assertEqual(app.choose([base]),base)
+    def test_abort_before_open(self):
+        d=linux_disk()
+        for answers in [[''],['1',''],['1','BACKUP',''],['1','BACKUP','LOESCHEN 334567']]:
+            # Even the correct code must fail if the disk changed after selection.
+            with (self.subTest(answers=answers),patch.object(app,'local_console'),
+                  patch.object(app.shutil,'which',return_value='tool'),patch.object(app,'authenticated'),
+                  patch.object(app,'stream'),patch.object(app,'candidates',side_effect=[[d],[dict(d,seq=5)]]),
+                  patch.object(app.secrets,'randbelow',return_value=234567),
+                  patch.object(app,'ask',side_effect=answers) as ask,patch.object(app.os,'open') as op):
+                with self.assertRaises(app.Stop):
+                    app.main()
+                self.assertEqual(ask.call_count,len(answers))
+                op.assert_not_called()
     def test_replaced(self):
         self.assertNotEqual(app.identity(base),app.identity(dict(base,seq=5)))
         with tempfile.TemporaryFile() as reg,self.assertRaises(app.Stop):

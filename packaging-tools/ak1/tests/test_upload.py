@@ -1,5 +1,7 @@
 """Simulate delayed uploads and HTTP failures without touching the network or a release."""
 from pathlib import Path
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -69,6 +71,45 @@ class Upload(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             release.ensure_asset(self.iso, self.expected)
         self.assertEqual(self.send.call_count, 4)
+
+
+class Inventory(unittest.TestCase):
+    def setUp(self):
+        # Use a synthetic release. Exercise the same inventory checks used
+        # before and after each upload without modifying any live assets.
+        assets = []
+        self.info = dict(id=release.RELEASE, tag_name=release.TAG, target_commitish=release.COMMIT,
+                         prerelease=True, draft=False, immutable=False, assets=assets)
+        baseline = []
+        def add(name, size, digest):
+            ident = len(assets) + 1
+            url = f"https://github.com/{release.REPO}/releases/download/{release.TAG}/{name}"
+            assets.append(dict(name=name, id=ident, size=size, digest=digest, state="uploaded",
+                               browser_download_url=url))
+            return [name, ident, size, digest]
+        for n in range(22):
+            baseline.append(add(f"package-{n}", 11, "sha256:" + "a"*64))
+        data = json.dumps(sorted(baseline), separators=(",", ":")).encode()
+        self.enterContext(patch.object(release, "BASE", hashlib.sha256(data).hexdigest()))
+        for name, (size, digest) in release.PREVIOUS.items():
+            add(name, size, digest)
+        self.add = add
+
+    def test_r2_is_additive(self):
+        self.assertEqual(len(release.inventory(self.info)), 24)
+        self.add(release.SIG.name, 384, "sha256:" + "b"*64)
+        self.assertEqual(len(release.inventory(self.info)), 25)
+        self.add(release.ISO.name, 2047148032, "sha256:" + "c"*64)
+        self.assertEqual(len(release.inventory(self.info)), 26)
+
+    def test_protect_previous_files(self):
+        for index in (0, 22, 23):
+            with self.subTest(index=index), patch.dict(self.info['assets'][index], digest="changed"):
+                with self.assertRaises(ValueError):
+                    release.inventory(self.info)
+        self.info['assets'].pop()
+        with self.assertRaises(ValueError):
+            release.inventory(self.info)
 
 
 class Request(unittest.TestCase):

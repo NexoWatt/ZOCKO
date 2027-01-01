@@ -1,4 +1,4 @@
-ZOCKO OS 0.12.43 Beta   /   AK1   /   Offline-Installation
+ZOCKO OS 0.12.43 Beta   /   AK1   /   Offline-Installer R2
 
 Diese ISO enthaelt die Startumgebung, den AK1-Installer und das signierte
 ZOCKO-PC-Abbild. Eine Internetverbindung ist am AK1 nicht erforderlich.
@@ -13,19 +13,23 @@ Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
 3. Am AK1 eine Tastatur anschliessen. Vom USB-Stick starten und
    "Installation vorbereiten" waehlen. ZOCKO OS braucht deaktiviertes
    Secure Boot. Bei schwarzem Bild "Einfache Grafik" versuchen.
-4. Eine neue Installation ersetzt alle Partitionen auf der ausgewaehlten
-   internen Windows-Platte. Windows, Wiederherstellung und persoenliche
-   Dateien werden dabei geloescht. Die Platte NICHT vorab formatieren.
-   Anhand Modell, Groesse und Serienende kontrollieren. Bei Unsicherheit
-   mit leerer Eingabe abbrechen. Die Loeschung erfordert zwei Bestaetigungen.
+4. Waehle die Nummer der internen Platte anhand von Modell, Groesse und
+   Serienende. Eine leere Platte eignet sich ebenso wie eine mit Linux,
+   Windows oder ZOCKO. Vorheriges Formatieren ist nicht erforderlich.
+   Die Neuinstallation ersetzt ALLE Partitionen der ausgewaehlten Platte.
+   Auch Spiele, Spielstaende und Einstellungen gehen verloren. Ungenutzte
+   Sektoren werden dabei nicht sicher ueberschrieben.
+   Mit Enter ohne Eingabe brichst du ab. Zum Bestaetigen BACKUP eingeben,
+   dann LOESCHEN mit Leerzeichen und der angezeigten sechsstelligen Zahl.
 5. Waehrend der Installation Strom und USB-Stick angeschlossen lassen.
    Nach der erfolgreichen Lesekontrolle und Speichererweiterung mit AUS
    ausschalten. Dann den Stick abziehen und von der internen Platte starten.
 
 Start, System A und System B erhalten je 5 GiB. ROMs und Spiele nutzen
 den restlichen Platz auf ZOCKODATA. Ziel sind interne SATA-, NVMe- oder
-eMMC-Laufwerke mit Windows, 512 Byte logischen Sektoren, empfohlen ab 32 GB
-bis 2 TiB. Boot von der internen Platte haengt von der Firmware ab.
+eMMC-Laufwerke mit 512 Byte logischen Sektoren, empfohlen ab 32 GB bis
+2 TiB. USB, schreibgeschuetzte und belegte Laufwerke bleiben gesperrt.
+Boot von der internen Platte haengt von der Firmware ab.
 
 Das offizielle PC-Abbild und die zugehoerige Signatur liegen in ZOCKO/.
 Die zugehoerige ISO-Signatur wird als separate .iso.sig-Datei angeboten.
