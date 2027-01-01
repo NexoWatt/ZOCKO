@@ -471,9 +471,14 @@ class KeyboardBridge(unittest.TestCase):
             page = browser.new_page()
             page.set_default_timeout(4500)
             self._mock_identity_pad(page)
-            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
-                <input id=mail type=email><input id=cell maxlength=1>
-                <script>window.accept=false; window.edits=0; cell.oninput=()=>++edits</script>"""))
+            def fixture(route):
+                if route.request.url == "https://www.xbox.com/play":
+                    return route.fulfill(content_type="text/html", body="""
+                        <iframe src="https://login.microsoftonline.com/step"></iframe>""")
+                route.fulfill(content_type="text/html", body="""
+                    <input id=mail type=email><input id=cell maxlength=1><button id=done>Done</button>
+                    <script>window.accept=false; window.edits=0; cell.oninput=()=>++edits</script>""")
+            page.route("**/*", fixture)
             page.goto("https://login.live.com.invalid/")
             self.assertFalse(page.evaluate("cell.focus();quiet()"))
             page.goto("https://account.live.com/")
@@ -483,6 +488,16 @@ class KeyboardBridge(unittest.TestCase):
             self.assertEqual(page.evaluate("[park,quiet()]"), [[], True])
             page.keyboard.press("0")
             self.assertEqual(page.evaluate("edits"), 1)
+            page.goto("https://www.xbox.com/play")
+            frame = page.frames[1]
+            self.assertTrue(frame.evaluate("cell.focus();quiet()"))
+            frame.wait_for_function("calls.filter(c=>c==='show').length===2")
+            self.assertTrue(page.evaluate("ask('frameTyping');quiet()"))
+            frame.evaluate("done.focus()")
+            frame.wait_for_function("calls.includes('frameDone')")
+            self.assertEqual(frame.evaluate("[park,hides]"), [[], 0])
+            page.evaluate("ask('frameDone');pad.axes[0]=0;pad.buttons[0].pressed=false;quiet()")
+            self.assertFalse(page.evaluate("pad.axes[0]=1;pad.buttons[0].pressed=true;quiet()"))
             browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")

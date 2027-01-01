@@ -74,7 +74,7 @@ async function fieldRequest(message,sender) {
     owner=undefined;
     if(sameFrame(frameGuard))frameGuard=undefined;
     const hidden=await keyboard({hide:true});
-    await frameHint(sender,false);
+    if(!frameGuard)await frameHint(sender,false);
     return hidden;
   }
   // Ask the isolated content script, never page JS. Do not query field values,

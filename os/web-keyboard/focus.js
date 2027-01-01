@@ -162,7 +162,7 @@
       }
       request.field = field;
       checking = request;
-      if (window !== window.top && codePage) frameGuard = true;
+      if (window !== window.top && microsoft.has(location.origin)) frameGuard = true;
       try {
         if (await chrome.runtime.sendMessage('show') === true) {
           shown = field;

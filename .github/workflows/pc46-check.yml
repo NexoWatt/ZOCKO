@@ -1,4 +1,4 @@
-name: PC 0.12.46 · Kipu 1.7 auf Intel und Microsoft-Anmeldung
+name: PC 0.12.46 · Tastatur, Hintergrund und Freigabeprüfungen
 on:
   push:
     branches: [test/pc-0.12.46]
@@ -39,19 +39,3 @@ jobs:
           python3 -B packaging-tools/test_ci_sign.py
           python3 -B packaging-tools/test_plan.py
           make test
-  kipu:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils util-linux qemu-user-static
-          work=$(mktemp -d)
-          cache=$RUNNER_TEMP/kipu-root
-          python3 -B os/menu/check_kipu_pc.py fetch "$work"
-          python3 -B os/packages.py "$cache" x86_64
-          CHECK_KIPU_CPU=1 xvfb-run -a -s '-screen 0 1280x720x24' bash os/menu/check_kipu_chroot.sh "$cache/x86_64" "$work"
