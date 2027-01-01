@@ -157,6 +157,34 @@ class AudioTests(unittest.TestCase):
         self.assertTrue(audio.startup())
         self.assertEqual(self.default, self.speakers["name"])
 
+    def test_pc_inactive_hdmi_stays_selectable_after_test_tone(self):
+        self.pc_card()
+        before = self.status()["outputs"]
+        self.assertTrue(any(out["hdmi"] for out in before))
+        after = audio.request(dict(action="audio-test"))
+        self.assertEqual(before, after["outputs"])
+        self.assertEqual(self.default, self.speakers["name"])
+        self.speakers["mute"] = True
+        self.assertEqual(before, audio.request(dict(action="audio-test"))["outputs"])
+
+    def test_pc_second_hdmi_only_if_first_is_clearly_disconnected(self):
+        for state in ("availability unknown", "available", "not available"):
+            with self.subTest(state=state):
+                card = self.pc_card()
+                old = "output:hdmi-stereo+input:analog-stereo"
+                card["active_profile"] = old
+                card["profiles"][old] = dict(available=state != "not available")
+                card["ports"]["hdmi-output-0"] = dict(availability=state, profiles=[old])
+                self.default = self.monitor["name"].replace("-extra1", "")
+                self.sinks = [dict(self.monitor, name=self.default, active_port="hdmi-output-0",
+                                   ports=[dict(name="hdmi-output-0", availability=state)])]
+                self.assertTrue(audio.startup())
+                if state == "not available":
+                    self.assertEqual(self.default, self.monitor["name"])
+                    self.assertEqual(card["active_profile"], "output:hdmi-stereo-extra1+input:analog-stereo")
+                else:
+                    self.assertEqual(card["active_profile"], old)
+
     def test_pc_explicit_selection_restores_an_inactive_hdmi_after_reboot(self):
         for attempt in range(2):
             card = self.pc_card(status="availability unknown")

@@ -97,6 +97,7 @@ test: ui
 	python3 -B os/menu/check.py .
 	python3 -B os/menu/test_player_slots.py
 	node os/menu/test_players.js
+	node os/menu/test_menu_input.js
 	python3 -B os/menu/test_pad_measure.py
 	python3 -B os/menu/test_audio_output.py
 	python3 -B os/extra-cores/test_cores.py

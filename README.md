@@ -10,6 +10,10 @@
 
 **PC und Pi 5** · Mehr Bluetooth-, WLAN- und LAN-Adapter erhalten die passende Firmware. Auf dem PC kommen zusätzliche Grafik- und Audiofirmware sowie Realtek-Kartenleser beim Systemstart hinzu. Für ein bestehendes ZOCKO OS genügt **System → Konsole → Softwareupdate → Beta**.
 
+**HDMI am PC** · ZOCKO kann jetzt den HDMI-Ausgang aktivieren, auch wenn die Soundkarte zunächst auf Analog steht. Wähle bei Bedarf **System → Geräte → Tonausgabe → HDMI** und dann **Testton**.
+
+**Start und Steuerung** · Der PC zeigt das Standbild früher, sobald die grafische Oberfläche bereit ist. Bei niedriger Bildrate fragt das aktive Konsolenmenü kurze Tastendrücke auch zwischen zwei Bildern ab.
+
 **Xbox Cloud** · Auch wenn die Seite ein Cookie-Fenster erst später einblendet, kannst du mit dem linken Stick und A oder Kreuz selbst auswählen.
 
 ## Bedienung und Grafik

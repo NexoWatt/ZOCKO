@@ -1161,7 +1161,8 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('focusin',e=>{if(!Retro.active&&e.target.matches('button,#stage input[type=search]')&&!e.target.closest('footer'))choose(e.target,false)});
 const controller=ZPad.create({android:!!android,down:keyDown,up:keyUp,dialog,close,show,
- isGame:()=>!!Retro.active||!!window.jetInput||portal.game(),isTest:()=>testing});
+ isGame:()=>!!Retro.active||!!window.jetInput||portal.game(),isTest:()=>testing,
+ isMenu:()=>modal.hidden&&!previewsPaused});
 window.padKey=(key,profile)=>controller.input(key,true,profile);
 window.padKeyUp=(key,profile)=>controller.input(key,false,profile);
 let refreshTimer;

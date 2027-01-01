@@ -135,6 +135,10 @@ def _pc_profiles(outputs):
                 or not re.fullmatch(r"(?:off|output:[\w.-]+(?:\+input:[\w.-]+)?|input:[\w.-]+)", active)):
             continue
         capture = active[active.index("input:"):] if "input:" in active else ""
+        old_ports = [p for key, p in ports.items() if re.fullmatch(r"hdmi-output-[0-9]{1,2}", key)
+                     and isinstance(p, dict) and active in (p.get("profiles") or ())]
+        disconnected = (active.startswith("output:hdmi-stereo") and len(old_ports) == 1
+                        and old_ports[0].get("availability") in ("no", "not available", "unavailable"))
         for port, details in ports.items():
             hdmi = bool(re.fullmatch(r"hdmi-output-[0-9]{1,2}", port))
             analog = port in ("analog-output-speaker", "analog-output-lineout",
@@ -162,7 +166,8 @@ def _pc_profiles(outputs):
                 # Leave the port choice inside that profile to PulseAudio.
                 choices[device] = dict(id=_token(device), name=label, hdmi=hdmi,
                                        available=state in ("available", "yes"), device=device, owner=owner,
-                                       card=name, old=active, profile=profile, port=port if hdmi else None)
+                                       card=name, old=active, disconnected=disconnected,
+                                       profile=profile, port=port if hdmi else None)
     return list(choices.values())
 
 
@@ -215,7 +220,7 @@ def _pc_target(outputs, current, preferred, tried):
         candidates = [o for o in outputs + _pc_profiles(outputs) if o["hdmi"] and o["available"]]
         if len(candidates) == 1 and "old" in candidates[0] and not (
                 candidates[0]["old"].startswith("output:analog-stereo") or
-                (not outputs and candidates[0]["old"] == "off")):
+                (not outputs and (candidates[0]["old"] == "off" or candidates[0]["disconnected"]))):
             return current
     if len(candidates) != 1:
         return None
@@ -229,6 +234,8 @@ def _pc_target(outputs, current, preferred, tried):
 
 
 def _reply(outputs=(), current=None, *, error="", message=""):
+    if not error or outputs:
+        outputs = list(outputs) + _pc_profiles(outputs)
     current = current or {}
     if not current and not error:
         message = ("Wähle einen Audioausgang." if outputs else
@@ -380,7 +387,7 @@ def intro(start_at):
                         "--stream-name=ZOCKO", "--raw", "--format=s16le",
                         "--channels=2", f"--rate={rate}", "--latency-msec=50"]
                 sp.run(args, input=bytes(round(rate * lead) * 4) + cue,
-                       stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=7)
+                       stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=8)
                 return True
             if attempt < 14:
                 time.sleep(.14)
@@ -418,7 +425,7 @@ def request(data):
             # USB or Bluetooth default must not change when opening settings.
             if PI.is_file() and not any(o["hdmi"] for o in outputs) and _enable_pi_hdmi():
                 outputs, current = _snapshot()
-            return _reply(outputs + _pc_profiles(outputs), current)
+            return _reply(outputs, current)
         if action == "audio-select":
             target = next((out for out in outputs if out["id"] == data["id"]), None)
             if not target:
@@ -439,7 +446,7 @@ def request(data):
                 _remember(current["id"])
             except OSError:
                 return _reply(outputs, current, message="Ausgang aktiv. Die Auswahl konnte nicht gespeichert werden.")
-            return _reply(outputs + _pc_profiles(outputs), current, message="Audioausgang gewählt.")
+            return _reply(outputs, current, message="Audioausgang gewählt.")
         if not current:
             return _reply(outputs, current, error="Wähle zuerst einen verfügbaren Audioausgang.")
         if action == "audio-test":

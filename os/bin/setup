@@ -75,7 +75,27 @@ for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_
   modprobe "$m" 2>/dev/null || :
 done
 [ ! -x /usr/lib/zocko/deck-setup ] || /usr/lib/zocko/deck-setup
-udevadm settle --timeout=10 || :
+# An unrelated USB or network probe must not hold up an already usable
+# PC display for the full coldplug budget. Never speed through software
+# framebuffers, missing sound cards, or a display still changing drivers.
+pc_display_ready() {
+  [ "$(uname -m)" = x86_64 ] || return 1
+  for control in /dev/snd/controlC*; do
+    [ -c "$control" ] || return 1
+    break
+  done
+  for output in /sys/class/drm/card*-*/status; do
+    [ -r "$output" ] && grep -qsx connected "$output" || continue
+    card=${output%/*}; card=${card##*/}; card=${card%%-*}
+    [ -c "/dev/dri/$card" ] || continue
+    driver=$(readlink "/sys/class/drm/$card/device/driver" 2>/dev/null) || continue
+    case "${driver##*/}" in i915|xe|amdgpu|radeon|nouveau) return 0;; esac
+  done
+  return 1
+}
+budget=10
+if pc_display_ready; then budget=2; fi
+udevadm settle --timeout="$budget" || :
 # Use BlueZ's faster Classic page scan on AC-only PCs as on Pi 5. Keep
 # battery-powered PCs on their default. /etc is a volatile copy in /run.
 if [ "$(uname -m)" = x86_64 ] && ! grep -qsx Battery /sys/class/power_supply/*/type; then

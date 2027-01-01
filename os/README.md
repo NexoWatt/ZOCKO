@@ -352,12 +352,16 @@ erneuten Ton aus.
 
 ### Tonausgabe am Fernseher
 
-1. Schalte den Fernseher vor dem Pi ein und wähle den richtigen HDMI-Eingang. Für den ersten Test empfiehlt sich HDMI 0 neben der USB-C-Strombuchse.
+1. Schalte den Fernseher vor der Konsole ein und wähle den richtigen HDMI-Eingang. Am Pi empfiehlt sich HDMI 0 neben der USB-C-Strombuchse.
 2. Öffne **System → Geräte → Tonausgabe**. Wähle den zum Kabel passenden HDMI-Ausgang. Falls ein USB-Controller zusätzlich als Audiogerät auftaucht, kannst du den Fernseher als bevorzugten Ausgang speichern.
 3. Hebe bei Bedarf die Stummschaltung auf und stelle eine niedrige Lautstärke ein. Wähle **Testton**. Du hörst die kurze Startsequenz. Der Test funktioniert auch bei deaktiviertem Startton.
 4. Bei einem fehlenden Ausgang wähle **Neu suchen**. Wenn am Fernseher nichts ankommt, prüfe die Lautstärke am TV und starte mit eingestecktem HDMI-Kabel neu. Bereits laufende Spiele können beim alten Ausgang bleiben. Beende sie vollständig und öffne sie erneut.
 
-Auf dem PC prüft ZOCKO während der Startanimation erneut, ob der gewählte Ausgang bereit ist. Ein kurzer stiller Vorlauf im selben Audiostream gibt HDMI Zeit zum Aufwachen. Ist der gespeicherte Anschluss noch nicht bereit, bleibt das Logo stumm. Wähle den HDMI-Ausgang einmal ausdrücklich unter **System → Geräte → Tonausgabe** und prüfe den Testton. Das frühe Standbild vor der Animation bleibt stumm.
+Am PC kann ZOCKO auch ein inaktives HDMI-Stereoprofil der internen Soundkarte anbieten. Ist genau ein Fernseher erkannt und kein anderer Ausgang gespeichert, kann ZOCKO von der ungenutzten internen Lautsprecherausgabe auf HDMI wechseln. Wähle bei mehreren Ausgängen den Fernseher unter **System → Geräte → Tonausgabe** und dann **Testton**. So speicherst du den Anschluss auch für den nächsten Start. Das frühe Standbild bleibt stumm. Bei **Animation mit Ton** gibt ein stiller Vorlauf dem Fernseher Zeit zum Aufwachen.
+
+Beim PC erscheint das Standbild beim Start der grafischen Oberfläche bereits während der Audiovorbereitung. Die Wartezeit im BIOS oder UEFI vor dem ersten Startbild bleibt davon unabhängig. Ziehe einen nicht mehr benötigten Installationsstick bei ausgeschaltetem PC ab.
+
+Im aktiven Konsolenmenü fragt ZOCKO bei langsamer Bildfolge ein angeschlossenes Pad zusätzlich zwischen zwei Bildern ab. Diese Abfrage pausiert bei Spielen und bei Fokusverlust.
 
 Der Pi bevorzugt beim Start die gespeicherte Ausgabe und sonst einen angeschlossenen HDMI-Ausgang. ZOCKO hebt eine Stummschaltung nie automatisch auf. Die Meldung nach dem Testton bestätigt die Wiedergabe durch den Audiodienst. Sie kann weder das Kabel noch die Lautsprecher prüfen.
 

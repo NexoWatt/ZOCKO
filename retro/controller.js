@@ -63,7 +63,7 @@
    }catch{}
    return [];
  }
- function create({android,down,up,dialog,close,show,isGame=()=>false,isTest=()=>false}){
+ function create({android,down,up,dialog,close,show,isGame=()=>false,isTest=()=>false,isMenu=()=>false}){
    const slots=new Map();
    const webPads=!android&&typeof navigator.getGamepads==='function';
    let last=null,wizard=null,repeat=null,frame=null,asleep=true;
@@ -254,9 +254,7 @@
      for(const raw of [...d.held.keys()])if(!keys.has(raw))lift(d,raw);
      for(const raw of keys)press(d,raw);
    }
-   function poll(){
-     if(asleep)return;
-     frame=requestAnimationFrame(poll);
+   function samplePads(){
      let list;
      try{list=Array.from(navigator.getGamepads()||[])}catch{list=[]}
      const present=new Set();
@@ -273,9 +271,36 @@
        readPad(d,pad);
      });
      for(const [slot,d] of slots)if(d.web&&!present.has(slot))disconnect(slot);
+     return present.size;
+   }
+   let lastFrame=null,between=null;
+   function cancelBetween(){
+     if(between!==null)clearTimeout(between);
+     between=null;
+   }
+   function menuVisible(){
+     return !asleep&&!wizard&&!document.hidden&&document.hasFocus?.()!==false&&
+       typeof window.zockoMenuPad==='function'&&isMenu()&&!isTest()&&!isGame();
+   }
+   function poll(stamp){
+     if(asleep)return;
+     cancelBetween();
+     frame=requestAnimationFrame(poll);
+     const slow=lastFrame!==null&&stamp-lastFrame>=24;
+     lastFrame=stamp;
+     // At 30 Hz a quick tap can fall entirely between paints. Take at
+     // most one extra sample on slow OS menus, sharing the held-key map.
+     // A normal frame cancels the timer, and games keep their own pacing.
+     if(samplePads()&&slow&&menuVisible()){
+       between=setTimeout(()=>{
+         between=null;
+         if(menuVisible())samplePads();
+       },16);
+     }
    }
    function blur(){
      asleep=true;
+     cancelBetween();lastFrame=null;
      if(frame!==null){cancelAnimationFrame(frame);frame=null}
      release();
    }
