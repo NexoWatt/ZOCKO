@@ -346,6 +346,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.48 · PC-Kühlung und Leerlauf**\n\n"
+           "- **System → Konsole → Spiele-Boost → CPU-Lüfter** · Zeigt CPU-Temperatur und eine verfügbare Lüfterdrehzahl. Die Zusatzkühlung lässt sich unabhängig vom CPU-Boost aktivieren.\n"
+           "- **Kompatible PCs** · Bei passender ACPI-Steuerung kann ZOCKO ab 60 °C eine Zwischenstufe und ab 70 °C die höchste Stufe anfordern. Die Automatik kann die Anforderung ändern. Ohne sichere Zuordnung bleibt sie allein zuständig.\n"
+           "- **Leerlauf** · Weniger Abfragen ohne verbundenes Pad. Mit Controller bleibt die schnelle Eingabe aktiv.\n"
+           "- **Teststand** · Sensoren, Lüfter und Controller wurden simuliert. Die Unterstützung hängt vom Board und der Firmware ab.\n"
+           if tag == "v0.12.48" else "")
         + ("\n\n**ZOCKO OS 0.12.47 · HDMI, Controller und Gerätetreiber**\n\n"
            "- **PC und Pi 5** · Aktualisiere unter **System → Konsole → Softwareupdate → Beta**. Bestehende Installationen brauchen keine neue ISO.\n"
            "- **Bluetooth** · Bereits gekoppelte und freigegebene Pads normal einschalten. ZOCKO wartet beim Start kurz auf den Funkadapter und gibt einem gerade verlorenen Spieler Vorrang vor schlafenden Pads.\n"

@@ -47,3 +47,37 @@ jobs:
           python3 -B packaging-tools/test_plan.py
           make test-java
           make test
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
+          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
+      - run: |
+          set -euo pipefail
+          make ui
+          python3 -B - "${{ matrix.suite }}" <<'PY'
+          import sys,shlex,subprocess
+          from pathlib import Path
+          text=Path("Makefile").read_text()
+          commands=[]
+          for group in ("test-ui","test-store"):
+              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
+                  if line.strip() and line.strip() not in commands:
+                      assert line.startswith("\t")
+                      commands.append(line.strip())
+          for cmd in commands[int(sys.argv[1])::8]:
+              print(cmd,flush=True)
+              subprocess.run(["bash","-ec",cmd],check=True)
+          PY
