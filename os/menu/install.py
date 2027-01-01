@@ -46,7 +46,10 @@ def backend(text):
         game_graphics.set_launcher(sys.modules[__name__])
         self.deck = zocko_deck.SteamSetup(sys.modules[__name__])
         self.steam_link = SteamAccount(Path.home()/".config/zocko", zocko_deck.open_steam_page)
-        zocko_os.start_bluetooth()''')
+        zocko_os.start_bluetooth()
+        if zocko_os.OS_ID.is_file():
+            import hdmi_test
+            hdmi_test.pc_default()''')
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',

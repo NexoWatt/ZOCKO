@@ -352,7 +352,8 @@ class KeyboardBridge(unittest.TestCase):
             page.set_default_timeout(4500)
             self._mock_keyboard(page)
             page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
-                <div id=catalogue></div><div id=cookie-banner></div>
+                <style>.masked{display:none}</style>
+                <div id=catalogue></div><div id=holder><div id=cookie-banner></div></div>
                 <div role=dialog><button>Chat</button></div>
                 <script>
                   window.choices = [];
@@ -387,6 +388,18 @@ class KeyboardBridge(unittest.TestCase):
                 page.wait_for_function("calls.length===4")
                 self.assertEqual(page.evaluate("calls"), ["dialog","dismissed"]*2)
                 self.assertEqual(page.evaluate("park"), ["zocko-dialog-park","zocko-dialog-resume"]*2)
+                # The holder is outside the banner. Showing or hiding only it
+                # must switch controls without a focus event or a new button.
+                page.evaluate("holder.hidden=true;mount()")
+                page.wait_for_timeout(220)
+                self.assertEqual(page.evaluate("calls.length"), 4)
+                for count, change in enumerate(("holder.hidden=false", "holder.className='masked'",
+                                                "holder.className=''", "holder.style.display='none'"), 5):
+                    page.evaluate(change)
+                    page.wait_for_function(f"calls.length==={count}")
+                self.assertEqual(page.evaluate("calls"), ["dialog","dismissed"]*4)
+                self.assertEqual(page.evaluate("park"), ["zocko-dialog-park","zocko-dialog-resume"]*4)
+                self.assertEqual(page.evaluate("choices"), ["Ablehnen"])
             browser.close()
 
     def _mock_identity_pad(self, page):

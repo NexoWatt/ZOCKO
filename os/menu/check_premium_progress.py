@@ -3,12 +3,13 @@ import os
 
 from playwright.sync_api import sync_playwright
 from check_system import PAGE, URL
+from ui_probe import configure_waits
 from check_premium import PACK
 
 
 def check(browser):
     page = browser.new_page(viewport=dict(width=1280, height=720))
-    page.set_default_timeout(12000)
+    probe = configure_waits(page, timeout=12000)
     errors, requests, profiles = [], [], []
     game, pc = 'demo:lichtspur', 'zlocal:native:wesnoth'
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -88,10 +89,10 @@ def check(browser):
         page.locator('[data-action="page:1"]').first.click()
         page.locator('main [data-item="'+game+'"]').first.click()
         page.locator('#console').wait_for()
-        page.wait_for_function('()=>window.playingGB.memory.memoryBytes[0xc006]>0')
+        probe('()=>window.playingGB.memory.memoryBytes[0xc006]>0')
 
     def moves(n):
-        page.wait_for_function("""n=>{
+        probe("""n=>{
           const m=window.playingGB.memory.memoryBytes;
           return m[0xc004]===n*2&&m[0xc005]===0;
         }""",arg=n)
@@ -198,7 +199,7 @@ def check(browser):
     page.reload()
     page.locator('.play-hub [data-action="premium:quick:pc:'+pc+'"]').wait_for()
     pad("a")
-    page.wait_for_function("()=>JSON.parse(localStorage['zocko.player.1.achievements']).done.includes('pc')")
+    probe("()=>JSON.parse(localStorage['zocko.player.1.achievements']).done.includes('pc')")
     assert requests == [dict(action="native-play",id="wesnoth")]
     store()
     choose("awards")

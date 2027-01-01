@@ -1,2 +1,4 @@
 linux-rpi mesa-vulkan-broadcom
 bubblewrap
+linux-firmware-intel linux-firmware-mediatek linux-firmware-qca
+linux-firmware-rtl_nic linux-firmware-rtlwifi linux-firmware-rtw88 linux-firmware-rtw89

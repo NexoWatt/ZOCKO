@@ -8,6 +8,7 @@ import zocko_os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import install
+from ui_probe import wait_for_probe
 
 URL = "http://127.0.0.1:38764/" + "a" * 32 + "/"
 PAD = "01:23:45:67:89:AB"
@@ -260,7 +261,7 @@ def check(browser, source):
             delete document.hasFocus;
             window.dispatchEvent(new Event('focus'));
         }""")
-        page.wait_for_function('() => padReads>0')
+        wait_for_probe(page, '() => padReads>0')
         page.evaluate("delete navigator.getGamepads")
 
     button("usb").wait_for()
@@ -582,7 +583,7 @@ def check(browser, source):
     players[:]=original[:1]
     page.reload()
     page.locator('[data-action="page:3"]').first.wait_for()
-    page.wait_for_function("""()=>{
+    wait_for_probe(page, """()=>{
         const pad={id:'Gamepad (Vendor: 1234 Product: 5678)'};
         const master={id:'Xbox (Vendor: 045e Product: 028e)'};
         return !zockoMenuPad(pad,[pad,master]) && zockoMenuPad(master,[pad,master]);
@@ -598,7 +599,7 @@ def check(browser, source):
         const pad={id:'PS4 (Vendor: 054c Product: 09cc)'};
         return zockoMenuPad(pad,[pad]);
     }""")
-    page.wait_for_function("""()=>{
+    wait_for_probe(page, """()=>{
         const pad={id:'Xbox (Vendor: 045e Product: 028e)'},master={id:'PS4 (Vendor: 054c Product: 09cc)'};
         return zockoMenuPad(master,[pad,master]) && !zockoMenuPad(pad,[pad]);
     }""")
@@ -637,13 +638,13 @@ def check(browser, source):
     page.evaluate("localStorage.removeItem('zocko.osPadReady')")
     assert marker["ready"]
     page.reload()
-    page.wait_for_function("() => localStorage.getItem('zocko.osPadReady')==='true'")
+    wait_for_probe(page, "() => localStorage.getItem('zocko.osPadReady')==='true'")
     assert not panel.count()
     marker["ready"]=False
     page.evaluate("localStorage.removeItem('zocko.osPadReady')")
     state["devices"]=[dict(pad, paired=True, connected=False, kind="pad")]
     page.reload()
-    page.wait_for_function("() => localStorage.getItem('zocko.osPadReady')==='true'")
+    wait_for_probe(page, "() => localStorage.getItem('zocko.osPadReady')==='true'")
     assert not panel.count() and marker["ready"]
     state["devices"]=[]
     marker["ready"]=False
@@ -797,7 +798,7 @@ def check(browser, source):
                 page.set_viewport_size(dict(width=w, height=h))
                 # Wait for the application's own resize handler. A locator
                 # click or focus() here could hide a broken scroll position.
-                page.wait_for_function("""([width,key])=>{
+                wait_for_probe(page, """([width,key])=>{
                   const b=document.querySelector('#bt-body button.sel');
                   if(innerWidth!==width||b?.dataset.action!==key)return false;
                   const r=b.getBoundingClientRect(), body=b.closest('#bt-body').getBoundingClientRect();
@@ -894,7 +895,7 @@ def check(browser, source):
     for width,height in ((1280,720),(640,320),(320,568),(1920,1080)):
         page.set_viewport_size(dict(width=width,height=height))
         check_panel(panel)
-        page.wait_for_function("""()=> {
+        wait_for_probe(page, """()=> {
             const el=document.querySelector('#bt-feedback .bt-error');
             const r=el.getBoundingClientRect();
             return el.textContent.includes('fehlgeschlagen') &&

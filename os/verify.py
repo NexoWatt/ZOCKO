@@ -22,22 +22,52 @@ def verify_pc_hardware(src, work, kernel):
         path, deps = line.split(":")
         if all((kernel / part).is_file() for part in [path, *deps.split()]):
             available.add(module(path))
-    required = {"xe", "snd_hda_intel", "snd_hda_codec_hdmi", "snd_hda_codec_intelhdmi",
+    required = {"xe", "radeon", "ath12k", "snd_hda_scodec_cs35l41",
+                "snd_hda_intel", "snd_hda_codec_hdmi", "snd_hda_codec_intelhdmi",
                 "snd_hda_codec_atihdmi", "snd_hda_codec_nvhdmi", "snd_sof_pci", "snd_usb_audio",
                 "e1000e", "igc", "r8169", "r8152", "iwlwifi", "ath10k_pci", "xpad", "usbhid"}
     if required - available:
         raise ValueError(f"PC drivers missing after compaction: {sorted(required - available)}")
     early = {module(p).partition("_")[2] for p in (work / "initrd/mods").glob("*.ko") if p.stat().st_size}
     boot = {"vmd", "nvme", "ahci", "mmc_block", "sdhci_acpi", "sdhci_pci", "xhci_pci",
+            "rtsx_pci_sdmmc", "rtsx_usb_sdmmc",
             "usb_storage", "uas", "sd_mod", "cec", "mc", "rc_core"}
     if boot - builtins - early:
         raise ValueError(f"PC boot drivers missing: {sorted(boot - builtins - early)}")
     firmware = src / "lib/firmware"
     for pattern in ("intel/sof/*.ri", "intel/sof-tplg/*.tplg", "ath10k/**/firmware*.bin.zst",
-                    "intel/iwlwifi/*.ucode.zst", "rtl_nic/*.fw.zst"):
+                    "intel/iwlwifi/*.ucode.zst", "rtl_nic/*.fw.zst",
+                    "iwlwifi-3945-2.ucode.zst", "iwlwifi-4965-2.ucode.zst", "iwlwifi-6000-4.ucode.zst",
+                    "ath12k/WCN7850/*/amss.bin.zst", "radeon/*.bin.zst", "cirrus/*.wmfw.zst",
+                    "rs9113_wlan_qspi.rps.zst"):
         if not any(p.is_file() and p.stat().st_size for p in firmware.glob(pattern)):
             raise ValueError(f"PC firmware missing after compaction: {pattern}")
     print("x86_64 storage, USB, display audio, SOF and network drivers OK")
+
+
+def verify_adapters(src, kernel):
+    """Check actual USB/PCI game console peripherals on both Alpine targets."""
+    drivers = {"xpad", "usbhid", "hid_steam", "snd_usb_audio", "asix", "ax88179_178a",
+               "r8152", "r8169", "iwlwifi", "mt7921u", "mt7925u", "rtl8xxxu", "rtl8192cu",
+               "rtw88_usb", "rt2800usb", "ath9k_htc", "ath6kl_usb"}
+    if src.name == "aarch64":
+        drivers.update({"vc4", "v3d", "snd_soc_hdmi_codec", "brcmfmac", "macb", "pwm_fan"})
+    def module(path):
+        return Path(path).name.split(".ko")[0].replace("-", "_")
+    available = {module(p) for p in (kernel / "modules.builtin").read_text().splitlines()}
+    for line in (kernel / "modules.dep").read_text().splitlines():
+        path, deps = line.split(":")
+        if module(path) in drivers and all((kernel / part).is_file() for part in [path, *deps.split()]):
+            available.add(module(path))
+    if drivers - available:
+        raise ValueError(f"{src.name} missing peripheral drivers: {sorted(drivers - available)}")
+    for pattern in ("rt2870.bin.zst", "ath9k_htc/htc_9271-*.fw.zst", "ath6k/AR6004/**/*fw*.zst",
+                    "rtlwifi/rtl8192cufw*.bin.zst", "rtl_nic/rtl8153*.fw.zst",
+                    "rtw88/rtw8822c_fw.bin.zst", "rtw89/rtw8852b_fw*.bin.zst",
+                    "mediatek/WIFI_RAM_CODE_MT7961_1.bin.zst", "intel/iwlwifi/*.ucode.zst"):
+        if not any(f.is_file() and f.stat().st_size for f in (src / "lib/firmware").glob(pattern)):
+            raise ValueError(f"{src.name} missing network firmware: {pattern}")
+    print(src.name, "Gamepads, USB audio, Ethernet and wireless adapters OK")
 
 
 def verify_kipu(src, work):
@@ -171,6 +201,7 @@ if src.name == "aarch64":
         assert (src / "usr/share/zocko/linux" / helper).read_bytes() == (Path(__file__).parent / helper).read_bytes()
 graphics = {"vc4", "v3d", "vcio", "pwm-fan"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
+verify_adapters(src, kernel)
 if src.name == "x86_64":
     verify_pc_hardware(src, work, kernel)
     free = slots.PARTS[1][1] * slots.MIB - (work / "rootfs").stat().st_size

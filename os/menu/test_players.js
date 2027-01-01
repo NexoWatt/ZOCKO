@@ -68,5 +68,52 @@ async function check() {
   assert(!allowed(two,both));
   assert(!allowed(two,remaining));
   assert.equal(pending.length,0);
+
+  // During a quick handover the browser can still expose the previous
+  // radio node with the same VID/PID as the new USB master. Neither the
+  // menu nor the activity indicator can safely guess from that list.
+  now += 2100;
+  seats.set([{...second,slot:1,bus:3}]);
+  assert(!allowed(one,both));
+  assert(!allowed(two,both));
+  assert.equal(seats.activeIds(both).size,0);
+  assert.equal(pending.length,1);
+  pending.shift()({ok:true, players:[{...second,slot:1,bus:3}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert(allowed(two,remaining));
+
+  // At startup Chromium may have a pad before Linux publishes its seat.
+  // Keep the first browser pad usable, but recover the real master even
+  // if the browser never delivers another connection event.
+  now += 2100;
+  seats.set([]);
+  two.axes=[0,0];
+  assert(allowed(one,both));
+  assert(!allowed(two,both));
+  assert.equal(pending.length,0);
+  one.buttons=[{pressed:true}];
+  for(let i=0;i<60;i++)assert(allowed(one,both));
+  assert.equal(pending.length,1);
+  pending.shift()({ok:true, players:[]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert(allowed(one,both));
+  assert.equal(pending.length,0);
+  now += 2100;
+  assert(allowed(one,both));
+  assert.equal(pending.length,1);
+  pending.shift()({ok:true, players:[{...first,slot:2},{...second,slot:1,bus:3}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert(!allowed(one,both));
+  assert(allowed(two,both));
+
+  // The wired Xbox must work before the matching Pro bridge is exposed.
+  const xbox={id:'Xbox (Vendor: 045e Product: 028e)'};
+  const pro={id:'ZOCKO Pro Controller 10 (Vendor: 045e Product: 028e)'};
+  const usb={...first,vendor:0x045e,product:0x028e,bus:3,order:1};
+  seats.set([usb,{...usb,id:'two',slot:2,order:0,kind:'pro',proxy:'ZOCKO Pro Controller 10',wireless:true}]);
+  assert(allowed(xbox,[port,xbox]));
+  assert(allowed(xbox,[pro,port,xbox]));
+  assert(!allowed(pro,[pro,port,xbox]));
+  assert.equal(pending.length,0);
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

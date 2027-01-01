@@ -1,4 +1,4 @@
-"""Optional Pi 5 and PC HDMI trial, owned by the unprivileged X11 launcher.
+"""PC HDMI default and optional Pi 5 and PC trials in the unprivileged X11 launcher.
 
 The launcher and X server share a session lifetime. Never save a mode to disk
 or accept an output, mode, frequency or command from the web client.
@@ -204,6 +204,54 @@ def _start(before, target):
     # leaving the timer armed if X11 is temporarily unresponsive.
     _restore()
     return dict(ok=False, error=_ERROR)
+
+
+def _linked_screen():
+    raw = _run("--query", "--verbose")
+    screen = _parse(raw)
+    if screen:
+        output = next((part for part in re.split(r"(?m)^(?=\S)", raw)
+                       if part.startswith(screen.connector + " connected ")), "")
+        if re.search(r"(?m)^[ \t]*link-status: Good[ \t]*$", output):
+            return screen
+    return None
+
+
+def pc_default():
+    """Prefer Full HD on one verified PC TV before starting the browser.
+
+    Never force a modeline, downclock a high-refresh display or stretch an
+    ultrawide panel. The existing HDMI menu can restore the original mode.
+    """
+    if (os.uname().machine != "x86_64" or os.getuid() != 1000 or os.geteuid() != 1000
+            or os.getenv("XDG_SESSION_TYPE") != "x11" or os.getenv("DISPLAY") != ":0"):
+        return False
+    try:
+        with _lock:
+            if _trial:
+                return False
+            before = _linked_screen()
+            if not before:
+                return False
+            w, h, hz = before.modes[before.current]
+            if (w, h) == (1920, 1080) and hz in (60.0, 59.94):
+                return True
+            if (w, h) not in ((1280, 720), (1920, 1080), (2560, 1440),
+                              (3200, 1800), (3840, 2160), (7680, 4320)):
+                return False
+            target = _target(before, allow_pc_upgrade=True)
+            if not target or not _start(before, target).get("ok"):
+                return False
+            # Check the active connector after the modeset. Keep the watchdog
+            # armed for command failures, hotplug and failed link training.
+            if _linked_screen() != target or time.monotonic() >= _trial.deadline:
+                _restore()
+                return False
+            _trial.kept = True
+            _trial.timer.cancel()
+            return True
+    except (*_FAILED, RuntimeError):
+        return False
 
 
 def request(data):

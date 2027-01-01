@@ -111,8 +111,9 @@ const osPlayers=(()=>{
      // Before Chromium exposes the virtual pad, the wired Xbox can be
      // the only visible XInput device. Do not mask it during that interval.
      const candidates=same.length<peers.length?peers.filter(p=>!p.proxy):peers;
-     if(strict&&same.length!==candidates.length)return false;
-     if(!candidates.includes(master)||same.length<candidates.length)return false;
+     // A recycled browser index can expose both the old and new pad
+     // briefly. Ranking by index then gives the old pad menu control.
+     if(!candidates.includes(master)||same.length!==candidates.length)return false;
      return pad===same[candidates.filter(p=>p.order<master.order).length];
    }
    // A translated ID is unambiguous only with one gamepad on both sides.
@@ -127,17 +128,19 @@ const osPlayers=(()=>{
  window.zockoMenuPad=(pad,list)=>{
    if(output(pad))return false;
    if(list.some(output))list=list.filter(p=>!output(p));
-   if(matchesPlayer(pad,list,players.find(p=>p.slot===1)))return true;
-   // Some pads emit no browser disconnect. Recheck on a real menu gesture,
-   // including left-stick navigation. Ignore drift and unmapped triggers
-   // resting at -1 on later axes. Only the OS may reassign player 1.
+   const master=players.find(p=>p.slot===1);
+   const accepted=matchesPlayer(pad,list,master);
+   if(accepted&&master)return true;
+   // Recover missed hotplug events on a real gesture, even on the first
+   // browser pad we're accepting while the OS inventory is empty. Ignore
+   // drift and unmapped triggers resting at -1 on later axes.
    const now=performance.now();
    if(now>retry&&connected(pad)&&(pad.buttons?.some(b=>b?.pressed)||
       Math.abs(pad.axes?.[0])>.60||Math.abs(pad.axes?.[1])>.60)){
      retry=now+2000;
      refresh();
    }
-   return false;
+   return accepted;
  };
  // The player overview observes held inputs only. Do not send menu keys,
  // rescan Bluetooth or guess a seat if identical pads are still appearing.

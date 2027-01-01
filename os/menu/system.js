@@ -275,7 +275,7 @@ const osPcGraphics=(()=>{
  function settings(){
    const rows=[
      ['os:pc-3d','3D-Test','1080p oder 720p'],
-     ['os:hdmi-status','HDMI','Auflösung testen'],
+     ['os:hdmi-status','HDMI','Standard 1080p · 60 Hz bei passendem TV'],
      ['quality:list','Spielprofile','Grafik pro Spiel'],
      ['quality:open','Gameplay','Leistung und FPS']
    ];
@@ -442,7 +442,7 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.46';
+   const version='0.12.47';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+

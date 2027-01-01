@@ -131,6 +131,69 @@ class LogoTest(unittest.TestCase):
             path.write_text('silent\ninvalid')
             self.assertEqual(boot.read_mode(path), 'sound')
 
+    def test_pc_only_shortens_udev_budget_for_ready_drm_and_sound(self):
+        setup = (boot.BASE.parent / 'bin/setup').read_text()
+        start = setup.index('pc_display_ready()')
+        end = setup.index('# Use BlueZ', start)
+        script = setup[start:end].replace('/sys/class/drm/', './drm/').replace('/dev/', './dev/')
+        script = script.replace('/proc/asound/pcm', './pcm')
+        # Regular files stand in for character devices only in this test.
+        script = script.replace('[ -c ', '[ -f ')
+        prelude = 'set -eu\nuname() { echo "$platform"; }\nudevadm() { echo "$2"; }\n'
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            def budget(value, platform='x86_64'):
+                data = subprocess.check_output(['/bin/sh', '-c', f'platform={platform}\n'+prelude+script],
+                                               cwd=work, timeout=3, text=True)
+                self.assertEqual(data.strip(), f'--timeout={value}')
+            budget(10)
+            for folder in ('drm/card1-HDMI-A-1','drm/card1/device','dev/dri','dev/snd'):
+                (root/folder).mkdir(parents=True)
+            (root/'dev/dri/card1').touch()
+            status = root/'drm/card1-HDMI-A-1/status'
+            status.write_text('connected\n')
+            link = root/'drm/card1/device/driver'
+            link.symlink_to('../../drivers/i915')
+            budget(10)
+            (root/'dev/snd/controlC0').touch()
+            pcm = root/'pcm'
+            pcm.write_text('00-00: USB Audio : USB Audio : capture 1\n01-00: Analog : Analog : playback 1\n')
+            budget(10)
+            pcm.write_text('01-03: HDMI 0 : HDMI 0 : playback 1\n')
+            budget(2)
+            budget(10,'aarch64')
+            status.write_text('disconnected\n')
+            budget(10)
+            status.write_text('connected\n')
+            link.unlink()
+            link.symlink_to('../../drivers/simple-framebuffer')
+            budget(10)
+
+    def test_pc_still_does_not_wait_for_sound_or_block_slow_displays(self):
+        source = (boot.BASE.parent / 'bin/kiosk').read_text()
+        start = source.index('if [ ! -e /etc/pi5 ]')
+        stop = source.index('unclutter-xfixes',start)
+        self.assertLess(stop,source.index('pulseaudio --start'))
+        # Simulate a slow wallpaper helper. It must not block audio startup.
+        shell = """set -eu
+        timeout() {
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+               if [ -f audio ]; then echo shown > still; return; fi
+               sleep .04
+            done
+            exit 1
+        }
+        """
+        with tempfile.TemporaryDirectory() as work:
+            program = shell + source[start:stop].replace('/etc/pi5','./pi5') + '\ntouch audio\nwait\n'
+            for pi in (False,True):
+                if pi:
+                    (Path(work)/'pi5').touch()
+                subprocess.run(['/bin/sh','-c',program],cwd=work,timeout=3,check=True)
+                path = Path(work)/'still'
+                self.assertEqual(path.exists(),not pi)
+                path.unlink(missing_ok=True)
+
     def test_kiosk_waits_and_falls_back(self):
         # Exercise the actual shell block without requiring X11 in build CI.
         source = (boot.BASE.parent / 'bin/kiosk').read_text()
