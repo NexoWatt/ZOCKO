@@ -1,41 +1,49 @@
-name: PC 0.12.46 · Tastatur, Hintergrund und Freigabeprüfungen
+name: PC 0.12.46 · Alpine SOF und Paketquellen
 on:
   push:
     branches: [test/pc-0.12.46]
 permissions:
   contents: read
 jobs:
-  browser:
+  sources:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
           set -euo pipefail
-          node --check main.js
-          make ui
-          python3 -B os/menu/test_hdmi_test.py
-          python3 -B os/menu/test_pc_3d.py
-          python3 -m venv "$RUNNER_TEMP/py"
-          source "$RUNNER_TEMP/py/bin/activate"
-          pip -q install playwright==1.51.0
-          export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          python3 -B os/menu/check_system.py
-          node os/menu/test_single_page.js
-          python3 -B os/test_web_keyboard.py KeyboardBridge.test_microsoft_six_box_keyboard_focus_and_gamepad KeyboardBridge.test_microsoft_manual_keyboard_guard KeyboardBridge.test_xbox_login_steps_and_frame_handoff KeyboardBridge.test_xbox_nonmodal_cookie_banner_never_makes_a_choice KeyboardBridge.test_xbox_banner_pointer_and_controller_choices KeyboardBridge.test_xbox_info_dialog_escape_and_account_navigation KeyboardBridge.test_xbox_keyboard_owns_the_pad_and_keeps_its_slot
-          python3 -B os/menu/check_kipu_ui.py
-  suite:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 22
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          python3 -B packaging-tools/test_publish.py
-          python3 -B packaging-tools/test_ci_sign.py
+          python3 -B packaging-tools/test_ci_inputs.py
           python3 -B packaging-tools/test_plan.py
-          make test
+          python3 -B - <<'PY'
+          import sys,runpy,tempfile,hashlib,tarfile,os
+          from pathlib import Path
+          sys.path[:0]=['packaging-tools','os']
+          import sources
+          prepare=runpy.run_path('packaging-tools/ci-build-inputs.py')['sof_recipe']
+          with tempfile.TemporaryDirectory() as work:
+              folder=Path(work)
+              prepare(folder)
+              prepare(folder)
+              rev="551996b7e20b4e802af09b6a38f23097d5556a24"
+              f,rows=sources.get_recipe(folder,("sof-firmware","community",rev,"offline"))
+              with tarfile.open(f) as src:
+                  data=src.extractfile(src.getmembers()[0]).read()
+                  assert hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()=="0b3292e7e874831e3893e797bca41864d02c4080"
+              assert len(rows)==1
+              name,rev,filename,sha,url=rows[0]
+              print("APKBUILD",rev,filename,url)
+              index=sources.obtain(folder/"index",sources.DIST).read_text()
+              assert filename in index
+              path=sources.obtain(folder/filename,url,sha,"sha512")
+              entries={}
+              sources.license_files(path,entries,"Lizenzen/sof-firmware")
+              print("SOF checksums OK",list(entries)[:12])
+              assert any(Path(entry).name.lower().startswith("licence.") for entry in entries)
+          PY
+      - name: Confirm recipe tree on Alpine mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api 'repos/alpinelinux/aports/contents/community/sof-firmware?ref=551996b7e20b4e802af09b6a38f23097d5556a24' --jq '.[] | [.name,.sha] | @tsv'
