@@ -55,6 +55,14 @@ Nach dem nächsten erfolgreichen Start findest du unter **System → Konsole →
 
 Bei einem erneuten Fehler bitte beide Zeilen, das Gehäusemodell und die Farbe oder Blinkfolge der LED am Pi festhalten. Ein Startversuch, der die Datenpartition gar nicht erreicht, kann dort keinen Eintrag hinterlassen. [Taster am Raspberry Pi 5](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#power-button)
 
+## Grafik und Ton auf dem PC prüfen
+
+Öffne **System → Konsole → Grafikeinstellungen → 3D-Test**. Wähle **1080p** oder **720p** und beende vorher laufende Spiele. Die Messung rendert eine eigene Szene mit dem installierten Grafiktreiber. Sie zeigt die Bildrate dieser Szene und den Renderer. Eine Anzeige wie „Softwaregrafik“ bedeutet, dass die CPU rendert. Die Messung ändert die TV-Auflösung nicht und sagt die Bildrate eines bestimmten Spiels nicht voraus.
+
+Unter **HDMI** kannst du bei einem einzelnen passenden Bildschirm einen angebotenen Modus testen. Bestätige das Bild innerhalb von zwölf Sekunden. Andernfalls stellt ZOCKO den vorherigen Modus wieder her. Unter **Spielprofile** kannst du Einstellungen für einzelne Spiele wählen. Die Videotreiber- und Übertaktungsoptionen des Pi bleiben gerätespezifisch.
+
+Bei einer vorhandenen Installation genügt das **Softwareupdate**. Die PC-Boot-ISO ist für Neuinstallationen gedacht. Sie löscht nach zweimaliger Bestätigung alle Partitionen auf dem ausgewählten internen Laufwerk, auch Spielstände und Kopplungen. Sichere deine Daten vorher extern.
+
 ## Kipu und Taro installieren
 
 **Kipu & Taro – Die Windinseln** ist kostenlos und ohne Premium spielbar. Halte auf der Datenpartition deines ZOCKO-Startmediums mindestens **256 MiB** für die Installation frei. Den freien Platz siehst du unter **System → Speicherplatz**.
@@ -73,6 +81,8 @@ In der Zwischenwelt springt ihr mit **A** ins Portal. Auf goldenen Plattformen f
 - **PC mit x86-64** · Wähle **Herunterladen und installieren** und bestätige den Download.
 
 **Offline spielen** · Öffne **Bibliothek → Alle** oder **Bibliothek → Lokal**, wähle die Kachel und drücke **A**.
+
+**PC** · Falls das Spiel direkt wieder endet, zeigt ZOCKO beim Start eine Fehlermeldung. Notiere den Code und prüfe unter **System → Konsole → Grafikeinstellungen → 3D-Test**, welcher Renderer verwendet wird. Schließe vor dem Test alle Spiele.
 
 **Bildqualität** · Auf dem Raspberry Pi 5 startet Kipu & Taro immer mit **1920 × 1080 Pixeln**. Auch bei niedriger Bildrate bleibt die Spielauflösung fest. Unter **Pause → Bildqualität** kannst du sie bis zum nächsten Spielstart ändern. Die HDMI-Ausgabe und andere Spiele bleiben unverändert.
 
@@ -343,9 +353,11 @@ erneuten Ton aus.
 ### Tonausgabe am Fernseher
 
 1. Schalte den Fernseher vor dem Pi ein und wähle den richtigen HDMI-Eingang. Für den ersten Test empfiehlt sich HDMI 0 neben der USB-C-Strombuchse.
-2. Öffne **System → Tonausgabe**. Wähle den zum Kabel passenden HDMI-Ausgang. Falls ein USB-Controller zusätzlich als Audiogerät auftaucht, kannst du den Fernseher als bevorzugten Ausgang speichern.
+2. Öffne **System → Geräte → Tonausgabe**. Wähle den zum Kabel passenden HDMI-Ausgang. Falls ein USB-Controller zusätzlich als Audiogerät auftaucht, kannst du den Fernseher als bevorzugten Ausgang speichern.
 3. Hebe bei Bedarf die Stummschaltung auf und stelle eine niedrige Lautstärke ein. Wähle **Testton**. Du hörst die kurze Startsequenz. Der Test funktioniert auch bei deaktiviertem Startton.
 4. Bei einem fehlenden Ausgang wähle **Neu suchen**. Wenn am Fernseher nichts ankommt, prüfe die Lautstärke am TV und starte mit eingestecktem HDMI-Kabel neu. Bereits laufende Spiele können beim alten Ausgang bleiben. Beende sie vollständig und öffne sie erneut.
+
+Auf dem PC prüft ZOCKO während der Startanimation erneut, ob der gewählte Ausgang bereit ist. Ein kurzer stiller Vorlauf im selben Audiostream gibt HDMI Zeit zum Aufwachen. Ist der gespeicherte Anschluss noch nicht bereit, bleibt das Logo stumm. Wähle den HDMI-Ausgang einmal ausdrücklich unter **System → Geräte → Tonausgabe** und prüfe den Testton. Das frühe Standbild vor der Animation bleibt stumm.
 
 Der Pi bevorzugt beim Start die gespeicherte Ausgabe und sonst einen angeschlossenen HDMI-Ausgang. ZOCKO hebt eine Stummschaltung nie automatisch auf. Die Meldung nach dem Testton bestätigt die Wiedergabe durch den Audiodienst. Sie kann weder das Kabel noch die Lautsprecher prüfen.
 
@@ -401,6 +413,8 @@ Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate 
 
 **Nach einem Neustart** · Schalte das gespeicherte Pad ganz normal ein. Beim DualShock 4 reicht ein kurzer Druck auf **PS**. Zum Wiederverbinden ist keine Gerätesuche nötig. ZOCKO versucht die Verbindung auch bei geschlossenem Menü und wenn du den Controller erst später einschaltest. Auf dem Pi 5 und auf PCs ohne erkannten Akku nutzt ZOCKO bei geeigneten Funkadaptern die schnellere Verbindungsannahme von BlueZ. Das kann etwas mehr Strom kosten.
 
+Schalte ein einmal gekoppeltes und freigegebenes Gamepad beim nächsten Start normal ein. Lass die Kopplungstasten los. Ab 0.12.46 versucht ZOCKO bereits während des Startlogos, einen bekannten Controller zu erreichen. Die Suche nach freigegebenen Pads läuft anschließend auch im Menü weiter. Ein kurz verlorener Spieleranschluss kann erneut verbunden werden. Eine bewusst getrennte Verbindung bleibt zunächst pausiert. Prüfe unter **System → Geräte → Controller testen**, ob die Eingaben ankommen.
+
 Ab 0.12.45 wartet ZOCKO auch auf einen verspäteten Systembus. Bei einem kurzen Verbindungsabbruch kann ein bekanntes Pad einen zweiten Versuch bekommen. Bei der Neuanmeldung verwirft ZOCKO alte Tastenzustände. Mehrere Eingabeschnittstellen desselben Bluetooth-Geräts sollen nur einen Platz belegen. Bei Emulatoren mit virtuellen Spieleranschlüssen prüft ZOCKO alle 350 ms auf Geräte- und Platzwechsel. Bleiben die Geräte unverändert, genügt eine vollständige Kontrolle etwa alle drei Sekunden. Die laufende Tasten- und Stickverarbeitung ist davon unabhängig.
 
 **Automatik prüfen** · Öffne **System → Geräte → Controller & Bluetooth**. Bei **Freigabe fehlt** wähle für dein eigenes gespeichertes Pad **Verbinden**. Bei bereits verbundenen Pads heißt die Auswahl **Pad freigeben**. **Trennen** pausiert die eigenen Versuche für dieses Gerät bis zum manuellen Verbinden oder zum Neustart. **Kopplung entfernen** löscht die Zuordnung. Prüfe bei abgewiesener Kopplung, ob der Controller im richtigen Modus läuft oder sich mit einer anderen Konsole verbindet.
@@ -455,6 +469,7 @@ Geht Controller 1 aus, übernimmt ein anderer verfügbarer Controller. Bei autom
 - Die Oberfläche unterstützt Touch, Maus, Tastatur und Gamepad. In einem externen Spielfenster holt **Super + Z** die Oberfläche nach vorn. Ein unterstützter Controller kann dafür **L1 + R1 + Start** verwenden. **Alt + F4** schließt das Vordergrundfenster. Speichere zuerst deinen Fortschritt.
 - **Spiele und Systeme suchen** · Klicke oder tippe in die Suchzeile. Mit dem Controller drückst du **Y** oder vom ersten Treffer aus **↑** und **A**. Wähle die Buchstaben mit Steuerkreuz und **A**. **X** löscht ein Zeichen, **Y** setzt ein Leerzeichen. **Start**, **Suchen** oder die Eingabetaste übernehmen den Text. Der erste Treffer wird markiert. **B** verwirft die Eingabe. Über **Leeren → Suchen** siehst du wieder alle Einträge. Die Suche bleibt innerhalb des aktiven Filters in Bibliothek, Retro, Game Center, Store und Cloud. Unter Retro findest du auch die mitgelieferten Spiele. Den vollständigen Online-Katalog eines Cloud-Dienstes erreichst du beim Anbieter.
 - Öffne **Cloud → Dienste → Amazon Luna** oder einen anderen Cloud-Dienst. Das eigene Chromium-Fenster startet im Vollbild. Mit dem Controller hältst du **Share + Options** (PlayStation) oder **View + Menü** (Xbox) mindestens 1,2 Sekunden gleichzeitig und lässt los, um die Websteuerung zu erreichen. Nutze für Anmeldungen die offiziellen Einstiege unter **Cloud → Dienste**. **Guide / PS / Home** oder **Super + Z** holt ZOCKO nach vorn. Die Website kann für ihren eigenen Videoplayer eine zusätzliche Bestätigung verlangen.
+- **Xbox Cloud und Cookies** · Bei erkannten Microsoft-Cookiebannern schaltet ZOCKO die Zeigersteuerung ein. Wähle mit dem linken Stick und **A/Kreuz** selbst eine Schaltfläche. Bleibt ein anderer Dialog stehen, halte **View + Menü** oder **Share + Options** gemeinsam etwa zwei Sekunden gedrückt und lasse beide los. **R3** wechselt zurück ins Spiel.
 - **Xbox Cloud und Google-Anmeldung** · Gib deine E-Mail-Adresse über die Bildschirmtastatur ein. Bei erkanntem Google-E-Mail-Feld schließt **Start** die Tastatur und blendet einen möglichen Vorschlag aus. Bewege den Zeiger mit dem linken Stick auf **Weiter** und drücke **A**. Du entscheidest selbst über die Anmeldung. Falls ein Xbox-Hinweis erscheint, drücke **B**. Bei einem eindeutig erkannten Zusatzfenster schließt **B** dieses Fenster. Über **Home → Verbindung beenden** kannst du den lokalen Stream verlassen.
 - **Nach der Anmeldung** · Beim ersten erkannten Live-Spiel in einem Luna- oder Xbox-Hauptfenster wechselt ZOCKO von der Websteuerung zurück zur Spielsteuerung. Die Erkennung braucht einige Sekunden. Anmeldefenster, aktive Textfelder, Bildschirmtastatur und geöffnete Werkzeugmenüs haben Vorrang. Bleibt der Mauszeiger am Stick hängen oder scrollt die Seite, schließe die Tastatur mit **B / Kreis**, lasse alle Tasten los und drücke **R3** einmal. Auch das Spiel kann auf R3 reagieren. Du kannst die Websteuerung später wieder manuell einschalten.
 - **Späte Steuerung bei flüssigem Video** · Vergleiche beide Sticks unter **System → Controller testen** mit den Bewegungen im Spiel. Lass die Sticks los und beobachte **Roh**. Das ist der Ausschlag vor der ZOCKO-Korrektur. Wenn X und Y null anzeigen und der Rohwert schwankt, gleicht die lokale Totzone kleine Ausschläge aus. Luna und Xbox haben eigene Einstellungen. Vergleiche bei unveränderter Verbindung zunächst Bluetooth und USB-Datenkabel. Probiere danach LAN und den Spielmodus des Fernsehers einzeln aus.

@@ -22,6 +22,16 @@ def message(text=b'{"show":true}'):
 
 
 class KeyboardBridge(unittest.TestCase):
+    def _xbox_dialog_origin(self, page, requested):
+        # Chrome may upgrade HTTP to HTTPS before the offline route runs.
+        # Only the exact secure origin may activate the Xbox controls.
+        resolved = page.evaluate("location.origin")
+        if requested == "http://www.xbox.com/play":
+            self.assertIn(resolved, ("http://www.xbox.com", "https://www.xbox.com"))
+            return resolved == "https://www.xbox.com"
+        self.assertNotEqual(resolved, "https://www.xbox.com")
+        return False
+
     def test_live_hint_is_local_window_bound_and_keyboard_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"fifo"
@@ -276,8 +286,10 @@ class KeyboardBridge(unittest.TestCase):
                         "https://play.xbox.com:444/play","https://unrelated.invalid/"):
                 page.goto(url)
                 page.click("#notice")
-                self.assertFalse(page.evaluate("ask('confirmDialog')"))
-                self.assertEqual(page.evaluate("calls"), [])
+                trusted = self._xbox_dialog_origin(page, url)
+                self.assertEqual(page.evaluate("ask('confirmDialog')"), trusted, page.url)
+                if not trusted:
+                    self.assertEqual(page.evaluate("calls"), [])
             for url in ("https://www.xbox.com/de-DE/play","https://play.xbox.com/"):
                 page.goto(url)
                 page.click("#notice")
@@ -349,7 +361,8 @@ class KeyboardBridge(unittest.TestCase):
             for url in ("https://www.xbox.com.invalid/play", "http://www.xbox.com/play"):
                 page.goto(url)
                 page.evaluate("mount()")
-                self.assertFalse(page.evaluate("ask('confirmDialog')"))
+                self.assertEqual(page.evaluate("ask('confirmDialog')"),
+                                 self._xbox_dialog_origin(page, url), page.url)
             for url in ("https://www.xbox.com/de-DE/play", "https://play.xbox.com/"):
                 page.goto(url)
                 self.assertFalse(page.evaluate("ask('confirmDialog')"))  # Empty holder, unfocused chat.
