@@ -95,7 +95,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.44', True, fallback=True)
+    check(nojs, '0.12.45', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
@@ -131,6 +131,8 @@ with sync_playwright() as pw:
     assert '60 FPS' in nojs.locator('#cloud-pad').text_content()
     assert 'Stickmessung' in nojs.locator('#cloud-pad').text_content()
     assert 'Cloud-Boost · Aus' in nojs.locator('#boost').text_content()
+    assert 'AK1' in nojs.locator('#boost').text_content() and '75 °C' in nojs.locator('#boost').text_content()
+    assert 'Freigabe fehlt' in nojs.locator('#spielerplaetze').text_content()
     assert 'Auf dem Pi 5 ist der Start mit Vulkan experimentell' in nojs.locator('#konsolen').text_content()
     cloud = nojs.locator('#cloud-pad').text_content()
     for term in ('View + Y', 'Share + Dreieck', '0,8 Sekunden', 'L1 / R1', '720p', '1080p', '60 Hz'):
@@ -312,7 +314,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.44', True, fallback=True)
+    check(page, '0.12.45', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
