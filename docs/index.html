@@ -52,13 +52,13 @@
         <div class="scene"><img src="deck.svg" alt="" width="360" height="184"></div>
         <div class="body">
           <h2>ZOCKO OS</h2>
-          <p>Neuinstallation auf dem AK1, auf USB-SSD oder microSD. <a href="#speicher">Welche Karte passt?</a><br><a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>Zum USB-Update</a></p>
+          <p>Neuinstallation auf PC und AK1, USB-SSD oder microSD. <a href="#speicher">Welche Karte passt?</a><br><a href="#usb"><svg aria-hidden="true"><use href="#stick"/></svg>Zum USB-Update</a></p>
           <div class="downloads">
             <a data-asset="pc" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-PC-x86_64.img.zst">
               <svg aria-hidden="true"><use href="#down"/></svg>PC &amp; Steam Deck<small>1.066 MB</small>
             </a>
-            <a id="ak1" data-card-ak1 href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso">
-              <svg aria-hidden="true"><use href="#down"/></svg><span>AK1 · Boot-ISO<span>Installer · 0.12.43 Beta</span></span><small>2.047 MB</small>
+            <a id="ak1" data-card-ak1 href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso">
+              <svg aria-hidden="true"><use href="#down"/></svg><span>PC &amp; AK1 · Boot-ISO<span>R2 · 0.12.43 Beta</span></span><small>2.047 MB</small>
             </a>
             <a data-asset="pi" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.44/ZOCKO-OS-0.12.44-RPi5-arm64.img.xz">
               <svg aria-hidden="true"><use href="#down"/></svg>Pi 5 · Standard<small>780 MB</small>
@@ -67,7 +67,7 @@
               <svg aria-hidden="true"><use href="#down"/></svg><span>Pi 5 · ab 64 GB<span>40 GiB für Windows &amp; ROMs</span></span><small>786 MB</small>
             </a>
           </div>
-          <p><a href="#ak1-hilfe">AK1 mit Rufus installieren</a> · <a id="ak1-signature" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer.iso.sig">ISO-Signatur</a></p>
+          <p><a href="#ak1-hilfe">PC oder AK1 mit Rufus installieren</a> · <a id="ak1-signature" href="https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.43/ZOCKO-OS-0.12.43-AK1-Installer-r2.iso.sig">ISO-Signatur</a></p>
           <p class="hint">Ein Image löscht das Ziel. Für vorhandene Karten das Software- oder USB-Update nutzen.</p>
         </div>
       </article>
@@ -285,13 +285,17 @@
         <p>Über <b>System → Speicherplatz → Spiele löschen</b> kannst du einzelne interne Spiele nach einer Vorschau endgültig entfernen. Prüfe dabei die zugehörigen Downloads. Externe Originale und Spielstände bleiben erhalten.</p>
       </details>
       <details id="ak1-hilfe">
-        <summary>AK1 · ZOCKO OS mit der Boot-ISO installieren</summary>
-        <p><b>Eine Neuinstallation löscht Windows und alle Daten auf der gewählten internen Platte.</b> Sichere deine Daten extern und trenne die Sicherungsplatte vor der Installation. Ist ZOCKO schon installiert, nutze das <a href="#online">Softwareupdate</a> oder das <a href="#usb">USB-Update für PC</a>.</p>
+        <summary>PC und AK1 · ZOCKO OS mit der Boot-ISO R2 installieren</summary>
+        <p>Die ISO eignet sich für viele Desktop-PCs, Notebooks und Mini-PCs mit Intel- oder AMD-Prozessor (x86-64). Sie startet mit 64-Bit-UEFI oder klassischem BIOS. Der Dateiname enthält AK1, du kannst sie auch auf anderen passenden PCs verwenden.</p>
+        <p>Als Ziel eignen sich freie interne SATA-, NVMe- und eMMC-Laufwerke mit 512 Byte logischer Sektorgröße. Empfohlen sind 32 GB bis 2 TiB. Der PC muss vom internen Laufwerk mit MBR-Partitionstabelle starten können. Bei RAID, Intel VMD oder bestimmten eMMC-Controllern kann die Erkennung fehlen. Native 4-KiB-Sektoren, Secure Boot, 32-Bit-PCs und ARM-PCs unterstützt diese ISO nicht.</p>
+        <p><b>Bei der Neuinstallation gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.</b> Sichere auch Spielstände und Einstellungen extern. Prüfe die Sicherung und trenne die Sicherungsplatte. Für eine Aktualisierung mit Datenerhalt nutze das <a href="#online">Softwareupdate</a> oder das <a href="#usb">USB-Update für PC</a>.</p>
+        <p>Der Installer R2 erkennt auch leere Laufwerke und Linux-Partitionen mit ext4. Du brauchst weder Windows noch eine Vorformatierung. Die Installation richtet das ganze Laufwerk neu ein. Sie überschreibt freie Bereiche nicht sicher.</p>
         <ol>
-          <li>Lade die <a href="#ak1">Boot-ISO für den AK1</a> als eine Datei herunter. Die <a href="https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1">Anleitung zur Signaturprüfung</a> erklärt, wie du die ISO mit der separaten Signatur prüfst.</li>
+          <li>Lade die <a href="#ak1">Boot-ISO R2 für PC und AK1</a> und ihre <a href="#ak1-signature">Signatur</a> herunter. <a href="https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1">Prüfe die Signatur</a>. Die <a href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release.json">Dateigröße in Byte und den SHA-256-Wert</a> kannst du zusätzlich vergleichen.</li>
           <li>Wähle in Rufus die ISO und einen leeren USB-Stick ab 8 GB. Rufus löscht den Stick. Wähle bei Nachfrage den <b>DD-Abbild-Modus</b>. Brich anschließende Formatierungsangebote von Windows ab.</li>
-          <li>Starte den AK1 mit Tastatur vom Stick. Secure Boot muss deaktiviert sein. Wähle „Installation vorbereiten“ und prüfe Modell, Größe und Serienende der internen Platte vor beiden Bestätigungen. Eine vorherige Formatierung ist unnötig.</li>
-          <li>Nach erfolgreicher Prüfung ausschalten, Stick abziehen und von der internen Platte starten. Start, System A und System B erhalten je 5 GiB. Den Rest teilen sich Spiele, ROMs und Daten.</li>
+          <li>Trenne alle externen Speicher außer dem Startstick. Starte den PC mit Tastatur vom Stick. Secure Boot muss deaktiviert sein. Wähle „Installation vorbereiten“. Prüfe Modell, Größe und die letzten Stellen der Seriennummer. Wähle das interne Laufwerk über seine Nummer. Mit einer leeren Eingabe brichst du ab.</li>
+          <li>Bestätige die geprüfte Sicherung mit <code>BACKUP</code>. Kontrolliere das Ziel erneut. Erst mit <code>LOESCHEN</code>, einem Leerzeichen und den sechs angezeigten Ziffern startest du die Neuinstallation.</li>
+          <li>Lass Strom und Stick angeschlossen. Nach erfolgreicher Prüfung gib <code>AUS</code> ein. Ziehe den Stick erst nach dem Ausschalten ab und starte von der internen Platte. Start, System A und System B erhalten je 5 GiB. Den Rest teilen sich Spiele, ROMs und Daten.</li>
         </ol>
         <p>Die ISO installiert die Beta 0.12.43 offline. Für neuere Betas wähle anschließend <b>System → Softwareupdate → Beta → Jetzt prüfen</b>.</p>
       </details>
