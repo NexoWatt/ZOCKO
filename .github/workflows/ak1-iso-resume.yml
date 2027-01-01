@@ -1,0 +1,72 @@
+name: AK1 · Signierten Download wiederherstellen
+run-name: AK1 · Upload der bereits signierten ISO 0.12.43 · ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [main, fix/ak1-iso-upload-408]
+    paths: [.github/workflows/ak1-iso-resume.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ak1-iso-0.12.43
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: AK1 · Upload und Wiederholungen testen
+    if: github.repository == 'NexoWatt/ZOCKO'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -IB packaging-tools/ak1/tests/test_upload.py
+
+  resume:
+    name: AK1 · Bestätigte Signatur und ursprüngliche ISO prüfen und Upload fortsetzen
+    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    needs: test
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Erfolgreichen Build und freigegebenen Signierjob kontrollieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/NexoWatt/ZOCKO/actions/runs/53169845224/attempts/1/jobs | jq -e '
+            [.jobs[] | select(.id == 164649241936 or .id == 164650057935)] |
+            (length == 2) and all(.[]; .conclusion == "success" and
+              .head_sha == "559c273063513b2eaf6b84f2f2e0007a517260a3")'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53169845224
+          artifact-ids: '18414445258,18416817068'
+          merge-multiple: true
+          path: dist
+      - name: Beide Originaldateien abgleichen und fehlenden Download hinzufügen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+          cd dist
+          sha256sum -c <<'SUMS'
+          32917e032c9a742fa5329c30a86ba74353b589c79db989fe33f34426ba64a5eb  ZOCKO-OS-0.12.43-AK1-Installer.iso
+          87d88d852a263f82bdde7c5307da5c0f64fa2ad41e24e1a1f8930850cd367676  ZOCKO-OS-0.12.43-AK1-Installer.iso.sig
+          SUMS
+          cd ..
+          python3 -IB packaging-tools/ak1/promote.py publish

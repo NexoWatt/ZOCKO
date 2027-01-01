@@ -92,25 +92,61 @@ def api(endpoint):
     return json.loads(sp.check_output(["gh", "api", f"repos/{REPO}/{endpoint}"]))
 
 
+def send_asset(path):
+    """Send a known-size body over HTTPS without passing the token in argv."""
+    require(path in (ISO, SIG))
+    token = os.environ["GH_TOKEN"]
+    require(token and not any(c.isspace() for c in token))
+    url = f"https://uploads.github.com/repos/{REPO}/releases/{RELEASE}/assets?name={path.name}"
+    result = sp.run([
+        "curl", "-q", "--http1.1", "--proto", "=https", "--silent", "--show-error",
+        "--connect-timeout", "25", "--max-time", "780", "--speed-limit", "32768",
+        "--speed-time", "90", "--request", "POST", "--header", "@-",
+        "--header", "Content-Type: application/octet-stream", "--header", "Expect:",
+        "--upload-file", str(path), "--output", os.devnull, "--write-out", "%{http_code}", url,
+    ], input=f"Authorization: Bearer {token}\n", text=True, stdout=sp.PIPE,
+       env={"PATH": os.environ["PATH"]})
+    code = int(result.stdout or "0")
+    print(f"{path.name} · HTTP {code}, curl {result.returncode}", flush=True)
+    return result.returncode, code
+
+
+def ensure_asset(path, expected):
+    def present():
+        current = inventory(api(f"releases/{RELEASE}"))
+        for name, pair in expected.items():
+            require(name not in current or current[name] == pair)
+        if path == ISO:
+            require(SIG.name in current)
+        return path.name in current
+
+    # A timeout can occur after GitHub has committed a file. Reconcile
+    # before *any* new POST and never replace a file of the same name.
+    for attempt in range(1, 5):
+        if present():
+            return
+        print(f"Upload {path.name} · Versuch {attempt}/4", flush=True)
+        error, status = send_asset(path)
+        for delay in (1, 3, 6, 12):
+            time.sleep(delay)
+            if present():
+                return
+        transient = (status in (408, 429, 500, 502, 503, 504) or
+                     (status == 0 and error in (5, 6, 7, 18, 28, 35, 52, 55, 56, 92)))
+        if not transient or attempt == 4:
+            raise RuntimeError(f"Upload nicht bestätigt: {path.name}, HTTP {status}, curl {error}")
+        time.sleep(10 * 2**(attempt-1))
+
+
 def upload():
     iso_hash = check(signed=True)
     require(api(f"git/ref/tags/{TAG}")["object"]["sha"] == COMMIT)
     files = [(SIG, digest(SIG)), (ISO, iso_hash)]
     expected = {p.name: (p.stat().st_size, "sha256:" + h) for p, h in files}
-    existing = inventory(api(f"releases/{RELEASE}"))
-    for name, pair in expected.items():
-        require(name not in existing or existing[name] == pair)
     for path, _ in files:
-        if path.name not in existing:
-            # Upload signature first. No --clobber, even on a retry.
-            sp.run(["gh", "release", "upload", TAG, str(path), "--repo", REPO], check=True)
-        for _ in range(10):
-            existing = inventory(api(f"releases/{RELEASE}"))
-            if path.name in existing:
-                break
-            time.sleep(3)
-        require(existing.get(path.name) == expected[path.name])
-    require(len(existing) == 24)
+        ensure_asset(path, expected)
+    current = inventory(api(f"releases/{RELEASE}"))
+    require(len(current) == 24 and all(current.get(k) == v for k, v in expected.items()))
     with tempfile.TemporaryDirectory() as tmp:
         for path, h in files:
             url = f"https://github.com/{REPO}/releases/download/{TAG}/{path.name}"

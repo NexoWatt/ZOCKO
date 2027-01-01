@@ -57,5 +57,22 @@ die Signierung. Vor Freigabe den Quellstand und den SHA-256-Wert aus
 [release.json](release.json) mit der lokal getesteten ISO vergleichen.
 Der finale Job ergänzt erst die Signatur und dann die ISO. Er ersetzt keine
 bestehenden Dateien und prüft beide öffentlichen Downloads erneut. Die
-ursprüngliche signierte SHA256SUMS bleibt unverändert. Bei einem Fehler
-alle Jobs neu starten, damit die Artefakte zum selben Versuch gehören.
+ursprüngliche signierte SHA256SUMS bleibt unverändert.
+
+## Abgebrochene Übertragung
+
+Der Upload prüft vor jedem Versuch den Release und seine Dateien. Nach einem
+Verbindungsabbruch kontrolliert er, ob GitHub die Datei schon vollständig
+übernommen hat. Bei vorübergehenden Fehlern versucht er die Übertragung
+bis zu viermal. Eine abweichende oder unvollständige vorhandene Datei führt
+zum Abbruch. Es wird nichts überschrieben oder gelöscht.
+
+Im regulären Workflow sind die Dateien für Folgejobs über die IDs der
+erfolgreichen Schritte gebunden. Solange diese Artefakte vorliegen, darf
+bei einem Übertragungsfehler der Veröffentlichungsjob allein wiederholt
+werden. Nur der geschützte Signierjob greift auf den Schlüssel zu.
+
+Für den ursprünglichen Lauf 53169845224 gibt es eine [gezielte Wiederaufnahme](../../.github/workflows/ak1-iso-resume.yml).
+Sie verwendet ausschließlich die beiden geprüften Artefakte des ersten
+Versuchs und prüft erneut die Signatur mit dem öffentlichen Schlüssel.
+Nach Ablauf der Artefakte ist ein regulärer Neubau erforderlich.
