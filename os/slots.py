@@ -6,8 +6,9 @@ import re
 import shutil
 import zipfile
 
-VERSION = "0.12.42"
+VERSION = "0.12.43"
 MODELS = {"aarch64": "RPi5-arm64", "x86_64": "PC-x86_64"}
+# Base layout shared by standard Pi images and existing 3 GiB PC installs.
 PARTS = ((1,3072,12), (3073,1024,131), (4097,1024,131), (5121,2047,131))
 MIB = 1024**2
 SLOTS = {"A": 2, "B": 3}
@@ -16,15 +17,29 @@ FLAGS = "quiet loglevel=0 logo.nologo vt.global_cursor_default=0 console=tty3 pa
 # Only these explicitly generated FAT sizes are supported. AB1 retains its
 # marker, sector size and MBR partition numbers on all existing installations.
 PI_ROM_GIB = (8, 16, 40, 88, 176)
+PC_FAT_MIB = 5 * 1024
 
 
 def card_parts(fat_mib, arch):
+    if arch not in MODELS:
+        raise ValueError("Unbekannte Plattform")
     if fat_mib == PARTS[0][1]:
         return PARTS
-    if arch != "aarch64" or fat_mib not in [n * 1024 for n in PI_ROM_GIB]:
+    allowed = (PC_FAT_MIB,) if arch == "x86_64" else tuple(n * 1024 for n in PI_ROM_GIB)
+    if fat_mib not in allowed:
         raise ValueError("Unbekannte Kartengröße")
     shift = fat_mib - PARTS[0][1]
     return ((1, fat_mib, 12),) + tuple((start + shift, size, kind) for start, size, kind in PARTS[1:])
+
+
+def image_parts(arch):
+    """Layout for a fresh standard image. OTA uses the existing disk's layout."""
+    return card_parts(PC_FAT_MIB if arch == "x86_64" else PARTS[0][1], arch)
+
+
+def image_bytes(arch):
+    start, size, _ = image_parts(arch)[-1]
+    return (start + size) * MIB
 
 
 def large_image(version=VERSION):

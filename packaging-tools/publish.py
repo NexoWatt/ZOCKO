@@ -182,10 +182,15 @@ def consume(stream, count, other=None):
 
 def check_system(folder, arch, ver, large=False):
     image, ota = (folder / n for n in os_pair(arch, ver))
-    parts = slots.PARTS
     if large:
         image = folder / slots.large_image(ver)
         parts = slots.card_parts(40 * 1024, arch)
+        image_size = (parts[-1][0] + parts[-1][1]) * slots.MIB
+    else:
+        # New releases must use the current build layout, even when older
+        # installed PC disks remain valid targets for the same OTA format.
+        parts = slots.image_parts(arch)
+        image_size = slots.image_bytes(arch)
     require(ota.stat().st_size <= 1153 * slots.MIB, "OTA zu groß")
     with ZipFile(ota) as z:
         boot_files = slots.validate(z, arch, ver)
@@ -202,12 +207,14 @@ def check_system(folder, arch, ver, large=False):
             for i, (start, size, kind) in enumerate(parts):
                 require(struct.unpack_from("<B3xII", header, 450+i*16) == (kind, start*2048, size*2048),
                         f"Falsche Partitionsdaten: {image.name}")
-            start = parts[0][1] * slots.MIB
-            consume(stream, start)
+            slot_a = parts[1][0] * slots.MIB
             size = z.getinfo("rootfs").file_size
+            require(len(header) <= slot_a < slot_a + size <= image_size,
+                    f"Ungültige Systemposition: {image.name}")
+            consume(stream, slot_a - len(header))
             with z.open("rootfs") as system:
                 consume(stream, size, system)
-            consume(stream, sum(p[1] for p in parts[1:]) * slots.MIB - size)
+            consume(stream, image_size - slot_a - size)
             require(not stream.read(1) and proc.wait() == 0, f"Fehler beim Entpacken: {image.name}")
 
 
@@ -329,6 +336,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.43 · 5 GiB Startbereich auf PCs**\n\n"
+           "- **Neuinstallation auf PC und AK1** · Das neue PC-Abbild belegt entpackt 9 GiB. Für den Start von USB empfehlen wir einen leeren Stick ab 16 GB. Das Schreiben des Abbilds löscht das gewählte Laufwerk.\n"
+           "- **Updates** · Die beiden Systembereiche A und B bleiben je 1 GiB groß. Bestehende PC-Systeme mit 3 GiB Startbereich können weiter aktualisiert werden. Die Aufteilung auf dem Pi 5 bleibt unverändert.\n"
+           "- **Spiele** · ZOCKO Game Engine 1.1 wählt auf dem PC die Grafikeinstellungen für Intel und AMD automatisch. Die signierten Spieldaten werden separat installiert.\n"
+           if tag == "v0.12.43" else "")
         + ("\n\n**ZOCKO OS 0.12.42 · ZOCKO Game Engine 1.1**\n\n"
            "- **PC und Pi 5** · Die gemeinsame Laufzeit steht jetzt auch im x86-64-System für PCs mit Intel- und AMD-Grafik bereit. Das 3D-Startlogo ist auf beiden Plattformen enthalten.\n"
            "- **Spiele installieren** · Zuerst das OS aktualisieren und neu starten. Die separat erhältlichen signierten Spiele im USB-Spielespeicher installieren. Für den PC die x86-64-Pakete und für den Pi die ARM64-Pakete verwenden.\n"

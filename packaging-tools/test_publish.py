@@ -41,7 +41,19 @@ class Publication(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.prepare(self.directory)
 
-    def test_image_matches_ota(self):
+    def test_release_layouts(self):
+        slots = release.slots
+        pc = ((1, 5120, 12), (5121, 1024, 131), (6145, 1024, 131), (7169, 2047, 131))
+        pi = ((1, 3072, 12), (3073, 1024, 131), (4097, 1024, 131), (5121, 2047, 131))
+        self.assertEqual(slots.image_parts("x86_64"), pc)
+        self.assertEqual(slots.image_parts("aarch64"), pi)
+        self.assertEqual(slots.image_bytes("x86_64"), 9 << 30)
+        self.assertEqual(slots.image_bytes("aarch64"), 7 << 30)
+        large = slots.card_parts(40 * 1024, "aarch64")
+        self.assertEqual(large[0], (1, 40960, 12))
+        self.assertEqual(large[-1][0] + large[-1][1], 44 * 1024)
+
+    def pc_fixture(self):
         arch = "x86_64"
         slots = release.slots
         image, ota = (self.directory / name for name in release.os_pair(arch, self.ver))
@@ -51,25 +63,48 @@ class Publication(unittest.TestCase):
             (boot/name).write_bytes(b"boot fixture")
         system = b"hsqs" + bytes(400)
         (self.directory / "rootfs").write_bytes(system)
-        parts = ((1,1,12), (2,1,131), (3,1,131), (4,1,131))
-        with patch.object(slots, "PARTS", parts):
-            slots.bundle(self.directory, arch, ota)
-            disk = bytearray(5 * slots.MIB)
-            disk[510:512] = b"\x55\xaa"
-            disk[2047*512:2047*512+32] = slots.marker(arch).encode()
-            for i,(start,size,kind) in enumerate(parts):
-                struct.pack_into("<B3xII",disk,450+16*i,kind,start*2048,size*2048)
-            offset = 2*slots.MIB
-            disk[offset:offset+len(system)] = system
-            for valid in (True, False):
-                if not valid:
-                    disk[offset+7] = 1
-                image.write_bytes(subprocess.check_output(["zstd", "-qc"], input=disk))
-                if valid:
-                    release.check_system(self.directory, arch, self.ver)
-                else:
-                    with self.assertRaises(ValueError):
-                        release.check_system(self.directory, arch, self.ver)
+        slots.bundle(self.directory, arch, ota)
+        return image, system
+
+    @staticmethod
+    def pc_header(parts):
+        slots = release.slots
+        header = bytearray(slots.MIB)
+        header[510:512] = b"\x55\xaa"
+        header[2047*512:2047*512+32] = slots.marker("x86_64").encode()
+        for i, (start, size, kind) in enumerate(parts):
+            struct.pack_into("<B3xII", header, 450+16*i, kind, start*2048, size*2048)
+        return header
+
+    def test_pc_release_rejects_legacy_partition_table(self):
+        # A previous installation can still receive an OTA. Its old 3 GiB
+        # start partition must not be used when building a new PC image.
+        image, _ = self.pc_fixture()
+        old = self.pc_header(release.slots.image_parts("aarch64"))
+        image.write_bytes(subprocess.check_output(["zstd", "-qc"], input=old))
+        with self.assertRaisesRegex(ValueError, "Falsche Partitionsdaten"):
+            release.check_system(self.directory, "x86_64", self.ver)
+
+    def test_image_matches_ota(self):
+        image, system = self.pc_fixture()
+        slots = release.slots
+        # Nine MiB instead of nine GiB. Exercise real streaming decompression.
+        parts = ((1, 5, 12), (6, 1, 131), (7, 1, 131), (8, 1, 131))
+        disk = self.pc_header(parts) + bytearray(8 * slots.MIB)
+        offset = 6 * slots.MIB
+        disk[offset:offset+len(system)] = system
+        with patch.object(slots, "image_parts", return_value=parts):
+            def verify(data):
+                image.write_bytes(subprocess.check_output(["zstd", "-qc"], input=data))
+                release.check_system(self.directory, "x86_64", self.ver)
+            verify(disk)
+            with self.assertRaisesRegex(ValueError, "unvollständig"):
+                verify(disk[:-1])
+            with self.assertRaisesRegex(ValueError, "Fehler beim Entpacken"):
+                verify(disk + b"x")
+            disk[offset+7] = 1
+            with self.assertRaisesRegex(ValueError, "Image und OTA-Paket"):
+                verify(disk)
 
     def test_release_gates(self):
         path = self.directory / "example.zip"

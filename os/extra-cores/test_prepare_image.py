@@ -22,6 +22,7 @@ class PrivateImageTest(unittest.TestCase):
         self.pins = {name: {} for name in cores.required("aarch64")}
         for mod, key, value in (
                 (slots, "PARTS", ((1, 64, 12), (65, 1, 131), (66, 1, 131), (67, 1, 131))),
+                (slots, "PC_FAT_MIB", 80),
                 (cores, "PINS", self.pins), (prep, "KEY", self.root / "dummy.pub")):
             change = patch.object(mod, key, value)
             change.start()
@@ -83,11 +84,11 @@ class PrivateImageTest(unittest.TestCase):
         (tree / "ROMs/n64").mkdir(parents=True)
         fat = self.root / "fat"
         with fat.open("xb") as out:
-            out.truncate(64 * slots.MIB)
+            out.truncate(slots.image_parts(arch)[0][1] * slots.MIB)
         sp.run(["mformat", "-i", fat, "-F", "-v", "ZOCKO", "::"], check=True)
         sp.run(["mcopy", "-i", fat, "-s", *tree.iterdir(), "::/"], check=True)
         header = bytearray(slots.MIB)
-        for i, (start, size, kind) in enumerate(slots.PARTS):
+        for i, (start, size, kind) in enumerate(slots.image_parts(arch)):
             struct.pack_into("<B3xB3xII", header, 446 + 16*i, 0 if i else 128,
                              kind, start*2048, size*2048)
         header[510:512] = b"\x55\xaa"

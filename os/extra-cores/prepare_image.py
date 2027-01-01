@@ -59,8 +59,9 @@ def archives(folder, arch, work):
 def unpack(image, arch, work):
     # Keep MBR/BIOS and both OS slots plus data completely out of mtools' reach.
     parts = [work / name for name in ("header", "boot.fat", "systems", "data.ext4")]
-    start, size, _ = slots.PARTS[0]
-    data_start, data_size, _ = slots.PARTS[-1]
+    layout = slots.image_parts(arch)
+    start, size, _ = layout[0]
+    data_start, data_size, _ = layout[-1]
     signature = Path(str(image) + ".sig")
     for path, limit in ((signature, 1024), (image, 2**31)):
         info = path.lstat()
@@ -93,7 +94,7 @@ def unpack(image, arch, work):
     header = parts[0].read_bytes()
     if header[510:512] != b"\x55\xaa" or header[2047*512:2047*512+32] != slots.marker(arch).encode():
         raise ValueError("Falsche Plattform oder Startkennung")
-    for i, (start, size, kind) in enumerate(slots.PARTS):
+    for i, (start, size, kind) in enumerate(layout):
         entry = struct.unpack_from("<B3xB3xII", header, 446 + 16*i)
         if entry != (0 if i else 128, kind, start*2048, size*2048):
             raise ValueError("Unbekannte Partitionstabelle")
@@ -148,7 +149,7 @@ def populate(fat, arch, files, work):
 def preinstall(data, arch, folder, work):
     """Provision the player's persistent home inside the verified blank ext4 file."""
     data = data.resolve()
-    if not data.is_file() or data.stat().st_size != slots.PARTS[3][1] * slots.MIB:
+    if not data.is_file() or data.stat().st_size != slots.image_parts(arch)[3][1] * slots.MIB:
         raise ValueError("Keine passende Datenpartition")
     env = dict(os.environ, LC_ALL="C")
 

@@ -250,6 +250,50 @@ class Updates(unittest.TestCase):
         raw[454]=1
         with self.assertRaises(ota.Failure):ota.layout(raw,2**28,tag,self.arch)
 
+    def test_fresh_pc_uses_5_gib_while_pi_remains_unchanged(self):
+        old=((1,3072,12),(3073,1024,131),(4097,1024,131),(5121,2047,131))
+        pc=((1,5120,12),(5121,1024,131),(6145,1024,131),(7169,2047,131))
+        self.assertEqual(slots.image_parts("aarch64"),old)
+        self.assertEqual(slots.image_bytes("aarch64"),7*1024**3)
+        self.assertEqual(slots.image_parts("x86_64"),pc)
+        self.assertEqual(slots.image_bytes("x86_64"),9*1024**3)
+        self.assertEqual(slots.card_parts(3072,"x86_64"),old)
+        for size in (3071,3073,4096,5119,5121,8192,40960):
+            with self.assertRaises(ValueError):
+                slots.card_parts(size,"x86_64")
+        with self.assertRaises(ValueError):
+            slots.card_parts(5120,"aarch64")
+        with self.assertRaises(ValueError):
+            slots.image_parts("unknown")
+
+    def test_pc_ota_accepts_only_consistent_old_and_new_layouts(self):
+        tag=slots.marker("x86_64").encode()
+        for fat in (3072,5120):
+            parts=slots.card_parts(fat,"x86_64")
+            raw=bytearray(512)
+            raw[-2:]=b"\x55\xaa"
+            for i,(start,length,kind) in enumerate(parts):
+                struct.pack_into("<B3xII",raw,450+i*16,kind,start*2048,length*2048)
+            sectors=(fat+4096)*2048
+            used=2047*2048
+            self.assertEqual(ota.layout(raw,sectors,tag,"x86_64"),(used,used))
+            with self.assertRaises(ota.Failure):
+                ota.layout(raw,sectors-1,tag,"x86_64")
+            extended=sectors+8192*2048
+            limit=used+8192*2048
+            self.assertEqual(ota.layout(raw,extended,tag,"x86_64"),(used,limit))
+            struct.pack_into("<I",raw,506,limit)
+            self.assertEqual(ota.layout(raw,extended,tag,"x86_64"),(limit,limit))
+            for pos in (450,454,458,466,470,474,482,486,490,498,502):
+                bad=bytearray(raw)
+                bad[pos]^=1
+                with self.assertRaises(ota.Failure):
+                    ota.layout(bad,extended,tag,"x86_64")
+            # Only changing the boot partition length must never move live slots.
+            struct.pack_into("<I",raw,458,(5120 if fat==3072 else 3072)*2048)
+            with self.assertRaises(ota.Failure):
+                ota.layout(raw,extended,tag,"x86_64")
+
     def test_windows_large_rom_cards_only_exact_contiguous_pi_layouts(self):
         for size in (3,8,16,40,88,176):
             raw=bytearray(512)
