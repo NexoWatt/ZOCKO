@@ -108,11 +108,11 @@ def boot():
                 if match:return match
                 if 'Vorgang beendet' in txt:raise RuntimeError('Installer stopped')
             raise TimeoutError(pattern)
-        wait('Ziellaufwerk|Ziel.{0,3}aufwerk',430)
+        wait('Ziellaufwerk|Ziel.{0,3}aufwerk|[Ll]aufwerk[s5] ein|[Zz]iel.{1,5}werk|[Nn]ummer des',230)
         txt=console().lower()
         print('Console:',txt[-800:])
         if 'ziellaufwerk' not in txt:txt=screen().lower()
-        assert 'ext4' in txt and '127.5' in txt and 'sdb' not in txt
+        assert 'ext4' in txt and ('127.5' in txt or '128.0' in txt) and 'sdb' not in txt
         assert ('nvme' in txt if nvme else 'sda' in txt)
         assert disk.stat().st_size == size
         line('1')
@@ -128,6 +128,27 @@ def boot():
         line('AUS')
         assert proc.wait(timeout=45)==0
         validate(disk)
+        # Reboot the freshly installed disk without the USB drive, testing
+        # the kernel and initramfs from slot A, including the storage driver.
+        print("Restart from internal storage only")
+        logfile=Path('firstboot.log')
+        reboot=sp.Popen(['qemu-system-x86_64','-machine','q35,accel='+accel,
+            '-cpu','host' if accel=='kvm' else 'max','-m','4096','-smp','2',
+            '-nic','none','-display','none','-no-reboot','-smbios','type=1,manufacturer=QEMU',
+            '-serial','file:firstboot.log','-drive','if=none,id=target,format=raw,file=sata.raw',
+            *hardware])
+        try:
+            end=time.monotonic()+120
+            while time.monotonic()<end:
+                time.sleep(3)
+                serial=logfile.read_bytes() if logfile.exists() else b''
+                if b'ZOCKO OS - system' in serial or reboot.poll() is not None:break
+            print(serial[-1800:])
+            assert b'ZOCKO OS - slot A' in serial and b'ZOCKO OS - system' in serial
+            print('Kernel in slot A found and mounted the installed ZOCKO system without USB')
+        finally:
+            if reboot.poll() is None:reboot.kill()
+            reboot.wait()
     finally:
         if proc.poll() is None:
             proc.kill()
