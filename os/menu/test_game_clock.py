@@ -189,6 +189,20 @@ class Clock(unittest.TestCase):
             clock.observe(ROM["id"],Mock())
             thread.assert_not_called()
 
+    def test_failed_launch_cannot_attach_to_a_manual_retry(self):
+        self.bind(ROM)
+        clock.observe(ROM["id"], None)
+        clock.observe(ROM["id"], Mock())
+        self.assertFalse(self.attached())
+
+    def test_missing_acknowledgement_expires(self):
+        with patch.object(clock.time,"monotonic",return_value=10):
+            self.bind(ROM)
+            self.assertFalse(self.stage()["ok"])
+        with patch.object(clock.time,"monotonic",return_value=191):
+            self.assertTrue(self.stage()["ok"])
+        self.assertNotIn(RETURN,self.calls)
+
     def test_return_from_clock_test_restores_a_read_only_result_once(self):
         self.bind(BENCH)
         self.assertEqual(driver._expected_clock_test,"1080")
@@ -292,6 +306,9 @@ class Clock(unittest.TestCase):
         expected = {"ok":True,"active":True,"plan":None,"session":True}
         self.assertEqual(self.start(),expected)
         self.assertEqual(self.start(),expected)
+        for malformed in (None, 0, ""):
+            with patch.dict(self.status, fixed=malformed):
+                self.assertNotIn("session", self.start())
         with patch.dict(self.status,bootProfile="fixed2800-v3d1050",fixed=True,continuous=True):
             self.assertEqual(self.start(),expected)
             for key in ("fixed","continuous","verified"):

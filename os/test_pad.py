@@ -368,6 +368,33 @@ class PadTests(unittest.TestCase):
         self.monitor.scan()
         self.assertFalse(self.selector.get_map())
 
+    def test_reconnected_master_drops_held_shortcuts_even_if_event_node_is_reused(self):
+        writer = self.plug()
+        rows = [dict(path=PATH, id="a", master=True, event_input="input12")]
+        with patch.object(pad, "player_table", return_value=rows), \
+                patch("player_slots.same_input", return_value=True) as matches:
+            self.monitor.scan()
+            self.send(writer, press(PS))
+            self.monitor.scan()
+            self.assertEqual(len(self.masks), 1)
+            # Same seat, same event path and devtmpfs identity. A different
+            # input registration invalidates the pending Home release.
+            rows[0] = dict(rows[0], event_input="input18")
+            self.monitor.scan()
+            self.send(writer, press(PS, 0, 100000))
+            self.home.assert_not_called()
+            self.assertEqual(len(self.masks), 2)
+            # A second hotplug between discovery and open must be retried.
+            rows[0] = dict(rows[0], event_input="input19")
+            matches.return_value = False
+            self.monitor.scan()
+            self.assertFalse(self.monitor.pads)
+            self.assertFalse(self.selector.get_map())
+            matches.return_value = True
+            self.monitor.scan()
+            self.send(writer, press(PS), press(PS, 0, 100000))
+            self.home.assert_called_once_with()
+
     def test_only_master_can_go_home_but_both_can_recover(self):
         self.monitor.recover = recover = Mock()
         second = self.plug()

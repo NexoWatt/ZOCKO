@@ -139,7 +139,7 @@ wifi.backend=wpa_supplicant
 # No systemd/OpenRC or BlueZ simple-agent. The menu registers Agent1 on the
 # system bus. Bound the bondable window even if the menu exits mid-pairing.
 # Shorter BR/EDR page scans for pads that initiate the connection. BlueZ
-# checks adapter support. Leave portable x86 devices on the low-power setting.
+# checks adapter support. setup enables it on x86 after checking for a battery.
 write('etc/bluetooth/main.conf',f'''[General]
 Name=ZOCKO
 FastConnectable={'true' if arch == 'aarch64' else 'false'}

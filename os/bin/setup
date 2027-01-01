@@ -59,6 +59,9 @@ udevd --daemon
 udevadm trigger --type=subsystems --action=add
 udevadm trigger --type=devices --action=add
 case "$(uname -m)" in
+ x86_64)
+   # Some kernels build these in. Missing sensors keep game boost unavailable.
+   for m in cpufreq_performance x86_pkg_temp_thermal coretemp k10temp; do modprobe "$m" 2>/dev/null || :; done;;
  aarch64)
    # The Pi 5 DT binds the onboard Broadcom radio via serdev, not hciattach.
    # VC4 creates a platform device for this codec. Make it available before
@@ -70,6 +73,11 @@ for m in usbhid hid_generic joydev evdev uinput snd_usb_audio xpad hid_sony hid_
 done
 [ ! -x /usr/lib/zocko/deck-setup ] || /usr/lib/zocko/deck-setup
 udevadm settle --timeout=10 || :
+# Use BlueZ's faster Classic page scan on AC-only PCs as on Pi 5. Keep
+# battery-powered PCs on their default. /etc is a volatile copy in /run.
+if [ "$(uname -m)" = x86_64 ] && ! grep -qsx Battery /sys/class/power_supply/*/type; then
+  sed -i 's/^FastConnectable=false$/FastConnectable=true/' /etc/bluetooth/main.conf || :
+fi
 if dbus-daemon --system --fork; then
   bluetooth_store && touch /run/bluetooth-ready || echo "Bluetooth nicht verfügbar"
 else

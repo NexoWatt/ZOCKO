@@ -131,7 +131,8 @@ def _probe(node):
     # seat or replace its matching address. pad.py still discovers recovery
     # shortcuts independently of the seats.
     bits = _bits(device / "capabilities/key")
-    if not playable(bits, _bits(device / "capabilities/abs")):
+    axes = _bits(device / "capabilities/abs")
+    if not playable(bits, axes):
         return
     kind = "gamepad"
     if vendor == 0x057e:
@@ -150,7 +151,13 @@ def _probe(node):
     index = re.fullmatch(r"input([0-9]+)", input_node.name)
     row = dict(id=key, path=str(path), name=name or "Controller", kind=kind,
                bus=bus, vendor=vendor, product=product, address=address,
-               joined=int(index[1]) if index else int(node.name[5:]))
+               joined=int(index[1]) if index else int(node.name[5:]), event_input=input_node.name)
+    if (bus == 5 and address and input_node.parent.name == "input"
+            and input_node.parent.parent.name.startswith("0005:")):
+        # A Bluetooth HID may publish more than one playable collection.
+        # Keep distinct HID instances even if their firmware repeats a MAC.
+        group = (input_node.parent.parent, key)
+        row["_interface"] = group, (bits.bit_count() + axes.bit_count(), -row["joined"])
     if (bus, vendor, product) == (3, 0x045e, 0x028e):
         if name == "ZOCKO Joy-Con":
             row["wireless"] = True
@@ -174,8 +181,14 @@ def _readable(path):
     return stat.S_ISCHR(path.lstat().st_mode) and os.access(path, os.R_OK)
 
 
+def same_input(row):
+    """Recheck the exposed inputN after opening eventN, before reading state."""
+    event = SYS / Path(row["path"]).name / "device"
+    return event.resolve(strict=True).name == row["event_input"]
+
+
 def _scan():
-    seen, physical, proxies = set(), [], {}
+    seen, physical, proxies, interfaces = set(), [], {}, {}
     nodes = (p for p in SYS.glob("event[0-9]*") if re.fullmatch(r"event[0-9]+", p.name))
     for node in sorted(nodes, key=lambda p: int(p.name[5:])):
         try:
@@ -185,9 +198,18 @@ def _scan():
         if not pad:
             continue
         if "mirrors" in pad:
-            proxies[pad["mirrors"]] = pad
+            # A translator restart can leave its previous output visible
+            # briefly. The newest inputN may have the lower event number.
+            source = pad["mirrors"]
+            if source not in proxies or pad["joined"] > proxies[source]["joined"]:
+                proxies[source] = pad
+        elif "_interface" in pad:
+            group, rank = pad.pop("_interface")
+            if group not in interfaces or rank > interfaces[group][0]:
+                interfaces[group] = rank, pad
         else:
             physical.append(pad)
+    physical.extend(pad for _, pad in interfaces.values())
     # Do not let a single pad occupy both a physical and a translated
     # seat. Preserve its identity even when the translator restarts.
     physical.sort(key=lambda p: p["joined"])
@@ -197,7 +219,10 @@ def _scan():
             continue
         if pad["kind"] == "pro" and pad["joined"] in proxies:
             proxy = proxies[pad["joined"]]
+            # Keep joined for physical ordering and LEDs. event_input tracks
+            # the proxy actually read by the menu and the running game.
             pad.update(source=pad["path"], proxy=proxy["name"], wireless=pad["bus"] == 5,
+                       event_input=proxy["event_input"],
                        path=proxy["path"], bus=proxy["bus"],
                        vendor=proxy["vendor"], product=proxy["product"])
         # Even two clones with no distinct serial or physical address must
@@ -208,11 +233,29 @@ def _scan():
         yield pad
 
 
-@contextmanager
-def _directory():
+def _config():
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "zocko"
     if not base.is_absolute() or ".." in base.parts:
         raise OSError("Invalid config directory")
+    return base
+
+
+def generation():
+    """Cheap rescan hint only. The reader still verifies every new event fd."""
+    # devtmpfs updates the parent on hotplug, including reuse of eventN.
+    # Manual slot updates replace the file atomically, even across processes.
+    devices = DEV.stat()
+    try:
+        seats = (_config() / FILE).lstat()
+    except FileNotFoundError:
+        seats = None
+    return (devices.st_dev, devices.st_ino, devices.st_mtime_ns, devices.st_ctime_ns,
+            (seats.st_ino, seats.st_mtime_ns) if seats else None)
+
+
+@contextmanager
+def _directory():
+    base = _config()
     flags = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW
     fd = os.open("/", flags)
     try:
@@ -448,6 +491,8 @@ def browser_order(pads):
         event = SYS / Path(path).name / "device"
         try:
             device = event.resolve(strict=True)
+            if "event_input" in pad and device.name != pad["event_input"]:
+                continue
             if pad.get("proxy"):
                 if _text(device / "name") != pad["proxy"]:
                     continue

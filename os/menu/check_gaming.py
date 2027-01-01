@@ -53,9 +53,22 @@ def check_boost(page, tap, pc, calls, state):
     assert not popup.locator('img,svg').count()
     assert not any(c['action'].startswith('net-') for c in calls)
     if pc:
-        assert not popup.locator('[data-boost-toggle]').count()
-        assert not popup.locator('[data-boost-cloud]').count()
-        assert calls==[dict(action='link-speed')]
+        expect(popup).to_contain_text('PC · CPU-Boost')
+        expect(popup.locator('[data-boost-toggle]')).to_be_visible()
+        expect(popup.locator('[data-boost-cloud]')).to_be_hidden()
+        expect(popup.locator('[data-boost-mode]')).to_be_hidden()
+        assert not any(c['action']=='boost-on' for c in calls)
+        tap('os:boost-on')
+        expect(popup).to_contain_text('75 °C')
+        assert not any(c['action']=='boost-on' for c in calls)
+        tap('os:boost-confirm-on')
+        expect(popup).to_contain_text('Aktiv')
+        tap('os:boost-off')
+        tap('os:boost-confirm-off')
+        expect(popup).to_contain_text('Nicht verfügbar')
+        assert calls.count(dict(action='boost-on',confirm='yes'))==1
+        assert calls.count(dict(action='boost-off',confirm='yes'))==1
+        assert not any(c['action'].startswith(('oc-', 'boost-cloud', 'boost-dynamic')) for c in calls)
     else:
         expect(popup).to_contain_text('2400 MHz')
         expect(popup).to_contain_text('54 °C')
@@ -438,9 +451,9 @@ def test(browser, pc):
                 if action=='boost-cloud-on':boost.update(enabled=True,cloud=True)
                 if action=='boost-cloud-off':boost.update(cloud=False)
                 if action=='boost-off':boost.update(enabled=False,cloud=False,dynamic=False)
-                return route.fulfill(json=dict(ok=True,enabled=boost['enabled'],active=boost['enabled'],
+                return route.fulfill(json=dict(ok=True,pc=pc,enabled=boost['enabled'],active=boost['enabled'],
                                    cloud=boost.get('cloud',False),lastCloud=dict(priority=True,gpu=True,mhz=806,gpuPollMs=16,memoryHint=True),
-                                   available=boost['available'],canDynamic=boost['available'],minMHz=1500,maxMHz=2400,dynamic=boost.get('dynamic',False),mhz=2400,temp=54,message='Temperatur prüfen'))
+                                   available=boost['available'],canDynamic=not pc and boost['available'],minMHz=1500,maxMHz=2400,dynamic=boost.get('dynamic',False),mhz=2400,temp=54,message='Temperatur prüfen'))
             if action.startswith(('games-','native-')):requests.append(body)
             if action.startswith(('rom-', 'share-')):
                 requests.append(body)
@@ -971,7 +984,7 @@ def test(browser, pc):
         expect(page.locator('#popup')).to_contain_text('H.264 · RTT 37 ms · Puffer 13 ms')
         expect(page.locator('#popup')).to_contain_text('HEVC · Dekodierung 9 ms/Bild')
         expect(page.locator('#popup')).not_to_contain_text('Puffer -1')
-        expect(page.locator('#popup [data-action="os:boost"]')).to_have_text('Netzwerk prüfen' if pc else 'Spiele-Boost & Netzwerk')
+        expect(page.locator('#popup [data-action="os:boost"]')).to_have_text('Spiele-Boost & Netzwerk')
         expect(page.locator('#popup')).to_contain_text('Verlust 0,5 %')
         expect(page.locator('#popup')).to_contain_text('Wiedergabe 54 FPS · 10 % verworfen')
         expect(page.locator('#popup')).to_contain_text('Xbox · 1280')

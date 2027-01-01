@@ -367,14 +367,14 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.44';
+   const version='0.12.45';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 2D-Menütest')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
-     row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost',pc?'LAN, WLAN und Internetgeschwindigkeit':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
+     row('os:boost','tune','Spiele-Boost',pc?'CPU-Leistungsprofil für Spiele · LAN und WLAN':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen',pc?'Vom PC oder USB-Stick in den Datenbereich':'Vom PC, USB-Stick oder ROMs-Ordner')+
      row('os:wifi','wifi','Netzwerk','LAN-Vorrang und WLAN-Reserve')+

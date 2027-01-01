@@ -68,13 +68,16 @@ def _discard(fd):
 
 
 def _stage(plan, system):
-    global _staged
+    global _staged, _waiting
     if not _valid(plan) or (plan["kind"] == "native" and not _installed(plan["id"])):
         return {"ok":False, "error":"Spiel oder Spielmodus nicht verfügbar."}
     raw = json.dumps({"salt":secrets.token_hex(32), "plan":plan},
                      sort_keys=True, separators=(",", ":")).encode("ascii")
     token = hashlib.sha256(raw).hexdigest()
     with _LOCK, video_driver._lock() as fd:
+        # A lost acknowledgement must not block all later launches.
+        if _waiting and time.monotonic() > _waiting[1]:
+            _waiting = None
         if _staged or _waiting or _attached:
             return {"ok":False, "error":"Spielstart bereits angefordert."}
         tmp = _FILE + "." + secrets.token_hex(12)
@@ -141,7 +144,7 @@ def _startup(system):
             if (all(state.get(k) is True for k in ("ok", "supported", "gameOnly", "active",
                                                    "enabled", "verified", "canDisable"))
                     and state.get("canEnable") is False
-                    and ((state.get("bootProfile") == "cpu2800-v3d1050" and not state.get("fixed"))
+                    and ((state.get("bootProfile") == "cpu2800-v3d1050" and state.get("fixed", False) is False)
                          or (state.get("bootProfile") == "fixed2800-v3d1050"
                              and state.get("fixed") is True and state.get("continuous") is True))):
                 out["session"] = True
@@ -190,9 +193,10 @@ def observe(key, proc):
     """Acknowledge the first real launch. Game exit never requests a reboot."""
     global _attached, _waiting
     with _LOCK:
-        if not _waiting or _attached or proc is None or key != _waiting[0]:
+        if not _waiting or _attached or key != _waiting[0]:
             return
         expires = _waiting[1]
         _waiting = None
-        if time.monotonic() <= expires and _kiosk():
+        # Consume even a failed attempt. A later manual retry is a new game.
+        if proc is not None and time.monotonic() <= expires and _kiosk():
             _attached = True

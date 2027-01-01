@@ -673,7 +673,7 @@ function osCores(action){
 
 // A focused built-in game can renew the same short CPU lease as an external window.
 osMenuPoll(()=>{
- if((window.Retro?.active||window.jetInput||portal.game())&&hub.profile()?.arch==='arm64'){
+ if((window.Retro?.active||window.jetInput||portal.game())&&['arm64','x86_64'].includes(hub.profile()?.arch)){
    hostAPI('os',{action:'boost-play'}).catch(()=>{});
  }
 },3000);

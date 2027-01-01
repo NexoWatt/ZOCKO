@@ -41,6 +41,26 @@ class PlayerSlotsTests(unittest.TestCase):
             path.write_text(value + "\n")
         return base
 
+    def test_live_discovery_hint_tracks_device_and_manual_slot_changes(self):
+        devices = self.root / "dev"
+        devices.mkdir()
+        with mock.patch.object(ps, "DEV", devices):
+            # Avoid relying on the test filesystem's timestamp resolution.
+            os.utime(devices, (1, 1))
+            empty = ps.generation()
+            (devices / "event7").touch()
+            plugged = ps.generation()
+            self.assertNotEqual(empty, plugged)
+            self.file.parent.mkdir()
+            self.file.write_text("{}")
+            first = ps.generation()
+            self.assertNotEqual(first, plugged)
+            self.assertEqual(ps.generation(), first)
+            other = self.file.with_suffix(".tmp")
+            other.write_text("{}")
+            other.replace(self.file)
+            self.assertNotEqual(first, ps.generation())
+
     def test_genuine_wii_and_virtual_joycon_without_auxiliary_nodes(self):
         self.add(1, vendor=0x057e, product=0x2006)
         self.add(2, vendor=0x057e, product=0x2007)
@@ -145,6 +165,10 @@ class PlayerSlotsTests(unittest.TestCase):
         self.assertEqual(game["address"], "01:02:03:04:05:AB")
         self.assertEqual(ps.by_path(), {"/dev/input/event9": 1})
         self.assertFalse(any(key.startswith("_") for key in game))
+        # A second playable collection of this HID must not consume P2.
+        # Its lower event number should not hide the full controls either.
+        attach(2, 25, hid, keys=(304, 305, 316), axes=())
+        self.assertEqual(ps.snapshot(refresh=True), [game])
         # A separate HID with the same placeholder identity is not a sibling.
         attach(1, 24, self.root / "0005:054C:09CC.0005")
         one, two = ps.snapshot(refresh=True)
@@ -205,6 +229,28 @@ class PlayerSlotsTests(unittest.TestCase):
         (self.sys / "gone").rename(self.sys / "event9")
         restored = ps.snapshot(refresh=True)
         self.assertEqual([p["id"] for p in restored], [backup["id"], original["id"]])
+
+    def test_cold_start_then_late_wireless_master_and_temporary_usb_twin(self):
+        for event in (1, 2):
+            self.add(event, bus=5, serial=f"01:02:03:04:05:0{event}")
+        one, two = ps.snapshot()
+        ps.assign(two["id"], 1)
+        saved = self.file.read_bytes()
+        self.sys.rename(self.root / "previous-boot")
+        ps._cache, ps._expires = (), 0
+        self.assertEqual(ps.snapshot(), [])
+        self.add(7, bus=5, serial=one["address"])
+        self.assertTrue(ps.snapshot(refresh=True)[0]["master"])
+        self.add(8, bus=5, serial=two["address"])
+        ps.snapshot(refresh=True)
+        self.assertEqual(ps.by_path(), {"/dev/input/event8": 1, "/dev/input/event7": 2})
+        self.add(4, bus=3, serial=one["address"])
+        ps.snapshot(refresh=True)
+        self.assertEqual(ps.by_path(), {"/dev/input/event4": 1, "/dev/input/event8": 2})
+        (self.sys / "event4").rename(self.root / "cable")
+        ps.snapshot(refresh=True)
+        self.assertEqual(ps.by_path(), {"/dev/input/event8": 1, "/dev/input/event7": 2})
+        self.assertEqual(self.file.read_bytes(), saved)
 
     def test_hotplug_usb_always_first_then_radio_by_registration_not_event_number(self):
         def attach(event, joined):
@@ -292,6 +338,14 @@ class PlayerSlotsTests(unittest.TestCase):
             self.assertEqual(radio["path"], "/dev/input/event2")
             self.assertEqual(radio["proxy"], "ZOCKO Pro Controller 9")
             self.assertNotIn("01:02", self.file.read_text())
+            self.assertEqual((radio["joined"], radio["event_input"]), (9, "input10"))
+            # During restart the previous virtual output can still be present.
+            register(0, 30, **xbox, name="ZOCKO Pro Controller 9", phys="zocko-pro/input9")
+            wired, restarted = ps.snapshot(refresh=True)
+            self.assertEqual(wired, first)
+            self.assertEqual(restarted, dict(radio, event_input="input30", path="/dev/input/event0"))
+            self.assertTrue(ps.same_input(restarted))
+            self.assertFalse(ps.same_input(dict(restarted, event_input="input10")))
 
     def test_browser_rank_after_keyboard_unplug_and_wireless_pad_replug(self):
         import zocko_os

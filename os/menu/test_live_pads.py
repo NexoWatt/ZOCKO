@@ -186,6 +186,75 @@ class Reports(unittest.TestCase):
             two.close.assert_called_once()
             new.assert_called_once_with({},'b','n64',router.outputs[1])
 
+    def test_same_event_replug_neutralizes_then_resyncs_only_current_registration(self):
+        router = live.Router('n64', {1: self.device})
+        router.paths = set()
+        router.selector = Mock()
+        row = dict(output(1), id='pad', event_input='input10')
+        with patch.object(live.player_slots, 'snapshot', return_value=[row]), \
+                patch.object(live.player_slots, 'same_input', return_value=True) as matches, \
+                patch.object(os, 'lstat'), patch.object(os, 'open', side_effect=lambda *a: os.dup(self.reader.fd)):
+            self.addCleanup(lambda: router.update({}))
+            self.keys = 1 << 304
+            router.update(router.scan())
+            self.assertEqual(self.device.send.call_args.args[0][0], {304})
+            router.update(router.scan())
+            self.assertEqual(self.device.send.call_count, 1)
+            # Still the same physical controller and slot, but its proxy
+            # got recreated twice while the scanner was running.
+            row['event_input'] = 'input11'
+            matches.return_value = False
+            router.update(router.scan())
+            self.assertFalse(router.readers)
+            self.assertEqual(self.device.send.call_args.args[0], live.neutral())
+            row['event_input'] = 'input12'
+            self.keys = 1 << 305
+            matches.return_value = True
+            router.update(router.scan())
+            self.assertEqual(self.device.send.call_args.args[0][0], {305})
+            self.assertEqual(self.device.send.call_count, 3)
+
+    def discovery_ticks(self, count, generation, failed=()):
+        router = live.Router('n64', {1: self.device})
+        ticks = []
+        current = iter(range(count + 1))
+        def wait(_):
+            self.tick = next(current)
+            if self.tick in failed:
+                router.retry.set()
+            return self.tick == count
+        router.scan = Mock(return_value={})
+        router.signal = lambda: ticks.append(self.tick)
+        with patch.object(router.stop, 'wait', side_effect=wait), \
+                patch.object(live.time, 'monotonic', side_effect=lambda: self.tick * .35), \
+                patch.object(live.player_slots, 'generation', side_effect=generation):
+            router.discover()
+        return ticks
+
+    def test_quiet_bus_avoids_repeated_full_scans_and_rechecks_periodically(self):
+        self.assertEqual(self.discovery_ticks(30, lambda: 1), [0, 1, 10, 19, 28])
+
+    def test_hotplug_slot_change_and_reader_error_refresh_at_next_tick(self):
+        self.assertEqual(self.discovery_ticks(10, [1]*3 + [2]*3 + [3]*4, failed={9}),
+                         [0, 1, 3, 4, 6, 7, 9])
+
+    def test_unknown_generation_preserves_regular_discovery(self):
+        self.assertEqual(self.discovery_ticks(4, PermissionError()), [0, 1, 2, 3])
+
+    def test_initial_discovery_failure_keeps_live_ports_for_late_registration(self):
+        router = live.Router('n64', {1: self.device})
+        rows = {1: ('pad', output(1))}
+        router.scan = Mock(side_effect=[PermissionError(), rows])
+        router.signal = Mock()
+        with patch.object(live.threading, 'Thread') as thread:
+            router.start()
+            self.assertEqual(thread.return_value.start.call_count, 2)
+            self.assertFalse(router.readers)
+        with patch.object(router.stop, 'wait', side_effect=[False, True]):
+            router.discover()
+        router.signal.assert_called_once_with()
+        self.assertEqual(router.pending, rows)
+
 
 class ProDriver(unittest.TestCase):
     def setUp(self):

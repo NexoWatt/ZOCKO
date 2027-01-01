@@ -2,6 +2,7 @@
 const playBoost=(()=>{
  const title='Leistung & Netzwerk',back=['os:boost','Zur Übersicht'],wifi=['os:wifi','Netzwerk einrichten'];
  const pi=()=>hub.profile().arch==='arm64';
+ const pc=()=>hub.profile().arch==='x86_64';
  let measuring=false;
  function panel(name,text,options,extra=''){
    dialog(name,text,options,extra);
@@ -43,18 +44,18 @@ const playBoost=(()=>{
      if(button.dataset.action==='os:boost-off')return;
    }else{
      const state=data.active?'Aktiv':data.enabled?'Eingeschaltet':(data.available||data.canDynamic)?'Aus':'Nicht verfügbar';
-     info.innerHTML='<div class="os-board"><b>Pi 5 · '+(data.dynamic?'Dynamisch':data.cloud?'Cloud-Boost':'CPU-Boost')+'</b><strong>'+state+'</strong></div>'+
+     info.innerHTML='<div class="os-board"><b>'+(pc()?'PC':'Pi 5')+' · '+(data.dynamic?'Dynamisch':data.cloud?'Cloud-Boost':'CPU-Boost')+'</b><strong>'+state+'</strong></div>'+
        '<div class="local-note" style="margin:.25em 0 .45em">'+esc([
          Number.isFinite(data.mhz)?Math.round(data.mhz)+' MHz':'',
          data.fixed?'Festtakt · Profilwechsel mit Neustart':data.minMHz&&data.maxMHz?(data.minMHz===data.maxMHz?'Nur eine CPU-Stufe':data.minMHz+'–'+data.maxMHz+' MHz erlaubt'):'',
          Number.isFinite(data.temp)?Math.round(data.temp)+' °C':'',data.message
        ].filter(Boolean).join(' · '))+'</div>';
-     mode.hidden=data.dynamic?!data.available:!data.canDynamic;
+     mode.hidden=!pi()||(data.dynamic?!data.available:!data.canDynamic);
      mode.dataset.action=data.dynamic?'os:boost-on':'os:boost-dynamic';
      mode.textContent=data.dynamic?'Maximal …':'Dynamisch …';
      button.dataset.action=data.enabled?'os:boost-off':'os:boost-on';
      button.textContent=data.enabled?'Boost ausschalten':'Boost einschalten';
-     cloud.hidden=!data.available&&!data.dynamic&&!data.cloud;
+     cloud.hidden=!pi()||(!data.available&&!data.dynamic&&!data.cloud);
      cloud.textContent=data.cloud?'Cloud-Boost · An':'Cloud-Boost · Aus';
      cloud.dataset.action='os:boost-cloud';
      root.cloudState=data;
@@ -63,16 +64,16 @@ const playBoost=(()=>{
    if([mode,cloud,button].some(b=>b.hidden&&b.classList.contains('sel')))choose(root.querySelector('[data-action="os:boost-test"]'),false);
  }
  function overview(saved){
-   const onPi=pi();
+   const showCpu=pi()||pc();
    const root=panel(title,'',[['os:boost-test','Internet testen'],wifi,['dismiss','Schließen']],
-     (onPi?'<div id="boost-cpu">CPU wird geprüft …</div>':'')+
+     (showCpu?'<div id="boost-cpu">CPU wird geprüft …</div>':'')+
      '<div class="os-board"><b>Verbindung zum Router</b><span class="os-live">Alle 4 s</span></div>'+
      '<div class="game-facts" id="boost-links" style="padding:.45em 0" hidden></div>'+
      '<div class="local-note" style="margin:.35em 0" id="boost-note">Verbindungen werden geprüft …</div>');
    root.querySelector('p').hidden=true;
    root.style.maxHeight='96vh';
    root.querySelector('.actions').style.marginTop='.65em';
-   if(onPi){
+   if(showCpu){
      const toggle=document.createElement('button');
      toggle.hidden=true;
      toggle.className='plain';
@@ -89,10 +90,10 @@ const playBoost=(()=>{
      if(saved)cpu(root,saved);
    }
    osMenuPoll(async()=>{
-     const [network,status]=await Promise.all([request('link-speed'),onPi?request('boost-status'):null]);
+     const [network,status]=await Promise.all([request('link-speed'),showCpu?request('boost-status'):null]);
      if(!root.isConnected)return;
      links(root,network);
-     if(onPi)cpu(root,status);
+     if(showCpu)cpu(root,status);
    },4000,0,root);
  }
  async function change(action){
@@ -145,6 +146,15 @@ const playBoost=(()=>{
        [back,['os:boost-download','Test starten']]);
    }
    if(cmd==='boost-download')return measure(true);
+   if(pc()){
+     if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
+       'Bei erkannten Spielen fordert ZOCKO das Leistungsprofil der CPU an. Der PC kann wärmer werden und mehr Strom verbrauchen. Die Taktgrenzen bleiben erhalten. Bei 75 °C oder fehlender Temperaturmessung pausiert der Boost. Mit Home gilt wieder das vorherige Profil.',
+       [back,['os:boost-confirm-on','Einschalten']]);
+     if(cmd==='boost-off')return panel('CPU-Boost ausschalten?',
+       'ZOCKO stellt die vorherigen CPU-Profile wieder her.',[back,['os:boost-confirm-off','Ausschalten']]);
+     if(cmd==='boost-confirm-on'||cmd==='boost-confirm-off')return change(cmd==='boost-confirm-on'?'boost-on':'boost-off');
+     return;
+   }
    if(!pi())return;
    if(cmd==='boost-cloud')return cloudPanel();
    if(cmd==='boost-cloud-on'||cmd==='boost-cloud-off')return change(cmd);
