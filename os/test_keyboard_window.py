@@ -65,6 +65,83 @@ class Bridge(unittest.TestCase):
             self.assertEqual(nav.route('ok', []), 'Return')
             self.assertTrue(nav.handoff('playing', False))
 
+    def test_xbox_dialog_keeps_focus_and_restores_only_the_previous_game(self):
+        from browser_bar import Navigation
+        nav = Navigation(main_stream=True)
+        nav.game = True
+        def read(xid=123):
+            return keyboard.requested(self.fd, 10, 10.2, target=xid, on_dialog=nav.modal)
+        self.assertTrue(self.native(keyboard.DIALOG))
+        read(999)
+        self.assertTrue(nav.game)
+        self.assertTrue(self.native(keyboard.DIALOG))
+        self.assertTrue(self.native(keyboard.SHOW))
+        self.assertEqual(read(), "keyboard")
+        self.assertFalse(nav.game)
+        self.assertFalse(nav.handoff("playing", False))  # Live video behind the message.
+        self.assertEqual(nav.route("next", []), "Tab")
+        self.assertEqual(nav.route("ok", []), "Return")
+        self.assertEqual(nav.route("close", []), "Escape")
+        self.assertTrue(self.native(keyboard.DIALOG))
+        read()
+        self.assertTrue(self.native(keyboard.DISMISSED))
+        read()
+        self.assertTrue(nav.game)
+        self.assertIsNone(nav.route("close", []))
+        for manual in (True, False):
+            nav.manual = manual
+            nav.game = False
+            self.assertTrue(nav.modal(True))
+            self.assertTrue(nav.modal(False))
+            self.assertFalse(nav.game)
+        nav.manual = nav.game = True
+        self.assertFalse(nav.modal(True))
+        self.assertTrue(nav.game)
+        self.assertFalse(Navigation().modal(True))
+        self.assertFalse(Navigation(steam=True).modal(True))
+
+    def test_back_distinguishes_popup_dialog_and_history(self):
+        from browser_bar import Navigation
+        nav = Navigation(popup=True)
+        self.assertEqual(nav.route("close", []), "close-popup")
+        self.assertEqual(nav.route("next", []), "Tab")
+        self.assertEqual(nav.route("ok", []), "Return")
+        nav.index = 0
+        self.assertIsNone(nav.route("close", ["home"]))
+        self.assertIsNone(nav.index)
+        self.assertFalse(nav.modal(True))
+        self.assertEqual(Navigation().route("close", []), "Alt+Left")
+        nav = Navigation(main_stream=True)
+        nav.game = True
+        nav.login()
+        self.assertEqual(nav.route("close", []), "Alt+Left")
+
+    def test_google_mail_start_never_confirms_a_passkey_or_submits(self):
+        from browser_bar import Keyboard, Navigation
+        for popup in (True, False):
+            for action in ('enter', 'close'):
+                nav = Navigation(main_stream=not popup, popup=popup)
+                nav.game = nav.manual = True
+                self.assertTrue(self.native(keyboard.MAIL))
+                request = keyboard.requested(self.fd, 10, 10.2, target=123, on_login=nav.login)
+                self.assertEqual(nav.field(request,False), "open")
+                self.assertFalse(nav.game or nav.manual)
+                self.assertTrue(nav.finish_mail(Keyboard().action(action)))
+                self.assertTrue(nav.mail_done)
+                self.assertFalse(nav.finish_mail('Return'))
+                self.assertEqual(nav.route("ok", []), "click")
+                self.assertEqual(nav.route("next", []), "Tab")
+                self.assertEqual(nav.route("ok", []), "Return")
+                self.assertEqual(nav.handoff("playing", False), not popup)
+        nav = Navigation(main_stream=True)
+        nav.field('keyboard', False)
+        self.assertFalse(nav.finish_mail('Return'))
+        nav.field('google-mail', True)
+        nav.delivered('Tab')
+        self.assertFalse(nav.finish_mail('Return'))
+        self.assertTrue(self.native(keyboard.MAIL))
+        self.assertIsNone(self.receive(xid=456))
+
     def test_account_chooser_keeps_manual_mode_and_non_stream_windows(self):
         from browser_bar import Navigation
         for nav in [Navigation(), Navigation(steam=True), Navigation(pairing=True), Navigation(main_stream=True)]:

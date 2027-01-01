@@ -282,6 +282,36 @@ def _zge_prepare(recipe, game_id, argv, env, observers=None):
 
 
 # End ZGE profile
+_START_COVER = "/usr/lib/zocko/start_cover.py"
+
+
+def _game_cover(resources):
+    """Map the X11 cover before spawn, with a bounded, optional handshake."""
+    if (os.getenv("ZOCKO_SESSION") != "1" or os.getenv("XDG_SESSION_TYPE") != "x11"
+            or not os.getenv("DISPLAY")):
+        return
+    helper = channel = None
+    try:
+        channel, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        resources.enter_context(channel)
+        with child:
+            helper = subprocess.Popen(["/usr/bin/python3", "-B", _START_COVER, "--game"],
+                                      stdin=child, stdout=child, stderr=subprocess.DEVNULL,
+                                      start_new_session=True)
+        threading.Thread(target=helper.wait, daemon=True).start()
+        channel.settimeout(.75)
+        if channel.recv(1) == b"+":
+            return channel
+        channel.close()
+    except (OSError, RuntimeError):
+        # A missing helper or stalled X server must never block gameplay.
+        if channel is not None:
+            channel.close()
+        if helper is not None:
+            with contextlib.suppress(OSError):
+                helper.terminate()
+
+
 def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
     """Keep rollback out of a running emulator, streaming client or browser."""
     # Both processes see the same immutable inode. Neither writes the marker
@@ -318,6 +348,7 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             raise ValueError("Die N64-Bildhilfe ist für die gewählte Variante nicht verfügbar.")
         zge_observers = []
         extra = {}
+        cover_game = False
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)
@@ -326,11 +357,16 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             bundle = studio_games.launch(argv, session)
             if bundle:
                 extra["cwd"], env = bundle
+                cover_game = (env.get("ZOCKO_GAME_ID"), Path(argv[0]).name) in {
+                    ("kipu", "Spielen.sh"), ("aschorbit", "ASCHORBIT"),
+                    ("aschorbit-free", "ASCHORBIT"), ("kardyron", "KARDYRON")}
             elif argv and Path(argv[0]).name == "ASCHORBIT":
                 import aschorbit
                 env = aschorbit.launch_environment(argv, session, resources)
+                cover_game = True
             else:
                 env = _pairing_environment(argv)
+                cover_game = bool(env and env.get("SDL_APP_ID") == "ZockoKipu" and _is_kipu(argv))
             argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
 
         live = None
@@ -350,10 +386,16 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
             if live and live.requested:
                 streams['stderr'] = subprocess.PIPE
+            cover = _game_cover(resources) if cover_game else None
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True,
                                     pass_fds=(session.fileno(),), **extra,
                                     **({"env": env} if env is not None else {}),
                                     **streams)
+            if cover is not None:
+                # The pid is also the new Linux session ID. Keep the channel
+                # open only while the title lives. No extra fd enters the game.
+                with contextlib.suppress(OSError):
+                    cover.sendall(struct.pack("=I", proc.pid))
             if live:
                 try:
                     live.start(proc)

@@ -276,7 +276,7 @@ def _atomic(x, display):
         x.XSync(display, 0)
 
 
-def _active(x, display, xid, *, steam=None, chiaki=None):
+def _active(x, display, xid, *, steam=None, chiaki=None, stream=False):
     focus, revert = _U(), c.c_int()
     x.XGetInputFocus(display, c.byref(focus), c.byref(revert))
     if focus.value != xid:
@@ -290,6 +290,8 @@ def _active(x, display, xid, *, steam=None, chiaki=None):
         if not x.XGetClassHint(display, focus, hint) or not hint[1]:
             return False
         cls = c.string_at(hint[1])
+        if stream and (_pairing is not None or cls != b"ZockoStream"):
+            return False
         if steam is None and isinstance(_pairing, SteamTarget):
             steam = _pairing
         if steam is not None:
@@ -554,6 +556,104 @@ def _dispatch(fn, xid, *args):
             x.XCloseDisplay(display)
     except (OSError, ValueError, RuntimeError, AttributeError, c.ArgumentError):
         return False
+
+
+def _stream_role(x, display, xid):
+    # Recheck the exact role under the same X server grab as the close.
+    # Never consult titles, page contents, URLs or browser arguments.
+    prop = _U(x.XInternAtom(display, b"WM_WINDOW_ROLE", 1))
+    if not prop.value:
+        return
+    actual, fmt, count, pending, data = _U(), c.c_int(), _U(), _U(), _PTR()
+    try:
+        status = x.XGetWindowProperty(display, _U(xid), prop, 0, 4, 0, 31,
+                                      c.byref(actual), c.byref(fmt), c.byref(count),
+                                      c.byref(pending), c.byref(data))
+        if (not status and data and actual.value == 31 and fmt.value == 8
+                and 0 < count.value <= 16 and not pending.value):
+            return c.string_at(data, count.value)
+    finally:
+        if data:
+            x.XFree(data)
+
+
+class _ClientMessage(c.Structure):
+    _fields_ = [("type", c.c_int), ("serial", _U), ("send_event", c.c_int), ("display", _PTR),
+                ("window", _U), ("message_type", _U), ("format", c.c_int), ("data", c.c_long * 5)]
+
+
+def _close_popup(x, xt, display, xid, bubble=False):
+    with _atomic(x, display):
+        roles = (b"bubble",) if bubble else (b"popup", b"pop-up")
+        if (not _active(x, display, xid, stream=True) or
+                _stream_role(x, display, xid) not in roles):
+            return False
+        # Refuse the last window, native prompts and unrelated profiles.
+        # XRes ties the popup and a surviving browser to the same X client
+        # process. A transient hint or a self-reported PID alone is not proof.
+        clients = _properties(x, display, x.XDefaultRootWindow(display), b"_NET_CLIENT_LIST", 33)
+        pid = _client_pid(display, xid)
+        if (not pid or not clients or xid not in clients or
+                not any(peer != xid and _stream_role(x, display, peer) == b"browser" and
+                        _client_pid(display, peer) == pid for peer in clients)):
+            return False
+        if bubble:
+            # Browser UI accepts cancellation only. Never type, click or
+            # choose an account/passkey on the user's behalf.
+            if x.XGrabKeyboard(display, _U(xid), 1, 1, 1, _U(0)) != 0:
+                return False
+            x.XUngrabKeyboard(display, _U(0))
+            code = x.XKeysymToKeycode(display, _U(x.XStringToKeysym(b"Escape")))
+            return _press(xt, display, [code])
+        return _request_delete(x, display, xid)
+
+
+def _request_delete(x, display, xid):
+    protocols = x.XInternAtom(display, b"WM_PROTOCOLS", 1)
+    delete = x.XInternAtom(display, b"WM_DELETE_WINDOW", 1)
+    if not protocols or not delete or delete not in (_properties(x, display, xid, b"WM_PROTOCOLS", 4) or ()):
+        return False
+    # Request an ordinary close on this XID only. Never send Ctrl+W,
+    # terminate a browser process or auto-confirm an unload warning.
+    event = (c.c_long * 24)()
+    msg = _ClientMessage.from_buffer(event)
+    msg.type, msg.window, msg.message_type, msg.format = 33, xid, protocols, 32
+    msg.data[0] = delete
+    return bool(x.XSendEvent(display, _U(xid), 0, 0, c.byref(event)))
+
+
+def _orphan_popup(x, xt, display, xid, pid, close):
+    # Home has focus. Only a separate, visible popup in this verified
+    # stream profile may be offered after its last main window disappeared.
+    with _atomic(x, display):
+        clients = _properties(x, display, x.XDefaultRootWindow(display), b"_NET_CLIENT_LIST", 33)
+        if (not clients or xid not in clients or _client_pid(display, xid) != pid
+                or _stream_role(x, display, xid) not in (b"popup", b"pop-up")
+                or _properties(x, display, xid, b"_NET_WM_PID", 6) != (pid,)):
+            return False
+        state = _properties(x, display, xid, b"_NET_WM_STATE", 4)
+        if (state is None or any(x.XInternAtom(display, flag, 1) in state
+                for flag in (b"_NET_WM_STATE_HIDDEN", b"_NET_WM_STATE_SKIP_TASKBAR"))
+                or any(peer != xid and _stream_role(x, display, peer) == b"browser" and
+                       _client_pid(display, peer) == pid for peer in clients)):
+            return False
+        return not close or _request_delete(x, display, xid)
+
+
+def orphan_stream_popup(xid, pid, *, close=False):
+    """Verify on discovery and again at the separate Home confirmation."""
+    if type(pid) is not int or not 1 < pid <= 4194304 or type(close) is not bool:
+        return False
+    return _dispatch(_orphan_popup, xid, pid, close)
+
+
+def close_stream_popup(xid):
+    """Only on a deliberate Back press in an already classified stream popup."""
+    return _dispatch(_close_popup, xid)
+
+
+def dismiss_stream_bubble(xid):
+    return _dispatch(_close_popup, xid, True)
 
 
 def send(xid, key):

@@ -1,12 +1,26 @@
 // Isolated content script. Never read field contents or labels.
 (() => {
-  let gesture, checking, pressed, expiry, hideTimer, shown;
+  let gesture, checking, pressed, expiry, hideTimer, shown, loginFrame;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
-    if (message === 'confirmField') {
+    if (message === 'frameTyping' || message === 'frameDone') {
+      if (xboxPage && (message === 'frameDone' || (foreground() && focused() instanceof HTMLIFrameElement))) {
+        if (message === 'frameTyping') loginFrame = focused();
+        window.dispatchEvent(new Event(message === 'frameTyping' ? 'zocko-frame-park' : 'zocko-frame-resume'));
+      }
+      reply(true);
+    } else if (message === 'confirmField') {
       reply(!!checking && gesture === checking && activeField() === checking.field);
+    } else if (message === 'confirmGoogleMail') {
+      const field = activeField();
+      reply(!!checking && gesture === checking && field === checking.field && loginVisible() &&
+        location.origin === 'https://accounts.google.com' && field instanceof HTMLInputElement &&
+        (field.type === 'email' || (field.type === 'text' && (field.inputMode === 'email' ||
+         /(?:^|\s)username(?:\s|$)/i.test(field.autocomplete)))));
     } else if (message === 'confirmLogin') {
       reply(loginVisible());
+    } else if (message === 'confirmDialog' || message === 'confirmDismissed') {
+      reply(xboxPage && foreground() && hasDialog() === (message === 'confirmDialog'));
     } else if (window === window.top && typeof message?.sameUrl === 'string') {
       // Compare only in this document. Never forward either URL.
       reply(location.href === message.sameUrl);
@@ -77,6 +91,7 @@
     clearTimeout(hideTimer);
     if (!shown) return;
     shown = undefined;
+    window.dispatchEvent(new Event('zocko-pad-resume'));
     chrome.runtime.sendMessage('hide').catch(() => {});
   }
   function leave() {
@@ -137,6 +152,7 @@
       try {
         if (await chrome.runtime.sendMessage('show') === true) {
           shown = field;
+          window.dispatchEvent(new Event('zocko-pad-park'));
           if (document.hidden) hide();
           else if (field === activeField()) reveal(field);
           else leave();
@@ -165,6 +181,10 @@
     location.origin === 'https://www.amazon.com') && /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
   const identity = new Set(['https://accounts.google.com', 'https://login.live.com',
     'https://account.live.com', 'https://login.microsoftonline.com', 'https://account.xbox.com']);
+  // Microsoft links from Xbox can replace the page without changing the
+  // window. Enable navigation only, never automatic credential handling.
+  const info = new Set(['https://account.microsoft.com','https://support.microsoft.com',
+    'https://privacy.microsoft.com','https://www.microsoft.com','https://support.xbox.com']);
   const signIn = self.origin === location.origin && (amazonLogin || identity.has(location.origin) || new Set([
     'https://connect.ubisoft.com', 'https://account.ubisoft.com',
     'https://login.ubisoft.com']).has(location.origin));
@@ -173,11 +193,95 @@
   // Only an Xbox or sign-in page may host an embedded account chooser.
   // The isolated script checks every ancestor. No URLs leave the frame.
   const ancestors = Array.from(location.ancestorOrigins || []);
-  const loginPage = signIn && identity.has(location.origin) &&
+  const xbox = new Set(['https://www.xbox.com','https://play.xbox.com']);
+  const loginPage = self.origin === location.origin && (identity.has(location.origin) || info.has(location.origin)) &&
     (window === window.top || (ancestors.length > 0 && ancestors.every(origin =>
-      identity.has(origin) || origin === 'https://www.xbox.com' || origin === 'https://play.xbox.com')));
+      identity.has(origin) || info.has(origin) || xbox.has(origin))));
+  function foreground() {
+    return document.visibilityState === 'visible' && document.hasFocus();
+  }
   function loginVisible() {
-    return loginPage && document.visibilityState === 'visible' && document.hasFocus();
+    return loginPage && foreground();
+  }
+  const xboxPage = window === window.top && self.origin === location.origin && xbox.has(location.origin);
+  const modal = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  function hasDialog() {
+    for (const el of document.querySelectorAll(modal)) {
+      if (el.closest('[hidden],[inert],[aria-hidden="true"]') ||
+          !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+      const box = el.getBoundingClientRect();
+      if (Math.min(innerWidth,box.right)-Math.max(0,box.left) < 8 ||
+          Math.min(innerHeight,box.bottom)-Math.max(0,box.top) < 8) continue;
+      // Ignore inactive overlays, chat and game UI that do not own focus.
+      if (el.matches(':modal,[aria-modal="true"]') || el.contains(document.activeElement)) return true;
+    }
+    return false;
+  }
+  if (xboxPage) {
+    // Event-driven and coalesced. No timer running during ordinary gameplay.
+    let active = false, timer, pending = false;
+    async function inspect(retry) {
+      timer = undefined;
+      if (pending || !foreground()) return;
+      const open = hasDialog();
+      if (open === active) return;
+      pending = true;
+      try {
+        if (await chrome.runtime.sendMessage(open ? 'dialog' : 'dismissed') === true) {
+          active = open;
+          window.dispatchEvent(new Event(open ? 'zocko-dialog-park' : 'zocko-dialog-resume'));
+        }
+      } catch {} finally {
+        pending = false;
+        if (foreground() && active !== hasDialog() && retry) timer = setTimeout(() => inspect(false), 240);
+      }
+    }
+    function schedule() {
+      if (!timer && !pending && !document.hidden) timer = setTimeout(() => inspect(true), 75);
+    }
+    for (const name of ['focus','focusin','pageshow','visibilitychange','toggle','close'])
+      window.addEventListener(name, schedule, true);
+    // The launcher discards its old navigation state when a different
+    // top-level X11 window takes focus. Announce a still-open modal again.
+    window.addEventListener('focus', event => {
+      if (event.isTrusted && event.target === window && active && hasDialog()) {
+        active = false;
+        schedule();
+      }
+    });
+    for (const name of ['transitionend','animationend'])
+      window.addEventListener(name, event => {
+        if (event.target instanceof Element && event.target.matches(modal)) schedule();
+      }, true);
+    // Chromium can leave the foreground document with no focused frame
+    // after an embedded sign-in is removed. Never focus a control, switch
+    // tabs, or react to an unrelated frame being removed elsewhere.
+    async function removedFrame() {
+      loginFrame = undefined;
+      window.dispatchEvent(new Event('zocko-frame-resume'));
+      const empty = () => !loginFrame && !document.hidden && document.body &&
+        document.activeElement === document.body && !document.hasFocus();
+      if (!empty()) return;
+      try {
+        if (await chrome.runtime.sendMessage('frameRemoved') === true && empty()) window.focus();
+      } catch {}
+    }
+    const observer = new MutationObserver(changes => {
+      if (loginFrame && !loginFrame.isConnected) removedFrame();
+      if (timer || pending || document.hidden) return;
+      for (const change of changes) {
+        if (change.type === 'attributes') {
+          if (active || change.target.matches(modal)) return schedule();
+        } else if (active && change.removedNodes.length) {
+          return schedule();
+        } else {
+          for (const el of change.addedNodes)
+            if (el.nodeType === 1 && (el.matches(modal) || el.querySelector(modal))) return schedule();
+        }
+      }
+    });
+    observer.observe(document, {subtree:true,childList:true,attributes:true,
+      attributeFilter:['role','aria-modal','aria-hidden','open','hidden','inert']});
   }
   if (loginPage) {
     let active = false, retryTimer;

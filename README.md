@@ -4,15 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.38 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.38)
+## Neu in ZOCKO OS 0.12.39 (Beta)
 
-**Bluetooth-Controller** · ZOCKO erkennt vorübergehende Kopplungen bei weiteren klassischen Gamepads. Eine verspätete Bestätigung kann jetzt noch ankommen, wenn Linux die Tasten bereits anmelden will. Bei einem PS4-kompatiblen „Wireless Controller“ ohne Eingabe kann **Jetzt koppeln** eine hängende, vorübergehende Verbindung neu aufbauen.
+**Xbox Cloud und Anmeldung** · Beim Tippen mit der Bildschirmtastatur erhält die Xbox-Seite im Hintergrund neutrale Controllerwerte. Im erkannten Google-E-Mail-Feld schließt **Start** die Tastatur. Bewege den Zeiger mit dem linken Stick auf **Weiter** und drücke **A**. Bei einem Xbox-Hinweis schickt **B** die Zurück-Taste. [Bedienung mit Controller](os/README.md#weiterspielen)
 
-**Zu zweit spielen** · ZOCKO prüft vor einem erneuten Verbindungsversuch, ob das Pad bereits Eingaben liefert. Bei einer überfüllten Eingabewarteschlange übernimmt die Nintendo-Pro-Steuerung weiterhin gehaltene Tasten und Bewegungen aus Linux. Das separate Bluetooth-Touchpad eines erkannten PS4-Controllers löst im Spiel keine Mausklicks mehr aus.
+**Sitzung beenden** · Über **Home, PS oder Guide** kommst du zur Auswahl. Wähle **Weiterspielen**, **Spiel beenden** oder bei Cloud-Spielen **Verbindung beenden**. Bestätige das Beenden. Ein verbliebenes Anmeldefenster kannst du separat schließen. Die Spielzeit beim Anbieter kann weiterlaufen.
 
-**Spielerplätze** · Bei gleichzeitig bewegten linken Sticks zeigt das Menü für jedes eindeutig zugeordnete Pad **Aktiv** an. Nach dem Anstecken oder Entfernen anderer Geräte berücksichtigt ZOCKO bei gleichartigen Controllern die Reihenfolge der Linux-Joysticks für die Menüsteuerung. USB hat weiterhin Vorrang. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Praxistest mit ACEGAMER und GGiking am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
-
-**Animiertes Startlogo** · ZOCKO zeichnet die Animation bis Full HD (1920 × 1080) direkt aus den Vektorgrafiken. Das Standbild hat dieselbe Auflösung. Ton und Ablauf bleiben unverändert. [Startlogo und Ton einstellen](os/README.md#startlogo-und-ton)
+**Vollbildstart** · Bei Kipu & Taro, ASCHORBIT und KARDYRON verdeckt das ZOCKO-Startbild die kleinen Fenster beim Laden. Das Menü gibt das Bild frei, sobald das Spielfenster stabil im Vollbild steht. Rückfragen und Fehlerfenster bleiben erreichbar. KARDYRON wird beim aktivierten Leistungsprofil für Spiele berücksichtigt.
 
 **Update bei aktivem Dauerboost oder Festtakt** · Beim Wechsel aus 0.12.35 zuerst unter **System → Softwareupdate → Mit Werkstakt neu starten** wechseln. Ab 0.12.36 kannst du das nächste Update im bestätigten Boostprofil online oder per USB vorbereiten. Nach deiner Bestätigung wechselt ZOCKO für Installation und Teststart automatisch zum Werkstakt. Das Profil bleibt gespeichert. [Ablauf und Rückfall auf Werkstakt](os/README.md#grafik-und-takt-am-raspberry-pi-5)
 
