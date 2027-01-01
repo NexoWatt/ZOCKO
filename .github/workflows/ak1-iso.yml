@@ -24,13 +24,17 @@ jobs:
     if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/ak1-iso-0.12.43')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      iso: ${{ steps.iso.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 -IB packaging-tools/ak1/tests/test_upload.py
       - run: bash packaging-tools/ak1/ci.sh
       - run: python3 -I -B packaging-tools/ak1/promote.py check
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: iso
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main'
         with:
           name: ak1-iso-${{ github.run_attempt }}
@@ -45,6 +49,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      signature: ${{ steps.signature.outputs.artifact-id }}
     environment: zocko-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +58,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ak1-iso-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.build.outputs.iso }}
+          merge-multiple: true
           path: dist
       - name: Quellstand, Größe und freigegebenen SHA-256-Wert abgleichen
         env:
@@ -65,7 +72,8 @@ jobs:
           ZOCKO_SIGNING_ZIP_B64: ${{ secrets.ZOCKO_SIGNING_ZIP_B64 }}
           ZOCKO_SIGNING_PASSWORD: ${{ secrets.ZOCKO_SIGNING_PASSWORD }}
         run: python3 -I -B packaging-tools/ak1/promote.py sign
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: signature
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ak1-signatur-${{ github.run_attempt }}
           path: dist/ZOCKO-OS-0.12.43-AK1-Installer.iso.sig
@@ -75,22 +83,24 @@ jobs:
   publish:
     name: AK1 · Signatur und ISO zur bestehenden Beta hinzufügen
     if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
-    needs: sign
+    needs: [build, sign]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ak1-iso-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.build.outputs.iso }}
+          merge-multiple: true
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ak1-signatur-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.sign.outputs.signature }}
+          merge-multiple: true
           path: dist
       - name: Signatur, Release und Download prüfen
         env:
