@@ -38,7 +38,8 @@ def verify_pc_hardware(src, work, kernel):
     for pattern in ("intel/sof/*.ri", "intel/sof-tplg/*.tplg", "ath10k/**/firmware*.bin.zst",
                     "intel/iwlwifi/*.ucode.zst", "rtl_nic/*.fw.zst",
                     "iwlwifi-3945-2.ucode.zst", "iwlwifi-4965-2.ucode.zst", "iwlwifi-6000-4.ucode.zst",
-                    "ath12k/WCN7850/*/amss.bin.zst", "radeon/*.bin.zst", "cirrus/*.wmfw.zst"):
+                    "ath12k/WCN7850/*/amss.bin.zst", "radeon/*.bin.zst", "cirrus/*.wmfw.zst",
+                    "rs9113_wlan_qspi.rps.zst"):
         if not any(p.is_file() and p.stat().st_size for p in firmware.glob(pattern)):
             raise ValueError(f"PC firmware missing after compaction: {pattern}")
     print("x86_64 storage, USB, display audio, SOF and network drivers OK")

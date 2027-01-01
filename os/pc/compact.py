@@ -17,6 +17,12 @@ for module in ('iwlwifi', 'iwl3945', 'iwl4965'):
 assert len(names)>20
 firm=src/'lib/firmware'
 intel=firm/'intel'
+# rsi_usb requests the original top-level path. Alpine stores the same
+# firmware in the vendor directory. Preserve native links on newer builds.
+for blob in (firm/'rsi').glob('*.rps.zst'):
+    link=firm/blob.name
+    if not link.exists() and not link.is_symlink():
+        link.symlink_to(blob.relative_to(firm))
 # A module can advertise its maximum API even if Alpine ships an older
 # compatible version. Keep the highest available <= that API for each
 # hardware family and format, and every exact match. Never rename firmware.

@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.45 (Beta)
+## Neu in ZOCKO OS 0.12.47 (Beta)
 
-**Controller nach dem Neustart** · Schalte das bereits gekoppelte und freigegebene Pad ein. Die Automatik wartet jetzt auch auf einen verspäteten Bluetooth-Start. Bei einer erneuten Anmeldung verwirft ZOCKO alte Tastenzustände. Unter **System → Geräte → Controller & Bluetooth** siehst du, ob eine Freigabe fehlt. [Spielerplätze und Kopplung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
+**Bluetooth und Spielerplätze** · Schalte das gekoppelte und freigegebene Pad im gewohnten Modus ein. ZOCKO wartet beim Start auf verspätete Funkadapter und versucht nach einem kurzen Abbruch zuerst, den gerade verlorenen Spieler zurückzuholen. Ist nur ein Controller da, bedient er das Menü und behält seinen gewählten Platz für die nächste Mehrspielerrunde. [Spielerplätze und Kopplung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
 
-**Spiele-Boost auf Intel- und AMD-PCs** · Wähle **System → Konsole → Spiele-Boost → Boost einschalten**. Unterstützte PCs wechseln im Spiel ins CPU-Leistungsprofil. Die Taktgrenzen bleiben erhalten. Bei 75 °C oder fehlenden Messwerten pausiert der Boost. [Voraussetzungen und Bedienung](https://nexowatt.github.io/ZOCKO/#boost)
+**PC und Pi 5** · Mehr Bluetooth-, WLAN- und LAN-Adapter erhalten die passende Firmware. Auf dem PC kommen zusätzliche Grafik- und Audiofirmware sowie Realtek-Kartenleser beim Systemstart hinzu. Für ein bestehendes ZOCKO OS genügt **System → Konsole → Softwareupdate → Beta**.
 
-**Pi 5 und Emulatoren** · Der Pi prüft den ersten Spielstart nach einem Profilwechsel genauer. Bei unveränderten Controlleranschlüssen brauchen Emulatoren mit virtuellen Spielerplätzen weniger vollständige Gerätesuchen.
+**Xbox Cloud** · Auch wenn die Seite ein Cookie-Fenster erst später einblendet, kannst du mit dem linken Stick und A oder Kreuz selbst auswählen.
 
 ## Bedienung und Grafik
 

@@ -5,6 +5,81 @@ on:
 permissions:
   contents: read
 jobs:
+  drivers:
+    name: Treiber und Firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/geraete"
+          for arch in x86_64 aarch64; do
+            python3 -B os/packages.py "$root" "$arch" >"$RUNNER_TEMP/install-$arch"
+            touch "$root/$arch/etc/zocko-id"
+            mkdir -p "$root/work-$arch"
+            if [[ "$arch" == x86_64 ]]; then
+              python3 -B os/pc/compact.py "$root/$arch" "$root/work-$arch"
+            fi
+            python3 -B os/ramdisk.py "$root/$arch" "$root/work-$arch"
+            python3 -B - "$root" "$arch" <<'PY'
+          from pathlib import Path
+          import sys, re, tarfile, lzma, gzip
+          root,arch=Path(sys.argv[1]),sys.argv[2]
+          src=root/arch
+          kern,=(src/'lib/modules').glob('*-*-*')
+          fw=src/'lib/firmware'
+          import ast
+          print(arch)
+          for folder in ('ath6k/AR6004','qca','ar3k','rsi','cirrus','intel/iwlwifi'):
+            print(folder,[p.name for p in (fw/folder).rglob('*') if p.is_file() and (folder!='qca' or 'usb' in p.name)][:8])
+          srcfile=ast.parse(Path('os/verify.py').read_text())
+          fs=[n for n in srcfile.body if getattr(n,'name',None) in ('verify_pc_hardware','verify_adapters')]
+          exec(compile(ast.Module(body=fs,type_ignores=[]),'verify','exec'))
+          problems=[]
+          if arch=='x86_64':
+            try:verify_pc_hardware(src, root/("work-"+arch), kern)
+            except ValueError as e:problems.append(e)
+          try:verify_adapters(src,kern)
+          except ValueError as e:problems.append(e)
+          for n in ast.walk(ast.parse(Path('os/verify_bluetooth.py').read_text())):
+            if not isinstance(n,ast.Constant) or type(n.value)!=str or not n.value.endswith('.zst'): continue
+            if n.value.startswith('lib/firmware/brcm/BCM') and arch!='aarch64':continue
+            if n.value.startswith('lib/firmware/qca/') and arch!='x86_64':continue
+            path=n.value.removeprefix('lib/firmware/')
+            if not any(p.is_file() for p in fw.glob(path)):problems.append(n.value)
+          print('Prüffehler',problems)
+          if problems:(root/'errors').touch()
+          PY
+          done
+          test ! -f "$root/errors"
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          node --check main.js
+          make ui
+          python3 -B os/menu/test_hdmi_test.py
+          python3 -B os/menu/test_pc_3d.py
+          python3 -m venv "$RUNNER_TEMP/py"
+          source "$RUNNER_TEMP/py/bin/activate"
+          pip -q install playwright==1.51.0
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          python3 -B os/menu/test_bluetooth.py
+          python3 -B os/menu/test_player_slots.py
+          node os/menu/test_players.js
+          python3 -B os/menu/check_system.py
+          node os/menu/test_single_page.js
+          python3 -B os/test_web_keyboard.py KeyboardBridge.test_microsoft_six_box_keyboard_focus_and_gamepad KeyboardBridge.test_microsoft_manual_keyboard_guard KeyboardBridge.test_xbox_login_steps_and_frame_handoff KeyboardBridge.test_xbox_nonmodal_cookie_banner_never_makes_a_choice KeyboardBridge.test_xbox_banner_pointer_and_controller_choices KeyboardBridge.test_xbox_info_dialog_escape_and_account_navigation KeyboardBridge.test_xbox_keyboard_owns_the_pad_and_keeps_its_slot
+          python3 -B os/menu/check_kipu_ui.py
+          python3 -B os/menu/check_bluetooth.py
   bus:
     name: Bluetooth über privaten D-Bus und simulierte Controller
     runs-on: ubuntu-24.04
