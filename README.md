@@ -4,7 +4,7 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.41 (Beta)
+## Neu in [ZOCKO OS 0.12.41 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.41)
 
 **Bluetooth** · Bereits gekoppelte, freigegebene Pads beim Einschalten automatisch wieder verbinden. Unter **System → Geräte → Controller & Bluetooth** siehst du, ob die Automatik aktiv ist oder eine Freigabe fehlt. [Bedienung](os/README.md#controller-und-bluetooth)
 
