@@ -77,7 +77,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.38', True, fallback=True)
+    check(nojs, '0.12.39', True, fallback=True)
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
@@ -131,6 +131,10 @@ with sync_playwright() as pw:
     assert 'Start freigeben' in nojs.locator('#weiterspielen').text_content()
     assert 'FPS anzeigen' in nojs.locator('#graphics').text_content()
     assert 'Spiel beenden' in nojs.locator('#weiterspielen').text_content()
+    for word in ('Verbindung beenden', 'Fenster schließen', 'Zurück zu ZOCKO'):
+        assert word in nojs.locator('#weiterspielen').text_content()
+    for word in ('Start / Options', 'A / Kreuz', 'Share + Options'):
+        assert word in nojs.locator('#xbox-anmeldung').text_content()
     assert 'Ton stabilisieren' in nojs.locator('#n64-ton').text_content()
     assert 'Mario Party 3' in nojs.locator('#n64-ton').text_content()
     assert all(word in nojs.locator('#cloud-pad').text_content()
@@ -288,7 +292,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.38', True, fallback=True)
+    check(page, '0.12.39', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
