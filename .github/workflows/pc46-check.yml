@@ -17,9 +17,15 @@ jobs:
           git ls-files -s os/ packaging-tools/ linux/ | grep '^100755' || true
           make ui
           python3 -B os/menu/test_hdmi_test.py
-          ZOCKO_TEST_EGL=1 python3 -B os/menu/test_pc_3d.py
+          python3 -B os/menu/test_pc_3d.py
           python3 -m venv "$RUNNER_TEMP/py"
           source "$RUNNER_TEMP/py/bin/activate"
           pip -q install playwright==1.51.0
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
           python3 -B os/menu/check_system.py
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends libgles2 libegl1 libgl1-mesa-dri
+          cp os/menu/pc_3d.py /tmp/pc_3d.py
+          for p in 720p 1080p; do
+            sudo -u '#1000' env EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 python3 -IBS /tmp/pc_3d.py "$p"
+          done
