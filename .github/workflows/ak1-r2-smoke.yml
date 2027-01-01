@@ -6,6 +6,12 @@ permissions:
   contents: read
 jobs:
   boot:
+    strategy:
+      fail-fast: false
+      matrix:
+        pc: [sata-bios, nvme-uefi]
+    env:
+      PC_TYPE: ${{ matrix.pc }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -14,10 +20,10 @@ jobs:
           persist-credentials: false
       - run: bash packaging-tools/ak1/ci.sh
       - run: python3 -IB packaging-tools/ak1/promote.py check
-      - name: Virtuelle SATA-Platte und USB-Start vorbereiten
+      - name: Virtuelle PC-Platte und USB-Start vorbereiten
         run: |
           sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends acl seabios qemu-system-x86 dosfstools fdisk tesseract-ocr tesseract-ocr-eng python3-pil
+          sudo apt-get install -y --no-install-recommends acl ovmf seabios qemu-system-x86 dosfstools fdisk tesseract-ocr tesseract-ocr-eng python3-pil
           if test -c /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
       - name: Nur in der VM vom USB-Stick installieren und Partitionen prüfen
         run: /usr/bin/python3 -IBu packaging-tools/ak1/tests/boot_r2.py

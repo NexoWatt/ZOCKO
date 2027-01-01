@@ -38,14 +38,22 @@ def boot():
     run('mkfs.ext4','-q','-F','-E','offset=537919488,nodiscard','-b','4096','sata.raw',str((size-537919488-1048576)//4096))
     assert disk.stat().st_size==size
     accel='kvm' if os.access('/dev/kvm',os.R_OK|os.W_OK) else 'tcg'
-    print('Q35 / SATA / USB / EFI + ext4 /',accel)
+    nvme = os.environ.get('PC_TYPE') == 'nvme-uefi'
+    print('Q35 / USB / EFI + ext4 /',accel,os.environ.get('PC_TYPE'))
+    hardware = ['-device','ide-hd,drive=target,bus=ide.0,serial=ZOCKO-R2-TEST,bootindex=2']
+    if nvme:
+        import shutil
+        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd','vars.fd')
+        hardware = ['-drive','if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on',
+            '-drive','if=pflash,format=raw,unit=1,file=vars.fd',
+            '-device','nvme,drive=target,serial=ZOCKO-R2-TEST,bootindex=2']
     proc=sp.Popen(['qemu-system-x86_64','-machine','q35,accel='+accel,'-cpu','host' if accel=='kvm' else 'max',
         '-m','4608','-smp','2','-nic','none','-display','none','-no-reboot','-serial','file:serial.log',
         '-qmp','unix:monitor,server=on,wait=off','-device','qemu-xhci',
         '-drive','if=none,id=stick,format=raw,readonly=on,file='+str(iso),
         '-device','usb-storage,drive=stick,bootindex=1,removable=on',
         '-drive','if=none,id=target,format=raw,file=sata.raw,discard=unmap,detect-zeroes=unmap',
-        '-device','ide-hd,drive=target,bus=ide.0,serial=ZOCKO-R2-TEST,bootindex=2'])
+        *hardware])
     try:
         time.sleep(2)
         sock=socket.socket(socket.AF_UNIX)
@@ -61,11 +69,28 @@ def boot():
                 assert 'return' in answer,answer
                 return answer['return']
         send('qmp_capabilities')
+        def press(key):
+            send('human-monitor-command',**{'command-line':'sendkey '+key+' 65'})
+            time.sleep(.15)
         def line(s):
             for ch in s+'\n':
                 key={' ':'spc','\n':'ret'}.get(ch,'shift-'+ch.lower() if ch.isupper() else ch)
-                send('human-monitor-command',**{'command-line':'sendkey '+key+' 65'})
-                time.sleep(.15)
+                press(key)
+        def console():
+            # Read text via virtual serial port using the secondary guest VT.
+            # The installer stays on tty1, where prompts are answered.
+            log=Path('serial.log')
+            pos=log.stat().st_size
+            press('alt-f2')
+            time.sleep(2)
+            for ch in 'dd if=/dev/vcs1 of=/dev/ttyS0':
+                press({' ':'spc','=':'shift-0','/':'shift-7','y':'z','S':'shift-s'}.get(ch,ch))
+            press('ret')
+            time.sleep(3)
+            press('alt-f1')
+            time.sleep(1)
+            raw=log.read_bytes()[pos:].decode(errors='replace')
+            return ' '.join(raw.split())
         def screen():
             send('screendump',filename='screen.ppm')
             im=Image.open('screen.ppm').convert('L')
@@ -84,14 +109,22 @@ def boot():
                 if 'Vorgang beendet' in txt:raise RuntimeError('Installer stopped')
             raise TimeoutError(pattern)
         wait('Ziellaufwerk|Ziel.{0,3}aufwerk',430)
-        txt=screen().lower()
-        assert 'ext4' in txt and '128' in txt and 'sda' in txt and 'sdb' not in txt
+        txt=console().lower()
+        print('Console:',txt[-800:])
+        if 'ziellaufwerk' not in txt:txt=screen().lower()
+        assert 'ext4' in txt and '127.5' in txt and 'sdb' not in txt
+        assert ('nvme' in txt if nvme else 'sda' in txt)
+        assert disk.stat().st_size == size
         line('1')
         wait('BACKUP',30)
         line('BACKUP')
-        code=wait(r'LOESCHEN\s+(\d{6})',30).group(1)
+        time.sleep(2)
+        text=console()
+        print(text[-360:])
+        match=re.search(r'LOESCHEN\s+(\d{6})',text)
+        code=match.group(1) if match else wait(r'LOESCHEN\s+(\d{6})',30).group(1)
         line('LOESCHEN '+code)
-        wait('Zum Ausschalten AUS|AUS eingeben',600)
+        wait('Zum Ausschalten AUS|AUS eingeben|vollstaendig zurueckgelesen',600)
         line('AUS')
         assert proc.wait(timeout=45)==0
         validate(disk)
