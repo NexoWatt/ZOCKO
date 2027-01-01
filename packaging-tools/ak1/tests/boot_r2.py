@@ -132,13 +132,13 @@ def boot():
         # the kernel and initramfs from slot A, including the storage driver.
         print("Restart from internal storage only")
         logfile=Path('firstboot.log')
-        reboot=sp.Popen(['qemu-system-x86_64','-machine','q35,accel='+accel,
-            '-cpu','host' if accel=='kvm' else 'max','-m','4096','-smp','2',
+        reboot=sp.Popen(['qemu-system-x86_64','-machine','q35,accel=tcg',
+            '-cpu','max','-m','4096','-smp','2',
             '-nic','none','-display','none','-no-reboot','-smbios','type=1,manufacturer=QEMU',
             '-serial','file:firstboot.log','-drive','if=none,id=target,format=raw,file=sata.raw',
             *hardware])
         try:
-            end=time.monotonic()+120
+            end=time.monotonic()+250
             while time.monotonic()<end:
                 time.sleep(3)
                 serial=logfile.read_bytes() if logfile.exists() else b''
