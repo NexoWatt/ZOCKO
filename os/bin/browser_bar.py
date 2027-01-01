@@ -310,10 +310,15 @@ class Overlay:
         self.until = 0
         self.edge_since = None
 
-    def update(self, now, position, bottom):
+    def update(self, now, position, bottom, *, dialog=False):
         old = self.last
         self.last = position
-        if position is not None:
+        if dialog:
+            # A Microsoft cookie banner may be right at the top. Keep the
+            # hint off its buttons as soon as the user moves the pointer.
+            if old is not None and position is not None and old != position:
+                self.hide()
+        elif position is not None:
             y = position[1]
             if self.until and old != position and y < bottom:
                 self.show(now)
@@ -652,9 +657,10 @@ def main(heartbeat=None):
                            else help_text(screen.get_width(), keyboard=True))
         if nav.mail_done and nav.index is None and not tools:
             hint.set_text("Linker Stick  ·  A auf „Weiter“    L1 / R1  Feld wählen")
-        elif (nav.popup or nav.dialog) and nav.index is None and not tools:
-            hint.set_text("L1 / R1  Wählen    A  Bestätigen    B  " +
-                          ("Fenster schließen" if nav.popup else "Zurück"))
+        elif nav.dialog and nav.index is None and not tools:
+            hint.set_text("Linker Stick  Zeiger    A  Klicken    L1 / R1  Wählen    B  Zurück")
+        elif nav.popup and nav.index is None and not tools:
+            hint.set_text("L1 / R1  Wählen    A  Bestätigen    B  Fenster schließen")
         else:
             hint.set_text(help_text(screen.get_width(), switch=nav.index == list(controls).index('switch')))
         bar.set_visible(bool(target and not nav.game and not panel_up and overlay.until))
@@ -998,7 +1004,8 @@ def main(heartbeat=None):
             mouse = bar.get_display().get_default_seat().get_pointer()
             position = mouse.get_position()[1:] if mouse else None
             visible = bool(overlay.until)
-            overlay.update(time.monotonic(), position, bar.get_allocated_height())
+            overlay.update(time.monotonic(), position, bar.get_allocated_height(),
+                           dialog=nav.dialog and nav.index is None and not nav.tools)
             if visible != bool(overlay.until):
                 nav.index = nav.tools = None
                 paint()

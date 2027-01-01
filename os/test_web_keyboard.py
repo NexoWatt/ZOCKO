@@ -305,6 +305,71 @@ class KeyboardBridge(unittest.TestCase):
             self.assertFalse(page.evaluate("ask('confirmLogin')"))
             browser.close()
 
+    def test_xbox_banner_pointer_and_controller_choices(self):
+        from browser_bar import Navigation, Overlay
+        nav = Navigation(main_stream=True)
+        nav.game = True
+        self.assertTrue(nav.modal(True))
+        self.assertFalse(nav.locked(False))
+        self.assertEqual(nav.route("ok", []), "click")
+        self.assertEqual(nav.route("next", []), "Tab")
+        self.assertEqual(nav.route("ok", []), "Return")
+        overlay = Overlay()
+        overlay.show(1)
+        overlay.update(1.1, (100, 240), 80, dialog=True)
+        self.assertTrue(overlay.until)
+        for now in (1.2, 1.6):
+            overlay.update(now, (100, 1), 80, dialog=True)
+            self.assertFalse(overlay.until)
+        self.assertTrue(nav.modal(False))
+        self.assertTrue(nav.locked(False))
+        self.assertIsNone(nav.route("ok", []))
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_xbox_nonmodal_cookie_banner_never_makes_a_choice(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(4500)
+            self._mock_keyboard(page)
+            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body="""
+                <div id=catalogue></div><div id=cookie-banner></div>
+                <div role=dialog><button>Chat</button></div>
+                <script>
+                  window.choices = [];
+                  window.banner = document.getElementById('cookie-banner');
+                  window.mount = () => {
+                    for(let n=0;n<200;n++) catalogue.appendChild(document.createElement('article'));
+                    banner.innerHTML = '<div id=wcpConsentBannerCtrl style="position:fixed;top:0">' +
+                      '<button>Akzeptieren</button><button>Ablehnen</button></div>';
+                    banner.onclick = e => { choices.push(e.target.textContent); banner.style.display='none'; };
+                  };
+                </script>"""))
+            for url in ("https://www.xbox.com.invalid/play", "http://www.xbox.com/play"):
+                page.goto(url)
+                page.evaluate("mount()")
+                self.assertFalse(page.evaluate("ask('confirmDialog')"))
+            for url in ("https://www.xbox.com/de-DE/play", "https://play.xbox.com/"):
+                page.goto(url)
+                self.assertFalse(page.evaluate("ask('confirmDialog')"))  # Empty holder, unfocused chat.
+                page.evaluate("banner.hidden=true;mount()")
+                self.assertFalse(page.evaluate("ask('confirmDialog')"))
+                page.evaluate("banner.hidden=false")
+                page.wait_for_function("calls.length===1")
+                self.assertEqual(page.evaluate("[calls,choices,document.activeElement===document.body,ask('confirmDialog')]"),
+                                 [["dialog"],[],True,True])
+                page.get_by_text("Ablehnen").click()
+                page.wait_for_function("calls.length===2")
+                self.assertEqual(page.evaluate("[choices,ask('confirmDismissed')]"), [["Ablehnen"],True])
+                page.evaluate("banner.style.display=''")
+                page.wait_for_function("calls.length===3")
+                page.evaluate("banner.replaceChildren()")
+                page.wait_for_function("calls.length===4")
+                self.assertEqual(page.evaluate("calls"), ["dialog","dismissed"]*2)
+                self.assertEqual(page.evaluate("park"), ["zocko-dialog-park","zocko-dialog-resume"]*2)
+            browser.close()
+
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
     def test_xbox_keyboard_owns_the_pad_and_keeps_its_slot(self):
         from playwright.sync_api import sync_playwright

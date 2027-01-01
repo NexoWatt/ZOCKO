@@ -5,6 +5,39 @@ on:
 permissions:
   contents: read
 jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          node --check main.js
+          make ui
+          python3 -B os/menu/test_hdmi_test.py
+          python3 -B os/menu/test_pc_3d.py
+          python3 -m venv "$RUNNER_TEMP/py"
+          source "$RUNNER_TEMP/py/bin/activate"
+          pip -q install playwright==1.51.0
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          python3 -B os/menu/check_system.py
+          python3 -B os/test_web_keyboard.py KeyboardBridge.test_xbox_nonmodal_cookie_banner_never_makes_a_choice KeyboardBridge.test_xbox_banner_pointer_and_controller_choices KeyboardBridge.test_xbox_info_dialog_escape_and_account_navigation KeyboardBridge.test_xbox_keyboard_owns_the_pad_and_keeps_its_slot
+          python3 -B os/menu/check_kipu_ui.py
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 -B packaging-tools/test_publish.py
+          python3 -B packaging-tools/test_ci_sign.py
+          python3 -B packaging-tools/test_plan.py
+          make test
   audio:
     runs-on: ubuntu-24.04
     timeout-minutes: 7
@@ -27,19 +60,6 @@ jobs:
           a.CUE=str(Path("os/intro/start.wav").resolve())
           orig=a._output
           a._output=lambda row: orig(dict(row,driver="test"))
-          print(a._list("sinks"))
-          print(a._snapshot())
-          raw=a.sp.run
-          def diag(*args,**kwargs):
-              if kwargs.get('input'):
-                  kwargs['stderr']=None
-                  print(args[0],len(kwargs['input']))
-              try:
-                  return raw(*args,**kwargs)
-              except Exception as e:
-                  print(type(e),str(e)[:150])
-                  raise
-          a.sp.run=diag
           now=time.monotonic()
           with patch.object(a.os,"getuid",return_value=1000),patch.object(a.os,"geteuid",return_value=1000):
               assert a.intro(now+.60)

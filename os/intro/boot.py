@@ -248,7 +248,7 @@ def start_sound(mode, start_at, pi5):
     if mode != 'sound':
         return
     command = (['timeout', '4', 'paplay', '--stream-name=ZOCKO', str(BASE/'start.wav')]
-               if pi5 else ['timeout', '7', '/usr/bin/python3', '-I', '-B',
+               if pi5 else ['timeout', '9', '/usr/bin/python3', '-I', '-B',
                             str(BASE.parent/'linux/audio_output.py'), '--intro', str(start_at)])
     try:
         subprocess.Popen(command, stdin=subprocess.DEVNULL)

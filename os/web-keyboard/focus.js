@@ -205,15 +205,35 @@
   }
   const xboxPage = window === window.top && self.origin === location.origin && xbox.has(location.origin);
   const modal = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  // Microsoft can mount a non-modal banner without moving keyboard focus.
+  // An empty placeholder can remain in the page for the entire game.
+  const consent = '#cookie-banner,#cookieBanner,#wcpConsentBanner,#wcpConsentBannerCtrl,' +
+    '#msccBanner,#uhf-cookie-banner,#onetrust-banner-sdk,[data-testid="cookie-banner" i],' +
+    '[data-testid="cookieBanner" i],[id="cookieConsentBanner" i]';
+  const candidates = modal + ',' + consent;
+  const choice = 'button:enabled,input[type="button"]:enabled,[role="button"]:not([aria-disabled="true"]),iframe';
+  function visible(el) {
+    if (el.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
+    const box = el.getBoundingClientRect();
+    return Math.min(innerWidth,box.right)-Math.max(0,box.left) >= 8 &&
+      Math.min(innerHeight,box.bottom)-Math.max(0,box.top) >= 8;
+  }
+  let bannerObserver;
   function hasDialog() {
-    for (const el of document.querySelectorAll(modal)) {
-      if (el.closest('[hidden],[inert],[aria-hidden="true"]') ||
-          !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
-      const box = el.getBoundingClientRect();
-      if (Math.min(innerWidth,box.right)-Math.max(0,box.left) < 8 ||
-          Math.min(innerHeight,box.bottom)-Math.max(0,box.top) < 8) continue;
+    bannerObserver.disconnect();
+    for (const el of document.querySelectorAll(candidates)) {
+      if (el.matches(consent)) {
+        // Watch style changes only here. Fixed children can be visible even
+        // when their wrapper has zero height. Never focus or choose a button.
+        bannerObserver.observe(el, {subtree:true,childList:true,attributes:true,
+          attributeFilter:['class','style','disabled','aria-disabled','hidden','inert','aria-hidden']});
+        if (el instanceof HTMLIFrameElement && visible(el)) return true;
+        for (const control of el.querySelectorAll(choice)) if (visible(control)) return true;
+      }
       // Ignore inactive overlays, chat and game UI that do not own focus.
-      if (el.matches(':modal,[aria-modal="true"]') || el.contains(document.activeElement)) return true;
+      if (el.matches(modal) && (el.matches(':modal,[aria-modal="true"]') ||
+          el.contains(document.activeElement)) && visible(el)) return true;
     }
     return false;
   }
@@ -239,6 +259,7 @@
     function schedule() {
       if (!timer && !pending && !document.hidden) timer = setTimeout(() => inspect(true), 75);
     }
+    bannerObserver = new MutationObserver(schedule);
     for (const name of ['focus','focusin','pageshow','visibilitychange','toggle','close'])
       window.addEventListener(name, schedule, true);
     // The launcher discards its old navigation state when a different
@@ -251,7 +272,7 @@
     });
     for (const name of ['transitionend','animationend'])
       window.addEventListener(name, event => {
-        if (event.target instanceof Element && event.target.matches(modal)) schedule();
+        if (event.target instanceof Element && event.target.closest(candidates)) schedule();
       }, true);
     // Chromium can leave the foreground document with no focused frame
     // after an embedded sign-in is removed. Never focus a control, switch
@@ -269,14 +290,18 @@
     const observer = new MutationObserver(changes => {
       if (loginFrame && !loginFrame.isConnected) removedFrame();
       if (timer || pending || document.hidden) return;
+      // Xbox builds large batches of catalogue tiles at startup. Coalesce
+      // them into one delayed check instead of searching each new subtree.
+      if (changes.length > 8) return schedule();
       for (const change of changes) {
         if (change.type === 'attributes') {
-          if (active || change.target.matches(modal)) return schedule();
-        } else if (active && change.removedNodes.length) {
+          if (active || change.target.matches(candidates)) return schedule();
+        } else if ((active && change.removedNodes.length) || change.addedNodes.length > 8) {
           return schedule();
         } else {
           for (const el of change.addedNodes)
-            if (el.nodeType === 1 && (el.matches(modal) || el.querySelector(modal))) return schedule();
+            if (el.nodeType === 1 && (el.matches(candidates) ||
+                (el.childElementCount && el.querySelector(candidates)))) return schedule();
         }
       }
     });

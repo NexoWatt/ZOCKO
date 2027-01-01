@@ -250,7 +250,7 @@ def intro(start_at):
                         "--stream-name=ZOCKO", "--raw", "--format=s16le",
                         "--channels=2", f"--rate={rate}", "--latency-msec=50"]
                 sp.run(args, input=bytes(round(rate * lead) * 4) + cue,
-                       stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=5)
+                       stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=7)
                 return True
             if attempt < 9:
                 time.sleep(.14)

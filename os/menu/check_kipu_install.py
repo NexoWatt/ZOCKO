@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -48,6 +49,7 @@ class InstallTests(unittest.TestCase):
         self.enterContext(patch.object(games, "_packages", side_effect=AssertionError))
         self.enterContext(patch.object(games.urllib.request, "urlopen", side_effect=AssertionError))
         self.launch = self.enterContext(patch.object(zocko_os, "launch_native"))
+        self.launch.return_value.wait.side_effect = subprocess.TimeoutExpired("Spielen.sh", 2)
 
     @contextmanager
     def mount(self):
@@ -151,6 +153,74 @@ class InstallTests(unittest.TestCase):
                            self.home / packages.FOLDER, self.home / "ZOCKO/Downloads"):
                 with self.subTest(arch=arch, folder=folder):
                     self.roundtrip(self.fixture(folder))
+
+    def test_pc_egl_is_local_to_the_installed_game(self):
+        variables = dict(SDL_VIDEO_DRIVER="x11", SDL_VIDEODRIVER="x11", SDL_VIDEO_FORCE_EGL="1",
+                         SDL_VIDEO_X11_FORCE_EGL="1", SDL_OPENGL_ES_DRIVER="1", DISABLE_SYSTEM_FONTS_LOAD="1")
+        with patch.dict(os.environ, {"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}, clear=True):
+            self.cpu.machine = "x86_64"
+            argv = games._argv(games.KIPU, self.root)
+            env = zocko_os._pairing_environment(argv)
+            self.assertEqual(env["SDL_APP_ID"], "ZockoKipu")
+            self.assertEqual({key: env[key] for key in variables}, variables)
+            self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", env)
+            self.assertFalse(variables.keys() & os.environ.keys())
+            self.assertIsNone(zocko_os._pairing_environment([str(self.home / "Spielen.sh")]))
+            self.assertIsNone(zocko_os._pairing_environment([*argv, "--fenster"]))
+            with patch.dict(os.environ, XDG_SESSION_TYPE="wayland"):
+                self.assertFalse(variables.keys() & zocko_os._pairing_environment(argv).keys())
+            self.cpu.machine = "aarch64"
+            env = zocko_os._pairing_environment(games._argv(games.KIPU, self.root))
+            self.assertFalse(variables.keys() & env.keys())
+            self.assertEqual(env["SDL_APP_ID"], "ZockoKipu")
+
+    def test_pc_early_exit_is_not_a_success_or_a_retry(self):
+        self.cpu.machine = "x86_64"
+        self.fixture()
+        self.assertEqual(self.change()["progress"], 100)
+        proc = self.launch.return_value
+        proc.wait.side_effect = None
+        for code, hint in ((1, "3D-Test"), (127, "Laufzeit"), (-4, "CPU"), (-11, "Signal 11")):
+            with self.subTest(code=code):
+                self.launch.reset_mock()
+                proc.wait.return_value = code
+                result = self.request("play")
+                self.assertFalse(result["ok"])
+                self.assertIn(hint, result["error"])
+                self.launch.assert_called_once()
+                proc.wait.assert_called_once_with(timeout=2)
+                self.assertTrue(self.status()["installed"])
+        self.launch.return_value = None  # The session guard brought a running game back.
+        self.assertTrue(self.request("play")["ok"])
+
+    def test_verified_launch_keeps_pc_auto_and_pi5_full_hd(self):
+        import hardware
+        marker = self.home / "slot"
+        marker.touch()
+        self.enterContext(patch.object(zocko_os, "OS_ID", marker))
+        self.enterContext(patch.object(hardware, "_model", return_value="Raspberry Pi 5"))
+        self.enterContext(patch.dict(os.environ, {"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}, clear=True))
+        for arch in games.MACHINES:
+            self.cpu.machine = arch
+            argv = games._argv(games.KIPU, self.root)
+            for studio in (True, False):
+                with self.subTest(arch=arch, studio=studio):
+                    env = dict(os.environ, ZOCKO_GAME_ID="kipu", ZOCKO_SAVE_DIR="test")
+                    bundle = (self.root, env) if studio else None
+                    with patch.object(games.studio_games, "launch", return_value=bundle), \
+                            patch.object(subprocess, "Popen") as spawn:
+                        zocko_os._launch_native(argv)
+                        spawn.assert_called_once()
+                        args, child = spawn.call_args.args[0], spawn.call_args.kwargs["env"]
+                        self.assertEqual(child["SDL_APP_ID"], "ZockoKipu")
+                        if studio:
+                            self.assertEqual(child["ZOCKO_SAVE_DIR"], "test")
+                        if arch == "aarch64":
+                            self.assertEqual(args, [*argv, "--aufloesung=1080"])
+                            self.assertNotIn("SDL_VIDEO_FORCE_EGL", child)
+                        else:
+                            self.assertEqual(args, argv)
+                            self.assertEqual(child["SDL_VIDEO_FORCE_EGL"], "1")
 
     @unittest.skipUnless(os.environ.get("KIPU_PACKAGES"), "optional ZOCKO release archives")
     def test_real_archives(self):

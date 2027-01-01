@@ -1057,7 +1057,8 @@ function move(key){
  const x=box.left+box.width/2,y=box.top+box.height/2,horiz=key==='left'||key==='right';
  let best=Infinity, winner;
  for(const b of menuCandidates()){
-  if(b===selection||b.disabled||b.closest('footer'))continue;
+  if(b.disabled)continue;
+  if(b===selection||b.closest('footer'))continue;
   const r=b.getBoundingClientRect();
   if(!r.width&&!r.height)continue;
   const dx=r.left+r.width/2-x,dy=r.top+r.height/2-y;
