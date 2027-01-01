@@ -36,7 +36,7 @@ REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
 BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
-linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
+linux-firmware sof-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
 intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | BUNDLED_SOURCES
 
 
@@ -435,6 +435,9 @@ def build(args):
         checked.append(row)
     if not any("/WHENCE" in name for name in entries) or not any("/LICENSES/" in name for name in entries):
         raise ValueError("Missing Linux firmware license files")
+    if not any(name.startswith("Lizenzen/sof-firmware/") and PurePosixPath(name).name.lower().startswith("licence.")
+               for name in entries):
+        raise ValueError("Missing Sound Open Firmware license files")
     if (not REMOTE_SOURCES.issubset({row[0] for row in checked})
             or b"Additional permission under GNU AGPL version 3 section 7" not in
             entries.get("Lizenzen/chiaki/chiaki/COPYING", b"")

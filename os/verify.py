@@ -11,6 +11,34 @@ import aschorbit
 from zge.game import runtime as game_runtime
 
 
+def verify_pc_hardware(src, work, kernel):
+    """Check the compacted tree and the early modules before releasing a PC image."""
+    def module(path):
+        return Path(path).name.split(".ko")[0].replace("-", "_")
+    builtins = {module(path) for path in (kernel / "modules.builtin").read_text().splitlines()}
+    available = builtins.copy()
+    for line in (kernel / "modules.dep").read_text().splitlines():
+        path, deps = line.split(":")
+        if all((kernel / part).is_file() for part in [path, *deps.split()]):
+            available.add(module(path))
+    required = {"xe", "snd_hda_intel", "snd_hda_codec_hdmi", "snd_hda_codec_intelhdmi",
+                "snd_hda_codec_atihdmi", "snd_hda_codec_nvhdmi", "snd_sof_pci", "snd_usb_audio",
+                "e1000e", "igc", "r8169", "r8152", "iwlwifi", "ath10k_pci", "xpad", "usbhid"}
+    if required - available:
+        raise ValueError(f"PC drivers missing after compaction: {sorted(required - available)}")
+    early = {module(p).partition("_")[2] for p in (work / "initrd/mods").glob("*.ko") if p.stat().st_size}
+    boot = {"vmd", "nvme", "ahci", "mmc_block", "sdhci_acpi", "sdhci_pci", "xhci_pci",
+            "usb_storage", "uas", "sd_mod", "cec", "mc", "rc_core"}
+    if boot - builtins - early:
+        raise ValueError(f"PC boot drivers missing: {sorted(boot - builtins - early)}")
+    firmware = src / "lib/firmware"
+    for pattern in ("intel/sof/*.ri", "intel/sof-tplg/*.tplg", "ath10k/**/firmware*.bin.zst",
+                    "intel/iwlwifi/*.ucode.zst", "rtl_nic/*.fw.zst"):
+        if not any(p.is_file() and p.stat().st_size for p in firmware.glob(pattern)):
+            raise ValueError(f"PC firmware missing after compaction: {pattern}")
+    print("x86_64 storage, USB, display audio, SOF and network drivers OK")
+
+
 def verify_kipu(src, work):
     """Verify both the staged installer and the exact SquashFS used by the OTA."""
     directory = src / "usr/share/zocko" / zocko_games.FOLDER
@@ -142,6 +170,7 @@ if src.name == "aarch64":
 graphics = {"vc4", "v3d", "vcio", "pwm-fan"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
 if src.name == "x86_64":
+    verify_pc_hardware(src, work, kernel)
     assert any((src / "lib/firmware/nvidia").glob("*/gsp/gsp-*.bin.zst"))
 print(src.name, "Graphics tools, DRM and Vulkan ICDs OK", *drivers)
 names, ids = json.loads((src/'usr/share/libretro/autoconfig/zocko-index.json').read_text())

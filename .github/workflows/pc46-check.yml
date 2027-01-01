@@ -1,0 +1,41 @@
+name: PC 0.12.46 · Treiber und Start
+on:
+  push:
+    branches: [test/pc-0.12.46]
+permissions:
+  contents: read
+jobs:
+  hardware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends cpio squashfs-tools
+          root="$RUNNER_TEMP/pc"
+          python3 -B os/packages.py "$root" x86_64
+          cd "$root"
+          mkdir -p work
+          touch x86_64/etc/zocko-id
+          du -sch x86_64/lib/firmware/{intel/sof*,ath10k} || true
+          find x86_64/lib/firmware/intel -name '*.ri*' | head -10 || true
+          python3 -B "$GITHUB_WORKSPACE/os/pc/compact.py" x86_64 work
+          python3 -B "$GITHUB_WORKSPACE/os/ramdisk.py" x86_64 work
+          ls work/initrd/mods | head -100
+          find x86_64/lib/modules -name 'snd*h*hdmi*' -o -name 'snd*sof*pci*'
+          python3 -IB <<'PY'
+          from pathlib import Path
+          import os,ast
+          src=Path('x86_64')
+          kernel,=(src/'lib/modules').glob('*-lts')
+          script=Path(os.environ['GITHUB_WORKSPACE'])/'os/verify.py'
+          f=next(n for n in ast.parse(script.read_text()).body if getattr(n,'name',None)=='verify_pc_hardware')
+          exec(compile(ast.Module(body=[f],type_ignores=[]),str(script),'exec'))
+          verify_pc_hardware(src,Path('work'),kernel)
+          PY
+          mksquashfs x86_64/lib/firmware/ath10k x86_64/lib/firmware/intel/sof* new.sfs -comp zstd -b 1M -noappend -no-progress
+          stat -c 'Extra firmware %s' new.sfs
