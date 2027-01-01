@@ -1,4 +1,4 @@
-"""Optional Pi 5 HDMI trial, owned by the unprivileged X11 launcher.
+"""Optional Pi 5 and PC HDMI trial, owned by the unprivileged X11 launcher.
 
 The launcher and X server share a session lifetime. Never save a mode to disk
 or accept an output, mode, frequency or command from the web client.
@@ -90,12 +90,13 @@ def _parse(text):
     return Screen(connector, hashlib.sha256(raw).digest(), current, modes)
 
 
-def _target(screen, preset="1080p"):
+def _target(screen, preset="1080p", *, allow_pc_upgrade=False):
     if not screen or preset not in _PRESETS:
         return None
     w, h, hz = screen.modes[screen.current]
     width, height = _PRESETS[preset]
-    if not 23 <= hz <= 60 or (hz >= 59.94 and w <= width and h <= height):
+    upgrade = allow_pc_upgrade and preset == "1080p" and (w, h) == (1280, 720)
+    if not 23 <= hz <= 60 or (hz >= 59.94 and w <= width and h <= height and not upgrade):
         return None
     # Prefer exactly 60.00. Do not trade a higher refresh rate for a lower one.
     for rate in (60.0, 59.94):
@@ -134,7 +135,8 @@ def _status(screen):
     targets = {}
     if not _trial or _trial.kept:
         for preset in _PRESETS:
-            target = _target(current, preset)
+            # A confirmed 720p trial already has an exact restore path.
+            target = _target(current, preset, allow_pc_upgrade=not _trial and os.uname().machine == "x86_64")
             if target:
                 targets[preset] = target.modes[target.current][2]
     if not targets and not _trial:
@@ -215,8 +217,10 @@ def request(data):
     event = data.get("action")
     if not (status or start or (event in ("hdmi-keep", "hdmi-restore") and set(data) == {"action", "id"})):
         return invalid
-    if (os.getuid() != 1000 or os.geteuid() != 1000 or os.uname().machine != "aarch64"
-            or os.getenv("XDG_SESSION_TYPE") != "x11" or os.getenv("DISPLAY") != ":0" or not boost.pi5()):
+    arch = os.uname().machine
+    if (os.getuid() != 1000 or os.geteuid() != 1000 or
+            os.getenv("XDG_SESSION_TYPE") != "x11" or os.getenv("DISPLAY") != ":0" or
+            not (arch == "x86_64" or (arch == "aarch64" and boost.pi5()))):
         return _status(None) if status else invalid
     try:
         with _lock:
@@ -248,7 +252,7 @@ def request(data):
             if _trial and before != _trial.target:
                 _trial = None
                 return invalid
-            target = _target(before, "720p" if low else "1080p")
+            target = _target(before, "720p" if low else "1080p", allow_pc_upgrade=arch == "x86_64")
             return _start(before, target) if target else dict(ok=False, error=_ERROR)
     except (*_FAILED, RuntimeError):
         return dict(ok=False, error=_ERROR)

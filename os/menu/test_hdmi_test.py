@@ -153,7 +153,7 @@ class Session(unittest.TestCase):
             self.assertFalse(hdmi.request(req)["ok"])
         for mock in (patch.object(hdmi.os, "getuid", return_value=0),
                      patch.object(hdmi.os, "geteuid", return_value=0),
-                     patch.object(hdmi.os, "uname", return_value=SimpleNamespace(machine="x86_64")),
+                     patch.object(hdmi.os, "uname", return_value=SimpleNamespace(machine="i686")),
                      patch.dict(os.environ, {"DISPLAY": ":1"}),
                      patch.dict(os.environ, {"XDG_SESSION_TYPE": "wayland"}),
                      patch.object(hdmi.boost, "pi5", return_value=False)):
@@ -162,6 +162,32 @@ class Session(unittest.TestCase):
                 self.assertFalse(hdmi.request(TEST)["ok"])
                 self.assertFalse(hdmi.request(LOW)["ok"])
         self.process.assert_not_called()
+
+    def test_pc_local_hdmi_native_720p_to_1080p_watchdog_and_automatic_rollback(self):
+        hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
+        hdmi.boost.pi5.return_value = False
+        self.alter = lambda s: output(self.current, res="1280x720", hz="60.00")
+        with patch.object(game_sessions, "request", return_value={"ok":True,"sessions":[]}), \
+                patch.object(hdmi, "_TRIAL_SECONDS", 0.1):
+            self.assertEqual(zocko_os.request(STATUS)["targets"], {"1080p":60})
+            state = zocko_os.request(TEST)
+            self.assertEqual(state["state"], "testing")
+            self.assertTrue(self.restored.wait(2))
+            self.assertFalse(zocko_os.request({"action":"hdmi-keep","id":state["id"]})["ok"])
+        self.assertEqual(self.changes, ["0xc1", "0xab"])
+
+    def test_pc_720p_reject_multiple_screens_and_mismatched_refresh(self):
+        hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
+        self.alter = lambda s: output(self.current, res="1920x1080", hz="60.00", low=True)
+        state = hdmi.request(LOW)
+        self.assertEqual(state["state"], "testing")
+        self.assertEqual(hdmi.request({"action":"hdmi-keep","id":state["id"]})["targets"], {})
+        self.assertFalse(hdmi.request(TEST)["ok"])
+        self.assertTrue(hdmi.request({"action":"hdmi-restore","id":state["id"]})["ok"])
+        for sample in (output(low=True).replace("disconnected", "connected"), output(hz="120.00", low=True)):
+            self.alter = lambda s: sample
+            self.assertFalse(hdmi.request(LOW)["ok"])
+        self.assertEqual(self.changes, ["0xd1", "0xab"])
 
     def test_keep_and_explicit_restore(self):
         self.assertEqual(hdmi.request(STATUS), dict(ok=True, state="available", previous="3840 × 2160 · 30 Hz",

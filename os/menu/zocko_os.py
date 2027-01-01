@@ -1103,6 +1103,9 @@ def request(data):
             return {"ok": False}
         import pad_measure
         return pad_measure.measure(right=data.get("stick") == "right")
+    if action == "pc-3d":
+        import pc_3d
+        return pc_3d.request(data)
     if action in ("hdmi-status", "hdmi-test", "hdmi-keep", "hdmi-restore"):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok":False}
