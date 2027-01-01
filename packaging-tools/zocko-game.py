@@ -63,7 +63,11 @@ def enumerate_files(source):
 
 
 def build_payload(args, source, stream):
-    executable = set(args.executable) | {args.entry}
+    executable = set(args.executable)
+    if args.runtime != "zge1":
+        executable.add(args.entry)
+    else:
+        pkg.require(not executable, "ZGE 1 enthält ausschließlich Spieldaten.")
     files, total = [], 0
     with zipfile.ZipFile(stream, "w", allowZip64=True) as archive:
         for path, name, info in enumerate_files(source):
@@ -164,7 +168,7 @@ def main():
     packer.add_argument("--access", required=True, choices=pkg.ACCESS, help="Kostenlos oder Premium.")
     packer.add_argument("--channel", choices=("dev", "release"), default="dev", help="Standard ist dev.")
     packer.add_argument("--runtime", required=True, choices=pkg.RUNTIMES, help="Startverfahren.")
-    packer.add_argument("--entry", required=True, help="Relativer Pfad der Startdatei im Quellordner.")
+    packer.add_argument("--entry", required=True, help="Relativer Pfad der Startdatei, bei zge1 die .pck-Datei.")
     packer.add_argument("--executable", action="append", default=[], help="Weitere ausführbare Datei. Mehrfach möglich.")
     packer.add_argument("--cover", type=Path, help="Optionales WebP-Titelbild im signierten Paketkopf.")
     packer.add_argument("--private", required=True, type=Path, help="Privater Spieleschlüssel.")

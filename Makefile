@@ -167,6 +167,7 @@ test: ui
 	python3 -B os/menu/test_aschorbit_usb.py
 	python3 -B os/menu/test_game_package.py
 	python3 -B os/menu/test_studio_games.py
+	python3 -B os/menu/test_zge_games.py
 	python3 -B os/menu/test_zocko_stick.py
 	python3 -B os/menu/test_preview_pass.py
 	python3 -B os/menu/check_kipu_install.py
@@ -278,14 +279,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.39.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.40.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.39_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.40_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.39.zip --verify
+	python3 dist/ZOCKO-0.12.40.zip --verify

@@ -27,6 +27,43 @@ PREMIUM = "Für dieses Spiel ist eine aktive Premium-Freischaltung nötig."
 LOCKED = "Bitte das Spiel vor dem Aktualisieren oder Entfernen beenden."
 
 
+# These immutable files ship in the signed ARM64 system image. Hard links
+# retain per-title PCK lookup without allowing command-line path overrides.
+ZGE_DIR = Path("/usr/lib/zocko/zge1")
+ZGE_OWNER = 0
+ZGE_ABSENT = "ZOCKO Game Engine 1.0 fehlt oder ist unvollständig. Bitte ZOCKO OS aktualisieren."
+
+
+def zge_root(game_id):
+    import native_games as store
+    return store.STORE / "aarch64" / ("zg-" + game_id)
+
+
+def zge_ready(m):
+    """Check OS wiring without following the game link during initial install."""
+    if m["runtime"] != "zge1":
+        return True
+    try:
+        title = fmt.ZGE_TITLES[m["id"]]
+        if m["arch"] != "aarch64" or m["entry"] != title + ".pck":
+            return False
+        if ZGE_DIR.resolve(strict=True) != ZGE_DIR:
+            return False
+        info = ZGE_DIR.stat()
+        if info.st_uid != ZGE_OWNER or info.st_mode & 0o022:
+            return False
+        for file in (ZGE_DIR / title, ZGE_DIR / "core.gd"):
+            info = file.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != ZGE_OWNER
+                    or info.st_mode & 0o022 or not info.st_size):
+                return False
+        link = ZGE_DIR / m["entry"]
+        return (os.access(ZGE_DIR / title, os.X_OK) and link.lstat().st_uid == ZGE_OWNER
+                and os.readlink(link) == str(zge_root(m["id"]) / m["entry"]))
+    except (OSError, KeyError, RuntimeError):
+        return False
+
+
 def slug(m):
     if m["id"] in LEGACY:
         if LEGACY[m["id"]] != (m["access"],m["runtime"],m["entry"]):
@@ -150,6 +187,9 @@ def scan(arch, warn):
                         if m["arch"]!=arch:
                             wrong.add(key)
                             continue
+                        if not zge_ready(m):
+                            warn(ZGE_ABSENT)
+                            continue
                         versions=candidates.setdefault(key,{})
                         rank=(number(m["version"]),m["channel"]=="release")
                         if rank in versions and versions[rank].digest!=item.digest:
@@ -219,8 +259,9 @@ def quick(path,meta):
     try:
         entry=path/meta["entry"]
         info=entry.lstat()
+        mode = 0o600 if meta["runtime"] == "zge1" else 0o700
         return (entry.resolve(strict=True)==entry and stat.S_ISREG(info.st_mode)
-                and info.st_uid==os.geteuid() and stat.S_IMODE(info.st_mode)==0o700 and info.st_nlink==1
+                and info.st_uid==os.geteuid() and stat.S_IMODE(info.st_mode)==mode and info.st_nlink==1
                 and info.st_size==next(f["size"] for f in meta["files"] if f["path"]==meta["entry"]))
     except (OSError,ValueError,RuntimeError,StopIteration):
         return False
@@ -305,6 +346,8 @@ class Product:
             raise zocko_games.InvalidPackage(CHANGED)
         try:
             require_access(self.meta)
+            if not zge_ready(self.meta):
+                raise zocko_games.InvalidPackage(ZGE_ABSENT)
             with directory() as folder, source(folder,self.offer.name) as (stream,item):
                 if item.receipt!=self.offer.receipt or item.meta["arch"]!=arch or slug(item.meta)!=self.key:
                     raise ValueError(CHANGED)
@@ -422,6 +465,11 @@ def catalogue(base,arch,fixed,game_class):
 
 
 def command(root,m):
+    if m["runtime"] == "zge1":
+        title = fmt.ZGE_TITLES.get(m["id"])
+        if not title or m["entry"] != title + ".pck" or m["arch"] != "aarch64":
+            raise ValueError(BAD)
+        return [str(ZGE_DIR / title), *aschorbit.command(root, m["arch"], full_hd=True)[1:]]
     exe=str(root/m["entry"])
     if m["runtime"]!="godot":
         return [exe]
@@ -444,10 +492,19 @@ def resolve_command(argv):
         return None
     arch=store.os.uname().machine
     base=store.STORE/arch
-    try:
-        key=Path(os.fsdecode(argv[0])).relative_to(base).parts[0]
-    except (ValueError,IndexError):
-        return None
+    exe = Path(os.fsdecode(argv[0]))
+    central = exe.is_relative_to(ZGE_DIR)
+    if central:
+        game_id = next((name for name, title in fmt.ZGE_TITLES.items()
+                        if exe == ZGE_DIR / title), None)
+        if not game_id or arch != "aarch64":
+            raise ValueError(BAD)
+        key = "zg-" + game_id
+    else:
+        try:
+            key=exe.relative_to(base).parts[0]
+        except (ValueError,IndexError):
+            return None
     if not (SLUG.fullmatch(key) or key in LEGACY):
         return None
     root=base/key
@@ -456,7 +513,7 @@ def resolve_command(argv):
         if SLUG.fullmatch(key):
             raise ValueError(BAD)
         return None
-    if list(argv)!=command(root,local.meta):
+    if central != (local.meta["runtime"] == "zge1") or list(argv)!=command(root,local.meta):
         raise ValueError(BAD)
     return root,local.meta
 
@@ -468,6 +525,8 @@ def launch(argv,session):
         return None
     root,m=found
     require_access(m)
+    if not zge_ready(m):
+        raise ValueError(ZGE_ABSENT)
     if not fmt.verify_tree(root,m,full=True,with_receipt=True):
         raise ValueError("Spielprüfung fehlgeschlagen. Bitte das Spiel neu installieren.")
     if store.os.getuid()!=1000 or store.os.geteuid()!=1000:
@@ -481,12 +540,19 @@ def launch(argv,session):
                ZOCKO_GAME_ID=m["id"],ZOCKO_GAME_VERSION=m["version"])
     if m["id"]=="kipu":
         env.update(SDL_APP_ID="ZockoKipu",SDL_VIDEO_X11_WMCLASS="ZockoKipu")
-    if m["runtime"]=="godot":
+    if m["runtime"] in ("godot", "zge1"):
         env.update(aschorbit.godot_environment(session,m["arch"],store.HOME))
+    env.pop("ZOCKO_ENGINE_ABI", None)
+    if m["runtime"] == "zge1":
+        # No user path overrides. The PCK comes from the authenticated tree.
+        if (ZGE_DIR / m["entry"]).resolve(strict=True) != root / m["entry"]:
+            raise ValueError(BAD)
+        env["ZOCKO_ENGINE_ABI"] = "1"
     # The Godot environment copies desktop variables. Set the optional
     # graphics hint last, only from this launch's verified local status.
     env.pop("ZOCKO_KARDYRON_QUALITY", None)
-    if (m["id"] == "kardyron" and m["entry"] == "KARDYRON" and m["runtime"] == "godot"
+    if (m["id"] == "kardyron" and (m["runtime"], m["entry"]) in
+            (("godot", "KARDYRON"), ("zge1", "KARDYRON.pck"))
             and m["access"] == "free" and m["channel"] == "release"
             and number(m["version"]) >= (1, 0, 1)):
         try:

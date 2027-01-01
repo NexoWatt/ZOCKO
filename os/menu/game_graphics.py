@@ -435,7 +435,8 @@ def request(data):
 def _identify(args, game_id):
     """Match only known ZOCKO launch recipes. Never infer a title from a ROM's basename."""
     program = Path(args[0]).name
-    if str(args[0]).startswith(str(native_games.STORE) + "/"):
+    if (str(args[0]).startswith(str(native_games.STORE) + "/")
+            or Path(args[0]).is_relative_to(native_games.studio_games.ZGE_DIR)):
         try:
             local = native_games.studio_games.resolve_command(args)
             if local:

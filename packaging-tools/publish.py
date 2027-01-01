@@ -329,6 +329,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.40 · Gemeinsame Game Engine auf dem Pi 5**\n\n"
+           "- **ZOCKO Game Engine 1.0** · Angepasste Ausgaben von ASCHORBIT und KARDYRON teilen sich die Godot-Laufzeit und eine automatische Regelung der Grafikdetails. Ältere Spielpakete behalten ihren bisherigen Startweg.\n"
+           "- **Installation** · Erst das System aktualisieren und neu starten, danach die separat erhältlichen signierten Spieldaten über USB-Spielespeicher einspielen. Die Spiele sind im Systemupdate nicht enthalten.\n"
+           "- **Grafiktest** · Für 1920 × 1080 in ASCHORBIT „Pi 5 · 1080p“ wählen. In KARDYRON setzt „Qualität“ eine gültige Profilfreigabe voraus. 60 FPS sind ein Testziel, die Leistung hängt von der Szene ab.\n"
+           if tag == "v0.12.40" else "")
         + ("\n\n**ZOCKO OS 0.12.39 · Xbox Cloud und Spielstart**\n\n"
            "- **Anmeldung** · Die Xbox-Webseite soll beim Tippen auf der Bildschirmtastatur keine zweite Eingabe erhalten. Im erkannten Google-E-Mail-Feld schließt **Start** die Tastatur. Wähle danach mit dem linken Stick und **A** den Knopf **Weiter**. **B** hilft bei Xbox-Hinweisen und separaten Anmeldefenstern.\n"
            "- **Sitzung beenden** · Drücke **Home, PS oder Guide**. Wähle **Spiel beenden** oder **Verbindung beenden** und bestätige. Verbliebene Zusatzfenster lassen sich einzeln schließen. Die Sitzung beim Cloud-Anbieter kann weiterlaufen. [Bedienung und Grenzen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.39/os/README.md#weiterspielen)\n"
