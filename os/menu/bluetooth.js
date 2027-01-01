@@ -145,6 +145,14 @@ const osInputs=(()=>{
        '<span>'+labels[kind]+'</span><b>'+(on?'Aktiv':count||'–')+'</b></span>';
    }).join('');
    if(s.badges!==badges){$('#bt-live').innerHTML=badges;s.badges=badges}
+   if(s.guide==='players'&&!s.player){
+     const active=osPlayers.activeIds(pads);
+     for(const row of s.body.querySelectorAll('.bt-slot[data-action^="os:bt:player:"]')){
+       const held=active.has(row.dataset.action.slice('os:bt:player:'.length));
+       const signal=row.querySelector('.bt-held');
+       if(signal&&signal.hidden===held)signal.hidden=!held;
+     }
+   }
  }
  // Keep discovery and pairing explicit even when the guide recognizes a device.
  const joySide=d=>/^(?:Nintendo )?Joy-Con \(([LR])\)$/i.exec(d.name||'')?.[1].toUpperCase();
@@ -212,7 +220,8 @@ const osInputs=(()=>{
        if(retryInput(d)||pairHere(d)||trustHere(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
        return '<div class="bt-device bt-slot" aria-disabled="true">'+details+'</div>';
      }
-     const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+'</strong><small>'+
+     const signal=p&&!selected&&p.kind!=='wii'?'<b class="bt-held" hidden> · Aktiv</b>':'';
+     const body='<b class="bt-slot-num">'+n+'</b><span><strong>'+title(n)+signal+'</strong><small>'+
        name(p)+(p?' · '+transport(p):'')+'</small></span>';
      // Keep unavailable seats visible, but out of the focus order.
      if(selected&&mixed&&wired(selected)!==(n<=usb))

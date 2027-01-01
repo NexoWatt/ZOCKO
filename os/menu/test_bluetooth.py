@@ -450,6 +450,142 @@ class Pairing(unittest.TestCase):
         self.assertEqual([call[1] for call in self.io.pending],["Pair","Connect"])
         self.assertFalse(self.io.radio["Pairable"])
 
+    def le_pair(self, address_type="random", *, reply=True):
+        self.io = Radio()
+        self.c = bt.Controller(self.io)
+        self.io.device.update(Name="Xbox Controller", AddressType=address_type, UUIDs=[bt.HOG],
+                              Paired=False, Bonded=False, Trusted=False, Connected=False)
+        self.send("scan")
+        self.send("pair", id=MAC)
+        self.io.device.update(Connected=True, Paired=True)
+        if not reply:
+            return
+        self.io.pending[0][2]()
+        self.assertTrue(self.io.radio["Pairable"])
+        self.assertFalse(self.io.device["Trusted"])
+        self.assertEqual(self.c.pending[0], "bond")
+
+    def test_le_pair_reply_alone_never_confirms_or_trusts_the_gamepad(self):
+        for transport in ("public", "random"):
+            for event in ("disconnected", "removed", "timeout", "stop", "reject", "blocked", "expired"):
+                with self.subTest(transport=transport, event=event), \
+                        patch.object(bt.time, "monotonic", return_value=100) as now:
+                    self.le_pair(transport)
+                    if event == "disconnected":
+                        self.io.device.update(Connected=False, Paired=False)
+                        now.return_value += 7
+                    elif event == "removed":
+                        self.io.tree.pop(D)
+                    elif event == "timeout":
+                        now.return_value += 7
+                    elif event == "stop":
+                        self.send("stop")
+                    elif event == "blocked":
+                        self.io.device["Blocked"] = True
+                    elif event == "expired":
+                        self.io.radio["Pairable"] = False
+                    elif event == "reject":
+                        self.assertTrue(self.c.ask(D, "confirm", "", self.ok, self.no))
+                        self.send("reject", token=self.c.challenge[0]["token"])
+                    self.c.tick()
+                    self.assertFalse(self.c.pending or self.c.challenge or self.io.radio["Pairable"])
+                    self.assertFalse(self.io.device["Trusted"])
+                    self.assertNotEqual(self.c.message, "Gekoppelt.")
+                    self.assertEqual([x[1] for x in self.io.pending], ["Pair"])
+                    self.assertNotIn("RemoveDevice", [x[1] for x in self.io.calls])
+
+    def test_le_post_pair_challenge_needs_explicit_consent_on_selected_target_and_bond(self):
+        with patch.object(bt.time, "monotonic", return_value=100) as now:
+            self.le_pair()
+            self.assertFalse(self.c.ask(D+"0", "confirm", "", self.ok, self.no))
+            self.assertFalse(self.c.ask(D, "display", "123456"))
+            self.assertFalse(self.c.hold_hid(D, bt.HID, self.ok, self.no))
+            self.assertTrue(self.c.ask(D, "confirm", "123456", self.ok, self.no))
+            self.io.device["Bonded"] = True
+            now.return_value += 10
+            self.c.tick()
+            self.assertFalse(self.io.device["Trusted"] or self.ok.called)
+            self.assertTrue(self.io.radio["Pairable"])
+            self.send("accept", token=self.c.challenge[0]["token"])
+            self.ok.assert_called_once()
+            self.assertFalse(self.c.ask(D, "confirm", "", self.ok, self.no))
+            self.c.tick()
+            self.assertTrue(self.io.device["Trusted"])
+            self.assertFalse(self.c.pending or self.io.radio["Pairable"])
+            self.assertEqual([x[1] for x in self.io.pending], ["Pair"])
+
+    def test_le_challenge_survives_early_reply_but_never_agent_cancel(self):
+        for accept in (False, True):
+            with self.subTest(accept=accept):
+                self.le_pair(reply=False)
+                self.assertTrue(self.c.ask(D, "confirm", "", self.ok, self.no))
+                token = self.c.challenge[0]["token"]
+                self.io.pending[0][2]()
+                self.assertEqual(self.c.challenge[0]["token"], token)
+                self.assertFalse(self.io.device["Trusted"])
+                if accept:
+                    self.send("accept", token=token)
+                else:
+                    self.c.agent_cancelled()
+                    self.assertFalse(self.send("accept", token=token)["ok"])
+                self.io.device["Bonded"] = True
+                self.c.tick()
+                self.assertEqual(self.io.device["Trusted"], accept)
+                self.assertFalse(self.io.radio["Pairable"])
+        self.ok.assert_called_once()
+
+    def test_le_identity_resolution_can_arrive_with_authorization(self):
+        for reply in (False, True):
+            with self.subTest(reply=reply):
+                self.le_pair(reply=reply)
+                self.io.device.update(Address="77:22:33:44:55:66", AddressType="public")
+                self.assertTrue(self.c.ask(D, "confirm", "", self.ok, self.no))
+                token = self.c.challenge[0]["token"]
+                self.io.device.update(Address=MAC, Bonded=True)
+                self.assertFalse(self.send("accept", token=token)["ok"])
+                self.io.pending[0][2]()  # late reply must remain harmless
+                self.assertFalse(self.io.device["Trusted"])
+        self.ok.assert_not_called()
+        self.assertEqual(self.no.call_count, 2)
+
+    def test_delayed_le_bond_accepts_one_identity_resolution_on_same_object_only(self):
+        for case in ("resolved", "static", "changed_twice", "duplicate", "moved", "disconnected"):
+            with self.subTest(case=case):
+                self.le_pair("public" if case == "static" else "random")
+                peer = "77:22:33:44:55:66"
+                if case != "disconnected":
+                    self.io.device.update(Address=peer, AddressType="public")
+                if case == "changed_twice":
+                    self.c.tick()
+                    self.io.device["Address"] = MAC
+                elif case == "moved":
+                    self.io.tree[D+"0"] = self.io.tree.pop(D)
+                elif case == "duplicate":
+                    self.io.tree[D+"0"] = {bt.DEVICE: dict(self.io.device)}
+                elif case == "disconnected":
+                    self.io.device["Connected"] = False
+                self.io.device["Bonded"] = True
+                self.c.tick()
+                self.assertEqual(self.io.device["Trusted"], case in ("resolved","disconnected"))
+                self.assertFalse(self.io.radio["Pairable"])
+                self.assertEqual([x[1] for x in self.io.pending],
+                                 ["Pair", "Connect"] if case == "disconnected" else ["Pair"])
+
+    def test_le_temporary_status_permits_explicit_scan_retry_but_never_disconnects(self):
+        self.le_pair()
+        self.send("stop")
+        row, = self.send("status")["devices"]
+        self.assertTrue(row["temporary"])
+        self.assertNotIn("restartPair", row)
+        self.io.device.update(Connected=False, Trusted=True)
+        self.assertFalse(self.send("connect", id=MAC)["ok"])
+        self.assertFalse(self.send("pair", id=MAC)["ok"])
+        self.assertFalse(bt.reconnectable(self.io.device))
+        row, = self.send("scan")["devices"]
+        self.assertTrue(row["canPair"])
+        self.assertTrue(self.send("pair", id=MAC)["busy"])
+        self.assertEqual([x[1] for x in self.io.pending], ["Pair", "Pair"])
+
     def test_temporary_pair_is_not_persistent_until_bluez_confirms_the_bond(self):
         self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
                               UUIDs=[bt.HID], Paired=True, Bonded=False)
@@ -855,6 +991,82 @@ class Reconnect(unittest.TestCase):
         self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
         self.tick(bt.RADIO_GAP)
         self.assertEqual(self.io.pending[-1][:2], (other, "Connect"))
+
+    def test_playable_bluetooth_pad_is_not_paged_on_stale_bluez_disconnect(self):
+        self.wireless(Connected=False)
+        twin = dict(self.io.device, Address="77:22:33:44:55:66", Connected=True)
+        self.io.tree[A + "/dev_77_22_33_44_55_66"] = {bt.DEVICE: twin}
+        self.players.return_value = [dict(bus=5, id="a"*32, address=twin["Address"], slot=1),
+                                     dict(bus=5, id="b"*32, address=MAC, slot=2)]
+        for translated in (False, True):
+            if translated:
+                self.players.return_value[1].update(bus=3, wireless=True, proxy="ZOCKO Pro Controller 32")
+            for _ in range(60):
+                self.tick(2)
+            self.assertTrue(self.players.call_args.kwargs["refresh"])
+            self.assertFalse(self.io.pending or self.io.calls)
+        # A real loss on a host-connectable pad still gets its normal retry.
+        self.players.return_value.pop()
+        self.tick(4)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
+
+    def test_hotplug_before_first_hid_request_or_retry_is_left_alone(self):
+        for retry in (False, True):
+            with self.subTest(retry=retry):
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.wireless()
+                self.players.side_effect = None
+                if retry:
+                    self.tick(0)
+                    self.io.pending[-1][3](OSError("busy"))
+                self.players.side_effect = [[], [dict(bus=5, id="a"*32, address=MAC, slot=2)]]
+                self.tick(bt.HID_DELAYS[-1])
+                self.assertEqual(self.players.call_args.kwargs, {"refresh":True})
+                self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile"] if retry else [])
+
+    def test_automatic_page_respects_input1_mode_while_wireless_player_is_live(self):
+        self.wireless(Connected=False)
+        other = "77:22:33:44:55:66"
+        self.players.return_value = [dict(bus=5, id="a"*32, address=other, slot=1)]
+        for mode in ("none", "device", "host", "any", "unknown"):
+            with self.subTest(mode=mode):
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": mode}
+                self.io.device["Connected"] = False
+                self.tick(0)
+                self.tick(30)
+                if mode not in ("none", "device"):
+                    self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
+                    continue
+                self.assertFalse(self.io.pending)
+                # The guest can wake and join at any time.
+                self.io.device["Connected"] = True
+                self.c.link_changed(D, True)
+                self.tick(bt.WAKE_GRACE + .1)
+                self.assertEqual([x[:2] for x in self.io.pending], [(D, "ConnectProfile")])
+
+    def test_page_suppression_keeps_manual_connection_and_first_pad_fallback(self):
+        self.wireless(Connected=False)
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": "device"}
+        self.players.return_value = [dict(bus=5, id="a"*32, address="77:22:33:44:55:66")]
+        self.tick(60)
+        self.assertFalse(self.io.pending)
+        self.assertTrue(self.c.handle({"action":"bt-connect", "id":MAC})["busy"])
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.io.pending[-1][3](OSError("asleep"))
+        self.players.return_value = []
+        self.tick(60)
+        self.assertEqual([x[1] for x in self.io.pending], ["Connect", "Connect"])
+
+    def test_failed_inventory_postpones_background_page_only_until_next_poll(self):
+        self.players.side_effect = OSError("inventory busy")
+        self.tick(10)
+        self.assertFalse(self.io.pending)
+        self.players.side_effect = None
+        self.tick(2)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
 
     def test_scanning_and_slow_page_do_not_block_two_existing_classic_links(self):
         self.tick(4)
@@ -1616,6 +1828,16 @@ class Reconnect(unittest.TestCase):
         self.tick(bt.HID_GRACE)
         self.io.device.update(Connected=False)
         self.players.return_value = [dict(bus=3, address=MAC, id="f"*32)]
+        self.tick(1)
+        self.tick(60)
+        self.assertFalse(self.c.restore)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+
+    def test_playable_bluetooth_after_reset_cancels_immediate_restore(self):
+        self.stalled()
+        self.tick(bt.HID_GRACE)
+        self.io.device.update(Connected=False)
+        self.players.return_value = [dict(bus=5, address=MAC, id="f"*32)]
         self.tick(1)
         self.tick(60)
         self.assertFalse(self.c.restore)

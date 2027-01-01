@@ -331,7 +331,8 @@ def publish(tag, files, beta):
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.38 · Controller und Startlogo**\n\n"
            "- **Bluetooth** · ZOCKO erkennt weitere vorübergehende Kopplungen und wartet auf verspätete Bestätigungen. Bei einer hängenden Verbindung eines PS4-kompatiblen Pads wähle unter **System → Geräte → Controller & Bluetooth** dein Pad und **Jetzt koppeln**.\n"
-           "- **Spielerplätze** · Bei gleichen Controllern berücksichtigt das Menü die Reihenfolge der Linux-Joysticks. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Test mit echten ACEGAMER- und GGiking-Pads am Pi 5 steht noch aus. [Controller einrichten](https://github.com/NexoWatt/ZOCKO/blob/v0.12.38/os/README.md#controller-und-bluetooth)\n"
+           "- **Koop** · Schutz vor unnötigen Verbindungsversuchen bei bereits aktiven Controllern. Die Nintendo-Pro-Steuerung erhält gehaltene Eingaben nach einem Pufferüberlauf. Das separate PS4-Touchpad löst bei erkannten Bluetooth-Modellen keine Mausklicks mehr aus.\n"
+           "- **Spielerplätze** · Bei gleichzeitig bewegten linken Sticks zeigt das Menü für jedes eindeutig zugeordnete Pad **Aktiv** an. Bei gleichen Controllern berücksichtigt das Menü die Reihenfolge der Linux-Joysticks. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Test mit echten ACEGAMER- und GGiking-Pads am Pi 5 steht noch aus. [Controller einrichten](https://github.com/NexoWatt/ZOCKO/blob/v0.12.38/os/README.md#controller-und-bluetooth)\n"
            "- **Startlogo** · Animation und Standbild bis Full HD (1920 × 1080). Der HDMI-Modus und die Toneinstellung bleiben erhalten.\n"
            if tag == "v0.12.38" else "")
         + ("\n\n**ZOCKO OS 0.12.37 · Bluetooth-Controller**\n\n"

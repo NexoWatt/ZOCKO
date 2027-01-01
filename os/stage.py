@@ -191,7 +191,9 @@ SUBSYSTEM=="hidraw", KERNEL=="hidraw[0-9]*", KERNELS=="000[35]:057E:0330.*", DRI
 # hid-playstation exposes a separate pointer alongside the gamepad. Keep
 # those events and mixed joystick nodes out of Xorg's libinput path only.
 # Chromium and emulators still see the evdev devices and joystick tags.
-write('etc/udev/rules.d/74-zocko-usb-pad.rules','''# Wired DualShock 4, DualSense and DualSense Edge
+write('etc/udev/rules.d/74-zocko-usb-pad.rules','''# Bluetooth DS4: only the separate hid-playstation touchpad pointer.
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="054c", ATTRS{id/product}=="05c4|09cc", ATTRS{name}=="* Touchpad", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# Wired DualShock 4, DualSense and DualSense Edge
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0003", ATTRS{id/vendor}=="054c", ATTRS{id/product}=="05c4|09cc|0ce6|0df2", GOTO="zocko_usb_pad"
 # Wired Xbox 360, One, Elite and Series controllers
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", ATTRS{id/bustype}=="0003", ATTRS{id/vendor}=="045e", ATTRS{id/product}=="028e|028f|02d1|02dd|02e3|02ea|0b00|0b12", GOTO="zocko_usb_pad"
