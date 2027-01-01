@@ -1,0 +1,28 @@
+name: PC und AK1 · Release-Eingaben R3 prüfen
+on:
+  push:
+    branches: [test/pc-ak1-r3-0.12.45]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Öffentliche Beta und Paketprüfsummen abgleichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/NexoWatt/ZOCKO/releases/tags/v0.12.45 > release.json
+          python3 -IB <<'PY'
+          import hashlib,json
+          r=json.load(open('release.json'))
+          assert r['tag_name']=='v0.12.45' and r['prerelease'] and not r['draft'] and not r['immutable']
+          assert r['target_commitish']=='3722e8bce6d70510a52d9b71b0eefa3762685643'
+          assets=r['assets']
+          assert len(assets)==22 and all(a['state']=='uploaded' for a in assets)
+          files=sorted([a['name'],a['id'],a['size'],a['digest']] for a in assets)
+          print("INPUTS_R3",json.dumps(dict(release=r['id'],commit=r['target_commitish'],count=len(files),
+             baseline=hashlib.sha256(json.dumps(files,separators=(',',':')).encode()).hexdigest(),
+             pc=[f for f in files if 'PC-x86_64.img.zst' in f[0]])))
+          PY
