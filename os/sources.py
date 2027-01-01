@@ -278,10 +278,10 @@ Die optionale ZOCKO Graphics Engine basiert auf Mesa 25.0.7. Änderungen,
 Bauanleitung und Lizenzhinweise liegen unter ZOCKO/os/zge. Das zugehörige
 ARM64-Binärarchiv liegt im verlinkten Git-Quellstand unter os/zge.
 
-Die ZOCKO Game Engine 1.0 im Pi-System verwendet die Linux-ARM64-Releasevorlage
-von Godot 4.8-stable mit angepasstem ELF-Laderpfad. Unter ZOCKO/os/zge/game
-liegen der gemeinsame Regler, das Bauskript mit Downloadquelle und Prüfsummen
-sowie die Lizenzhinweise in Godot.txt. Der Quellstand der Godot-Vorlage ist
+Die ZOCKO Game Engine 1.1 verwendet je nach Abbild die Linux-Releasevorlage
+für x86-64 oder ARM64 von Godot 4.8-stable mit angepasstem ELF-Laderpfad.
+Unter ZOCKO/os/zge/game liegen der gemeinsame Regler, das Bauskript mit
+Downloadquelle und Prüfsummen sowie die Lizenzhinweise in Godot.txt. Der Quellstand der Godot-Vorlage ist
 https://github.com/godotengine/godot/tree/4.8-stable.
 
 Das Pi-System enthält das Installationspaket für Kipu & Taro. Die PC-Fassung

@@ -2,6 +2,7 @@
 """Populate the immutable filesystem. Only touches paths in the target tree."""
 import slots
 from menu import emulator_pads
+from zge.game import runtime as game_runtime
 import hashlib, json, os, re, shutil, subprocess as sp, sys
 import http.client
 import tempfile
@@ -258,9 +259,8 @@ if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
 stage_kipu(root)
+game_runtime.stage(root)
 if arch=='aarch64':
-    from zge.game import runtime as game_runtime
-    game_runtime.stage(root)
     from zge import driver
     driver.stage(base/'linux')
     from zge.egl import build as egl

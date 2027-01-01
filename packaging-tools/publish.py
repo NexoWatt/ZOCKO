@@ -329,6 +329,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.42 · ZOCKO Game Engine 1.1**\n\n"
+           "- **PC und Pi 5** · Die gemeinsame Laufzeit steht jetzt auch im x86-64-System für PCs mit Intel- und AMD-Grafik bereit. Das 3D-Startlogo ist auf beiden Plattformen enthalten.\n"
+           "- **Spiele installieren** · Zuerst das OS aktualisieren und neu starten. Die separat erhältlichen signierten Spiele im USB-Spielespeicher installieren. Für den PC die x86-64-Pakete und für den Pi die ARM64-Pakete verwenden.\n"
+           "- **Automatik** · In den neuen PC-Versionen von ASCHORBIT und KARDYRON mit Auto bzw. Ausgewogen starten. Auf der Intel HD Graphics 500 beginnt die 3D-Szene bei 1080p-Ausgabe mit 720p intern. Details und Auflösung folgen der Last. Die 60 FPS müssen am Gerät gemessen werden.\n"
+           if tag == "v0.12.42" else "")
         + ("\n\n**ZOCKO OS 0.12.41 · Bluetooth und Spielbetrieb am Pi 5**\n\n"
            "- **Bluetooth** · ZOCKO versucht bei später eingeschalteten Pads früher eine neue Verbindung. Das Schließen des Menüs stoppt die Automatik nicht. Unter **Controller & Bluetooth** siehst du den Status. [Hinweise](https://github.com/NexoWatt/ZOCKO/blob/v0.12.41/os/README.md#controller-und-bluetooth)\n"
            "- **Spiele-Boost** · Unter **System → Konsole → Spiele-Boost → Dynamisch** einmal aktivieren. Linux regelt die CPU im laufenden Spiel. V3D bleibt treibergeregelt. Das Profil pausiert den Neustart „Ab erstem Spiel“. Einen bereits aktiven Festtakt zuerst mit Neustart auf Werkstakt zurückstellen.\n"

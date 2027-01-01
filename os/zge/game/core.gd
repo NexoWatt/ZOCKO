@@ -1,13 +1,13 @@
 extends RefCounted
-## ZOCKO Game Engine 1.0.0 • shared Pi 5 frame governor.
+## ZOCKO Game Engine 1.1.0 • shared Pi 5 and x86-64 frame governor.
 ## Once per presented gameplay frame, not once per simulation substep.
 ## Graphics quality only. Changing the video mode, clocks or game speed is forbidden here.
-const VERSION := "1.0.0"
+const VERSION := "1.1.0"
 const ABI := 1
 const BINS := 1002
 var level := 0
 var target := 60
-# Three missed refreshes in sequence deserve a quick response. A single
+# Four missed refreshes in sequence deserve a quick response. A single
 # shader upload should remain visible in telemetry without triggering a cut.
 var _consecutive := 0
 var _late := 0
@@ -28,6 +28,51 @@ var _slow := 0
 var _span := 0
 var _bad := 0
 var _good := 0
+
+# Detect the actual OpenGL device in the running process, not the first PCI
+# controller on a hybrid PC. No GPU probing subprocess or per-frame IO.
+static func classify_pc(adapter: String, cpu: String, memory_mb: int) -> String:
+    var name := adapter.to_lower().replace("(r)", "").replace("(tm)", "").replace("®","").strip_edges()
+    var model := cpu.to_lower()
+    name = " ".join(name.split(" ",false)) + " "
+    for tag in ["llvmpipe", "softpipe", "swrast", "software rasterizer", "swiftshader", "basic render"]:
+        if name.contains(tag):
+            return "compact"
+    if memory_mb > 0 and memory_mb < 3800:
+        return "compact"
+    for tag in ["hd graphics 500 ", "hd graphics 505 ", "uhd graphics 600 ",
+                "uhd graphics 605 ", "hd graphics 400 ", "hd graphics 4000 ", "broxton", "bay trail", "cherryview",
+                "radeon r2 ", "radeon r3 ", "radeon r4 ", "vega 3 ", "radeon 610m"]:
+        if name.contains(tag):
+            return "compact"
+    var intel := name.contains("intel")
+    var radeon := name.contains("radeon") or name.contains("amd ")
+    if model.contains("j3455") and ((intel and not name.contains("arc ")) or name in [" ", "unknown "]):
+        return "compact"
+    if memory_mb == 0 or memory_mb >= 6000:
+        if intel and (name.contains("arc a5") or name.contains("arc a7") or name.contains("arc b5") or name.contains("arc graphics")):
+            return "high"
+        if radeon:
+            if "rx 550 " in name or "rx 560 " in name:
+                return "balanced"
+            for tag in ["radeon rx 55", "radeon rx 56", "radeon rx 57", "radeon rx 58",
+                        "radeon rx 6", "radeon rx 7", "radeon rx 9",
+                        "radeon 680m", "radeon 780m", "radeon 880m", "radeon 890m", "radeon 8060s"]:
+                if name.contains(tag):
+                    return "high"
+    return "balanced"
+
+func pc_profile() -> String:
+    if Engine.get_architecture_name() != "x86_64":
+        return ""
+    if DisplayServer.get_name() == "headless":
+        # Automated tests may supply a profile only without a display.
+        var fixture := OS.get_environment("ZOCKO_PC_PROFILE")
+        if fixture in ["compact","balanced","high"]:
+            return fixture
+    var renderer := RenderingServer.get_video_adapter_name()
+    var mem_mb := int(OS.get_memory_info().get("physical",0)) >> 20
+    return classify_pc(renderer, OS.get_processor_name(), mem_mb)
 
 func _init() -> void:
     _hist.resize(BINS)
