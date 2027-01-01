@@ -38,15 +38,17 @@ ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
-**[PC und AK1 · Boot-ISO R2 herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert die Beta 0.12.43 auf Intel- und AMD-PCs mit x86-64, auch auf Notebooks und Mini-PCs. Unterstützt werden klassisches BIOS und 64-Bit-UEFI ohne Secure Boot. Du kannst leere Laufwerke oder bestehende Installationen wie Linux mit ext4, Windows oder ZOCKO auswählen. Für interne SATA-, NVMe- und eMMC-Laufwerke gelten die [Voraussetzungen des Installers](packaging-tools/ak1/README.md#internes-laufwerk-neu-einrichten). Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus.
+**[PC und AK1 · Boot-ISO R3 herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert ZOCKO OS 0.12.45 Beta direkt und offline auf Intel- und AMD-PCs mit x86-64, auch auf Notebooks und Mini-PCs. Unterstützt werden klassisches BIOS und 64-Bit-UEFI ohne Secure Boot. Du kannst leere Laufwerke oder bestehende Installationen wie Linux mit ext4, Windows oder ZOCKO auswählen. Für interne SATA-, NVMe- und eMMC-Laufwerke gelten die [Voraussetzungen des Installers](packaging-tools/ak1/README.md#internes-laufwerk-neu-einrichten). Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus.
 
-**Nach der Laufwerksauswahl und zwei Bestätigungen gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.** Sichere deine Daten vorher extern und trenne die Sicherungsplatte. Die Neuinstallation ersetzt keine sichere Datenlöschung. Aktualisiere ZOCKO danach über **System → Softwareupdate**.
+**Bei der Neuinstallation gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.** Sichere deine Daten vorher extern, prüfe die Sicherung und trenne die Sicherungsplatte. Die Neuinstallation ersetzt keine sichere Datenlöschung.
+
+Wähle das interne Laufwerk über seine Nummer. Bestätige die Sicherung mit `Ja`. Prüfe das Laufwerk erneut. Erst das zweite `Ja` startet die Neuinstallation. Bei beiden Fragen brichst du mit leerer Eingabe oder `Nein` ab. Nach erfolgreicher Installation drücke zum Ausschalten `Enter`. Ziehe den Stick erst danach ab. Für spätere Updates nutze **System → Softwareupdate**.
 
 ### Weitere Abbilder
 
 **Das Schreiben des Abbilds löscht alle Daten auf dem gewählten Laufwerk.** Sichere deine Daten und verwende ein separates Medium.
 
-1. Lade das passende Abbild aus der Tabelle herunter. Für das PC-Abbild ab 0.12.43 empfehlen wir ein leeres Medium ab 32 GB. Start, System A und System B erhalten je 5 GiB. ROMs und Spiele liegen im gemeinsamen Datenbereich. Für das Pi-Standardabbild reichen 8 GB. Für Pi-Karten ab 64 GB gibt es auch die [Variante mit 40 GiB für ROMs](os/card/README.md).
+1. Lade das passende Abbild aus der Tabelle herunter. Für das aktuelle PC-Abbild empfehlen wir ein leeres Medium ab 32 GB. Start, System A und System B erhalten je 5 GiB. ROMs und Spiele liegen im gemeinsamen Datenbereich. Für das Pi-Standardabbild reichen 8 GB. Für Pi-Karten ab 64 GB gibt es auch die [Variante mit 40 GiB für ROMs](os/card/README.md).
 2. Öffne das Abbild im Raspberry Pi Imager als eigenes Image. Falls nötig, entpacke es zuerst zur `.img`-Datei. Prüfe das Ziellaufwerk und starte den Schreibvorgang.
 3. Starte dein Gerät vom neuen Medium.
 
