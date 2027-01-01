@@ -1,0 +1,43 @@
+ZOCKO OS 0.12.43 Beta   /   AK1   /   Offline-Installation
+
+Diese ISO enthaelt die Startumgebung, den AK1-Installer und das signierte
+ZOCKO-PC-Abbild. Eine Internetverbindung ist am AK1 nicht erforderlich.
+Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
+
+1. Sichere alle Daten vom AK1 extern und pruefe die Sicherung.
+   Halte bei BitLocker den Wiederherstellungsschluessel bereit.
+   Entferne die Sicherungsplatte und alle weiteren externen Laufwerke.
+2. Waehle in Rufus die GESAMTE Installer-ISO und einen leeren USB-Stick ab
+   8 GB. Rufus loescht den Stick. Bei der Auswahl des Schreibmodus den
+   DD-Abbild-Modus waehlen. Windows-Formatierungsangebote abbrechen.
+3. Am AK1 eine Tastatur anschliessen. Vom USB-Stick starten und
+   "Installation vorbereiten" waehlen. ZOCKO OS braucht deaktiviertes
+   Secure Boot. Bei schwarzem Bild "Einfache Grafik" versuchen.
+4. Eine neue Installation ersetzt alle Partitionen auf der ausgewaehlten
+   internen Windows-Platte. Windows, Wiederherstellung und persoenliche
+   Dateien werden dabei geloescht. Die Platte NICHT vorab formatieren.
+   Anhand Modell, Groesse und Serienende kontrollieren. Bei Unsicherheit
+   mit leerer Eingabe abbrechen. Die Loeschung erfordert zwei Bestaetigungen.
+5. Waehrend der Installation Strom und USB-Stick angeschlossen lassen.
+   Nach der erfolgreichen Lesekontrolle und Speichererweiterung mit AUS
+   ausschalten. Dann den Stick abziehen und von der internen Platte starten.
+
+Start, System A und System B erhalten je 5 GiB. ROMs und Spiele nutzen
+den restlichen Platz auf ZOCKODATA. Ziel sind interne SATA-, NVMe- oder
+eMMC-Laufwerke mit Windows, 512 Byte logischen Sektoren, empfohlen ab 32 GB
+bis 2 TiB. Boot von der internen Platte haengt von der Firmware ab.
+
+Das offizielle PC-Abbild und die zugehoerige Signatur liegen in ZOCKO/.
+Die zugehoerige ISO-Signatur wird als separate .iso.sig-Datei angeboten.
+Die Signatur der ISO ist unabhaengig von UEFI Secure Boot.
+Veroeffentlichung, PC-System und Quelltexte
+https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.43
+Bauanleitung und Quelltext des Installers
+https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1
+Startumgebung auf Basis von SystemRescue 13.04 (amd64)
+https://www.system-rescue.org/manual/Building_SystemRescue_from_Source/
+https://gitlab.com/systemrescue/systemrescue-sources
+Von ZOCKO am 01.01.2027 fuer die Offline-Installation angepasst.
+Bootmenues, Offline-Autostart und reduziertes Live-Dateisystem ohne
+Desktop-Anwendungen. Die Paketlizenzen liegen in /usr/share/licenses.
+Das Live-System dient nur zum Installieren und bleibt auf dem USB-Stick.
