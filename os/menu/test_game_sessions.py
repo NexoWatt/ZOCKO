@@ -32,7 +32,7 @@ class Games(unittest.TestCase):
         self.runtime.mkdir(mode=0o700)
         self.enterContext(patch.multiple(games, USER=os.getuid(), PROC=self.proc, RUNTIME=self.runtime,
                                          _started={}, _tokens={}, _targets={}, _closing=set(), _pending={},
-                                         _native={}, _stop_after={},
+                                         _native={}, _browsers={}, _stop_after={},
                                          _stream_deadlines={}, _closing_windows={}, _arm_steam=None))
         self.enterContext(patch.object(stream_router, "STARTED", {}))
         self.enterContext(patch.dict(os.environ, DISPLAY=':20'))
@@ -66,7 +66,7 @@ class Games(unittest.TestCase):
 
     def x11(self, *args, search=False):
         if search and args[:3] == ('xdotool','search','--pid'):
-            return b'123' if self.windows else b''
+            return b'123' if any(('_NET_WM_PID = '+args[3]+'\n').encode() in w for w in self.windows.values()) else b''
         if args[:2] == ('xdotool','getactivewindow'):
             return str(self.active).encode()
         if args[:3] == ('xdotool','windowactivate','--sync'):
@@ -94,6 +94,9 @@ class Games(unittest.TestCase):
 
     def stop(self, key):
         return zocko_os.request({'action':'session-end','id':key,'confirm':'stop-local'})
+
+    def stop_stream(self, key):
+        return zocko_os.request({'action':'session-end','id':key,'confirm':'stop-stream'})
 
     def test_multiple_instances_and_home_hint(self):
         self.start()
@@ -292,12 +295,15 @@ class Games(unittest.TestCase):
         self.assertNotIn('starting',self.rows()[0])
         self.assertTrue(self.resume(token)['ok'])
         self.message.side_effect = lambda *a, **kw: self.windows.pop(111)
-        self.assertTrue(self.end(token)['ok'])
+        self.assertTrue(self.end(token)['closing'])
         self.message.assert_called_once_with('111',close=True)
         self.assertIn(112,self.windows)
         self.popup.assert_not_called()
         self.assertNotIn(argv[1], stream_router.STARTED)
-        self.assertEqual(self.rows(),[])
+        waiting, = self.rows()
+        self.assertTrue(waiting['background'])
+        self.assertNotIn('canStop',waiting)
+        self.assertFalse(self.stop_stream(waiting['id'])['ok'])
         self.assertFalse(self.resume(token)['ok'])
         self.assertFalse(games.guard('screen:xbox'))
         self.assertFalse(games.guard(A))
@@ -313,6 +319,8 @@ class Games(unittest.TestCase):
             self.assertTrue(self.end(token)['closing'])
         self.assertIn(argv[1], stream_router.STARTED)
         self.windows.pop(111)
+        self.assertTrue(self.rows()[0]['background'])
+        (self.proc/'72/stat').unlink()
         self.assertEqual(self.rows(),[])
         self.assertNotIn(argv[1], stream_router.STARTED)
 
@@ -358,7 +366,9 @@ class Games(unittest.TestCase):
         self.assertNotIn('closing',other)
         self.assertNotEqual(token, other['id'])
         self.assertFalse(self.end(token)['ok'])
-        self.assertTrue(self.end(other['id'])['ok'])
+        self.assertTrue(self.end(other['id'])['closing'])
+        (self.proc/'72/stat').unlink()
+        self.assertEqual(self.rows(),[])
         self.assertEqual(self.message.call_count,2)
 
     def test_xbox_replacing_window_cannot_reuse_confirm_or_close_popup(self):
@@ -384,8 +394,87 @@ class Games(unittest.TestCase):
         self.assertFalse(self.end(token['id'])['ok'])
         self.assertIn(argv[1], stream_router.STARTED)
         self.windows.clear()
+        self.assertTrue(self.rows()[0]['background'])
+        (self.proc/'72/stat').unlink()
         self.assertEqual(self.rows(),[])
         self.assertNotIn(argv[1], stream_router.STARTED)
+
+    def test_native_helper_must_exit_even_after_the_leader_and_window_are_gone(self):
+        proc = self.start('zlocal:native:kipu')
+        self.window(111,40,'ZockoKipu')
+        token, = self.rows()
+        identity = games._started['zlocal:native:kipu']
+        games._native[identity] = proc
+        self.process(45, sid=40)
+        def finish(*args, **kwargs):
+            self.windows.clear()
+            (self.proc/'40/stat').unlink()
+            proc.poll.return_value = 0
+        self.message.side_effect = finish
+        self.assertTrue(self.end(token['id'])['closing'])
+        waiting, = self.rows()
+        self.assertTrue(waiting['windowMissing'])
+        self.assertFalse(self.stop(waiting['id'])['ok'])
+        (self.proc/'45/stat').unlink()
+        self.assertEqual(self.rows(),[])
+        self.assertFalse(games._native or games._closing or games._stop_after)
+
+    @unittest.skipUnless(hasattr(os, 'pidfd_open') and hasattr(signal, 'pidfd_send_signal'), 'Linux pidfd')
+    def test_xbox_real_owned_process_waits_for_explicit_stop_and_protects_downloads(self):
+        profile = stream_session.PROFILES / 'zocko-xbox'
+        profile.mkdir()
+        inbox = stream_session.PROFILES / 'Downloads'
+        inbox.mkdir()
+        # A harmless process, with the same isolated argv and session as the
+        # kiosk. No real browser, network connection or user files involved.
+        args = ['/usr/bin/chromium','-c','import time;print("ready",flush=True);time.sleep(30)',
+                '--user-data-dir='+str(profile),'--class=ZockoStream',
+                '--profile-directory=Default','--disable-background-mode']
+        with patch.object(games, 'PROC', Path('/proc')), \
+                patch.multiple(stream_session, PROC=Path('/proc'), INBOX=inbox), \
+                subprocess.Popen(args, executable=sys.executable, start_new_session=True,
+                                 stdout=subprocess.PIPE) as proc:
+            try:
+                # Only expose an X11 window once the stand-in has started,
+                # including on busy hosts that defer its first time slice.
+                self.assertEqual(proc.stdout.readline(), b'ready\n')
+                self.assertEqual(stream_session._owner(proc.pid), profile)
+                lock = profile/'SingletonLock'
+                lock.symlink_to('kiosk-'+str(proc.pid))
+                games.register(proc, 'stream', 'screen:xbox')
+                self.window(111,proc.pid,'ZockoStream')
+                token, = self.rows()
+                self.assertFalse(self.stop_stream(token['id'])['ok'])
+                self.message.side_effect=lambda *a, **kw: self.windows.pop(111)
+                result = self.end(token['id'])
+                self.assertTrue(result.get('closing'), result)
+                waiting, = self.rows()
+                self.assertTrue(waiting['background'])
+                self.assertNotIn('canStop',waiting)
+                self.assertFalse(self.stop_stream(waiting['id'])['ok'])
+                games._stop_after[next(iter(games._browsers))] = 0
+                self.assertTrue(self.rows()[0]['canStop'])
+                self.assertFalse(self.stop(waiting['id'])['ok'])
+                self.window(112,proc.pid,'ZockoStream',b'WM_WINDOW_ROLE = "popup"\n_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
+                self.assertFalse(self.stop_stream(waiting['id'])['ok'])
+                self.windows.clear()
+                pending = inbox/'pending.crdownload'
+                pending.touch()
+                self.assertFalse(self.stop_stream(waiting['id'])['ok'])
+                pending.unlink()
+                lock.unlink()
+                lock.symlink_to('kiosk-1')
+                self.assertFalse(self.stop_stream(waiting['id'])['ok'])
+                lock.unlink()
+                lock.symlink_to('kiosk-'+str(proc.pid))
+                self.assertIsNone(proc.poll())
+                self.assertTrue(self.stop_stream(waiting['id'])['ok'])
+                self.assertEqual(proc.poll(),-signal.SIGTERM)
+                self.assertFalse(games._browsers or games._stop_after)
+                self.assertEqual(self.rows(),[])
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
 
     def test_xbox_orphan_login_needs_its_own_explicit_confirmation(self):
         argv = self.cloud('xbox')
@@ -412,10 +501,12 @@ class Games(unittest.TestCase):
         self.assertFalse(self.end(token['id'])['ok'])
         self.assertTrue(self.resume(popup['id'])['ok'])
         self.fullscreen.assert_not_called()
-        self.assertTrue(games.request({'action':'session-end','id':popup['id'],'confirm':'close-popup'})['ok'])
+        self.assertTrue(games.request({'action':'session-end','id':popup['id'],'confirm':'close-popup'})['closing'])
         self.message.assert_called_once_with('111',close=True)
         self.assertEqual(set(self.windows),{113,114})
         self.assertNotIn(argv[1], stream_router.STARTED)
+        self.assertTrue(self.rows()[0]['background'])
+        (self.proc/'72/stat').unlink()
         self.assertEqual(self.rows(),[])
 
     @unittest.skipUnless(hasattr(os, 'pidfd_open') and hasattr(signal, 'pidfd_send_signal'), 'Linux pidfd')

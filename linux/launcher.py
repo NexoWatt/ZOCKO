@@ -28,7 +28,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.12.40"
+VERSION = "0.12.41"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"

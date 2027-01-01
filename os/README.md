@@ -1,4 +1,4 @@
-# ZOCKO OS 0.12.40 · Testabbilder mit A/B-Updates
+# ZOCKO OS 0.12.41 · Testabbilder mit A/B-Updates
 
 **Vor dem Update von 0.12.22 oder 0.12.23 auf dem Pi 5** · Wer Android im Hintergrund genutzt hat, sollte dort zuerst Spielstände sichern und sich abmelden. Die bisherige Umgebung lässt sich nach dem Update nicht mehr öffnen. Die Daten bleiben auf der Karte. [Hinweise zum Wechsel](android/README.md)
 
@@ -6,25 +6,25 @@ Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zw
 
 | Gerät | Datei | Start |
 |---|---|---|
-| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.40-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
-| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.40-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
-| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.40-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
+| Raspberry Pi 5 Modell B | `ZOCKO-OS-0.12.41-RPi5-arm64.img.xz` | microSD, Bildschirm zunächst an HDMI 0 |
+| Raspberry Pi 5 Modell B · leere Karte ab 64 GB | `ZOCKO-OS-0.12.41-RPi5-arm64-ROMs-40GiB.img.xz` | [40 GiB für Windows und ROMs](card/README.md) |
+| PC mit Intel- oder AMD-Prozessor, x86-64 | `ZOCKO-OS-0.12.41-PC-x86_64.img.zst` | USB-Stick über einmaliges Bootmenü, UEFI oder klassisches BIOS |
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
 ## Quellstand und Lizenzen
 
-Für ZOCKO OS 0.12.40 gilt [dieser Quellstand](https://github.com/NexoWatt/ZOCKO/tree/v0.12.40). Kipu & Taro ist ein eigenständiges Spiel mit eigenen Nutzungsbedingungen. Sein Quellcode ist nicht Teil dieses Archivs.
+Für ZOCKO OS 0.12.41 gilt [dieser Quellstand](https://github.com/NexoWatt/ZOCKO/tree/v0.12.41). Kipu & Taro ist ein eigenständiges Spiel mit eigenen Nutzungsbedingungen. Sein Quellcode ist nicht Teil dieses Archivs.
 
 ## Grafik und Takt am Raspberry Pi 5
 
-Bei einer Neuinstallation sind Werkstreiber und Werkstakt gewählt. Die Beta übernimmt eine gültige Treiberauswahl der ZGE 0.3.0, 0.4.0, 0.4.1 oder 0.4.2. Messungen aus 0.4.0 bis 0.4.2 für dasselbe Mesa-Paket und Taktprofil sowie bestehende Sperren für einzelne Spiele bleiben erhalten. Nach einem unterbrochenen Treiberversuch bleibt der Werkstreiber vorgemerkt. Die Treiberwahl und der Dauerboost sind unabhängig voneinander.
+Bei einer Neuinstallation gilt Werkstakt. Auf dem Pi 5 ist ZGE 0.4.3 für kompatible Spiele voreingestellt. Das gilt nach dem Update auch dann, wenn bisher keine Auswahl gespeichert war. Unter **System → Konsole → Videotreiber** bedeutet „Standard“ die Voreinstellung und „Gewählt“ deine gespeicherte Wahl. Bestehende Einstellungen haben Vorrang. Das Menü, nicht unterstützte Spiele und Cloud-Dienste nutzen die Systemgrafik. Messungen aus 0.4.0 bis 0.4.2 für dasselbe Mesa-Paket und Taktprofil sowie bestehende Sperren für einzelne Spiele bleiben erhalten. Nach einem unterbrochenen Treiberversuch bleibt der Werkstreiber vorgemerkt. Die Treiberwahl und der Dauerboost sind unabhängig voneinander.
 
-**Leistungsanzeige** · Wähle **System → Konsole → Videotreiber → ZOCKO Graphics Engine · Test → Dauerhaft**. Starte ein lokales Spiel. Drücke auf Controller 1 beide Sticks **L3 + R3** zusammen für eine Sekunde und lass sie los. Wiederholen blendet das Fenster aus. Beim Wechsel ins Menü schließt es sich. Die erste Zeile zeigt den erkannten Treiber. Ein Strich bedeutet, dass ein Messwert fehlt. **V3D Render** zeigt die Auslastung der Render-Warteschlange des Pi in der letzten Sekunde. **V3D** ohne Zusatz verwendet den allgemeinen GPU-Wert, falls verfügbar. **Lüfter** meldet die Drehzahl, wenn der Pi ein Tachosignal bereitstellt. Die FPS zählen erfolgreiche Bildübergaben über EGL. **Bildabstand P95** zeigt, wie weit 95 % dieser Übergaben höchstens auseinanderliegen. Bei gleicher Szene und gleichem Takt sind kürzere Abstände besser. **Spitze** zeigt den längsten Bildabstand im letzten Messfenster. Ohne EGL können diese Werte fehlen. Unter **Videotreiber** erscheint auch der letzte erkannte Status der laufenden Konsolensitzung.
+**Leistungsanzeige** · Prüfe **System → Konsole → Videotreiber**. Bei einer früheren Werkswahl kannst du **ZOCKO Graphics Engine → Dauerhaft wählen** bestätigen. Starte ein lokales Spiel. Drücke auf Controller 1 beide Sticks **L3 + R3** zusammen für eine Sekunde und lass sie los. Wiederholen blendet das Fenster aus. Beim Wechsel ins Menü schließt es sich. Die erste Zeile zeigt den erkannten Treiber. Ein Strich bedeutet, dass ein Messwert fehlt. **V3D Render** zeigt die Auslastung der Render-Warteschlange des Pi in der letzten Sekunde. **V3D** ohne Zusatz verwendet den allgemeinen GPU-Wert, falls verfügbar. **Lüfter** meldet die Drehzahl, wenn der Pi ein Tachosignal bereitstellt. Die FPS zählen erfolgreiche Bildübergaben über EGL. **Bildabstand P95** zeigt, wie weit 95 % dieser Übergaben höchstens auseinanderliegen. Bei gleicher Szene und gleichem Takt sind kürzere Abstände besser. **Spitze** zeigt den längsten Bildabstand im letzten Messfenster. Ohne EGL können diese Werte fehlen. Unter **Videotreiber** erscheint auch der letzte erkannte Status der laufenden Konsolensitzung.
 
-- **Kipu & Taro 1.7.0** und die integrierten LÖVE-Spiele wie **Mr. Rescue** und **Max Downforce** verwenden bei manueller ZGE-Wahl die neue EGL-Bildausgabe mit dem Mesa-Treiber des Systems. Das Menü meldet bei bestätigten Optimierungen **ZGE 0.4.3 · EGL**. Die Automatik bleibt für diese Spiele beim Werkstreiber, weil der 3D-Test nur den separaten Mesa-Build vergleicht.
+- **Kipu & Taro 1.7.0** und die integrierten LÖVE-Spiele wie **Mr. Rescue** und **Max Downforce** verwenden mit ZGE als Standard oder bei manueller ZGE-Wahl die EGL-Bildausgabe mit dem Mesa-Treiber des Systems. Das Menü meldet bei bestätigten Optimierungen **ZGE 0.4.3 · EGL**. Die Automatik bleibt für diese Spiele beim Werkstreiber, weil der 3D-Test nur den separaten Mesa-Build vergleicht.
 - **KARDYRON**, **ASCHORBIT** und passende signierte Godot-Spiele nutzen die private ARM64-Laufzeit mit ZGE-Mesa und EGL. Auch die integrierte RetroArch-Laufzeit kann ZGE-Mesa nutzen. Der Bildschirm zeigt **ZGE 0.4.3**, **ZGE · Basis**, **Werkstreiber** oder **Treiber unbestätigt**. Der Menüeintrag „Gewählt“ gilt für kommende Spielstarts. Er bestätigt keine tatsächliche Aktivierung.
-- Bei einem Absturz, einem erkannten Grafikfehler oder einer fehlenden Bestätigung startet der nächste Versuch mit dem Werkstreiber. Die Automatik sperrt den betroffenen Titel, die manuelle Dauerwahl wechselt zurück. ZOCKO beendet kein laufendes Spiel und ändert den Takt dafür nicht. Sichtbare Grafikfehler ohne technische Fehlermeldung können unentdeckt bleiben. In diesem Fall den Werkstreiber selbst auswählen.
+- Bei einem Absturz, einem erkannten Grafikfehler oder einer fehlenden Bestätigung startet der nächste Versuch mit dem Werkstreiber. Die Automatik sperrt den betroffenen Titel, bei der Standard- und Dauerwahl bleibt der Werkstreiber vorgemerkt. ZOCKO beendet kein laufendes Spiel und ändert den Takt dafür nicht. Sichtbare Grafikfehler ohne technische Fehlermeldung können unentdeckt bleiben. In diesem Fall den Werkstreiber selbst auswählen.
 
 1. Unter **System → Konsole → Videotreiber → 3D-Test** **1080p testen** wählen. Nur dieser Kurztest ist für die Automatik erforderlich. **720p** ist optional und kann die Auswahl für Spiele mit diesem Ziel verfeinern. Der Test wechselt die Reihenfolge der drei Treibervarianten. Die Anzeige vergleicht die P95-Bildzeiten im selben Taktprofil. 7 ms bei ZGE gegenüber 10 ms beim Werkstreiber ergeben „30 % kürzer“. Die Render-FPS beziehen sich auf die Prüfszene. [Messverfahren](zge/3D-Test.md)
 2. **Automatisch pro Spiel** nutzt die lokalen Messungen für die jeweilige Grafik-API und das Taktprofil. Unterstützt sind unter anderem die integrierte ARM64-RetroArch-Laufzeit und kompatible ASCHORBIT-Starts. Bei unklaren Ergebnissen bleibt der Werkstreiber aktiv. **Einmal**, **Dauerhaft** und **Werkstreiber** stehen weiterhin zur Wahl. Bildfehler bitte mit dem Werkstreiber gegenprüfen. Die Änderung gilt ab dem nächsten Spielstart.
@@ -61,7 +61,7 @@ Bei einem erneuten Fehler bitte beide Zeilen, das Gehäusemodell und die Farbe o
 
 Öffne **Store → Kostenlose Spiele → Kipu & Taro – Die Windinseln**.
 
-**Auf 1.7.0 wechseln** · Beende das Spiel, installiere das Systemupdate auf ZOCKO OS 0.12.40 und wähle nach dem Neustart im Store **Aktualisieren**. Bestätige den Vorgang. Bis dahin bleibt deine bisherige Version über die Bibliothek spielbar. Die drei Speicherplätze, Sterne und Medaillen bleiben erhalten. Die Strecken und Kontrollpunkte aus 1.6.0 ändern sich nicht. Bei einem direkten Wechsel von 1.5.0 beginnen die Bestzeiten für die verlängerten Strecken neu.
+**Auf 1.7.0 wechseln** · Beende das Spiel, installiere das Systemupdate auf ZOCKO OS 0.12.41 und wähle nach dem Neustart im Store **Aktualisieren**. Bestätige den Vorgang. Bis dahin bleibt deine bisherige Version über die Bibliothek spielbar. Die drei Speicherplätze, Sterne und Medaillen bleiben erhalten. Die Strecken und Kontrollpunkte aus 1.6.0 ändern sich nicht. Bei einem direkten Wechsel von 1.5.0 beginnen die Bestzeiten für die verlängerten Strecken neu.
 
 **Goldhelme und Rotoren** · Der farbige Ring zeigt, wo ein Wurf landet. Springe aus der Flugbahn oder sprinte mit **B** in das Geschoss, um es zurückzuschicken. Blaue Perlen springen einmal weiter. Rote Beeren platzen mit Verzögerung. An drehenden und schwingenden Armen sind nur die roten Spitzen gefährlich. Ein Sprint gegen eine Spitze hält den Arm kurz an. Solange er blau leuchtet, kannst du vorbeilaufen.
 
@@ -90,7 +90,7 @@ ZOCKO OS bleibt Open Source. Für das mit ZOCKO OS bereitgestellte Spiel gelten 
 
 Diese Funktion braucht einmalig ein signiertes Systemupdate mit dem öffentlichen Spieleschlüssel. Anschließend lassen sich kompatible Spiele für Pi 5 und PC unabhängig von der ZOCKO-Version aktualisieren. Der Bereich **Softwareupdate** ist weiterhin für das Betriebssystem zuständig.
 
-Für Entwicklungspakete brauchst du in 0.12.40 den **Entwicklertest** unter Premium. Die Ausnahme für passfreie Tests galt bis einschließlich 0.12.32. Vollversionen mit Premium-Zugriff bleiben geschützt.
+Für Entwicklungspakete brauchst du in 0.12.41 den **Entwicklertest** unter Premium. Die Ausnahme für passfreie Tests galt bis einschließlich 0.12.32. Vollversionen mit Premium-Zugriff bleiben geschützt.
 
 **KARDYRON 1.0.1 für Pi 5** · Entpacke die separate USB-ZIP einmal auf den Spielestick. Lass `ROMs/ZOCKO-Spiele/KARDYRON-1.0.1-Pi5.zgame` geschlossen. Folge der Anleitung ab Schritt 2 und wähle **Installieren** oder **Aktualisieren**. Die Bildprofile **Ausgewogen** und **Performance** sind frei verfügbar. Für **Qualität** aktiviere Premium oder den Entwicklertest und starte das Spiel neu. ZOCKO prüft den Status lokal bei jedem Start. Scheitert die Abfrage, bleiben die freien Profile verfügbar.
 
@@ -131,6 +131,8 @@ Unter **Store → Premium** kannst du dir die Funktionen ansehen. Mit **Entwickl
 Drücke **Home, PS oder Guide** am Hauptcontroller. ZOCKO holt seine Oberfläche nach vorn und zeigt die laufende Sitzung an. **Zurück zu ZOCKO** lässt das Spiel offen. Unter **Start → Aktive Sitzung** stehen der Titel und die Plattform. **Weiterspielen** ist direkt ausgewählt. Rechts daneben kannst du die Partie beenden. Ohne laufende Sitzung erreichst du hier **Bibliothek** und **Remote Play**. Jetstrom bleibt in der **Bibliothek → Lokal**. In anderen Bereichen findest du die Sitzung unten oder über **System → Spiele → Laufendes Spiel**. In der ZOCKO-Oberfläche öffnet auch **F9** die Auswahl. Bei einem eingebauten Spiel wechselt F9 zuerst ins Menü. Bei einem externen Spiel holt **Super + Z** die Oberfläche zurück.
 
 - Bei **Xbox Cloud** wählst du zum Trennen **Verbindung beenden** und bestätigst. Zeigt ZOCKO danach noch ein Zusatzfenster an, wähle **Fenster schließen** und bestätige erneut. Andere Programme und Browserprofile bleiben geöffnet. **Andere Sitzung** wechselt zwischen mehreren erkannten Sitzungen.
+- Wenn der zugehörige Cloud-Browser nach dem Schließen noch läuft, siehst du **Cloud-Browser läuft noch**. Nach der Wartezeit kann **Cloud-Browser beenden …** erscheinen, sofern ZOCKO den ursprünglichen Prozess noch sicher zuordnen kann und keine offene Übertragung erkennbar ist. Bestätige nur, wenn du deine Daten gesichert hast. Ein separater Browser oder die Sitzung beim Anbieter kann weiterlaufen.
+- Beim Prozessende gibt Linux den privaten Arbeitsspeicher frei. ZOCKO entfernt nach geprüftem Sitzungsende die dafür angelegten temporären Cache-Ordner auf dem RAM-Dateisystem. Das System behält gemeinsam genutzte Daten und wiederverwendbaren Cache. Prüfe unter **System → Konsole → Grafik & Leistung** den verfügbaren RAM. Ein integriertes Spiel teilt sich den laufenden Menüprozess.
 - Wenn ein von ZOCKO gestartetes eigenes Spiel nach dem Schließen noch ohne Fenster weiterläuft, kann nach 15 Sekunden **Prozess beenden …** erscheinen. Prüfe zuerst, ob du deinen Fortschritt gespeichert hast. Eine zweite Bestätigung fordert das Spiel zum Beenden auf.
 - Beim Start von Kipu & Taro, ASCHORBIT und KARDYRON verdeckt das Startbild vorübergehend kleine Fenster. Das Spiel erhält die Anzeige, wenn es im Vollbild bereit ist. **Home** und Rückfragen bleiben erreichbar. Bei längeren Ladezeiten verschwindet das Startbild nach spätestens 14 Sekunden.
 - Bei Luna und Xbox Cloud zeigt ZOCKO den Titel, solange die Spielseite ein aktuell laufendes Video bestätigt. Fehlt diese Meldung, siehst du den Dienst. Zuletzt gespielte Titel dienen nicht als Nachweis einer laufenden Partie.
@@ -154,6 +156,9 @@ Drücke **Home, PS oder Guide** am Hauptcontroller. ZOCKO holt seine Oberfläche
 
 Öffne **System → Konsole → Spiele-Boost** auf dem Pi 5 oder **System → LAN & WLAN** auf dem PC. Die Anzeige aktualisiert sich alle vier Sekunden, solange das Fenster geöffnet ist.
 
+- **Dynamisch … → Ohne Neustart aktivieren** speichert auf dem Pi 5 ein Laufzeitprofil. Beim Wechsel in ein erkanntes Spielfenster oder einen Stream fordert ZOCKO den CPU-Regler `schedutil` oder ersatzweise `ondemand` an. Linux passt die Frequenz laufend an die Auslastung an. Bei Home, Fokusverlust oder ausbleibender Spielmeldung stellt ZOCKO den vorherigen Regler wieder her. Eine zwischenzeitliche externe Änderung bleibt erhalten. Bei 75 °C, Drosselung, Unterspannung oder fehlenden Schutzmessungen pausiert die Anforderung. Sie kann ab 67 °C bei unauffälligen Werten wieder aktiv werden.
+- **Taktgrenzen** · Das Profil arbeitet mit den bereits gebooteten Grenzen für CPU und V3D. V3D bleibt treibergeregelt. Falls mehrere Stufen und `simple_ondemand` verfügbar sind, verkürzt ZOCKO bei lokalen Spielen das Prüfintervall bei Bedarf auf 16 ms. Ein unterstützter Cloud-Stream erhält diese Anpassung mit Cloud-Boost. Die CPU-Anzeige trennt die aktuell gemeldete Frequenz vom zulässigen Bereich. Bei nur einer Stufe oder fehlendem Regler fehlt die Auswahl **Dynamisch**.
+- **Kein Neustart beim Spielstart** · Im Modus **Dynamisch** pausiert die gespeicherte Wahl „Ab erstem Spiel“. Um einen aktiven Festtakt zu lösen, wähle unter **Übertaktung → Ausschalten & neu starten** einmal Werkstakt. Ein Wechsel der Firmwaregrenzen erfordert weiterhin einen Neustart. **Dynamisch** ändert weder Spannung noch Höchsttakt. **Maximal …** oder **Boost ausschalten** beendet den dynamischen Modus. Danach gilt die gespeicherte Übertaktungswahl wieder.
 - **Boost einschalten** ist auf dem Raspberry Pi 5 Model B optional. Die Wahl bleibt gespeichert. Sobald ZOCKO den Fokus auf einem Spielfenster wie RetroArch oder einem ZOCKO-Streamfenster erkennt, fordert es das Linux-Profil `performance` an. Auch integrierte Spiele nutzen dieses Profil. Das gilt auch im Menü des jeweiligen Cloud-Anbieters. Beim Wechsel in den Webmodus oder bei Home meldet der Eingabedienst das Ende des Spielfokus. Ohne weitere Meldung läuft die Anforderung nach neun Sekunden aus. Ein nicht erkanntes Fenster bleibt beim normalen Profil.
 - **Cloud-Boost · Aus → Einschalten** aktiviert zusätzlich zum CPU-Boost weitere Funktionen im separaten, aktiven Cloud-Fenster. ZOCKO priorisiert die geprüfte Chromium-Sitzung über die Linux-Autogroup, sofern sie eine eigene Gruppe mit Standardpriorität hat. Beim Pi-5-Treiber mit aktiver Energieverwaltung verlängert ZOCKO die Wartezeit bis zur V3D-Ruhephase von den voreingestellten 50 ms auf 100 ms. Das kann kurze Pausen zwischen Grafikaufträgen überbrücken. In längeren Pausen darf der Treiber den Takt weiterhin absenken. Eigene Werte bleiben erhalten. Bei einem eindeutig zugeordneten V3D-Gerät mit aktivem Linux-Regler `simple_ondemand` und mehreren verfügbaren Taktstufen fordert ZOCKO eine Prüfung alle 16 ms an, falls das bisherige Intervall länger ist. Home und Schutzabschaltung stellen die früheren Werte wieder her. Auf dem Pi-Kernel ohne Devfreq wirkt nur die Anpassung der Ruhephase. Die zuletzt wirksamen Funktionen und, wenn messbar, der V3D-Takt stehen im Cloud-Boost-Dialog. Eine Anmeldeseite im eigenen Fenster, eine geöffnete Bildschirmtastatur und der Webmodus beenden diese Priorisierung.
 - **Browser-Cache** · Beim nächsten Start des Cloud-Browsers kann ZOCKO einen privaten Ordner im Arbeitsspeicher für den HTTP-Cache nutzen. Ab 2 GiB verfügbarem RAM sind 16 MiB vorgesehen, ab 4 GiB 32 MiB. Bei wenig Platz oder abweichender Konfiguration bleibt der normale Cache aktiv. Anmeldungen und gespeicherte Einstellungen bleiben im bisherigen Profil. Nach einem Wechsel gilt die Cache-Wahl bis zum Schließen des Cloud-Browsers.
@@ -288,7 +293,7 @@ ZOCKO erkennt Spiele anhand ihres Systemordners und der Dateiendung. Das gilt au
 
 ## Startlogo und Ton
 
-Die Animation nutzt die Auflösung des Bildschirms bis Full HD (1920 × 1080).
+Das gelbe Z schwenkt als dreidimensionaler Körper mit beleuchteten Seiten ins Bild. Die Animation nutzt die Auflösung des Bildschirms bis Full HD (1920 × 1080).
 Bei 4K skaliert ZOCKO das Full-HD-Motiv hoch. Das anschließende Standbild hat
 ebenfalls 1920 × 1080 Pixel. Dein gewählter HDMI-Modus bleibt erhalten.
 
@@ -324,7 +329,7 @@ Der interne Spieler startet Spiele mit Ton und merkt sich die letzte manuelle Wa
 
 **Einmaliger Umstieg von 0.11.3 oder 0.11.4** · Sichere wichtige Spielstände und lass die SD-Karte im Pi. Wenn das WLAN ausfällt, kannst du ein Android-Telefon mit Internet per USB-Datenkabel an eine USB-A-Buchse des eingeschalteten Pi anschließen. Aktiviere am Telefon **USB-Tethering**. Öffne **System → Netzwerk** erneut. Bei einem kompatiblen Telefon zeigt ZOCKO **LAN verbunden**. Die Übertragung kann mobile Daten verbrauchen. Alternativ eignen sich LAN oder WLAN.
 
-Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.40. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
+Öffne **System → Softwareupdate**, wechsle von **Stabil** auf **Beta**, wähle **Jetzt prüfen** und installiere 0.12.41. Ein Zwischenschritt über 0.11.4 oder 0.11.5 ist nicht nötig. Wähle **Neustart zum Testen**, lass die Stromversorgung angeschlossen und prüfe die Versionsnummer in **System**. Nach dem Wechsel kannst du [neuere Versionen offline vom USB-Stick installieren](#update-vom-usb-stick).
 
 Trenne nach dem erfolgreichen Update die USB- oder LAN-Verbindung. Wähle **System → Netzwerk** und dein privates WLAN. Über **Anzeigen** und **Verbergen** kannst du deine Eingabe kontrollieren. Verdecke das Passwort vor Bildschirmfotos. Bei einem zweiten Versuch ist das Feld wieder leer. ZOCKO speichert das WLAN-Profil auf der unverschlüsselten Datenpartition.
 
@@ -368,7 +373,13 @@ Bluetooth wird beim Start aktiviert. Die Suche läuft 30 Sekunden, die separate 
 
 **Koop mit zwei Pads prüfen** · Verbinde beide Controller vor dem Spielstart und prüfe die beiden Spielerplätze. Halte die linken Sticks erst einzeln und dann gleichzeitig deutlich zur Seite. Unter **Controller & Bluetooth → Spielerplätze** steht bei jedem eindeutig zugeordneten Gamepad während der Bewegung **Aktiv**. Das zeigt, was im Menü ankommt. Bei mehreren Pads ohne eindeutige Gerätekennung bleibt diese Anzeige aus. Für den Vergleich mit USB steckt das Kabel nur im ersten Pad. Bewege in Kipu & Taro beide Figuren gleichzeitig in verschiedene Richtungen und springe abwechselnd. Halte mit einem Pad die Richtung, während du am zweiten mehrmals springst. Tausche anschließend die Rollen. Bleibt eine Figur stehen, prüfe die Pads jeweils einzeln unter **System → Geräte → Controller testen**. Wichtig sind dabei der betroffene Spieler, der Funkmodus und ob das Pad dabei blinkt. Kipu & Taro 1.7.0 ordnet die Eingaben über SDL selbst zu. Die Spielernummer im ZOCKO-Menü allein beweist die Zuordnung im Spiel nicht.
 
-**Nach einem Neustart** schaltest du den gekoppelten Controller wie gewohnt ein. Beim DualShock 4 reicht ein kurzer Druck auf **PS**. ZOCKO merkt sich die abgeschlossene Einrichtung im persönlichen Profil. ZOCKO versucht auch beim späteren Einschalten, gespeicherte und freigegebene Pads automatisch zu verbinden. Bei erfolglosen Versuchen vergrößern sich die Abstände bei erkannten Pro Controllern und PS4-kompatiblen Pads mit klassischem Eingabeprofil auf bis zu 24 Sekunden, bei anderen Geräten auf bis zu einer Minute. Warte die erste Kopplung bis zur Erfolgsmeldung ab. Über **Verbinden** kannst du es gezielt erneut versuchen. Nach **Trennen** pausieren ZOCKOs eigene Versuche für dieses Gerät bis zum manuellen Verbinden oder dem Neustart. **Kopplung entfernen** löscht die Zuordnung. Bei weiterhin fehlender Verbindung prüfe, ob sich der Controller stattdessen mit seiner alten Konsole verbunden hat.
+**Nach einem Neustart** · Schalte das gespeicherte Pad ganz normal ein. Beim DualShock 4 reicht ein kurzer Druck auf **PS**. Zum Wiederverbinden ist keine Gerätesuche nötig. ZOCKO versucht die Verbindung auch bei geschlossenem Menü und wenn du den Controller erst später einschaltest. Auf dem Pi nutzt ZOCKO bei geeigneten Funkadaptern die schnellere Verbindungsannahme von BlueZ. Das kann etwas mehr Strom kosten.
+
+**Automatik prüfen** · Öffne **System → Geräte → Controller & Bluetooth**. Bei **Freigabe fehlt** wähle für dein eigenes gespeichertes Pad **Verbinden**. Bei bereits verbundenen Pads heißt die Auswahl **Pad freigeben**. **Trennen** pausiert die eigenen Versuche für dieses Gerät bis zum manuellen Verbinden oder zum Neustart. **Kopplung entfernen** löscht die Zuordnung. Prüfe bei abgewiesener Kopplung, ob der Controller im richtigen Modus läuft oder sich mit einer anderen Konsole verbindet.
+
+**Wann verbindet sich das Pad?** Bei freiem Funk versucht ZOCKO bekannte PS4-, Pro- und Xbox-Controller und geeignete klassische Gamepads in kürzeren Abständen wieder zu erreichen. Parallele Verbindungsversuche, eine Gerätesuche und weitere gespeicherte Pads können das verzögern. Wenn schon ein Funkpad spielt, haben dessen Eingaben Vorrang. Dann steigen die Abstände je nach Gerät auf bis zu 24 oder 60 Sekunden. Manche Pads bauen die Verbindung selbst auf.
+
+**Nur kurz verbunden** · Verschwindet die Spielernummer gleich wieder, öffne innerhalb einer Minute **Controller & Bluetooth**. Je nach Meldung von Linux zeigt ZOCKO an, ob das Pad oder die Konsole die Verbindung getrennt hat oder ob eine Funkantwort fehlt. Das grenzt die Fehlerstelle ein. Der Grund für das Ausschalten des Controllers kann dabei offenbleiben. Wenn das Pad aus ist, drücke einmal kurz **PS** oder **Home**. Die gespeicherte Kopplung bleibt erhalten.
 
 ### Spielerplätze
 
@@ -547,8 +558,8 @@ Der aktuelle Abbildhelfer im Hauptzweig installiert die 12 Kerne beim Erstellen 
 **Ein privates Abbild erstellen** · Die öffentlichen Basisabbilder und OTA-Pakete enthalten die 12 zusätzlichen Archive nicht. Verwende den Helfer aus dem Hauptzweig mit derselben OS-Versionsnummer wie das Originalabbild. Du brauchst das unveränderte Original mit der gleichnamigen .sig daneben und die 12 passenden ZIP-Dateien. Beachte [die Bedingungen der Kernprojekte](extra-cores/NOTICE.md). Unter Linux benötigst du Python 3.11+, OpenSSL, mtools, e2fsprogs mit debugfs und e2fsck sowie xz für den Pi oder zstd für PC. Führe für dein Gerät eine der beiden Zeilen im Projektverzeichnis aus.
 
 ```sh
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.40-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.40-Pi5-56.img.xz
-python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.40-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.40-PC-56.img.zst
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.41-RPi5-arm64.img.xz Retro/aarch64 ZOCKO-OS-0.12.41-Pi5-56.img.xz
+python3 -B os/extra-cores/prepare_image.py ZOCKO-OS-0.12.41-PC-x86_64.img.zst Retro/x86_64 ZOCKO-OS-0.12.41-PC-56.img.zst
 ```
 
 Der Helfer arbeitet lokal ohne Root-Rechte. Er prüft die Signatur des Basisabbilds, den Aufbau, die Startdateien und die Prüfsummen aller ZIPs und Kerne. Er liest die vorinstallierten Dateien zurück, kontrolliert ihre Zugriffsrechte und prüft das Dateisystem. Beide Systempartitionen bleiben unverändert. Das persönliche Abbild hat eine eigene SHA-256-Prüfsumme und keine GitHub-Signatur. Bewahre es privat auf. Die Prüfung signierter OS-Updates bleibt aktiv.
@@ -661,9 +672,9 @@ Chrome prüfen. Das Werkzeug liest Startdateien lokal und ändert nichts.
 Formatierungsangebote abbrechen. Die Geräteprüfung des Pi eingeschaltet lassen.
 Kopiere keine Dateien aus anderen Systemen in die beiden Startbereiche.
 
-Auf neu geschriebenen 0.12.40-Karten zeigen beide Startdateien zuerst auf A.
+Auf neu geschriebenen 0.12.41-Karten zeigen beide Startdateien zuerst auf A.
 Im reservierten B-Verzeichnis liegen bereits die drei Modell-Dateien.
-Der installierte 0.12.40-Updater prüft die Pi-Dateien nach der Installation
+Der installierte 0.12.41-Updater prüft die Pi-Dateien nach der Installation
 und unmittelbar vor der Neustartfreigabe. Bei beschädigten Dateien bleibt
 das aktive System ausgewählt. Für den ersten Wechsel **auf** diese Version
 ist noch der bisherige Updater zuständig. Ist der Teststart dort bereits
@@ -683,7 +694,7 @@ Das Image für Pi 5 und PC legt alle vier Partitionen an. Du musst nichts von Ha
 
 **Die erste Aktualisierung** schreibt von A nach B. Während der Vorbereitung bleibt A das Startsystem. Erst nach **Neustart zum Testen** und erfolgreicher Bestätigung der Oberfläche wird B zum Standard. Die nächste Aktualisierung schreibt von B nach A. Bei normalen Neustarts bleibt das zuletzt bestätigte System aktiv.
 
-**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.12.38 auf 0.12.40 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Um später wieder auf 0.12.40 zu wechseln, verwende erneut das signierte Update.
+**Zurück nach einem erfolgreichen Update** · Nach dem Wechsel von 0.12.40 auf 0.12.41 öffne **System → Softwareupdate → Zur Vorversion**. Prüfe Version und Zielbereich und bestätige erst, wenn alle Spiele geschlossen sind. ZOCKO prüft die vorhandene Systempartition und die dazugehörigen Startdateien. Ein erfolgreicher Teststart macht den Vorgänger wieder zum normalen System. Um später wieder auf 0.12.41 zu wechseln, verwende erneut das signierte Update.
 
 **Grenzen** · Auf einer frisch geschriebenen SD-Karte ist B noch leer. Es gibt nur einen Vorgänger. Bei der nächsten Installation wird der inaktive Systembereich überschrieben und die dortige Version geht verloren. Während ein Update vorbereitet ist, steht die Rückkehr nicht zur Verfügung. Beliebige ältere Pakete über USB bleiben gesperrt. Die erste Version mit manueller Rückkehr erkennt den geprüften Vorgänger 0.11.7. Eine vorhandene 0.11.4 wird dadurch nicht zum auswählbaren Vorgänger.
 
@@ -732,7 +743,7 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 
 ## Softwareupdate
 
-**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.40 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
+**Wechsel von 0.10.0** · Das alte Format besitzt nur eine Systempartition. Sichere das alte Medium vollständig und verwende für 0.12.41 eine neue Karte oder SSD. Beim Neuschreiben gehen alle Daten auf dem gewählten Ziel verloren. Es gibt keine automatische Migration von Spielständen, Profilen oder WLAN.
 
 1. Wähle **System → Softwareupdate**. Die automatische Suche prüft beim Start und ungefähr alle sechs Stunden, solange die Oberfläche aktiv ist. Du kannst sie abschalten oder **Jetzt prüfen** wählen. Stabil berücksichtigt reguläre Versionen, Beta auch Vorabversionen. Die öffentliche GitHub-API erhält die IP-Adresse. Ohne Netz kannst du lokal weiterspielen.
 2. Installiere nur bei stabiler Stromversorgung. ZOCKO lädt ein passendes, neueres OTA-Archiv und die Signatur. Es prüft die Signatur gegen den eingebauten Veröffentlichungsschlüssel, Zielarchitektur, Version, Größen und Layout. Der Systemdienst schreibt nur in den inaktiven Systembereich und das zugehörige Startverzeichnis. Für die Zwischenkopie und die neuen Startdateien gelten die [Speicheranforderungen](#update-bei-wenig-speicher).
@@ -740,11 +751,11 @@ Die automatische Erkennung liest Geräteinformationen. Erst **USB-Stick prüfen*
 4. Bleibt die Bestätigung aus, gilt beim nächsten Start wieder das alte System. Der Startdienst fordert bei einem erkannten Teststart nach vier Minuten ohne Bestätigung einen Neustart an. Bei einem früheren Hänger kann ein Aus- und Einschalten nötig sein. Bei Schäden an gemeinsam genutzten Bootdateien, der Partitionstabelle oder am Medium hilft nur eine separate Sicherung. Kein Schutz vor lokal ausgetauschten Startdateien.
 5. Updates enthalten System, Kernel, passende Treiber, ZOCKO und die im Abbild enthaltenen Emulatoren. EEPROM, UEFI, GRUB selbst, Benutzerdateien und separat geladene Inhalte sind ausgenommen. Unter **Steam und Proton** kannst du das Steam-Paket aktualisieren. Proton und Spiele verwaltet der Client.
 
-Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.40 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
+Dateien mit `.ota.zip` und `.sig` sind für den Updater. Für den ersten Start brauchst du das jeweilige `.img.xz` oder `.img.zst`. Für 0.12.41 sind die Hardwaretests auf Pi 5 und Steam Deck einschließlich realer Bluetooth-Kopplung und Streaming sowie ein echter Versionswechsel mit Serverkontakt noch offen. Die Tests im Projekt simulieren auch einen gescheiterten Teststart.
 
 ## Entwickler
 
-Als Basis dient der ZOCKO-Launcher 0.12.40. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
+Als Basis dient der ZOCKO-Launcher 0.12.41. Der Build verändert ausschließlich die Kopie in der Image-Staging-Umgebung. Der Nutzerprozess läuft als UID 1000. Ein eigener Dienst akzeptiert über einen lokalen Unix-Socket Statusabfragen, die Einrichtung einer WLAN-Verbindung, bestätigte Speicher- und Updateaktionen, den bestätigten Android-Einmalstart und bestätigte Energieaktionen. Die App prüft Sitzung und Herkunft. Die Browser-Sandbox bleibt aktiv.
 
 Die [Bauanleitung für Remote Play](ps-pair/README.md) beschreibt den zusätzlichen Kopplungshelfer, den ZOCKO-Stil und die Lizenzhinweise.
 
@@ -761,7 +772,7 @@ Der Paketmanager prüft die signierten Alpine-Indizes und Pakete. Die verwendete
 make test
 python3 -B os/menu/check.py . --chromium /usr/bin/chromium
 python3 -B os/menu/check_bluetooth.py . --chromium /usr/bin/chromium
-DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.40-PC-x86_64.img boot-test 20 90 200 300
+DISK_MODE=usb os/pc/capture.py uefi ../zocko-images/ZOCKO-OS-0.12.41-PC-x86_64.img boot-test 20 90 200 300
 ```
 
 Für den Oberflächentest wird Python Playwright benötigt, für den Boot-Test QEMU mit OVMF und SeaBIOS. Das Skript arbeitet im Snapshot-Modus. Die Pi-Prüfung validiert das Kernel-Format, die drei unterstützten Gerätebäume und deren KMS-Overlays. Der ARM64-Emulationstest einzelner Programme kann den echten Bootvorgang auf dem Pi 5 nicht prüfen.

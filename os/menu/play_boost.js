@@ -32,28 +32,35 @@ const playBoost=(()=>{
  function cpu(root,data){
    const info=root.querySelector('#boost-cpu'),button=root.querySelector('[data-boost-toggle]');
    const cloud=root.querySelector('[data-boost-cloud]');
+   const mode=root.querySelector('[data-boost-mode]');
    if(!data?.ok){
+     mode.hidden=true;
+     root.cloudState=null;
      info.textContent=data?.error||'CPU-Status nicht verfügbar.';
-     if(cloud.classList.contains('sel'))choose(root.querySelector('[data-action="os:boost-test"]'),false);
+     if(mode.classList.contains('sel')||cloud.classList.contains('sel'))choose(root.querySelector('[data-action="os:boost-test"]'),false);
      cloud.hidden=true;
      // A failed refresh must not offer to enable a mode we cannot verify.
      if(button.dataset.action==='os:boost-off')return;
    }else{
-     const state=data.active?'Aktiv':data.enabled?'Eingeschaltet':data.available?'Aus':'Nicht verfügbar';
-     info.innerHTML='<div class="os-board"><b>Pi 5 · '+(data.cloud?'Cloud-Boost':'CPU-Boost')+'</b><strong>'+state+'</strong></div>'+
+     const state=data.active?'Aktiv':data.enabled?'Eingeschaltet':(data.available||data.canDynamic)?'Aus':'Nicht verfügbar';
+     info.innerHTML='<div class="os-board"><b>Pi 5 · '+(data.dynamic?'Dynamisch':data.cloud?'Cloud-Boost':'CPU-Boost')+'</b><strong>'+state+'</strong></div>'+
        '<div class="local-note" style="margin:.25em 0 .45em">'+esc([
          Number.isFinite(data.mhz)?Math.round(data.mhz)+' MHz':'',
+         data.fixed?'Festtakt · Profilwechsel mit Neustart':data.minMHz&&data.maxMHz?(data.minMHz===data.maxMHz?'Nur eine CPU-Stufe':data.minMHz+'–'+data.maxMHz+' MHz erlaubt'):'',
          Number.isFinite(data.temp)?Math.round(data.temp)+' °C':'',data.message
        ].filter(Boolean).join(' · '))+'</div>';
+     mode.hidden=data.dynamic?!data.available:!data.canDynamic;
+     mode.dataset.action=data.dynamic?'os:boost-on':'os:boost-dynamic';
+     mode.textContent=data.dynamic?'Maximal …':'Dynamisch …';
      button.dataset.action=data.enabled?'os:boost-off':'os:boost-on';
      button.textContent=data.enabled?'Boost ausschalten':'Boost einschalten';
-     cloud.hidden=!data.available&&!data.cloud;
+     cloud.hidden=!data.available&&!data.dynamic&&!data.cloud;
      cloud.textContent=data.cloud?'Cloud-Boost · An':'Cloud-Boost · Aus';
      cloud.dataset.action='os:boost-cloud';
      root.cloudState=data;
    }
    button.hidden=!data?.ok||(!data.enabled&&!data.available);
-   if([cloud,button].some(b=>b.hidden&&b.classList.contains('sel')))choose(root.querySelector('[data-action="os:boost-test"]'),false);
+   if([mode,cloud,button].some(b=>b.hidden&&b.classList.contains('sel')))choose(root.querySelector('[data-action="os:boost-test"]'),false);
  }
  function overview(saved){
    const onPi=pi();
@@ -74,7 +81,11 @@ const playBoost=(()=>{
      cloud.hidden=true;
      cloud.className='plain';
      cloud.dataset.boostCloud='';
-     root.querySelector('.actions').prepend(toggle,cloud);
+     const mode=document.createElement('button');
+     mode.hidden=true;
+     mode.className='plain';
+     mode.dataset.boostMode='';
+     root.querySelector('.actions').prepend(mode,toggle,cloud);
      if(saved)cpu(root,saved);
    }
    osMenuPoll(async()=>{
@@ -101,10 +112,10 @@ const playBoost=(()=>{
       last.memoryHint?'Cache-Freigabe angefordert':''].filter(Boolean).join(' · '):'';
    const note=result?'<div class="local-note">'+(data.cloudActive?'Im Stream':'Letzter Stream')+' · '+esc(result)+'</div>':'';
    if(data.cloud)return panel('Cloud-Boost ausschalten?',
-     'Der normale CPU-Boost bleibt an. Der temporäre Browser-Cache gilt bis zum Schließen des Cloud-Browsers.',
+     'Das CPU-Profil bleibt ausgewählt. Der temporäre Browser-Cache gilt bis zum Schließen des Cloud-Browsers.',
      [back,['os:boost-cloud-off','Nur CPU-Boost']],note);
    return panel('Cloud-Boost einschalten?',
-     'Aktiviert den CPU-Boost. Im Spiel priorisiert Linux den Cloud-Browser und passt die Grafikleistung an, soweit unterstützt. Das kann Wärme und Stromverbrauch erhöhen. Home setzt die Priorität und Taktregelung zurück. Der Cache nutzt freien RAM. Anmeldungen bleiben im Profil.',
+     'Das gewählte CPU-Profil bleibt erhalten. Bei ausgeschaltetem Boost wird das Leistungsprofil aktiviert. Im Spiel priorisiert Linux den Cloud-Browser und passt die Grafikleistung an, soweit unterstützt. Das kann Wärme und Stromverbrauch erhöhen. Home setzt die Priorität und Taktregelung zurück. Der Cache nutzt freien RAM. Anmeldungen bleiben im Profil.',
      [back,['os:boost-cloud-on','Einschalten']],note);
  }
  async function measure(start){
@@ -137,8 +148,12 @@ const playBoost=(()=>{
    if(!pi())return;
    if(cmd==='boost-cloud')return cloudPanel();
    if(cmd==='boost-cloud-on'||cmd==='boost-cloud-off')return change(cmd);
+   if(cmd==='boost-dynamic')return panel('Dynamischen Spieltakt einschalten?',
+     'Linux regelt die CPU bei Spielen und Streams nach Last. V3D bleibt treibergeregelt. Mit Home gilt wieder das vorherige CPU-Profil. „Ab erstem Spiel“ pausiert. Die Taktgrenzen bleiben erhalten.',
+     [back,['os:boost-confirm-dynamic','Ohne Neustart aktivieren']]);
+   if(cmd==='boost-confirm-dynamic')return change('boost-dynamic');
    if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
-     'Bei Spielen und Cloud Gaming fordert ZOCKO den höchsten vom System erlaubten CPU-Takt an. Es wird nicht übertaktet. Der Pi kann mehr Strom verbrauchen und heißer werden. Achte auf Temperatur, Kühlung und Stromversorgung.',
+     'Bei Spielen und Cloud Gaming fordert ZOCKO den höchsten vom System erlaubten CPU-Takt an. Die Taktgrenzen ändern sich nicht. Bei Werkstakt wird nicht übertaktet. Der Pi kann mehr Strom verbrauchen und heißer werden. Achte auf Temperatur, Kühlung und Stromversorgung.',
      [back,['os:boost-confirm-on','Einschalten']]);
    if(cmd==='boost-off')return panel('Spiele-Boost ausschalten?',
      'CPU- und Cloud-Boost werden ausgeschaltet. Die Cache-Einstellung wechselt beim nächsten Browserstart.',[back,['os:boost-confirm-off','Ausschalten']]);

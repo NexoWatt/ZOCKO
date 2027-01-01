@@ -6,7 +6,7 @@ import re
 import shutil
 import zipfile
 
-VERSION = "0.12.40"
+VERSION = "0.12.41"
 MODELS = {"aarch64": "RPi5-arm64", "x86_64": "PC-x86_64"}
 PARTS = ((1,3072,12), (3073,1024,131), (4097,1024,131), (5121,2047,131))
 MIB = 1024**2

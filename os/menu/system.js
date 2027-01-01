@@ -38,10 +38,10 @@ const osMenuPoll=(()=>{
 const osVideoDriver=(()=>{
  const title='Videotreiber',back=['dismiss','Zurück'];
  const modes=[
-   ['stock','Werkstreiber','Standard für alle Spiele'],
+   ['stock','Werkstreiber','Für alle Spiele'],
    ['auto','Automatisch pro Spiel','Werkstreiber oder ZGE nach 3D-Test'],
    ['once','ZOCKO Graphics Engine · Test','Einmal'],
-   ['zge','ZOCKO Graphics Engine · Test','Dauerhaft']
+   ['zge','ZOCKO Graphics Engine','Standard für kompatible Spiele']
  ];
  const pi=device=>device?.arch==='arm64'&&/^Raspberry Pi 5(?: |$)/.test(device.model||'');
  let active=null,allowed=[],confirm=null,testing=false,stressChoice=false;
@@ -53,9 +53,10 @@ const osVideoDriver=(()=>{
    allowed=modes.filter(([id])=>id==='stock'||data.available===true);
    const selected=allowed.find(([id])=>id===data.mode);
    const detail=data.available===true?'ZGE 0.4.3 · Im Spiel L3 + R3 1 Sekunde halten und loslassen.':
-     'Der Testtreiber ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
+     'ZGE ist nicht verfügbar. Du kannst den Werkstreiber auswählen.';
    const rows=allowed.map(([id,label,hint])=>{
-     const mark=id===selected?.[0]?'<span class="zge-choice">Gewählt</span>':'';
+     const mark=id===selected?.[0]?'<span class="zge-choice">'+
+       (id==='zge'&&data.defaulted===true?'Standard':'Gewählt')+'</span>':'';
      return btn('os:video-driver:'+id,'<span><b>'+label+'</b><small>'+hint+'</small></span>'+mark,'plain');
    }).join('');
    dialog(title,[(saved?'Gespeichert. ':'')+detail,typeof data.live==='string'?data.live:'',typeof data.info==='string'?data.info:''].filter(Boolean).join(' '),
@@ -255,7 +256,7 @@ const osVideoDriver=(()=>{
    const note=id==='stock'?'ZOCKO verwendet wieder den Werkstreiber. Ein vorgemerkter Test entfällt.':
      id==='auto'?'ZOCKO wählt beim Start anhand der lokalen 3D-Tests. Ohne eindeutigen Vorteil oder nach einem Absturz bleibt das Spiel beim Werkstreiber.':
      (id==='once'?'Der Testtreiber gilt für einen unterstützten Spielstart. Anschließend gilt wieder der Werkstreiber.':
-     'Unterstützte Spiele nutzen den Testtreiber. Nach einem Absturz gilt wieder der Werkstreiber.')+
+     'Kompatible Spiele nutzen standardmäßig ZGE. Nach einem Absturz gilt wieder der Werkstreiber.')+
      ' Bei Bildfehlern kannst du hier zurückwechseln.';
    const option=id==='stock'?'Werkstreiber verwenden':id==='auto'?'Automatik wählen':id==='once'?'Einmal testen':'Dauerhaft wählen';
    dialog(label,note,[['os:video-driver','Abbrechen'],['os:video-driver:save:'+id,option]]);
@@ -309,7 +310,9 @@ const osConsoleClock=(()=>{
    const targets='<div class="oc-targets">'+card('CPU','2.800',data.cpuMinMHz,data.cpuMHz,data.cpuNowMHz)+
      card('V3D','1.050',data.v3dMinMHz,data.v3dMHz,data.v3dNowMHz)+temp+'</div>';
    const warning=enable?'<div class="oc-warning"><b>Risiko für Spielstände</b>Übertakten kann zu Abstürzen und Datenverlust führen. Nur mit aktiver Kühlung, stabiler Stromversorgung und Sicherung testen.</div>':'';
-   const save=active?'Speichere deinen Fortschritt und beende laufende Spiele. Ausschalten startet den Pi wieder mit Werkstakt. Unter Softwareupdate kannst du vorübergehend mit Werkstakt neu starten.':
+   const save=data.dynamicGames===true&&!active&&!continuous?
+     'Spiele-Boost · Dynamisch hat Vorrang. „Ab erstem Spiel“ bleibt gespeichert und greift erst wieder, wenn du Dynamisch ausschaltest.':
+     active?'Speichere deinen Fortschritt und beende laufende Spiele. Ausschalten startet den Pi wieder mit Werkstakt. Unter Softwareupdate kannst du vorübergehend mit Werkstakt neu starten.':
      continuous?'Für Updates bleibt der Werkstakt aktiv. Nach einem Fehlstart pausiert das Profil bis zu deiner Bestätigung.':
      boostBlocked?'Du kannst „Ab erstem Spiel“ ohne Neustart ausschalten.':
      offerFixed?'„Ab erstem Spiel“ startet den Pi beim ersten unterstützten Spiel neu. „Dauerboost“ passt den Takt der Last an. „Festtakt“ fordert beide Ziele auch im Leerlauf an.':
@@ -364,14 +367,14 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.40';
+   const version='0.12.41';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 2D-Menütest')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
-     row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost','LAN, WLAN und Internetgeschwindigkeit')+
+     row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost',pc?'LAN, WLAN und Internetgeschwindigkeit':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
      row('os:wifi','wifi','Netzwerk','LAN-Vorrang und WLAN-Reserve')+

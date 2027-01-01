@@ -1,8 +1,10 @@
 """Use the Pi 5's V3D compositor for ZOCKO's isolated streaming window."""
 import os
 from pathlib import Path
+import secrets
 import shutil
 import stat
+import time
 
 import boost
 import cloud_boost
@@ -85,6 +87,116 @@ def mesa_environment(argv):
     except OSError:
         pass
     return None
+
+
+def _scratch_mount(runtime):
+    """Only our original /run tmpfs, never a mount under the cache tree."""
+    if (os.geteuid() != cloud_boost.USER or not _private(runtime)
+            or runtime.resolve(strict=True) != runtime or runtime.stat().st_dev != RUN.stat().st_dev):
+        return False
+    valid = False
+    with MOUNTS.open() as mounts:
+        for line in mounts:
+            path = line.split()[4]
+            if path == str(RUN):
+                valid = " - tmpfs " in line
+            elif path == str(runtime) or path.startswith(str(runtime) + "/zocko-"):
+                return False
+    return valid
+
+
+class _Scratch:
+    """One private, non-reused directory per cache and Popen. No profile data."""
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+        self.dirs = []
+        self.proc = None
+
+    def create(self, root):
+        flags = os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
+        parent = os.open(root, flags)
+        try:
+            info = os.fstat(parent)
+            if (info.st_uid != os.geteuid() or info.st_mode & 0o077
+                    or info.st_dev != RUN.stat().st_dev or not os.path.samestat(info, root.lstat())):
+                raise PermissionError
+            name = "session-" + secrets.token_hex(16)
+            os.mkdir(name, mode=0o700, dir_fd=parent)
+            # Keep the original inode pinned, even if a directory is
+            # removed and another one is created under the same name.
+            child = os.open(name, flags, dir_fd=parent)
+            self.dirs.append((parent, name, child))
+            return str(root / name)
+        except BaseException:
+            os.close(parent)
+            raise
+
+    def close(self):
+        try:
+            if self.proc is not None:
+                import game_sessions
+                if self.proc.poll() is None:
+                    return
+                # The launcher's waiter has reaped the browser. Give short-
+                # lived renderers time to finish without blocking the menu.
+                for delay in (0, .1, .4, 1, 2):
+                    if delay:
+                        time.sleep(delay)
+                    if not game_sessions.session_busy(self.proc.pid):
+                        break
+                else:
+                    return
+            if not _scratch_mount(self.runtime):
+                return
+            for parent, name, original in self.dirs:
+                try:
+                    current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                    if (stat.S_ISDIR(current.st_mode) and not current.st_mode & 0o077
+                            and current.st_uid == os.geteuid() and os.path.samestat(os.fstat(original), current)):
+                        shutil.rmtree(name, dir_fd=parent)
+                except OSError:
+                    pass
+        except (IndexError, OSError, RuntimeError):
+            pass
+        finally:
+            for parent, _, child in self.dirs:
+                os.close(child)
+                os.close(parent)
+            self.dirs.clear()
+
+
+def private_caches(argv, env, resources):
+    """Scope verified tmpfs flags to this launch. Never delete existing entries."""
+    import stream_session
+    if (not shutil.rmtree.avoids_symlink_attacks or len(argv) < 6
+            or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+            or argv[-2] != "--" or not argv[-1].startswith("https://")
+            or "--disable-background-mode" not in argv[1:-2]):
+        return argv, env, None
+    profile = stream_session._profile(argv, require_class=True)
+    if not profile:
+        return argv, env, None
+    name = profile.name.removeprefix("zocko-")
+    runtime = RUN / "user/1000"
+    disk = runtime / ("zocko-cache-" + name)
+    shaders = runtime / ("zocko-shaders-" + name)
+    dirs = [s for s in argv[1:-2] if s.partition("=")[0] == "--disk-cache-dir"]
+    if dirs != ["--disk-cache-dir=" + str(disk)]:
+        return argv, env, None
+    scratch = _Scratch(runtime)
+    try:
+        if not _scratch_mount(runtime):
+            return argv, env, None
+        args = list(argv)
+        args[args.index(dirs[0])] = "--disk-cache-dir=" + scratch.create(disk)
+        if env and env.get("MESA_SHADER_CACHE_DIR") == str(shaders):
+            env = dict(env, MESA_SHADER_CACHE_DIR=scratch.create(shaders))
+        resources.callback(scratch.close)
+        return args, env, scratch
+    except (OSError, IndexError, RuntimeError):
+        scratch.close()
+        return argv, env, None
 
 
 def _v3d_available():

@@ -19,6 +19,24 @@ const osInputs=(()=>{
  // gone away. Only the service can tell us when it is safe to pair again.
  const pairHere=d=>d.canPair===true||waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
  const trustHere=d=>d.connected&&d.kind==='pad'&&d.bonded===true&&d.trusted===false;
+ function automatic(d,details=false){
+   if(d.connected||d.kind!=='pad'||!d.paired||d.temporary)return '';
+   switch(d.autoLink){
+    case 'lost':{
+      const by={local:'Konsole hat getrennt',remote:'Pad hat getrennt',timeout:'Funkantwort fehlt'};
+      const who=Object.hasOwn(by,d.linkReason)?by[d.linkReason]:'Grund unbekannt';
+      return details?'Die Verbindung hielt nur kurz. '+who+'. ZOCKO versucht es erneut. Lass das Pad eingeschaltet.':'Kurz verbunden · '+who;
+    }
+    case 'auth':return details?'Kopplung abgewiesen. Prüfe den Modus am Pad und wähle „Verbinden“.':'Kopplung abgewiesen';
+    case 'permission':return details?'Wähle „Verbinden“, um dein eigenes Pad für die automatische Verbindung freizugeben.':'Freigabe fehlt';
+    case 'paused':return details?'Die Automatik pausiert nach dem Trennen. Wähle „Verbinden“, um sie fortzusetzen.':'Automatik pausiert';
+    case 'wired':return details?'Dieses Pad ist über USB aktiv. Ziehe das Kabel ab und schalte das Pad ein.':'Über USB aktiv';
+    case 'trying':return details?'ZOCKO verbindet das Pad. Lass es eingeschaltet.':'Verbindung läuft …';
+    case 'ready':return details?'Schalte den Controller normal ein. ZOCKO verbindet ihn automatisch, auch bei geschlossenem Menü.':'Automatik aktiv';
+    case 'pending':return details?'ZOCKO wartet auf den Funkadapter oder die Gerätedaten.':'Automatik wartet';
+    default:return '';
+   }
+ }
  function bondLabel(d){
    if(d.kind!=='pad')return '';
    if(d.bonded===true)return d.trusted?' · Kopplung gespeichert':' · Kopplung gespeichert · Freigabe fehlt';
@@ -76,6 +94,7 @@ const osInputs=(()=>{
  }
  function statusOf(d){
    if(!d.connected&&pairHere(d))return 'Kopplung nicht gespeichert · Zum Koppeln wählen';
+   if(automatic(d))return 'Gekoppelt · '+automatic(d);
    if(!d.connected)return d.paired?(bondLabel(d).slice(3)||'Gekoppelt'):unnamed(d)?'Adresse prüfen':'Zum Koppeln wählen';
    if(waiting(d))return 'Verbunden · Noch keine Spieleingabe · '+reason(d)+diagnostic(d)+bondLabel(d);
    const player=d.playerId&&osPlayers.players().find(p=>p.id===d.playerId);
@@ -304,7 +323,7 @@ const osInputs=(()=>{
       (data.usbReady?'<p class="bt-on">USB-Kopplung bereit. Schließe den Controller bei Bedarf erneut an und bestätige die Anfrage.</p>'+
          (!data.scanning&&!data.busy?button('stop','USB-Kopplung beenden'):''):button('usb','USB-Kopplung starten')):'')+
     '</section><section><h3>'+icon('radio')+' Bluetooth</h3>'+
-    '<p>Zum Koppeln bis zum Blinken halten. PS4 / ACEGAMER · SHARE + PS bzw. SHARE + Home, DualSense · Create + PS, Xbox · Kopplungstaste.</p>'+
+    '<p>Schon gekoppelt? Normal einschalten. Nur zum Koppeln bis zum Blinken halten. PS4 / ACEGAMER · SHARE + PS bzw. SHARE + Home, DualSense · Create + PS, Xbox · Kopplungstaste.</p>'+
     status+scan+'<div class="bt-guides">'+button('joy',icon('joy')+'Joy-Con','bt-help')+
     button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
@@ -332,7 +351,7 @@ const osInputs=(()=>{
        ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
        ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
-     d.paired?'Dieses Gerät ist bereits gekoppelt.':unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
+     d.paired?(automatic(d,true)||'Dieses Gerät ist bereits gekoppelt.'):unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
  }
  function pairing(data){
@@ -503,7 +522,7 @@ const osInputs=(()=>{
    clearInterval(current.timer);clearInterval(current.monitor);current.events.abort();
    if(current.first)remember();
    current=null;
-   hostAPI('os',{action:'bt-stop'}).catch(()=>{});
+   hostAPI('os',{action:'bt-close'}).catch(()=>{});
  }
  function remember(){
    write(saved,true);

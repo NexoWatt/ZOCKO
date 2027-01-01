@@ -182,7 +182,7 @@ class AschorbitUSB(unittest.TestCase):
             saved.assert_not_called()
             child = dict(base)
             self.assertTrue(driver.prepare(child, command))
-            saved.assert_called_once_with(9,"stock",pending="")
+            saved.assert_called_once_with(9,"stock",reason="",pending="")
             saved.reset_mock()
             self.assertEqual(child["ZOCKO_ORBIT_SESSION"],"8")
             self.assertEqual(child["LD_LIBRARY_PATH"],f"{driver.BUNDLE}:{driver.RETRO}")

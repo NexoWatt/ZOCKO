@@ -329,6 +329,14 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.41 · Bluetooth und Spielbetrieb am Pi 5**\n\n"
+           "- **Bluetooth** · ZOCKO versucht bei später eingeschalteten Pads früher eine neue Verbindung. Das Schließen des Menüs stoppt die Automatik nicht. Unter **Controller & Bluetooth** siehst du den Status. [Hinweise](https://github.com/NexoWatt/ZOCKO/blob/v0.12.41/os/README.md#controller-und-bluetooth)\n"
+           "- **Spiele-Boost** · Unter **System → Konsole → Spiele-Boost → Dynamisch** einmal aktivieren. Linux regelt die CPU im laufenden Spiel. V3D bleibt treibergeregelt. Das Profil pausiert den Neustart „Ab erstem Spiel“. Einen bereits aktiven Festtakt zuerst mit Neustart auf Werkstakt zurückstellen.\n"
+           "- **Grafik** · ZGE 0.4.3 ist Standard für kompatible Pi-Spiele ohne gespeicherte Treiberwahl. Bisherige Einstellungen und der sichere Rückfall auf den Werkstreiber bleiben erhalten.\n"
+           "- **Beenden** · Nach Home und bestätigtem Beenden prüft ZOCKO auch verbliebene Spiel- oder Cloud-Prozesse. Geprüfte temporäre Sitzungscaches werden nach Prozessende aufgeräumt. Downloads und andere Browserprofile bleiben geschützt.\n"
+           "- **Startlogo** · Das gelbe Z dreht sich in 3D ins Bild. Die Animation unterstützt bis zu Full HD.\n"
+           "- **Beta-Test** · Hardwaretest am Pi 5 steht aus. [Bedienung und Grenzen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.41/os/README.md#leistung-und-messwerte)\n"
+           if tag == "v0.12.41" else "")
         + ("\n\n**ZOCKO OS 0.12.40 · Gemeinsame Game Engine auf dem Pi 5**\n\n"
            "- **ZOCKO Game Engine 1.0** · Angepasste Ausgaben von ASCHORBIT und KARDYRON teilen sich die Godot-Laufzeit und eine automatische Regelung der Grafikdetails. Ältere Spielpakete behalten ihren bisherigen Startweg.\n"
            "- **Installation** · Erst das System aktualisieren und neu starten, danach die separat erhältlichen signierten Spieldaten über USB-Spielespeicher einspielen. Die Spiele sind im Systemupdate nicht enthalten.\n"

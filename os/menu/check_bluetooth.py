@@ -196,7 +196,7 @@ def check(browser, source):
                 state.update(scanning=True)
             else:
                 state.update(scanning=True, devices=[pad, keyboard] + nintendo)
-        elif action == "bt-stop":
+        elif action in ("bt-stop", "bt-close"):
             state.update(scanning=False, usbReady=False, busy=False, prompt=None, pairingId="", pairError="")
         elif action == "bt-pair" and payload["id"] == slow_pad:
             assert not state["busy"]
@@ -576,7 +576,7 @@ def check(browser, source):
     gamepad("b")
     panel.wait_for(state="detached")
     page.wait_for_timeout(200)
-    assert calls[-1] == {"action": "bt-stop"}
+    assert calls[-1] == {"action": "bt-close"}
     # Chromium can report a different VID/PID for the only controller.
     # Never infer a master from a single visible pad in a multiplayer setup.
     players[:]=original[:1]
@@ -657,9 +657,9 @@ def check(browser, source):
     button("usb").tap()
     button("reject").wait_for()
     assert button("reject").evaluate("b=>b.classList.contains('sel')")
-    before=sum(c["action"]=="bt-stop" for c in calls)
+    before=sum(c["action"] in ("bt-stop","bt-close") for c in calls)
     button("done").click()
-    assert panel.is_visible() and before==sum(c["action"]=="bt-stop" for c in calls)
+    assert panel.is_visible() and before==sum(c["action"] in ("bt-stop","bt-close") for c in calls)
     button("reject").focus()
     assert not any(c["action"] == "bt-accept" for c in calls)
     page.keyboard.press("ArrowRight")
@@ -812,6 +812,35 @@ def check(browser, source):
         gamepad("b")
         panel.wait_for(state="detached")
     print("OK · Systemcontroller bis 4K, alle Geräte per Gamepad erreichbar, Fokus nach Zurück")
+    # Leaving a list during a background connection is not a disconnect.
+    page.set_viewport_size(dict(width=1280,height=720))
+    target=next(d for d in state["devices"] if d["id"]==slow_pad)
+    target.update(name="ACEGAMER Wireless Controller", paired=True, bonded=True,
+                  trusted=True, connected=False, autoLink="ready")
+    system()
+    entry=button("device:"+slow_pad)
+    entry.get_by_text("Automatik aktiv",exact=False).wait_for()
+    entry.tap()
+    assert "geschlossenem Menü" in panel.inner_text() and not button("pair").count()
+    target.update(autoLink="paused")
+    panel.get_by_text("Automatik pausiert",exact=False).wait_for()
+    assert button("connect").count()
+    target.update(autoLink="permission",trusted=False)
+    panel.get_by_text("automatische Verbindung freizugeben",exact=False).wait_for()
+    target.update(autoLink="lost",trusted=True,linkReason="remote")
+    panel.get_by_text("Pad hat getrennt",exact=False).wait_for()
+    target.update(linkReason="local")
+    panel.get_by_text("Konsole hat getrennt",exact=False).wait_for()
+    target.pop("linkReason")
+    button("cancel").tap()
+    target.update(autoLink="trying",trusted=True)
+    entry.get_by_text("Verbindung läuft",exact=False).wait_for()
+    start=len(calls)
+    gamepad("b")
+    panel.wait_for(state="detached")
+    page.wait_for_timeout(250)
+    assert [c["action"] for c in calls[start:] if c["action"]!="bt-status"]==["bt-close"]
+    target.pop("autoLink")
     # A temporary session can still advertise "paired" after disconnect.
     # Keep the pairing result in view even with 16 devices in the list.
     page.set_viewport_size(dict(width=1280,height=720))
@@ -910,7 +939,7 @@ def check(browser, source):
     page.wait_for_timeout(200)
     count = len(calls)
     page.wait_for_timeout(1650)
-    assert len(calls) == count and calls[-1] == {"action": "bt-stop"}
+    assert len(calls) == count and calls[-1] == {"action": "bt-close"}
     assert not errors, errors
     print("OK · Trennen, Verbinden, Entfernen mit Bestätigung, Tastaturcode, Radio und Ende aller Abfragen")
 

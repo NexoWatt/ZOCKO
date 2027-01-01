@@ -46,6 +46,115 @@ class BoostTest(unittest.TestCase):
         self.assertTrue(self.service.active)
         self.assertEqual(boost.read(boost.GOV),'performance')
 
+    def dynamic(self, current="powersave", governors="schedutil ondemand performance powersave"):
+        boost.GOV.write_text(current)
+        for key, value in (("min_freq", "1500000"), ("max_freq", "2800000"),
+                           ("available_governors", governors)):
+            (self.path/("scaling_"+key)).write_text(value)
+        return api.dispatch(dict(action="boost-dynamic", confirm="yes"))
+
+    def test_adaptive_marker_corruption_never_enables_performance(self):
+        for text in ("dyn", "unknown", "dynamic", "dynamic\nextra"):
+            boost.ENABLED.write_text(text)
+            self.assertFalse(boost.Controller().enabled)
+        boost.ENABLED.unlink()
+        boost.ENABLED.symlink_to(boost.GOV)
+        self.assertFalse(boost.Controller().enabled)
+
+    def test_adaptive_restores_on_home_and_safety_loss(self):
+        reply = self.dynamic()
+        self.assertTrue(reply['canDynamic'] and reply['dynamic'])
+        self.assertEqual((reply["minMHz"],reply["maxMHz"]),(1500,2800))
+        self.assertEqual(boost.read(boost.GOV), "powersave")
+        api.dispatch(dict(action="boost-play"))
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV), "schedutil")
+        self.assertEqual(boost.read(boost.RESTORE), "powersave schedutil")
+        for t, flags, expected in ((75,0,"powersave"),(68,0,"powersave"),(66,0,"schedutil"),
+                                   (60,1,"powersave"),(60,None,"powersave"),(60,0,"schedutil")):
+            self.temp.return_value=t
+            self.power.return_value=flags
+            self.service.tick()
+            self.assertEqual(boost.read(boost.GOV),expected)
+        api.dispatch(dict(action="boost-stop"))
+        self.service.tick()
+        self.assertFalse(self.service.active)
+        self.assertEqual(boost.read(boost.GOV),"powersave")
+        self.assertFalse(boost.RESTORE.exists())
+        self.assertEqual(boost.cpu_range(), (1_500_000,2_800_000))
+
+    def test_adaptive_ondemand_and_service_restart(self):
+        self.dynamic("performance", "ondemand performance")
+        self.assertTrue(boost.Controller().dynamic)
+        api.dispatch(dict(action="boost-play"))
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV),"ondemand")
+        self.assertTrue(boost.Controller().restore())
+        self.assertEqual(boost.read(boost.GOV),"performance")
+        self.assertFalse(boost.RESTORE.exists())
+        boost.RESTORE.write_text("ondemand")
+        self.assertTrue(boost.Controller().restore())
+        self.assertEqual(boost.read(boost.GOV),"ondemand")
+
+    def test_adaptive_no_switch_if_already_active_external_choice_wins(self):
+        self.dynamic("schedutil")
+        with patch.object(boost, "set_policy") as change:
+            api.dispatch(dict(action="boost-play"))
+            self.service.tick()
+            self.assertTrue(self.service.active)
+            self.assertFalse(boost.RESTORE.exists())
+            boost.GOV.write_text("powersave")
+            for _ in range(3):
+                api.dispatch(dict(action="boost-play"))
+                self.service.tick()
+            self.assertFalse(self.service.active)
+            change.assert_not_called()
+        self.assertEqual(boost.read(boost.GOV),"powersave")
+
+    def test_adaptive_preserves_cloud_and_honours_expiry(self):
+        self.dynamic()
+        self.stream_fixture()
+        self.cloud_play()
+        self.assertEqual(boost.read(boost.GOV), "schedutil")
+        self.assertTrue(self.service.cloud_enabled)
+        self.assertTrue(self.service.dynamic)
+        self.assertTrue(api.dispatch(dict(action="boost-on",confirm="yes"))["ok"])
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV), "performance")
+        self.assertFalse(boost.Controller().dynamic)
+        api.dispatch(dict(action="boost-dynamic", confirm="yes"))
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV), "schedutil")
+        self.clock.return_value += boost.LEASE + 1
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV), "powersave")
+        self.assertTrue(self.service.cloud_enabled)
+        self.assertFalse(api.dispatch(dict(action="boost-off",confirm="yes"))["dynamic"])
+        self.assertFalse(boost.Controller().enabled)
+
+    def test_adaptive_reject_fixed_unknown_and_unconfirmed(self):
+        request = dict(action="boost-dynamic",confirm="yes")
+        self.assertFalse(api.dispatch(request)["ok"])
+        self.assertFalse(self.dynamic("performance","performance powersave")["ok"])
+        self.assertFalse(boost.ENABLED.exists())
+        (self.path/"scaling_available_governors").write_text("performance schedutil")
+        self.assertFalse(boost.Controller(fixed=True).handle(request)["ok"])
+        for bad in (dict(action="boost-dynamic"), dict(request,path="unused"), dict(request,mhz="2800")):
+            self.assertFalse(api.dispatch(bad)["ok"])
+        for value in ("1500000","1200000","0","invalid"):
+            (self.path/"scaling_max_freq").write_text(value)
+            self.assertFalse(api.dispatch(request)["ok"])
+        self.assertFalse(boost.ENABLED.exists())
+
+    def test_adaptive_priority_only_suppresses_implicit_reboot(self):
+        self.dynamic()
+        handler=Mock(return_value={"ok":True,"enabled":True,"active":False})
+        with patch.object(api,"updates",Mock()), patch.dict(sys.modules,oc_testboot=SimpleNamespace(handle=handler)):
+            reply=api.dispatch({"action":"oc-status"})
+            self.assertTrue(reply["dynamicGames"])
+            self.assertTrue(reply["enabled"])
+            handler.assert_called_once_with({"action":"oc-status"},api.updates)
+
     def test_explicit_and_bounded(self):
         for req in [dict(action='boost-on'),dict(action='boost-on',confirm='no'),
                     dict(action='boost-on',confirm='yes',path='/etc'),

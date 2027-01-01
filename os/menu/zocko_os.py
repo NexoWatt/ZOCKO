@@ -349,9 +349,11 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
         zge_observers = []
         extra = {}
         cover_game = False
+        scratch = None
         if argv and argv[0] in ("/usr/bin/chromium", "/usr/bin/chromium-browser") and "--class=ZockoStream" in argv:
             import stream_performance
             env = stream_performance.mesa_environment(argv)
+            argv, env, scratch = stream_performance.private_caches(argv, env, resources)
         else:
             import studio_games
             bundle = studio_games.launch(argv, session)
@@ -391,6 +393,8 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                                     pass_fds=(session.fileno(),), **extra,
                                     **({"env": env} if env is not None else {}),
                                     **streams)
+            if scratch is not None:
+                scratch.proc = proc
             if cover is not None:
                 # The pid is also the new Linux session ID. Keep the channel
                 # open only while the title lives. No extra fd enters the game.
@@ -704,7 +708,7 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
-    if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-play",
+    if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-dynamic", "boost-play",
                                           "boost-stop", "boost-stream", "boost-cloud-on", "boost-cloud-off"):
         return booster.handle(request)
     if updates is not None and action in ("backup-usb-open", "backup-usb-eject"):
@@ -719,7 +723,12 @@ def dispatch(request):
         return rom_import.handle(request, updates)
     if updates is not None and action in ("oc-status", "oc-sample", "oc-on", "oc-off", "oc-boost", "oc-fixed", "oc-game", "oc-resume", "oc-return"):
         import oc_testboot
-        return oc_testboot.handle(request, updates)
+        reply = oc_testboot.handle(request, updates)
+        # Keep the firmware preference intact. A live profile supersedes
+        # implicit first-game reboots, never an explicit benchmark request.
+        if action == "oc-status" and booster is not None and booster.dynamic and reply.get("ok"):
+            reply["dynamicGames"] = True
+        return reply
     if updates is not None and action in ("ota-install", "ota-usb-install", "ota-apply",
                                           "ota-rollback", "ota-grow", "android-boot"):
         import oc_testboot
@@ -864,7 +873,14 @@ def serve():
     import rom_usb
     rom_usb.handle({"action": "rom-usb-status"}, updates)
     import boost
-    booster = boost.Controller()
+    # A firmware-imposed floor can be higher than the cpufreq driver
+    # advertises. This bit can only change across a reboot.
+    fixed = False
+    if boost.pi5():
+        import oc_testboot
+        state = oc_testboot.status(updates)
+        fixed = state["fixed"] and state["active"]
+    booster = boost.Controller(fixed=fixed)
     booster.start()
     import pro_recovery
     threading.Thread(target=pro_recovery.watch, name="zocko-pro-recovery", daemon=True).start()

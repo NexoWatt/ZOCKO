@@ -67,6 +67,27 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.focus, "502")
         self.assertIsNone(session._profile(self.argv("luna-compat-other")))
 
+    def test_exclusive_owner_requires_proven_dedicated_browser_profile(self):
+        inbox = session.PROFILES / 'Downloads'
+        inbox.mkdir(parents=True)
+        self.enterContext(patch.object(session, 'INBOX', inbox))
+        profile = session.PROFILES/'zocko-xbox'
+        profile.mkdir()
+        lock = profile/'SingletonLock'
+        argv = self.argv('xbox')
+        argv.insert(2, '--disable-background-mode')
+        args = self.enterContext(patch.object(session, '_arguments',return_value=argv))
+        self.assertFalse(session.exclusive_owner(72,'screen:xbox'))
+        lock.symlink_to('kiosk-72')
+        self.assertTrue(session.exclusive_owner(72,'screen:xbox'))
+        self.assertFalse(session.exclusive_owner(72,'screen:luna'))
+        for flag in ('--type=renderer','--user-data-dir=/tmp/web','--profile-directory=Guest',
+                     '--class=ZockoBrowser','--class=ZockoStream'):
+            args.return_value = [*argv[:-2],flag,*argv[-2:]]
+            self.assertFalse(session.exclusive_owner(72,'screen:xbox'))
+        args.return_value = self.argv('xbox')
+        self.assertFalse(session.exclusive_owner(72,'screen:xbox'))
+
     def test_one_way_pad_hint_never_activates_or_targets_another_window(self):
         self.window(501, 201, "luna")
         self.window(502, 202, "luna-compat")
