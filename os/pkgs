@@ -14,3 +14,4 @@ feh xdotool unclutter-xfixes gtk+3.0 py3-gobject3 librsvg xprop
 openssl sfdisk partx libqrencode-tools
 mesa-utils vulkan-tools vulkan-loader
 apk-tools alpine-keys libarchive libseccomp
+linux-firmware-ar3k linux-firmware-ath9k_htc linux-firmware-ath6k linux-firmware-other linux-firmware-libertas
