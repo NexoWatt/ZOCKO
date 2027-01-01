@@ -18,7 +18,12 @@ assert.deepEqual(script.matches, ['https://store.steampowered.com/app/*']);
 assert(!script.all_frames);
 assert(!script.world || script.world === 'ISOLATED');
 assert.deepEqual(manifest.permissions, ['nativeMessaging']);
-assert.deepEqual(manifest.content_scripts.flatMap(s=>s.js), ['focus.js','page.js','steam.js']);
+const accountFrames = manifest.content_scripts.find(s=>s.all_frames && s.js.includes('page.js'));
+assert.deepEqual(accountFrames.matches, ['https://login.live.com/*','https://account.live.com/*',
+  'https://login.microsoftonline.com/*','https://account.xbox.com/*']);
+assert.deepEqual(accountFrames.js, ['page.js']);
+assert.deepEqual(manifest.content_scripts.filter(s=>s!==accountFrames).flatMap(s=>s.js),
+  ['focus.js','page.js','steam.js']);
 
 async function testWorker() {
   const calls = [];

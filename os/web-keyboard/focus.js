@@ -1,6 +1,6 @@
 // Isolated content script. Never read field contents or labels.
 (() => {
-  let gesture, checking, pressed, expiry, hideTimer, shown, loginFrame;
+  let gesture, checking, pressed, expiry, hideTimer, shown, loginFrame, frameGuard;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message === 'frameTyping' || message === 'frameDone') {
@@ -89,13 +89,17 @@
   // be part of the same gesture, including a framework replacing the input.
   function hide() {
     clearTimeout(hideTimer);
+    // A verified Microsoft frame also parks the outer Xbox pad when the
+    // native keyboard was opened manually or declined an automatic show.
+    if (frameGuard && !shown) chrome.runtime.sendMessage('frameDone').catch(() => {});
+    frameGuard = false;
     if (!shown) return;
     shown = undefined;
     window.dispatchEvent(new Event('zocko-pad-resume'));
     chrome.runtime.sendMessage('hide').catch(() => {});
   }
   function leave() {
-    if (!shown) return;
+    if (!shown && !frameGuard) return;
     clearTimeout(hideTimer);
     // Let a tap finish transferring focus, even for an async click handler.
     const switching = pressed || (gesture && !gesture.sent && !gesture.tab) ||
@@ -158,6 +162,7 @@
       }
       request.field = field;
       checking = request;
+      if (window !== window.top && codePage) frameGuard = true;
       try {
         if (await chrome.runtime.sendMessage('show') === true) {
           shown = field;

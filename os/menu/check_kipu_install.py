@@ -154,25 +154,15 @@ class InstallTests(unittest.TestCase):
                 with self.subTest(arch=arch, folder=folder):
                     self.roundtrip(self.fixture(folder))
 
-    def test_pc_egl_is_local_to_the_installed_game(self):
-        variables = dict(SDL_VIDEO_DRIVER="x11", SDL_VIDEODRIVER="x11", SDL_VIDEO_FORCE_EGL="1",
-                         SDL_VIDEO_X11_FORCE_EGL="1", SDL_OPENGL_ES_DRIVER="1", DISABLE_SYSTEM_FONTS_LOAD="1")
+    def test_pc_requires_exact_launch_recipe(self):
         with patch.dict(os.environ, {"XDG_SESSION_TYPE": "x11", "DISPLAY": ":0"}, clear=True):
             self.cpu.machine = "x86_64"
             argv = games._argv(games.KIPU, self.root)
             env = zocko_os._pairing_environment(argv)
             self.assertEqual(env["SDL_APP_ID"], "ZockoKipu")
-            self.assertEqual({key: env[key] for key in variables}, variables)
-            self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", env)
-            self.assertFalse(variables.keys() & os.environ.keys())
+            self.assertNotIn("NAPI_RS_NATIVE_LIBRARY_PATH", env)
             self.assertIsNone(zocko_os._pairing_environment([str(self.home / "Spielen.sh")]))
             self.assertIsNone(zocko_os._pairing_environment([*argv, "--fenster"]))
-            with patch.dict(os.environ, XDG_SESSION_TYPE="wayland"):
-                self.assertFalse(variables.keys() & zocko_os._pairing_environment(argv).keys())
-            self.cpu.machine = "aarch64"
-            env = zocko_os._pairing_environment(games._argv(games.KIPU, self.root))
-            self.assertFalse(variables.keys() & env.keys())
-            self.assertEqual(env["SDL_APP_ID"], "ZockoKipu")
 
     def test_pc_early_exit_is_not_a_success_or_a_retry(self):
         self.cpu.machine = "x86_64"
@@ -193,6 +183,72 @@ class InstallTests(unittest.TestCase):
         self.launch.return_value = None  # The session guard brought a running game back.
         self.assertTrue(self.request("play")["ok"])
 
+    def test_cpu_flag_detection(self):
+        for data, expected in (("flags  : sse4_2 aes popcnt\n", True), ("flags : sse4_2 avx avx2", False),
+                               ("model name: AVX\n", False), ("", False)):
+            with self.subTest(data=data), patch.object(Path, "read_text", return_value=data):
+                self.assertIs(packages._without_avx(), expected)
+
+    def test_no_avx_uses_only_the_pinned_binding_and_installed_runtime(self):
+        self.cpu.machine = "x86_64"
+        self.fixture()
+        self.assertEqual(self.change()["progress"], 100)
+        libs = self.root / "run/musl/lib"
+        libs.mkdir()
+        (self.root / "game/node_modules/@napi-rs/canvas").mkdir()
+        binding = self.root / "game/node_modules/@napi-rs/canvas/js-binding.js"
+        binding.write_bytes(b"test")
+        runtime = {name: hashlib.sha256((self.root / name).read_bytes()).hexdigest()
+                   for name in packages.PC_RUNTIME}
+        compat = self.home / "system/skia.node"
+        compat.parent.mkdir(exist_ok=True)
+        compat.write_bytes(b"fixed")
+        self.enterContext(patch.multiple(packages, PC_RUNTIME=runtime, PC_CANVAS=compat,
+                                         PC_CANVAS_SIZE=5, PC_CANVAS_SHA256=hashlib.sha256(b"fixed").hexdigest()))
+        self.enterContext(patch.object(zocko_os, "OS_ID", self.root / packages.MARKER))
+        flags = self.enterContext(patch.object(packages, "_without_avx", return_value=True))
+        inherited = dict(DISPLAY=":0", XDG_SESSION_TYPE="x11", NODE_OPTIONS="never",
+                         NAPI_RS_NATIVE_LIBRARY_PATH="never", LD_PRELOAD="never", HOME=str(self.home),
+                         XDG_DATA_HOME=str(self.home / ".local/share"), SDL_GAMECONTROLLERCONFIG="preserved")
+        self.enterContext(patch.dict(os.environ, inherited, clear=True))
+        files = {f: f.read_bytes() for f in self.root.rglob("*") if f.is_file()}
+        start = games._argv(games.KIPU, self.root)
+        with patch.object(subprocess, "Popen") as spawn:
+            zocko_os._launch_native(start)
+            spawn.assert_called_once()
+            kwargs = spawn.call_args.kwargs
+            self.assertEqual(spawn.call_args.args[0], [str(self.root / "run/musl/node"), str(self.root / "game/main.cjs")])
+            self.assertEqual(kwargs["cwd"], self.root)
+            child = kwargs["env"]
+            self.assertEqual(child["NAPI_RS_NATIVE_LIBRARY_PATH"], str(compat))
+            self.assertEqual(child["LD_LIBRARY_PATH"], str(libs))
+            self.assertEqual(child["SDL_VIDEO_FORCE_EGL"], "1")
+            self.assertEqual(child["SDL_VIDEO_X11_FORCE_EGL"], "1")
+            self.assertNotIn("LIBGL_ALWAYS_SOFTWARE", child)
+            self.assertNotIn("NODE_OPTIONS", child)
+            self.assertNotIn("LD_PRELOAD", child)
+            for key in ("HOME", "XDG_DATA_HOME", "SDL_GAMECONTROLLERCONFIG"):
+                self.assertEqual(child[key], inherited[key])
+            self.assertEqual(dict(os.environ), inherited)
+            self.assertEqual(files, {f: f.read_bytes() for f in self.root.rglob("*") if f.is_file()})
+            spawn.reset_mock()
+            binding.write_bytes(b"fake")
+            with self.assertRaisesRegex(ValueError, "PC-Laufzeit"):
+                zocko_os._launch_native(start)
+            binding.write_bytes(b"test")
+            compat.write_bytes(b"wrong")
+            with self.assertRaisesRegex(ValueError, "PC-Grafikbibliothek"):
+                zocko_os._launch_native(start)
+            compat.unlink()
+            with self.assertRaisesRegex(ValueError, "PC-Grafikbibliothek"):
+                zocko_os._launch_native(start)
+            spawn.assert_not_called()
+            flags.return_value = False
+            zocko_os._launch_native(start)
+            self.assertEqual(spawn.call_args.args[0], start)
+            self.assertNotIn("cwd", spawn.call_args.kwargs)
+            self.assertNotIn("SDL_VIDEO_FORCE_EGL", spawn.call_args.kwargs["env"])
+
     def test_verified_launch_keeps_pc_auto_and_pi5_full_hd(self):
         import hardware
         marker = self.home / "slot"
@@ -205,7 +261,7 @@ class InstallTests(unittest.TestCase):
             argv = games._argv(games.KIPU, self.root)
             for studio in (True, False):
                 with self.subTest(arch=arch, studio=studio):
-                    env = dict(os.environ, ZOCKO_GAME_ID="kipu", ZOCKO_SAVE_DIR="test")
+                    env = dict(os.environ, ZOCKO_GAME_ID="kipu", ZOCKO_SAVE_DIR="test", SDL_APP_ID="ZockoKipu")
                     bundle = (self.root, env) if studio else None
                     with patch.object(games.studio_games, "launch", return_value=bundle), \
                             patch.object(subprocess, "Popen") as spawn:
@@ -220,7 +276,7 @@ class InstallTests(unittest.TestCase):
                             self.assertNotIn("SDL_VIDEO_FORCE_EGL", child)
                         else:
                             self.assertEqual(args, argv)
-                            self.assertEqual(child["SDL_VIDEO_FORCE_EGL"], "1")
+                            self.assertNotIn("SDL_VIDEO_FORCE_EGL", child)
 
     @unittest.skipUnless(os.environ.get("KIPU_PACKAGES"), "optional ZOCKO release archives")
     def test_real_archives(self):

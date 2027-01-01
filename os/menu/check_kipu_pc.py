@@ -102,48 +102,26 @@ def cpu_test(qemu, root, baseline, env):
             code += "if(m.CanvasElement){new m.CanvasElement(32,32)}"
         check([*prefix, node, "-e", code, module], updated, root, "No AVX " + name, timeout=30)
     check(command, original, root, "No AVX original", play=True, timeout=60)
-    compat = qemu.parent / "skia-0.1.77.node"
-    if not compat.exists():
-        return check(command, updated, root, "No AVX EGL", play=True, timeout=60)
-    updated["NAPI_RS_NATIVE_LIBRARY_PATH"] = str(compat)
+    # The host launcher is not inside QEMU, so its /proc/cpuinfo describes
+    # the runner. Only present the emulated CPU flags to our production selector.
+    from unittest.mock import patch
+    updated = dict(env, LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2",
+                   SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy", XDG_CACHE_HOME="/home/zocko/.cache/updated")
+    with patch.object(Path, "read_text", return_value="flags : sse2 sse4_1 sse4_2 aes popcnt"):
+        actual = zocko_games.pc_compatibility(root, updated)
+    if actual != [str(node), str(root / "game/main.cjs")]:
+        sys.exit("Wrong non-AVX launch recipe")
+    if updated.get("NAPI_RS_NATIVE_LIBRARY_PATH") != str(zocko_games.PC_CANVAS):
+        sys.exit("Wrong compatibility runtime")
+    print("Release image Canvas, game runtime, CPU selection verified")
     canvas = root / "game/node_modules/@napi-rs/canvas"
     # Probe the exact JS API through Kipu's installed, unmodified module.
     code = "const m=require(process.argv[1]);const c=m.createCanvas(40,40);const ctx=c.getContext('2d');ctx.fillRect(0,0,20,20);if(ctx.getImageData(0,0,1,1).data[3]!==255)process.exit(5);"
     if not check([*prefix, node, "-e", code, canvas], updated, root, "No AVX Canvas 0.1.77 drawing", timeout=40):
         return False
-    check([node, root / "game/main.cjs"], updated, root, "Host with compatible Canvas", play=True)
-    return check(command, updated, root, "No AVX with compatible Canvas", play=True, timeout=90)
-
-
-def candidate(target):
-    import base64
-    import hashlib
-    import io
-    import json
-    import tarfile
-    from urllib.request import urlopen
-    name = "canvas-linux-x64-musl"
-    version = "0.1.77"
-    url = f"https://registry.npmjs.org/@napi-rs/{name}"
-    with urlopen(f"{url}/{version}", timeout=30) as resp:
-        pkg = json.load(resp)
-    assert pkg["license"] == "MIT" and pkg["name"] == "@napi-rs/" + name and pkg["version"] == version
-    with urlopen(f"{url}/-/{name}-{version}.tgz", timeout=50) as resp:
-        raw = resp.read(32*1024**2)
-    sri = "sha512-" + base64.b64encode(hashlib.sha512(raw).digest()).decode()
-    if sri != pkg["dist"]["integrity"]:
-        sys.exit("npm integrity mismatch")
-    print("OSS package", name, version, "license", pkg["license"], "gitHead", pkg.get("gitHead"),
-          "bytes", len(raw), "sha256", hashlib.sha256(raw).hexdigest(), "SRI", sri)
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tgz:
-        for member in tgz:
-            print("OSS member", member.name, member.size)
-            if member.name == "package/skia.linux-x64-musl.node" and member.isreg() and member.size < 60*1024**2:
-                data = tgz.extractfile(member).read()
-                print("Skia 0.1.77 sha256", hashlib.sha256(data).hexdigest())
-                target.write_bytes(data)
-    if not target.is_file():
-        sys.exit("Missing Skia")
+    if not check(actual, updated, root, "Host with compatible Canvas", play=True):
+        return False
+    return check([*prefix, *actual], updated, root, "No AVX with compatible Canvas", play=True, timeout=90)
 
 
 def mounted():
@@ -211,7 +189,10 @@ def prepare(work, image):
         if not qemu:
             sys.exit("Install qemu-user-static first")
         shutil.copy(qemu, work / "qa/qemu-x86_64-static")
-        candidate(work / "qa/skia-0.1.77.node")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from pc import kipu_canvas
+        kipu_canvas.stage(image)
+        print("Verified original npm archive and staged PC binding and notice")
     for module in ("check_kipu_pc", "zocko_os", "native_games", "zocko_games", "studio_games",
                    "kardyron", "downloads", "usb_games", "aschorbit", "game_package"):
         shutil.copyfile(Path(__file__).with_name(module + ".py"), work / "qa" / (module + ".py"))

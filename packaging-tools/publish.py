@@ -351,8 +351,8 @@ def publish(tag, files, beta):
            "- **Grafikeinstellungen** · Teste unter **System → Konsole** eine 3D-Szene in 1080p oder 720p. Prüfe den Renderer, teste unterstützte HDMI-Modi und wähle Spielprofile.\n"
            "- **Treiber und Ton** · Der PC erhält Intel-SOF-Audiofirmware, weitere WLAN-Firmware und frühe Unterstützung für Intel VMD und ACPI-Speicherkarten. Der Startton wartet auf den gespeicherten Ausgang.\n"
            "- **Bluetooth** · Bereits gekoppelte und freigegebene Gamepads normal einschalten. ZOCKO beginnt die Verbindung früher und versucht nach kurzen Abbrüchen, den Spielerplatz wiederherzustellen.\n"
-           "- **Kipu & Taro** · Der PC startet das Spiel mit einem eigenen Grafikprofil und meldet einen frühen Startabbruch.\n"
-           "- **Xbox Cloud** · Bei erkannten Cookiebannern wählst du mit dem linken Stick und A oder Kreuz selbst aus. Das Menü und die Cloud-Suche erledigen weniger Arbeit bei der Navigation.\n"
+           "- **Kipu & Taro** · Für Version 1.7.0 auf PCs ohne AVX verwendet ZOCKO eine kompatible Zeichenbibliothek. Das installierte Spiel bleibt erhalten.\n"
+           "- **Xbox Cloud** · Bei erkannten Cookiebannern wählst du mit dem linken Stick und A oder Kreuz selbst aus. Bei der Microsoft-Codeeingabe übernimmt die Bildschirmtastatur das Gamepad. Menü und Cloud-Suche vermeiden unnötige Berechnungen.\n"
            "- Getestet mit virtuellen Geräten und Softwaregrafik. Bitte prüfe Startton, Controller und Spiele auf deiner Hardware.\n"
            if tag == "v0.12.46" else "")
         + ("\n\n**ZOCKO OS 0.12.45 · Controller und Spiele-Boost**\n\n"
