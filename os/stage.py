@@ -256,6 +256,8 @@ if arch=='x86_64':
 base=root/'usr/share/zocko'
 stage_kipu(root)
 if arch=='aarch64':
+    from zge.game import runtime as game_runtime
+    game_runtime.stage(root)
     from zge import driver
     driver.stage(base/'linux')
     from zge.egl import build as egl

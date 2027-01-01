@@ -7,6 +7,7 @@ from verify_bluetooth import verify_bluetooth
 sys.path.insert(0, str(Path(__file__).resolve().parent / "menu"))
 import zocko_games
 import aschorbit
+from zge.game import runtime as game_runtime
 
 
 def verify_kipu(src, work):
@@ -55,6 +56,7 @@ if os.environ.get("ZOCKO_CI_TRIM") == "1":
 verify_remote(src)
 verify_bluetooth(src)
 verify_kipu(src, work)
+game_runtime.verify(src, work / "rootfs")
 runtime = src / "opt/zocko-retro"
 loader = "ld-linux-aarch64.so.1" if src.name == "aarch64" else "ld-linux-x86-64.so.2"
 assert os.readlink(runtime / "ld-app") == "lib/" + loader

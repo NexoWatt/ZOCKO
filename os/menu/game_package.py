@@ -29,7 +29,10 @@ MAX_FILES = 16384
 MAX_SIZE = 128 * 1024**3
 BLOCK = 1024**2
 MACHINES = {"aarch64": 183, "x86_64": 62}
-RUNTIMES = ("native", "godot", "script")
+# ZGE 1.0 uses the pinned Godot 4.8 ARM64 ABI. A signed data pack may
+# select a known title but can never provide an engine path or arguments.
+ZGE_TITLES = {"aschorbit-free": "ASCHORBIT", "kardyron": "KARDYRON"}
+RUNTIMES = ("native", "godot", "script", "zge1")
 ACCESS = ("free", "premium")
 _RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.].*)?", re.I)
 
@@ -108,10 +111,22 @@ def validate(m):
         inventory[key] = item
     entry = inventory.get(m["entry"].casefold())
     require(total == m["size"] and entry and entry["path"] == m["entry"]
-            and entry["executable"] and entry["size"], "Startdatei fehlt oder Dateigröße stimmt nicht.")
+            and entry["size"], "Startdatei fehlt oder Dateigröße stimmt nicht.")
+    if m["runtime"] == "zge1":
+        title = ZGE_TITLES.get(m["id"])
+        require(title and m["arch"] == "aarch64" and m["entry"] == title + ".pck"
+                and not any(i["executable"] for i in m["files"]),
+                "ZGE 1 benötigt ein passendes Pi-5-Datenpaket ohne Startprogramm.")
+    else:
+        require(entry["executable"], "Die Startdatei ist nicht ausführbar.")
 
 
 def check_entry(head, manifest):
+    if manifest["runtime"] == "zge1":
+        # Godot 4.8 PCK v4, plain, standalone (not a delta, embedded or encrypted).
+        require(len(head) >= 104 and struct.unpack_from("<4s5I", head) ==
+                (b"GDPC", 4, 4, 8, 0, 2), "ZGE 1 benötigt ein vollständiges Godot-4.8-Datenpaket.")
+        return
     if manifest["runtime"] == "script":
         require(head.startswith((b"#!/bin/sh\n", b"#!/usr/bin/env sh\n")),
                 "Startskript muss mit #!/bin/sh und Linux-Zeilenende beginnen.")
@@ -308,7 +323,7 @@ def verify_tree(root, manifest, full=True, *, with_receipt=False):
                 if full or entry:
                     with path.open("rb") as f:
                         if entry:
-                            check_entry(f.read(64), manifest)
+                            check_entry(f.read(104), manifest)
                             f.seek(0)
                         if full and hashlib.file_digest(f, "sha256").hexdigest() != item["sha256"]:
                             return False

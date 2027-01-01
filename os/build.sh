@@ -7,6 +7,7 @@ cache=$(realpath -m "${1:?build directory required}")
 mkdir -p "$cache"
 cd "$dir/.."
 python3 -B "$dir/retro-runtime/test_runtime.py"
+python3 -B "$dir/zge/game/test_build.py"
 python3 -B "$dir/intro/test_boot.py"
 make ui
 for arch in x86_64 aarch64; do
@@ -15,7 +16,7 @@ for arch in x86_64 aarch64; do
       aarch64) model=RPi5-arm64;;
     esac
     work=$cache/work-$arch
-    image=$cache/ZOCKO-OS-0.12.39-$model.img
+    image=$cache/ZOCKO-OS-0.12.40-$model.img
     python3 -B "$dir/packages.py" "$cache" "$arch"
     python3 -B "$dir/ps-pair/build.py" "$cache" "$arch"
     python3 -B "$dir/retro-runtime/build.py" "$cache/$arch" "$cache/retro-runtime"
@@ -48,4 +49,4 @@ for arch in x86_64 aarch64; do
     fi
 done
 cd "$cache"
-sha256sum ZOCKO-OS-0.12.39-{PC-x86_64.img.zst,RPi5-arm64.img.xz,RPi5-arm64-ROMs-40GiB.img.xz} > ZOCKO-OS-0.12.39-SHA256.txt
+sha256sum ZOCKO-OS-0.12.40-{PC-x86_64.img.zst,RPi5-arm64.img.xz,RPi5-arm64-ROMs-40GiB.img.xz} > ZOCKO-OS-0.12.40-SHA256.txt

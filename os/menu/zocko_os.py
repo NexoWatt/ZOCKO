@@ -157,7 +157,7 @@ def _zge_kind(recipe, game_id):
         if len(args) > 1 and (re.fullmatch(r"rom:[0-9a-f]{32}|pack:[a-z0-9_-]{1,48}", game_id or "")
                               or (program.name in {"retroarch", "zocko-retro"} and "-L" in args)):
             return "local"
-    if (args[:2] == ["/bin/busybox", "env"] or program.name in ("Spielen.sh", "ASCHORBIT")
+    if (args[:2] == ["/bin/busybox", "env"] or program.name in ("Spielen.sh", "ASCHORBIT", "KARDYRON")
             or program.is_relative_to(_ZGE_HOME / ".local/share/zocko-native")):
         import game_graphics
         title, _ = game_graphics._identify(args, game_id)

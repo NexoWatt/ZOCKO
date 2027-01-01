@@ -266,7 +266,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.39 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS 0.12.40 · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -277,6 +277,12 @@ zum jeweiligen Anbieter. Steam und Proton sind keine Dateien dieses Archivs.
 Die optionale ZOCKO Graphics Engine basiert auf Mesa 25.0.7. Änderungen,
 Bauanleitung und Lizenzhinweise liegen unter ZOCKO/os/zge. Das zugehörige
 ARM64-Binärarchiv liegt im verlinkten Git-Quellstand unter os/zge.
+
+Die ZOCKO Game Engine 1.0 im Pi-System verwendet die Linux-ARM64-Releasevorlage
+von Godot 4.8-stable mit angepasstem ELF-Laderpfad. Unter ZOCKO/os/zge/game
+liegen der gemeinsame Regler, das Bauskript mit Downloadquelle und Prüfsummen
+sowie die Lizenzhinweise in Godot.txt. Der Quellstand der Godot-Vorlage ist
+https://github.com/godotengine/godot/tree/4.8-stable.
 
 Das Pi-System enthält das Installationspaket für Kipu & Taro. Die PC-Fassung
 lädt es nach Bestätigung im Store. Das eigenständige Spiel gehört nicht zum
@@ -324,7 +330,7 @@ RECHTE.md und die Lizenztexte der Drittkomponenten im Ordner Hinweise.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.39 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v0.12.40 vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 * RetroArch/Xbox-aarch64/ enthält die Quellen für die mitgelieferten Pi-Kerne
   xemu und Xenia Edge. Herkunft.tsv nennt die Originaladressen, die SHA-256-Werte
