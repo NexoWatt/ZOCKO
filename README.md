@@ -36,6 +36,8 @@ ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
+**[AK1 · Boot-ISO herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert die Beta 0.12.43 auf der internen Platte und löscht dort Windows und alle Daten. Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus. Aktualisiere danach über **System → Softwareupdate**. Für die anderen Abbilder gilt die folgende Anleitung.
+
 **Das Schreiben des Abbilds löscht alle Daten auf dem gewählten Laufwerk.** Sichere deine Daten und verwende ein separates Medium.
 
 1. Lade das passende Abbild aus der Tabelle herunter. Für das PC-Abbild ab 0.12.43 empfehlen wir ein leeres Medium ab 32 GB. Start, System A und System B erhalten je 5 GiB. ROMs und Spiele liegen im gemeinsamen Datenbereich. Für das Pi-Standardabbild reichen 8 GB. Für Pi-Karten ab 64 GB gibt es auch die [Variante mit 40 GiB für ROMs](os/card/README.md).
