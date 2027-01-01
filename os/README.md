@@ -166,7 +166,7 @@ Drücke **Home, PS oder Guide** am Hauptcontroller. ZOCKO holt seine Oberfläche
 
 ### Leistung und Messwerte
 
-Öffne **System → Konsole → Spiele-Boost** auf dem Pi 5 oder **System → LAN & WLAN** auf dem PC. Die Anzeige aktualisiert sich alle vier Sekunden, solange das Fenster geöffnet ist.
+Öffne **System → Konsole → Spiele-Boost** auf dem Pi 5 oder auf dem PC. Am PC wählst du **Boost einschalten → Einschalten**. „Eingeschaltet“ zeigt die gespeicherte Wahl, „Aktiv“ das angeforderte Leistungsprofil im Spiel. Die Anzeige aktualisiert sich alle vier Sekunden, solange das Fenster geöffnet ist.
 
 - **Dynamisch … → Ohne Neustart aktivieren** speichert auf dem Pi 5 ein Laufzeitprofil. Beim Wechsel in ein erkanntes Spielfenster oder einen Stream fordert ZOCKO den CPU-Regler `schedutil` oder ersatzweise `ondemand` an. Linux passt die Frequenz laufend an die Auslastung an. Bei Home, Fokusverlust oder ausbleibender Spielmeldung stellt ZOCKO den vorherigen Regler wieder her. Eine zwischenzeitliche externe Änderung bleibt erhalten. Bei 75 °C, Drosselung, Unterspannung oder fehlenden Schutzmessungen pausiert die Anforderung. Sie kann ab 67 °C bei unauffälligen Werten wieder aktiv werden.
 - **Taktgrenzen** · Das Profil arbeitet mit den bereits gebooteten Grenzen für CPU und V3D. V3D bleibt treibergeregelt. Falls mehrere Stufen und `simple_ondemand` verfügbar sind, verkürzt ZOCKO bei lokalen Spielen das Prüfintervall bei Bedarf auf 16 ms. Ein unterstützter Cloud-Stream erhält diese Anpassung mit Cloud-Boost. Die CPU-Anzeige trennt die aktuell gemeldete Frequenz vom zulässigen Bereich. Bei nur einer Stufe oder fehlendem Regler fehlt die Auswahl **Dynamisch**.

@@ -22,7 +22,7 @@ def controls(root):
         const $=q=>document.querySelector(q), stage=$('#stage'), modal=$('#popup');
         let selection,returnTarget,prevent=false,testing=false,sdPopup=false,device;
         const portal={game:()=>false,clear(){}},controller={cancel(){}},Retro={active:null};
-        const pausePreviews=()=>{},show=()=>{},get=()=>null;
+        const host='linux',previewsPaused=false,pausePreviews=()=>{},show=()=>{},get=()=>null;
         const hub={profile:()=>device,native:()=>false};
         window.calls=[];
         async function hostAPI(endpoint,payload){
