@@ -1,4 +1,4 @@
-"""Verify the Pi offline installer without network access or an entire OS build."""
+"""Verify the Pi offline installer and the PC compatibility library offline."""
 import ast
 import hashlib
 import http.client
@@ -7,12 +7,16 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
 import zocko_games
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from pc import kipu_canvas
 
 
 def load_step(script, name):
@@ -53,6 +57,38 @@ class KipuStaging(unittest.TestCase):
         (self.pc / "usr/share/zocko/ZOCKO-Spiele").mkdir()
         with self.assertRaises(ValueError):
             verify(self.pc, self.work)
+
+    def test_pc_canvas_only_extracts_the_pinned_binding(self):
+        body = b"test binding"
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode="w:gz") as tgz:
+            for name in (kipu_canvas.MEMBER, "package/not-used.js"):
+                item = tarfile.TarInfo(name)
+                item.size = len(body)
+                tgz.addfile(item, io.BytesIO(body))
+        payload = stream.getvalue()
+        self.enterContext(patch.multiple(kipu_canvas, ARCHIVE_SHA256=hashlib.sha256(payload).hexdigest(),
+                                         ARCHIVE_SIZE=len(payload)))
+        self.enterContext(patch.multiple(zocko_games, PC_CANVAS_SHA256=hashlib.sha256(body).hexdigest(),
+                                         PC_CANVAS_SIZE=len(body)))
+        with self.assertRaisesRegex(ValueError, "package"):
+            kipu_canvas.unpack(payload[:-1] + b"!")
+        with patch.object(zocko_games, "PC_CANVAS_SHA256", "0" * 64), self.assertRaisesRegex(ValueError, "binary"):
+            kipu_canvas.unpack(payload)
+        with patch.object(kipu_canvas, "fetch", return_value=payload) as fetch:
+            kipu_canvas.stage(self.pi)
+            kipu_canvas.verify(self.pi, self.work / "rootfs")
+            fetch.assert_not_called()
+            kipu_canvas.stage(self.pc)
+            fetch.assert_called_once()
+        binary, notice = kipu_canvas.paths(self.pc)
+        self.assertEqual(list(binary.parent.iterdir()), [binary])
+        self.assertEqual(binary.read_bytes(), body)
+        self.assertEqual(notice.read_bytes(), kipu_canvas.NOTICE.read_bytes())
+        with patch.object(subprocess, "check_output", side_effect=[body, notice.read_bytes()]):
+            kipu_canvas.verify(self.pc, self.work / "rootfs")
+        with patch.object(subprocess, "check_output", return_value=b"other"), self.assertRaisesRegex(ValueError, "SquashFS"):
+            kipu_canvas.verify(self.pc, self.work / "rootfs")
 
     def test_pi_retries_and_publishes_only_pinned_bytes(self):
         self.cloud.side_effect = [OSError(), io.BytesIO(self.data)]

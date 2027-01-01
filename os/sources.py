@@ -36,7 +36,7 @@ REMOTE_SOURCES = {"chiaki", "moonlight-qt", "openssl"}
 BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
-linux-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
+linux-firmware sof-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
 intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | BUNDLED_SOURCES
 
 
@@ -266,7 +266,7 @@ for row in rows:
 print(len(done),'source files verified.')
 '''
 
-GUIDE = """# ZOCKO OS 0.12.41 · Quellen und Lizenzen
+GUIDE = """# ZOCKO OS {os_version} · Quellen und Lizenzen
 
 Stand der beiden Staging-Verzeichnisse für PC x86-64 und Raspberry Pi 5.
 Der Index enthält auch Pakete, aus denen das Zielabbild nur einzelne Dateien
@@ -288,6 +288,13 @@ Das Pi-System enthält das Installationspaket für Kipu & Taro. Die PC-Fassung
 lädt es nach Bestätigung im Store. Das eigenständige Spiel gehört nicht zum
 Quellarchiv von ZOCKO OS. Im Spielpaket stehen die Nutzungsbedingungen in
 RECHTE.md und die Lizenztexte der Drittkomponenten im Ordner Hinweise.
+
+Für den Start von Kipu & Taro 1.7.0 auf x86-64-Prozessoren ohne AVX liefert
+das PC-System die Bibliothek /usr/lib/zocko/kipu/skia-0.1.77.node mit.
+ZOCKO/os/pc/kipu_canvas.py enthält die Bezugsadresse und die Prüfsumme
+des unveränderten npm-Pakets. Die zugehörigen Lizenzhinweise stehen unter
+ZOCKO/os/pc/kipu-canvas-NOTICE.txt und im System unter
+/usr/share/licenses/kipu-canvas/NOTICE.txt.
 
 ## Inhalt und Grenzen
 
@@ -330,7 +337,7 @@ RECHTE.md und die Lizenztexte der Drittkomponenten im Ordner Hinweise.
   Die drei angepassten BIOS-Texte stehen in ZOCKO/os/pc/brand-bios.py.
 * ZOCKO/ enthält die Skripte und Änderungen für die Erstellung des Systems.
   Der zugehörige vollständige ZOCKO-Quellstand ist auf
-  https://github.com/NexoWatt/ZOCKO/tree/v0.12.41 vorgesehen.
+  https://github.com/NexoWatt/ZOCKO/tree/v{os_version} vorgesehen.
   Für den Systembau gelten die Anweisungen in ZOCKO/os/README.md.
 * RetroArch/Xbox-aarch64/ enthält die Quellen für die mitgelieferten Pi-Kerne
   xemu und Xenia Edge. Herkunft.tsv nennt die Originaladressen, die SHA-256-Werte
@@ -374,6 +381,7 @@ Zeitstempel zu abweichenden Binärdateien führen.
 """
 
 def build(args):
+    import slots
     cache = args.cache
     cache.mkdir(parents=True, exist_ok=True)
     entries = {"abrufen.py": FETCHER.encode()}
@@ -435,6 +443,9 @@ def build(args):
         checked.append(row)
     if not any("/WHENCE" in name for name in entries) or not any("/LICENSES/" in name for name in entries):
         raise ValueError("Missing Linux firmware license files")
+    if not any(name.startswith("Lizenzen/sof-firmware/") and PurePosixPath(name).name.lower().startswith("licence.")
+               for name in entries):
+        raise ValueError("Missing Sound Open Firmware license files")
     if (not REMOTE_SOURCES.issubset({row[0] for row in checked})
             or b"Additional permission under GNU AGPL version 3 section 7" not in
             entries.get("Lizenzen/chiaki/chiaki/COPYING", b"")
@@ -452,7 +463,7 @@ def build(args):
         if path.is_file() and not path.is_symlink() and "__pycache__" not in path.parts and path.suffix not in (
                 ".p12", ".pem", ".key", ".img", ".xz", ".zst", ".pyc") and not path.name.startswith("."):
             entries["ZOCKO/os/"+path.relative_to(HERE).as_posix()] = path.read_bytes()
-    entries["LIESMICH.md"] = GUIDE.format(grub_version=version,count=len(names),package_count=len(records),
+    entries["LIESMICH.md"] = GUIDE.format(os_version=slots.VERSION,grub_version=version,count=len(names),package_count=len(records),
                                           recipe_count=len(by_source)).encode()
     entries["SHA256SUMS"] = "".join(hashlib.sha256(data).hexdigest()+"  "+name+"\n"
                                      for name,data in sorted(entries.items())).encode()

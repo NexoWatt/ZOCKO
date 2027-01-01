@@ -346,6 +346,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.46 · PC-Grafik, Controller und HDMI**\n\n"
+           "- **AK1 und PC** · Öffne **System → Softwareupdate** und wähle den Beta-Kanal. Für ein bereits installiertes ZOCKO OS ist keine Neuinstallation nötig.\n"
+           "- **Grafikeinstellungen** · Teste unter **System → Konsole** eine 3D-Szene in 1080p oder 720p. Prüfe den Renderer, teste unterstützte HDMI-Modi und wähle Spielprofile.\n"
+           "- **Treiber und Ton** · Der PC erhält Intel-SOF-Audiofirmware, weitere WLAN-Firmware und frühe Unterstützung für Intel VMD und ACPI-Speicherkarten. Der Startton wartet auf den gespeicherten Ausgang.\n"
+           "- **Bluetooth** · Bereits gekoppelte und freigegebene Gamepads normal einschalten. ZOCKO beginnt die Verbindung früher und versucht nach kurzen Abbrüchen, den Spielerplatz wiederherzustellen.\n"
+           "- **Kipu & Taro** · Für Version 1.7.0 auf PCs ohne AVX verwendet ZOCKO eine kompatible Zeichenbibliothek. Das installierte Spiel bleibt erhalten.\n"
+           "- **Xbox Cloud** · Bei erkannten Cookiebannern wählst du mit dem linken Stick und A oder Kreuz selbst aus. Bei der Microsoft-Codeeingabe übernimmt die Bildschirmtastatur das Gamepad. Menü und Cloud-Suche vermeiden unnötige Berechnungen.\n"
+           "- Getestet mit virtuellen Geräten und Softwaregrafik. Bitte prüfe Startton, Controller und Spiele auf deiner Hardware.\n"
+           if tag == "v0.12.46" else "")
         + ("\n\n**ZOCKO OS 0.12.45 · Controller und Spiele-Boost**\n\n"
            "- **Bluetooth** · Bereits gekoppelte und freigegebene Pads normal einschalten. ZOCKO wartet auch auf einen verspäteten Systembus und reagiert auf kurze Verbindungsabbrüche.\n"
            "- **Spielerplätze** · Nach dem Wiederverbinden verwirft ZOCKO veraltete Eingaben. Bei unveränderten Geräten brauchen Emulatoren mit virtuellen Spieleranschlüssen weniger vollständige Gerätesuchen.\n"

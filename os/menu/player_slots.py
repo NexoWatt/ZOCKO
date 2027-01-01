@@ -26,6 +26,7 @@ _MULTITOUCH = sum(1 << axis for axis in range(47, 62))
 _lock = threading.Lock()
 _cache = ()
 _expires = 0.0
+_cache_generation = None
 
 
 def _text(path):
@@ -440,16 +441,26 @@ def _update(choice=None, automatic=False):
         return result
 
 
+def _stamp():
+    try:
+        return generation()
+    except OSError:
+        return None  # Keep the ordinary rescan timeout if metadata is unavailable.
+
+
 def _refresh(choice=None, automatic=False):
-    global _cache, _expires
+    global _cache, _expires, _cache_generation
     _cache = _update(choice, automatic)
+    _cache_generation = _stamp()
     _expires = time.monotonic() + .3
 
 
 def snapshot(refresh=False):
     """Return connected players in seat order, then standby devices (slot 0)."""
     with _lock:
-        if refresh or time.monotonic() >= _expires:
+        # A quick radio reconnect can reuse eventN inside the cache window.
+        # Also notice an assignment saved by a different input process.
+        if refresh or time.monotonic() >= _expires or _stamp() != _cache_generation:
             _refresh()
         return [pad.copy() for pad in _cache]
 

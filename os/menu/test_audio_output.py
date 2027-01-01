@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import wave
 from unittest.mock import patch
 
 import audio_output as audio
@@ -35,6 +36,7 @@ class AudioTests(unittest.TestCase):
         self.sinks = [self.usb, self.tv]
         self.cards = []
         self.default = self.usb["name"]
+        self.enterContext(patch.object(audio, "CUE", str(Path(__file__).resolve().parents[1]/"intro/start.wav")))
 
     def pulse(self, *args):
         if args == ("-f", "json", "list", "sinks"):
@@ -106,6 +108,52 @@ class AudioTests(unittest.TestCase):
         self.assertEqual(self.default, self.usb["name"])
         self.assertTrue(self.status()["muted"])
         self.assertFalse(any(c.args[0].startswith("set-") for c in self.pactl.call_args_list))
+
+    def test_pc_delayed_hdmi_gets_one_continuous_stream_with_silent_lead(self):
+        audio._remember(self.status()["outputs"][1]["id"])
+        self.sinks.pop()
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.default, self.usb["name"])
+        def delayed(*args):
+            if args[0] == "get-default-sink" and self.sinks == [self.usb]:
+                self.sinks.append(self.tv)
+            return self.pulse(*args)
+        self.pactl.side_effect = delayed
+        with patch.object(audio.time, "monotonic", return_value=100), patch.object(audio.sp, "run") as play:
+            self.assertTrue(audio.intro(100.6))
+        play.assert_called_once()
+        self.assertEqual(self.default, self.tv["name"])
+        self.assertIn("--device="+self.default, play.call_args.args[0])
+        with wave.open(audio.CUE, "rb") as wav:
+            pcm = wav.readframes(wav.getnframes())
+            self.assertIn("--rate="+str(wav.getframerate()), play.call_args.args[0])
+        data = play.call_args.kwargs["input"]
+        self.assertTrue(data.endswith(pcm))
+        self.assertGreater(len(data), len(pcm))
+        self.assertFalse(any(data[:-len(pcm)]))
+
+    def test_intro_respects_default_mute_volume_and_missing_preference(self):
+        with patch.object(audio.time, "monotonic", return_value=100), patch.object(audio.sp, "run") as play:
+            self.assertTrue(audio.intro(100.1))
+            self.assertIn("--device="+self.usb["name"], play.call_args.args[0])
+            self.usb["mute"] = True
+            self.assertFalse(audio.intro(100.1))
+            self.usb["mute"] = False
+            self.usb["volume"] = {}
+            self.assertFalse(audio.intro(100.1))
+            audio._remember("0"*24)
+            self.assertFalse(audio.intro(100.1))
+            self.assertFalse(audio.intro(float("nan")))
+            self.assertFalse(audio.intro(99))
+            self.assertFalse(audio.intro(200))
+            play.assert_called_once()
+
+    def test_failed_playback_not_replayed_or_redirected(self):
+        with patch.object(audio.sp, "run", side_effect=subprocess.TimeoutExpired("paplay", 5)) as play:
+            self.assertFalse(audio.intro(audio.time.monotonic()))
+            play.assert_called_once()
+            self.assertEqual(self.default, self.usb["name"])
+            self.assertFalse(any(c.args[0].startswith("set-") for c in self.pactl.call_args_list))
 
     def test_pi_prioritizes_connected_socket_then_hdmi_zero_not_alsa_order(self):
         self.connector(1, "connected")

@@ -19,9 +19,9 @@ for f in (intel/'iwlwifi').glob('*.ucode.zst'):
     if f.stem not in names:
         f.unlink()
 # Keep Intel Wi-Fi, Bluetooth (including older .bseq and newer .sfi/.ddc)
-# and audio. Preserve all ibt-* symlink targets for related controller IDs.
+# and audio. SOF uses versioned symlink targets and separate IPC4 topologies.
 for f in list(intel.iterdir()):
-    if not f.name.startswith('ibt-') and f.name not in ['iwlwifi','avs','sof','sof-tplg','dsp']:
+    if not f.name.startswith(('ibt-','sof-')) and f.name not in ['iwlwifi','avs','sof','dsp']:
         if f.is_dir() and not f.is_symlink():shutil.rmtree(f)
         else:f.unlink()
 for f in firm.glob('iwlwifi-*'):

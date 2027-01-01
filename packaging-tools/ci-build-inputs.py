@@ -211,6 +211,23 @@ def system(directory):
     if recipe not in base_recipes:
         with (directory / "sources" / recipe).open("xb") as file:
             file.write(sqlite)
+    sof_recipe(directory / "sources")
+
+
+def sof_recipe(folder):
+    # Alpine community/sof-firmware 2026.09.2-r0. The archive endpoint can
+    # return HTTP 418. This is the exact APKBUILD from alpinelinux/aports at
+    # the commit below (Git blob 0b3292e7e874831e3893e797bca41864d02c4080).
+    # os/sources.py still verifies the upstream SHA-512 and extracts notices.
+    revision = "551996b7e20b4e802af09b6a38f23097d5556a24"
+    encoded = (ROOT / "packaging-tools/alpine-sof-firmware.b64").read_bytes()
+    data = base64.b64decode(b"".join(encoded.splitlines()), validate=True)
+    if hashlib.sha256(data).hexdigest() != "b8ce7a96ae8436302788b2eb09de1ff7e1a3c283019de991343da096215edbff":
+        raise ValueError("Unexpected Alpine SOF recipe")
+    path = folder / f"sof-firmware--{revision}.tar.gz"
+    if not path.exists():
+        with path.open("xb") as file:
+            file.write(data)
 
 
 def refresh():

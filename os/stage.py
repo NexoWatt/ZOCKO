@@ -12,6 +12,7 @@ src=Path(__file__).resolve().parent
 repo=src.parent
 sys.path.insert(0, str(src / "menu"))
 import zocko_games
+from pc import kipu_canvas
 
 
 def stage_kipu(root):
@@ -259,6 +260,7 @@ if arch=='x86_64':
     sp.run([sys.executable,'-B',str(src/'steam/stage.py'),str(root)],check=True)
 base=root/'usr/share/zocko'
 stage_kipu(root)
+kipu_canvas.stage(root)
 game_runtime.stage(root)
 if arch=='aarch64':
     from zge import driver

@@ -2,6 +2,7 @@
 set -eu
 src=$1 out=$2 mode=${3:-release}
 flags=(-comp zstd -Xcompression-level 8 -b 256K)
-if [ "${src##*/}" = x86_64 ]; then flags=(-comp zstd -Xcompression-level 9 -b 512K); fi
+# Fit additional firmware on the original 1 GiB PC slots without changing the read block size.
+if [ "${src##*/}" = x86_64 ]; then flags=(-comp zstd -Xcompression-level 17 -b 512K); fi
 if [ "$mode" = fast ]; then flags=(-comp zstd -Xcompression-level 3 -b 256K); fi
 mksquashfs "$src" "$out" -noappend -processors 5 -all-root -no-xattrs -no-progress "${flags[@]}" -e boot usr/share/libretro/assets usr/share/libretro/database lib/apk var/cache/apk bin/busybox.static

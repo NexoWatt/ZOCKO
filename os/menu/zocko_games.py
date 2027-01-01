@@ -30,6 +30,17 @@ PREFIX = f"Kipu-und-Taro-{VERSION}"
 MARKER = ".zocko-kipu"
 LAUNCHER = "Spielen.sh"
 LAUNCHER_SHA = "23750aae8be9968615501f65af05e2b9996497cdc094746aa52bf205643db0ac"
+# Kipu 1.7.0 ships @napi-rs/canvas-linux-x64-musl 0.1.82. Only its
+# non-AVX launch uses this second, OS-owned native binding.
+PC_CANVAS = Path("/usr/lib/zocko/kipu/skia-0.1.77.node")
+PC_CANVAS_SIZE = 32618168
+PC_CANVAS_SHA256 = "ca8b5902847f45a6091a72c4428b9da02859eccf45054925b52849beb74dba63"
+PC_RUNTIME = {
+    "run/musl/node": "53c16a51d14c5d1fcb5d15cd64056afdf83ed352cc45b08763c80fdec5acafb4",
+    "game/node_modules/@napi-rs/canvas/js-binding.js": "1602a483001c60f018c8345a21f5966e5177d96abd3b15275b4a7cdf68971922",
+    "game/node_modules/@napi-rs/canvas-linux-x64-musl/skia.linux-x64-musl.node":
+        "1f923707c3f5d71b3ee4497dd4cd167876a4c143b91f542a70fcd6aded06d9c5",
+}
 # Keep verified 1.6 and 1.5 installations playable until the user accepts an
 # update, even offline on PC or after an interrupted transfer.
 PREVIOUS_VERSION = "1.6.0"
@@ -259,6 +270,64 @@ def valid(root, arch, machine):
 
 def runtimes(root):
     return (root / "run/musl/node",)
+
+
+def _without_avx():
+    try:
+        rows = [line.partition(":")[2].split() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                if line.partition(":")[0].strip() == "flags"]
+    except OSError:
+        return False
+    return any(flags and "avx" not in flags for flags in rows)
+
+
+def _matches(path, expected):
+    if path.resolve(strict=True) != path or not path.is_file() or path.stat().st_size > LIMIT:
+        return False
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest() == expected
+
+
+def pc_compatibility(root, env):
+    """Only for the exact Kipu recipe after normal package verification.
+
+    The 1.7.0 shell hardcodes its AVX-only Skia library. Retain the game's
+    own loader, Node, main script, controllers and saves. Change only the
+    process-local N-API target. The original installation stays intact.
+    """
+    if os.uname().machine != "x86_64" or not _without_avx():
+        return
+    version = (env.get("ZOCKO_GAME_VERSION") if env.get("ZOCKO_GAME_ID") == "kipu"
+               else _release(root, "x86_64")[0])
+    if version != "1.7.0":
+        return
+    try:
+        if (PC_CANVAS.stat().st_size != PC_CANVAS_SIZE or not _matches(PC_CANVAS, PC_CANVAS_SHA256)):
+            raise ValueError
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("Die PC-Grafikbibliothek für Kipu & Taro fehlt oder ist beschädigt. "
+                         "Bitte die Systemaktualisierung prüfen.") from None
+    main = root / "game/main.cjs"
+    libs = root / "run/musl/lib"
+    try:
+        if (hashlib.sha256(_small(root / LAUNCHER)).hexdigest() != LAUNCHER_SHA
+                or not main.is_file() or main.resolve(strict=True) != main
+                or not libs.is_dir() or libs.resolve(strict=True) != libs
+                or any(not _matches(root / path, sha) for path, sha in PC_RUNTIME.items())):
+            raise ValueError
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("Die PC-Laufzeit von Kipu & Taro ist beschädigt. Bitte das Spielpaket prüfen.") from None
+    for key in list(env):
+        if key.startswith(("NODE_", "NAPI_RS_", "LD_")):
+            env.pop(key)
+    env.update(PWD=str(root), LD_LIBRARY_PATH=str(libs), NAPI_RS_NATIVE_LIBRARY_PATH=str(PC_CANVAS))
+    if env.get("XDG_SESSION_TYPE") == "x11" and env.get("DISPLAY"):
+        # Kipu resolves GLES directly in libGLESv2. Match the tested EGL
+        # context on X11 with either SDL2 or sdl2-compat and its bundled font.
+        env.update(SDL_VIDEODRIVER="x11", SDL_VIDEO_DRIVER="x11",
+                   SDL_OPENGL_ES_DRIVER="1", SDL_VIDEO_X11_FORCE_EGL="1",
+                   SDL_VIDEO_FORCE_EGL="1", DISABLE_SYSTEM_FONTS_LOAD="1")
+    return [str(root / "run/musl/node"), str(main)]
 
 
 def _extract(archive, root, check, progress):

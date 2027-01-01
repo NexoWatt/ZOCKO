@@ -3,7 +3,7 @@
 // No account details, title text, query strings, background requests or clicks.
 (()=>{
  const labels=/^(?:neu(?: bei (?:amazon )?luna| (?:im|bei) (?:xbox )?game pass)?|neu hinzugefügt|kürzlich (?:hinzugefügt|erschienen)|neue spiele|new(?: (?:on|to) (?:amazon )?luna| (?:to|on) (?:xbox )?game pass)?|recently added|new releases|new games)$/i;
- let sent='', timer;
+ let sent='', timer, idlePending=false;
  function scan(){
    // The Xbox catalogue can navigate to a private console in the same document.
    if(/\/remoteplay(?:\/|$)/i.test(location.pathname))return;
@@ -12,7 +12,8 @@
    if(document.hidden||Array.from(document.querySelectorAll('video')).some(v=>
        !v.paused&&!v.ended&&v.srcObject?.active&&v.srcObject.getVideoTracks?.().length))return;
    for(const h of document.querySelectorAll('h1,h2,h3,[role="heading"]')){
-     if(!h.getClientRects().length||!labels.test(h.textContent.trim()))continue;
+     // Most headings are unrelated. Don't force layout for each game tile.
+     if(!labels.test(h.textContent.trim())||!h.getClientRects().length)continue;
      let parent=h.parentElement;
      for(let i=0;parent&&i<4;i++,parent=parent.parentElement){
        if(parent===document.body||parent.querySelectorAll('h1,h2,h3,[role="heading"]').length>1)break;
@@ -34,10 +35,18 @@
      }
    }
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(scan,1500)}
+ // Catalogue suggestions can wait while the provider renders its controls.
+ // Coalesce focus, clicks and the delayed second pass if the page is busy.
+ function whenIdle(){
+   if(document.hidden||idlePending)return;
+   if(typeof window.requestIdleCallback!=='function')return scan();
+   idlePending=true;
+   window.requestIdleCallback(()=>{idlePending=false;scan()},{timeout:3000});
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(whenIdle,1500)}
  window.addEventListener('focus',schedule);
  document.addEventListener('visibilitychange',schedule);
  document.addEventListener('click',schedule,{passive:true});
  schedule();
- setTimeout(scan,5500);
+ setTimeout(whenIdle,5500);
 })();

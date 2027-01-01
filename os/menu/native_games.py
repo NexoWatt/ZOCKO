@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -560,11 +561,27 @@ def _dispatch(action, key, arch, base, free, ready, download=False, token=None):
             return result(entry["reason"] if game.distribution is aschorbit else "Bitte zuerst installieren.")
         import zocko_os
         try:
-            zocko_os.launch_native(argv, session_id="zlocal:native:"+key)
+            proc = zocko_os.launch_native(argv, session_id="zlocal:native:"+key)
         except ValueError as exc:
             return result(str(exc))
         except OSError:
             return result("Spielstart fehlgeschlagen.")
+        if key == "kipu" and arch == "x86_64" and proc is not None:
+            # The launcher execs Node in place. Catch immediate loader / GLES
+            # failures without waiting for gameplay or restarting a session.
+            try:
+                code = proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+            else:
+                if code in (126, 127):
+                    return result("Die Laufzeit von Kipu & Taro konnte nicht geladen werden. "
+                                  "Bitte prüfe die OS-Version und das Spielpaket.")
+                if code == -signal.SIGILL:
+                    return result("Kipu & Taro wurde wegen eines ungültigen CPU-Befehls beendet.")
+                status = f"Signal {-code}" if code < 0 else f"Code {code}"
+                return result(f"Kipu & Taro wurde beim Start beendet ({status}). "
+                              "Prüfe die Grafik unter Grafikeinstellungen → 3D-Test.")
         _state.update(current=key, message=f"{game.name} startet …", progress=0)
         return result()
     remove = action == "native-remove"

@@ -67,6 +67,7 @@ def exercise(browser, arch, model):
     errors, requests, pending = [], [], []
     page.on('pageerror', lambda e: errors.append(str(e)))
     pi = model.startswith('Raspberry Pi 5')
+    pc = arch == 'x86_64'
     mini = model == 'ZOCKO PC'
     metrics = dict(ok=True, model=model, arch=arch, cpuLoad=None, ramTotal=8096, ramAvailable=7168,
                    cpuTemp=61, cores=4, renderer='V3D <img src=x>' if pi else 'Intel HD Graphics 500' if mini else 'AMD',
@@ -77,6 +78,8 @@ def exercise(browser, arch, model):
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
+    pc_calls=[]
+    trial=dict(ok=True,state='idle',running=False)
     games=[]
     def fake(route):
         req = route.request
@@ -106,8 +109,21 @@ def exercise(browser, arch, model):
             if action == 'hardware':
                 assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
+            if action=='pc-3d':
+                assert pc
+                body=req.post_data_json
+                pc_calls.append(body)
+                if body['task']=='start':
+                    assert body in [dict(action=action,task='start',preset=p) for p in ('720p','1080p')]
+                    trial.update(state='running',running=True,preset=body['preset'])
+                elif body['task']=='stop':
+                    assert body==dict(action=action,task='stop')
+                    trial.update(state='stopped',running=False)
+                else:
+                    assert body==dict(action=action,task='status')
+                return route.fulfill(json=trial)
             if action.startswith('hdmi-'):
-                assert pi
+                assert pi or pc
                 if action=='hdmi-test':
                     assert req.post_data_json in (dict(action=action,confirm='yes'),dict(action=action,confirm='yes',preset='720p'))
                     low=req.post_data_json.get('preset')=='720p'
@@ -132,6 +148,9 @@ def exercise(browser, arch, model):
     tap('page:3')
     page.locator('.os-title', has_text=model).wait_for()
     assert bool(page.locator('[data-action="deck:status"]').count()) == (arch == 'x86_64')
+    assert bool(page.locator('[data-action="os:pc-graphics"]').count())==pc
+    assert bool(page.locator('[data-action="os:video-driver"]').count())==pi
+    assert bool(page.locator('[data-action="os:oc-status"]').count())==pi
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
     group=page.locator('.os-options [data-section="1"]')
@@ -215,7 +234,48 @@ def exercise(browser, arch, model):
     tap('os:hardware')
     page.locator('#os-hardware').wait_for()
     assert bool(page.locator('#popup [data-action="os:hdmi-status"]').count())==pi
-    if pi:
+    assert bool(page.locator('#popup [data-action="os:pc-3d"]').count())==pc
+    if pc:
+        pad('b')
+        tap('os:section:0')
+        pad('down')
+        pad('down')
+        assert page.locator('.sel[data-action="os:pc-graphics"]').count()
+        pad('a')
+        assert page.locator('#popup .sel[data-action="os:pc-3d"]').count()
+        assert page.locator('#popup [data-action="quality:list"]').count()
+        assert page.locator('#popup [data-action="quality:open"]').count()
+        assert not pc_calls
+        pad('a')
+        page.locator('#popup .sel[data-action="os:pc-3d:1080p"]').wait_for()
+        assert pc_calls==[dict(action='pc-3d',task='status')]
+        pad('a')
+        page.locator('#popup [data-action="os:pc-3d:stop"]').wait_for()
+        trial.update(state='done',running=False,fps=61.25,frames=245,seconds=4,
+                     accelerated=True,renderer='Intel <img src=x>')
+        page.locator('#popup',has_text='61,25 Render-FPS').wait_for()
+        assert '1080p' in page.inner_text('#modal-title')
+        assert 'Hardwarebeschleunigung' in page.inner_text('#popup')
+        assert not page.locator('#popup img').count()
+        pad('right')
+        assert page.locator('#popup .sel[data-action="os:pc-3d:720p"]').count()
+        pad('a')
+        page.locator('#popup [data-action="os:pc-3d:stop"]').wait_for()
+        pad('right')
+        pad('a')
+        page.locator('#popup',has_text='Test gestoppt').wait_for()
+        assert [c['preset'] for c in pc_calls if c['task']=='start']==['1080p','720p']
+        assert sum(c['task']=='stop' for c in pc_calls)==1
+        pad('b')
+        trial.update(state='failed',error='EGL fehlt')
+        tap('os:hardware')
+        tap('os:pc-3d')
+        page.locator('#popup',has_text='EGL fehlt').wait_for()
+        assert 'Render-FPS' not in page.inner_text('#popup')
+        page.locator('#popup [data-action="os:pc-graphics"]').tap()
+        assert 'video-driver-benchmark' not in requests and 'video-driver-status' not in requests
+        print('OK · PC graphics settings, controller-only 3D runs, rendered frames and stop')
+    if pi or pc:
         tap('os:hdmi-status')
         page.locator('#popup',has_text='720p testen · 59,94 Hz').wait_for()
         assert 'hdmi-test' not in requests
@@ -229,7 +289,8 @@ def exercise(browser, arch, model):
         page.locator('#popup',has_text='1080p testen').wait_for()
         assert hdmi['state']=='available'
         hdmi.update(previous='1920 × 1080 · 59,94 Hz',targets={'720p':59.94})
-        page.locator('#popup [data-action="os:hardware"]').tap()
+        back='os:pc-graphics' if pc else 'os:hardware'
+        page.locator('#popup [data-action="'+back+'"]').tap()
         tap('os:hdmi-status')
         page.locator('#popup',has_text=hdmi['previous']).wait_for()
         assert not page.locator('#popup [data-action="os:hdmi-test"]').count()

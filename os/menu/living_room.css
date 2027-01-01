@@ -24,11 +24,9 @@
  }
 }
 
-/* Skip a full-resolution blur pass on large TV surfaces. */
-@media(min-width:2400px),(min-height:1350px){
- #popup{backdrop-filter:none;background:#030610eb}
- #popup .plain{backdrop-filter:none}
-}
+/* A translucent solid overlay also avoids full-screen blur on 720p/1080p PCs. */
+#popup{backdrop-filter:none;background:#030610eb}
+#popup .plain{backdrop-filter:none}
 
 /* PlayStation registration uses the launcher controls at all TV resolutions. */
 #popup .dialog:has(.ps-pair){
