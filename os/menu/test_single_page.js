@@ -154,7 +154,103 @@ async function keyboard() {
   assert(await send('auth',account));
   assert.deepEqual(checks.at(-1),[1,'confirmLogin','login',0]);
   assert.deepEqual(messages,[['org.zocko.keyboard','{"auth":true}']]);
+  messages.length=0;
+  const xbox='https://www.xbox.com';
+  const dialog={...account,origin:xbox,url:xbox+'/de-DE/play'};
+  for(const bad of [{frameId:2},{origin:'null'},{documentId:''},{id:'other'},
+                     {url:xbox+'.invalid/play'},{url:xbox+':8080/'},{url:'http://www.xbox.com/'}])
+    assert.equal(await send('dialog',{...dialog,...bad}),false);
+  for(confirm of [false,'stale','switched'])assert.equal(await send('dialog',dialog),false);
+  confirm=true;
+  tab.active=true;
+  assert(await send('dialog',dialog));
+  assert.deepEqual(checks.at(-1),[1,'confirmDialog','login',0]);
+  assert(await send('dismissed',dialog));
+  assert.deepEqual(checks.at(-1),[1,'confirmDismissed','login',0]);
+  const ms='https://account.microsoft.com';
+  assert(await send('auth',{...account,origin:ms,url:ms+'/private'}));
+  assert.deepEqual(messages,[['org.zocko.keyboard','{"dlog":true}'],
+    ['org.zocko.keyboard','{"done":true}'],['org.zocko.keyboard','{"auth":true}']]);
+  messages.length=0;
+  assert(await send('show',account));
+  assert.deepEqual(checks.at(-1),[1,'confirmGoogleMail','login',0]);
+  assert.equal(await send('show',{...account,url:origin+'.invalid/'}),false);
+  assert.deepEqual(messages,[['org.zocko.keyboard','{"mail":true}']]);
+  const iframe={...account,frameId:2};
+  assert(await send('show',iframe));
+  assert.deepEqual(checks.at(-1),[1,'frameTyping',undefined,0]);
+  assert.equal(await send('hide',{...iframe,documentId:'other'}), false);
+  assert(await send('hide',iframe));
+  assert.deepEqual(checks.at(-1),[1,'frameDone',undefined,0]);
+  assert.equal(await send('frameRemoved',iframe),false);
+  assert.equal(await send('frameRemoved',account),false);
+  assert(await send('frameRemoved',dialog));
+  tab.active=false;
+  assert.equal(await send('frameRemoved',dialog),false);
 }
 keyboard().then(()=>console.log('Single-page navigation and keyboard bridge OK'), error=>{
   console.error(error); process.exitCode = 1;
 });
+
+// Both the Xbox client and ZOCKO's keyboard use the same physical controller.
+// Keep player slots, swallow the final held press and restore native objects.
+function xboxPads(origin) {
+  const handles = new Map(), state = {now:1, focus:true};
+  const page = {addEventListener(key,fn) { handles.set(key,fn); }, open() {}};
+  const pads = [null, {id:'Pad', index:1, connected:true, mapping:'standard',
+    buttons:[{pressed:true, value:1}], axes:[1, 0]}, null, null];
+  const native = function () { assert.equal(this,nav); return pads; };
+  const nav = {getGamepads:native};
+  const doc = {hidden:false, hasFocus:()=>state.focus};
+  vm.runInNewContext(read('page.js'), {
+    window:page, navigator:nav, location:{origin}, performance:{now:()=>state.now},
+    document:doc, HTMLFormElement:class {}
+  });
+  const held = () => {
+    const sample = nav.getGamepads();
+    assert.equal(sample.length,4);
+    assert.equal(sample[0],null);
+    assert.equal(sample[1].index,1);
+    assert.equal(sample[1].connected,true);
+    assert.equal(sample[1].buttons[0].pressed,false);
+    assert.equal(sample[1].axes[0],0);
+    assert.equal(pads[1].buttons[0].pressed,true);
+  };
+  if (origin !== 'https://www.xbox.com' && origin !== 'https://play.xbox.com') {
+    assert.equal(nav.getGamepads,native);
+    return;
+  }
+  assert.equal(nav.getGamepads(),pads);
+  const event = name => handles.get(name)({target:page});
+  event('zocko-dialog-park');
+  event('zocko-pad-park');
+  held();
+  event('zocko-pad-resume');
+  state.now += 5000;
+  held();
+  event('zocko-dialog-resume');
+  held();
+  pads[1].buttons[0].pressed=false;
+  pads[1].axes[0]=0;
+  assert.equal(nav.getGamepads(),pads);
+  state.focus=false;
+  pads[1].buttons[0].pressed=true;
+  held();
+  state.focus=true;
+  held();
+  state.now += 451;
+  assert.equal(nav.getGamepads(),pads);
+  doc.activeElement = {tagName:'IFRAME'};
+  event('zocko-frame-park');
+  held();
+  // A removed sign-in iframe cannot leave gameplay permanently muted.
+  doc.activeElement = null;
+  pads[1].buttons[0].pressed=false;
+  assert.equal(nav.getGamepads(),pads);
+  pads[1].buttons[0].pressed=true;
+  event('blur');
+  held(); // no background polling while a popup was open
+}
+for (const origin of ['https://www.xbox.com','https://play.xbox.com',
+    'https://www.xbox.com.example.org','http://www.xbox.com','https://accounts.google.com',
+    'https://login.live.com','https://luna.amazon.de']) xboxPads(origin);

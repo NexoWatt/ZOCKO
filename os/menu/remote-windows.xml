@@ -3,6 +3,15 @@
     <application class="ZockoConsole" type="normal">
       <decor>no</decor><fullscreen>yes</fullscreen>
     </application>
+    <application class="ZockoKipu" type="normal">
+      <decor>no</decor><fullscreen>yes</fullscreen>
+    </application>
+    <application class="ASCHORBIT" type="normal">
+      <decor>no</decor><fullscreen>yes</fullscreen>
+    </application>
+    <application class="KARDYRON" type="normal">
+      <decor>no</decor><fullscreen>yes</fullscreen>
+    </application>
     <application class="Chiaki" type="normal">
       <decor>no</decor><fullscreen>yes</fullscreen>
     </application>

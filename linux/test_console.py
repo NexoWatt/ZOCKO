@@ -169,7 +169,7 @@ class ExternalWindows(unittest.TestCase):
 
         def session():
             refresh = timers.call_args.args[1]
-            with patch.dict(refresh.__globals__, external_window=lambda xid, pairing: "ZockoStream",
+            with patch.dict(refresh.__globals__, external_window=lambda xid, pairing, *, allow_bubble: "ZockoStream",
                             StreamState=lambda xid: watcher, pulse=Mock()):
                 refresh()
                 poll = timers.call_args.args[1]
@@ -227,7 +227,7 @@ class ExternalWindows(unittest.TestCase):
                 bridge.requested.return_value = 'keyboard'
                 poll()
                 bridge.requested.assert_called_with(requests, unittest.mock.ANY, target=123,
-                                                    on_login=unittest.mock.ANY, defer_mode=None)
+                                                    on_login=unittest.mock.ANY, on_dialog=unittest.mock.ANY, defer_mode=None)
                 panel.show.assert_called_with()
                 self.assertTrue(panel.get_visible())
                 reader.set_game.assert_called_with(False)
@@ -265,7 +265,7 @@ class ExternalWindows(unittest.TestCase):
                 bridge.requested.return_value = 'keyboard'
                 poll()
                 self.assertTrue(panel.get_visible())
-                def hide_with_playback(fd, since, *, target, defer_mode, on_login):
+                def hide_with_playback(fd, since, *, target, defer_mode, on_login, on_dialog):
                     self.assertEqual((fd, target), (requests, 123))
                     self.assertTrue(defer_mode(target, "playing", time.monotonic()))
                     return "hide"
@@ -292,7 +292,7 @@ class ExternalWindows(unittest.TestCase):
                 keys.pointer.assert_not_called()
                 # The next sign-in can start on a button-only chooser in
                 # the same window. Never activate it with the previous click.
-                def login(fd, since, *, target, defer_mode, on_login):
+                def login(fd, since, *, target, defer_mode, on_login, on_dialog):
                     self.assertEqual((fd, target), (requests, 123))
                     on_login()
                     return "login"
@@ -316,6 +316,28 @@ class ExternalWindows(unittest.TestCase):
                 poll()
                 reader.set_game.assert_called_with(True)
                 keys.pointer.assert_not_called()
+                # Google suggests a passkey in the email field. Opening and
+                # finishing the keyboard must both eat the entire input batch.
+                def mail(fd, since, *, target, defer_mode, on_login, on_dialog):
+                    on_login()
+                    return 'google-mail'
+                reader.poll.side_effect = [('ok','enter'), ('ok',), ('enter','ok','next'), ('ok',)]
+                keys.send.reset_mock()
+                bridge.requested.side_effect = mail
+                poll()
+                self.assertTrue(panel.get_visible())
+                keys.send.assert_not_called()
+                bridge.requested.side_effect = None
+                bridge.requested.return_value = None
+                poll()
+                poll()
+                self.assertFalse(panel.get_visible())
+                reader.set_game.assert_called_with(False)
+                reader.set_pointer.assert_called_with(True)
+                self.assertEqual(keys.send.call_args_list, [call(123, 'q'), call(123, 'Escape')])
+                keys.pointer.assert_not_called()
+                poll()
+                keys.pointer.assert_called_once_with(123, click=True)
                 stream.unfullscreen.assert_not_called()
                 gtk.main_quit.assert_not_called()
 
@@ -346,7 +368,7 @@ class ExternalWindows(unittest.TestCase):
         reader.motion.return_value = (0,0,0)
         bridge = Mock(listen=lambda: None)
         bridge.requested.return_value = "keyboard"
-        def window(xid, pairing):
+        def window(xid, pairing, *, allow_bubble):
             if xid in (123,124):
                 pairing.steam = (b"steamwebhelper", b"steam")
                 return "SteamClient"
@@ -450,7 +472,7 @@ class ExternalWindows(unittest.TestCase):
                                    ("close",), ("ok",), ("ok", "shift", "enter")]
         bridge = Mock(listen=lambda: None)
         bridge.requested.return_value = "playing"
-        def window(xid, pairing):
+        def window(xid, pairing, *, allow_bubble):
             if xid in (123, 124):
                 pairing.target = xid, b"Chiaki", 71
                 return "PairSetup"
@@ -616,7 +638,7 @@ class ExternalWindows(unittest.TestCase):
             def session():
                 self.assertEqual([x.args[0] for x in timers.call_args_list], [180])
                 refresh = timers.call_args.args[1]
-                with patch.dict(refresh.__globals__, external_window=lambda xid, pairing: xid in (123, 789),
+                with patch.dict(refresh.__globals__, external_window=lambda xid, pairing, *, allow_bubble: xid in (123, 789),
                                 StreamState=Mock(), pulse=status, time=clock):
                     refresh()
                     run.assert_not_called()

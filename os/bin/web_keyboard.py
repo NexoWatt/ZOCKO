@@ -13,6 +13,9 @@ SHOW = b'{"show":true}'
 MENU = b'{"menu":true}'
 HIDE = b'{"hide":true}'
 AUTH = b'{"auth":true}'
+MAIL = b'{"mail":true}'
+DIALOG = b'{"dlog":true}'
+DISMISSED = b'{"done":true}'
 STAMP = struct.Struct("=cdI")  # action, monotonic timestamp, X11 window
 
 
@@ -69,7 +72,7 @@ def listen(path=PIPE):
         return None  # Manual keyboard must still work.
 
 
-def requested(fd, since, now=None, *, target=None, defer_mode=None, on_login=None):
+def requested(fd, since, now=None, *, target=None, defer_mode=None, on_login=None, on_dialog=None):
     if fd is None:
         return None
     try:
@@ -86,6 +89,7 @@ def requested(fd, since, now=None, *, target=None, defer_mode=None, on_login=Non
         since -= 0.180
     request = None
     mode = None
+    dialog = None
     if len(data) % STAMP.size == 0:
         for kind, stamp, xid in STAMP.iter_unpack(data):
             if target is not None and xid != target:
@@ -96,11 +100,15 @@ def requested(fd, since, now=None, *, target=None, defer_mode=None, on_login=Non
                     if target is not None:
                         mode = {b"g": "playing", b"r": "remote-setup", b"a": "login"}[kind]
                         mode_stamp = stamp
-                elif kind in (b"k", b"m", b"h"):
-                    request = {b"k": "keyboard", b"m": "menu", b"h": "hide"}.get(kind)
+                elif kind in (b"d", b"e") and target is not None:
+                    dialog = kind == b"d"
+                elif kind in (b"k", b"m", b"h", b"u"):
+                    request = {b"k": "keyboard", b"m": "menu", b"h": "hide", b"u": "google-mail"}[kind]
     # A chooser and an autofocused field can arrive in the same tick.
     # Process both, without dismissing an already visible keyboard.
-    if mode == "login":
+    if dialog is not None and on_dialog:
+        on_dialog(dialog)
+    if mode == "login" or request == "google-mail":
         if on_login:
             on_login()
         return request or mode
@@ -116,7 +124,8 @@ def notify(origin, stream, path=PIPE, *, target=0):
     stamp = time.monotonic()
     if origin != ORIGIN or stream.read(4) != struct.pack("=I", len(SHOW)):
         return False
-    kind = {SHOW: b"k", MENU: b"m", HIDE: b"h", AUTH: b"a"}.get(stream.read(len(SHOW)))
+    kind = {SHOW: b"k", MENU: b"m", HIDE: b"h", AUTH: b"a",
+            DIALOG: b"d", DISMISSED: b"e", MAIL: b"u"}.get(stream.read(len(SHOW)))
     return bool(kind and _post(kind, target, path, stamp=stamp))
 
 

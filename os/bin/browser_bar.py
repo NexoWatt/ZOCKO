@@ -83,7 +83,7 @@ class PairWindows:
         return True
 
 
-def external_window(xid, pairing=None):
+def external_window(xid, pairing=None, *, allow_bubble=False):
     """Classify external browsers or selected game windows without reading titles."""
     try:
         result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE",
@@ -96,9 +96,9 @@ def external_window(xid, pairing=None):
         match = re.fullmatch(rb'WM_CLASS = "[^"]*", "(Zocko(?:Browser|Stream|Catalog))"', wm_class)
         if match:
             if match[1] == b"ZockoStream" and b'WM_WINDOW_ROLE = "bubble"' in roles:
-                # Browser chrome is neither a page nor a game. No fullscreen
-                # request, synthetic keys, or stream boost for this window.
-                return None
+                # Browser chrome is never a page or a game. The optional
+                # cancellation path rechecks ownership, focus and role.
+                return "StreamBubble" if allow_bubble else None
             if match[1] == b"ZockoStream" and any(
                     re.fullmatch(rb'WM_WINDOW_ROLE = "(?:pop-up|popup)"', line)
                     or line.startswith((b"WM_TRANSIENT_FOR = ", b"WM_TRANSIENT_FOR: window id # ",
@@ -116,7 +116,7 @@ def external_window(xid, pairing=None):
             return "SteamClient"
         if pairing and pairing.accepts(xid, wm_class, roles):
             return "PairSetup"
-        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|ASCHORBIT|steam_app_[0-9]{1,10})"', wm_class, re.I):
+        if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|ASCHORBIT|KARDYRON|steam_app_[0-9]{1,10})"', wm_class, re.I):
             if pairing:
                 pairing.stream_game = PairWindows.classes.fullmatch(wm_class) is not None
             return "Game"
@@ -331,11 +331,14 @@ class Overlay:
 class Navigation:
     """Controller routing outside the keyboard. Never inspect a web page."""
 
-    def __init__(self, *, main_stream=False, pairing=False, steam=None):
+    def __init__(self, *, main_stream=False, popup=False, pairing=False, steam=None):
         self.steam = steam
         self.pairing = pairing or bool(steam)
         self.remote_seen = self.manual = False
         self.main_stream = main_stream
+        self.popup = popup
+        self.dialog = self.resume_game = False
+        self.mail = self.mail_done = False
         self.game = False
         self.virtual = False
         self.tools = None
@@ -361,6 +364,7 @@ class Navigation:
         # L1/R1 can move focus while the panel is open. After B, confirm
         # the focused control instead of clicking at the old pointer position.
         if key in ("Tab", "Shift+Tab"):
+            self.mail = self.mail_done = False
             self.link = True
 
     def login(self):
@@ -368,8 +372,24 @@ class Navigation:
         # account chooser. Keep manual mode and any keyboard intact.
         if self.main_stream:
             self.pending_mode = None
+            self.resume_game = False
             if not self.manual:
                 self.game = False
+
+    def modal(self, opened):
+        # A same-document Xbox dialog has no browser history. Let B cancel
+        # it with Escape, and restore only the mode we interrupted.
+        if not self.main_stream or self.manual and self.game or self.dialog == opened:
+            return False
+        self.dialog = opened
+        self.pending_mode = None
+        self.link = False
+        self.index = self.tools = None
+        if opened:
+            self.resume_game, self.game = self.game, False
+        elif self.resume_game and not self.manual:
+            self.resume_game, self.game = False, True
+        return True
 
     def setup(self, request, visible):
         if request == "remote-setup" and self.main_stream and not visible and not self.remote_seen:
@@ -382,13 +402,22 @@ class Navigation:
         # mouse/key translation. No click, synthetic key or forced DOM focus.
         if request == "playing" and self.main_stream:
             self.remote_seen = False
-        if (request == "playing" and self.main_stream and not self.game
+        if (request == "playing" and self.main_stream and not self.game and not self.dialog
                 and not visible and self.tools is None and self.index is None):
             self.manual = False
             return True
         return False
 
     def field(self, request, visible):
+        if request in ('google-mail', 'keyboard', 'hide'):
+            self.mail_done = False
+            self.mail = request == 'google-mail' and not self.pairing
+            if self.mail:
+                # The verified Google email field needs the pointer after
+                # the keyboard closes, even if a game was active earlier.
+                self.game = self.manual = self.link = False
+                self.pending_mode = None
+                request = 'keyboard'
         # Manual keyboards are controlled exclusively by the user. Repeated
         # clicks must not toggle them off or steal ownership from the user.
         if request == 'keyboard' and not visible:
@@ -396,6 +425,15 @@ class Navigation:
             return 'open'
         if request == 'hide' and visible and self.automatic:
             return 'close'
+
+    def finish_mail(self, key):
+        # Enter on a browser passkey suggestion can select a credential.
+        # Dismiss the suggestion and leave Next to a fresh user action.
+        if self.mail and key in ('Return', 'close'):
+            self.mail = self.link = False
+            self.mail_done = True
+            return True
+        return False
 
     def locked(self, visible):
         # A confirmed field or deliberate two-button hold can open the panel.
@@ -418,6 +456,11 @@ class Navigation:
             return {'ok': 'Return' if self.link else 'click', 'shift': 'double-click',
                     'toggle': 'keyboard', 'close': 'Escape', 'enter': 'Return',
                     'delete': 'BackSpace'}.get(action)
+        if action == 'close' and not self.game and self.tools is None and self.index is None:
+            if self.popup:
+                return 'close-popup'
+            if self.dialog:
+                return 'Escape'
         if action == 'hold-pair':
             return 'switch'
         if self.game:
@@ -537,7 +580,7 @@ def main(heartbeat=None):
     sys.path.append("/usr/share/zocko/linux")  # Reuse the launcher's exact Remote Play validation.
     import web_keyboard
     from browser_pad import BrowserPads, InputWatch
-    from browser_input import bind_pairing, pointer, send
+    from browser_input import bind_pairing, close_stream_popup, dismiss_stream_bubble, pointer, send
     pairing = PairWindows()
 
     def dock(title):
@@ -564,6 +607,7 @@ def main(heartbeat=None):
     focused_since = time.monotonic()
     active = None
     target = None
+    bubble = None
     watcher = None
     stream = False
     game = False
@@ -573,7 +617,7 @@ def main(heartbeat=None):
     grid = None
     nav = Navigation()
     overlay = Overlay()
-    hint = None
+    hint = guide = None
 
     def paint():
         if not controls:
@@ -582,7 +626,7 @@ def main(heartbeat=None):
         tools = nav.tools
         pads.set_game(nav.locked(panel_up))
         pads.set_keyboard(panel_up)
-        watch.update(bool(target))
+        watch.update(bool(target or bubble))
         pads.set_virtual_pointer(nav.virtual)
         pads.set_pointer(bool(target) and not nav.game and nav.index is None and not panel_up and not tools)
         grid.set_visible(tools is not None)
@@ -603,7 +647,16 @@ def main(heartbeat=None):
                 context.add_class('selected')
             else:
                 context.remove_class('selected')
-        hint.set_text(help_text(screen.get_width(), switch=nav.index == list(controls).index('switch')))
+        if guide:
+            guide.set_text("E-Mail   ·   Start oder B  Fertig   ·   Danach mit dem Stick auf Weiter" if nav.mail
+                           else help_text(screen.get_width(), keyboard=True))
+        if nav.mail_done and nav.index is None and not tools:
+            hint.set_text("Linker Stick  ·  A auf „Weiter“    L1 / R1  Feld wählen")
+        elif (nav.popup or nav.dialog) and nav.index is None and not tools:
+            hint.set_text("L1 / R1  Wählen    A  Bestätigen    B  " +
+                          ("Fenster schließen" if nav.popup else "Zurück"))
+        else:
+            hint.set_text(help_text(screen.get_width(), switch=nav.index == list(controls).index('switch')))
         bar.set_visible(bool(target and not nav.game and not panel_up and overlay.until))
 
     def xid_for(window):
@@ -648,6 +701,7 @@ def main(heartbeat=None):
             nav.game, nav.link = True, False
             pads.refocus()
         nav.automatic = nav.direct = False
+        nav.mail = False
         nav.pending_mode = None
         keyboard = Keyboard()
         nav.index = nav.tools = None
@@ -710,10 +764,13 @@ def main(heartbeat=None):
                 hint.set_text("ZOCKO nicht erreichbar. Bitte erneut versuchen.")
                 return
         elif command == 'switch':
-            if nav.pairing:
+            if nav.pairing or nav.popup or nav.dialog:
                 return
             nav.manual = True
             return set_mode(not nav.game, announce=True)
+        elif command == 'close-popup':
+            if nav.popup and not close_stream_popup(target):
+                deliver('Escape')  # No proof of a separate, closable popup.
         elif command == 'double-click' and nav.pairing:
             if pointer(target, click=True):
                 pointer(target, click=True)
@@ -733,7 +790,8 @@ def main(heartbeat=None):
 
     def act(what):
         if not panel.get_visible():
-            if overlay.until and nav.index is None and not nav.tools and what == 'close':
+            if (overlay.until and nav.index is None and not nav.tools and what == 'close'
+                    and not (nav.popup or nav.main_stream)):
                 return hide()
             command = nav.route(what, list(controls))
             if command:
@@ -748,7 +806,15 @@ def main(heartbeat=None):
         else:
             was_top = keyboard.top
             key = keyboard.action(what)
-            if key == 'close':
+            if nav.finish_mail(key):
+                # No Enter, synthetic click, form submit or delayed action.
+                # Refocus consumes held buttons before enabling the pointer.
+                deliver('Escape')
+                hide()
+                pads.refocus()
+                overlay.show(time.monotonic())
+                paint()
+            elif key == 'close':
                 hide()
             elif key:
                 if deliver(key) and key == "Return":
@@ -768,7 +834,8 @@ def main(heartbeat=None):
             act('ok')
 
     def layout(*_):
-        nonlocal hint, grid
+        nonlocal hint, grid, guide
+        guide = None
         tool_buttons.clear()
         controls.clear()
         nav.tools = None
@@ -884,7 +951,7 @@ def main(heartbeat=None):
         pads.refocus()
 
     def refresh():
-        nonlocal active, target, nav, focused_since, stream, game, watcher, overlay
+        nonlocal active, target, nav, focused_since, stream, game, watcher, overlay, bubble
         focused = screen.get_active_window()
         xid = xid_for(focused)
         # When its last client closes, Openbox may briefly retain the old
@@ -900,17 +967,19 @@ def main(heartbeat=None):
             active = xid
             focused_since = time.monotonic()
             pairing.target = pairing.steam = None
-            kind = external_window(xid, pairing) if xid else None
+            kind = external_window(xid, pairing, allow_bubble=True) if xid else None
             bind_pairing(pairing.target)
-            nav = Navigation(main_stream=kind == "ZockoStream", pairing=kind == "PairSetup",
+            nav = Navigation(main_stream=kind == "ZockoStream", popup=kind == "StreamPopup",
+                             pairing=kind == "PairSetup",
                              steam=pairing.steam if kind == "SteamClient" else None)
             game = kind == "Game"
-            target = xid if kind and not game else None
+            bubble = xid if kind == "StreamBubble" else None
+            target = xid if kind and not game and not bubble else None
             if watcher:
                 watcher.close()
             stream = kind in ("ZockoStream", "StreamPopup")
             watcher = StreamState(xid) if target and not nav.pairing else None
-            if target:
+            if target or bubble:
                 pads.refocus()
             # A second launch may reuse an existing provider profile and
             # Chromium can ignore startup flags then. Request fullscreen once.
@@ -933,7 +1002,7 @@ def main(heartbeat=None):
             if visible != bool(overlay.until):
                 nav.index = nav.tools = None
                 paint()
-        watch.update(bool(target))
+        watch.update(bool(target or bubble))
         return True
 
     def stream_mode(request):
@@ -950,6 +1019,11 @@ def main(heartbeat=None):
         try:
             actions = pads.poll()
             report()
+            if bubble:
+                if actions == ('close',) and bubble == xid_for(screen.get_active_window()):
+                    dismiss_stream_bubble(bubble)
+                    pads.refocus()
+                return True
             if not target:
                 return True
             if nav.idle_game(actions, panel.get_visible(), requests):
@@ -963,19 +1037,27 @@ def main(heartbeat=None):
                 if stream:
                     login_started = True
                     nav.login()
+            dialog_changed = False
+            def on_dialog(opened):
+                nonlocal dialog_changed
+                dialog_changed = nav.modal(opened)
             was_game = nav.game
             request = web_keyboard.requested(requests, focused_since, target=target,
                                              on_login=on_login,
+                                             on_dialog=on_dialog,
                                              defer_mode=nav.defer_mode if nav.automatic and panel.get_visible() else None)
-            if login_started:
+            if login_started or dialog_changed:
                 # Discard the click that opened the provider. Held buttons
                 # must be released before they can select an account.
                 actions = ()
                 if not nav.game:
                     nav.index = nav.tools = None
                     nav.link = False
-                    if was_game and not panel.get_visible():
+                    if (was_game or nav.dialog) and not panel.get_visible():
                         overlay.show(time.monotonic())
+                    paint()
+                elif dialog_changed:
+                    overlay.hide()
                     paint()
                 pads.refocus()
                 if request == "login":
@@ -1015,6 +1097,10 @@ def main(heartbeat=None):
                 # generated just as the first live frames became visible.
                 return True
             event = nav.field(request, panel.get_visible())
+            if request == 'google-mail' and panel.get_visible():
+                paint()
+                pads.refocus()
+                return True
             if event:
                 # The click that selected the field and old stick events are
                 # never characters. Discard the batch across a panel transition.

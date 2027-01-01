@@ -14,6 +14,76 @@ import browser_input as keys
 
 
 class Input(unittest.TestCase):
+    def test_home_confirms_only_visible_orphan_popup_with_matching_xres_owner(self):
+        x, xt = Mock(), Mock()
+        x.XDefaultRootWindow.return_value = 1
+        x.XInternAtom.side_effect = lambda d,k,f: {b'WM_DELETE_WINDOW':71, b'WM_PROTOCOLS':72,
+                b'_NET_WM_STATE_HIDDEN':73, b'_NET_WM_STATE_SKIP_TASKBAR':74}[k]
+        props = {b'_NET_CLIENT_LIST':(9,12), b'WM_PROTOCOLS':(70,71),
+                 b'_NET_WM_STATE':(), b'_NET_WM_PID':(42,)}
+        roles = {9:b'browser', 12:b'pop-up'}
+        owners = {9:43, 12:42}
+        self.enterContext(patch.object(keys, '_stream_role', side_effect=lambda x,d,w:roles.get(w)))
+        self.enterContext(patch.object(keys, '_client_pid', side_effect=lambda d,w:owners.get(w)))
+        self.enterContext(patch.object(keys, '_properties', side_effect=lambda x,d,w,k,t:props.get(k)))
+        def check(close):
+            return keys._orphan_popup(x, xt, None, 12, 42, close)
+        self.assertTrue(check(False))
+        for target, change in [(roles,{12:b'bubble'}), (roles,{12:b'browser'}),
+                (owners,{9:42}), (owners,{12:None}), (owners,{12:43}), (props,{b'_NET_WM_PID':(43,)}),
+                (props,{b'_NET_WM_STATE':(73,)}), (props,{b'_NET_WM_STATE':(74,)}),
+                (props,{b'_NET_CLIENT_LIST':(9,)}), (props,{b'WM_PROTOCOLS':(70,)})]:
+            with patch.dict(target, change):
+                self.assertFalse(check(True))
+        x.XSendEvent.assert_not_called()
+        self.assertTrue(check(True))
+        self.assertEqual(x.XSendEvent.call_args.args[1].value, 12)
+        xt.XTestFakeKeyEvent.assert_not_called()
+
+    def test_stream_close_only_current_popup_with_surviving_same_browser(self):
+        x, xt = Mock(), Mock()
+        x.XDefaultRootWindow.return_value = 1
+        x.XInternAtom.side_effect = lambda d,k,f: {b"WM_DELETE_WINDOW":71, b"WM_PROTOCOLS":72}[k]
+        props = {b"_NET_CLIENT_LIST":(9,12), b"WM_PROTOCOLS":(70,71)}
+        roles = {9:b"browser", 12:b"pop-up"}
+        owners = {9:42, 12:42}
+        active = self.enterContext(patch.object(keys, "_active", return_value=True))
+        self.enterContext(patch.object(keys, "_stream_role", side_effect=lambda x,d,w:roles.get(w)))
+        self.enterContext(patch.object(keys, "_client_pid", side_effect=lambda d,w:owners.get(w)))
+        self.enterContext(patch.object(keys, "_properties", side_effect=lambda x,d,w,k,t:props.get(k)))
+        def close():
+            return keys._close_popup(x, xt, None, 12)
+        active.return_value = False
+        self.assertFalse(close())
+        active.assert_called_once_with(x, None, 12, stream=True)
+        active.return_value = True
+        for target, change in [(roles,{12:b"bubble"}), (roles,{12:b"browser"}), (roles,{9:b"pop-up"}),
+                (owners,{9:13}), (owners,{12:None}), (props,{b"_NET_CLIENT_LIST":(12,)}),
+                (props,{b"_NET_CLIENT_LIST":None}), (props,{b"WM_PROTOCOLS":(70,)})]:
+            with patch.dict(target, change):
+                self.assertFalse(close())
+        x.XSendEvent.assert_not_called()
+        self.assertTrue(close())
+        _, target, propagate, mask, data = x.XSendEvent.call_args.args
+        msg = keys._ClientMessage.from_buffer(data._obj)
+        self.assertEqual((target.value,propagate,mask,msg.type,msg.window,msg.format,msg.message_type),
+                         (12,0,0,33,12,32,72))
+        self.assertEqual(list(msg.data),[71,0,0,0,0])
+        xt.XTestFakeKeyEvent.assert_not_called()
+        x.XSendEvent.reset_mock()
+        x.XGrabKeyboard.return_value = 0
+        x.XStringToKeysym.return_value = 65307
+        x.XKeysymToKeycode.return_value = 9
+        for role in (b"browser", b"popup", b"pop-up", None):
+            roles[12] = role
+            self.assertFalse(keys._close_popup(x, xt, None, 12, True))
+        xt.XTestFakeKeyEvent.assert_not_called()
+        roles[12] = b"bubble"
+        self.assertTrue(keys._close_popup(x, xt, None, 12, True))
+        x.XStringToKeysym.assert_called_once_with(b"Escape")
+        self.assertEqual([call.args[1:3] for call in xt.XTestFakeKeyEvent.call_args_list], [(9,1), (9,0)])
+        x.XSendEvent.assert_not_called()
+
     def test_chiaki_dialog_requires_exact_launch_and_rechecks_ownership(self):
         from unittest.mock import mock_open
         x, xt = Mock(), Mock()
@@ -334,6 +404,52 @@ class Input(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("ZOCKO_TEST_XVFB") == "1", "requires isolated Xvfb and Openbox")
 class DisplayTest(unittest.TestCase):
+    def test_only_the_stream_popup_receives_delete_window(self):
+        import gi
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("GdkX11", "3.0")
+        from gi.repository import Gtk, GdkX11
+
+        def pump(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while Gtk.events_pending():
+                    Gtk.main_iteration()
+                time.sleep(.002)
+
+        x = c.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = c.c_void_p
+        display = c.c_void_p(x.XOpenDisplay(None))
+        self.assertTrue(display)
+        self.addCleanup(x.XCloseDisplay, display)
+        closed = []
+        def create(role):
+            window = Gtk.Window()
+            self.addCleanup(window.destroy)
+            window.set_wmclass("fixture", "ZockoStream")
+            window.set_role(role)
+            window.set_default_size(360, 240)
+            window.connect("delete-event", lambda *_: closed.append(role) or True)
+            window.show_all()
+            window.present()
+            pump(.25)
+            xid = GdkX11.X11Window.get_xid(window.get_window())
+            self.focus_browser(x, display, xid, pump)
+            return xid
+
+        main = create("browser")
+        self.assertFalse(keys.close_stream_popup(main))
+        popup = create("pop-up")
+        self.assertFalse(keys.close_stream_popup(main))
+        if not keys._client_pid(display, popup):
+            # TCP-only Xvfb cannot provide local process IDs. Confirm the
+            # refusal, then substitute only the same-process proof.
+            self.assertFalse(keys.close_stream_popup(popup))
+            self.enterContext(patch.object(keys, "_client_pid", return_value=os.getpid()))
+        self.assertTrue(keys.close_stream_popup(popup))
+        pump(.2)
+        self.assertEqual(closed, ["pop-up"])
+
     def test_steam_client_xres(self):
         """Real XRes and XTest on an isolated GTK window. No Steam account."""
         import gi

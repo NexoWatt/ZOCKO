@@ -1,9 +1,12 @@
 // The server owns external windows. Never persist or reconstruct a session from history.
 const osSessions=(()=>{
  let active=null, parked=null, busy=false, loading=false, generation=0, starting=false, recheck;
+ let away=false, running=[], picked=null;
+ window.addEventListener('blur',()=>{away=true});
  const selected=()=>parked||active;
  const waiting=s=>s.starting&&s.kind==='stream'&&s.game.startsWith('screen:');
- const endLabel=s=>waiting(s)?'Start freigeben':s.kind==='stream'||s.kind==='remote'?'Verbindung beenden':'Spiel beenden';
+ const endLabel=s=>s.popup?'Fenster schließen':waiting(s)?'Start freigeben':s.kind==='stream'||s.kind==='remote'?'Verbindung beenden':'Spiel beenden';
+ const canEnd=s=>!s.starting&&!s.windowMissing||waiting(s);
  let pending=null;
  const item=s=>get(s.game)||get(s.game.replace(/^screen:/,''))||
     (s.game.startsWith('steam:')&&all().find(a=>a.localId===s.game));
@@ -15,18 +18,18 @@ const osSessions=(()=>{
    const platform=stream?({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game]||'Cloud-Gaming'):
      remote?'Remote Play':s.game.startsWith('steam:')?'Steam':system(a?.system)?.name||'Lokal';
    return {item:a,title:label(s),platform:s===parked?platform+' · Pausiert':platform,
-     status:s.starting?'Spiel startet':s.closing?'Beenden prüfen':'Aktive Sitzung',
-     play:s.starting?'session:show':'session:play:'+s.id, primary:s.starting?'Aktualisieren':'Weiterspielen',
-     stop:(!s.starting||waiting(s))&&'session:ask:'+s.id,secondary:endLabel(s)};
+     status:s.starting?'Spiel startet':s.closing?'Beenden prüfen':s.popup?'Zusatzfenster offen':'Aktive Sitzung',
+     play:s.starting||s.windowMissing?'session:show':'session:play:'+s.id, primary:s.starting||s.windowMissing?'Aktualisieren':s.popup?'Zum Fenster':'Weiterspielen',
+     stop:canEnd(s)&&'session:ask:'+s.id,secondary:endLabel(s)};
  }
  function paint(){
    const mark=document.querySelector('#os-playing'),hub=stage.querySelector('.play-hub'),s=selected();
    if(!mark)return;
    mark.hidden=!s||!!hub;
-   if(s)mark.textContent='▶ '+(s.starting?'Spiel startet':s.closing?'Spiel prüfen':'Weiterspielen')+' · '+label(s);
+   if(s)mark.textContent='▶ '+(s.starting?'Spiel startet':s.closing?'Spiel prüfen':s.popup?'Zusatzfenster':'Weiterspielen')+' · '+label(s);
    if(hub){
      const state=s&&describe(s);
-     const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform]);
+     const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform,state.play,state.stop]);
      if((hub.dataset.session||null)!==key){
        const target=hub.contains(selection)&&selection.dataset.action;
        if(key)hub.dataset.session=key;else delete hub.dataset.session;
@@ -41,17 +44,25 @@ const osSessions=(()=>{
    'Noch kein Cloud-Fenster erkannt. Nach spätestens 15 Sekunden wird der Start automatisch freigegeben.';
  function panel(s,info=''){
    const streaming=s.kind==='stream'||s.kind==='remote';
-   const hint=waiting(s)?countdown(s):streaming?'Online kann die Partie weiterlaufen. Speichere vor dem Trennen im Spiel.':
+   const hint=s.popup?'Das Hauptfenster ist geschlossen. Ein Zusatzfenster ist noch offen.':
+     s.windowMissing?'Das Fenster ist geschlossen. Der Spielprozess läuft noch.':
+     waiting(s)?countdown(s):streaming?'Online kann die Partie weiterlaufen. Speichere vor dem Trennen im Spiel.':
      s.starting?'Das Spiel startet noch. Warte, bis das Spielfenster bereit ist.':'Speichere deinen Fortschritt vor dem Beenden.';
    const key=s.id;
-   const opts=[s.starting?['session:show','Aktualisieren']:['session:play:'+key,'Weiterspielen']];
-   if(!s.starting||waiting(s))opts.push(['session:ask:'+key,endLabel(s)]);
+   const {play,primary}=describe(s);
+   const opts=[[play,primary]];
+   if(canEnd(s))opts.push(['session:ask:'+key,endLabel(s)]);
+   if(s.canStop)opts.push(['session:stopAsk:'+key,'Prozess beenden …']);
+   if(!parked&&running.length>1)opts.push(['session:next:'+key,'Andere Sitzung ('+running.length+')']);
    dialog(label(s),[info,hint].filter(Boolean).join(' '),[...opts,['dismiss','Zurück zu ZOCKO']]);
-   modal.firstChild.classList.add('local-games');
+   modal.firstChild.classList.add('local-games','session-panel');
+   modal.firstChild.dataset.session=key;
  }
  // Home, the first controller press and launch checks can arrive together.
  // Share one snapshot. A completed close invalidates any older read.
  function refresh(focus=false,force=false){
+   const returning=focus&&away;
+   if(focus){away=false;picked=null}
    if(!pending||force){
      const read=snapshot();
      pending=read;
@@ -63,6 +74,7 @@ const osSessions=(()=>{
         !osRollbackPending&&!testing&&!portal.game()&&!document.activeElement?.matches('input,textarea,select')){
        if(tab!==0||pcOpen)changePage(0);
        choose(preferred(),false);
+       if(returning&&!busy&&!parked&&!active.starting)panel(active);
      }
      return ok;
    });
@@ -77,28 +89,26 @@ const osSessions=(()=>{
      if(active)recheck=setTimeout(()=>{if(!busy&&document.hasFocus())refresh()},5000);
      return false;
    }
-   active=r.sessions.find(s=>s&&['local','remote','stream'].includes(s.kind)&&
-     typeof s.game==='string'&&/^[a-f0-9]{32}$/.test(s.id))||null;
+   running=r.sessions.filter(s=>s&&['local','remote','stream'].includes(s.kind)&&
+     typeof s.game==='string'&&/^[a-f0-9]{32}$/.test(s.id));
+   active=running.find(s=>s.id===picked)||running[0]||null;
    paint();
-   if(active?.closing||active?.starting){
-     const prior=active, origin=modal.firstChild;
+   if(active&&!parked){
+     const fast=active.closing||active.starting;
      recheck=setTimeout(async()=>{
        if(!document.hasFocus()||parked||generation!==gen||busy)return;
-       if(await refresh()&&origin&&origin===modal.firstChild&&!modal.hidden&&
-          origin.querySelector('[data-action="session:show"],[data-action="session:play:'+prior.id+'"]')&&
-          !origin.querySelector('[data-action^="session:end:"]')){
+       // Only refresh the exact session panel that is still displayed.
+       // Never overwrite a confirmation, a save prompt or another dialog.
+       const prior=active, origin=modal.firstChild, count=running.length;
+       if(!await refresh())return;
+       if(origin?.dataset.session===prior.id&&origin===modal.firstChild&&!modal.hidden&&!busy){
          if(!active)close();
          else if(waiting(active)&&prior.id===active.id)origin.querySelector('p').textContent=countdown(active);
-         else if(!active.starting&&!active.closing)panel(active);
+         else if(prior.id!==active.id||prior.canStop!==active.canStop||prior.starting!==active.starting||
+                 prior.closing!==active.closing||count!==running.length)panel(active);
        }
-     },1400);
-   }else if(active&&!parked){
-     // A game can close itself while the launcher is visible.
-     recheck=setTimeout(()=>{
-       if(!document.hasFocus()||parked||generation!==gen||busy)return;
-       refresh();
-       if(active?.kind==='stream'&&tab===0)osStreams.refresh();
-     },5000);
+       if(!fast&&active?.kind==='stream'&&tab===0)osStreams.refresh();
+     },fast?1400:5000);
    }
    return true;
  }
@@ -127,17 +137,30 @@ const osSessions=(()=>{
    const s=selected();
    if(!s||s.id!==id)return show('Dieses Spiel ist nicht mehr geöffnet.');
    const stream=s.kind==='remote'||s.kind==='stream';
+   if(cmd==='next'&&!parked&&running.length>1){
+     active=running[(running.indexOf(s)+1)%running.length];
+     picked=active.id;
+     paint();
+     return panel(active);
+   }
+   if(cmd==='stopAsk'&&s.canStop){
+     dialog('Spielprozess beenden?',label(s)+' · Das Spiel läuft ohne Fenster weiter. Ungespeicherter Fortschritt kann verloren gehen.',
+       [['session:show','Abbrechen'],['session:stop:'+id,'Prozess beenden']]);
+     modal.firstChild.classList.add('local-games');
+     return;
+   }
    if(cmd==='ask'){
      const cancel=modal.hidden?'dismiss':'session:show';
      dialog(endLabel(s)+'?',label(s)+' · '+
-       (waiting(s)?'ZOCKO gibt den Start frei. Ein inzwischen geöffnetes Cloud-Fenster wird geschlossen. Beim Anbieter kann das Spiel weiterlaufen.':
+       (s.popup?'Nur dieses Zusatzfenster schließen? Eine laufende Anmeldung kann dadurch abbrechen.':
+       waiting(s)?'ZOCKO gibt den Start frei. Ein inzwischen geöffnetes Cloud-Fenster wird geschlossen. Beim Anbieter kann das Spiel weiterlaufen.':
        stream?'ZOCKO schließt die Verbindung. Das Spiel auf der Konsole oder beim Anbieter kann weiterlaufen.':
        'Ungespeicherter Fortschritt kann verloren gehen.'),
        [[cancel,'Abbrechen'],['session:end:'+id,endLabel(s)]]);
      modal.firstChild.classList.add('local-games');
      return;
    }
-   if(!['play','end'].includes(cmd))return;
+   if(!['play','end'].includes(cmd)&&!(cmd==='stop'&&s.canStop&&!parked))return;
    if(s===parked){
      if(cmd==='play')return present(s);
      parked=null;
@@ -146,13 +169,17 @@ const osSessions=(()=>{
    busy=true;
    const origin=modal.firstChild;
    try{
-     const r=await hostAPI('os',{action:cmd==='end'?'session-end':'session-resume',id,...(cmd==='end'?{confirm:'yes'}:{})});
-     const checked=(cmd==='end'||!r?.ok)&&await refresh(false,true);
+     const ending=cmd!=='play';
+     const confirm=cmd==='stop'?'stop-local':s.popup?'close-popup':'yes';
+     const r=await hostAPI('os',{action:ending?'session-end':'session-resume',id,...(ending?{confirm}:{})});
+     const checked=(ending||!r?.ok)&&await refresh(false,true);
      if(origin!==modal.firstChild)return;
+     if(ending&&!checked)return panel(s,'Das Schließen konnte noch nicht bestätigt werden. Bitte erneut prüfen.');
+     if(ending&&running.some(t=>t.id===id||t.game===s.game))return panel(selected(),r?.error||'Die Sitzung läuft noch.');
      if(!r?.ok&&selected())return panel(selected(),r?.error||'Prüfe das Spielfenster.');
      if(!modal.hidden)close();
-     if(!r?.ok&&!(cmd==='end'&&r?.closing&&checked&&!selected()))show(r?.error||'Spiel schon beendet.');
-     else if(cmd==='end')show(r.released?'Start freigegeben.':stream?'Verbindung geschlossen.':'Spiel beendet.');
+     if(!r?.ok&&!(ending&&r?.closing&&checked&&!selected()))show(r?.error||'Spiel schon beendet.');
+     else if(ending)show(r.released?'Start freigegeben.':s.popup?'Fenster geschlossen.':stream?'Verbindung geschlossen.':'Spiel beendet.');
    }catch{show('Spiel konnte nicht erreicht werden.')}
    finally{busy=false}
  }
@@ -165,7 +192,7 @@ const osSessions=(()=>{
      if(!engine.park())return show('Bitte warte, bis der Vorgang im Spiel beendet ist.');
      parked=engine;heldGameKeys.clear();$('#frame').inert=false;
      changePage(0);
-     return;
+     return panel(parked);
    }
    if(!modal.hidden)return close();
    return action('show');
@@ -181,7 +208,7 @@ const osSessions=(()=>{
      if(origin!==modal.firstChild)return false;
      const s=selected();
      if(!s)return true;
-     if(s.game===game&&!s.starting){
+     if(s.game===game&&!s.starting&&!s.windowMissing){
        await action('play:'+s.id);return false;
      }
      panel(s,'Beende dieses Spiel, bevor du ein anderes startest.');

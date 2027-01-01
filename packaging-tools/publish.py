@@ -329,6 +329,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.39 · Xbox Cloud und Spielstart**\n\n"
+           "- **Anmeldung** · Die Xbox-Webseite soll beim Tippen auf der Bildschirmtastatur keine zweite Eingabe erhalten. Im erkannten Google-E-Mail-Feld schließt **Start** die Tastatur. Wähle danach mit dem linken Stick und **A** den Knopf **Weiter**. **B** hilft bei Xbox-Hinweisen und separaten Anmeldefenstern.\n"
+           "- **Sitzung beenden** · Drücke **Home, PS oder Guide**. Wähle **Spiel beenden** oder **Verbindung beenden** und bestätige. Verbliebene Zusatzfenster lassen sich einzeln schließen. Die Sitzung beim Cloud-Anbieter kann weiterlaufen. [Bedienung und Grenzen](https://github.com/NexoWatt/ZOCKO/blob/v0.12.39/os/README.md#weiterspielen)\n"
+           "- **Vollbild** · Das ZOCKO-Startbild verdeckt kurzzeitige Fenster beim Start von Kipu & Taro, ASCHORBIT und KARDYRON. KARDYRON ist in die Erkennung für das optionale Leistungsprofil aufgenommen.\n"
+           "- **Beta-Test** · Anmeldung und Fensterwechsel wurden mit lokalen Tests geprüft. Der Test mit einem echten Konto und Controller am Pi 5 steht aus. Die Änderungen an Bluetooth und Startlogo aus 0.12.38 sind enthalten.\n"
+           if tag == "v0.12.39" else "")
         + ("\n\n**ZOCKO OS 0.12.38 · Controller und Startlogo**\n\n"
            "- **Bluetooth** · ZOCKO erkennt weitere vorübergehende Kopplungen und wartet auf verspätete Bestätigungen. Bei einer hängenden Verbindung eines PS4-kompatiblen Pads wähle unter **System → Geräte → Controller & Bluetooth** dein Pad und **Jetzt koppeln**.\n"
            "- **Koop** · Schutz vor unnötigen Verbindungsversuchen bei bereits aktiven Controllern. Die Nintendo-Pro-Steuerung erhält gehaltene Eingaben nach einem Pufferüberlauf. Das separate PS4-Touchpad löst bei erkannten Bluetooth-Modellen keine Mausklicks mehr aus.\n"

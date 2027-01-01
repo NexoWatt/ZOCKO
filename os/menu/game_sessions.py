@@ -1,15 +1,18 @@
-"""Focus live ZOCKO games in Openbox. No titles, URLs, input events or signals.
+"""Manage live ZOCKO games in Openbox without titles, URLs or simulated input.
 
 This module runs only in the unprivileged user session. A launcher-owned Linux
 session or a verified dedicated app window establishes identity. An XID is
 never accepted from the menu, and the Home hint can only change sort order.
 """
 from dataclasses import dataclass
+from functools import lru_cache
+import importlib.util
 import math
 import os
 from pathlib import Path
 import re
 import secrets
+import signal
 import stat
 import subprocess
 import tempfile
@@ -27,7 +30,10 @@ GONE = 'Diese Sitzung ist beendet oder gerade nicht verfügbar.'
 LOCK = threading.RLock()
 _started = {}
 _tokens = {}
+_targets = {}
 _closing = set()
+_native = {}
+_stop_after = {}
 _pending = {}
 # A dedicated Chromium process can outlive every game window (downloads,
 # extensions). Only reserve the gap between Popen and its first window.
@@ -37,6 +43,7 @@ _closing_windows = {}
 _arm_steam = None
 OTHER = 'Beende zuerst das laufende Spiel über Home.'
 CONFIRM = 'Das Spiel wird beendet. Falls eine Rückfrage erscheint, bestätige sie im Spiel.'
+UNCONFIRMED = 'Das Schließen konnte noch nicht bestätigt werden. Bitte erneut prüfen.'
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,16 @@ class Window:
     app: str
     fullscreen: bool
     hidden: bool
+    popup: bool = False
+
+
+@lru_cache(maxsize=1)
+def _popup_helper():
+    # Keep the dock's XRes checks in one place. Load only from the OS image.
+    spec = importlib.util.spec_from_file_location('browser_input', '/usr/lib/zocko/browser_input.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.orphan_stream_popup
 
 
 def _user():
@@ -138,7 +155,12 @@ def register(proc, kind, game):
         owner = _process(proc.pid)
         if not owner or owner[0] != proc.pid:
             return
-        _started[game] = Identity(kind, game, proc.pid, owner[1])
+        record = Identity(kind, game, proc.pid, owner[1])
+        _started[game] = record
+        if (kind == 'local' and game in ('zlocal:native:kipu', 'zlocal:native:aschorbit',
+                                         'zlocal:native:zg-aschorbit-free', 'zlocal:native:zg-kardyron')
+                and type(proc) is subprocess.Popen and hasattr(os, 'pidfd_open') and hasattr(signal, 'pidfd_send_signal')):
+            _native[record] = proc
         if kind == 'stream' and game.startswith('screen:'):
             _stream_deadlines[game] = time.monotonic() + _STREAM_GRACE
 
@@ -168,10 +190,12 @@ def _window(xid):
     app = re.search(rb'^WM_CLASS = "[^"\n]*", "([^"\n]{1,160})"$', props, re.M)
     pid = re.search(rb'^_NET_WM_PID = ([1-9][0-9]{0,9})$', props, re.M)
     mode = re.search(rb'^_NET_WM_WINDOW_TYPE = (.*)$', props, re.M)
+    popup = bool(re.search(rb'^WM_WINDOW_ROLE = "(?:pop-up|popup)"$', props, re.M))
     if (not app or not pid or app[1] == b'ZockoConsole'
             or mode and mode[1] != b'_NET_WM_WINDOW_TYPE_NORMAL'
-            or re.search(rb'^WM_TRANSIENT_FOR(?: = |: window id # )', props, re.M)
-            or re.search(rb'^WM_WINDOW_ROLE = "(?:pop-up|popup|bubble)"$', props, re.M)):
+            or not popup and re.search(rb'^WM_TRANSIENT_FOR(?: = |: window id # )', props, re.M)
+            or popup and app[1] != b'ZockoStream'
+            or re.search(rb'^WM_WINDOW_ROLE = "bubble"$', props, re.M)):
         return
     host_pid = int(pid[1])
     isolated = _arm_steam is not None and re.fullmatch(rb'steam_app_[1-9][0-9]{0,9}', app[1], re.I)
@@ -186,8 +210,12 @@ def _window(xid):
         state = re.search(rb'^_NET_WM_STATE = (.*)$', props, re.M)
         flags = state[1].replace(b',', b' ').split() if state else ()
         if b'_NET_WM_STATE_SKIP_TASKBAR' not in flags:
+            if popup and (b'_NET_WM_STATE_HIDDEN' in flags or not mode or
+                          not stream_session._profile(stream_session._arguments(host_pid), require_class=True)
+                          or not _popup_helper()(xid, host_pid)):
+                return
             return Window(xid, host_pid, owner[1], owner[0], os.fsdecode(app[1]),
-                          b'_NET_WM_STATE_FULLSCREEN' in flags, b'_NET_WM_STATE_HIDDEN' in flags)
+                          b'_NET_WM_STATE_FULLSCREEN' in flags, b'_NET_WM_STATE_HIDDEN' in flags, popup)
 
 
 def _private():
@@ -272,17 +300,22 @@ def _windows():
         raise OSError(GONE)
     result = []
     for value in reversed(ids):
+        xid = int(value, 16)
         try:
-            win = _window(int(value, 16))
+            win = _window(xid)
             identity = win and _identity(win)
-            if identity:
-                result.append((identity, win))
         except (OSError, RuntimeError):
-            continue  # Window closed while reading its properties. A timeout propagates.
+            identity = None
+        if identity:
+            result.append((identity, win))
+        elif any(target == xid and key in _closing and _process(key.pid) == (key.pid, key.start)
+                 for key, target in _closing_windows.items()):
+            # A failed property read is not proof that the game window closed.
+            raise OSError(UNCONFIRMED)
     hint = _hint()
     # Openbox's stacking list also contains minimized clients. Prefer an
     # explicit Home hint, then a visible window, then the stacking order.
-    result.sort(key=lambda pair: ((pair[1].xid, pair[1].pid, pair[1].start) != hint, pair[1].hidden))
+    result.sort(key=lambda pair: (pair[1].popup, (pair[1].xid, pair[1].pid, pair[1].start) != hint, pair[1].hidden))
     return result
 
 
@@ -317,17 +350,37 @@ def _snapshot():
             del _pending[game]
         else:
             current[Identity('local', game, 0, 0)] = None
-    tokens = {identity: _tokens.get(identity) or secrets.token_hex(16) for identity in current}
+    # A provider may replace or restack its main windows while a confirmation
+    # is open. Never redirect a previous confirmation to a different window.
+    targets = {key: (w.xid, w.pid, w.start, w.app, w.popup) for key, w in current.items() if w}
+    tokens = {}
+    for key in current:
+        if key in _targets and targets.get(key) != _targets[key]:
+            _tokens.pop(key, None)
+            if key in targets:
+                _closing.discard(key)
+        if key not in targets and key in _targets:
+            targets[key] = None  # Closing without a window. A remap also needs a fresh token.
+        tokens[key] = _tokens.get(key) or secrets.token_hex(16)
+    _targets.clear()
+    _targets.update(targets)
     _tokens.clear()
     _tokens.update(tokens)
     _closing.intersection_update(current)
     for identity, xid in list(_closing_windows.items()):
         if identity not in _closing or not any(key == identity and win.xid == xid for key, win in windows):
             _closing_windows.pop(identity)
-            _closing.discard(identity)
-            if identity.game not in games:
+            provider = identity.kind == 'stream' and identity.game.startswith('screen:')
+            if provider or current.get(identity):
+                _closing.discard(identity)
+            if provider and identity.game not in games:
                 import stream_router
                 stream_router.closed(identity.game)
+    for key in list(_native):
+        if key not in current:
+            _native.pop(key)
+        if key not in _closing:
+            _stop_after.pop(key, None)
     return {tokens[key]:(key, win) for key, win in current.items()}
 
 
@@ -335,7 +388,7 @@ def _focus(identity, win):
     def checked():
         current = _window(win.xid)
         if (not current or current.pid != win.pid or current.start != win.start or
-                current.app != win.app or _identity(current) != identity):
+                current.app != win.app or current.popup != win.popup or _identity(current) != identity):
             raise OSError(GONE)
         return current
 
@@ -344,7 +397,7 @@ def _focus(identity, win):
     current = checked()
     if _active() != win.xid:
         raise OSError(GONE)
-    if not current.fullscreen:
+    if not current.fullscreen and not current.popup:
         stream_session._fullscreen(str(current.xid))
     try:
         _save(current)
@@ -388,6 +441,38 @@ def guard(game):
             raise ValueError('Die laufende Sitzung konnte nicht geprüft werden. Versuche es erneut.') from exc
 
 
+def _can_stop(identity, win):
+    """Only our own windowless native child after a normal close has stalled."""
+    proc = _native.get(identity)
+    return bool(not win and proc and identity in _closing and identity in _stop_after
+                and time.monotonic() >= _stop_after[identity]
+                and _started.get(identity.game) == identity and proc.pid == identity.pid
+                and proc.poll() is None and _process(proc.pid) == (identity.pid, identity.start))
+
+
+def _stop_local(identity, win):
+    if not _can_stop(identity, win):
+        return {'ok': False, 'error': GONE}
+    # Pin before the last check. Never signal a process group, launcher
+    # helper, browser or PID supplied by the UI. Leave any save prompt alone.
+    fd = os.pidfd_open(identity.pid)
+    try:
+        if (stream_session._run('xdotool', 'search', '--pid', str(identity.pid), search=True)
+                or not _can_stop(identity, win)):
+            return {'ok': False, 'error': UNCONFIRMED}
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+    finally:
+        os.close(fd)
+    _stop_after.pop(identity, None)
+    try:
+        _native[identity].wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'closing': True, 'error': UNCONFIRMED}
+    if any(key.game == identity.game for key, _ in _snapshot().values()):
+        return {'ok': False, 'error': UNCONFIRMED}
+    return {'ok': True}
+
+
 def _end(identity, win):
     if not win and identity.kind == 'stream' and identity.game in _stream_deadlines:
         # The request just took a locked snapshot. There is no verified
@@ -410,8 +495,8 @@ def _end(identity, win):
         except (OSError, subprocess.SubprocessError):
             return {'ok':False, 'closing':True, 'error':CONFIRM}
     else:
-        # Never use an OS signal, synthetic shortcut, or an unconditional
-        # XKillClient fallback. Only clients advertising WM_DELETE_WINDOW.
+        # A normal close only uses WM_DELETE_WINDOW. No fallback to a
+        # signal, synthetic shortcut or unconditional XKillClient.
         protocols = stream_session._run('xprop', '-notype', '-id', str(win.xid), 'WM_PROTOCOLS')
         if not re.search(rb'\bWM_DELETE_WINDOW\b', protocols):
             _focus(identity, win)
@@ -422,13 +507,18 @@ def _end(identity, win):
             _focus(identity, win)
         current = _window(win.xid)
         if (not current or current.pid != win.pid or current.start != win.start or
-                current.app != win.app or _identity(current) != identity):
+                current.app != win.app or current.popup != win.popup or _identity(current) != identity):
             raise OSError(GONE)
         _closing.add(identity)
         try:
-            stream_session._window_request(str(win.xid), close=True)
-            if identity.kind == 'stream':
-                _closing_windows[identity] = win.xid
+            if win.popup:
+                if not _popup_helper()(win.xid, win.pid, close=True):
+                    raise OSError(UNCONFIRMED)
+            else:
+                stream_session._window_request(str(win.xid), close=True)
+            _closing_windows[identity] = win.xid
+            if identity in _native and win.pid == identity.pid:
+                _stop_after[identity] = time.monotonic() + 15
         except OSError:
             _closing.discard(identity)
             raise
@@ -445,8 +535,8 @@ def _end(identity, win):
         remaining = [w for key, w in _snapshot().values() if key.game == identity.game]
         if not remaining:
             return {'ok': True}
-        if identity.kind == 'stream' and not any(w and w.xid == win.xid for w in remaining):
-            return {'ok': False, 'error': 'Es ist noch ein Cloud-Fenster offen. Bitte einzeln bestätigen.'}
+        if any(remaining) and not any(w and w.xid == win.xid for w in remaining):
+            return {'ok': False, 'error': 'Es ist noch ein Fenster offen. Bitte einzeln bestätigen.'}
         if waiting or time.monotonic() >= deadline:
             return {'ok': False, 'closing':True, 'error':CONFIRM}
 
@@ -455,7 +545,7 @@ def request(data):
     if type(data) is not dict or not _user():
         return {'ok': False}
     listing = data == {'action':'sessions'}
-    ending = data.get('action') == 'session-end' and data.get('confirm') == 'yes'
+    ending = data.get('action') == 'session-end' and data.get('confirm') in ('yes', 'stop-local', 'close-popup')
     if not listing and (set(data) != ({'action','id','confirm'} if ending else {'action','id'})
                         or not ending and data['action'] != 'session-resume'
                         or type(data['id']) is not str or not re.fullmatch('[a-f0-9]{32}', data['id'])):
@@ -469,6 +559,10 @@ def request(data):
                     row = {'id':token, 'kind':key.kind, 'game':key.game}
                     if key in _closing:
                         row['closing'] = True
+                        if not win:
+                            row['windowMissing'] = True
+                            if _can_stop(key, win):
+                                row['canStop'] = True
                     elif not win:
                         row['starting'] = True
                         deadline = _stream_deadlines.get(key.game)
@@ -476,6 +570,8 @@ def request(data):
                             row['remaining'] = max(0, math.ceil(deadline - time.monotonic()))
                     if key.kind == 'stream' and win:
                         import stream_router
+                        if win.popup:
+                            row['popup'] = True
                         mode = stream_router.launch_mode(win.pid, key.game)
                         if mode:
                             row['streamMode'] = mode
@@ -484,6 +580,12 @@ def request(data):
             if data['id'] in current:
                 key, win = current[data['id']]
                 if ending:
+                    if key.kind == 'web':
+                        return {'ok': False, 'error': GONE}
+                    if data['confirm'] == 'stop-local':
+                        return _stop_local(key, win)
+                    if bool(win and win.popup) != (data['confirm'] == 'close-popup'):
+                        return {'ok': False, 'error': UNCONFIRMED}
                     return _end(key, win)
                 if not win:
                     return {'ok':False, 'error':RETRY}

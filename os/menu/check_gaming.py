@@ -404,8 +404,9 @@ def test(browser, pc):
             if action in ('session-end','session-resume'):
                 operations.append(body)
                 if action=='session-end':
-                    late = any(s.get('game')=='screen:luna' for s in sessions)
-                    sessions.clear()
+                    target=next(s for s in sessions if s['id']==body['id'])
+                    late = target.get('game')=='screen:luna'
+                    if not target.get('stalled'):sessions.remove(target)
                     if late:return route.fulfill(json=dict(ok=False,closing=True,error='Das Spiel wird beendet …'))
                 return route.fulfill(json=dict(ok=True))
             if action=='web-action':
@@ -671,7 +672,7 @@ def test(browser, pc):
     page.keyboard.press('Enter')
     page.keyboard.press('F9')
     expect(flight).to_be_hidden()
-    expect(hub.locator('.main.sel')).to_have_text('Weiterspielen')
+    expect(page.locator('#popup button.sel')).to_have_text('Weiterspielen')
     expect(hub.locator('h1')).to_have_text('Jetstrom')
     expect(hub).to_contain_text('Pausiert')
     expect(page.locator('#os-playing')).to_be_hidden()
@@ -680,11 +681,12 @@ def test(browser, pc):
     check_tv_dialog(page,'Spiel beenden?')
     expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
     page.keyboard.press('Enter')
-    expect(page.locator('#popup')).to_be_hidden()
+    tap('dismiss')
     tap('session:play:internal','main')
     expect(flight).to_be_visible()
     assert flight.evaluate('el=>el===window.firstCanvas')
     page.keyboard.press('F9')
+    tap('dismiss')
     tap('page:1','body')
     page.locator('main [data-item="demo:kurvenwind"]').first.click()
     expect(page.locator('#popup')).to_contain_text('Beende dieses Spiel')
@@ -702,11 +704,9 @@ def test(browser, pc):
     expect(console).to_be_hidden()
     expect(hub.locator('h1')).to_have_text('Kurvenwind')
     expect(page.locator('main [data-item="jet"]')).to_have_count(0)
-    page.keyboard.press('F9')
     tap('session:play:internal')
     assert console.evaluate('e=>e.querySelector("canvas")===window.firstCanvas')
     expect(console).to_be_visible()
-    page.keyboard.press('F9')
     page.keyboard.press('F9')
     tap('session:ask:internal')
     tap('session:end:internal')
@@ -745,6 +745,8 @@ def test(browser, pc):
     tap('session:end:'+game_id)
     expect(page.locator('#popup')).to_be_hidden()
     assert operations[-1]==dict(action='session-end',id=game_id,confirm='yes')
+    assert len(sessions)==1 and sessions[0]['kind']=='web'
+    sessions.clear()
     expect(page.locator('#os-playing')).to_be_hidden()
     # No last-played fallback masquerades as a live cloud game.
     tap('page:0','body')
@@ -782,6 +784,42 @@ def test(browser, pc):
     tap('session:end:'+game_id)
     expect(hub.locator('.main.sel')).to_have_text('Bibliothek')
     expect(page.locator('#toast')).to_have_text('Verbindung geschlossen.')
+    page.set_viewport_size(dict(width=800,height=480))
+    # Home returns directly to a safe choice. A second session needs its own
+    # confirmation, and a still-running process must never get a success toast.
+    second='e'*32
+    sessions.extend([dict(id=game_id,kind='stream',game='screen:xbox'),
+                     dict(id=second,kind='local',game='zlocal:native:kipu',stalled=True)])
+    page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+    expect(page.locator('#popup button.sel')).to_have_text('Weiterspielen')
+    tap('session:next:'+game_id)
+    tap('session:next:'+second)
+    tap('session:ask:'+game_id)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:end:'+game_id)
+    expect(page.locator('#popup')).to_be_hidden()
+    expect(page.locator('#toast')).to_have_text('Verbindung geschlossen.')
+    assert [s['id'] for s in sessions]==[second]
+    page.keyboard.press('F9')
+    tap('session:ask:'+second)
+    tap('session:end:'+second)
+    expect(page.locator('#popup')).to_contain_text('Die Sitzung läuft noch.')
+    sessions[0].update(closing=True,windowMissing=True,canStop=True,stalled=False)
+    tap('dismiss')
+    page.keyboard.press('F9')
+    tap('session:stopAsk:'+second)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:stop:'+second)
+    expect(page.locator('#toast')).to_have_text('Spiel beendet.')
+    assert operations[-1]==dict(action='session-end',id=second,confirm='stop-local')
+    sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',popup=True))
+    page.evaluate("window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus'))")
+    expect(page.locator('#popup button.sel')).to_have_text('Zum Fenster')
+    tap('session:ask:'+game_id)
+    expect(page.locator('#popup button.sel')).to_have_text('Abbrechen')
+    tap('session:end:'+game_id)
+    expect(page.locator('#toast')).to_have_text('Fenster geschlossen.')
+    assert operations[-1]==dict(action='session-end',id=game_id,confirm='close-popup')
     # A provider that never mapped a game window must not trap Home in a
     # refresh-only loop. Exercise both the manual and automatic recovery.
     sessions.append(dict(id=game_id,kind='stream',game='screen:xbox',starting=True,remaining=15))

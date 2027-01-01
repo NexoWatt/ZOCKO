@@ -2,6 +2,67 @@
 // download manager and pop-up protections. No extension APIs in this world.
 (() => {
   'use strict';
+  // The kiosk reads evdev for its own keyboard. Chromium can simultaneously
+  // deliver those same presses to the Xbox page, even behind a sign-in popup.
+  // Keep the pad slots connected while another surface owns the controls.
+  if (typeof navigator.getGamepads === 'function' &&
+      ['https://www.xbox.com','https://play.xbox.com'].includes(location.origin)) {
+    const read = navigator.getGamepads;
+    let field = false, dialog = false, frame = null, parked = false, until = 0;
+    const quiet = new WeakMap();
+    function neutral(pad) {
+      if (!pad) return pad;
+      const old = quiet.get(pad);
+      if (old && old.connected === pad.connected) return old;
+      const button = Object.freeze({pressed:false, touched:false, value:0});
+      const value = Object.freeze({
+        id:pad.id, index:pad.index, connected:pad.connected, mapping:pad.mapping,
+        timestamp:performance.now(), vibrationActuator:pad.vibrationActuator,
+        axes:Object.freeze(Array(pad.axes.length).fill(0)),
+        buttons:Object.freeze(Array(pad.buttons.length).fill(button))
+      });
+      quiet.set(pad, value);
+      return value;
+    }
+    // Hints only affect this page. No web event can trigger an OS action.
+    window.addEventListener('zocko-pad-park', () => { field = parked = true; }, true);
+    window.addEventListener('zocko-pad-resume', () => { field = false; }, true);
+    window.addEventListener('zocko-frame-park', () => {
+      if (document.activeElement?.tagName === 'IFRAME') {
+        frame = document.activeElement;
+        parked = true;
+      }
+    }, true);
+    window.addEventListener('zocko-frame-resume', () => { frame = null; }, true);
+    window.addEventListener('zocko-dialog-park', () => { dialog = parked = true; }, true);
+    window.addEventListener('zocko-dialog-resume', () => { dialog = false; }, true);
+    window.addEventListener('blur', event => { if (event.target === window) parked = true; }, true);
+    window.addEventListener('pagehide', () => { field = dialog = false; frame = null; parked = true; }, true);
+    function getGamepads() {
+      const pads = Reflect.apply(read, this, arguments);
+      if (frame && frame !== document.activeElement) frame = null;
+      if (field || frame || dialog || document.hidden || !document.hasFocus()) {
+        parked = true;
+        return pads.map(neutral);
+      }
+      // Do not turn the press dismissing a dialog into a second click.
+      // Bound the wait so a drifting stick cannot disable a controller.
+      if (parked) {
+        parked = false;
+        until = performance.now() + 450;
+      }
+      if (until) {
+        if (performance.now() < until && pads.some(p => p &&
+            (p.buttons.some(b => b.pressed) || p.axes.some(n => Math.abs(n) > .5)))) {
+          return pads.map(neutral);
+        }
+        until = 0;
+      }
+      return pads;
+    }
+    try { Object.defineProperty(navigator, 'getGamepads', {value:getGamepads, configurable:true, writable:true}); }
+    catch {} // Leave Chromium's native API in place if read-only.
+  }
   function web(value) {
     try {
       const url = new URL(value, document.baseURI);

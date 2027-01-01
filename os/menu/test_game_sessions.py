@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -30,7 +31,8 @@ class Games(unittest.TestCase):
         self.runtime = root/'run'
         self.runtime.mkdir(mode=0o700)
         self.enterContext(patch.multiple(games, USER=os.getuid(), PROC=self.proc, RUNTIME=self.runtime,
-                                         _started={}, _tokens={}, _closing=set(), _pending={},
+                                         _started={}, _tokens={}, _targets={}, _closing=set(), _pending={},
+                                         _native={}, _stop_after={},
                                          _stream_deadlines={}, _closing_windows={}, _arm_steam=None))
         self.enterContext(patch.object(stream_router, "STARTED", {}))
         self.enterContext(patch.dict(os.environ, DISPLAY=':20'))
@@ -38,6 +40,8 @@ class Games(unittest.TestCase):
         self.enterContext(patch.object(stream_session, '_run', self.x11))
         self.fullscreen = self.enterContext(patch.object(stream_session, '_fullscreen'))
         self.message = self.enterContext(patch.object(stream_session, '_window_request'))
+        self.popup = Mock(return_value=False)
+        self.enterContext(patch.object(games, '_popup_helper', return_value=self.popup))
         self.enterContext(patch.object(games.time, 'sleep'))
         self.active = 1
         self.windows = {}
@@ -60,7 +64,9 @@ class Games(unittest.TestCase):
         self.windows[xid] = (f'WM_CLASS = "app", "{app}"\n_NET_WM_PID = {pid}\n'
                              f'_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL\n').encode()+flags
 
-    def x11(self, *args):
+    def x11(self, *args, search=False):
+        if search and args[:3] == ('xdotool','search','--pid'):
+            return b'123' if self.windows else b''
         if args[:2] == ('xdotool','getactivewindow'):
             return str(self.active).encode()
         if args[:3] == ('xdotool','windowactivate','--sync'):
@@ -85,6 +91,9 @@ class Games(unittest.TestCase):
 
     def end(self, key):
         return zocko_os.request({'action':'session-end','id':key,'confirm':'yes'})
+
+    def stop(self, key):
+        return zocko_os.request({'action':'session-end','id':key,'confirm':'stop-local'})
 
     def test_multiple_instances_and_home_hint(self):
         self.start()
@@ -231,6 +240,24 @@ class Games(unittest.TestCase):
         self.assertTrue(self.resume(token)['ok'])
         self.message.assert_called_once_with('10', close=True)
 
+    def test_native_window_reappears_while_closing_requires_fresh_confirmation(self):
+        self.start('zlocal:native:kipu')
+        self.window(10,40,'ZockoKipu')
+        active, = self.rows()
+        self.message.side_effect = lambda *a, **kw: self.windows.pop(10)
+        with patch.object(games.time, 'monotonic', side_effect=[1,3]):
+            self.assertTrue(self.end(active['id'])['closing'])
+        waiting, = self.rows()
+        self.assertTrue(waiting['windowMissing'])
+        self.assertFalse(self.stop(waiting['id'])['ok'])
+        self.window(10,40,'ZockoKipu')  # The same XID can be reused.
+        replacement, = self.rows()
+        self.assertNotIn('closing', replacement)
+        self.assertFalse(self.end(waiting['id'])['ok'])
+        self.assertFalse(self.end(active['id'])['ok'])
+        self.message.assert_called_once_with('10', close=True)
+        self.assertTrue(self.resume(replacement['id'])['ok'])
+
     def cloud(self, scope='luna', pid=72):
         root = stream_session.PROFILES / ('zocko-' + scope)
         argv = ['chromium', '--user-data-dir='+str(root), '--class=ZockoStream', '--', 'https://test.invalid']
@@ -261,13 +288,14 @@ class Games(unittest.TestCase):
         argv = self.cloud()
         token = self.rows()[0]['id']
         self.window(111,72,'ZockoStream',b'_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
-        self.window(112,72,'ZockoStream',b'WM_WINDOW_ROLE = "pop-up"')
+        self.window(112,72,'ZockoStream',b'WM_WINDOW_ROLE = "pop-up"\n_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
         self.assertNotIn('starting',self.rows()[0])
         self.assertTrue(self.resume(token)['ok'])
         self.message.side_effect = lambda *a, **kw: self.windows.pop(111)
         self.assertTrue(self.end(token)['ok'])
         self.message.assert_called_once_with('111',close=True)
         self.assertIn(112,self.windows)
+        self.popup.assert_not_called()
         self.assertNotIn(argv[1], stream_router.STARTED)
         self.assertEqual(self.rows(),[])
         self.assertFalse(self.resume(token)['ok'])
@@ -326,9 +354,107 @@ class Games(unittest.TestCase):
         self.message.side_effect = lambda xid, **kw: self.windows.pop(int(xid))
         self.assertIn('einzeln',self.end(token)['error'])
         self.assertEqual(self.message.call_count,1)
-        self.assertNotIn('closing',self.rows()[0])
-        self.assertTrue(self.end(token)['ok'])
+        other, = self.rows()
+        self.assertNotIn('closing',other)
+        self.assertNotEqual(token, other['id'])
+        self.assertFalse(self.end(token)['ok'])
+        self.assertTrue(self.end(other['id'])['ok'])
         self.assertEqual(self.message.call_count,2)
+
+    def test_xbox_replacing_window_cannot_reuse_confirm_or_close_popup(self):
+        self.cloud('xbox')
+        self.window(111,72,'ZockoStream')
+        token, = self.rows()
+        self.window(112,72,'ZockoStream')
+        self.assertFalse(self.end(token['id'])['ok'])
+        other, = self.rows()
+        self.assertFalse(self.stop(other['id'])['ok'])
+        self.message.assert_not_called()
+        self.window(113,72,'ZockoStream',b'WM_WINDOW_ROLE = "pop-up"')
+        self.message.side_effect = lambda *a, **kw: self.windows.pop(112)
+        self.assertIn('einzeln',self.end(other['id'])['error'])
+        self.message.assert_called_once_with('112',close=True)
+        self.assertEqual(set(self.windows),{111,113})
+
+    def test_xbox_read_error_cannot_confirm_cleanup(self):
+        argv = self.cloud('xbox')
+        self.window(111,72,'ZockoStream')
+        token, = self.rows()
+        self.message.side_effect = lambda *a, **kw: self.windows.update({111:b''})
+        self.assertFalse(self.end(token['id'])['ok'])
+        self.assertIn(argv[1], stream_router.STARTED)
+        self.windows.clear()
+        self.assertEqual(self.rows(),[])
+        self.assertNotIn(argv[1], stream_router.STARTED)
+
+    def test_xbox_orphan_login_needs_its_own_explicit_confirmation(self):
+        argv = self.cloud('xbox')
+        self.window(111,72,'ZockoStream',b'WM_WINDOW_ROLE = "browser"')
+        self.window(112,72,'ZockoStream',b'WM_WINDOW_ROLE = "pop-up"')
+        self.window(113,72,'ZockoStream',b'WM_WINDOW_ROLE = "bubble"')
+        self.window(114,72,'ZockoStream',b'WM_WINDOW_ROLE = "popup"\n_NET_WM_STATE = _NET_WM_STATE_HIDDEN')
+        self.message.side_effect = lambda *a, **kw: self.windows.pop(111)
+        def verify(xid, pid, *, close=False):
+            self.assertEqual((xid,pid),(112,72))
+            if 111 in self.windows:
+                return False
+            if close:
+                self.windows.pop(xid)
+            return True
+        self.popup.side_effect = verify
+        token, = self.rows()
+        self.assertIn('einzeln',self.end(token['id'])['error'])
+        self.assertIn(argv[1], stream_router.STARTED)
+        popup, = self.rows()
+        self.assertTrue(popup['popup'])
+        self.assertNotEqual(token['id'], popup['id'])
+        self.assertFalse(self.end(popup['id'])['ok'])
+        self.assertFalse(self.end(token['id'])['ok'])
+        self.assertTrue(self.resume(popup['id'])['ok'])
+        self.fullscreen.assert_not_called()
+        self.assertTrue(games.request({'action':'session-end','id':popup['id'],'confirm':'close-popup'})['ok'])
+        self.message.assert_called_once_with('111',close=True)
+        self.assertEqual(set(self.windows),{113,114})
+        self.assertNotIn(argv[1], stream_router.STARTED)
+        self.assertEqual(self.rows(),[])
+
+    @unittest.skipUnless(hasattr(os, 'pidfd_open') and hasattr(signal, 'pidfd_send_signal'), 'Linux pidfd')
+    def test_explicit_stop_only_for_own_verified_native_child_after_grace(self):
+        # Two real, isolated sleep processes. Only one belongs to the game.
+        with patch.object(games, 'PROC', Path('/proc')), \
+                subprocess.Popen(['/bin/sleep','30'], start_new_session=True) as proc, \
+                subprocess.Popen(['/bin/sleep','30'], start_new_session=True) as other:
+            try:
+                games.register(proc, 'local', 'zlocal:native:kipu')
+                self.window(10,proc.pid,'ZockoKipu')
+                token, = self.rows()
+                self.assertFalse(self.stop(token['id'])['ok'])
+                self.message.side_effect = lambda *a, **kw: self.windows.pop(10)
+                with patch.object(games.time,'monotonic',side_effect=[1,1,3]):
+                    self.assertTrue(self.end(token['id'])['closing'])
+                with patch.object(games.time,'monotonic',return_value=15):
+                    waiting, = self.rows()
+                    self.assertTrue(waiting['windowMissing'])
+                    self.assertNotIn('canStop',waiting)
+                    self.assertFalse(self.stop(waiting['id'])['ok'])
+                ready, = self.rows()
+                self.assertTrue(ready['canStop'])
+                self.assertFalse(self.stop(token['id'])['ok'])
+                self.window(11,proc.pid,'ZockoKipu',b'WM_TRANSIENT_FOR: window id # 0xa')
+                self.assertFalse(self.stop(ready['id'])['ok'])
+                self.windows.clear()
+                self.assertIsNone(proc.poll())
+                self.assertTrue(self.stop(ready['id'])['ok'])
+                self.assertEqual(proc.poll(),-signal.SIGTERM)
+                self.assertIsNone(other.poll())
+                self.assertFalse(self.stop(ready['id'])['ok'])
+                self.assertFalse(games.guard(A))
+                self.assertEqual(self.rows(),[])
+                self.assertFalse(games._native or games._stop_after)
+            finally:
+                for child in (proc, other):
+                    if child.poll() is None:
+                        child.terminate()
 
     def test_browser_profiles_and_cloud_are_separate(self):
         root = stream_session.PROFILES
@@ -342,6 +468,9 @@ class Games(unittest.TestCase):
         with patch.object(web_navigation,'profile',return_value='web'):
             rows=self.rows()
             self.assertEqual([(x['kind'],x['game']) for x in rows],[('web','browser'),('stream','screen:luna')])
+            self.assertFalse(self.end(rows[0]['id'])['ok'])
+            self.assertFalse(self.stop(rows[0]['id'])['ok'])
+            self.message.assert_not_called()
             self.assertTrue(games.guard('screen:luna'))
             with self.assertRaisesRegex(ValueError,'Beende zuerst'):
                 games.guard('screen:xbox')

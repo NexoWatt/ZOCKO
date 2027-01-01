@@ -64,6 +64,24 @@ class KeyboardMode(unittest.TestCase):
             for token in ('L2', 'R2', '@', '#+=', 'Löschen', 'Start'):
                 self.assertIn(token, hint)
 
+    def test_local_game_window_requests_only_the_existing_foreground_profile(self):
+        from browser_bar import GameLease
+        with patch("browser_bar.subprocess.run") as run, patch("browser_bar.game_pulse") as pulse:
+            for name in ("ZockoKipu", "ASCHORBIT", "KARDYRON"):
+                lease = GameLease()
+                pairing = PairWindows()
+                for at, cls in enumerate((name, name, "ZockoConsole", name+"Other")):
+                    props = f'WM_CLASS = "app", "{cls}"\n_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_NORMAL\n'
+                    run.return_value = Mock(returncode=0, stdout=props.encode())
+                    playing = external_window(44, pairing) == "Game"
+                    self.assertEqual(playing, at < 2)
+                    lease.update(playing, at, cpu_only=pairing.stream_game)
+                    if at == 0:
+                        pulse.assert_called_once_with(0)
+                self.assertEqual(pulse.call_count, 2)
+                pulse.assert_called_with(stop=True)
+                pulse.reset_mock()
+
     def test_steam_candidates_only_client_classes_without_titles(self):
         with patch("browser_bar.subprocess.run") as run:
             for instance, cls, role, expected in (
