@@ -21,53 +21,7 @@ jobs:
             touch "$root/$arch/etc/zocko-id"
             mkdir -p "$root/work-$arch"
             if [[ "$arch" == x86_64 ]]; then
-              (cd "$root/x86_64/lib/firmware"; du -ka mediatek | sort -rn | head -55; echo IWL; ls intel/iwlwifi | grep ucode; du -ka ath12k|sort -rn|head -18; du -ka ./ | grep -E '^\S+\s+\./[^/]+\.zst "$root/$arch" "$root/work-$arch"
-            fi
-            python3 -B os/ramdisk.py "$root/$arch" "$root/work-$arch"
-            python3 -B - "$root" "$arch" <<'PY'
-          from pathlib import Path
-          import sys, re, tarfile, lzma, gzip
-          root,arch=Path(sys.argv[1]),sys.argv[2]
-          src=root/arch
-          kern,=(src/'lib/modules').glob('*-*-*')
-          fw=src/'lib/firmware'
-          def name(p):return Path(p).name.split('.ko')[0].replace('-','_')
-          mods={name(p):None for p in (kern/'modules.builtin').read_text().splitlines()}
-          for line in (kern/'modules.dep').read_text().splitlines():
-            p,d=line.split(':')
-            if all((kern/q).is_file() for q in [p,*d.split()]):mods[name(p)]=kern/p
-          print(arch,'module count',len(mods))
-          print('Graphics', 'radeon' in mods, 'xpad' in mods, 'rtsx_pci_sdmmc' in mods)
-          for p in ['ath3k-1.fw*','ar3k/*dfu*','qca/*usb*','rt2870*','rt2860*','rt73*','carl9170*','ar5523*','intel/ibt*','rtl_bt/*fw*','cirrus/*','radeon/*','ath9k_htc/*','ath6k/*','libertas/*','rsi/*']:
-            files=sorted(f.relative_to(fw).as_posix() for f in fw.glob(p) if f.is_file());print('MATCH',p,len(files),files[:2])
-          for m in ['iwl3945','iwl4965','iwlwifi','iwlmvm','iwlmld']:
-            f=mods.get(m)
-            if f and f.suffix=='.ko':print('UCode',m,sorted(set(b.decode() for b in re.findall(rb'firmware=([^\x00/]+\.ucode)',f.read_bytes()))))
-          print('USB/input/network/media', *sorted(m for m in mods if re.match('^(bt|ath|iwl|rt[wl]|rt[0-9]|mt7|brcm|xpad|hid_|snd_(usb|hda|soc_hdmi)|asix|ax88|r81|cdc_|vc4|v3d|rtl|atl|mt76|sky2|igc|lan7|bcmgen|e1000|rp1|broadcom|macb|rtsx|sdhci|sd_mod|nvme|rtl8|hci_|fan|pwm|ff_memless|uhid|usbhid|uinput|joydev|evdev|squashfs)',m)))
-          for p in sorted(fw.iterdir()):
-            if p.is_dir(): print('FW',p.name,len(list(p.rglob('*.zst'))),int(sum(f.stat().st_size for f in p.rglob('*') if f.is_file() and not f.is_symlink())/1024))
-          for m in sorted(mods):
-            if not re.match('^(bt|rtw|rtl|ath|iwl|brcm|r81|mt7|xpad|hid_|rt2|rsi|intel_ish|cfg80211|b43|carl9170|mwifiex|mt76|mt79|p54|ar5|ar9|zd1|sky2|cdc_|asix|rtsx|xilinx|usbnet|libertas)',m):continue
-            f=mods[m]
-            if not f:continue
-            data=f.read_bytes()
-            if f.suffix=='.xz':data=lzma.decompress(data)
-            if f.suffix=='.gz':data=gzip.decompress(data)
-            names=set(n.decode('ascii','ignore') for n in re.findall(rb'firmware=([^\x00]+)',data))
-            missing=[n for n in sorted(names) if not any((fw/(n+x)).is_file() for x in ('','.zst','.xz'))]
-            if missing: print('GAP',m,len(missing),missing[:4])
-          for f in sorted((root/('work-'+arch)/'early').glob('*.ko')):
-            print('early deps',f.name,re.findall(rb'depends=([^\x00]*)',f.read_bytes()))
-          print('Boot',*[name(m)[4:] for m in sorted((root/('work-'+arch)/'initrd/mods').glob('*.ko'))])
-          for r in ['main','community']:
-            with tarfile.open(root/'repo'/r/arch/'APKINDEX.tar.gz') as t:
-              for row in t.extractfile('APKINDEX').read().decode().split('\n\n'):
-                props={x[:1]:x[2:] for x in row.splitlines() if len(x)>2}
-                n=props.get('P','')
-                if n.startswith('linux-firmware-') and (arch=='x86_64' or n.split('firmware-')[-1] in ('intel','mediatek','qca','rtw88','rtw89')): print('APK',n,int(props['S'])//1024)
-          PY
-          done
-| sort -rn | head -18)
+              (cd "$root/x86_64/lib/firmware"; du -ka mediatek | sort -rn | sed -n '1,55p'; echo IWL; ls intel/iwlwifi | grep ucode; du -ka ath12k|sort -rn|sed -n '1,18p'; du -ka ./ | grep -E '^\S+\s+\./[^/]+\.zst'| sort -rn | sed -n '1,18p')
               python3 -B os/pc/compact.py "$root/$arch" "$root/work-$arch"
             fi
             python3 -B os/ramdisk.py "$root/$arch" "$root/work-$arch"
