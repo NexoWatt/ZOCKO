@@ -4,7 +4,7 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.39 (Beta)
+## Neu in [ZOCKO OS 0.12.39 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.39)
 
 **Xbox Cloud und Anmeldung** · Beim Tippen mit der Bildschirmtastatur erhält die Xbox-Seite im Hintergrund neutrale Controllerwerte. Im erkannten Google-E-Mail-Feld schließt **Start** die Tastatur. Bewege den Zeiger mit dem linken Stick auf **Weiter** und drücke **A**. Bei einem Xbox-Hinweis schickt **B** die Zurück-Taste. [Bedienung mit Controller](os/README.md#weiterspielen)
 
