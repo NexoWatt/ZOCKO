@@ -346,6 +346,11 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.44 · ASCHORBIT-Messungen auf dem Spielestick**\n\n"
+           "- **Einschalten** · Beende offene Spiele. Verbinde den Spielestick unter **System → Konsole → Speicherplatz → USB-Spielespeicher**. Wähle **ASCHORBIT-Messungen → Für diese Sitzung einschalten**.\n"
+           "- **Messen** · In ASCHORBIT – Gratis ab 0.3.15 unter **Einstellungen** den **Gerätevergleich** oder **Boss-Stresstest** starten. ZOCKO kopiert vorhandene Berichte und speichert neue Messungen automatisch im passenden Unterordner von `ZOCKO-MESSUNGEN/ASCHORBIT`.\n"
+           "- **Mitnehmen** · Beende das Spiel, prüfe den Kopierstatus und wähle **Sicher auswerfen**. Die Originalberichte und Spielstände bleiben lokal. Die Spiele sind separat erhältlich.\n"
+           if tag == "v0.12.44" else "")
         + ("\n\n**ZOCKO OS 0.12.43 · Mehr Platz für Systemupdates auf dem PC**\n\n"
            "- **Neuinstallation auf PC und AK1** · Für Startdateien, System A und System B sind jeweils 5 GiB reserviert. Das PC-Abbild belegt entpackt 17 GiB. Für den direkten Start von USB empfehlen wir einen leeren Stick ab 32 GB. Das Schreiben des Abbilds löscht das gewählte Laufwerk.\n"
            "- **Spiele und Daten** · Die vierte Partition nimmt ROMs, installierte Spiele und Spielstände auf. Nach dem direkten Schreiben des Abbilds gibst du den restlichen Platz über **System → Konsole → Speicherplatz → Speicher erweitern** frei.\n"

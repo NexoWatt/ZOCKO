@@ -423,6 +423,12 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                 and os.uname().machine == "aarch64"):
             return _launch_steam(spawn, resources)
         proc = spawn()
+        if (env and env.get("ZOCKO_GAME_ID") in ("aschorbit-free", "aschorbit")
+                and zge_recipe and Path(zge_recipe[0]).name == "ASCHORBIT"):
+            # A missing or full device must never replay or abort a game.
+            with contextlib.suppress(Exception):
+                import measurement_watch
+                measurement_watch.start(resources)
     except BaseException:
         resources.close()
         raise
@@ -715,7 +721,8 @@ def dispatch(request):
         import premium_usb
         return premium_usb.handle(request, updates)
     if updates is not None and action in ("rom-usb-status", "rom-usb-open", "rom-usb-eject",
-                                         "rom-usb-remember", "rom-usb-forget"):
+                                         "rom-usb-remember", "rom-usb-forget",
+                                         "rom-usb-measure-on", "rom-usb-measure-off"):
         import rom_usb
         return rom_usb.handle(request, updates)
     if updates is not None and action in ("rom-scan", "rom-card-scan", "rom-import", "rom-status", "rom-cancel"):
@@ -1041,6 +1048,9 @@ def request(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("rom-usb-status", "rom-usb-measure-on", "rom-usb-measure-off", "rom-usb-measure-sync"):
+        import measurement_watch
+        return measurement_watch.request(data, _system)
     if action in ("oc-game", "oc-resume", "oc-sample"):
         return {"ok":False}
     if action in ("oc-stage", "oc-startup", "oc-attached"):

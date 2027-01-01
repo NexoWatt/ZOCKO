@@ -33,12 +33,18 @@ def _private():
     return ROOT.parent / ".private" / "volume"
 
 
+def _reports():
+    return ROOT.parent / "Messungen"
+
+
 def _mounts():
-    """Only our two fixed mount sites, including leftovers after a service restart."""
+    """Only our fixed mount sites, including leftovers after a service restart."""
     sites = {}
-    paths = {bytes(p): p for p in (ROOT, _private())}
+    paths = {bytes(p): p for p in (ROOT, _private(), _reports())}
     for line in usb.MOUNTS.read_bytes().splitlines():
         fields = line.split()
+        if len(fields) >= 5 and any(fields[4].startswith(p + b"/") for p in paths):
+            raise usb.Error(CHANGED)
         if len(fields) < 10 or fields[4] not in paths:
             continue
         path = paths[fields[4]]
@@ -64,7 +70,7 @@ def _unmount(path):
 
 def _detach(sites):
     global _active
-    for path in (ROOT, _private()):
+    for path in (_reports(), ROOT, _private()):
         if path in sites:
             _unmount(path)
     _active = None
@@ -85,7 +91,7 @@ def _verified_id(sites, path, device):
     site = sites.get(path)
     number = f"{os.major(device.number)}:{os.minor(device.number)}".encode()
     if (not site or site[1] != number or not _present(device)
-            or not {b"ro", b"nosuid", b"nodev", b"noexec"} <= site[2]):
+            or b"rw" in site[2] or not {b"ro", b"nosuid", b"nodev", b"noexec"} <= site[2]):
         return None
     return site[0]
 
@@ -189,7 +195,7 @@ def _identify(fd, device):
     return fs, _fingerprint(device, fs, header)
 
 
-def _publish(fd, device, expected):
+def _publish(fd, device, expected, *, measurements=False):
     fs, fingerprint = _identify(fd, device)
     if not fs:
         raise usb.Error(UNREADABLE)
@@ -219,6 +225,9 @@ def _publish(fd, device, expected):
             # A Linux bind inherits the source's read-only and security flags.
             if libc.mount(bytes(source), bytes(ROOT), None, ctypes.c_ulong(MS_BIND), None):
                 raise usb.Error(UNREADABLE)
+            if measurements:
+                import measurement_usb
+                measurement_usb.publish(fd, device, fs)
         finally:
             _unmount(volume)
         mount_id = _verified_id(_mounts(), ROOT, device)
@@ -228,8 +237,9 @@ def _publish(fd, device, expected):
             _session_marker(mount_id, fingerprint)
         return device, mount_id, fingerprint
     except Exception:
-        if ROOT in _mounts():
-            _unmount(ROOT)
+        for path in (_reports(), ROOT):
+            if path in _mounts():
+                _unmount(path)
         raise
 
 
@@ -296,7 +306,10 @@ def _run(action, updates):
             valid = _active is not None and _verified_id(sites, ROOT, _active[0]) == _active[1]
 
             def status():
-                return {"ok": True, "active": valid, "remembered": expected is not None}
+                result = {"ok": True, "active": valid, "remembered": expected is not None}
+                if valid and _reports() in _mounts():
+                    result["measurements"] = True
+                return result
 
             if action == "restore":
                 if _restored or expected is None:
@@ -309,7 +322,7 @@ def _run(action, updates):
                 return status()
             if not updates or updates.busy:
                 raise usb.Error(UPDATE)
-            if action in ("open", "remember", "restore") and (
+            if action in ("open", "remember", "restore", "measure-on", "measure-off") and (
                     not updates.ok or any((ota.STATE / key).exists() for key in ("ready", "trial", "pending"))):
                 raise usb.Error(UPDATE)
             if action == "remember":
@@ -330,6 +343,14 @@ def _run(action, updates):
                     fcntl.flock(session, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     raise usb.Error(BUSY) from None
+                if action in ("measure-on", "measure-off"):
+                    if not valid:
+                        raise usb.Error(CHANGED)
+                    enabled = action == "measure-on"
+                    if enabled != (_reports() in sites):
+                        import measurement_usb
+                        _active = measurement_usb.switch(_active, sites, enabled)
+                    return status()
                 if sites or _active is not None:
                     _detach(sites)
                     valid = False
@@ -354,6 +375,11 @@ def restore(updates):
 
 
 def handle(request, updates):
+    if (type(request) is dict and os.getuid() == os.geteuid() == 0):
+        if request == {"action": "rom-usb-measure-on", "confirm": "yes"}:
+            return _run("measure-on", updates)
+        if request == {"action": "rom-usb-measure-off"}:
+            return _run("measure-off", updates)
     for action in ("open", "eject", "status", "remember", "forget"):
         if request == {"action": "rom-usb-" + action}:
             return _run(action, updates)

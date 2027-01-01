@@ -6,7 +6,7 @@ import re
 import shutil
 import zipfile
 
-VERSION = "0.12.43"
+VERSION = "0.12.44"
 MODELS = {"aarch64": "RPi5-arm64", "x86_64": "PC-x86_64"}
 # Base layout shared by standard Pi images and existing 3 GiB PC installs.
 PARTS = ((1,3072,12), (3073,1024,131), (4097,1024,131), (5121,2047,131))
