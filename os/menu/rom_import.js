@@ -62,6 +62,42 @@ const romImport=(()=>{
    report(state,existing);
  }
  const drive=['os:rom-drive','USB-Spielespeicher'];
+ const metrics=['os:rom-measure','ASCHORBIT-Messungen'];
+ const eject=['os:rom-eject','Sicher auswerfen'];
+ async function measurements(action){
+   const heading=metrics[1];
+   const current=panel(heading,action==='status'?'Stick wird geprüft …':action==='measure-off'?
+     'Speichern wird beendet …':'Messungen werden kopiert. Lass den Stick angeschlossen.',[['dismiss','Ausblenden']]);
+   const request={action:'rom-usb-'+action};
+   if(action==='measure-on')request.confirm='yes';
+   let state;
+   try{state=await hostAPI('os',request)}catch{}
+   if(modal.hidden||modal.firstChild!==current)return;
+   if(!state?.ok||!state.active)return panel(heading,state?.error||
+     (state?.ok?'Verbinde zuerst den Spielestick.':'USB-Status nicht erreichbar.'),
+     [['os:rom-measure','Erneut prüfen'],drive,['dismiss','Schließen']]);
+   const folder='ZOCKO-MESSUNGEN/ASCHORBIT/'+(pc()?'AK1-PC-x86_64':'Pi5-ARM64');
+   const note=text=>'<div class="local-note">'+esc(text)+'</div>';
+   const local=note('USB-Ordner · '+folder);
+   if(!state.measurements)return panel(heading,
+     (action==='measure-off'?'Speichern auf USB ausgeschaltet. ':'')+
+     'Nach dem Einschalten kopiert ZOCKO bis zu 32 aktuelle Testberichte und danach neue Messungen auf diesen Stick. Die Originale bleiben auf dem Gerät.',
+     [drive,['os:rom-measure-on','Für diese Sitzung einschalten'],eject,['dismiss','Schließen']],
+     local+note('Beende vor dem Einschalten alle Spiele. Es werden nur Messdaten als JSON kopiert. Es erfolgt kein Upload.'));
+   const r=state.report;
+   const count=k=>Number.isSafeInteger(r?.[k])&&r[k]>=0?r[k]:0;
+   const result=r?note(count('copied')+' neu kopiert · '+count('existing')+' vorhanden'+
+     (count('skipped')?' · '+count('skipped')+' übersprungen':'')+
+     (count('failed')?' · '+count('failed')+' fehlgeschlagen':'')+
+     (r.limited?' · Die Auswahl wurde begrenzt.':'')):'';
+   const failure=typeof r?.error==='string'&&r.error?r.error.slice(0,200):
+     count('failed')?'Prüfe den Stick und kopiere erneut. Die Originale liegen auf dem Gerät.':'';
+   panel(heading,'Für diese Sitzung aktiv. Neue Messungen werden nach jedem abgeschlossenen Test auf USB kopiert.',
+     [drive,['os:rom-measure-sync',failure?'Erneut kopieren':'Jetzt kopieren'],
+       ['os:rom-measure-off','USB-Kopie ausschalten'],eject,['dismiss','Schließen']],
+     local+result+note(failure||'Beende vor dem Ausschalten oder Auswerfen alle Spiele.'));
+ }
+
  function usbList(page){
    const games=nativeGames.filter(a=>a.source==='usb');
    const last=Math.max(0,Math.ceil(games.length/8)-1);
@@ -85,7 +121,7 @@ const romImport=(()=>{
    const view=panel('ZOCKO-Spiele auf USB',info,
      [...options,...(page>0?[['os:rom-packages-'+(page-1),'Vorige Seite']]:[]),
        ...(page<last?[['os:rom-packages-'+(page+1),'Nächste Seite']]:[]),
-       ...(errors.length?[['os:rom-package-errors','Hinweise prüfen']]:[]),drive,['dismiss','Schließen']]);
+       ...(errors.length?[['os:rom-package-errors','Hinweise prüfen']]:[]),metrics,drive,['dismiss','Schließen']]);
    view.classList.add('zs-list');
    window.zockoGames.coverList();
  };
@@ -143,10 +179,12 @@ const romImport=(()=>{
    }
    if(errors.length||!packages.length)quick.push(['os:rom-drive','Erneut prüfen']);
    return panel(drive[1],info+' · '+total+(total===1?' Spiel':' Spiele')+' · '+(state.remembered?'Verbindet beim Start':'Für diese Sitzung verbunden'),
-     [...quick,...(count?[['os:rom-list-0','USB-Spiele öffnen']]:[]),memory,['os:rom-eject','Sicher auswerfen'],['dismiss','Schließen']],
+     [...quick,...(count?[['os:rom-list-0','USB-Spiele öffnen']]:[]),metrics,memory,eject,['dismiss','Schließen']],
      '<div class="local-note">'+esc(note)+'Spielstände bleiben auf dem Gerät. Vor dem Abziehen Spiele beenden und sicher auswerfen. Auswerfen schaltet die Automatik aus.</div>');
  }
  function action(cmd){
+   if(cmd==='rom-measure')return measurements('status');
+   if(['rom-measure-on','rom-measure-sync','rom-measure-off'].includes(cmd))return measurements(cmd.slice(4));
    if(cmd==='rom-package-errors')return storage('status','errors');
    if(/^rom-packages-[0-9]+$/.test(cmd))return storage('status',Number(cmd.slice(13)));
    if(cmd.startsWith('rom-list-'))return usbList(Number(cmd.slice(9)));

@@ -99,6 +99,20 @@ class Startup(unittest.TestCase):
 
 
 class Shutdown(unittest.TestCase):
+    def test_game_stick_closes_both_views_on_pi_and_pc(self):
+        script = (Path(__file__).parent / "bin/shutdown").read_text()
+        snippet = script[script.index("killall5 -KILL"):script.index("if [ -f /etc/pi5 ]")]
+        stubs = """
+PATH=/dev/null
+killall5() { :; }
+sync() { echo sync; }
+grep() { [ "$2" != " /run/zocko-games/.private/volume " ]; }
+umount() { echo "umount $1"; }
+"""
+        output = subprocess.run(["/bin/sh"], input=stubs + snippet, text=True, capture_output=True,
+                                check=True).stdout.splitlines()
+        self.assertEqual(output, ["sync", "umount /run/zocko-games/Messungen", "umount /run/zocko-games/ROMs"])
+
     def test_retry_and_cleanup_precede_tryboot_even_if_logging_fails(self):
         # Run only shell builtins. No real process, device or mount operations.
         script = (Path(__file__).parent / "bin/shutdown").read_text()

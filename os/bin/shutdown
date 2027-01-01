@@ -4,6 +4,13 @@ killall5 -TERM
 sleep 1
 killall5 -KILL
 sync
+# Flush the optional report directory and release both views of the
+# game stick, including any interrupted private setup. Never lazy-detach.
+for target in /run/zocko-games/Messungen /run/zocko-games/ROMs /run/zocko-games/.private/volume; do
+  if grep -qs " $target " /proc/self/mounts; then
+    umount "$target" 2>/dev/null || { sync; umount "$target" 2>/dev/null || :; }
+  fi
+done
 if [ -f /etc/pi5 ]; then
   phase=stop
   for target in /var/lib/bluetooth /var/lib/NetworkManager /etc/NetworkManager/system-connections /home/zocko; do

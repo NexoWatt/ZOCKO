@@ -14,6 +14,7 @@ def test(browser, arch, model):
     page.set_default_timeout(15000)
     popup = page.locator("#popup")
     active = False
+    measurements, measurement_actions = dict(measurements=False), []
     errors, changes, blocked = [], [], []
     page.on("pageerror", lambda exc: errors.append(exc.stack))
 
@@ -62,7 +63,18 @@ def test(browser, arch, model):
                     active = True
                 if action == "rom-usb-eject":
                     active = False
-                return route.fulfill(json=dict(ok=True, active=active,
+                    measurements.clear()
+                    measurements["measurements"] = False
+                if action.startswith("rom-usb-measure-"):
+                    measurement_actions.append(body)
+                    if action == "rom-usb-measure-on":
+                        measurements.update(measurements=True, report=dict(copied=2, existing=3, failed=0))
+                    elif action == "rom-usb-measure-sync":
+                        measurements.update(report=dict(copied=0, existing=5, skipped=1, failed=1, limited=True,
+                                                        error='<img src="https://invalid.example/stick">'))
+                    elif action == "rom-usb-measure-off":
+                        measurements["measurements"] = False
+                return route.fulfill(json=dict(ok=True, active=active, **measurements,
                                                 storage=dict(total=8 << 30, free=3 << 30)))
             if action == "native-status":
                 return route.fulfill(json=status)
@@ -105,6 +117,7 @@ def test(browser, arch, model):
     page.goto(BASE)
     open_drive()
     expect(item("os:rom-use")).to_be_visible()
+    expect(item("os:rom-measure")).to_have_count(0)
     press()
     expect(item("games:install:zg-falken")).to_have_text("Falkenflug installieren")
     press()
@@ -160,6 +173,7 @@ def test(browser, arch, model):
     item("os:rom-packages-0").tap()
     expect(popup.locator("h2")).to_have_text("ZOCKO-Spiele auf USB")
     expect(popup).to_contain_text("7 Spiele")
+    expect(item("os:rom-measure")).to_be_visible()
     expect(popup).to_contain_text("Seite 1 von 2")
     expect(item("games:native:zg-weglos")).to_contain_text("Update auf 1.2.0")
     expect(item("games:native:zg-frueh")).to_contain_text("Entwicklertest")
@@ -236,8 +250,33 @@ def test(browser, arch, model):
     expect(popup).to_contain_text("<img")
     expect(popup.locator("img")).to_have_count(0)
     item("os:rom-drive").tap()
+    # Opt-in always requires a positive action, even when a stick is already attached.
+    item("os:rom-measure").tap()
+    folder = "Pi5-ARM64" if arch == "arm64" else "AK1-PC-x86_64"
+    expect(popup).to_contain_text("ZOCKO-MESSUNGEN/ASCHORBIT/"+folder)
+    expect(popup).to_contain_text("32 aktuelle Testberichte")
+    expect(popup.locator("button.sel")).to_have_text("USB-Spielespeicher")
+    assert not measurement_actions
+    check_layout()
+    press("right")
+    expect(popup.locator("button.sel")).to_have_text("Für diese Sitzung einschalten")
+    press()
+    expect(popup).to_contain_text("2 neu kopiert · 3 vorhanden")
+    assert measurement_actions == [dict(action="rom-usb-measure-on", confirm="yes")]
+    expect(popup.locator("button.sel")).to_have_text("USB-Spielespeicher")
+    snapshot("messungen")
+    item("os:rom-measure-sync").tap()
+    expect(item("os:rom-measure-sync")).to_have_text("Erneut kopieren")
+    expect(popup).to_contain_text("1 übersprungen · 1 fehlgeschlagen")
+    expect(popup).to_contain_text("<img")
+    expect(popup.locator("img")).to_have_count(0)
+    check_layout()
+    item("os:rom-measure-off").tap()
+    expect(popup).to_contain_text("Speichern auf USB ausgeschaltet")
+    assert measurement_actions[1:] == [dict(action="rom-usb-measure-sync"), dict(action="rom-usb-measure-off")]
     item("os:rom-eject").tap()
     expect(popup).to_contain_text("Ausgeworfen")
+    expect(item("os:rom-measure")).to_have_count(0)
     press("b")
     item("page:6","body").tap()
     item("localstore:free","main").tap()
