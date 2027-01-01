@@ -1,6 +1,6 @@
 // Isolated content script. Never read field contents or labels.
 (() => {
-  let gesture, checking, pressed, expiry, hideTimer, shown, loginFrame;
+  let gesture, checking, pressed, expiry, hideTimer, shown, loginFrame, frameGuard;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
     if (message === 'frameTyping' || message === 'frameDone') {
@@ -89,17 +89,21 @@
   // be part of the same gesture, including a framework replacing the input.
   function hide() {
     clearTimeout(hideTimer);
+    // A verified Microsoft frame also parks the outer Xbox pad when the
+    // native keyboard was opened manually or declined an automatic show.
+    if (frameGuard && !shown) chrome.runtime.sendMessage('frameDone').catch(() => {});
+    frameGuard = false;
     if (!shown) return;
     shown = undefined;
     window.dispatchEvent(new Event('zocko-pad-resume'));
     chrome.runtime.sendMessage('hide').catch(() => {});
   }
   function leave() {
-    if (!shown) return;
+    if (!shown && !frameGuard) return;
     clearTimeout(hideTimer);
     // Let a tap finish transferring focus, even for an async click handler.
     const switching = pressed || (gesture && !gesture.sent && !gesture.tab) ||
-      (signIn && document.hasFocus());
+      ((signIn || codeCell(shown)) && document.hasFocus());
     hideTimer = setTimeout(() => {
       if (!activeField()) hide();
     }, switching ? 650 : 100);
@@ -147,8 +151,18 @@
       const field = activeField();
       if (!field || !request.related(field)) return retry(request);
       request.sent = true;
+      // Microsoft advances or replaces individual cells while the user
+      // types. Keep the existing keyboard and pad lock in this document.
+      // An explicit click can still reopen a manually dismissed keyboard.
+      if (request.automatic && codeCell(shown) && codeCell(field)) {
+        clearTimeout(hideTimer);
+        shown = field;
+        reveal(field);
+        return;
+      }
       request.field = field;
       checking = request;
+      if (window !== window.top && microsoft.has(location.origin)) frameGuard = true;
       try {
         if (await chrome.runtime.sendMessage('show') === true) {
           shown = field;
@@ -167,9 +181,9 @@
     if (!request) return;
     gesture = request;
     clearTimeout(expiry);
-    if (signIn) {
+    if (signIn || codePage) {
       const field = focused();
-      if (credential(field) && request.related(field)) request.login = field;
+      if (loginField(field) && request.related(field)) request.login = field;
     }
     expiry = setTimeout(() => { gesture = undefined; }, request.login ? 1700 : 650);
     check(request);
@@ -179,8 +193,9 @@
   // Never look at a field's contents or pass page information to the OS.
   const amazonLogin = (location.origin === 'https://www.amazon.de' ||
     location.origin === 'https://www.amazon.com') && /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
-  const identity = new Set(['https://accounts.google.com', 'https://login.live.com',
+  const microsoft = new Set(['https://login.live.com',
     'https://account.live.com', 'https://login.microsoftonline.com', 'https://account.xbox.com']);
+  const identity = new Set(['https://accounts.google.com', ...microsoft]);
   // Microsoft links from Xbox can replace the page without changing the
   // window. Enable navigation only, never automatic credential handling.
   const info = new Set(['https://account.microsoft.com','https://support.microsoft.com',
@@ -204,16 +219,37 @@
     return loginPage && foreground();
   }
   const xboxPage = window === window.top && self.origin === location.origin && xbox.has(location.origin);
+  const codePage = xboxPage || (loginPage && microsoft.has(location.origin));
   const modal = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+  // Microsoft can mount a non-modal banner without moving keyboard focus.
+  // An empty placeholder can remain in the page for the entire game.
+  const consent = '#cookie-banner,#cookieBanner,#wcpConsentBanner,#wcpConsentBannerCtrl,' +
+    '#msccBanner,#uhf-cookie-banner,#onetrust-banner-sdk,[data-testid="cookie-banner" i],' +
+    '[data-testid="cookieBanner" i],[id="cookieConsentBanner" i]';
+  const candidates = modal + ',' + consent;
+  const choice = 'button:enabled,input[type="button"]:enabled,[role="button"]:not([aria-disabled="true"]),iframe';
+  function visible(el) {
+    if (el.closest('[hidden],[inert],[aria-hidden="true"]') ||
+        !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) return false;
+    const box = el.getBoundingClientRect();
+    return Math.min(innerWidth,box.right)-Math.max(0,box.left) >= 8 &&
+      Math.min(innerHeight,box.bottom)-Math.max(0,box.top) >= 8;
+  }
+  let bannerObserver;
   function hasDialog() {
-    for (const el of document.querySelectorAll(modal)) {
-      if (el.closest('[hidden],[inert],[aria-hidden="true"]') ||
-          !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
-      const box = el.getBoundingClientRect();
-      if (Math.min(innerWidth,box.right)-Math.max(0,box.left) < 8 ||
-          Math.min(innerHeight,box.bottom)-Math.max(0,box.top) < 8) continue;
+    bannerObserver.disconnect();
+    for (const el of document.querySelectorAll(candidates)) {
+      if (el.matches(consent)) {
+        // Watch style changes only here. Fixed children can be visible even
+        // when their wrapper has zero height. Never focus or choose a button.
+        bannerObserver.observe(el, {subtree:true,childList:true,attributes:true,
+          attributeFilter:['class','style','disabled','aria-disabled','hidden','inert','aria-hidden']});
+        if (el instanceof HTMLIFrameElement && visible(el)) return true;
+        for (const control of el.querySelectorAll(choice)) if (visible(control)) return true;
+      }
       // Ignore inactive overlays, chat and game UI that do not own focus.
-      if (el.matches(':modal,[aria-modal="true"]') || el.contains(document.activeElement)) return true;
+      if (el.matches(modal) && (el.matches(':modal,[aria-modal="true"]') ||
+          el.contains(document.activeElement)) && visible(el)) return true;
     }
     return false;
   }
@@ -239,6 +275,7 @@
     function schedule() {
       if (!timer && !pending && !document.hidden) timer = setTimeout(() => inspect(true), 75);
     }
+    bannerObserver = new MutationObserver(schedule);
     for (const name of ['focus','focusin','pageshow','visibilitychange','toggle','close'])
       window.addEventListener(name, schedule, true);
     // The launcher discards its old navigation state when a different
@@ -251,7 +288,7 @@
     });
     for (const name of ['transitionend','animationend'])
       window.addEventListener(name, event => {
-        if (event.target instanceof Element && event.target.matches(modal)) schedule();
+        if (event.target instanceof Element && event.target.closest(candidates)) schedule();
       }, true);
     // Chromium can leave the foreground document with no focused frame
     // after an embedded sign-in is removed. Never focus a control, switch
@@ -269,14 +306,18 @@
     const observer = new MutationObserver(changes => {
       if (loginFrame && !loginFrame.isConnected) removedFrame();
       if (timer || pending || document.hidden) return;
+      // Xbox builds large batches of catalogue tiles at startup. Coalesce
+      // them into one delayed check instead of searching each new subtree.
+      if (changes.length > 8) return schedule();
       for (const change of changes) {
         if (change.type === 'attributes') {
-          if (active || change.target.matches(modal)) return schedule();
-        } else if (active && change.removedNodes.length) {
+          if (active || change.target.matches(candidates)) return schedule();
+        } else if ((active && change.removedNodes.length) || change.addedNodes.length > 8) {
           return schedule();
         } else {
           for (const el of change.addedNodes)
-            if (el.nodeType === 1 && (el.matches(modal) || el.querySelector(modal))) return schedule();
+            if (el.nodeType === 1 && (el.matches(candidates) ||
+                (el.childElementCount && el.querySelector(candidates)))) return schedule();
         }
       }
     });
@@ -307,28 +348,38 @@
       });
     }
   }
-  function credential(field) {
-    return field instanceof HTMLInputElement && (field.type === 'email' || field.type === 'password' ||
+  function codeCell(field) {
+    if (!codePage || !(field instanceof HTMLInputElement) ||
+        !['text','number','password','tel'].includes(field.type)) return false;
+    if (field.maxLength === 1) return true;
+    // Number inputs can ignore maxlength. Require a group of six in that case.
+    const numeric = 'input[inputmode="numeric" i],input[type="number" i]';
+    const group = field.closest('[role="group"],form') || field.parentElement?.parentElement;
+    return field.matches(numeric) && group?.querySelectorAll(numeric).length === 6;
+  }
+  function loginField(field) {
+    return codeCell(field) || (signIn && field instanceof HTMLInputElement &&
+      (field.type === 'email' || field.type === 'password' ||
       (field.type === 'text' && field.inputMode === 'email') ||
-      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete));
+      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete)));
   }
   function signInFocus() {
-    if (!signIn || pressed || !document.hasFocus() || document.hidden) return;
+    if ((!signIn && !codePage) || pressed || !document.hasFocus() || document.hidden) return;
     const field = focused();
     // A framework may briefly blur and refocus the same control long after
     // the initial gesture. A fresh click or Tab still arms a new request.
-    if (!credential(field) || field === shown || (checking && gesture === checking && field === checking.field) ||
+    if (!loginField(field) || field === shown || (checking && gesture === checking && field === checking.field) ||
         (gesture && !gesture.sent && gesture.login === field)) return;
     // A Tab or delayed click may have armed a broad gesture before the
     // destination existed. Bind retries to the actual sign-in field now.
-    arm({related:next => next === field});
+    arm({automatic:true, related:next => next === field});
   }
   window.addEventListener('focusin', event => {
     if (!event.isTrusted) return;
     check(gesture);
     signInFocus();
   }, true);
-  if (signIn) {
+  if (signIn || codePage) {
     // A popup can receive native focus after its form was already rendered.
     window.addEventListener('focus', event => { if (event.isTrusted) signInFocus(); });
     window.addEventListener('pageshow', event => { if (event.isTrusted) signInFocus(); });
@@ -368,7 +419,7 @@
     if (event.button === 0 && Math.hypot(event.clientX-down.x,event.clientY-down.y) <= 12) {
       arm(down);
       // Some Next buttons move focus on mousedown, before pointerup.
-      if (signIn && down.before !== focused()) signInFocus();
+      if ((signIn || codePage) && down.before !== focused()) signInFocus();
     }
   }, true);
   window.addEventListener('click', event => {

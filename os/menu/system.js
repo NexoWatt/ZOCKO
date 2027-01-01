@@ -265,6 +265,81 @@ const osVideoDriver=(()=>{
  return {pi,action,runTest:test,summary:drawTest,watch};
 })();
 
+// PC uses the installed driver. The native offscreen test does not change
+// display modes, game profiles or Pi driver/clock settings.
+const osPcGraphics=(()=>{
+ const title='3D-Test · PC',back=['os:pc-graphics','Zurück'],hide=['dismiss','Ausblenden'];
+ const presets=['1080p','720p'];
+ const isPC=()=>hub.profile()?.arch==='x86_64';
+ const current=panel=>!modal.hidden&&panel===modal.firstChild;
+ function settings(){
+   const rows=[
+     ['os:pc-3d','3D-Test','1080p oder 720p'],
+     ['os:hdmi-status','HDMI','Auflösung testen'],
+     ['quality:list','Spielprofile','Grafik pro Spiel'],
+     ['quality:open','Gameplay','Leistung und FPS']
+   ];
+   dialog('Grafikeinstellungen','Wähle ein Spielprofil oder prüfe die Grafik deines PCs.',
+     [['dismiss','Zurück'],['os:hardware','Grafik & Leistung']],
+     '<div class="os-list">'+rows.map(([key,name,hint])=>
+       btn(key,'<b>'+name+'</b><small>'+hint+'</small>','plain')).join('')+'</div>');
+ }
+ function unavailable(message){
+   dialog(title,message||'Status unklar. Ein Test kann noch laufen. Bitte erneut prüfen.',
+     [['os:pc-3d','Status prüfen'],back]);
+ }
+ function result(data){
+   const options=[['os:pc-3d:1080p','1080p testen'],['os:pc-3d:720p','720p testen'],back];
+   const info='Der Test rendert eine 3D-Szene im Hintergrund. Die Bildausgabe bleibt unverändert.';
+   if(data.state==='idle')return dialog(title,info,options);
+   if(data.state==='stopped')return dialog(title,'Test gestoppt. '+info,options);
+   if(data.state==='failed')return dialog(title,data.error||'Die 3D-Messung ist fehlgeschlagen.',options);
+   if(data.state!=='done'||!presets.includes(data.preset)||!Number.isSafeInteger(data.frames)||data.frames<1||
+      !Number.isFinite(data.fps)||data.fps<=0||!Number.isFinite(data.seconds)||data.seconds<=0)
+     return unavailable('Keine vollständigen Messwerte erhalten.');
+   const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:2});
+   const mode=data.accelerated===false?'Softwaregrafik':data.accelerated===true?'Hardwarebeschleunigung':'Beschleunigung unbestätigt';
+   const renderer=typeof data.renderer==='string'?data.renderer.slice(0,160):'';
+   dialog(title+' · '+data.preset,'Die Render-FPS gelten nur für die Testszene. Im Spiel kann die Bildrate abweichen.',
+     options,'<div id="zge-result"><div class="zge-running" role="status"><strong>'+fmt(data.fps)+' Render-FPS</strong>'+
+       '<span>'+fmt(data.frames)+' Bilder in '+fmt(data.seconds)+' s</span><span>'+mode+
+       (renderer?' · '+esc(renderer):'')+'</span></div></div>');
+ }
+ // Poll only the current panel. Never repeat a start or stop after a lost reply.
+ async function request(panel,body,until){
+   if(!current(panel))return;
+   const remaining=until-performance.now();
+   if(remaining<=0)return unavailable();
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),Math.min(4000,remaining));
+   let data;
+   try{data=await hostAPI('os',body,abort.signal)}catch{}finally{clearTimeout(timer)}
+   if(!current(panel))return;
+   if(data?.ok!==true||typeof data.running!=='boolean')return unavailable(data?.error);
+   if(!data.running)return result(data);
+   if(body.task!=='status'||!panel.querySelector('[data-action="os:pc-3d:stop"]')){
+     dialog(title+(presets.includes(data.preset)?' · '+data.preset:''),
+       '3D-Test läuft. Beim Ausblenden läuft die Messung im Hintergrund weiter.',
+       [hide,['os:pc-3d:stop','Test stoppen']]);
+     panel=modal.firstChild;
+   }
+   setTimeout(()=>request(panel,{action:'pc-3d',task:'status'},until),600);
+ }
+ async function action(cmd){
+   if(!isPC())return;
+   if(cmd==='pc-graphics')return settings();
+   const preset=cmd.slice('pc-3d:'.length);
+   const task=cmd==='pc-3d'?'status':preset==='stop'?'stop':presets.includes(preset)?'start':'';
+   const panel=modal.firstChild;
+   if(!task||!panel||!current(panel)||!panel.querySelector('[data-action="os:'+cmd+'"]'))return;
+   if(task==='start'&&(!await osSessions.guard('pc-3d')||!current(panel)))return;
+   const body={action:'pc-3d',task};
+   if(task==='start')body.preset=preset;
+   dialog(title,task==='start'?'3D-Test startet …':task==='stop'?'Test wird beendet …':'Status wird geprüft …',[hide]);
+   return request(modal.firstChild,body,performance.now()+18000);
+ }
+ return {action,isPC};
+})();
+
 // The preference is independent of the current firmware session.
 // Only the current status dialog can authorize one change.
 const osConsoleClock=(()=>{
@@ -367,11 +442,12 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.45';
+   const version='0.12.46';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
-     row('os:hardware','proton','Grafik & Leistung','Bildausgabe, Auslastung und 2D-Menütest')+
+     row('os:hardware','proton','Grafik & Leistung',pc?'Auslastung, 2D-Menütest und 3D-Test':'Bildausgabe, Auslastung und 2D-Menütest')+
+     (pc?row('os:pc-graphics','tune','Grafikeinstellungen','3D-Test, HDMI und Spielprofile'):'')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
      row('os:boost','tune','Spiele-Boost',pc?'CPU-Leistungsprofil für Spiele · LAN und WLAN':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
@@ -507,7 +583,8 @@ const osSystem=(()=>{
        (lowRefresh?'<p>Für flüssigere Bewegungen 60 Hz wählen, falls verfügbar.</p>':'')+
        (data.accelerated===false?'<p>OpenGL nutzt den Prozessor. 3D-Spiele können deutlich langsamer laufen.</p>':'')+
        (lastTest?'<p>Letzter 720p-Test · '+esc(lastTest)+'</p>':'')+'</div>';
-     dialog('Grafik & Leistung','',[['os:benchmark','720p-Test'],pi5?['os:hdmi-status','HDMI']:['quality:open','Gameplay'],['dismiss','Zurück']],screen);
+     const extra=pi5?['os:hdmi-status','HDMI']:osPcGraphics.isPC()?['os:pc-3d','3D-Test']:['quality:open','Gameplay'];
+     dialog('Grafik & Leistung','',[['os:benchmark',osPcGraphics.isPC()?'2D-Test':'720p-Test'],extra,['dismiss','Zurück']],screen);
      const root=$('#os-hardware');
      // Keep the three controls on one line even on a narrow portrait display.
      for(const button of root.parentElement.querySelectorAll('.actions button'))button.style.paddingInline='min(2vw,1.05em)';
@@ -596,7 +673,7 @@ const osSystem=(()=>{
    if(action==='hdmi-keep'||action==='hdmi-restore')payload.id=hdmiId;
    osRequest(payload,'HDMI · Bildausgabe','Anzeige wird geprüft …',data=>{
      hdmiId=data.id;
-     const back=['os:hardware','Zurück'];
+     const back=[osPcGraphics.isPC()?'os:pc-graphics':'os:hardware','Zurück'];
      const restore=['os:hdmi-restore','Zurücksetzen'];
      const target=data.target;
      if(data.state==='testing'){

@@ -1,5 +1,6 @@
 """ZOCKO Store integration test. Exercise the staged kiosk without a network or a real game process."""
 import os
+import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 import install
@@ -140,7 +141,12 @@ def test(browser, arch, model, package):
     expect(tile).to_have_count(1)
     tile.focus()
     pad("a")
-    page.wait_for_function("() => (JSON.parse(localStorage.getItem('zocko.recent'))||[])[0]==='zlocal:native:kipu'")
+    # Keep the real page's CSP. Poll from Playwright without in-page eval.
+    deadline = time.monotonic() + 6.5
+    while not page.evaluate("() => (JSON.parse(localStorage.getItem('zocko.recent'))||[])[0]==='zlocal:native:kipu'"):
+        if time.monotonic() >= deadline:
+            raise AssertionError("Kipu fehlt nach dem Start in den zuletzt gespielten Titeln.")
+        page.wait_for_timeout(50)
     expect(popup).to_be_hidden()
     assert calls == [dict(action="native-play", id="kipu")]
     item("filter:3", "main").tap()

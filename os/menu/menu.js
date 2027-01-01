@@ -201,6 +201,7 @@ function osAction(cmd){
  if(cmd==='roms'||cmd.startsWith('rom-'))return romImport.action(cmd);
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
+ if(cmd==='pc-graphics'||cmd==='pc-3d'||cmd.startsWith('pc-3d:'))return osPcGraphics.action(cmd);
  if(cmd==='video-driver'||cmd.startsWith('video-driver:'))return osVideoDriver.action(cmd);
  if(['oc-status','oc-on','oc-off','oc-boost-ask','oc-boost','oc-fixed-ask','oc-fixed'].includes(cmd))return osConsoleClock.action(cmd);
  if(cmd.startsWith('hdmi-'))return osSystem.hdmi(cmd);

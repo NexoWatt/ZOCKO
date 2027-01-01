@@ -5,6 +5,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import wave
 from xml.etree import ElementTree
 
@@ -12,6 +13,20 @@ import boot
 
 
 class LogoTest(unittest.TestCase):
+    def test_sound_only_in_enabled_animation(self):
+        with patch.object(subprocess, "Popen") as start:
+            for mode in ("silent", "static"):
+                for pi5 in (False, True):
+                    boot.start_sound(mode, 123.5, pi5)
+            start.assert_not_called()
+            boot.start_sound("sound", 123.5, False)
+            start.assert_called_once()
+            self.assertEqual(start.call_args.args[0][-2:], ["--intro", "123.5"])
+            start.reset_mock()
+            boot.start_sound("sound", 123.5, True)
+            start.assert_called_once()
+            self.assertIn("paplay", start.call_args.args[0])
+
     def test_art(self):
         assets = boot.artwork(boot.BASE.parent.parent / 'design')
         lead = [boot.frame(t, assets, 1920, 1080) for t in (-boot.HDMI_LEAD, -1., -.1)]

@@ -14,6 +14,15 @@ fi
 if [ ! -e .config/retroarch/retroarch.cfg ]; then
   cp /usr/share/zocko/retroarch.cfg .config/retroarch/retroarch.cfg
 fi
+# Start one saved-pad wake while the splash runs. The session takes over
+# after this bounded attempt. Never start another one on a display respawn.
+if mkdir "$XDG_RUNTIME_DIR/zocko-bt-boot" 2>/dev/null &&
+   mkdir "$XDG_RUNTIME_DIR/zocko-bt-boot/active"; then
+  {
+    timeout -s KILL 16 /usr/bin/python3 -I -B /usr/share/zocko/linux/zocko_bluetooth.py --boot
+    rmdir "$XDG_RUNTIME_DIR/zocko-bt-boot/active"
+  } </dev/null &
+fi
 # Do not block the console on a missing sound card or a stalled sound server.
 timeout -s KILL 5 pulseaudio --start --exit-idle-time=-1 || :
 timeout -s KILL 4 /usr/bin/python3 -I -B /usr/share/zocko/linux/audio_output.py --startup ||

@@ -61,6 +61,26 @@ class PlayerSlotsTests(unittest.TestCase):
             other.replace(self.file)
             self.assertNotEqual(first, ps.generation())
 
+    def test_radio_hotplug_and_manual_assignment_invalidate_live_cache(self):
+        devices = self.root / "dev"
+        devices.mkdir()
+        with mock.patch.object(ps,"DEV",devices),mock.patch.object(ps.time,"monotonic",return_value=100):
+            self.add(7,bus=5,serial="01:02:03:04:05:06")
+            one, = ps.snapshot()
+            (self.sys / "event7").rename(self.root / "removed")
+            os.utime(devices,(1,1))
+            self.assertEqual(ps.snapshot(),[])
+            self.add(3,bus=5,serial=one["address"])
+            self.add(5,bus=5,serial="01:02:03:04:05:07")
+            os.utime(devices,(2,2))
+            restored, two = ps.snapshot()
+            self.assertEqual((restored["id"],restored["slot"],restored["path"]),
+                             (one["id"],1,str(devices/"event3")))
+            # Another process saves a manual swap without a USB or Bluetooth event.
+            with mock.patch.object(ps,"_cache",()),mock.patch.object(ps,"_cache_generation",None):
+                ps.assign(two["id"],1)
+            self.assertEqual(ps.snapshot()[0]["id"],two["id"])
+
     def test_genuine_wii_and_virtual_joycon_without_auxiliary_nodes(self):
         self.add(1, vendor=0x057e, product=0x2006)
         self.add(2, vendor=0x057e, product=0x2007)

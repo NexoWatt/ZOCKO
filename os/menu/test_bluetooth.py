@@ -145,6 +145,9 @@ class Pairing(unittest.TestCase):
             cold.device.update(Connected=True, UUIDs=[bt.HID])
             boot.link_changed(D, True)
             boot.tick()
+            self.assertEqual(len(cold.pending), 1)
+            with patch.object(bt.time, "monotonic", return_value=time.monotonic() + bt.WAKE_GRACE + .1):
+                boot.tick()
             self.assertEqual(cold.pending[-1][:2], (D,"ConnectProfile"))
             self.assertIsNone(boot.state()["devices"][0]["playerId"])
             for wired in (False,True):
@@ -1169,6 +1172,93 @@ class Reconnect(unittest.TestCase):
         self.io.device.update(Name="Wireless Controller", Class=0x2508, Connected=True,
                               Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
         self.io.device.update(kw)
+
+    def test_splash_only_wakes_known_trusted_bond_and_yields_to_menu(self):
+        self.wireless(Connected=False)
+        self.assertEqual(bt.boot_target(self.io.tree, []), D)
+        for attrs in [dict(Connected=True),dict(Trusted=False),dict(Bonded=False),dict(Blocked=True),
+                      dict(Address="77:22:33:44:55:66"),dict(UUIDs=["audio"])]:
+            with patch.dict(self.io.device, attrs):
+                self.assertIsNone(bt.boot_target(self.io.tree, []))
+        for attrs in [dict(Powered=False),dict(PowerState="off-blocked"),dict(Discovering=True)]:
+            with patch.dict(self.io.radio, attrs):
+                self.assertIsNone(bt.boot_target(self.io.tree, []))
+        for pads in [[dict(bus=3,address=MAC)], [dict(bus=5,id="a"*32)]]:
+            self.assertIsNone(bt.boot_target(self.io.tree, pads))
+        active = self.runtime / "zocko-bt-boot/active"
+        active.mkdir(parents=True)
+        dbus = Mock()
+        dbus.DBusException = type("DBusException", (Exception,), {})
+        self.io.interface = Mock()
+        with (patch.dict("sys.modules", {"dbus":dbus}), patch.object(bt, "BlueZ", return_value=self.io),
+              patch.object(bt.os,"getuid",return_value=1000),patch.object(bt.os,"geteuid",return_value=1000)):
+            bt.boot_wake()
+            self.io.interface.assert_called_once_with(D, bt.DEVICE)
+            self.io.interface.return_value.Connect.assert_called_once_with(timeout=bt.CONNECT_TIMEOUT)
+            self.players.side_effect = [[], [dict(bus=3,address=MAC)]]
+            bt.boot_wake()
+            self.players.side_effect = None
+            self.assertEqual(self.io.interface.call_count,1)
+        self.c = bt.Controller(self.io)
+        self.tick(0)
+        self.tick(6)
+        self.assertFalse(self.io.pending or self.io.calls)
+        self.assertFalse(self.c.handle({"action":"bt-connect","id":MAC})["ok"])
+        active.rmdir()
+        self.tick(1)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D,"Connect")])
+
+    def test_boot_wake_stale_marker_and_late_power_on(self):
+        self.wireless(Connected=False)
+        (self.runtime / "zocko-bt-boot/active").mkdir(parents=True)
+        self.c = bt.Controller(self.io)
+        self.tick(0)
+        self.tick(3600)
+        self.io.pending.pop()[3](OSError("asleep"))
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
+        self.io.device["Connected"] = True
+        self.c.link_changed(D,True)
+        self.tick(.08)
+        self.players.return_value = [dict(bus=5,address=MAC,id="a"*32)]
+        self.tick(bt.WAKE_GRACE)
+        self.tick(90)
+        self.assertEqual(len(self.io.pending),1)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"],"a"*32)
+
+    def test_fresh_advertisement_and_second_adapter_outweigh_connected_keyboard(self):
+        other = "/org/bluez/hci1"
+        target = other + D[len(A):]
+        self.io.tree[other] = {bt.ADAPTER: dict(Powered=True)}
+        self.io.tree[target] = {bt.DEVICE: dict(self.io.device, Bonded=True)}
+        self.io.device.update(Connected=True,Name="Keyboard",Icon="input-keyboard")
+        self.tick(0)
+        self.assertEqual(self.c.adapter,other)
+        self.assertTrue(self.c.wake_hint(target,{"RSSI":-40}))
+        self.tick(.08)
+        self.assertEqual([x[:2] for x in self.io.pending],[(target,"Connect")])
+
+    def test_lost_player_local_close_and_two_pad_rejoin(self):
+        for cause in ("Local","Remote"):
+            self.wireless()
+            self.c = bt.Controller(self.io)
+            self.io.pending.clear()
+            live = dict(bus=5,id="b"*32,address="77:22:33:44:55:66")
+            self.players.return_value = [live,dict(bus=5,id="a"*32,address=MAC)]
+            self.tick(0)
+            self.c.next_attempt = self.now + bt.RADIO_GAP
+            self.c.link_changed(D,False)
+            self.c.disconnected(D,bt.BLUEZ + ".Reason." + cause)
+            self.io.device["Connected"] = False
+            self.players.return_value = [live]
+            if cause == "Local":
+                self.tick(1)
+                self.assertFalse(self.io.pending)
+            self.tick(bt.LOCAL_SETTLE)
+            self.assertEqual([x[:2] for x in self.io.pending],[(D,"Connect")])
+            self.io.pending[-1][2]()
+            self.tick(1)
+            self.assertEqual(len(self.io.pending),1)
 
     def test_acegamer_already_up_at_startup_waits_for_incoming_input(self):
         self.wireless(Name="ACEGAMER Wireless Controller")

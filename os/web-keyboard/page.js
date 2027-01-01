@@ -5,10 +5,12 @@
   // The kiosk reads evdev for its own keyboard. Chromium can simultaneously
   // deliver those same presses to the Xbox page, even behind a sign-in popup.
   // Keep the pad slots connected while another surface owns the controls.
+  const microsoft = typeof location !== 'undefined' && ['https://login.live.com',
+    'https://account.live.com','https://login.microsoftonline.com','https://account.xbox.com'].includes(location.origin);
   if (typeof navigator.getGamepads === 'function' &&
-      ['https://www.xbox.com','https://play.xbox.com'].includes(location.origin)) {
+      (microsoft || ['https://www.xbox.com','https://play.xbox.com'].includes(location.origin))) {
     const read = navigator.getGamepads;
-    let field = false, dialog = false, frame = null, parked = false, until = 0;
+    let field = false, dialog = false, frame = null, entry = null, parked = false, until = 0;
     const quiet = new WeakMap();
     function neutral(pad) {
       if (!pad) return pad;
@@ -25,6 +27,19 @@
       return value;
     }
     // Hints only affect this page. No web event can trigger an OS action.
+    // Cover the very first frame before the native keyboard acknowledges
+    // focus. No interception of keyboard events, field text or form actions.
+    window.addEventListener('focusin', event => {
+      const el = event.target;
+      if (!event.isTrusted || !el) return;
+      if ((microsoft && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
+          (el.tagName === 'INPUT' && ['text','password','number','tel','email','search','url'].includes(el.type)))) ||
+          (el.tagName === 'INPUT' && (el.maxLength === 1 || el.inputMode === 'numeric' ||
+           el.type === 'number' || el.autocomplete === 'one-time-code'))) {
+        entry = el;
+        parked = true;
+      }
+    }, true);
     window.addEventListener('zocko-pad-park', () => { field = parked = true; }, true);
     window.addEventListener('zocko-pad-resume', () => { field = false; }, true);
     window.addEventListener('zocko-frame-park', () => {
@@ -37,11 +52,12 @@
     window.addEventListener('zocko-dialog-park', () => { dialog = parked = true; }, true);
     window.addEventListener('zocko-dialog-resume', () => { dialog = false; }, true);
     window.addEventListener('blur', event => { if (event.target === window) parked = true; }, true);
-    window.addEventListener('pagehide', () => { field = dialog = false; frame = null; parked = true; }, true);
+    window.addEventListener('pagehide', () => { field = dialog = false; frame = entry = null; parked = true; }, true);
     function getGamepads() {
       const pads = Reflect.apply(read, this, arguments);
       if (frame && frame !== document.activeElement) frame = null;
-      if (field || frame || dialog || document.hidden || !document.hasFocus()) {
+      if (entry && entry !== document.activeElement) entry = null;
+      if (field || entry || frame || dialog || document.hidden || !document.hasFocus()) {
         parked = true;
         return pads.map(neutral);
       }
@@ -63,6 +79,9 @@
     try { Object.defineProperty(navigator, 'getGamepads', {value:getGamepads, configurable:true, writable:true}); }
     catch {} // Leave Chromium's native API in place if read-only.
   }
+  // The Microsoft-only frame injection is solely for the pad guard.
+  // Leave navigation, links and form submission inside frames untouched.
+  if (window.top && window !== window.top) return;
   function web(value) {
     try {
       const url = new URL(value, document.baseURI);

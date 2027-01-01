@@ -14,7 +14,7 @@ with TemporaryDirectory() as work:
         else:p.write_text(value,encoding='utf-8')
         p.chmod(mode)
     add('DEBIAN/control','''Package: zocko
-Version: 0.12.45
+Version: 0.12.46
 Section: games
 Priority: optional
 Architecture: all

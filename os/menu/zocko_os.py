@@ -383,6 +383,12 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             import hardware
             if hardware._model("aarch64").startswith("Raspberry Pi 5"):
                 argv = [*argv, "--aufloesung=1080"]
+        elif env and env.get("SDL_APP_ID") == "ZockoKipu" and _is_kipu(argv) and os.uname().machine == "x86_64":
+            import zocko_games
+            root = Path(argv[0]).parent
+            command = zocko_games.pc_compatibility(root, env)
+            if command:
+                extra["cwd"], argv = root, command
 
         def spawn():
             streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
@@ -1103,6 +1109,9 @@ def request(data):
             return {"ok": False}
         import pad_measure
         return pad_measure.measure(right=data.get("stick") == "right")
+    if action == "pc-3d":
+        import pc_3d
+        return pc_3d.request(data)
     if action in ("hdmi-status", "hdmi-test", "hdmi-keep", "hdmi-restore"):
         if os.getuid() != USER or os.geteuid() != USER:
             return {"ok":False}

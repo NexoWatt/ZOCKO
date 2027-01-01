@@ -57,6 +57,26 @@ async function test(){
  links[0]='https://luna.amazon.de/game/no';
  timers.forEach(f=>f());
  assert.equal(total,events.length);
+ // On a slow Xbox launch, no synchronous catalogue walk during initial
+ // rendering, no layout reads for unrelated headings, no duplicate idle job.
+ const waitsForIdle=[],idle=[],xboxHomePage=new URL(xboxHome);
+ let queries=0;
+ const tile={textContent:'Game',getClientRects(){assert.fail('layout read on unrelated tile')}};
+ const busyPage={hidden:false,addEventListener(){},querySelectorAll:s=>{
+   queries++;return s==='video'?[]:Array(300).fill(tile);
+ }};
+ vm.runInNewContext(read('discovery.js'),{document:busyPage,window:{addEventListener(){},
+   requestIdleCallback(fn,options){assert.ok(options.timeout>0);idle.push(fn)}},
+   URL,location:xboxHomePage,setTimeout:fn=>waitsForIdle.push(fn),clearTimeout:()=>{}});
+ waitsForIdle.forEach(fn=>fn());
+ assert.equal(queries,0);
+ assert.equal(idle.length,1);
+ idle.shift()();
+ assert.equal(queries,2);
+ waitsForIdle[0]();
+ busyPage.hidden=true;
+ idle.shift()();
+ assert.equal(queries,2);
  await sendMessage({fresh:['https://www.xbox.com/play/games/9PH9X0760B0T',sampleURL+'?private']});
  assert.equal(total,events.length);
  const original='https://luna.amazon.de/game/testspiel/B0ABC12345';

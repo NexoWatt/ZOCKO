@@ -244,8 +244,21 @@ def frame(t, art, width, height, view='0 0 1280 720'):
     return (''.join(parts)+'</svg>').encode()
 
 
+def start_sound(mode, start_at, pi5):
+    if mode != 'sound':
+        return
+    command = (['timeout', '4', 'paplay', '--stream-name=ZOCKO', str(BASE/'start.wav')]
+               if pi5 else ['timeout', '9', '/usr/bin/python3', '-I', '-B',
+                            str(BASE.parent/'linux/audio_output.py'), '--intro', str(start_at)])
+    try:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
 def run():
     mode = read_mode(Path.home()/'.config/zocko/intro-mode')
+    pi5 = Path('/etc/pi5').is_file()
     if mode == 'static':
         return False  # The kiosk will install the still background directly.
     import gi
@@ -299,17 +312,15 @@ def run():
                 return True
             display.sync()
             start_at = time.monotonic() + HDMI_LEAD
+            if not pi5:
+                start_sound(mode, start_at, pi5)
         if started is None:
             lead = time.monotonic() - start_at
             if lead < 0:
                 paint(lead)
                 return True
-            if mode == 'sound':
-                try:
-                    subprocess.Popen(['timeout', '4', 'paplay', '--stream-name=ZOCKO', str(BASE/'start.wav')],
-                                     stdin=subprocess.DEVNULL)
-                except OSError:
-                    pass
+            if pi5:
+                start_sound(mode, start_at, pi5)
             started = time.monotonic()
         elapsed = time.monotonic() - started
         if elapsed >= 2.10:
