@@ -1,4 +1,4 @@
-"""Check the staged USB controller rules without touching the host's input devices."""
+"""Check staged controller rules without touching the host's input devices."""
 import ast
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -50,6 +50,17 @@ def simulate(vendor, product, kind, bus="0003", name="USB Gamepad", node="event1
 
 
 class USBControllerTests(unittest.TestCase):
+    def test_bluetooth_ds4_only_suppresses_the_separate_touchpad_pointer(self):
+        for product in ("05c4", "09cc"):
+            for kind in ("TOUCHPAD", "MOUSE", ""):
+                self.assertTrue(simulate("054c", product, kind, bus="0005",
+                                         name="Wireless Controller Touchpad"))
+            for kind in ("JOYSTICK", "MOUSE", "ACCELEROMETER"):
+                self.assertFalse(simulate("054c", product, kind, bus="0005",
+                                          name="Wireless Controller"))
+            self.assertFalse(simulate("054c", product, "TOUCHPAD", bus="0005",
+                                      node="js0", name="Wireless Controller Touchpad"))
+
     def test_sony_touchpad_and_gamepad_remain_separate_from_xorg(self):
         for product in ("05c4", "09cc", "0ce6", "0df2"):
             with self.subTest(product=product):

@@ -177,7 +177,18 @@ class Source:
     def event(self, seconds, micros, kind, key, value):
         if self.dropped:
             if kind == pad.EV_SYN and key == pad.SYN_REPORT:
-                self.sync()
+                if self.kind == "Pro":
+                    # A queue overrun is not a new controller. Keep ongoing
+                    # movement and buttons that the kernel still reports down.
+                    # Do not synthesize a fresh shortcut from unseen presses.
+                    held = self.down - self.blocked
+                    hats, centered = self.blocked_hats, self.centered
+                    self.sync()
+                    self.blocked.difference_update(held)
+                    self.blocked_hats.intersection_update(hats)
+                    self.centered |= centered
+                else:
+                    self.sync()
                 return self.kind != "Wii"
         elif kind == pad.EV_SYN:
             if key == pad.SYN_DROPPED:

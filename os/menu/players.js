@@ -91,8 +91,7 @@ const osPlayers=(()=>{
  // Pro bridges use the same XInput ID as physical Xbox pads. Their numbered
  // names are controlled by ZOCKO. Never compare a prefix (e.g. 1 with 10).
  const proxy=p=>/^(ZOCKO Pro Controller [0-9]+)(?: \((?:STANDARD GAMEPAD )?Vendor: 045e Product: 028e\))?$/i.exec(p?.id||'')?.[1];
- function allowed(pad,list){
-   const master=players.find(p=>p.slot===1);
+ function matchesPlayer(pad,list,master,strict=false){
    if(!master)return pad===list.find(connected);
    if(master.kind==='wii')return false; // nintendo.py forwards this remote as keys
    const named=list.some(p=>connected(p)&&proxy(p));
@@ -112,11 +111,13 @@ const osPlayers=(()=>{
      // Before Chromium exposes the virtual pad, the wired Xbox can be
      // the only visible XInput device. Do not mask it during that interval.
      const candidates=same.length<peers.length?peers.filter(p=>!p.proxy):peers;
+     if(strict&&same.length!==candidates.length)return false;
      if(!candidates.includes(master)||same.length<candidates.length)return false;
      return pad===same[candidates.filter(p=>p.order<master.order).length];
    }
    // A translated ID is unambiguous only with one gamepad on both sides.
    if(singlePad&&connected(pad)&&list.filter(connected).length===1)return pad===list.find(connected);
+   if(strict)return false; // No per-player signal based on an anonymous rank.
    // A secondary pad can be visible to Chromium before player 1 presses a button.
    if(list.some(p=>eligible(p)&&/Vendor:\s*[0-9a-f]{4}\s+Product:/i.test(p.id||'')))return false;
    const rank=players.filter(p=>native(p)&&p.order<master.order).length;
@@ -126,7 +127,7 @@ const osPlayers=(()=>{
  window.zockoMenuPad=(pad,list)=>{
    if(output(pad))return false;
    if(list.some(output))list=list.filter(p=>!output(p));
-   if(allowed(pad,list))return true;
+   if(matchesPlayer(pad,list,players.find(p=>p.slot===1)))return true;
    // Some pads emit no browser disconnect. Recheck on a real menu gesture,
    // including left-stick navigation. Ignore drift and unmapped triggers
    // resting at -1 on later axes. Only the OS may reassign player 1.
@@ -138,5 +139,16 @@ const osPlayers=(()=>{
    }
    return false;
  };
- return {set,refresh,players:()=>players,known:()=>known,output};
+ // The player overview observes held inputs only. Do not send menu keys,
+ // rescan Bluetooth or guess a seat if identical pads are still appearing.
+ function activeIds(list){
+   const ids=new Set(),pads=list.filter(p=>connected(p)&&!output(p));
+   for(const pad of pads){
+     if(!pad.buttons?.some(b=>b?.pressed)&&!(Math.abs(pad.axes?.[0])>.5||Math.abs(pad.axes?.[1])>.5))continue;
+     const matched=players.filter(p=>matchesPlayer(pad,pads,p,true));
+     if(matched.length===1&&matched[0].slot)ids.add(matched[0].id);
+   }
+   return ids;
+ }
+ return {set,refresh,players:()=>players,known:()=>known,output,activeIds};
 })();

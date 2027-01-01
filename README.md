@@ -8,7 +8,9 @@
 
 **Bluetooth-Controller** · ZOCKO erkennt vorübergehende Kopplungen bei weiteren klassischen Gamepads. Eine verspätete Bestätigung kann jetzt noch ankommen, wenn Linux die Tasten bereits anmelden will. Bei einem PS4-kompatiblen „Wireless Controller“ ohne Eingabe kann **Jetzt koppeln** eine hängende, vorübergehende Verbindung neu aufbauen.
 
-**Spielerplätze** · Nach dem Anstecken oder Entfernen anderer Geräte berücksichtigt ZOCKO bei gleichartigen Controllern die Reihenfolge der Linux-Joysticks für die Menüsteuerung. USB hat weiterhin Vorrang. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Praxistest mit ACEGAMER und GGiking am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
+**Zu zweit spielen** · ZOCKO prüft vor einem erneuten Verbindungsversuch, ob das Pad bereits Eingaben liefert. Bei einer überfüllten Eingabewarteschlange übernimmt die Nintendo-Pro-Steuerung weiterhin gehaltene Tasten und Bewegungen aus Linux. Das separate Bluetooth-Touchpad eines erkannten PS4-Controllers löst im Spiel keine Mausklicks mehr aus.
+
+**Spielerplätze** · Bei gleichzeitig bewegten linken Sticks zeigt das Menü für jedes eindeutig zugeordnete Pad **Aktiv** an. Nach dem Anstecken oder Entfernen anderer Geräte berücksichtigt ZOCKO bei gleichartigen Controllern die Reihenfolge der Linux-Joysticks für die Menüsteuerung. USB hat weiterhin Vorrang. Prüfe **Kopplung gespeichert**, den Spielerplatz und das Steuerkreuz auch nach einem Neustart. Der Praxistest mit ACEGAMER und GGiking am Pi 5 steht noch aus. [Controller einrichten und Eingabe prüfen](os/README.md#controller-und-bluetooth)
 
 **Animiertes Startlogo** · ZOCKO zeichnet die Animation bis Full HD (1920 × 1080) direkt aus den Vektorgrafiken. Das Standbild hat dieselbe Auflösung. Ton und Ablauf bleiben unverändert. [Startlogo und Ton einstellen](os/README.md#startlogo-und-ton)
 

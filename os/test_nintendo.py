@@ -60,6 +60,29 @@ class ProfileTests(unittest.TestCase):
         _, axes = n.pro_frame(pad)
         self.assertEqual((axes[n.HX], axes[n.RY]), (-1, 0))
 
+    def test_pro_overrun_preserves_movement_and_releases_without_shortcuts(self):
+        pro = source(0x2009)
+        for event in [(1,n.EAST,1), (1,n.R,1), (3,n.X,23000), (3,n.HX,1), (0,0,0)]:
+            pro.event(0, 0, *event)
+        def held(fd, request, buf):
+            if request == pad.EVIOCGKEY:
+                # R released, Home appeared during the gap.
+                return bitmap({n.EAST, n.HOME}, 96)
+            data = device(0x2009)(fd, request, buf)
+            axis = request - n.EVIOCGABS
+            return struct.pack("i", {n.X: 25000, n.HX: 1}.get(axis, 0)) + data[4:]
+        pro.event(0, 0, pad.EV_SYN, pad.SYN_DROPPED, 0)
+        pro.event(0, 0, pad.EV_KEY, n.EAST, 0)  # stale
+        with patch.object(n.fcntl, "ioctl", side_effect=held):
+            self.assertTrue(pro.event(0, 0, pad.EV_SYN, pad.SYN_REPORT, 0))
+        keys, axes = n.pro_frame(pro)
+        self.assertEqual((keys, axes[n.X], axes[n.HX]), ({n.SOUTH}, 25000, 1))
+        pro.event(0, 0, n.EV_ABS, n.X, 30000)
+        pro.event(0, 0, pad.EV_KEY, n.EAST, 0)
+        pro.event(0, 0, pad.EV_SYN, pad.SYN_REPORT, 0)
+        self.assertEqual(n.pro_frame(pro)[1][n.X], 30000)
+        self.assertFalse(n.pro_frame(pro)[0])
+
     def test_strict_filter_rejects_virtual_imu_keyboard_mouse_and_extensions(self):
         for product in n.SIDES:
             with patch.object(n.fcntl, "ioctl", side_effect=device(product)):

@@ -28,6 +28,19 @@ async function check() {
   assert(allowed(one,both));
   assert(!allowed(two,both));
   assert(!allowed(port,both));
+  two.axes=[-.8,0];
+  assert.deepEqual([...seats.activeIds(both)],['two']);
+  one.buttons=[{pressed:true}];
+  assert.deepEqual([...seats.activeIds(both)],['one','two']);
+  assert.equal(seats.activeIds([port,null,two]).size,0);
+  seats.set([{...first,slot:2},{...second,slot:1}]);
+  two.axes=[0,0];
+  assert.deepEqual([...seats.activeIds(both)],['one']);
+  one.buttons=[];
+  assert(!allowed(one,both));
+  seats.set([first,second]);
+  assert.equal(seats.activeIds(both).size,0);
+  assert.equal(pending.length,0);
 
   // The first gamepad vanished silently. Avoid guessing the master from the
   // browser's single remaining pad. Triggers resting at -1 must not poll.

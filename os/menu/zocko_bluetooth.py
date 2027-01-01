@@ -174,7 +174,8 @@ def device_properties(row):
     mode = interface.get("ReconnectMode")
     return dict(device, UUIDs=sorted(uuids | {HID}),
                 _classic_input=mode in ("none", "host", "device", "any"),
-                _pad_initiates=mode in ("device", "any"))
+                _pad_initiates=mode in ("device", "any"),
+                _no_host_reconnect=mode in ("device", "none"))
 
 
 def classic_controls(p):
@@ -255,21 +256,27 @@ def input_status(address):
         return InputStatus("initializing")
 
 
-def player_links(devices, *, refresh=False):
+def _wireless_player(pad):
+    # A translated Pro controller reports BUS_USB on its virtual node.
+    return pad["bus"] == 5 or bool(pad.get("wireless") and pad.get("proxy"))
+
+
+def player_links(devices, *, refresh=False, pads=None):
     """Match physical controllers by address, never by name, count or index.
 
     A missing key means unknown, None means a pad link without a player.
     Never redial a working controller whose driver omits its address.
     """
-    try:
-        pads = player_slots.snapshot(refresh=refresh)
-    except (OSError, ValueError):
-        return {}, set(), {}
+    if pads is None:
+        try:
+            pads = player_slots.snapshot(refresh=refresh)
+        except (OSError, ValueError):
+            return {}, set(), {}
     # The Pro proxy presents XInput on a virtual USB bus. Match the physical
     # Bluetooth source, keeping it distinct from a genuinely wired player.
     wired = {pad["address"] for pad in pads
              if pad["bus"] == 3 and not pad.get("wireless") and pad.get("address")}
-    wireless = [pad for pad in pads if pad["bus"] == 5 or (pad.get("wireless") and pad.get("proxy"))]
+    wireless = [pad for pad in pads if _wireless_player(pad)]
     unknown = any(not pad.get("address") for pad in wireless)
     links, waiting = {}, {}
     for p in devices:
@@ -393,16 +400,17 @@ def saved(p):
     return bool(p.get("Paired") or p.get("Bonded") or p.get("CablePairing"))
 
 
-def bond_required(p):
-    # Classic HID requires a stored key even when an inexpensive clone
-    # exposes only its name and HID. Keep USB setup and LE/HOG separate.
+def classic_pair(p):
+    # Recovery and direct profile requests are classic only.
     return (kind_of(p) == "pad" and not p.get("CablePairing") and classic_controls(p)
             and not any(str(u).lower() == HOG for u in p.get("UUIDs", ())))
 
 
 def temporary_pad(p):
     # Older agents may omit Bonded. Never infer a failed bond from an ACL.
-    return bool(p.get("Paired") and "Bonded" in p and not p["Bonded"] and bond_required(p))
+    # On LE too, Paired may briefly be true before authentication fails.
+    return bool(p.get("Paired") and "Bonded" in p and not p["Bonded"]
+                and kind_of(p) == "pad" and not p.get("CablePairing"))
 
 
 def selected_wireless(p):
@@ -417,7 +425,7 @@ def restart_pair(p, status):
     # Only an explicit Pair may retire a session-only classic ACL.
     # Do not disturb partial or composite inputs.
     services = {str(u).lower() for u in p.get("UUIDs", ())}
-    return (temporary_pad(p) and p.get("Connected") and p.get("AddressType") == "public"
+    return (temporary_pad(p) and classic_pair(p) and p.get("Connected") and p.get("AddressType") == "public"
             and (p.get("ServicesResolved") or p.get("_classic_input"))
             and HID in services and services <= {HID, PNP}
             and selected_wireless(p) and status == InputStatus("missing"))
@@ -439,6 +447,7 @@ class Controller:
         self.io = transport
         self.adapter = self.pending = self.challenge = None
         self.pair_adapter = None
+        self.resolved_identity = None
         self.pair_error = ""
         self.held_hid = None
         self.devices = {}
@@ -464,6 +473,27 @@ class Controller:
             if reject and denied:
                 denied()
 
+    def agent_cancelled(self):
+        # A cancelled confirmation is not a user's approval, even when a
+        # late Pair reply or a Bonded notification follows the cancellation.
+        confirm = self.challenge and self.challenge[0]["mode"] == "confirm"
+        self.cancel_challenge(False)
+        self.held_hid = None
+        if confirm and self.pending and self.pending[0] in ("pair", "bond"):
+            self._pair_failure("AuthenticationCanceled")
+
+    def _same_target(self, path, address, private_le):
+        peer = self.devices.get(path, {})
+        current = peer.get("Address")
+        if (not current or peer.get("Blocked")
+                or sum(p["Address"] == current for p in self.devices.values()) != 1):
+            return False
+        # A private address may resolve while the original Pair call and
+        # its user confirmation are both outstanding. Pin the first change.
+        if private_le and current != address and not self.resolved_identity:
+            self.resolved_identity = current
+        return current == (self.resolved_identity or address)
+
     def stop_search(self):
         if self.scan_end:
             self.scan_end = 0
@@ -473,6 +503,7 @@ class Controller:
 
     def _close_pairing(self):
         adapter, self.pair_adapter = self.pair_adapter, None
+        self.resolved_identity = None
         if adapter:
             # Retry a lost Set via the idle policy in refresh. BlueZ also
             # has its own PairableTimeout in case the process disappears.
@@ -480,6 +511,7 @@ class Controller:
                 self.io.set(adapter, ADAPTER, "Pairable", False)
 
     def _pair_failure(self, reason):
+        self.cancel_challenge()
         self._finish_hid()
         self.pending = None
         self._close_pairing()
@@ -520,7 +552,7 @@ class Controller:
                   and tree[p][ADAPTER].get("PowerState", "on") == "on"]
         choices = active or adapters
         current = self.adapter if self.adapter in choices else next(iter(choices), None)
-        if (len(active) > 1 and not (self.pending or self.challenge or self.scan_end
+        if (len(active) > 1 and not (self.pending or self.pair_adapter or self.challenge or self.scan_end
                                      or self.usb_end or self.background)):
             # An external dongle may own the bond, even when hci0 is powered.
             # Prefer a live HID connection, then a saved device. Keep ties
@@ -584,17 +616,15 @@ class Controller:
         if self.pending and self.pending[0] in ("pair", "retry"):
             action, path, started, address = self.pending[:4]
             peer = self.devices.get(path, {})
-            if (not powered or peer.get("Blocked") or not peer
-                    or (peer.get("Address") != address and not self.pending[5])):
+            if not powered or not self._same_target(path, address, self.pending[5]):
                 self.pending = None  # never cancel a replacement
-                self.cancel_challenge()
                 self._pair_failure("Changed")
             elif (settle and not self.challenge and self.pending[4] and peer.get("Address") == address
-                  and peer.get("Bonded") and peer.get("Paired") and bond_required(peer)):
+                  and peer.get("Bonded") and peer.get("Paired") and classic_pair(peer)):
                 # The last poll can be the timeout itself. A confirmed bond
                 # on the exact selected pad wins over a missing Pair reply.
                 self._close_pairing()
-                self.pending = ("bond", path, now + 6, address)
+                self.pending = ("bond", path, now + 6, address, False, 0)
             elif now >= started + PAIR_WINDOW or not props.get("Pairable"):
                 self.stop()
                 self._pair_failure("NoReply" if now >= started + PAIR_WINDOW else "Window")
@@ -620,6 +650,17 @@ class Controller:
                 self.message = "Bluetooth verbunden."
                 if incomplete_wireless(peer):
                     self.profiles[address] = MissingInput(float("inf"), discovery=True, action="failed")
+        if self.pending and self.pending[0] == "bond":
+            # BlueZ can replace an LE private address with the identity
+            # address on the same Device1 object. Follow that transition
+            # once, never a different path, a second change or a duplicate.
+            _, path, until, address, private_le, le_until = self.pending
+            device = self.devices.get(path, {})
+            if (not powered or now >= until or not self._same_target(path, address, private_le)
+                    or (self.pair_adapter and not props.get("Pairable")) or kind_of(device) != "pad"):
+                self._pair_failure("Bond")
+            elif device["Address"] != address:
+                self.pending = ("bond", path, until, device["Address"], False, le_until)
         if not settle:
             return
         if self.pending and self.pending[0] == "usb":
@@ -637,7 +678,7 @@ class Controller:
             _, path, until, address = self.pending
             peer = self.devices.get(path, {})
             if (not powered or peer.get("Address") != address or peer.get("Blocked")
-                    or peer.get("AddressType") != "public" or not bond_required(peer)
+                    or peer.get("AddressType") != "public" or not classic_pair(peer)
                     or not selected_wireless(peer) or "Bonded" not in peer or peer["Bonded"]
                     or {str(u).lower() for u in peer.get("UUIDs", ())} - {HID, PNP}
                     or not self._pair_target_free(peer)):
@@ -660,13 +701,11 @@ class Controller:
             # Pair() can finish before BlueZ publishes the final properties.
             # Never initiate a new pairing or trust an unrelated link here.
             job = self.pending
-            _, path, until, address = job
-            device = self.devices.get(path, {})
-            if (not powered or now >= until or device.get("Address") != address
-                    or device.get("Blocked") or kind_of(device) != "pad"):
-                self._pair_failure("Bond")
-            elif device.get("Bonded") or (device.get("Paired") and "Bonded" not in device):
+            path = job[1]
+            device = self.devices[path]
+            if not self.challenge and (device.get("Bonded") or (device.get("Paired") and "Bonded" not in device)):
                 self.pending = None
+                self._close_pairing()
                 try:
                     self._trust_pair(path, device)
                 except Exception:
@@ -739,14 +778,24 @@ class Controller:
             self.background = None
         known = {path: p for path, p in self.devices.items()
                  if p["Address"] not in self.paused and reconnectable(p)}
-        _, wired, waiting = player_links(known.values()) if known else ({}, set(), {})
+        # A player can already be usable while bluetoothd still reports
+        # Connected=false, e.g. across a daemon restart. Check Linux before
+        # paging sleepers, including a forced restore after profile repair.
+        try:
+            offline = any(not p.get("Connected") for p in known.values())
+            pads = player_slots.snapshot(refresh=offline) if known else ()
+        except (OSError, ValueError):
+            return  # Missing evidence is not permission to change a live link.
+        wireless = {pad.get("address") for pad in pads if _wireless_player(pad)}
+        _, wired, waiting = player_links(known.values(), pads=pads)
         # A connected pad with no HID node is already awake. Do not spend
         # its wake window waiting for a scan or for a different sleeping pad.
         profiles, restore = {}, {}
         for p in known.values():
             address = p["Address"]
             deadline = self.restore.get(address, 0)
-            if (deadline > now and address not in wired and p.get("Bonded") and classic_pad(p)
+            if (deadline > now and address not in wired and address not in wireless
+                    and p.get("Bonded") and classic_pad(p)
                     and p.get("AddressType") == "public"
                     and all(str(uuid).lower() in (HID, PNP) for uuid in p.get("UUIDs", ()))
                     and (address in waiting or not p.get("Connected"))):
@@ -806,6 +855,9 @@ class Controller:
             if address in wired:
                 self.retries.pop(address, None)
                 continue
+            if address in wireless:
+                self.retries[address] = (0, now + 4)
+                continue
             if self.background and self.background[0] == path:
                 continue
             if address in connected:
@@ -818,7 +870,11 @@ class Controller:
                     # A deliberate one-shot profile repair can also drop the
                     # ACL. Restore the same bonded pad before its wake timeout.
                     due.append((now, len(order), path))
-                elif deadline <= now:
+                # With a radio pad already in use, avoid repeatedly paging
+                # sleeping peers that do not accept host reconnects (BlueZ
+                # profiles/input/device.c). Incoming links, manual requests
+                # and the explicit restore above are still handled normally.
+                elif deadline <= now and not (wireless and p.get("_no_host_reconnect")):
                     sleeping.append((deadline, path))
         for _, _, path in sorted(due):
             if active >= HID_PARALLEL:
@@ -892,6 +948,12 @@ class Controller:
             profile.action = "reset"
             self.restore[address] = now + HID_TIMEOUT + 3
         else:
+            # A hot-plug can finish after the cached player scan, notably
+            # on a fast DS4 wake. Do not send a redundant profile command
+            # or consume a retry until the missing input is confirmed.
+            if player_links((p,), refresh=True)[2].get(address) != InputStatus("missing"):
+                profile.due = now + HID_DELAYS[0]
+                return False
             # If BlueZ has no handler for the cached remote UUID, use
             # Device1.Connect for the second attempt on HID-only pads.
             # No broad reconnect on authentication failures or timeouts.
@@ -1061,7 +1123,7 @@ class Controller:
         peer = self.devices.get(path, {})
         if (self.held_hid or uuid != HID or not job or job[:2] != ("bond", path)
                 or not peer.get("Connected") or peer.get("Address") != job[3]
-                or peer.get("Blocked") or not bond_required(peer)):
+                or peer.get("Blocked") or self.pair_adapter or not classic_pair(peer)):
             return False
         self.held_hid = (job, min(job[2], time.monotonic() + 1), done, denied)
         return True
@@ -1070,7 +1132,7 @@ class Controller:
         if not self.held_hid:
             return
         (job, deadline, done, denied), self.held_hid = self.held_hid, None
-        _, path, _, address = job
+        _, path, _, address = job[:4]
         if confirmed is job and time.monotonic() < deadline and self._grant_hid(path, address):
             done()
         else:
@@ -1112,6 +1174,17 @@ class Controller:
                        and any(pid == product[1].lower() for _, pid in cable_nodes()))
         else:
             allowed = self.pending and self.pending[:2] == ("pair", path)
+            # BlueZ 5.88 HOG can start its security request after Pair()
+            # replies. Only the exact selected LE peer may show this one
+            # confirmation. No background pairing or automatic acceptance.
+            if (mode == "confirm" and not self.challenge and self.pending
+                    and self.pending[:2] == ("bond", path) and self.pending[5]
+                    and self.pair_adapter == self.adapter and self.powered
+                    and p.get("Connected") and not p.get("Blocked") and kind_of(p) == "pad"
+                    and p.get("Address") == self.pending[3] and time.monotonic() < self.pending[2]):
+                _, _, _, address, private_le, deadline = self.pending
+                self.pending = ("bond", path, deadline, address, private_le, 0)
+                allowed = True
         if self.challenge and self.challenge[0]["mode"] == mode == "display" and self.challenge[1] == path:
             self.challenge = None  # DisplayPasskey repeats as the user types.
         if not allowed or self.challenge or not p:
@@ -1180,7 +1253,9 @@ class Controller:
         device = self.devices[path]
         address = device["Address"]
         private_le = device.get("AddressType") == "random"
-        pad = bond_required(device)
+        le_pad = kind_of(device) == "pad" and (private_le or
+                  any(str(u).lower() == HOG for u in device.get("UUIDs", ())))
+        pad = classic_pair(device)
         job = ("pair", path, started, address, pad, private_le, 0)
         self.pending = job
         self.message = "Kopplung läuft …" if not retried else "Zweiter Kopplungsversuch …"
@@ -1218,30 +1293,39 @@ class Controller:
                 self.message = "Bluetooth ist beschäftigt. ZOCKO versucht die Kopplung erneut …"
                 return
             if self.challenge and self.challenge[0]["mode"] != "display":
-                self.cancel_challenge()
-                self._pair_failure("AuthenticationRejected")
+                if error is None and le_pad and self.challenge[1] == path:
+                    # The LE confirmation and the early Pair reply can be
+                    # delivered in either order. Preserve the unanswered UI.
+                    self.pending = ("bond", path, started + PAIR_WINDOW, address, private_le, 0)
+                else:
+                    self._pair_failure("AuthenticationRejected")
                 return
             self.cancel_challenge(False)
             self.pending = None
-            self._close_pairing()
             if error is not None and code != "AlreadyExists":
                 self._pair_failure(code)
                 return
             try:
                 self.refresh()
                 device = self.devices.get(path, {})
-                if (not self.powered or (not private_le and device.get("Address") != address)
-                        or device.get("Blocked") or not kind_of(device)):
+                if (not self.powered or not self._same_target(path, address, private_le)
+                        or not kind_of(device)):
                     self._pair_failure("Changed")
                     return
                 # Pair() and AlreadyExists can precede the final properties.
                 # Never promote a session-only or cable-only association.
-                if (not private_le and kind_of(device) == "pad"
-                        and (pad or bond_required(device) or wireless_controller(device))
+                if (kind_of(device) == "pad"
                         and not device.get("Bonded") and ("Bonded" in device or not device.get("Paired"))):
-                    self.pending = ("bond", path, now + 6, address)
+                    current = device["Address"]
+                    le = le_pad or any(str(u).lower() == HOG for u in device.get("UUIDs", ()))
+                    deadline = started + PAIR_WINDOW if le and error is None else 0
+                    if not deadline:
+                        self._close_pairing()
+                    until = min(deadline, now + 6) if deadline else now + 6
+                    self.pending = ("bond", path, until, current, private_le and current == address, deadline)
                     self.message = "Warte auf die Bestätigung der dauerhaften Kopplung …"
                     return
+                self._close_pairing()
                 if not (device.get("Paired") or device.get("Bonded")):
                     self._pair_failure("Bond")
                     return
@@ -1372,7 +1456,7 @@ class Controller:
                     if (p.get("Bonded") or (p.get("Paired") and not temporary_pad(p))
                             or not self._pair_target_free(p)):
                         return failure("Controller-Status geändert. Prüfe den Spielerplatz.")
-                elif not self.scan_end or (saved(p) and not (temporary_pad(p) and classic_controls(p)
+                elif not self.scan_end or (saved(p) and not (temporary_pad(p)
                                                              and self._pair_target_free(p))):
                     return failure("Bitte erneut suchen oder ein gekoppeltes Gerät verbinden.")
             elif not saved(p) and not (cmd == "bt-disconnect" and p.get("Connected")):
@@ -1436,8 +1520,7 @@ def register_agent(transport, service):
         @handler("")
         def Cancel(self, sender=None):
             self.check(sender)
-            service.cancel_challenge(False)
-            service.held_hid = None
+            service.agent_cancelled()
 
         def ask(self, sender, path, mode, code, done, error):
             self.check(sender)

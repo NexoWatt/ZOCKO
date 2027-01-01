@@ -348,6 +348,25 @@ def check(browser, source):
     button("players").tap()
     one,two=[button("player:"+p["id"]) for p in players]
     assert 'ABCD1' in one.inner_text() and 'ABCD2' in two.inner_text()
+    # Keep both pads below the menu-navigation threshold. Read the actual
+    # player grid, including simultaneous movements and a late duplicate.
+    page.evaluate("""()=>{
+        const pad=()=>({id:'Pro Controller (Vendor: 1234 Product: 5678)',
+          axes:[0,0],buttons:[],connected:true});
+        window.coopPads=[pad(),pad()];
+        navigator.getGamepads=()=>window.coopPads;
+        window.coopPads[1].axes[0]=-.55;
+    }""")
+    try:
+        two.locator('.bt-held').wait_for()
+        assert not one.locator('.bt-held').is_visible()
+        page.evaluate('window.coopPads[0].axes[0]=.55')
+        one.locator('.bt-held').wait_for()
+        assert two.locator('.bt-held').is_visible()
+        page.evaluate('window.coopPads.shift()')
+        panel.locator('.bt-held:visible').first.wait_for(state='hidden')
+    finally:
+        page.evaluate('()=>{delete navigator.getGamepads;delete window.coopPads}')
     two.tap()
     button("place:1").tap()
     panel.locator('.bt-slot.current:has-text("Controller 1 · Master"):has-text("ABCD2")').wait_for()
