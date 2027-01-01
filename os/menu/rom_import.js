@@ -2,6 +2,7 @@
 const romImport=(()=>{
  const title='Spiele übertragen', back=['os:roms','Zur Auswahl'], space=['os:ota-storage','Speicherplatz'];
  let ticket='';
+ const pc=()=>hub.profile()?.arch==='x86_64';
  const amount=n=>!Number.isFinite(n)?'–':n>=1073741824?
    (n/1073741824).toLocaleString('de-DE',{maximumFractionDigits:2})+' GiB':Math.ceil(n/1048576)+' MiB';
  function panel(heading,info,buttons,extra=''){
@@ -13,10 +14,14 @@ const romImport=(()=>{
    ticket='';
    const status=state?.busy||state?.stage==='ready'?['os:rom-status','Laufender Import']:
       state?.stage&&state.stage!=='idle'?['os:rom-status','Letztes Ergebnis']:null;
-   panel(title,'Spiele direkt vom USB-Laufwerk oder kopiere Spiele in den Datenbereich der Systemkarte. Der Ordner ROMs im Windows-Explorer liegt auf der kleinen Startpartition.',
+   const card=pc()?
+     (state?.cardSource===true?[['os:rom-card','Alte ROMs übernehmen']]:[]):
+     [['os:rom-card','Aus ROMs auf der Karte']];
+   panel(title,pc()?'Kopiere ROMs vom PC oder USB-Stick in den Datenbereich der internen Platte. Alternativ kannst du direkt vom USB-Laufwerk spielen.':
+     'Spiele direkt vom USB-Laufwerk oder kopiere Spiele in den Datenbereich der Systemkarte. Der Ordner ROMs im Windows-Explorer liegt auf der kleinen Startpartition.',
      [...(status?[status]:[]),['os:share','Vom PC im Heimnetz'],['os:rom-drive','USB-Spielespeicher'],['os:rom-usb','Von USB kopieren'],
-     ['os:rom-card','Aus ROMs auf der Karte'],space,['dismiss','Schließen']],
-     '<div class="local-note">Nutze vorher „Speicher erweitern“, falls noch Platz auf der Karte ungenutzt ist. 1,5 GiB bleiben für ZOCKO frei.</div>');
+     ...card,space,['dismiss','Schließen']],
+     '<div class="local-note">Nutze vorher „Speicher erweitern“, falls noch Platz auf dem Laufwerk ungenutzt ist. 1,5 GiB bleiben für ZOCKO frei.</div>');
  }
  function report(r,existing){
    if(r.busy){
@@ -31,9 +36,10 @@ const romImport=(()=>{
    const ready=r.stage==='ready'&&r.token;
    ticket=ready?r.token:'';
    const note=ready?'Die Quelldateien bleiben erhalten. Vorhandene Dateien werden nicht überschrieben. Lass den Datenträger bis zum Abschluss angeschlossen.':
+     r.allVerified&&r.source==='card'&&pc()?'Die Kopien im Datenbereich sind geprüft. Die Originale auf der alten Startpartition bleiben erhalten.':
      r.allVerified&&r.source==='card'?'Alle übernommenen Dateien sind geprüft. Teste deine Spiele und sichere sie separat. Entferne danach bei ausgeschaltetem Pi am PC nur die gesicherten Originale aus ROMs, falls du Platz brauchst.':
      r.skipped?'Vorhandene oder nicht unterstützte Dateien wurden übersprungen. Lass die Originale auf der Quelle.':'';
-   const stats=[['Quelle',r.source==='usb'?'USB-Speicher':'Karte · ROMs'],['Zum Kopieren',r.count+' · '+amount(r.bytes)],
+   const stats=[['Quelle',r.source==='usb'?'USB-Speicher':pc()?'Bisherige Startpartition':'Karte · ROMs'],['Zum Kopieren',r.count+' · '+amount(r.bytes)],
      ['Kopiert und geprüft',String(r.verified)],['Übersprungen',String(r.skipped)]];
    const buttons=ready?[['os:rom-cancel','Abbrechen'],['os:rom-import','Jetzt kopieren']]:
      [...(r.verified?[['os:rom-library','Bibliothek öffnen']]:[]),back,space,['dismiss','Schließen']];
@@ -149,7 +155,8 @@ const romImport=(()=>{
    if(cmd==='rom-library'){close();changePage(1);return refresh().then(()=>render(true))}
    if(cmd==='rom-usb'||cmd==='rom-card'){
      const card=cmd==='rom-card';
-     return panel(card?'Spiele der Startkarte':'Von USB kopieren',
+     return panel(card?(pc()?'Alte ROMs übernehmen':'Spiele der Startkarte'):'Von USB kopieren',
+       card&&pc()?'ZOCKO sucht auf der bisherigen Startpartition nach ROMs und kopiert sie nach Bestätigung in den Datenbereich. Die Originale bleiben erhalten.':
        card?'ZOCKO durchsucht den sichtbaren Ordner ROMs der eingelegten Systemkarte und kopiert ausgewählte Formate in die Datenpartition.':
        'Schließe ein FAT32- oder exFAT-Laufwerk mit einem Ordner ROMs an. Lege jedes Spiel in den Systemordner, zum Beispiel ROMs/snes oder ROMs/ps2. Für Dateien ab 4 GiB brauchst du exFAT.',
        [[card?'os:rom-card-scan':'os:rom-scan','Zum Kopieren suchen'],...(card?[]:[drive]),back],

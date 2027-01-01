@@ -43,11 +43,11 @@ class Publication(unittest.TestCase):
 
     def test_release_layouts(self):
         slots = release.slots
-        pc = ((1, 5120, 12), (5121, 1024, 131), (6145, 1024, 131), (7169, 2047, 131))
+        pc = ((1, 5120, 12), (5121, 5120, 131), (10241, 5120, 131), (15361, 2047, 131))
         pi = ((1, 3072, 12), (3073, 1024, 131), (4097, 1024, 131), (5121, 2047, 131))
         self.assertEqual(slots.image_parts("x86_64"), pc)
         self.assertEqual(slots.image_parts("aarch64"), pi)
-        self.assertEqual(slots.image_bytes("x86_64"), 9 << 30)
+        self.assertEqual(slots.image_bytes("x86_64"), 17 << 30)
         self.assertEqual(slots.image_bytes("aarch64"), 7 << 30)
         large = slots.card_parts(40 * 1024, "aarch64")
         self.assertEqual(large[0], (1, 40960, 12))
@@ -73,24 +73,29 @@ class Publication(unittest.TestCase):
         header[510:512] = b"\x55\xaa"
         header[2047*512:2047*512+32] = slots.marker("x86_64").encode()
         for i, (start, size, kind) in enumerate(parts):
-            struct.pack_into("<B3xII", header, 450+16*i, kind, start*2048, size*2048)
+            struct.pack_into("<B3xB3xII", header, 446+16*i, 128 if i == 0 else 0,
+                             kind, start*2048, size*2048)
         return header
 
     def test_pc_release_rejects_legacy_partition_table(self):
-        # A previous installation can still receive an OTA. Its old 3 GiB
-        # start partition must not be used when building a new PC image.
+        # Existing disks can receive OTA data. A newly published PC image
+        # must have both 5 GiB system partitions, even with a 5 GiB boot area.
         image, _ = self.pc_fixture()
-        old = self.pc_header(release.slots.image_parts("aarch64"))
-        image.write_bytes(subprocess.check_output(["zstd", "-qc"], input=old))
-        with self.assertRaisesRegex(ValueError, "Falsche Partitionsdaten"):
-            release.check_system(self.directory, "x86_64", self.ver)
+        for parts in (release.slots.image_parts("aarch64"),
+                      ((1, 5120, 12), (5121, 1024, 131), (6145, 1024, 131), (7169, 2047, 131))):
+            with self.subTest(parts=parts):
+                image.write_bytes(subprocess.check_output(["zstd", "-qc"], input=self.pc_header(parts)))
+                with self.assertRaisesRegex(ValueError, "Falsche Partitionsdaten"):
+                    release.check_system(self.directory, "x86_64", self.ver)
 
     def test_image_matches_ota(self):
         image, system = self.pc_fixture()
         slots = release.slots
-        # Nine MiB instead of nine GiB. Exercise real streaming decompression.
-        parts = ((1, 5, 12), (6, 1, 131), (7, 1, 131), (8, 1, 131))
-        disk = self.pc_header(parts) + bytearray(8 * slots.MIB)
+        # Seventeen MiB instead of seventeen GiB. Use the real decompressor.
+        parts = ((1, 5, 12), (6, 5, 131), (11, 5, 131), (16, 1, 131))
+        disk = self.pc_header(parts) + bytearray(16 * slots.MIB)
+        data = 16 * slots.MIB
+        disk[data] = 1  # User filesystem begins immediately after the blank slot.
         offset = 6 * slots.MIB
         disk[offset:offset+len(system)] = system
         with patch.object(slots, "image_parts", return_value=parts):
@@ -102,6 +107,14 @@ class Publication(unittest.TestCase):
                 verify(disk[:-1])
             with self.assertRaisesRegex(ValueError, "Fehler beim Entpacken"):
                 verify(disk + b"x")
+            disk[data-1] = 1
+            with self.assertRaisesRegex(ValueError, "Systembereich B ist nicht leer"):
+                verify(disk)
+            disk[data-1] = 0
+            disk[446] = 0
+            with self.assertRaisesRegex(ValueError, "Falsche Partitionsdaten"):
+                verify(disk)
+            disk[446] = 128
             disk[offset+7] = 1
             with self.assertRaisesRegex(ValueError, "Image und OTA-Paket"):
                 verify(disk)

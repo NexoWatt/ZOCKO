@@ -205,7 +205,10 @@ with image.open('rb') as f:
     if src.name=='x86_64':
         assert any(mbr[:440])
         assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
+        assert not (work/'boot/ROMs').exists()
+        assert (work/'boot/ZOCKO.txt').read_text(encoding="utf-8-sig").startswith(f"ZOCKO OS {slots.VERSION} / PC x86-64\n")
     else:
+        assert (work/'boot/ROMs').is_dir()
         assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'
         assert b'dtparam=krnbt=on' in (work/'boot/config.txt').read_bytes().splitlines()
         assert (work/'boot/tryboot.txt').read_bytes()==(work/'boot/config.txt').read_bytes()

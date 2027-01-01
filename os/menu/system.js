@@ -376,7 +376,7 @@ const osSystem=(()=>{
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
      row('os:boost','tune',pc?'LAN &amp; WLAN':'Spiele-Boost',pc?'LAN, WLAN und Internetgeschwindigkeit':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
-     row('os:roms','pad','Spiele übertragen','Vom PC, USB-Stick oder ROMs-Ordner')+
+     row('os:roms','pad','Spiele übertragen',pc?'Vom PC oder USB-Stick in den Datenbereich':'Vom PC, USB-Stick oder ROMs-Ordner')+
      row('os:wifi','wifi','Netzwerk','LAN-Vorrang und WLAN-Reserve')+
      row('os:downloads','download','Downloads','Fortschritt und neue Spiele'),
      row('session:show','play','Laufendes Spiel','Weiterspielen oder beenden')+

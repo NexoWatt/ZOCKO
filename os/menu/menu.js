@@ -335,6 +335,7 @@ function osStorageAmount(bytes){
  return (bytes/factor).toLocaleString('de-DE')+' '+unit;
 }
 function osStorageDialog(data,prefix=''){
+ const pc=hub.profile()?.arch==='x86_64';
  const gib=bytes=>(bytes/1073741824).toLocaleString('de-DE',{maximumFractionDigits:1})+' GiB';
  const row=(name,free,total,olderFree,olderTotal)=>{
    const available=Number.isSafeInteger(free)&&Number.isSafeInteger(total)&&total>0&&free>=0&&free<=total;
@@ -357,9 +358,9 @@ function osStorageDialog(data,prefix=''){
  osCleanup=data.cleanupBytes>0&&Number.isSafeInteger(data.cleanupBytes)&&/^[a-f0-9]{64}$/.test(data.cleanupToken)?
    {token:data.cleanupToken,amount:osStorageAmount(data.cleanupBytes)}:null;
  const details='<section class="os-storage">'+
-   row('Datenpartition für Spiele und Updates',data.freeBytes,data.totalBytes,
+   row(pc?'ROMs, Spiele und Daten':'Datenpartition für Spiele und Updates',data.freeBytes,data.totalBytes,
        Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB',data.total+' GiB')+
-   (Number.isInteger(data.bootFreeMiB)?row('Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
+   (Number.isInteger(data.bootFreeMiB)?row(pc?'Startdateien von ZOCKO OS':'Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
        data.bootFreeMiB+' MiB',data.bootTotalMiB?gib(data.bootTotalMiB*1048576):''):'')+
    '<small>'+esc(expand)+'</small>'+
    (osCleanup?'<small>Unterbrochener Update-Download · '+esc(osCleanup.amount)+' belegter Speicher</small>':'')+
@@ -516,7 +517,7 @@ function osUpdate(cmd){
      data=>osStorageDialog(data,'Teil-Download entfernt ('+osStorageAmount(data.removedBytes)+'). '));
  }
  if(cmd==='ota-expand')return dialog('Speicher erweitern?',
-  'ZOCKO fügt den freien Bereich am Ende der Karte dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für ZOCKO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
+  'ZOCKO fügt den freien Bereich am Ende des Laufwerks dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für ZOCKO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
   [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
  const payload={action:cmd};
  if(['ota-boost-stage','ota-boost-usb-stage','ota-boost-apply','ota-boost-cancel'].includes(cmd)){

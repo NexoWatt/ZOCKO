@@ -252,12 +252,18 @@ class Updates(unittest.TestCase):
 
     def test_fresh_pc_uses_5_gib_while_pi_remains_unchanged(self):
         old=((1,3072,12),(3073,1024,131),(4097,1024,131),(5121,2047,131))
-        pc=((1,5120,12),(5121,1024,131),(6145,1024,131),(7169,2047,131))
+        pc=((1,5120,12),(5121,5120,131),(10241,5120,131),(15361,2047,131))
         self.assertEqual(slots.image_parts("aarch64"),old)
         self.assertEqual(slots.image_bytes("aarch64"),7*1024**3)
         self.assertEqual(slots.image_parts("x86_64"),pc)
-        self.assertEqual(slots.image_bytes("x86_64"),9*1024**3)
+        self.assertEqual(slots.image_bytes("x86_64"),17*1024**3)
         self.assertEqual(slots.card_parts(3072,"x86_64"),old)
+        self.assertEqual(slots.card_parts(5120,"x86_64",1024),
+                         ((1,5120,12),(5121,1024,131),(6145,1024,131),(7169,2047,131)))
+        for fat,arch,slot in ((3072,"x86_64",5120),(3072,"aarch64",5120),(40960,"aarch64",5120),
+                              (5120,"x86_64",4096),(5120,"x86_64",5121)):
+            with self.assertRaises(ValueError):
+                slots.card_parts(fat,arch,slot)
         for size in (3071,3073,4096,5119,5121,8192,40960):
             with self.assertRaises(ValueError):
                 slots.card_parts(size,"x86_64")
@@ -268,13 +274,13 @@ class Updates(unittest.TestCase):
 
     def test_pc_ota_accepts_only_consistent_old_and_new_layouts(self):
         tag=slots.marker("x86_64").encode()
-        for fat in (3072,5120):
-            parts=slots.card_parts(fat,"x86_64")
+        for fat,slot in ((3072,1024),(5120,1024),(5120,5120)):
+            parts=slots.card_parts(fat,"x86_64",slot)
             raw=bytearray(512)
             raw[-2:]=b"\x55\xaa"
             for i,(start,length,kind) in enumerate(parts):
                 struct.pack_into("<B3xII",raw,450+i*16,kind,start*2048,length*2048)
-            sectors=(fat+4096)*2048
+            sectors=(fat+2*slot+2048)*2048
             used=2047*2048
             self.assertEqual(ota.layout(raw,sectors,tag,"x86_64"),(used,used))
             with self.assertRaises(ota.Failure):
@@ -293,6 +299,45 @@ class Updates(unittest.TestCase):
             struct.pack_into("<I",raw,458,(5120 if fat==3072 else 3072)*2048)
             with self.assertRaises(ota.Failure):
                 ota.layout(raw,extended,tag,"x86_64")
+
+    def test_large_pc_rootfs_must_fit_the_actual_target_before_changes(self):
+        gib=1024**3
+        # A signed PC archive can be valid but too big for an older installation.
+        with patch.object(slots,"VERSION",self.v):
+            self.new.unlink()
+            slots.bundle(self.work,self.arch,self.new)
+        def verify_large(z,arch,version):
+            names=validate(z,arch,version)
+            z.getinfo("rootfs").file_size=gib+4096
+            return names
+        validate=slots.validate
+        with self.parts[3].open("r+b") as f:f.truncate(gib)
+        with patch.object(slots,"validate",side_effect=verify_large), \
+             patch.object(ota,"retain_active") as retain,patch.object(ota,"copy_system") as copy:
+            with self.assertRaisesRegex(ota.Failure,"zu groß"):
+                ota.install(self.new,self.v)
+            retain.assert_not_called()
+            copy.assert_not_called()
+        self.assertFalse((self.state/"ready").exists())
+        with self.parts[3].open("r+b") as f:f.truncate(5*gib)
+        ota.check_slot_fit(self.parts[3],gib+4096)
+        with self.assertRaises(ota.Failure):ota.check_slot_fit(self.parts[3],5*gib)
+        with patch.object(ota,"ARCH","aarch64"),self.assertRaises(ota.Failure):
+            ota.check_slot_fit(self.parts[3],gib+4096)
+
+    def test_rollback_size_must_fit_physical_slot(self):
+        gib=1024**3
+        header=bytearray(96)
+        header[:4]=b"hsqs"
+        struct.pack_into("<Q",header,40,gib+123)
+        with self.parts[2].open("wb") as f:
+            f.write(header)
+            f.truncate(gib)
+        with self.assertRaises(ota.Failure):ota.system_size(self.parts[2])
+        with self.parts[2].open("r+b") as f:f.truncate(5*gib)
+        self.assertEqual(ota.system_size(self.parts[2]),gib+4096)
+        with patch.object(ota,"ARCH","aarch64"),self.assertRaises(ota.Failure):
+            ota.system_size(self.parts[2])
 
     def test_windows_large_rom_cards_only_exact_contiguous_pi_layouts(self):
         for size in (3,8,16,40,88,176):

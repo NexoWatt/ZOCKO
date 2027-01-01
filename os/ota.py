@@ -306,9 +306,10 @@ def verify(path,sig,key=KEY):
 def _checked_parts(mbr,sectors,tag,arch):
     check(mbr[510:]==b"\x55\xaa" and tag==slots.marker(arch).encode())
     fat_sectors, = struct.unpack_from("<I", mbr, 458)
-    check(fat_sectors % 2048 == 0)
+    slot_sectors, = struct.unpack_from("<I", mbr, 474)
+    check(fat_sectors % 2048 == 0 and slot_sectors % 2048 == 0)
     try:
-        table = slots.card_parts(fat_sectors // 2048, arch)
+        table = slots.card_parts(fat_sectors // 2048, arch, slot_sectors // 2048)
     except ValueError as exc:
         raise Failure("Unbekannte Aufteilung der Startkarte.") from exc
     for i,(start,size,typ) in enumerate(table):
@@ -556,7 +557,7 @@ def validate_record(record,active):
     version=record["version"]
     check(re.fullmatch(r"(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}",version,re.ASCII)
           and numeric(version)<numeric(slots.VERSION))
-    check(type(record["size"]) is int and 96<record["size"]<slots.PARTS[1][1]*MIB)
+    check(type(record["size"]) is int and 96<record["size"]<slots.image_parts(ARCH)[1][1]*MIB)
     boot=record["boot"]
     required=PI_FILES if ARCH=="aarch64" else ("vmlinuz","initramfs")
     check(type(boot) is dict and len(boot)<=2000 and set(required)<=boot.keys())
@@ -585,10 +586,22 @@ def system_size(part):
     # SquashFS bytes_used excludes mksquashfs's final 4 KiB alignment padding.
     with part.open("rb") as f:
         header=f.read(96)
+        capacity=f.seek(0,os.SEEK_END)
     check(len(header)==96 and header[:4]==b"hsqs")
     used=struct.unpack_from("<Q",header,40)[0]
-    check(96<used<slots.PARTS[1][1]*MIB)
-    return (used+4095)//4096*4096
+    aligned=(used+4095)//4096*4096
+    check(96<used and aligned<=capacity and aligned<slots.image_parts(ARCH)[1][1]*MIB)
+    return aligned
+
+def check_slot_fit(part,size):
+    # devices() already verified at least the original 1 GiB on both slots.
+    # For larger images check this actual destination before invalidating any
+    # rollback record or writing any system or boot file.
+    if size>=slots.PARTS[1][1]*MIB:
+        with part.open("rb") as f:
+            capacity=f.seek(0,os.SEEK_END)
+        check(size<capacity and capacity==slots.image_parts(ARCH)[1][1]*MIB,
+              "Update ist zu groß für die vorhandene Systempartition.")
 
 def system_hash(part,size):
     digest=hashlib.sha256()
@@ -651,6 +664,7 @@ def install(path,version,progress=lambda message:None):
     check(numeric(version)>numeric(slots.VERSION))
     with zipfile.ZipFile(path) as z:
         names=slots.validate(z,ARCH,version)
+        check_slot_fit(parts[slots.SLOTS[target]],z.getinfo("rootfs").file_size)
         if ARCH=="aarch64":
             expected=pi_expected(z)
         free=shutil.disk_usage(BOOT).free

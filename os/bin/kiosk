@@ -6,7 +6,9 @@ xset s off
 xsetroot -solid '#070b13'
 unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
 mkdir -p ZOCKO/Downloads ZOCKO/ROMs .config/zocko .config/retroarch .local/share .cache Downloads
-if [ ! -f .config/zocko/sd.json ]; then
+# The writable home library is always in ZOCKODATA. Advertise the
+# read-only FAT source only on Pi and PC media which have one.
+if [ -d /media/zocko/ROMs ] && [ ! -L /media/zocko/ROMs ] && [ ! -f .config/zocko/sd.json ]; then
   printf '%s\n' '{"folder":"/media/zocko/ROMs"}' > .config/zocko/sd.json
 fi
 if [ ! -e .config/retroarch/retroarch.cfg ]; then

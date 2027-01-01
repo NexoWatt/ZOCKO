@@ -495,7 +495,8 @@ def frontend(text):
  sdPopup=true;
  const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
  const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
- const note='Windows zeigt ROMs auf der Startpartition. „Spiele übertragen“ und ZOCKO/Downloads nutzen den Datenbereich.';
+ const note=hub.profile()?.arch==='x86_64'?'ROMs und installierte Spiele liegen im Datenbereich. Nutze „Spiele übertragen“ für den Import per Heimnetz oder USB.':
+    'Windows zeigt ROMs auf der Startpartition. „Spiele übertragen“ und ZOCKO/Downloads nutzen den Datenbereich.';
  dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:downloads','Downloads'],['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
 }
 function showStarter(){showSD()}
@@ -505,7 +506,7 @@ function showStarter(){showSD()}
     text = text.replace("btn('retro:starter','SD-Starterpaket')+", "")
     text = text.replace("packed?'SD-Starterpaket'", "packed?'Starterspiel'")
     text = text.replace("['retro:starter','ZIP für SD-Karte']", "['retro:card','Spielespeicher']")
-    text = text.replace("const folder='ZOCKO/ROMs/'+s.id+'/';", "const folder='ROMs/'+s.id+'/';")
+    text = text.replace("const folder='ZOCKO/ROMs/'+s.id+'/';", "const folder=(hub.profile()?.arch==='x86_64'?'ZOCKO/ROMs/':'ROMs/')+s.id+'/';")
     text = text.replace("if(isIntegrated(s))options.push(['retro:import:'+s.id,'Intern importieren']);", "")
     text = change(text, "if(host==='linux')options.push(['retro:pick:'+s.id,'Spieleordner öffnen']);",
                   "options.push(['retro:card','Spielespeicher']);")

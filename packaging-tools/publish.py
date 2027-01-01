@@ -171,12 +171,16 @@ def check_desktop(folder, ver):
                     "Abweichender DEB-Installationshelfer")
 
 
-def consume(stream, count, other=None):
+def consume(stream, count, other=None, *, blank=False):
+    require(count >= 0, "Ungültiger Partitionsabstand")
+    zero = bytes(slots.MIB) if blank else None
     while count:
         block = stream.read(min(count, slots.MIB))
         require(block, "Abbild unvollständig")
         if other is not None:
             require(block == other.read(len(block)), "System in Image und OTA-Paket weicht ab")
+        if blank:
+            require(block == zero[:len(block)], "Systembereich B ist nicht leer")
         count -= len(block)
 
 
@@ -205,16 +209,22 @@ def check_system(folder, arch, ver, large=False):
                     and header[2047*512:2047*512+32] == slots.marker(arch).encode(),
                     f"Falsches Startmedium: {image.name}")
             for i, (start, size, kind) in enumerate(parts):
-                require(struct.unpack_from("<B3xII", header, 450+i*16) == (kind, start*2048, size*2048),
+                entry = struct.unpack_from("<B3xB3xII", header, 446+i*16)
+                require(entry == (128 if i == 0 else 0, kind, start*2048, size*2048),
                         f"Falsche Partitionsdaten: {image.name}")
             slot_a = parts[1][0] * slots.MIB
+            slot_b = parts[2][0] * slots.MIB
+            data = parts[3][0] * slots.MIB
             size = z.getinfo("rootfs").file_size
-            require(len(header) <= slot_a < slot_a + size <= image_size,
+            require(len(header) <= slot_a < slot_a + size <= slot_b < data < image_size
+                    and slot_b - slot_a == data - slot_b == parts[1][1] * slots.MIB == parts[2][1] * slots.MIB,
                     f"Ungültige Systemposition: {image.name}")
             consume(stream, slot_a - len(header))
             with z.open("rootfs") as system:
                 consume(stream, size, system)
-            consume(stream, image_size - slot_a - size)
+            consume(stream, slot_b - slot_a - size)
+            consume(stream, data - slot_b, blank=True)
+            consume(stream, image_size - data)
             require(not stream.read(1) and proc.wait() == 0, f"Fehler beim Entpacken: {image.name}")
 
 
@@ -336,9 +346,10 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.12.43 · 5 GiB Startbereich auf PCs**\n\n"
-           "- **Neuinstallation auf PC und AK1** · Das neue PC-Abbild belegt entpackt 9 GiB. Für den Start von USB empfehlen wir einen leeren Stick ab 16 GB. Das Schreiben des Abbilds löscht das gewählte Laufwerk.\n"
-           "- **Updates** · Die beiden Systembereiche A und B bleiben je 1 GiB groß. Bestehende PC-Systeme mit 3 GiB Startbereich können weiter aktualisiert werden. Die Aufteilung auf dem Pi 5 bleibt unverändert.\n"
+        + ("\n\n**ZOCKO OS 0.12.43 · Mehr Platz für Systemupdates auf dem PC**\n\n"
+           "- **Neuinstallation auf PC und AK1** · Für Startdateien, System A und System B sind jeweils 5 GiB reserviert. Das PC-Abbild belegt entpackt 17 GiB. Für den direkten Start von USB empfehlen wir einen leeren Stick ab 32 GB. Das Schreiben des Abbilds löscht das gewählte Laufwerk.\n"
+           "- **Spiele und Daten** · Die vierte Partition nimmt ROMs, installierte Spiele und Spielstände auf. Nach dem direkten Schreiben des Abbilds gibst du den restlichen Platz über **System → Konsole → Speicherplatz → Speicher erweitern** frei.\n"
+           "- **Updates** · System A startet zuerst. Das nächste Update nutzt System B. Bestehende PC-Installationen behalten beim Update ihre Aufteilung. Die Aufteilung auf dem Pi 5 bleibt unverändert.\n"
            "- **Spiele** · ZOCKO Game Engine 1.1 wählt auf dem PC die Grafikeinstellungen für Intel und AMD automatisch. Die signierten Spieldaten werden separat installiert.\n"
            if tag == "v0.12.43" else "")
         + ("\n\n**ZOCKO OS 0.12.42 · ZOCKO Game Engine 1.1**\n\n"

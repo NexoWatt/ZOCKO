@@ -23,6 +23,7 @@ class PrivateImageTest(unittest.TestCase):
         for mod, key, value in (
                 (slots, "PARTS", ((1, 64, 12), (65, 1, 131), (66, 1, 131), (67, 1, 131))),
                 (slots, "PC_FAT_MIB", 80),
+                (slots, "PC_SLOT_MIB", 5),
                 (cores, "PINS", self.pins), (prep, "KEY", self.root / "dummy.pub")):
             change = patch.object(mod, key, value)
             change.start()
@@ -64,7 +65,7 @@ class PrivateImageTest(unittest.TestCase):
             prep.build(src, self.root, self.root / "wrong.img.zst")
         self.assertEqual(src.read_bytes(), b"untouched")
 
-    def fixture(self, arch, preinstall=False):
+    def fixture(self, arch, preinstall=False, format_boot=True):
         files = {"A/initramfs": b"init", "Retro/arch.txt": arch.encode(),
                  "Retro/provenance.json": json.dumps(self.pins).encode(),
                  "ZOCKO.txt": f"ZOCKO OS {slots.VERSION} / Testbild 1\r\n".encode("utf-8-sig")}
@@ -81,12 +82,14 @@ class PrivateImageTest(unittest.TestCase):
             file = tree / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)
-        (tree / "ROMs/n64").mkdir(parents=True)
+        if arch == "aarch64":
+            (tree / "ROMs/n64").mkdir(parents=True)
         fat = self.root / "fat"
         with fat.open("xb") as out:
             out.truncate(slots.image_parts(arch)[0][1] * slots.MIB)
-        sp.run(["mformat", "-i", fat, "-F", "-v", "ZOCKO", "::"], check=True)
-        sp.run(["mcopy", "-i", fat, "-s", *tree.iterdir(), "::/"], check=True)
+        if format_boot:
+            sp.run(["mformat", "-i", fat, "-F", "-v", "ZOCKO", "::"], check=True)
+            sp.run(["mcopy", "-i", fat, "-s", *tree.iterdir(), "::/"], check=True)
         header = bytearray(slots.MIB)
         for i, (start, size, kind) in enumerate(slots.image_parts(arch)):
             struct.pack_into("<B3xB3xII", header, 446 + 16*i, 0 if i else 128,
@@ -102,12 +105,30 @@ class PrivateImageTest(unittest.TestCase):
             struct.pack_into("<I", header, 446 + 16 * 3 + 12, 24 * 2048)
             sp.run(["mke2fs", "-q", "-F", "-t", "ext4", "-L", "ZOCKODATA", datafile], check=True)
             data = datafile.read_bytes()
-        tail = b"A" * slots.MIB + b"B" * slots.MIB + data
+        slot_size = slots.image_parts(arch)[1][1] * slots.MIB
+        tail = b"A" * slot_size + b"B" * slot_size + data
         suffix, codec, _ = prep.FORMATS[arch]
         src = self.root / f"ZOCKO-OS-{slots.VERSION}-{slots.MODELS[arch]}{suffix}"
         with src.open("xb") as out:
             sp.run([codec, "-1", "-c"], input=header + fat.read_bytes() + tail, stdout=out, check=True)
         return src, self.root / ("private" + suffix), header, tail
+
+    @unittest.skipUnless(shutil.which("openssl") and shutil.which("zstd"), "openssl and zstd required")
+    def test_pc_split_preserves_both_large_slots_without_mounting(self):
+        # 80 MiB FAT and 5 MiB per PC slot in the scaled fixture. The Pi
+        # baseline still uses 1 MiB per slot. This split needs no FAT tools.
+        src, _, header, tail = self.fixture("x86_64", format_boot=False)
+        key = self.root / "dummy"
+        sig = Path(str(src) + ".sig")
+        sp.run(["openssl", "genrsa", "-out", key, "2048"], check=True, stderr=sp.DEVNULL)
+        sp.run(["openssl", "rsa", "-in", key, "-pubout", "-out", prep.KEY],
+               check=True, stderr=sp.DEVNULL)
+        sp.run(["openssl", "dgst", "-sha256", "-sign", key, "-out", sig, src], check=True)
+        first, boot, systems, data = prep.unpack(src, "x86_64", self.root)
+        self.assertEqual(first.read_bytes(), header)
+        self.assertEqual(boot.stat().st_size, 80 * slots.MIB)
+        self.assertEqual(systems.stat().st_size, 10 * slots.MIB)
+        self.assertEqual(systems.read_bytes() + data.read_bytes(), tail)
 
     def roundtrip(self, arch, preinstall=False):
         for tool in ("openssl", "mformat", "mcopy", "mmd", prep.FORMATS[arch][1]):
@@ -134,7 +155,8 @@ class PrivateImageTest(unittest.TestCase):
         raw = sp.check_output([prep.FORMATS[arch][1], "-dc", out])
         self.assertEqual(raw[:len(header)], header)
         if preinstall:
-            self.assertEqual(raw[-len(tail):][:2 * slots.MIB], tail[:2 * slots.MIB])
+            both_slots = 2 * slots.image_parts(arch)[1][1] * slots.MIB
+            self.assertEqual(raw[-len(tail):][:both_slots], tail[:both_slots])
             datafile = self.root / "preinstalled.ext4"
             datafile.write_bytes(raw[-24 * slots.MIB:])
             sp.run(["e2fsck", "-fn", datafile], check=True)
@@ -161,7 +183,7 @@ class PrivateImageTest(unittest.TestCase):
         for path in (self.root / "tree").rglob("*"):
             if path.is_file():
                 self.assertEqual(copied[path.relative_to(self.root / "tree").as_posix()], prep.digest(path))
-        self.assertIn("ROMs/n64", copied)
+        self.assertEqual("ROMs/n64" in copied, arch == "aarch64")
         if arch == "aarch64":
             # Reproduce the Pi firmware problem with one mismatched trial-slot DTB.
             bad = self.root / "readback" / "B" / prep.DTBS[0]

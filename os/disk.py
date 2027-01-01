@@ -31,12 +31,16 @@ shutil.copytree(src/'extra-cores',boot/'Retro',ignore=shutil.ignore_patterns('__
 (boot/'Retro'/'arch.txt').write_text(arch+'\n')
 (boot/'Retro'/'Start.cmd').write_text('@echo off\ncd /d "%~dp0"\npy -3 zocko_cores.py\npause\n',newline='\r\n')
 (boot/'BIOS'/'xbox').mkdir(parents=True)
-(boot/'ROMs').mkdir()
-catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
-for s in catalog['systems']:
-    assert s['id'].isalnum() or s['id'].replace('-','').replace('_','').isalnum()
-    (boot/'ROMs'/s['id']).mkdir()
-(boot/'ZOCKO.txt').write_text((src/'KARTE.txt').read_text(),encoding='utf-8-sig',newline='\r\n')
+if arch=='aarch64':
+    (boot/'ROMs').mkdir()
+    catalog=json.loads((root/'usr/share/zocko/linux/catalog.json').read_text())
+    for s in catalog['systems']:
+        assert s['id'].isalnum() or s['id'].replace('-','').replace('_','').isalnum()
+        (boot/'ROMs'/s['id']).mkdir()
+    notes=(src/'KARTE.txt').read_text()
+else:
+    notes=f"ZOCKO OS {slots.VERSION} / PC x86-64\n"+(src/'PC.txt').read_text()
+(boot/'ZOCKO.txt').write_text(notes,encoding='utf-8-sig',newline='\r\n')
 for name in ['Alpine.tsv','GRUB.txt','GPL-3.txt']:
     if (work/name).is_file():shutil.copyfile(work/name,boot/name)
 unit=slots.MIB
