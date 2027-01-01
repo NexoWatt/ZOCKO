@@ -25,7 +25,7 @@ order=[]
 boot='squashfs ext4 vfat nls_cp437 nls_ascii nls_iso8859_1 nls_utf8 sd_mod usb_storage uas xhci_pci xhci_hcd ehci_pci ohci_pci uhci_hcd ahci ata_piix nvme virtio_pci virtio_blk virtio_scsi mmc_block sdhci_pci sdhci_brcmstb sdhci_iproc'
 if arch=='x86_64':
     # Discover NVMe behind Intel VMD and ACPI-attached eMMC before looking for the system disk.
-    boot='vmd '+boot+' sdhci_acpi'
+    boot='vmd '+boot+' sdhci_acpi rtsx_pci_sdmmc rtsx_usb_sdmmc'
 for name in boot.split():
     if name in modules:resolve(modules[name])
 rd=work/'initrd'

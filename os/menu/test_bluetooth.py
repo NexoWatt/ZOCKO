@@ -1208,6 +1208,74 @@ class Reconnect(unittest.TestCase):
         self.tick(1)
         self.assertEqual([x[:2] for x in self.io.pending], [(D,"Connect")])
 
+    def splash_bus(self):
+        self.wireless(Connected=False)
+        active = self.runtime / "zocko-bt-boot/active"
+        active.mkdir(parents=True)
+        dbus = Mock()
+        dbus.DBusException = type("DBusException", (Exception,), {})
+        self.enterContext(patch.dict("sys.modules", {"dbus": dbus}))
+        self.enterContext(patch.object(bt, "BlueZ", return_value=self.io))
+        for name in ("getuid", "geteuid"):
+            self.enterContext(patch.object(bt.os, name, return_value=1000))
+        def wait(seconds):
+            self.now += seconds
+        self.enterContext(patch.object(bt.time, "sleep", side_effect=wait))
+        self.io.objects = Mock(return_value=self.io.tree)
+        self.io.interface = Mock()
+        self.players.reset_mock()
+        return dbus, active
+
+    def test_boot_waits_for_bus_adapter_and_bonds_but_never_retries_connect(self):
+        dbus, _ = self.splash_bus()
+        first, second = Mock(), Mock()
+        dbus.SystemBus.side_effect = [dbus.DBusException(), first, second]
+        self.io.objects.side_effect = [dbus.DBusException(), {},
+            {A: {bt.ADAPTER: dict(Powered=False, PowerState="off-enabling")}},
+            {A: self.io.tree[A]}, self.io.tree, self.io.tree]
+        connect = self.io.interface.return_value.Connect
+        connect.side_effect = dbus.DBusException()
+        bt.boot_wake()
+        self.assertEqual(self.now, 1001.25)
+        self.assertEqual(self.players.call_count, 2)
+        self.io.interface.assert_called_once_with(D, bt.DEVICE)
+        connect.assert_called_once_with(timeout=bt.CONNECT_TIMEOUT)
+        first.close.assert_called_once_with()
+        second.close.assert_called_once_with()
+        self.assertFalse(self.io.calls or self.io.pending)
+
+    def test_boot_missing_adapter_deadline_and_blocked_radio(self):
+        self.splash_bus()
+        self.io.objects.return_value = {}
+        bt.boot_wake()
+        self.assertEqual(self.now, 1002)
+        self.assertEqual(self.io.objects.call_count, 9)
+        for state in ("off-blocked", "on-disabling"):
+            self.io.objects.return_value = {A: {bt.ADAPTER: dict(Powered=False, PowerState=state)}}
+            bt.boot_wake()
+        self.assertEqual(self.now, 1002)
+        self.players.assert_not_called()
+        self.io.interface.assert_not_called()
+
+    def test_boot_rechecks_splash_owner_deadline_and_discovery_before_connect(self):
+        _, active = self.splash_bus()
+        def delayed():
+            self.now += 1.6
+            return self.io.tree
+        self.io.objects.side_effect = delayed
+        bt.boot_wake()
+        busy = {**self.io.tree, "/org/bluez/hci1": {bt.ADAPTER: dict(Discovering=True)}}
+        self.io.objects.side_effect = [self.io.tree, busy]
+        bt.boot_wake()
+        self.io.objects.side_effect = None
+        def yield_to_menu(**kwargs):
+            if active.is_dir():
+                active.rmdir()
+            return []
+        self.players.side_effect = yield_to_menu
+        bt.boot_wake()
+        self.io.interface.assert_not_called()
+
     def test_boot_wake_stale_marker_and_late_power_on(self):
         self.wireless(Connected=False)
         (self.runtime / "zocko-bt-boot/active").mkdir(parents=True)
@@ -1259,6 +1327,39 @@ class Reconnect(unittest.TestCase):
             self.io.pending[-1][2]()
             self.tick(1)
             self.assertEqual(len(self.io.pending),1)
+
+    def test_sleeping_peer_cannot_steal_a_players_short_rejoin_window(self):
+        for stale in (False, True):
+            with self.subTest(stale=stale):
+                self.wireless(Name="ACEGAMER Wireless Controller")
+                other = A + "/dev_01_22_33_44_55_66"
+                self.io.tree[other] = {bt.DEVICE: dict(
+                    self.io.device, Address="01:22:33:44:55:66", Connected=False)}
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.players.return_value = [dict(bus=5, address=MAC, id="a"*32)]
+                self.tick(0)
+                self.now += 5
+                reason = "Timeout" if stale else "Local"
+                self.c.disconnected(D, bt.BLUEZ + ".Reason." + reason)
+                self.c.link_changed(D, False)
+                self.io.device["Connected"] = False
+                if not stale:
+                    self.players.return_value = []
+                self.tick(.08)
+                self.assertFalse(self.io.pending)
+                self.players.return_value = []
+                self.tick(bt.LOCAL_SETTLE)
+                self.assertEqual([x[:2] for x in self.io.pending], [(D, "Connect")])
+                self.io.pending.pop()[2]()
+                self.io.device["Connected"] = True
+                self.c.link_changed(D, True)
+                self.players.return_value = [dict(bus=5, address=MAC, id="a"*32)]
+                self.tick(.1)
+                self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+                self.tick(bt.RADIO_GAP)
+                self.assertEqual([x[:2] for x in self.io.pending], [(other, "Connect")])
+                self.assertFalse(self.io.calls)
 
     def test_acegamer_already_up_at_startup_waits_for_incoming_input(self):
         self.wireless(Name="ACEGAMER Wireless Controller")

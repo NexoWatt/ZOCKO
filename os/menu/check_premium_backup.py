@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
 from check_system import PAGE, URL
+from ui_probe import configure_waits
 import premium_backup
 
 
@@ -30,7 +31,7 @@ def check(browser):
 def _exercise(browser, home):
     assert premium_backup.HOME == home and home != Path.home()
     page = browser.new_page(viewport=dict(width=1280, height=720))
-    page.set_default_timeout(9000)
+    probe = configure_waits(page, timeout=9000)
     errors, requests, writes = [], [], []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -115,7 +116,7 @@ def _exercise(browser, home):
         page.locator('.sel[data-item="demo:lichtspur"]').wait_for()
         pad("a")
         page.locator('#console>canvas').wait_for()
-        page.wait_for_function("""() => {
+        probe("""() => {
             const c=document.querySelector('#console>canvas');
             const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
             return new Set(new Uint32Array(pixels.buffer)).size>=3;
@@ -125,7 +126,7 @@ def _exercise(browser, home):
         # Lichtspur records two bytes per move on its own undo stack. Wait
         # for PREV to observe release too, otherwise an immediate pause
         # can freeze the first press and the next tap is interpreted as held.
-        page.wait_for_function("""n=>{
+        probe("""n=>{
             const m=window.playingGB.memory.memoryBytes;
             return m[0xc004]===2*n && m[0xc005]===0;
         }""", arg=n)

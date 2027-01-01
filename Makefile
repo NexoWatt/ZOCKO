@@ -97,6 +97,7 @@ test: ui
 	python3 -B os/menu/check.py .
 	python3 -B os/menu/test_player_slots.py
 	node os/menu/test_players.js
+	node os/menu/test_menu_input.js
 	python3 -B os/menu/test_pad_measure.py
 	python3 -B os/menu/test_audio_output.py
 	python3 -B os/extra-cores/test_cores.py
@@ -203,7 +204,7 @@ test: ui
 	python3 -B os/steam/test_arm_steam.py
 	python3 -B packaging-tools/test_ci_inputs.py
 
-test-java:
+test-java: ui
 	@set -e; temp=$$(mktemp -d); trap 'rm -rf -- "$$temp"' EXIT; \
 	src=android/src/org/zocko/launcher; tests=android/tests/org/zocko/launcher; \
 	javac -encoding UTF-8 -d "$$temp" $$src/AndroidAppPolicy.java $$tests/AndroidAppPolicyTest.java $$src/CoverFiles.java $$tests/CoverFilesTest.java $$src/PadState.java $$src/StreamPolicy.java $$src/BrowserPolicy.java $$src/BrowserTransfer.java $$src/GameIO.java $$src/WinPackage.java $$src/WinImport.java $$tests/PadStateTest.java $$tests/StreamPolicyTest.java $$tests/BrowserPolicyTest.java $$tests/WinPackageTest.java $$tests/GameIOTest.java; \
@@ -283,14 +284,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.46.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.47.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.46_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.47_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.46.zip --verify
+	python3 dist/ZOCKO-0.12.47.zip --verify

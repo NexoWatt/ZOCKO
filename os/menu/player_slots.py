@@ -383,11 +383,15 @@ def _resolve(pads, seats, order, choice, manual=False):
         active[index] = key
         order.remove(key)
         order.insert(0 if index == 0 else len(order), key)
-        if active[0] is None:
+        if active[0] is None and len(connected) > 1:
             first = next(k for k in order if k in connected and allowed(k, 0))
             active[active.index(first)] = None
             active[0] = first
         seats[:] = active
+        if active[0] is None:
+            # The sole controller temporarily drives the menu. Preserve
+            # its chosen seat for when a second controller comes online.
+            active[0], active[index] = key, None
     for pad in pads:
         key = pad["id"]
         pad.update(preferred=seats.index(key) + 1 if key in seats else 0,

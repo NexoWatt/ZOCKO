@@ -1017,6 +1017,7 @@ class Controller:
         due = []
         sleeping = []
         rejoin = []
+        settling = False
         order = {a: i for i, a in enumerate(self.connected_pads)}
         for path, p in known.items():
             address = p["Address"]
@@ -1024,6 +1025,15 @@ class Controller:
                 self.retries.pop(address, None)
                 self.dropped.pop(address, None)
                 continue
+            # A stale evdev node or local teardown can outlive the radio
+            # link. A normal page to a sleeping pad can then take longer
+            # than the whole rejoin window. Reserve just this short window
+            # for a known player, without delaying a fresh advertisement.
+            drop = self.dropped.get(address)
+            if (drop and drop.player and drop.retry_until > now and address not in connected
+                    and address not in self.auth_failed and not (wireless - {address} and p.get("_no_host_reconnect"))
+                    and (address in wireless or now < drop.retry_after)):
+                settling = True
             if address in wireless or None in wireless:
                 self.retries[address] = (0, now + 4)
                 continue
@@ -1044,7 +1054,6 @@ class Controller:
                 # profiles/input/device.c). Incoming links, manual requests
                 # and the explicit restore above are still handled normally.
                 elif address not in self.auth_failed and not (wireless and p.get("_no_host_reconnect")):
-                    drop = self.dropped.get(address)
                     if drop and drop.retry_until > now and (not wireless or drop.player):
                         if now < drop.retry_after:
                             continue
@@ -1069,7 +1078,7 @@ class Controller:
             elif self._profile_request(path, p, profiles[address], now):
                 active += 1
         if (self.background or active or self.scan_end or self.usb_end or self.discovering
-                or (not rejoin and (not sleeping or now < self.next_attempt
+                or (not rejoin and (not sleeping or (settling and min(sleeping)[0]) or now < self.next_attempt
                                     or (now - self.started < 4 and not self.advertised)))):
             return
         path = min(rejoin or sleeping)[-1]
@@ -1966,6 +1975,8 @@ class Bluetooth:
 
 def boot_target(tree, pads):
     """One trusted pad only. No search, pairing, adapter change or profile reset."""
+    if any(row.get(ADAPTER, {}).get("Discovering") for row in tree.values()):
+        return
     peers = []
     for path, row in tree.items():
         if DEVICE not in row:
@@ -1974,7 +1985,7 @@ def boot_target(tree, pads):
         if not radio.get("Powered") or radio.get("PowerState", "on") != "on":
             continue
         peer = device_properties(row)
-        if radio.get("Discovering") or (peer.get("Connected") and kind_of(peer) == "pad"):
+        if peer.get("Connected") and kind_of(peer) == "pad":
             return
         address = str(peer.get("Address", ""))
         if (peer.get("Bonded") and reconnectable(peer) and ADDRESS.fullmatch(address)
@@ -1986,15 +1997,48 @@ def boot_target(tree, pads):
 
 
 def boot_wake():
-    if os.getuid() != 1000 or os.geteuid() != 1000 or not (RUNTIME / "zocko-bt-boot/active").is_dir():
+    active = RUNTIME / "zocko-bt-boot/active"
+    if os.getuid() != 1000 or os.geteuid() != 1000 or not active.is_dir():
         return
     import dbus
     bus = None
+    started = time.monotonic()
     try:
-        bus = dbus.SystemBus(private=True)
-        io = BlueZ(bus, dbus)
-        peer = boot_target(io.objects(), player_slots.snapshot(refresh=True))
-        if peer and peer == boot_target(io.objects(), player_slots.snapshot(refresh=True)):
+        # X can win the race with bluetoothd, USB firmware and AutoEnable.
+        # Retry only read-only readiness checks for up to two seconds.
+        for attempt in range(9):
+            if attempt:
+                if time.monotonic() - started > 1.75:
+                    return
+                time.sleep(.25)
+                if not active.is_dir():
+                    return
+            try:
+                if bus is None:
+                    bus = dbus.SystemBus(private=True)
+                    bus.set_exit_on_disconnect(False)
+                    io = BlueZ(bus, dbus)
+                tree = io.objects()
+            except (dbus.DBusException, OSError):
+                if bus is not None:
+                    bus.close()
+                    bus = None
+                continue
+            radios = [row[ADAPTER] for row in tree.values() if ADAPTER in row]
+            if any(r.get("Discovering") for r in radios):
+                return
+            if radios and all(r.get("PowerState") in ("off-blocked", "on-disabling") for r in radios):
+                return
+            if (any(r.get("Powered") and r.get("PowerState", "on") == "on" for r in radios)
+                    and any(DEVICE in row for row in tree.values())):
+                break
+        else:
+            return
+        # Never retry Connect. Reserve its full timeout plus a margin inside
+        # the kiosk's 16-second watchdog, even after a slow D-Bus response.
+        peer = boot_target(tree, player_slots.snapshot(refresh=True))
+        if (peer and peer == boot_target(io.objects(), player_slots.snapshot(refresh=True))
+                and active.is_dir() and time.monotonic() - started <= 15 - CONNECT_TIMEOUT):
             io.interface(peer, DEVICE).Connect(timeout=CONNECT_TIMEOUT)
     except (dbus.DBusException, OSError, ValueError):
         pass  # The kiosk retries with the current adapter and player inventory.

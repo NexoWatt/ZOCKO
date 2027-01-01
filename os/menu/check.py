@@ -432,12 +432,13 @@ def enter_remote_address(page, pad, address):
 
 def browser(server, service, executable, launch):
     from playwright.sync_api import sync_playwright
+    from ui_probe import configure_waits
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=executable)
         page = browser.new_page(viewport={"width": 960, "height": 520}, has_touch=True)
         # The first-run flow is exercised separately in check_bluetooth.py.
         page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
-        page.set_default_timeout(18000)
+        probe = configure_waits(page, timeout=18000)
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.route("https://**", lambda r: r.abort())
@@ -486,7 +487,7 @@ def browser(server, service, executable, launch):
         popup("browser:keys")
         assert not page.locator(".web-keypad").is_visible()
         popup("browser:resume")
-        page.wait_for_function("() => !document.querySelector('#browser-url') || document.querySelector('.web-controls small').textContent")
+        probe("() => !document.querySelector('#browser-url') || document.querySelector('.web-controls small').textContent")
         if page.locator("#browser-url").count():
             popup("dismiss")
         assert [c.args[0] for c in service.call_args_list if c.args[0]["action"]=="web-resume"] == [{"action":"web-resume"}]
@@ -729,7 +730,7 @@ def browser(server, service, executable, launch):
         assert not (inbox.parent/"ROMs"/"nes"/"Testflug.nes").exists()
         assert "KiB" in page.locator('#os-downloads .dl-list').inner_text()
         partial.rename(inbox/"Testflug.nes")
-        page.wait_for_function("""() => document.querySelector('#os-downloads')?.innerText.includes('In der Bibliothek')""")
+        probe("""() => document.querySelector('#os-downloads')?.innerText.includes('In der Bibliothek')""")
         popup("os:downloads-library")
         page.locator('main').get_by_text('Testflug', exact=True).first.wait_for()
         tap("page:4")

@@ -346,6 +346,16 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.47 · HDMI, Controller und Gerätetreiber**\n\n"
+           "- **PC und Pi 5** · Aktualisiere unter **System → Konsole → Softwareupdate → Beta**. Bestehende Installationen brauchen keine neue ISO.\n"
+           "- **Bluetooth** · Bereits gekoppelte und freigegebene Pads normal einschalten. ZOCKO wartet beim Start kurz auf den Funkadapter und gibt einem gerade verlorenen Spieler Vorrang vor schlafenden Pads.\n"
+           "- **Spielerplätze** · Ein einzelnes Pad bedient das Menü und behält seinen gewählten Platz für den Mehrspielermodus. Der Browser prüft die Belegung nach einem Gerätewechsel erneut.\n"
+           "- **HDMI am PC** · Bei internen Soundkarten mit aktivem Analogprofil kann ZOCKO den digitalen Ausgang aktivieren. Fernseher vor dem PC einschalten und unter **System → Geräte → Tonausgabe** HDMI wählen und den Testton prüfen.\n"
+           "- **Start und Steuerung** · Bei einem einzelnen passenden HDMI-Fernseher bevorzugt das PC-Menü 1080p mit 60 Hz. Früheres Standbild und schnellere Wiederholung bei gehaltenen Richtungstasten am PC. Bei niedriger Bildrate prüft das aktive Konsolenmenü Tastendrücke auch zwischen zwei Bildern.\n"
+           "- **Geräte** · Zusätzliche Firmware für Bluetooth, WLAN und LAN. Der PC erhält außerdem Firmware für ältere Radeon-Grafik und Cirrus-Audio sowie frühe Unterstützung für Realtek-Kartenleser.\n"
+           "- **Xbox Cloud** · Die Zeigersteuerung erkennt auch nachträglich eingeblendete Cookie-Fenster. Du triffst die Auswahl selbst.\n"
+           "- **Teststand** · Die Wiederverbindung wurde mit simulierten Controllern geprüft. Die Unterstützung einzelner Adapter und Controller hängt vom Modell ab.\n"
+           if tag == "v0.12.47" else "")
         + ("\n\n**ZOCKO OS 0.12.46 · PC-Grafik, Controller und HDMI**\n\n"
            "- **AK1 und PC** · Öffne **System → Softwareupdate** und wähle den Beta-Kanal. Für ein bereits installiertes ZOCKO OS ist keine Neuinstallation nötig.\n"
            "- **Grafikeinstellungen** · Teste unter **System → Konsole** eine 3D-Szene in 1080p oder 720p. Prüfe den Renderer, teste unterstützte HDMI-Modi und wähle Spielprofile.\n"

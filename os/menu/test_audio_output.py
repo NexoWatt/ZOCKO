@@ -109,6 +109,160 @@ class AudioTests(unittest.TestCase):
         self.assertTrue(self.status()["muted"])
         self.assertFalse(any(c.args[0].startswith("set-") for c in self.pactl.call_args_list))
 
+    def pc_card(self, *, status="available", fail=False):
+        prefix = "pci-0000_00_0e.0"
+        capture = "+input:analog-stereo"
+        analog = "output:analog-stereo" + capture
+        hdmi = "output:hdmi-stereo-extra1" + capture
+        speaker, tv = "analog-output-speaker", "hdmi-output-1"
+        card = dict(name="alsa_card." + prefix, active_profile=analog, owner_module="17",
+                    profiles={p:dict(available=True) for p in (analog,hdmi,"output:hdmi-stereo-extra1")},
+                    ports={speaker:dict(availability="availability unknown", profiles=[analog]),
+                           tv:dict(availability=status, profiles=["output:hdmi-stereo-extra1",hdmi])})
+        self.cards = [card]
+        def output(profile, port):
+            device = "alsa_output." + prefix + "." + profile[7:].split("+")[0]
+            row = sink(device, "Interner Ton")
+            row.update(owner_module=17, active_port=port,
+                       ports=[dict(name=port, availability=card["ports"][port]["availability"])])
+            return row
+        self.speakers, self.monitor = output(analog,speaker), output(hdmi,tv)
+        self.sinks = [self.speakers]
+        self.default = self.speakers["name"]
+        def pulse(*args):
+            if args[0] == "set-card-profile":
+                self.assertEqual(args[1], card["name"])
+                self.assertIn(args[2], (analog,hdmi))
+                card["active_profile"] = args[2]
+                self.sinks = [s for s in self.sinks if s.get("owner_module")!=17]
+                if args[2] == analog:
+                    self.sinks.append(self.speakers)
+                elif not fail:
+                    self.sinks.append(self.monitor)
+                return ""
+            return self.pulse(*args)
+        self.pactl.side_effect = pulse
+        return card
+
+    def test_pc_available_hdmi_activates_from_analog_and_preserves_input(self):
+        card = self.pc_card()
+        self.assertTrue(audio.startup())
+        self.assertEqual(card["active_profile"], "output:hdmi-stereo-extra1+input:analog-stereo")
+        self.assertEqual(self.default, self.monitor["name"])
+        self.assertFalse(audio.PREFERENCE.exists())
+        self.assertTrue(audio.request({"action":"audio-test"})["ok"])
+        self.assertIn("--device="+self.monitor["name"], self.run.call_args.args)
+        back = next(o for o in self.status()["outputs"] if not o["hdmi"])
+        self.assertTrue(audio.request(dict(action="audio-select", id=back["id"]))["ok"])
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.default, self.speakers["name"])
+
+    def test_pc_inactive_hdmi_stays_selectable_after_test_tone(self):
+        self.pc_card()
+        before = self.status()["outputs"]
+        self.assertTrue(any(out["hdmi"] for out in before))
+        after = audio.request(dict(action="audio-test"))
+        self.assertEqual(before, after["outputs"])
+        self.assertEqual(self.default, self.speakers["name"])
+        self.speakers["mute"] = True
+        self.assertEqual(before, audio.request(dict(action="audio-test"))["outputs"])
+
+    def test_pc_second_hdmi_only_if_first_is_clearly_disconnected(self):
+        for state in ("availability unknown", "available", "not available"):
+            with self.subTest(state=state):
+                card = self.pc_card()
+                old = "output:hdmi-stereo+input:analog-stereo"
+                card["active_profile"] = old
+                card["profiles"][old] = dict(available=state != "not available")
+                card["ports"]["hdmi-output-0"] = dict(availability=state, profiles=[old])
+                self.default = self.monitor["name"].replace("-extra1", "")
+                self.sinks = [dict(self.monitor, name=self.default, active_port="hdmi-output-0",
+                                   ports=[dict(name="hdmi-output-0", availability=state)])]
+                self.assertTrue(audio.startup())
+                if state == "not available":
+                    self.assertEqual(self.default, self.monitor["name"])
+                    self.assertEqual(card["active_profile"], "output:hdmi-stereo-extra1+input:analog-stereo")
+                else:
+                    self.assertEqual(card["active_profile"], old)
+
+    def test_pc_explicit_selection_restores_an_inactive_hdmi_after_reboot(self):
+        for attempt in range(2):
+            card = self.pc_card(status="availability unknown")
+            self.sinks.append(self.usb)
+            self.default = self.usb["name"]
+            state = self.status()
+            self.assertNotIn("pci-",str(state))
+            self.assertEqual(self.default,self.usb["name"])
+            self.assertTrue(card["active_profile"].startswith("output:analog-"))
+            tv, = [o for o in state["outputs"] if o["hdmi"]]
+            if not attempt:
+                self.assertTrue(audio.request(dict(action="audio-select",id=tv["id"]))["ok"])
+                self.assertEqual(audio.PREFERENCE.read_text(),tv["id"])
+            else:
+                self.assertTrue(audio.startup())
+            self.assertEqual(self.default, self.monitor["name"])
+
+    def test_pc_leaves_unavailable_ambiguous_and_in_use_profiles_alone(self):
+        for reason in ("not available", "availability unknown", "mute", "usb", "saved",
+                       "running", "headphones", "multiple", "microphone", "invalid", "stale"):
+            with self.subTest(reason=reason):
+                card = self.pc_card()
+                audio.PREFERENCE.unlink(missing_ok=True)
+                self.pactl.reset_mock()
+                port = card["ports"]["hdmi-output-1"]
+                if reason in ("not available","availability unknown"):
+                    port["availability"]=reason
+                elif reason=="mute":
+                    self.speakers["mute"]=True
+                elif reason=="usb":
+                    self.sinks.append(self.usb)
+                    self.default=self.usb["name"]
+                elif reason=="saved":
+                    audio._remember(audio._token(self.default))
+                elif reason=="running":
+                    self.speakers["state"]="RUNNING"
+                elif reason=="headphones":
+                    self.speakers["active_port"]="analog-output-headphones"
+                elif reason=="multiple":
+                    profile = "output:hdmi-stereo+input:analog-stereo"
+                    card["profiles"][profile] = dict(available=True)
+                    card["ports"]["hdmi-output-0"]=dict(availability="available",profiles=[profile])
+                elif reason=="microphone":
+                    port["profiles"]=port["profiles"][:1]
+                elif reason=="invalid":
+                    card["name"] += " --device"
+                elif reason=="stale":
+                    tv, = [o for o in self.status()["outputs"] if o["hdmi"]]
+                    port["availability"]="not available"
+                    self.assertFalse(audio.request(dict(action="audio-select", id=tv["id"]))["ok"])
+                self.assertTrue(audio.startup())
+                self.assertFalse(any(c.args[0].startswith("set-") for c in self.pactl.call_args_list))
+
+    def test_pc_failed_or_mismatched_transition_restores_analog(self):
+        for broken in ("absent", "wrong port", "replacement"):
+            card = self.pc_card(fail=broken=="absent")
+            if broken == "wrong port":
+                self.monitor["active_port"]="hdmi-output-0"
+            if broken == "replacement":
+                self.monitor["owner_module"]=19
+            tv, = [o for o in self.status()["outputs"] if o["hdmi"]]
+            self.assertFalse(audio.request(dict(action="audio-select",id=tv["id"]))["ok"])
+            self.assertTrue(card["active_profile"].startswith("output:analog-"))
+            self.assertEqual(self.default, self.speakers["name"])
+            self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_pc_late_profile_is_rechecked_before_start_sound(self):
+        card = self.pc_card(status="not available")
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.default,self.speakers["name"])
+        card["ports"]["hdmi-output-1"]["availability"]="available"
+        self.monitor["ports"][0]["availability"]="available"
+        with patch.object(audio.time,"monotonic",return_value=100), patch.object(audio.sp,"run") as play:
+            self.assertTrue(audio.intro(101.6))
+        play.assert_called_once()
+        self.assertIn("--device="+self.monitor["name"], play.call_args.args[0])
+        self.assertEqual(self.default, self.monitor["name"])
+
     def test_pc_delayed_hdmi_gets_one_continuous_stream_with_silent_lead(self):
         audio._remember(self.status()["outputs"][1]["id"])
         self.sinks.pop()

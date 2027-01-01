@@ -1,10 +1,14 @@
 """Offline checks for a standalone preview and simulated native GitHub release events."""
 from pathlib import Path
 import os
+import sys
 import xml.etree.ElementTree as ET
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "os/menu"))
+from ui_probe import configure_waits
+
 url = (root / 'web/index.html').as_uri()
 # Exercise the generated UI as shipped, with newer mock replies on every release.
 manifest = ET.parse(root / 'android/AndroidManifest.xml').getroot()
@@ -23,13 +27,13 @@ with sync_playwright() as pw:
     assert nojs.evaluate("Array.from(document.querySelectorAll('#file-preview img')).every(i=>i.complete&&i.naturalWidth>100)")
     nojs.close()
     page = browser.new_page(viewport={'width':858,'height':390},has_touch=True)
-    page.set_default_timeout(3700)
+    probe = configure_waits(page, timeout=3700)
     errors = []
     page.on('pageerror',lambda err:errors.append(str(err)))
     def tap(key):
         page.locator('[data-action="'+key+'"]').first.tap()
     def expect(phrase):
-        page.wait_for_function("phrase=>document.querySelector('#popup').innerText.includes(phrase)",arg=phrase)
+        probe("phrase=>document.querySelector('#popup').innerText.includes(phrase)",arg=phrase)
     page.goto(url)
     assert page.locator('#file-preview').count()==0
     tap('page:3')

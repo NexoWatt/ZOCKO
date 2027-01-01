@@ -235,17 +235,27 @@
     return Math.min(innerWidth,box.right)-Math.max(0,box.left) >= 8 &&
       Math.min(innerHeight,box.bottom)-Math.max(0,box.top) >= 8;
   }
-  let bannerObserver;
+  let bannerObserver, bannerParents;
   function hasDialog() {
     bannerObserver.disconnect();
+    bannerParents = new WeakSet();
     for (const el of document.querySelectorAll(candidates)) {
       if (el.matches(consent)) {
-        // Watch style changes only here. Fixed children can be visible even
-        // when their wrapper has zero height. Never focus or choose a button.
+        // Fixed children can be visible even when the holder has zero height.
         bannerObserver.observe(el, {subtree:true,childList:true,attributes:true,
           attributeFilter:['class','style','disabled','aria-disabled','hidden','inert','aria-hidden']});
-        if (el instanceof HTMLIFrameElement && visible(el)) return true;
-        for (const control of el.querySelectorAll(choice)) if (visible(control)) return true;
+        const controls = el instanceof HTMLIFrameElement ? [el] : el.querySelectorAll(choice);
+        if (controls.length) {
+          // Xbox can show the entire banner by changing only an outer wrapper.
+          // Watch those elements individually, never the catalogue subtree.
+          for (let parent = el.parentElement; parent && !bannerParents.has(parent); parent = parent.parentElement) {
+            if (parent.matches(consent)) continue; // Preserve the holder's subtree observer.
+            bannerParents.add(parent);
+            bannerObserver.observe(parent, {attributes:true,
+              attributeFilter:['class','style','hidden','inert','aria-hidden']});
+          }
+        }
+        for (const control of controls) if (visible(control)) return true;
       }
       // Ignore inactive overlays, chat and game UI that do not own focus.
       if (el.matches(modal) && (el.matches(':modal,[aria-modal="true"]') ||
@@ -288,7 +298,8 @@
     });
     for (const name of ['transitionend','animationend'])
       window.addEventListener(name, event => {
-        if (event.target instanceof Element && event.target.closest(candidates)) schedule();
+        if (event.target instanceof Element && (bannerParents?.has(event.target) ||
+            event.target.closest(candidates))) schedule();
       }, true);
     // Chromium can leave the foreground document with no focused frame
     // after an embedded sign-in is removed. Never focus a control, switch

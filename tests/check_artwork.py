@@ -12,6 +12,9 @@ from unittest.mock import Mock, patch
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "os/menu"))
+from ui_probe import configure_waits
+
 sys.path.insert(0, str(ROOT / 'packaging-tools'))
 import covers
 
@@ -69,7 +72,7 @@ with sync_playwright() as pw:
     path = os.getenv('ZOCKO_CHROMIUM')
     b = pw.chromium.launch(**({'executable_path': path} if path else {}))
     p = b.new_page(viewport={'width': 960, 'height': 480}, has_touch=True)
-    p.set_default_timeout(3900)
+    probe = configure_waits(p, timeout=3900)
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
     jpeg = p.evaluate("""() => {const c=document.createElement('canvas');
@@ -110,7 +113,7 @@ with sync_playwright() as pw:
     check('#rom-grid', store)
     select(1)
     check('#book-grid', library)
-    p.wait_for_function('''() => {
+    probe('''() => {
         const images = [...document.querySelectorAll('#book-grid [data-item^="demo:"] img.game-photo, #book-grid [data-item="jet"] img.game-photo')];
         return images.length===19 && images.every(img => img.complete && img.naturalWidth>0)
     }''',timeout=8000)

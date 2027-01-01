@@ -110,7 +110,7 @@ class Session(unittest.TestCase):
         self.current = "0xab"
         self.changes = []
         self.alter = lambda s: s
-        self.fail = None
+        self.inject_fault = None
         self.restored = threading.Event()
 
     def cancel(self):
@@ -124,22 +124,22 @@ class Session(unittest.TestCase):
         self.assertTrue(kwargs["check"])
         self.assertLessEqual(kwargs["timeout"], 1)
         if command[1:] == ("--query", "--verbose"):
-            if self.fail == "read":
+            if self.inject_fault == "read":
                 raise OSError()
             return SimpleNamespace(stdout=self.alter(output(self.current)).encode())
         dry = "--dryrun" in command
         self.assertEqual(command[2 if dry else 1:-1], ("--output", "HDMI-1", "--mode"))
         self.assertIn(command[-1], ("0xab", "0xc1", "0xd0", "0xd1"))
-        if dry and self.fail == "dry":
+        if dry and self.inject_fault == "dry":
             raise sp.CalledProcessError(1, command)
         if not dry:
             self.assertTrue(hdmi._trial.timer.is_alive() or self.changes)
             self.changes.append(command[-1])
-            if not self.fail == "noop":
+            if not self.inject_fault == "noop":
                 self.current = command[-1]
             if self.current == "0xab":
                 self.restored.set()
-            elif self.fail == "timeout":
+            elif self.inject_fault == "timeout":
                 raise sp.TimeoutExpired(command, 1)
         return SimpleNamespace(stdout=b"")
 
@@ -162,6 +162,44 @@ class Session(unittest.TestCase):
                 self.assertFalse(hdmi.request(TEST)["ok"])
                 self.assertFalse(hdmi.request(LOW)["ok"])
         self.process.assert_not_called()
+
+    def test_pc_default_keeps_existing_full_hd_and_skips_pi(self):
+        self.assertFalse(hdmi.pc_default())
+        self.process.assert_not_called()
+        hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
+        for current in ("0xc1", "0xc0"):
+            self.current = current
+            self.assertTrue(hdmi.pc_default())
+        self.assertEqual(self.changes, [])
+        self.assertIsNone(hdmi._trial)
+
+    def test_pc_defaults_to_full_hd_with_session_restore_and_optional_720p(self):
+        hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
+        for res, rate in (("1280x720","60.00"), ("1920x1080","50.00"), ("3840x2160","30.00"),
+                          ("2560x1440","60.00")):
+            with self.subTest(res=res):
+                self.alter = lambda s: output(self.current, res=res, hz=rate, low=(res!="1280x720"))
+                self.assertTrue(hdmi.pc_default())
+                state = hdmi.request(STATUS)
+                self.assertEqual(state["target"], "1920 × 1080 · 60 Hz")
+                self.assertEqual(state["state"], "kept")
+                self.assertEqual(state["targets"], {"720p":60})
+                self.assertFalse(hdmi.pc_default())
+                self.assertTrue(hdmi.request({"action":"hdmi-restore","id":state["id"]})["ok"])
+                self.assertEqual(self.current, "0xab")
+
+    def test_pc_default_excludes_unverified_outputs_and_restores_failed_link(self):
+        hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
+        for sample in (output(hz="120.00"), output(res="3440x1440"), output(connector="DP-1"),
+                       output().replace("disconnected", "connected"), output().replace("Good","Bad"),
+                       output().replace("EDID:", "missing:"), output().replace("59.94Hz", "60.00Hz")):
+            self.alter = lambda s: sample
+            self.assertFalse(hdmi.pc_default())
+        self.assertEqual(self.changes, [])
+        self.alter = lambda s: s if self.current == "0xab" else s.replace("Good","Bad")
+        self.assertFalse(hdmi.pc_default())
+        self.assertEqual(self.changes, ["0xc1", "0xab"])
+        self.assertIsNone(hdmi._trial)
 
     def test_pc_local_hdmi_native_720p_to_1080p_watchdog_and_automatic_rollback(self):
         hdmi.os.uname.return_value = SimpleNamespace(machine="x86_64")
@@ -297,7 +335,7 @@ class Session(unittest.TestCase):
     def test_missing_mode_dry_run_error_and_timeout(self):
         for failure in ("read", "dry", "noop", "timeout"):
             with self.subTest(failure=failure):
-                self.fail = failure
+                self.inject_fault = failure
                 self.assertFalse(hdmi.request(TEST)["ok"])
                 self.assertIsNone(hdmi._trial)
                 self.assertEqual(self.current, "0xab")
