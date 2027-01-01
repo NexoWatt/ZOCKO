@@ -21,7 +21,7 @@ class BoostTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         d = self.path = Path(folder.name)
         for key, file in [('POLICY','.'),('GOV','scaling_governor'),('RESTORE','recover'),
-                          ('ENABLED','enabled'),('DT','compatible')]:
+                          ('ENABLED','enabled'),('DT','compatible'),('CPUINFO','cpuinfo')]:
             self.enterContext(patch.object(boost,key,d/file))
         self.enterContext(patch.multiple(cloud, ENABLED=d/'cloud', PROC=d/'proc', DRM=d/'drm',
                                           GROUP_RECORD=d/'group-restore', GPU_RECORD=d/'gpu-restore',
@@ -32,6 +32,8 @@ class BoostTest(unittest.TestCase):
         boost.GOV.write_text('schedutil')
         (d/'scaling_available_governors').write_text('schedutil performance powersave')
         (d/'scaling_cur_freq').write_text('1800000')
+        (d/'scaling_min_freq').write_text('1500000')
+        (d/'scaling_max_freq').write_text('2400000')
         self.clock=self.enterContext(patch.object(boost.time,'monotonic',return_value=100))
         self.temp=self.enterContext(patch.object(boost,'temperature',return_value=59))
         self.power=self.enterContext(patch.object(boost,'flags',return_value=0))
@@ -134,6 +136,7 @@ class BoostTest(unittest.TestCase):
 
     def test_adaptive_reject_fixed_unknown_and_unconfirmed(self):
         request = dict(action="boost-dynamic",confirm="yes")
+        (self.path/"scaling_min_freq").unlink()
         self.assertFalse(api.dispatch(request)["ok"])
         self.assertFalse(self.dynamic("performance","performance powersave")["ok"])
         self.assertFalse(boost.ENABLED.exists())
@@ -188,6 +191,59 @@ class BoostTest(unittest.TestCase):
             self.service.tick()
             self.assertEqual(self.service.active,active)
             self.assertEqual(boost.read(boost.GOV),'performance' if active else 'schedutil')
+
+    def test_performance_rejects_fixed_limits_and_unrestorable_governor(self):
+        enable = dict(action='boost-on',confirm='yes')
+        self.assertFalse(boost.Controller(fixed=True).handle(enable)['ok'])
+        (self.path/'scaling_available_governors').write_text('performance powersave')
+        self.assertFalse(api.dispatch(enable)['ok'])
+        (self.path/'scaling_available_governors').write_text('schedutil performance')
+        self.start_play()
+        (self.path/'scaling_max_freq').write_text('1500000')
+        self.service.tick()
+        self.assertFalse(self.service.active)
+        self.assertEqual(boost.read(boost.GOV),'schedutil')
+        self.assertFalse(api.dispatch(enable)['ok'])
+
+    def test_restore_failure_cannot_become_a_new_lease(self):
+        self.start_play()
+        with patch.object(boost,'set_policy',return_value=False):
+            self.temp.return_value = boost.HOT
+            self.service.tick()
+            self.temp.return_value = boost.COOL
+            self.service.tick()
+            self.assertFalse(self.service.active)
+            self.assertTrue(boost.RESTORE.exists())
+        self.service.tick()
+        self.assertTrue(self.service.active)
+        api.dispatch(dict(action='boost-stop'))
+        self.service.tick()
+        self.assertEqual(boost.read(boost.GOV),'schedutil')
+
+    def test_failed_gpu_cleanup_never_strands_cpu(self):
+        self.start_play()
+        api.dispatch(dict(action='boost-stop'))
+        with patch.object(self.service.cloud, 'stop', side_effect=RuntimeError()):
+            self.service.tick()
+            self.assertTrue(self.service.recovery)
+            self.assertEqual(boost.read(boost.GOV),'schedutil')
+        self.service.tick()
+        self.assertFalse(self.service.recovery)
+
+    def test_sensor_exception_keeps_hysteresis_and_allows_disable(self):
+        self.start_play()
+        self.temp.side_effect = OSError()
+        self.service.tick()
+        self.temp.side_effect = None
+        self.temp.return_value = 70
+        self.service.tick()
+        self.assertFalse(self.service.active)
+        self.temp.return_value = 64
+        self.service.tick()
+        self.assertTrue(self.service.active)
+        self.temp.side_effect = OSError()
+        self.assertFalse(api.dispatch(dict(action='boost-off',confirm='yes'))['enabled'])
+        self.assertEqual(boost.read(boost.GOV),'schedutil')
 
     def test_voltage_throttle_and_failed_probe(self):
         self.start_play()
@@ -532,6 +588,144 @@ class BoostTest(unittest.TestCase):
             for pid in (0,701,0,658,0):
                 watcher.changed()
                 self.assertEqual(watcher.pid,pid)
+
+
+class PcBoostTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        d = self.path = Path(folder.name)
+        first = d/'cpufreq/policy0'
+        self.enterContext(patch.multiple(boost, POLICY=first, GOV=first/'scaling_governor',
+                                        CPUINFO=d/'cpuinfo', DT=d/'dt', RESTORE=d/'recover',
+                                        ENABLED=d/'enabled'))
+        self.enterContext(patch.object(cloud, 'ENABLED', d/'cloud'))
+        self.enterContext(patch.object(boost.os, 'uname', return_value=SimpleNamespace(machine='x86_64')))
+        self.clock = self.enterContext(patch.object(boost.time, 'monotonic', return_value=100))
+        self.temp = self.enterContext(patch.object(boost, 'temperature', return_value=53))
+        self.enterContext(patch.object(boost, 'flags', side_effect=AssertionError('Pi firmware access')))
+        self.enterContext(patch.object(cloud.Cloud, 'stop', side_effect=AssertionError('Pi V3D access')))
+        boost.CPUINFO.write_text("processor : 0\nvendor_id\t: GenuineIntel\n")
+        self.first = self.policy('policy0', 'powersave')
+        self.second = self.policy('policy2', 'schedutil')
+        self.already = self.policy('policy3', 'performance')
+        self.service = boost.Controller()
+        self.enterContext(patch.object(api, 'booster', self.service))
+
+    def policy(self, name, original):
+        path = boost.POLICY.parent/name
+        path.mkdir(parents=True)
+        for key, value in (('min_freq', '800000'), ('max_freq', '2400000'), ('cur_freq', '1500000'),
+                           ('available_governors', 'powersave schedutil performance'), ('governor', original)):
+            (path/('scaling_'+key)).write_text(value)
+        return path/'scaling_governor'
+
+    def assert_profiles(self, first='powersave', second='schedutil'):
+        self.assertEqual([boost.read(f) for f in (self.first, self.second, self.already)],
+                         [first, second, 'performance'])
+
+    def play(self):
+        self.assertTrue(api.dispatch(dict(action='boost-on',confirm='yes'))['ok'])
+        self.assertTrue(api.dispatch(dict(action='boost-play'))['ok'])
+        self.service.tick()
+
+    def test_confirmed_pc_policies_and_lease(self):
+        status = api.dispatch(dict(action='boost-status'))
+        self.assertTrue(status['pc'] and status['available'])
+        self.assertFalse(status['dynamic'] or status['canDynamic'] or status['cloud'] or status['enabled'])
+        self.assertEqual((status['minMHz'], status['maxMHz'], status['mhz']), (800,2400,1500))
+        for action in ('boost-dynamic', 'boost-cloud-on', 'boost-cloud-off'):
+            self.assertFalse(api.dispatch(dict(action=action,confirm='yes'))['ok'])
+        self.assertFalse(api.dispatch(dict(action='boost-on'))['ok'])
+        api.dispatch(dict(action='boost-play'))
+        self.service.tick()
+        self.assert_profiles()
+        self.play()
+        self.assertTrue(self.service.active)
+        self.assert_profiles('performance','performance')
+        self.assertEqual(boost.ENABLED.read_bytes(), b'pc\n')
+        self.assertFalse(boost.game_mode())
+        self.assertEqual(len(list(self.path.glob('recover-*'))), 2)
+        with patch.object(boost, 'set_policy') as change:
+            self.service.tick()
+            change.assert_not_called()
+        self.clock.return_value += boost.LEASE + 1
+        self.service.tick()
+        self.assert_profiles()
+        self.assertFalse(list(self.path.glob('recover-*')))
+        self.assertEqual(boost.cpu_range(), (800000,2400000))
+
+    def test_amd_recovery_after_service_restart_and_missing_policy(self):
+        boost.CPUINFO.write_text("vendor_id : AuthenticAMD")
+        self.play()
+        self.second.rename(self.path/'missing')
+        rebooted = boost.Controller()
+        self.assertTrue(rebooted.pc and rebooted.enabled)
+        self.assertFalse(rebooted.restore())
+        self.assertEqual(boost.read(self.first), 'powersave')
+        self.assertEqual(len(list(self.path.glob('recover-*'))), 1)
+        (self.path/'missing').rename(self.second)
+        rebooted.tick()
+        self.assert_profiles()
+        self.assertFalse(list(self.path.glob('recover-*')))
+
+    def test_unavailable_policy_or_missing_sensor_blocks_all_changes(self):
+        original = (self.second.parent/'scaling_available_governors')
+        for file, value in ((original, 'schedutil'), (original,'performance powersave'),
+                            (self.second, 'userspace'), (self.second.parent/'scaling_min_freq','2400000'),
+                            (self.second.parent/'scaling_max_freq', 'broken')):
+            with self.subTest(file=file, value=value):
+                before = file.read_text()
+                file.write_text(value)
+                self.assertFalse(api.dispatch(dict(action='boost-on',confirm='yes'))['ok'])
+                file.write_text(before)
+        for invalid in (None, float('nan'), 0, 'bad', False):
+            self.temp.return_value = invalid
+            self.assertFalse(api.dispatch(dict(action='boost-on',confirm='yes'))['ok'])
+        self.assertFalse(boost.ENABLED.exists())
+        self.assert_profiles()
+
+    def test_partial_activation_failure_restores_earlier_changes(self):
+        change = boost.set_policy
+        def fail_second(value, policy):
+            if policy == self.second.parent:
+                return False
+            return change(value, policy)
+        with patch.object(boost, 'set_policy', side_effect=fail_second):
+            self.play()
+        self.assert_profiles()
+        self.assertFalse(self.service.active or list(self.path.glob('recover-*')))
+
+    def test_temperature_and_external_policy_override(self):
+        self.play()
+        for temp, active in ((75,False), (70,False), (67,True), (None,False), (60,True)):
+            self.temp.return_value = temp
+            self.service.tick()
+            self.assertEqual(self.service.active, active)
+            if not active:
+                self.assert_profiles()
+        self.second.write_text('powersave')
+        for _ in range(2):
+            self.service.tick()
+            self.assertFalse(self.service.active)
+            self.assert_profiles(second='powersave')
+        api.dispatch(dict(action='boost-stop'))
+        self.service.tick()
+        self.play()
+        self.assertTrue(self.service.active)
+        api.dispatch(dict(action='boost-off',confirm='yes'))
+        self.assert_profiles(second='powersave')
+        self.assertFalse(boost.ENABLED.exists())
+
+    def test_platform_markers_and_vendor_detection(self):
+        for marker in (b'', b'dynamic\n', b'pc', b'pc\nmore'):
+            boost.ENABLED.write_bytes(marker)
+            self.assertFalse(boost.Controller().enabled)
+        boost.ENABLED.write_bytes(b'pc\n')
+        boost.CPUINFO.write_text("vendor_id : Unknown")
+        other = boost.Controller()
+        self.assertFalse(other.pc or other.enabled)
+        self.assertFalse(other.handle(dict(action='boost-on',confirm='yes'))['ok'])
 
 
 if __name__ == '__main__':

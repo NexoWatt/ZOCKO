@@ -37,7 +37,8 @@ class Reader:
         path = Path(row['path'])
         self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         try:
-            if _identity(os.fstat(self.fd)) != identity[-1]:
+            if (_identity(os.fstat(self.fd)) != identity[-1]
+                    or ('event_input' in row and not player_slots.same_input(row))):
                 raise ValueError("Controller reconnected")
             # Validate the opened fd independently. Never read EVIOCGKEY on
             # a keyboard (even when an event number was reused mid-scan).
@@ -102,6 +103,7 @@ class Router:
         self.outputs = outputs
         self.readers = {}
         self.stop = threading.Event()
+        self.retry = threading.Event()
         self.pending = {}
         self.threads = []
 
@@ -112,7 +114,7 @@ class Router:
             if slot not in self.outputs or row['path'] in self.paths:
                 continue
             try:
-                identity = (row['id'], row['path'], _identity(os.lstat(row['path'])))
+                identity = (row['id'], row['path'], row.get('event_input'), _identity(os.lstat(row['path'])))
             except ERRORS:
                 continue
             rows[slot] = (identity, row)
@@ -136,6 +138,7 @@ class Router:
                 self.selector.register(reader.fd, selectors.EVENT_READ, slot)
                 self.readers[slot] = reader
             except ERRORS:
+                self.retry.set()
                 if reader:
                     reader.close()
 
@@ -151,22 +154,47 @@ class Router:
                     self.readers[slot].read()
                 except ERRORS:
                     self.remove(slot)
+                    self.retry.set()
 
     def signal(self):
         with contextlib.suppress(BlockingIOError):
             self.sender.send(b'!')
 
     def discover(self):
+        previous = None
+        verify_at = 0
+        settling = False
         while not self.stop.wait(.35):
+            now = time.monotonic()
+            try:
+                current = player_slots.generation()
+            except ERRORS:
+                current = None
+            changed = previous != current
+            # Retain the hotplug interval. Avoid walking every input device,
+            # taking the seat lock and waking the I/O thread for a quiet bus.
+            if (current is not None and not changed and not settling
+                    and not self.retry.is_set() and now < verify_at):
+                continue
+            self.retry.clear()
             try:
                 self.pending = self.scan()
                 self.signal()
             except ERRORS:
+                self.retry.set()
                 continue
+            # udev access may arrive one tick after the event node. Also
+            # recheck periodically for missed changes or delayed permissions.
+            settling = changed
+            previous = current
+            verify_at = now + 3
 
     def start(self):
         self.paths = {out.path for out in self.outputs.values()}
-        self.pending = self.scan()
+        # A transient failure enumerating physical pads at login must not
+        # discard the four working virtual ports for the entire game.
+        with contextlib.suppress(*ERRORS):
+            self.pending = self.scan()
         self.update(self.pending)
         for task in (self.listen, self.discover):
             thread = threading.Thread(target=task, name="zocko-pad-"+task.__name__, daemon=True)

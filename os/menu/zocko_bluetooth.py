@@ -472,6 +472,7 @@ class Controller:
         self.message = ""
         self.powered = False
         self.retries = {}
+        self.advertised = {}
         self.auth_failed = set()
         self.link_start = {}
         self.played = set()
@@ -588,6 +589,7 @@ class Controller:
             self.stop()
             self.adapter, self.pending = current, None
             self.retries.clear()
+            self.advertised.clear()
             self.auth_failed.clear()
             self.link_start.clear()
             self.played.clear()
@@ -603,6 +605,7 @@ class Controller:
         powered = current in active
         if powered != self.powered:
             self.retries.clear()
+            self.advertised.clear()
             self.auth_failed.clear()
             self.link_start.clear()
             self.played.clear()
@@ -616,6 +619,7 @@ class Controller:
             self.started = now
         self.powered = powered
         self.discovering = bool(props.get("Discovering"))
+        previous = self.devices
         self.devices = {
             str(path): device_properties(row) for path, row in tree.items()
             if current and DEVICE in row and path.startswith(current + "/dev_")
@@ -623,6 +627,18 @@ class Controller:
         # Keep arrival order across refreshes even if BlueZ reorders its object tree.
         connected = {p["Address"]: None for p in self.devices.values()
                      if powered and p.get("Connected") and not p.get("Blocked") and kind_of(p) == "pad"}
+        for path, p in self.devices.items():
+            address = p["Address"]
+            if address in connected and path not in previous:
+                # The ACL can already be up at agent startup, or appear via
+                # InterfacesAdded without a separate Connected signal.
+                if p.get("_pad_initiates") and p.get("Bonded") and p.get("Trusted") and wireless_controller(p):
+                    self.incoming.setdefault(address, now + WAKE_GRACE)
+            elif (powered and not p.get("Connected") and address in self.link_start
+                  and now - self.link_start[address] <= SHORT_LINK and address not in self.dropped):
+                # Some transports expose just the property transition. A
+                # specific Disconnected reason consumes link_start first.
+                self.disconnected(path, BLUEZ + ".Reason.Unknown")
         self.connected_pads = {a: None for a in self.connected_pads if a in connected}
         self.connected_pads.update(connected)
         self.link_start = {a: self.link_start.get(a, now) for a in connected}
@@ -766,7 +782,7 @@ class Controller:
             if incomplete_wireless(self.devices[path]):
                 self.profiles[address] = MissingInput(time.monotonic(), discovery=True)
 
-    def wake_hint(self, path):
+    def wake_hint(self, path, advertisement=None):
         """A fresh advertisement or timeout is more useful than a stale retry timer.
 
         Never initiate a connection from a D-Bus signal. Only bring the
@@ -780,6 +796,15 @@ class Controller:
         if (address in self.paused or address in self.auth_failed
                 or address in self.restore or (self.background and self.background[0] == path)):
             return False
+        if advertisement is not None:
+            now = time.monotonic()
+            if (p.get("Connected") or not advertisement.get("Connectable", p.get("Connectable", True))
+                    or self.advertised.get(address, 0) > now):
+                return False
+            # RSSI changes can arrive repeatedly with Connectable unchanged.
+            # Prioritize the first report behind any in-flight attempt, then
+            # leave the normal backoff intact until this window expires.
+            self.advertised[address] = now + CONNECT_TIMEOUT + 2 + REJOIN_WINDOW
         self.retries[address] = (0, 0)
         return True
 
@@ -789,6 +814,7 @@ class Controller:
         if not (p and p.get("Bonded") and reconnectable(p)):
             return
         address = p["Address"]
+        started = self.link_start.pop(address, None)
         if address in self.paused or address in self.restore:
             return
         if reason == BLUEZ + ".Reason.Authentication":
@@ -799,7 +825,7 @@ class Controller:
             self.retries.pop(address, None)
             return
         now = time.monotonic()
-        if (address in self.link_start and now - self.link_start[address] <= SHORT_LINK
+        if (started is not None and now - started <= SHORT_LINK and address not in self.auth_failed
                 and reason != BLUEZ + ".Reason.Suspend"):
             # A pad can disappear shortly after receiving a player number.
             # Never keep paging a switched-off controller at a high rate.
@@ -812,8 +838,11 @@ class Controller:
                 drop.reason = code
                 drop.retry_until = 0
             else:
+                ready = now
+                if self.background and self.background[0] != path:
+                    ready = max(ready, self.background[1])
                 self.dropped[address] = DroppedLink(code, now + LOSS_WINDOW,
-                                                    0 if code == "local" else now + REJOIN_WINDOW)
+                                                    0 if code == "local" else ready + REJOIN_WINDOW)
         elif reason in (BLUEZ + ".Reason.Timeout", BLUEZ + ".Reason.Unknown"):
             self.wake_hint(path)
 
@@ -838,12 +867,14 @@ class Controller:
             self.incoming.pop(p["Address"], None)
             self.profiles.pop(p["Address"], None)
             self.connected_pads.pop(p["Address"], None)
-            self.link_start.pop(p["Address"], None)
+            # Retain the timestamp until Disconnected or the next refresh.
+            # Either signal order can occur across a busy GLib iteration.
             self.played.discard(p["Address"])
         elif kind_of(p) == "pad" and not p.get("Blocked"):
             # Preserve the order of two wake-ups within one coalesced poll.
+            if p["Address"] not in self.connected_pads:
+                self.link_start[p["Address"]] = now
             self.connected_pads.setdefault(p["Address"], None)
-            self.link_start.setdefault(p["Address"], now)
 
     def tick(self):
         self.refresh()
@@ -868,6 +899,18 @@ class Controller:
             self.background = None
         known = {path: p for path, p in self.devices.items()
                  if p["Address"] not in self.paused and reconnectable(p)}
+        self.advertised = {p["Address"]: self.advertised[p["Address"]] for p in known.values()
+                           if not p.get("Connected") and self.advertised.get(p["Address"], 0) > now}
+        # If every pad is offline, reading evdev during a pending page or
+        # its cooldown cannot affect the decision. Recheck uncached on the
+        # first eligible attempt, including early rejoin and new ACLs.
+        if known and not self.connected_pads and not self.restore:
+            if self.background:
+                return
+            if (not any(drop.retry_until > now for drop in self.dropped.values())
+                    and (now < self.next_attempt or all(
+                        self.retries.get(p["Address"], (0, 0))[1] > now for p in known.values()))):
+                return
         # A player can already be usable while bluetoothd still reports
         # Connected=false, e.g. across a daemon restart. Check Linux before
         # paging sleepers, including a forced restore after profile repair.
@@ -876,7 +919,7 @@ class Controller:
             pads = player_slots.snapshot(refresh=offline) if known else ()
         except (OSError, ValueError):
             return  # Missing evidence is not permission to change a live link.
-        wireless = {pad.get("address") for pad in pads if _wireless_player(pad)}
+        wireless = {pad.get("address") or None for pad in pads if _wireless_player(pad)}
         self.auth_failed.difference_update(wireless & connected)
         self.played.update(wireless & connected)
         _, wired, waiting = player_links(known.values(), pads=pads)
@@ -885,6 +928,8 @@ class Controller:
         profiles, restore = {}, {}
         for p in known.values():
             address = p["Address"]
+            if address in self.auth_failed:
+                continue
             deadline = self.restore.get(address, 0)
             if (deadline > now and address not in wired and address not in wireless
                     and p.get("Bonded") and classic_pad(p)
@@ -949,7 +994,7 @@ class Controller:
                 self.retries.pop(address, None)
                 self.dropped.pop(address, None)
                 continue
-            if address in wireless:
+            if address in wireless or None in wireless:
                 self.retries[address] = (0, now + 4)
                 continue
             if self.background and self.background[0] == path:
@@ -973,7 +1018,8 @@ class Controller:
                     if drop and drop.retry_until > now and not wireless:
                         rejoin.append((drop.retry_until, path))
                     elif deadline <= now:
-                        sleeping.append((deadline, path))
+                        fresh = address in self.advertised and deadline == 0
+                        sleeping.append((not fresh, deadline, path))
         for _, _, path in sorted(due):
             if active >= HID_PARALLEL:
                 break
@@ -993,7 +1039,7 @@ class Controller:
         if (self.background or active or self.scan_end or self.usb_end or self.discovering
                 or (not rejoin and (not sleeping or now < self.next_attempt or now - self.started < 4))):
             return
-        _, path = min(rejoin or sleeping)
+        path = min(rejoin or sleeping)[-1]
         address = known[path]["Address"]
         if rejoin:
             self.dropped[address].retry_until = 0
@@ -1094,11 +1140,13 @@ class Controller:
                       or (name == BLUEZ + ".Error.Failed" and detail == "br-connection-profile-unavailable")):
                     profile.unavailable = True
                     profile.response = "unavailable"
-                elif name == BLUEZ + ".Error.InProgress" and method == "ConnectProfile" and not profile.deferred:
+                elif (name == BLUEZ + ".Error.InProgress" and (method == "ConnectProfile" or profile.discovery)
+                      and not profile.deferred):
                     # Service discovery is still pending. This is not EBUSY.
                     profile.deferred = True
                     profile.response = "discovery"
-                    profile.attempts -= 1
+                    if not profile.discovery:
+                        profile.attempts -= 1
                     profile.due = time.monotonic() + HID_DELAYS[-1]
                 if profile.stalled(p):
                     profile.due = time.monotonic() + HID_GRACE
@@ -1741,6 +1789,7 @@ class Bluetooth:
     def __init__(self):
         self.loop = self.service = None
         self.online = False
+        self.paused = set()
 
     def start(self):
         threading.Thread(name="zocko-bluez", target=self._run, daemon=True).start()
@@ -1749,15 +1798,37 @@ class Bluetooth:
         import dbus
         from dbus.mainloop.glib import DBusGMainLoop
         from gi.repository import GLib
-        bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
+        # The launcher may come up before the bus socket does. A private
+        # connection also needs replacing if the system bus itself restarts.
+        while True:
+            bus = None
+            try:
+                bus = dbus.SystemBus(private=True, mainloop=DBusGMainLoop())
+                bus.set_exit_on_disconnect(False)
+                self._serve(bus, dbus, GLib)
+            except (dbus.DBusException, OSError):
+                pass
+            finally:
+                self.online = False
+                self.loop = self.service = self.agent = None
+                if bus is not None:
+                    with contextlib.suppress(dbus.DBusException, OSError):
+                        bus.close()
+            time.sleep(2)
+
+    def _serve(self, bus, dbus, GLib):
+        loop = GLib.MainLoop()
+        bus.call_on_disconnection(lambda _: loop.quit())
         io = BlueZ(bus, dbus)
-        self.service = service = Controller(io)
+        self.service = service = Controller(io, self.paused)
         self.agent = register_agent(io, service)
         next_poll = None
+        urgent = False
 
         def poll():
-            nonlocal next_poll
+            nonlocal next_poll, urgent
             next_poll = None
+            urgent = False
             try:
                 owner = str(bus.get_name_owner(BLUEZ))
                 if owner != io.owner:
@@ -1786,7 +1857,11 @@ class Bluetooth:
             return False
 
         def soon():
-            nonlocal next_poll
+            nonlocal next_poll, urgent
+            # A burst of advertisements must not keep postponing a poll.
+            if urgent or self.service is not service:
+                return
+            urgent = True
             if next_poll is not None:
                 GLib.source_remove(next_poll)
             next_poll = GLib.timeout_add(75, poll)
@@ -1801,8 +1876,8 @@ class Bluetooth:
             if interface == DEVICE and "Connected" in values:
                 service.link_changed(path, values["Connected"])
                 soon()
-            elif (interface == DEVICE and values.get("Connectable")
-                  and not service.devices.get(path, {}).get("Connected") and service.wake_hint(path)):
+            elif (interface == DEVICE and (values.get("Connectable") or "RSSI" in values)
+                  and service.wake_hint(path, values)):
                 soon()
             elif (interface == DEVICE and service.devices.get(path, {}).get("Connected")
                   and (values.get("ServicesResolved") or "UUIDs" in values or "Modalias" in values
@@ -1820,11 +1895,17 @@ class Bluetooth:
         bus.add_signal_receiver(changed, "PropertiesChanged", PROPS, bus_name=BLUEZ,
                                 arg0=DEVICE, path_keyword="path")
         self.loop = GLib
-        poll()
-        GLib.MainLoop().run()
+        try:
+            poll()
+            if bus.get_is_connected():
+                loop.run()
+        finally:
+            if next_poll is not None:
+                GLib.source_remove(next_poll)
 
     def request(self, data):
-        if not self.loop or not self.online:
+        loop, service = self.loop, self.service
+        if not loop or not self.online or not service:
             return offline() if data.get("action") in ("bt-status", "bt-stop", "bt-close") else failure(
                 "Bluetooth ist noch nicht bereit. Versuche es erneut oder verwende USB.")
         reply = []
@@ -1834,14 +1915,15 @@ class Bluetooth:
             if complete.is_set():
                 return False
             try:
-                reply.append(self.service.handle(data))
+                if self.online and self.service is service:
+                    reply.append(service.handle(data))
             except Exception:
                 reply.append(failure("Bluetooth-Aktion fehlgeschlagen. Adapter prüfen und erneut versuchen."))
             finally:
                 complete.set()
             return False
 
-        self.loop.idle_add(run)
+        loop.idle_add(run)
         if complete.wait(8) and reply:
             return reply[0]
         complete.set()

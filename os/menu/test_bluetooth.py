@@ -1170,6 +1170,143 @@ class Reconnect(unittest.TestCase):
                               Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
         self.io.device.update(kw)
 
+    def test_acegamer_already_up_at_startup_waits_for_incoming_input(self):
+        self.wireless(Name="ACEGAMER Wireless Controller")
+        self.io.tree[D]["org.bluez.Input1"] = {"ReconnectMode": "device"}
+        self.c = bt.Controller(self.io)
+        self.tick(0)
+        self.assertFalse(self.io.pending)
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(bt.WAKE_GRACE)
+        self.tick(3600)
+        self.assertFalse(self.io.pending or self.io.calls)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+
+    def test_short_link_property_first_or_missing_reason_recovers_once(self):
+        for reason in ("Remote", "Timeout", None, "Local", "Authentication", "Suspend"):
+            with self.subTest(reason=reason):
+                self.wireless(Name="ACEGAMER Wireless Controller")
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.players.return_value = [dict(bus=5, id="b"*32, address=MAC)]
+                self.tick(0)
+                self.io.device["Connected"] = False
+                self.c.link_changed(D, False)
+                if reason:
+                    self.c.disconnected(D, bt.BLUEZ + ".Reason." + reason)
+                self.players.return_value = []
+                self.tick(.08)
+                self.tick(.08)
+                expected = [(D, "Connect")] if reason in ("Remote", "Timeout", None) else []
+                self.assertEqual([x[:2] for x in self.io.pending], expected)
+                if expected:
+                    self.assertEqual(self.c.dropped[MAC].reason, (reason or "unknown").lower())
+                self.assertFalse(self.io.calls)
+
+    def test_poll_only_short_loss_waits_for_busy_radio_and_keeps_priority(self):
+        self.wireless()
+        self.players.return_value = [dict(bus=5, id="b"*32, address=MAC)]
+        self.tick(0)
+        for prefix in ("01", "02"):
+            address = prefix + ":22:33:44:55:66"
+            self.io.tree[A + "/dev_" + address.replace(":", "_")] = {
+                bt.DEVICE: dict(self.io.device, Address=address, Connected=False)}
+        self.tick(4)
+        self.assertEqual(self.io.pending[0][:2], (A + "/dev_01_22_33_44_55_66", "Connect"))
+        self.io.device["Connected"] = False
+        self.players.return_value = []
+        self.tick(.1)
+        self.tick(bt.REJOIN_WINDOW)
+        self.assertEqual(len(self.io.pending), 1)
+        self.io.pending[0][3](OSError("other pad asleep"))
+        self.tick(2)
+        self.assertEqual([j[:2] for j in self.io.pending[1:]], [(D, "Connect")])
+        self.assertFalse(self.io.calls)
+
+    def test_late_advertisement_beats_sleeping_peers_but_keeps_radio_gap(self):
+        self.wireless(Connected=False)
+        other = A + "/dev_01_22_33_44_55_66"
+        self.io.tree[other] = {bt.DEVICE: dict(self.io.device, Address="01:22:33:44:55:66")}
+        waiting = A + "/dev_02_22_33_44_55_66"
+        self.io.tree[waiting] = {bt.DEVICE: dict(self.io.device, Address="02:22:33:44:55:66")}
+        self.tick(3600)
+        self.assertEqual(self.io.pending[0][:2], (other, "Connect"))
+        self.io.pending[0][3](OSError("asleep"))
+        self.c.retries[MAC] = (3, self.now + 60)
+        self.assertFalse(self.c.wake_hint(D, {"RSSI": -51, "Connectable": False}))
+        self.assertTrue(self.c.wake_hint(D, {"RSSI": -55}))
+        for _ in range(50):
+            self.assertFalse(self.c.wake_hint(D, {"RSSI": -50}))
+        self.tick(bt.RADIO_GAP - 1)
+        self.assertEqual(len(self.io.pending), 1)
+        self.tick(1)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.io.pending[-1][3](OSError("asleep"))
+        self.assertFalse(self.c.wake_hint(D, {"RSSI": -50}))
+        self.assertGreater(self.c.retries[MAC][1], self.now)
+        self.tick(bt.RADIO_GAP)
+        self.assertEqual(self.io.pending[-1][:2], (waiting, "Connect"))
+
+    def test_idle_backoff_skips_inventory_until_due_and_rechecks_wired_pad(self):
+        self.tick(4)
+        self.players.reset_mock()
+        for _ in range(6):
+            self.tick(1)
+        self.io.pending[0][3](OSError("asleep"))
+        for _ in range(bt.BACKOFF[0] - 7):
+            self.tick(1)
+        self.players.assert_not_called()
+        self.players.return_value = [dict(bus=3, id="a"*32, address=MAC)]
+        self.tick(1)
+        self.players.assert_called_once_with(refresh=True)
+        self.assertEqual(len(self.io.pending), 1)
+
+    def test_ambiguous_live_wireless_slot_suppresses_redial(self):
+        self.wireless(Connected=False)
+        self.players.return_value = [dict(bus=5, id="b"*32)]
+        self.tick(3600)
+        self.assertTrue(self.c.wake_hint(D, {"Connectable": True}))
+        self.tick(60)
+        self.assertFalse(self.io.pending)
+        self.players.return_value = []
+        self.tick(4)
+        self.assertEqual([job[:2] for job in self.io.pending], [(D, "Connect")])
+
+    def test_unauthenticated_link_does_not_start_input_repair(self):
+        self.wireless()
+        self.c.refresh()
+        self.c.disconnected(D, bt.BLUEZ + ".Reason.Authentication")
+        self.c.link_changed(D, False)
+        self.c.link_changed(D, True)
+        self.tick(1)
+        self.tick(60)
+        self.assertFalse(self.io.pending)
+        self.assertFalse(self.c.wake_hint(D, {"RSSI": -55}))
+        self.players.return_value = [dict(bus=5, id="b"*32, address=MAC)]
+        self.tick(1)
+        self.assertNotIn(MAC, self.c.auth_failed)
+
+    def test_busy_pnp_discovery_defers_once_unless_input_arrives(self):
+        for ready in (False, True):
+            with self.subTest(ready=ready):
+                self.wireless(Name="ACEGAMER Wireless Controller", UUIDs=[bt.PNP], ServicesResolved=False)
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.players.return_value = []
+                self.tick(0)
+                self.tick(2)
+                error = Mock()
+                error.get_dbus_name.return_value = bt.BLUEZ + ".Error.InProgress"
+                self.io.pending[-1][3](error)
+                if ready:
+                    self.players.return_value = [dict(bus=5, id="b"*32, address=MAC)]
+                self.tick(bt.HID_DELAYS[-1])
+                if not ready:
+                    self.io.pending[-1][3](error)
+                self.tick(3600)
+                self.assertEqual([j[:2] for j in self.io.pending], [(D, "Connect")] * (1 if ready else 2))
+                self.assertFalse(self.io.calls or list(self.runtime.iterdir()))
+
     def test_device_initiated_wake_prefers_input_and_host_mode_remains_immediate(self):
         for mode, ready in (("device", True), ("any", False), ("host", False)):
             self.players.return_value = []
@@ -2232,6 +2369,57 @@ class Reconnect(unittest.TestCase):
         self.c.handle({"action": "bt-stop"})
         self.tick(1)
         self.assertEqual(self.c.adapter, A)
+
+
+class BusLifecycle(unittest.TestCase):
+    def test_bus_late_start_restart_and_signal_coalescing(self):
+        worker = bt.Bluetooth()
+        dbus, glib = Mock(), Mock()
+        dbus.DBusException = type("DBusException", (Exception,), {})
+        first, second = Mock(), Mock()
+        dbus.SystemBus.side_effect = [dbus.DBusException(), first, second]
+        glib.timeout_add.side_effect = [1, 2, 3, 4]
+        radios = [Radio(), Radio()]
+        for radio in radios:
+            radio.owner = None
+            radio.interface = Mock()
+            radio.device.update(Trusted=True, Bonded=True, Paired=True, UUIDs=[bt.HID])
+
+        def run_first():
+            self.assertTrue(worker.online)
+            changed, = [call.args[0] for call in first.add_signal_receiver.call_args_list
+                        if call.args[1] == "PropertiesChanged"]
+            changed(bt.DEVICE, {"RSSI": -41}, (), path=D)
+            self.assertIn(MAC, worker.service.advertised)
+            for _ in range(10):
+                changed(bt.DEVICE, {"Connected": False}, (), path=D)
+            self.assertEqual([x.args[0] for x in glib.timeout_add.call_args_list], [2000, 75])
+            worker.service.paused.add(MAC)
+            first.call_on_disconnection.call_args.args[0](first)
+
+        def run_second():
+            self.assertTrue(worker.online)
+            self.assertIn(MAC, worker.service.paused)
+            self.assertFalse(worker.service.advertised)
+            self.assertFalse(worker.service.wake_hint(D, {"RSSI": -51}))
+            self.assertFalse(radios[1].pending)
+            second.call_on_disconnection.call_args.args[0](second)
+
+        sessions = iter((run_first, run_second))
+        glib.MainLoop.return_value.run.side_effect = lambda: next(sessions)()
+        modules = {"dbus": dbus, "dbus.mainloop.glib": Mock(), "gi.repository": Mock(GLib=glib)}
+        with patch.dict("sys.modules", modules), patch.object(bt, "BlueZ", side_effect=radios), \
+                patch.object(bt, "register_agent"), patch.object(bt.player_slots, "snapshot", return_value=[]), \
+                patch.object(bt.time, "sleep", side_effect=[None, None, StopIteration]) as sleep:
+            with self.assertRaises(StopIteration):
+                worker._run()
+        self.assertEqual([x.args[0] for x in sleep.call_args_list], [2, 2, 2])
+        self.assertEqual([x.args[0] for x in glib.source_remove.call_args_list], [1, 2, 3])
+        self.assertEqual(glib.MainLoop.return_value.quit.call_count, 2)
+        for bus in (first, second):
+            bus.set_exit_on_disconnect.assert_called_once_with(False)
+            bus.close.assert_called_once_with()
+        self.assertFalse(worker.online or worker.loop or worker.service)
 
 
 class Devices(unittest.TestCase):

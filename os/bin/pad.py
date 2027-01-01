@@ -201,14 +201,17 @@ class Monitor:
 
     def scan(self, *, master_only=False):
         found, rows = self.discover()
+        previous = self.players
         self.players = {p["path"]: p for p in rows if p["path"] in found}
         master = next((path for path, player in self.players.items() if player["master"]), None)
         if master_only:
             found = {master: found[master]} if master else {}
         for path, (node, _) in list(self.pads.items()):
-            # A promoted pad gets a new evdev queue. Never replay a previous
-            # player's input or interpret an old release as a menu command.
-            if found.get(path) != node or (path == master and master != self.master):
+            # A reconnected pad or restarted proxy can reuse eventN and its
+            # device number. Drop the old evdev queue and any held shortcuts.
+            old, new = previous.get(path, {}), self.players.get(path)
+            replaced = new and any(new.get(k) != old.get(k) for k in ("id", "event_input"))
+            if found.get(path) != node or replaced or (path == master and master != self.master):
                 self.remove(path)
         self.master = master
         for path, node in found.items():
@@ -223,6 +226,11 @@ class Monitor:
                 # Revalidate the actual open node in case of a hotplug race.
                 if identity(os.fstat(fd)) != node:
                     continue
+                player = self.players.get(path, {})
+                if "event_input" in player:
+                    import player_slots
+                    if not player_slots.same_input(player):
+                        continue
                 pad = self.attach(fd, kind)
                 if pad is None:
                     continue

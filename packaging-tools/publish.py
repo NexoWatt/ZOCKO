@@ -346,6 +346,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.45 · Controller und Spiele-Boost**\n\n"
+           "- **Bluetooth** · Bereits gekoppelte und freigegebene Pads normal einschalten. ZOCKO wartet auch auf einen verspäteten Systembus und reagiert auf kurze Verbindungsabbrüche.\n"
+           "- **Spielerplätze** · Nach dem Wiederverbinden verwirft ZOCKO veraltete Eingaben. Bei unveränderten Geräten brauchen Emulatoren mit virtuellen Spieleranschlüssen weniger vollständige Gerätesuchen.\n"
+           "- **Intel und AMD** · Wähle **System → Konsole → Spiele-Boost → Boost einschalten**. Bei unterstütztem CPU-Treiber und Temperatursensor verwendet ZOCKO im Spiel das Leistungsprofil innerhalb der bestehenden Taktgrenzen. Ab 75 °C pausiert der Boost.\n"
+           "- **Pi 5** · ZOCKO prüft den Spielstart nach einem Profilwechsel genauer. Bei fehlenden Messwerten pausiert der Spiele-Boost. Die Bildrate hängt vom Spiel und vom Gerät ab.\n"
+           "- **AK1** · Bereits installiertes ZOCKO OS über **System → Softwareupdate** aktualisieren. Die [Boot-ISO](https://nexowatt.github.io/ZOCKO/#ak1) ist nur für die Neuinstallation und löscht die ausgewählte interne Platte.\n"
+           if tag == "v0.12.45" else "")
         + ("\n\n**ZOCKO OS 0.12.44 · ASCHORBIT-Messungen auf dem Spielestick**\n\n"
            "- **Einschalten** · Beende offene Spiele. Verbinde den Spielestick unter **System → Konsole → Speicherplatz → USB-Spielespeicher**. Wähle **ASCHORBIT-Messungen → Für diese Sitzung einschalten**.\n"
            "- **Messen** · In ASCHORBIT – Gratis ab 0.3.15 unter **Einstellungen** den **Gerätevergleich** oder **Boss-Stresstest** starten. ZOCKO kopiert vorhandene Berichte und speichert neue Messungen automatisch im passenden Unterordner von `ZOCKO-MESSUNGEN/ASCHORBIT`.\n"

@@ -269,7 +269,7 @@ const osStreams=(()=>{
        'Browser und Spitze schätzen die Zeit vom Empfang bis zur geplanten Anzeige aus fünf Bildern. RTT misst den Hin- und Rückweg. Der TV kommt hinzu.',
        [...(pi&&sessions&&!sessions.some(s=>s.kind!=='web')&&downloads?.ok&&downloads.running===0?
           [['cloud:buffer-trial','Luna-Test'],['cloud:buffer-trial-xbox','Xbox-Test']]:[]),
-        ['test','Controller testen'],['os:boost',pi?'Spiele-Boost & Netzwerk':'Netzwerk prüfen'],
+        ['test','Controller testen'],['os:boost','Spiele-Boost & Netzwerk'],
         ...(resourceRows(network).length?[['cloud:buffer-resources','Pi 5 · Wartezeiten & GPU']]:[]),['cloud:buffer','Zurück']]);
    }else{
      const options=[],note=[];
