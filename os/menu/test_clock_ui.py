@@ -117,6 +117,15 @@ class ClockMenu(unittest.TestCase):
     def selected(self, action):
         self.page.wait_for_selector('button.sel[data-action="'+action+'"]')
 
+    def select_fixed(self):
+        # The fourth button can wrap even at 720p with wider system fonts.
+        self.press("right")
+        self.selected("os:oc-on")
+        wrapped = self.eval("""document.querySelector('[data-action="os:oc-fixed-ask"]').offsetTop >
+                                document.querySelector('[data-action="os:oc-on"]').offsetTop""")
+        self.press("down" if wrapped else "right right")
+        self.selected("os:oc-fixed-ask")
+
     def visit(self, status=NORMAL, portrait=False):
         self.eval("state=>{window.data=state;draw()}", status)
         self.press(("down" if portrait else "right")+" down down down")
@@ -182,8 +191,7 @@ class ClockMenu(unittest.TestCase):
         self.assertIn("Dauerboost", self.page.inner_text("#modal-title"))
         self.press("b")
         self.visit(state)
-        self.press("right right right")
-        self.selected("os:oc-fixed-ask")
+        self.select_fixed()
         self.press("a")
         self.selected("dismiss")
         text = self.page.inner_text("#popup")
@@ -197,7 +205,8 @@ class ClockMenu(unittest.TestCase):
         self.assertEqual(self.eval("calls"), [STATUS]*2)
         self.eval("window.change={ok:true,enabled:true,reboot:true}")
         self.visit(state)
-        self.press("right right right a right")
+        self.select_fixed()
+        self.press("a right")
         self.selected("os:oc-fixed")
         self.press("a")
         self.page.wait_for_selector("#popup p:text('Festtakt wird beim Start geprüft')")
@@ -395,12 +404,7 @@ class ClockMenu(unittest.TestCase):
             self.page.set_viewport_size({"width":w,"height":h})
             self.visit(dict(NORMAL, canBoost=True, bootProfile="werk"),portrait=w<h)
             check_fit()
-            self.press("right")
-            self.selected("os:oc-on")
-            wrapped = self.eval("""document.querySelector('[data-action="os:oc-fixed-ask"]').offsetTop >
-                                    document.querySelector('[data-action="os:oc-on"]').offsetTop""")
-            self.press("down" if wrapped else "right right")
-            self.selected("os:oc-fixed-ask")
+            self.select_fixed()
             self.press("a")
             self.selected("dismiss")
             check_fit()

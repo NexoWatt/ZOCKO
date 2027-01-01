@@ -1,14 +1,18 @@
 """Gameplay profiles, local performance records, routing and HTTP timing UI."""
 import os
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "os/menu"))
+from ui_probe import configure_waits
+
 url=(ROOT/'web/index.html').as_uri()
 with sync_playwright() as pw:
     path=os.getenv('ZOCKO_CHROMIUM')
     b=pw.chromium.launch(**({'executable_path':path} if path else {}))
     p=b.new_page(viewport={'width':880,'height':390},has_touch=True)
-    p.set_default_timeout(4000)
+    probe = configure_waits(p, timeout=4000)
     errors=[]
     p.on('pageerror',lambda e: errors.append(e.stack))
     def tap(key):
@@ -24,7 +28,7 @@ with sync_playwright() as pw:
       }
     }""")
     p.goto(url)
-    p.wait_for_function("() => ZockoQuality.settings().mode==='performance'")
+    probe("() => ZockoQuality.settings().mode==='performance'")
     p.evaluate('batt=14');assert mode()=='eco'
     p.evaluate('batt=80;thermal=3');assert mode()=='eco'
     p.evaluate('thermal=0')
@@ -35,7 +39,7 @@ with sync_playwright() as pw:
     tap('quality:persist:setmode:eco:jet');assert mode('jet')=='eco'
     tap('quality:rate:jet');tap('quality:persist:rate:ok:jet')
     p.reload()
-    p.wait_for_function("() => ZockoQuality.settings('jet').mode==='eco'")
+    probe("() => ZockoQuality.settings('jet').mode==='eco'")
     assert mode()=='balanced' and mode('jet')=='eco'
     tap('page:1');tap('quality:list');tap('quality:title:jet')
     assert 'Mit Einschränkungen' in p.inner_text('#popup')
@@ -48,7 +52,7 @@ with sync_playwright() as pw:
     tap('dismiss');tap('page:3');tap('quality:open');tap('quality:network')
     assert p.evaluate('requests')==[]
     tap('quality:probe')
-    p.wait_for_function("() => document.querySelector('#popup').innerText.includes('5 von 6')")
+    probe("() => document.querySelector('#popup').innerText.includes('5 von 6')")
     assert '30 ms' in p.inner_text('#popup') and '10 ms' in p.inner_text('#popup')
     assert p.evaluate("ZockoQuality.preferred({id:'s',kind:'Stream',localId:'steam:1'})")=='local'
     p.evaluate("net=false;padResume()")

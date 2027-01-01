@@ -5,6 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from check_system import PAGE, URL
+from ui_probe import configure_waits
 
 
 PACK = json.loads((Path(__file__).resolve().parents[2] / "commerce/demo-pack.json").read_text())
@@ -12,7 +13,7 @@ PACK = json.loads((Path(__file__).resolve().parents[2] / "commerce/demo-pack.jso
 
 def check(browser):
     page = browser.new_page(viewport=dict(width=1280, height=720))
-    page.set_default_timeout(6500)
+    probe = configure_waits(page, timeout=6500)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -83,14 +84,14 @@ def check(browser):
     assert page.locator('.pcap-tile').count() == 2
     select('view:2')
     select('play')
-    page.wait_for_function("""() => {
+    probe("""() => {
         const video=document.querySelector('.pcap video');
         return video.muted && video.currentTime>0 && video.videoWidth>0
     }""")
     select('pause')
     assert page.locator('.pcap video').evaluate('v=>v.paused')
     select('stop')
-    page.wait_for_function("() => document.querySelector('.pcap video').currentTime===0")
+    probe("() => document.querySelector('.pcap video').currentTime===0")
     select('ask:2')
     page.locator('[data-action="premium:capture:erase:2"]').wait_for()
     pad('b')
@@ -99,7 +100,7 @@ def check(browser):
     page.locator('[data-action="premium:capture:erase:2"]').wait_for()
     select('erase:2')
     select('view:1')
-    page.wait_for_function("() => document.querySelector('.pcap-media img')?.naturalWidth>0")
+    probe("() => document.querySelector('.pcap-media img')?.naturalWidth>0")
     owned = False
     page.reload()
     gallery()

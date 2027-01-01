@@ -3,25 +3,16 @@ import argparse
 import os
 import sys
 import tempfile
-import time
 from unittest.mock import patch
 import zocko_os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import install
+from ui_probe import wait_for_probe
 
 URL = "http://127.0.0.1:38764/" + "a" * 32 + "/"
 PAD = "01:23:45:67:89:AB"
 KEYS = "40:01:02:03:04:05"
-
-
-def wait_for_probe(page, predicate, *, arg=None):
-    """Poll via the test driver. In-page eval is blocked by the kiosk CSP."""
-    deadline = time.monotonic() + 30
-    while not page.evaluate(predicate, arg):
-        if time.monotonic() >= deadline:
-            raise AssertionError(f"Timed out checking controller state: {predicate}")
-        page.wait_for_timeout(50)
 
 
 def check_panel(panel, overview=False):

@@ -76,9 +76,12 @@ def _output(row):
     if "null-sink" in row.get("driver", ""):
         return
     active = row.get("active_port")
+    available = False
     for port in row.get("ports", []):
-        if port["name"] == active and port.get("availability") in ("no", "not available", "unavailable"):
-            return
+        if port["name"] == active:
+            if port.get("availability") in ("no", "not available", "unavailable"):
+                return
+            available = port.get("availability") in ("available", "yes")
     props = row.get("properties", {})
     number = _connector(props) if PI.is_file() else None
     if re.fullmatch(r"alsa_output\.zocko_hdmi[01]", name):
@@ -93,16 +96,136 @@ def _output(row):
     if number is not None:
         label = f"HDMI {number} · {label}"
     volume = max((channel["value"] for channel in row["volume"].values()), default=0)
-    return dict(id=hashlib.sha256(name.encode()).hexdigest()[:24], name=label, hdmi=hdmi,
+    return dict(id=_token(name), name=label, hdmi=hdmi, available=available,
+                owner=str(row.get("owner_module", "")), port=active, running=row.get("state") == "RUNNING",
                 priority=(cable != "connected", number if number is not None else 2),
                 device=name, volume=max(0, min(100, round(100 * volume / 65536))),
                 muted=bool(row["mute"]))
+
+
+def _token(name):
+    return hashlib.sha256(name.encode()).hexdigest()[:24]
 
 
 def _snapshot():
     outputs = [out for row in _list("sinks") if (out := _output(row))]
     default = _pactl("get-default-sink") if outputs else ""
     return outputs, next((out for out in outputs if out["device"] == default), None)
+
+
+def _pc_profiles(outputs):
+    """Offer connected PCI HDMI ports even when ALSA currently exposes only analog.
+
+    PulseAudio 17 exposes card ports as a mapping, sink ports as a list.
+    A profile change must preserve the existing microphone path.
+    """
+    if PI.is_file():
+        return []
+    try:
+        cards = _list("cards")
+    except _FAILURES:
+        return []
+    choices = {}
+    for card in cards:
+        name, owner = card.get("name", ""), str(card.get("owner_module", ""))
+        active = card.get("active_profile") or ""
+        profiles, ports = card.get("profiles", {}), card.get("ports", {})
+        if (not re.fullmatch(r"alsa_card\.pci-[a-zA-Z0-9._:-]+", name)
+                or not owner.isdecimal() or not isinstance(ports, dict) or not isinstance(profiles, dict)
+                or not re.fullmatch(r"(?:off|output:[\w.-]+(?:\+input:[\w.-]+)?|input:[\w.-]+)", active)):
+            continue
+        capture = active[active.index("input:"):] if "input:" in active else ""
+        for port, details in ports.items():
+            hdmi = bool(re.fullmatch(r"hdmi-output-[0-9]{1,2}", port))
+            analog = port in ("analog-output-speaker", "analog-output-lineout",
+                              "analog-output-headphones", "analog-output")
+            if not (hdmi or analog) or not isinstance(details, dict):
+                continue
+            state = details.get("availability")
+            if state not in ("available", "yes", "availability unknown", "unknown"):
+                continue
+            for profile in details.get("profiles") or ():
+                if not isinstance(profile, str):
+                    continue
+                playback, _, source = profile.partition("+")
+                expected = r"output:hdmi-stereo(?:-extra[0-9]{1,2})?" if hdmi else "output:analog-stereo"
+                if (not re.fullmatch(expected, playback)
+                        or source != capture or profile == active
+                        or (profiles.get(profile) or {}).get("available") is not True):
+                    continue
+                device = name.replace("alsa_card.", "alsa_output.", 1) + "." + playback[7:]
+                if any(o["device"] == device for o in outputs):
+                    continue
+                label = ("HDMI " + str(int(port.split("-")[-1]) + 1) + " · Digital Stereo"
+                         if hdmi else "Analog · Lautsprecher oder Kopfhörer")
+                # Analog speakers and headphones can share one profile.
+                # Leave the port choice inside that profile to PulseAudio.
+                choices[device] = dict(id=_token(device), name=label, hdmi=hdmi,
+                                       available=state in ("available", "yes"), device=device, owner=owner,
+                                       card=name, old=active, profile=profile, port=port if hdmi else None)
+    return list(choices.values())
+
+
+def _activate(choice, current):
+    """Revalidate before switching. Restore the original profile on failure."""
+    card, old, new = choice["card"], choice["old"], choice["profile"]
+    def unchanged(profile):
+        return any(c.get("name") == card and str(c.get("owner_module")) == choice["owner"]
+                   and c.get("active_profile") == profile for c in _list("cards"))
+    if not unchanged(old):
+        return None
+    try:
+        _pactl("set-card-profile", card, new)
+        for attempt in range(5):
+            if attempt:
+                time.sleep(.08)
+            outputs, default = _snapshot()
+            target = next((o for o in outputs if o["owner"] == choice["owner"]
+                           and (not choice["port"] or o["port"] == choice["port"])
+                           and o["device"] == choice["device"]), None)
+            if target:
+                if target != default:
+                    _pactl("set-default-sink", target["device"])
+                    _, default = _snapshot()
+                if default and default["id"] == target["id"]:
+                    return target
+                break
+    except _FAILURES:
+        pass
+    if unchanged(new):
+        _pactl("set-card-profile", card, old)
+        if current and any(o["id"] == current["id"] for o in _snapshot()[0]):
+            _pactl("set-default-sink", current["device"])
+    return None
+
+
+def _pc_target(outputs, current, preferred, tried):
+    """Restore a chosen port. With no preference only take a single confirmed TV."""
+    if preferred:
+        active = next((o for o in outputs if o["id"] == preferred), None)
+        if active:
+            return active
+        candidates = [p for p in _pc_profiles(outputs) if p["id"] == preferred]
+    else:
+        if current and (current["hdmi"] or current["muted"] or not current["volume"]
+                        or current["running"] or not current["device"].startswith("alsa_output.pci-")
+                        or current["port"] not in ("analog-output-speaker", "analog-output-lineout",
+                                                   "analog-output", None)):
+            return current
+        candidates = [o for o in outputs + _pc_profiles(outputs) if o["hdmi"] and o["available"]]
+        if len(candidates) == 1 and "old" in candidates[0] and not (
+                candidates[0]["old"].startswith("output:analog-stereo") or
+                (not outputs and candidates[0]["old"] == "off")):
+            return current
+    if len(candidates) != 1:
+        return None
+    choice = candidates[0]
+    if "profile" in choice:
+        if choice["card"] in tried:
+            return None
+        tried.add(choice["card"])
+        return _activate(choice, current)
+    return choice
 
 
 def _reply(outputs=(), current=None, *, error="", message=""):
@@ -181,15 +304,17 @@ def _enable_pi_hdmi():
 
 
 def startup():
-    """Choose a connected HDMI output on Pi, respecting the user's preference."""
+    """Select the saved output or a connected display before the menu opens."""
     if os.getuid() != 1000 or os.geteuid() != 1000:
         return False
     preferred = _preferred()
     pi = PI.is_file()
+    tried = set()
     for attempt in range(3):
         try:
             outputs, current = _snapshot()
-            target = next((out for out in outputs if out["id"] == preferred), None)
+            target = (next((out for out in outputs if out["id"] == preferred), None)
+                      if pi else _pc_target(outputs, current, preferred, tried))
             if preferred and not pi and target is None and attempt < 2:
                 # The analogue port may appear before the TV reports its capabilities.
                 time.sleep(.25)
@@ -202,6 +327,8 @@ def startup():
                     continue
             if target or (outputs and not pi) or (outputs and attempt == 2):
                 target = target or current or outputs[0]
+                if not pi and target not in outputs:
+                    return True  # _activate verified the new default.
                 if current != target:
                     _pactl("set-default-sink", target["device"])
                 return True
@@ -227,19 +354,22 @@ def intro(start_at):
             cue = wav.readframes(wav.getnframes())
             if len(cue) != 12 * rate:
                 return False
-        time.sleep(max(0, start_at - time.monotonic() - .68))
-        for attempt in range(10):
+        # Open HDMI during the existing animation lead, before the first note.
+        time.sleep(max(0, start_at - time.monotonic() - 1.65))
+        tried = set()
+        for attempt in range(15):
             try:
                 outputs, current = _snapshot()
             except _FAILURES:
                 outputs, current = [], None
-            target = (next((o for o in outputs if o["id"] == preferred), None)
-                      if preferred else current)
+            target = _pc_target(outputs, current, preferred, tried)
+            if not target and not preferred and (attempt >= 5 or start_at - time.monotonic() < .18):
+                target = current
             remaining = start_at - time.monotonic()
             if remaining < -.65:
                 return False
             if target:
-                if target != current:
+                if target != current and target in outputs:
                     _pactl("set-default-sink", target["device"])
                 if target["muted"] or not target["volume"]:
                     return False
@@ -252,7 +382,7 @@ def intro(start_at):
                 sp.run(args, input=bytes(round(rate * lead) * 4) + cue,
                        stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=7)
                 return True
-            if attempt < 9:
+            if attempt < 14:
                 time.sleep(.14)
     except (*_FAILURES, wave.Error, EOFError):
         pass
@@ -288,12 +418,20 @@ def request(data):
             # USB or Bluetooth default must not change when opening settings.
             if PI.is_file() and not any(o["hdmi"] for o in outputs) and _enable_pi_hdmi():
                 outputs, current = _snapshot()
-            return _reply(outputs, current)
+            return _reply(outputs + _pc_profiles(outputs), current)
         if action == "audio-select":
             target = next((out for out in outputs if out["id"] == data["id"]), None)
             if not target:
+                choices = [p for p in _pc_profiles(outputs) if p["id"] == data["id"]]
+                if len(choices) == 1:
+                    target = _activate(choices[0], current)
+                    if not target:
+                        return _reply(error="HDMI ist noch nicht bereit. Prüfe den Fernseher und wähle „Neu suchen“.")
+                    outputs, current = _snapshot()
+            if not target:
                 return _reply(outputs, current, error="Dieser Audioausgang ist nicht mehr verfügbar.")
-            _pactl("set-default-sink", target["device"])
+            if current != target:
+                _pactl("set-default-sink", target["device"])
             outputs, current = _snapshot()
             if not current or current["id"] != target["id"]:
                 return _reply(outputs, current, error="Der Wechsel des Audioausgangs ist fehlgeschlagen.")
@@ -301,7 +439,7 @@ def request(data):
                 _remember(current["id"])
             except OSError:
                 return _reply(outputs, current, message="Ausgang aktiv. Die Auswahl konnte nicht gespeichert werden.")
-            return _reply(outputs, current, message="Audioausgang gewählt.")
+            return _reply(outputs + _pc_profiles(outputs), current, message="Audioausgang gewählt.")
         if not current:
             return _reply(outputs, current, error="Wähle zuerst einen verfügbaren Audioausgang.")
         if action == "audio-test":
