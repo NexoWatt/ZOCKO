@@ -2,9 +2,11 @@
 import contextlib
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess as sp
 import sys
 import tempfile
@@ -15,6 +17,7 @@ import wave
 PI = Path("/etc/pi5")
 DRM = Path("/sys/class/drm")
 SOUND = Path("/sys/class/sound")
+DEV_SOUND = Path("/dev/snd")
 ALSA = Path("/proc/asound")
 # HDA-Intel.conf maps hdmi:CARD,DEV to these playback PCMs on Apollo Lake.
 # The ordinal of an eld# file or a DRM connector is not that mapping.
@@ -26,8 +29,16 @@ _LOCK = threading.Lock()
 _FAILURES = (OSError, sp.SubprocessError, ValueError, TypeError, KeyError, AttributeError)
 
 
-def _run(*argv, timeout=1.5):
-    return sp.check_output(argv, stdin=sp.DEVNULL, stderr=sp.DEVNULL,
+class _HDMIError(ValueError):
+    """Local instructions only, never raw command output or device identifiers."""
+
+
+_IN_USE = "HDMI ist belegt. Beende die Wiedergabe oder das Spiel und wähle den Ausgang erneut."
+
+
+def _run(*argv, timeout=1.5, pcm=None):
+    source = {"stdin": sp.DEVNULL} if pcm is None else {"input": pcm}
+    return sp.check_output(argv, **source, stderr=sp.DEVNULL,
                            env=dict(os.environ, LC_ALL="C"), timeout=timeout).decode().strip()
 
 
@@ -161,6 +172,9 @@ def _output(row):
     volume = max((channel["value"] for channel in row["volume"].values()), default=0)
     return dict(id=_token(name), name=label, hdmi=hdmi, available=available,
                 owner=str(row.get("owner_module", "")), port=active, running=row.get("state") == "RUNNING",
+                pcm=(str(props.get("alsa.card", "")), str(props.get("alsa.device", ""))),
+                peer=props.get("zocko.hda_peer") if (name.startswith(_HDA_NAME)
+                     and row.get("driver") == "module-alsa-sink.c") else None,
                 priority=(cable != "connected", number if number is not None else 2),
                 device=name, volume=max(0, min(100, round(100 * volume / 65536))),
                 muted=bool(row["mute"]))
@@ -271,24 +285,63 @@ def _pc_profiles(outputs):
     return list(choices.values())
 
 
-def _pc_choices(outputs):
-    """Prefer native profiles. Offer a verified PCM if Pulse missed the jack."""
+def _native_hdmi(outputs):
+    return any(o["hdmi"] and o["available"] and not o["device"].startswith(_HDA_NAME) for o in outputs)
+
+
+def _pc_choices(outputs, *, manual=False):
+    """The manual stereo route is also useful when a native profile stays silent."""
     choices = _pc_profiles(outputs)
-    if (PI.is_file() or any(o["hdmi"] and o["available"] for o in (*outputs, *choices))):
+    if PI.is_file() or (not manual and _native_hdmi((*outputs, *choices))):
         return choices
     cards = _hda_cards()
     if len(cards) != 1:
         return choices
     card, = cards
     for index in range(len(_HDA_PCM)):
-        if _hda_ready(card, index):
-            device = _HDA_NAME + str(index)
+        device = _HDA_NAME + str(index)
+        if not any(o["device"] == device for o in outputs) and _hda_ready(card, index):
             choices.append(dict(id=_token(device), name=f"HDMI {index+1} · Intel Stereo (48 kHz)",
                                 device=device, hdmi=True, available=True, hda=card, index=index))
     return choices
 
 
-def _activate_hda(choice, current):
+def _pcm_closed(card, index):
+    # Each Apollo Lake HDMI PCM has one playback substream. Check the kernel
+    # after suspending the idle Pulse sink. Never try to steal a busy PCM.
+    path = ALSA / ("card" + card) / f"pcm{_HDA_PCM[index]}p/sub0/status"
+    try:
+        return path.read_text().strip() == "closed"
+    except (OSError, UnicodeError):
+        return False
+
+
+def _resume_native(backup, target, current):
+    """Release our temporary stereo sink before re-opening its original PCM."""
+    if backup["running"] or not re.fullmatch(r"[0-9]{1,10}", backup["owner"]):
+        raise _HDMIError(_IN_USE)
+    _pactl("suspend-sink", backup["device"], "1")
+    try:
+        _pactl("suspend-sink", target["device"], "0")
+        _pactl("set-default-sink", target["device"])
+        outputs, check = _snapshot()
+        if (check and check["id"] == target["id"] and check["pcm"] == backup["pcm"]
+                and backup in outputs):
+            _pactl("unload-module", backup["owner"])
+            return True
+    except _FAILURES:
+        pass
+    with contextlib.suppress(*_FAILURES):
+        _pactl("suspend-sink", target["device"], "1")
+    with contextlib.suppress(*_FAILURES):
+        _pactl("suspend-sink", backup["device"], "0")
+    if current:
+        with contextlib.suppress(*_FAILURES):
+            _pactl("set-default-sink", current["device"])
+    return False
+
+
+def _activate_hda(choice, current, *, manual=False):
     """Add one Pulse sink, preserving the existing card profile and microphone."""
     card, index = choice["hda"], choice["index"]
     if not _hda_card(card) or not _hda_ready(card, index):
@@ -296,25 +349,58 @@ def _activate_hda(choice, current):
     # The TV handshake can take longer than a game launch or a USB hotplug.
     # Do not replace a default that changed while the PCM was being checked.
     outputs, before = _snapshot()
-    if before != current or any(o["hdmi"] and o["available"] for o in outputs):
+    if before != current or (not manual and _native_hdmi(outputs)):
         return None
-    owner = _pactl("load-module", "module-alsa-sink", f"device=hdmi:{card},{index}",
-                   "sink_name=" + choice["device"], "namereg_fail=true", "rate=48000",
-                   "alternate_rate=48000", "channels=2", "format=s16le", "tsched=false", "mmap=false")
-    if not re.fullmatch(r"[0-9]{1,10}", owner):
-        return None
+    pcm = _HDA_PCM[index]
+    if not os.access(DEV_SOUND / f"pcmC{card}D{pcm}p", os.R_OK | os.W_OK):
+        raise _HDMIError("Kein Zugriff auf die HDMI-Wiedergabe. Starte die Konsole mit eingeschaltetem TV neu.")
+    matches = [o for o in outputs if o["pcm"] == (card, str(pcm))]
+    peer = matches[0] if len(matches) == 1 else None
+    if matches and (not manual or not peer or not peer["device"].startswith("alsa_output.pci-")
+                    or not peer["hdmi"] or peer["running"]):
+        raise _HDMIError(_IN_USE)
+    args = []
+    if peer:
+        _pactl("suspend-sink", peer["device"], "1")
+        args.append("sink_properties=zocko.hda_peer=" + peer["id"])
+    owner = None
+    success = False
     try:
+        if not _pcm_closed(card, index):
+            raise _HDMIError(_IN_USE)
+        owner = _pactl("load-module", "module-alsa-sink", f"device=hdmi:{card},{index}",
+                       "sink_name=" + choice["device"], "namereg_fail=true", "rate=48000",
+                       "alternate_rate=48000", "channels=2", "format=s16le", "tsched=false", "mmap=false", *args)
+        if not re.fullmatch(r"[0-9]{1,10}", owner):
+            return None
         outputs, default = _snapshot()
-        target = next((o for o in outputs if o["owner"] == owner and o["device"] == choice["device"]), None)
+        target = next((o for o in outputs if o["owner"] == owner and o["device"] == choice["device"]
+                       and o["pcm"] == (card, str(pcm)) and (not peer or o["peer"] == peer["id"])), None)
         if target and default in (current, target):
+            # Keep mute and avoid a surprise jump to 100% on the same socket.
+            if peer and peer["muted"] and not target["muted"]:
+                _pactl("set-sink-mute", target["device"], "1")
+            if peer and target["volume"] > peer["volume"]:
+                _pactl("set-sink-volume", target["device"], f"{peer['volume']}%")
             if target != default:
                 _pactl("set-default-sink", target["device"])
+            if target != default or peer:
                 _, default = _snapshot()
             if default and default["id"] == target["id"] and default["owner"] == owner:
+                success = True
                 return default
+    except _HDMIError:
+        raise
     except _FAILURES:
         pass
-    _pactl("unload-module", owner)
+    finally:
+        if not success:
+            if owner and re.fullmatch(r"[0-9]{1,10}", owner):
+                with contextlib.suppress(*_FAILURES):
+                    _pactl("unload-module", owner)
+            if peer:
+                with contextlib.suppress(*_FAILURES):
+                    _pactl("suspend-sink", peer["device"], "0")
     if current:
         outputs, default = _snapshot()
         if not default and current in outputs:
@@ -322,10 +408,10 @@ def _activate_hda(choice, current):
     return None
 
 
-def _activate(choice, current):
+def _activate(choice, current, *, manual=False):
     """Revalidate before switching. Restore the original profile on failure."""
     if "hda" in choice:
-        return _activate_hda(choice, current)
+        return _activate_hda(choice, current, manual=manual)
     card, old, new = choice["card"], choice["old"], choice["profile"]
     def unchanged(profile):
         return any(c.get("name") == card and str(c.get("owner_module")) == choice["owner"]
@@ -361,16 +447,23 @@ def _activate(choice, current):
 
 def _pc_target(outputs, current, preferred, tried):
     """Restore a chosen port. With no preference only take a single confirmed TV."""
+    saved_hda = bool(preferred) and any(preferred == _token(_HDA_NAME + str(i)) for i in range(len(_HDA_PCM)))
+    protected = current and (
+        current["muted"] or not current["volume"] or current["running"]
+        or not current["device"].startswith("alsa_output.pci-")
+        or (not current["hdmi"] and current["port"] not in (
+            "analog-output-speaker", "analog-output-lineout", "analog-output", "[Out] Speaker", "[Out] Line", None)))
     if preferred:
+        # A saved stereo choice may replace its old idle HDMI profile on boot.
+        # It never takes over a different, muted or already playing destination.
+        if saved_hda and (any(o["running"] for o in outputs) or (protected and current["id"] != preferred)):
+            return None
         active = next((o for o in outputs if o["id"] == preferred), None)
         if active:
             return active
-        candidates = [p for p in _pc_choices(outputs) if p["id"] == preferred]
+        candidates = [p for p in _pc_choices(outputs, manual=saved_hda) if p["id"] == preferred]
     else:
-        if current and (current["hdmi"] or current["muted"] or not current["volume"]
-                        or current["running"] or not current["device"].startswith("alsa_output.pci-")
-                        or current["port"] not in ("analog-output-speaker", "analog-output-lineout",
-                                                   "analog-output", "[Out] Speaker", "[Out] Line", None)):
+        if protected or (current and current["hdmi"]):
             return current
         candidates = [o for o in outputs + _pc_choices(outputs) if o["hdmi"] and o["available"]]
         if len(candidates) == 1 and "old" in candidates[0]:
@@ -390,7 +483,7 @@ def _pc_target(outputs, current, preferred, tried):
         if key in tried:
             return None
         tried.add(key)
-        return _activate(choice, current)
+        return _activate(choice, current, manual=saved_hda)
     return choice
 
 
@@ -412,7 +505,7 @@ def _pc_hint(outputs):
 
 def _reply(outputs=(), current=None, *, error="", message=""):
     if not error or outputs:
-        outputs = list(outputs) + _pc_choices(outputs)
+        outputs = list(outputs) + _pc_choices(outputs, manual=True)
     current = current or {}
     if not current and not error:
         message = ("Wähle einen Audioausgang." if outputs else
@@ -621,6 +714,49 @@ def intro(start_at):
     return False
 
 
+def _hdmi_test_pcm():
+    """One continuous 48 kHz stream. Repeat the check after a slow TV wakes."""
+    # 600 Hz at about -18 dBFS with 10 ms fades. Do not change any mixer gain.
+    rate = 48000
+    tone = bytearray()
+    for i in range(rate):
+        envelope = min(i, rate - 1 - i, 480) / 480
+        sample = round(4096 * envelope * math.sin(2 * math.pi * 600 * i / rate))
+        tone.extend(struct.pack("<h", sample))
+    gap = bytes(rate // 5 * 4)
+    left = bytearray(rate * 4)
+    left[0::4], left[1::4] = tone[0::2], tone[1::2]
+    right = bytes(2) + left[:-2]
+    both = bytearray(left)
+    both[2::4], both[3::4] = tone[0::2], tone[1::2]
+    return gap.join((both, left, right, both))
+
+
+def _hdmi_test(current):
+    try:
+        _run("/usr/bin/paplay", "--device=" + current["device"], "--stream-name=ZOCKO-HDMI",
+             "--property=module-stream-restore.id=zocko-hdmi-test-v1",
+             "--raw", "--format=s16le", "--rate=48000", "--channels=2",
+             "--channel-map=front-left,front-right", timeout=8, pcm=_hdmi_test_pcm())
+    except _FAILURES:
+        return _reply(error="HDMI-Test unterbrochen. Wähle „Neu suchen“ und prüfe den Ausgang.")
+    outputs, active = _snapshot()
+    if not active or active["id"] != current["id"] or active["owner"] != current["owner"]:
+        return _reply(outputs, active, error="Der HDMI-Ausgang hat während des Tests gewechselt. Bitte erneut testen.")
+    if active["muted"] or not active["volume"]:
+        return _reply(outputs, active, error="Der HDMI-Ausgang ist jetzt stumm. Prüfe die Lautstärke.")
+    # paplay confirms delivery to the audio service only, never audible sound.
+    result = _reply(outputs, active)
+    hint = "HDMI-Test gesendet. "
+    alternatives = {_token(_HDA_NAME + str(i)) for i in range(len(_HDA_PCM))}
+    if any(o["id"] in alternatives and o["id"] != active["id"] for o in result["outputs"]):
+        hint += "Kein Ton? Wähle „Intel Stereo (48 kHz)“ und teste erneut."
+    else:
+        hint += "Kein Ton? Prüfe die TV-Lautstärke und wähle „Neu suchen“."
+    result["message"] = hint
+    return result
+
+
 def _valid(data):
     if type(data) is not dict:
         return False
@@ -654,15 +790,19 @@ def request(data):
         if action == "audio-select":
             target = next((out for out in outputs if out["id"] == data["id"]), None)
             if not target:
-                choices = [p for p in _pc_choices(outputs) if p["id"] == data["id"]]
+                choices = [p for p in _pc_choices(outputs, manual=True) if p["id"] == data["id"]]
                 if len(choices) == 1:
-                    target = _activate(choices[0], current)
+                    target = _activate(choices[0], current, manual=True)
                     if not target:
                         return _reply(error="HDMI ist noch nicht bereit. Prüfe den Fernseher und wähle „Neu suchen“.")
                     outputs, current = _snapshot()
             if not target:
                 return _reply(outputs, current, error="Dieser Audioausgang ist nicht mehr verfügbar.")
-            if current != target:
+            pair = next((o for o in outputs if o["peer"] == target["id"] and o["pcm"] == target["pcm"]), None)
+            if pair:
+                if not _resume_native(pair, target, current):
+                    return _reply(error="HDMI konnte nicht zurückgeschaltet werden. Wähle „Neu suchen“.")
+            elif current != target:
                 _pactl("set-default-sink", target["device"])
             outputs, current = _snapshot()
             if not current or current["id"] != target["id"]:
@@ -677,6 +817,8 @@ def request(data):
         if action == "audio-test":
             if current["muted"] or current["volume"] == 0:
                 return _reply(outputs, current, error="Schalte den Ton ein und erhöhe die Lautstärke.")
+            if current["hdmi"] and not PI.is_file():
+                return _hdmi_test(current)
             _run("/usr/bin/paplay", "--device=" + current["device"], "--stream-name=ZOCKO",
                  CUE, timeout=6)
             return _reply(outputs, current, message="Testton abgespielt.")
@@ -685,6 +827,8 @@ def request(data):
         elif action == "audio-volume":
             _pactl("set-sink-volume", current["device"], f"{data['volume']}%")
         return _reply(*_snapshot())
+    except _HDMIError as exc:
+        return _reply(error=str(exc))
     except _FAILURES:
         return _reply(error="Der Audiodienst antwortet nicht oder der Ausgang ist nicht verfügbar.")
     finally:
