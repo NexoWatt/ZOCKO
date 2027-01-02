@@ -52,6 +52,9 @@ class LaunchTests(unittest.TestCase):
         installed = patch.object(launcher, "VERSION", "0.11.0")
         installed.start()
         self.addCleanup(installed.stop)
+        source = patch("secureupdate.release_project", return_value="NexoWatt/ZOCKO")
+        self.project = source.start()
+        self.addCleanup(source.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         web = Path(tmp.name) / "web"
@@ -320,6 +323,20 @@ class LaunchTests(unittest.TestCase):
         code, result = self.call("api/update")
         self.assertEqual(code, 200)
         return json.loads(result)
+
+    @patch.object(launcher, "HTTPSConnection")
+    def test_update_after_rename_rejects_stale_urls(self, connection):
+        self.s.update = launcher.ReleaseCheck(Path("/usr/share/zocko"))
+        self.project.return_value = "NexoWatt/GALAXIO"
+        data = release_fixture()
+        self.assertEqual(self.update_response(connection, data)["state"], "error")
+        self.assertIsNone(self.s.update.url)
+        for asset in data["assets"]:
+            asset["browser_download_url"] = asset["browser_download_url"].replace("/ZOCKO/", "/GALAXIO/")
+        self.assertEqual(self.update_response(connection, data)["state"], "available")
+        self.assertEqual(connection.return_value.request.call_args.args[1], "/repos/NexoWatt/GALAXIO/releases/latest")
+        self.assertEqual(self.s.update.url, "https://github.com/NexoWatt/GALAXIO/releases/download/"
+                                            "v0.11.1/zocko_0.11.1_all.deb")
 
     @patch.object(launcher, "HTTPSConnection")
     @patch("secureupdate.install")

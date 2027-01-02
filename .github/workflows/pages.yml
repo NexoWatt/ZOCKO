@@ -1,4 +1,4 @@
-name: ZOCKO im Browser
+name: GALAXIO OS im Browser
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   web:
-    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1512853468' && (github.repository == 'NexoWatt/ZOCKO' || github.repository == 'NexoWatt/GALAXIO') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -31,7 +31,10 @@ def check(pw, stack):
             if page.evaluate(expression):
                 return
             page.wait_for_timeout(55)
-        raise AssertionError(expression)
+        video = page.locator('.zshare video')
+        extra = video.first.evaluate("""v=>[v.videoWidth,v.videoHeight,v.paused,v.readyState,
+            v.srcObject?.getVideoTracks()[0]?.muted,v.getVideoPlaybackQuality()?.totalVideoFrames]""") if video.count() else None
+        raise AssertionError((expression, extra))
 
     def pad(page,*keys):
         page.evaluate("keys=>{for(const k of keys){padKey(k);padKeyUp(k)}}",list(keys))

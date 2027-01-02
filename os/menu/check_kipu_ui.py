@@ -83,7 +83,7 @@ def test(browser, arch, model, package):
 
     def title():
         item("games:home", "main").tap()
-        expect(popup.locator("button.sel")).to_have_text("ZOCKO-Spiele")
+        expect(popup.locator("button.sel")).to_have_text("GALAXIO-Spiele")
         pad("a")
         expect(item("games:native:kipu")).to_contain_text("Kostenlos")
         cover(item("games:native:kipu"))
@@ -288,7 +288,16 @@ def test(browser, arch, model, package):
     item("page:0", "body").tap()
     quick = page.locator('.console-quick[data-item="zlocal:native:kipu"]')
     expect(quick).to_contain_text(TITLE)
-    cover(quick)
+    # The TV row uses the square GALAXIO atlas instead of the wide detail art.
+    sleeve = quick.locator(".gal-cover.gal-kipu")
+    expect(sleeve).to_be_visible()
+    assert sleeve.evaluate("""async el => {
+        const image = new Image();
+        image.src = getComputedStyle(el).backgroundImage.slice(5,-2);
+        await image.decode();
+        return image.currentSrc.startsWith("data:image/jpeg;base64,") &&
+            image.naturalWidth===1536 && image.naturalHeight===1024;
+    }""")
     capture("quick")
     assert not errors, errors
     page.close()

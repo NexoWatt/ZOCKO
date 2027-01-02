@@ -1,5 +1,5 @@
-name: ZOCKO veröffentlichen
-run-name: ZOCKO · ${{ inputs.aktion || 'Freigabeplan' }} · ${{ github.ref_name }}
+name: GALAXIO OS veröffentlichen
+run-name: GALAXIO OS · ${{ inputs.aktion || 'Freigabeplan' }} · ${{ github.ref_name }}
 
 on:
   push:
@@ -28,7 +28,7 @@ defaults:
 jobs:
   plan:
     name: Auftrag und Quellstand prüfen
-    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1512853468' && (github.repository == 'NexoWatt/ZOCKO' || github.repository == 'NexoWatt/GALAXIO') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -125,7 +125,7 @@ jobs:
       - name: Unveränderten Stand prüfen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - name: Schlüssel prüfen und ausschließlich bei Freigabe signieren
         env:
           ZOCKO_SIGNING_ZIP_B64: ${{ secrets.ZOCKO_SIGNING_ZIP_B64 }}
@@ -172,7 +172,7 @@ jobs:
           ZOCKO_RELEASE_CERT_SHA256: 4fe3c2c29ab18386ae959e61b7c50baff637a6898fec5d9d5cf3ca3ede6118f8
           MODE: ${{ needs.plan.outputs.mode }}
         run: |
-          test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           case "$MODE" in
             Beta) python3 -B packaging-tools/publish.py --publish --beta ;;
             Stabil) python3 -B packaging-tools/publish.py --publish ;;

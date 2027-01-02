@@ -138,7 +138,7 @@ def _exercise(browser, home):
     def open_backup():
         page.reload()
         page.locator('.zp-badge').wait_for()
-        for key in ["r", "r", "r", "up", "up", "a"]:
+        for key in ["r", "r", "r", "r", "up", "up", "a"]:
             pad(key)
         select("vault")
         select("vault:target:local")

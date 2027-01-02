@@ -63,9 +63,10 @@ with sync_playwright() as pw:
     for w,h in ((320,640),(568,320),(800,360),(1366,936)):
         p.set_viewport_size({'width':w,'height':h})
         assert p.evaluate('''() => [...document.querySelectorAll('#stage button')].every(e=>{
+            if(innerHeight<innerWidth)e.scrollIntoView({block:'nearest'});
             const r=e.getBoundingClientRect();
             return r.width>0 && r.height>0 && r.right<=innerWidth+1 && r.left>=-1 &&
-                   (innerHeight>=innerWidth || r.bottom<=innerHeight+1);
+                   (innerHeight>=innerWidth || (r.top>=-1 && r.bottom<=innerHeight+1));
         })'''), (w,h)
     p.goto(url + '#remote/pc')
     tap('pc:remote:chiaki')

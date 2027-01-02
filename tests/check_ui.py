@@ -100,7 +100,20 @@ def test():
             p.set_viewport_size(dict(width=w,height=h))
             assert p.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
             if w>h:
-                assert p.evaluate("document.querySelector('.tiles').getBoundingClientRect().bottom<=innerHeight")
+                # The TV row fills the first view. Provider recommendations
+                # are reached by scrolling the stage, never the outer screen.
+                assert p.evaluate("""() => {
+                    const stage=document.querySelector('#stage'), tiles=stage.querySelector('.tiles');
+                    stage.scrollTop=0;
+                    const first=[...stage.querySelectorAll('.console-top button')].every(b=>{
+                        const r=b.getBoundingClientRect();
+                        return r.height>0 && r.bottom<=innerHeight+1 && r.top>=-1;
+                    });
+                    stage.scrollTop=stage.scrollHeight;
+                    const r=tiles.getBoundingClientRect();
+                    stage.scrollTop=0;
+                    return first && r.top>=0 && r.height>0 && r.bottom<=innerHeight+1;
+                }"""), (w,h)
             assert p.locator('h1').is_visible()
             assert library.is_visible() and remote.is_visible()
         print('OK · touch/game, pause, controls, favorites, persistence, screen sizes and simulated Android bridge')

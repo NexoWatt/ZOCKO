@@ -6,6 +6,7 @@ It accepts a DEB stream on stdin. All validation is repeated on a private copy
 after authentication, so no unprivileged user can swap files before installation.
 """
 import base64
+import json
 from http.client import HTTPSConnection, HTTPException
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ import time
 from urllib.parse import urlsplit
 from zipfile import ZipFile, BadZipFile
 
+PROJECTS = ("NexoWatt/GALAXIO", "NexoWatt/ZOCKO")
 KEY = Path(__file__).with_name("update-public.pem")
 DEB_KEY = Path("/usr/share/zocko/linux/update-public.pem")
 LIMIT = {"DEB": 256 << 20, "ZIP": 1024 << 20}
@@ -27,6 +29,40 @@ CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
 
 class UpdateError(Exception):
     """Only these messages are shown to the user."""
+
+
+class RepositoryRateLimit(HTTPException):
+    pass
+
+
+def release_project():
+    """Only a missing new repository permits probing the legacy name."""
+    for project in PROJECTS:
+        connection = HTTPSConnection("api.github.com", timeout=5)
+        try:
+            connection.request("GET", "/repos/" + project, headers={
+                "User-Agent": "GALAXIO", "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            })
+            with connection.getresponse() as response:
+                if project == PROJECTS[0] and response.status == 404:
+                    continue
+                if response.status in (403, 429):
+                    raise RepositoryRateLimit
+                if response.status != 200:
+                    raise HTTPException
+                raw = response.read(128 * 1024 + 1)
+                if len(raw) > 128 * 1024:
+                    raise ValueError
+                data = json.loads(raw.decode("utf-8"))
+                if (not isinstance(data, dict) or data.get("id") != 1512853468
+                        or data.get("full_name") != project or not isinstance(data.get("owner"), dict)
+                        or data["owner"].get("id") != 237103456):
+                    raise ValueError
+                return project
+        finally:
+            connection.close()
+    raise HTTPException
 
 
 def copy_limited(source, target, maximum, deadline, report=None):
@@ -59,7 +95,7 @@ def fetch(url, target, maximum, deadline, report=None):
         connection = HTTPSConnection(dest.netloc, timeout=20)
         try:
             path = dest.path + ("?" + dest.query if dest.query else "")
-            connection.request("GET", path, headers={"User-Agent": "ZOCKO"})
+            connection.request("GET", path, headers={"User-Agent": "GALAXIO"})
             with connection.getresponse() as response:
                 if response.status in (301, 302, 303, 307, 308):
                     url = response.getheader("Location", "")
@@ -80,7 +116,7 @@ def fetch(url, target, maximum, deadline, report=None):
 
 def verify(package, signature, key):
     if not Path("/usr/bin/openssl").is_file() or not key.is_file():
-        raise UpdateError("Für Updates werden OpenSSL und der ZOCKO-Prüfschlüssel benötigt.")
+        raise UpdateError("Für Updates werden OpenSSL und der Prüfschlüssel von GALAXIO OS benötigt.")
     result = subprocess.run(["/usr/bin/openssl", "dgst", "-sha256", "-verify", str(key),
                              "-signature", str(signature), str(package)],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -115,15 +151,16 @@ def install(kind, version, url, report):
     if kind not in LIMIT or not re.fullmatch(VERSION, version):
         raise UpdateError("Ungültiges Update.")
     name = f"zocko_{version}_all.deb" if kind == "DEB" else f"ZOCKO-{version}.zip"
-    if url not in {f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/{name}"
-                   for tag in (version, "v"+version)}:
+    sources = {f"https://github.com/{project}/releases/download/{tag}/{name}": project
+               for project in PROJECTS for tag in (version, "v"+version)}
+    if url not in sources or sources[url] != release_project():
         raise UpdateError("Ungültige Paketadresse.")
     deadline = time.monotonic() + 1200
     with tempfile.TemporaryDirectory(prefix="zocko-update-") as work:
         package, signature = Path(work) / name, Path(work) / "signature"
         fetch(url+".sig", signature, 1024, deadline)
         fetch(url, package, LIMIT[kind], deadline, report)
-        report("ZOCKO prüft die Signatur und die Paketversion …")
+        report("GALAXIO OS prüft die Signatur und die Paketversion …")
         verify(package, signature, KEY)
         if kind == "DEB":
             deb_identity(package, version)
@@ -141,7 +178,7 @@ def install(kind, version, url, report):
                 raise UpdateError("Installation abgebrochen oder fehlgeschlagen. Prüfe die Paketverwaltung und die Freigabe.")
         else:
             zip_identity(package, version)
-            report("ZOCKO wird im Benutzerkonto aktualisiert …")
+            report("GALAXIO OS wird im Benutzerkonto aktualisiert …")
             result = subprocess.run([sys.executable, "-I", str(package)], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if result.returncode:

@@ -1,7 +1,7 @@
 'use strict';
 /* Only the native host can download, verify and install a package. */
 window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,online})=>{
- const current='0.12.54';
+ const current='0.12.55';
  let status='idle',version='',format='',note='',last=0,timer,generation=0;
  const automatic=()=>read('updateAuto',true)===true;
  const beta=()=>read('updateChannel','stable')==='beta';
@@ -111,8 +111,20 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
      }
      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12500);
      try{
-       const resp=await fetch('https://api.github.com/repos/NexoWatt/ZOCKO/releases'+(preview?'?per_page=20':'/latest'),{
+       const readAPI=path=>fetch('https://api.github.com/repos/NexoWatt/'+path,{
          credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:controller.signal});
+       let source='';
+       for(const name of ['GALAXIO','ZOCKO']){
+         const repo=await readAPI(name);
+         if(name==='GALAXIO'&&repo.status===404)continue;
+         if(!repo.ok)throw Error();
+         const meta=await repo.json();
+         if(meta.id!==1512853468||meta.owner?.id!==237103456||meta.full_name!=='NexoWatt/'+name)throw Error();
+         source=name;
+         break;
+       }
+       if(!source)throw Error();
+       const resp=await readAPI(source+'/releases'+(preview?'?per_page=20':'/latest'));
        if(resp.status===404)return done({state:'none'});
        if(!resp.ok)throw Error();
        const data=await resp.json(),records=preview?data:[data];

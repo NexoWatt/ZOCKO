@@ -14,7 +14,9 @@ TOOLS = HERE.parent
 sys.path.insert(0, str(TOOLS))
 import publish
 
-REPO = "NexoWatt/ZOCKO"
+REPOSITORIES = ("NexoWatt/ZOCKO", "NexoWatt/GALAXIO")
+REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORIES[0])
+REPOSITORY_ID = "1512853468"
 TAG = "v0.12.53"
 COMMIT = "45dc7d52516004571b9c122eaf820ff93c073e3c"
 RELEASE = 507728657
@@ -163,6 +165,7 @@ def main():
     if sys.argv[1:] == ["check"]:
         print("AK1 ISO SHA256", check())
         return
+    require(REPO in REPOSITORIES and os.getenv("GITHUB_REPOSITORY_ID") == REPOSITORY_ID)
     require(os.getenv("GITHUB_REPOSITORY") == REPO and os.getenv("GITHUB_REF") == "refs/heads/main")
     require(os.getenv("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch"))
     if sys.argv[1:] == ["sign"]:

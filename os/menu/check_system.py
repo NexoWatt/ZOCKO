@@ -247,7 +247,7 @@ def exercise(browser, arch, model):
     def pad(key):
         page.evaluate("k=>{window.padKey(k);window.padKeyUp(k)}",key)
     tap('page:3')
-    page.locator('.os-title', has_text=model).wait_for()
+    page.locator('.os-title', has_text=model.replace('ZOCKO PC','GALAXIO PC')).wait_for()
     assert bool(page.locator('[data-action="deck:status"]').count()) == (arch == 'x86_64')
     assert bool(page.locator('[data-action="os:pc-graphics"]').count())==pc
     assert bool(page.locator('[data-action="os:video-driver"]').count())==pi
@@ -516,7 +516,7 @@ def exercise(browser, arch, model):
         page.clock.install()
         page.reload()
         tap('page:3')
-        page.locator('.os-title', has_text=model).wait_for()
+        page.locator('.os-title', has_text=model.replace('ZOCKO PC','GALAXIO PC')).wait_for()
         tap('os:hardware')
         page.locator('#os-hardware').wait_for()
         # A visible window with no new animation frames must finish without

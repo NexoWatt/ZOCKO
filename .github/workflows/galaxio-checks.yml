@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [test, test-java, ui-library, ui-system, ui-party, ui-extra]
+        suite: [test, test-java, ui-library, ui-system, ui-party, ui-extra, ui-games]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -41,7 +41,13 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: |
           case "$SUITE" in
-            test|test-java) make "$SUITE" ;;
+            test|test-java)
+              make "$SUITE"
+              if [[ "$SUITE" == test ]]; then
+                python3 -B packaging-tools/test_publish.py
+                python3 -B packaging-tools/test_ci_sign.py
+                python3 -B packaging-tools/test_plan.py
+              fi ;;
             ui-*)
               make ui
               case "$SUITE" in
@@ -49,19 +55,35 @@ jobs:
                 ui-system) section=2 ;;
                 ui-party) section=3 ;;
                 ui-extra) section=4 ;;
+                ui-games) section=5 ;;
               esac
               make -n test-ui | awk -v target="$section" '
                 /tests\/check_quality.py/ {n=1}
                 /os\/menu\/check_premium.py/ {n=2}
                 /os\/menu\/check_bluetooth.py/ {n=3}
+                /os\/menu\/check_gaming.py/ {n=4}
                 n+1==target && !/build.py/ {print}
               ' > "$RUNNER_TEMP/ui-tests"
               test -s "$RUNNER_TEMP/ui-tests"
               failed=0
               while IFS= read -r line; do
                 echo "::group::$line"
-                bash -eo pipefail -c "$line" </dev/null || { echo "::error::$line"; failed=1; }
+                if [[ "$line" == *check_galaxio.py ]]; then
+                  mkdir -p "$RUNNER_TEMP/galaxio-preview"
+                  export ZOCKO_CAPTURE="$RUNNER_TEMP/galaxio-preview"
+                else
+                  unset ZOCKO_CAPTURE
+                fi
+                timeout 480 bash -eo pipefail -c "$line" </dev/null || { echo "::error::$line"; failed=1; }
                 echo "::endgroup::"
               done < "$RUNNER_TEMP/ui-tests"
               exit "$failed" ;;
           esac
+      - name: Menübilder mit simulierten Spielen
+        if: always() && matrix.suite == 'ui-system'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: galaxio-preview
+          path: ${{ runner.temp }}/galaxio-preview/galaxio-*.jpg
+          if-no-files-found: warn
+          retention-days: 7

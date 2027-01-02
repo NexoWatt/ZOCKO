@@ -1,5 +1,6 @@
 """Install a real signed ZIP into an isolated account. No network or root."""
 from io import BytesIO
+import json
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +20,38 @@ class SignedUpdates(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
+
+    @patch.object(secureupdate, "HTTPSConnection")
+    def test_only_verified_repository_can_supply_updates(self, factory):
+        new, old = "NexoWatt/GALAXIO", "NexoWatt/ZOCKO"
+        response = factory.return_value.getresponse.return_value.__enter__.return_value
+        data = dict(id=1512853468, owner=dict(id=237103456), full_name=new)
+        for item in (dict(data, id=1), dict(data, owner=dict(id=1)), dict(data, full_name=old), {}):
+            factory.reset_mock()
+            response.status = 200
+            response.read.return_value = json.dumps(item).encode()
+            with self.assertRaises(ValueError):
+                secureupdate.release_project()
+            factory.assert_called_once_with("api.github.com", timeout=5)
+        for status in (301, 302, 401, 403, 429, 500):
+            factory.reset_mock()
+            response.status = status
+            with self.assertRaises(secureupdate.HTTPException):
+                secureupdate.release_project()
+            factory.assert_called_once_with("api.github.com", timeout=5)
+        with patch.object(secureupdate, "HTTPSConnection") as source:
+            first = source.return_value.getresponse.return_value.__enter__.return_value
+            first.status = 404
+            response.status = 200
+            response.read.return_value = json.dumps(dict(data, full_name=old)).encode()
+            source.side_effect = [source.return_value, factory.return_value]
+            self.assertEqual(secureupdate.release_project(), old)
+            self.assertEqual(source.return_value.request.call_args.args, ("GET", "/repos/"+new))
+            self.assertEqual(factory.return_value.request.call_args.args, ("GET", "/repos/"+old))
+        factory.reset_mock()
+        response.read.return_value = json.dumps(data).encode()
+        self.assertEqual(secureupdate.release_project(), new)
+        factory.assert_called_once_with("api.github.com", timeout=5)
 
     def test_bad_redirect_is_rejected_before_connection(self):
         with patch.object(secureupdate, "HTTPSConnection") as factory:
@@ -42,7 +75,8 @@ class SignedUpdates(unittest.TestCase):
             secureupdate.copy_limited(BytesIO(b"x"), self.work/"timeout", 1, time.monotonic()-1)
 
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL required")
-    def test_install_signature_version_and_origin(self):
+    @patch.object(secureupdate, "release_project", return_value="NexoWatt/ZOCKO")
+    def test_install_signature_version_and_origin(self, project):
         version = "1.2.3"
         package = self.work/"update.zip"
         marker = self.work/"installed"
@@ -69,11 +103,20 @@ class SignedUpdates(unittest.TestCase):
             secureupdate.install("ZIP", version, url, lambda message: None)
             self.assertTrue(marker.exists())
             marker.unlink()
+            project.return_value = "NexoWatt/GALAXIO"
+            with self.assertRaisesRegex(secureupdate.UpdateError, "Paketadresse"):
+                secureupdate.install("ZIP", version, url, lambda message: None)
+            url = url.replace("/ZOCKO/", "/GALAXIO/")
+            secureupdate.install("ZIP", version, url, lambda message: None)
+            self.assertTrue(marker.exists())
+            marker.unlink()
+            project.reset_mock()
             with package.open("ab") as out:
                 out.write(b'tampered')
             with self.assertRaisesRegex(secureupdate.UpdateError, "Signatur"):
                 secureupdate.install("ZIP", version, url, lambda message: None)
             self.assertFalse(marker.exists())
+            project.assert_called_once_with()
 
     @unittest.skipIf(os.getuid() == 0, "Installer must run without root")
     def test_standalone_zip_preserves_profile(self):
