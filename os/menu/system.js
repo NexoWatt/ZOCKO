@@ -269,7 +269,7 @@ const osVideoDriver=(()=>{
 // display modes, game profiles or Pi driver/clock settings.
 const osPcGraphics=(()=>{
  const title='3D-Test · PC',back=['os:pc-graphics','Zurück'],hide=['dismiss','Ausblenden'];
- const sizes=new Map([['high1080','1080p · 1920 × 1080'],['high1440','1440p · 2560 × 1440'],['high2160','4K · 3840 × 2160']]);
+ const sizes=new Map([['high1080','1080p · 1920 × 1080'],['high720','720p · 1280 × 720'],['high1440','1440p · 2560 × 1440'],['high2160','4K · 3840 × 2160']]);
  const presets=['1080p','720p',...sizes.keys()];
  const phases=['Schlucht','Industriehafen','Nachtfahrt'];
  const loadMenu=['os:pc-3d:load','Spielelast · 30 s'];
@@ -324,6 +324,19 @@ const osPcGraphics=(()=>{
      '<polyline points="'+line+'" stroke="#dfff54" stroke-width="3" stroke-linejoin="round" fill="none"/>'+
      '<circle cx="'+(36+560*(points.length-1)/29).toFixed(1)+'" cy="'+y(points.at(-1))+'" r="4" fill="#dfff54"/></svg>';
  }
+ function advice(data){
+   const rates=data.phaseFps;
+   if(data.accelerated===false)return 'Softwaregrafik erkannt. Prüfe die Grafikbeschleunigung vor einem Vergleich.';
+   if(!Array.isArray(rates)||rates.length!==3||!rates.every(n=>Number.isFinite(n)&&n>0)||
+      !Number.isFinite(data.lowFps)||data.lowFps<=0||!Number.isFinite(data.p99Ms)||data.p99Ms<=0)
+     return 'Nur für diese Szenen. 1 % Low misst die langsamsten Bilder. 99 % der Bilder benötigen höchstens die P99-Zeit.';
+   const worst=Math.min(...rates),scene=phases[rates.indexOf(worst)];
+   const target=Math.min(worst,data.lowFps,1000/data.p99Ms);
+   if(target>=60)return 'Alle drei Testszenen und das langsamste Prozent erreichen hier mindestens 60 FPS. Spiele können abweichen.';
+   const next=data.preset==='high720'?'Im Spiel Details reduzieren.':
+     'Zum Vergleich '+({high1080:'720p',high1440:'1080p',high2160:'1440p'})[data.preset]+' testen.';
+   return 'Niedrigster Szenenschnitt in „'+scene+'“. '+(target<30?'Einbrüche unter 30 FPS. ':'60 FPS werden nicht durchgehend erreicht. ')+next;
+ }
  function loadStats(panel,data){
    const root=panel.querySelector('#pc-load');
    const live=data.running;
@@ -333,6 +346,8 @@ const osPcGraphics=(()=>{
    const phaseRates=phases.map((name,i)=>name+' '+value(data.phaseFps?.[i])).join(' · ');
    const renderer=typeof data.renderer==='string'?data.renderer.slice(0,120):'';
    const gpu=data.accelerated===false?'Softwaregrafik':data.accelerated===true?'Hardwarebeschleunigung':'';
+   const late=n=>!live&&Number.isSafeInteger(n)&&n>=0&&n<=data.frames&&data.frames>0?
+     value(n)+' ('+(n/data.frames).toLocaleString('de-DE',{style:'percent',maximumFractionDigits:1})+')':value(n);
    root.innerHTML='<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3em">'+
      '<strong>'+(live?(phase||'Vorbereitung')+' · '+value(data.liveFps,' FPS'):'Ø '+value(data.fps,' FPS'))+'</strong>'+
      '<span>'+(live?'Ø '+value(data.fps,' FPS')+' · ':'')+'1 % Low '+value(data.lowFps,' FPS')+'</span></div>'+
@@ -340,7 +355,7 @@ const osPcGraphics=(()=>{
      (live?'<progress aria-label="Fortschritt" value="'+time+'" max="30"></progress>':'')+
      historyGraph(data.history)+
      '<span>FPS je Szene · '+phaseRates+'</span>'+
-     '<span>Bilder über 16,7 ms (60 FPS) · '+value(data.slow60)+' &nbsp; Über 33,3 ms (30 FPS) · '+value(data.slow30)+'</span>'+
+     '<span>Bilder über 16,7 ms (60 FPS) · '+late(data.slow60)+' &nbsp; Über 33,3 ms (30 FPS) · '+late(data.slow30)+'</span>'+
      '<div class="zge-sensors">CPU '+value(data.cpuTemp,' °C')+' · Spitze '+value(data.peakTemp,' °C')+
        ' · Last '+value(data.cpuLoad,' %')+' · RAM frei '+ram+'</div>'+
      (!live&&renderer?'<small>'+esc([gpu,renderer].filter(Boolean).join(' · '))+'</small>':'');
@@ -357,7 +372,7 @@ const osPcGraphics=(()=>{
      return unavailable('Keine vollständigen Messwerte erhalten.');
    if(sizes.has(data.preset)){
      dialog('Spielelast · '+sizes.get(data.preset),partial?'Abgebrochen · Teilmessung. '+(data.error||''):
-       'Nur für diese Szenen. 1 % Low misst die langsamsten Bilder. 99 % der Bilder benötigen höchstens die P99-Zeit.',
+       advice(data),
        [loadMenu,['os:pc-3d:short','Kurztest'],back],
        '<div id="zge-result"><div class="zge-running" id="pc-load"></div></div>');
      loadStats(modal.firstChild,data);
