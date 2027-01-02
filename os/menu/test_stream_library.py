@@ -52,6 +52,26 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(result["fresh"], [])
         self.assertFalse(self.store.exists())
 
+    def test_only_exact_product_ids_are_derived_for_artwork(self):
+        examples = [
+            ("xbox", "https://play.xbox.com/de-de/products/9ABCDEF12345/game", "9ABCDEF12345"),
+            ("xbox", "https://www.xbox.com/en-us/play/games/game/9abcdef12345", "9ABCDEF12345"),
+            ("luna", "https://luna.amazon.de/game/test/B0ABCD1234", "B0ABCD1234"),
+            ("luna", "https://luna.amazon.com/game/B0ABCD1234", None),
+        ]
+        self.live = [dict(library.bridge.title(p, url), image="https://invalid/", productId="spoof")
+                     for p, url, _ in examples]
+        self.live[0]["played"] = NOW
+        self.stats = {"fresh": [self.live[2]]}
+        data = self.snapshot()
+        self.assertEqual([g.get("productId") for g in data["games"]], [i for _, _, i in examples])
+        self.assertEqual(data["played"][0]["productId"], examples[0][2])
+        self.assertEqual(data["fresh"][0]["productId"], examples[2][2])
+        self.assertNotIn("productId", self.store.read_text())
+        self.assertNotIn("image", json.dumps(data))
+        for bad in (examples[0][1] + "?query", "https://luna.amazon.de.invalid/game/test/B0ABCD1234"):
+            self.assertNotIn("productId", library.public({"provider": "luna", "url": bad}))
+
     def test_playing_is_live_per_provider_even_if_history_is_unavailable(self):
         x, l = title("xbox", 1), title("luna", 2)
         self.live = [dict(x, played=NOW - 20), dict(l, played=NOW - 10)]

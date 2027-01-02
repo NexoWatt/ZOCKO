@@ -146,6 +146,15 @@ def prepare(token, build):
         if not stream_bridge.title("luna",deep):
             raise ValueError("Prüfe die Luna-Spielseite.")
         token = "luna"
+    if token.startswith("new-"):
+        import cloud_titles
+        item = cloud_titles.lookup(token[4:]) if re.fullmatch(r"new-[a-f0-9]{24}", token) else None
+        if not item or item.get("provider") not in ("xbox", "luna"):
+            raise ValueError("Diese Empfehlung ist abgelaufen. Öffne die Neuheiten erneut.")
+        checked = stream_bridge.title(item["provider"], item.get("url"))
+        if not checked or checked["id"] != token[4:]:
+            raise ValueError("Ungültige Spielseite.")
+        token, deep = checked["provider"], checked["url"]
     if re.fullmatch(r"recent-[a-f0-9]{24}", token):
         item = next((row for row in stream_bridge.inventory() if row["id"] == token[7:]), None)
         if not item:

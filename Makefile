@@ -139,6 +139,9 @@ test: ui
 	python3 -B os/menu/test_stream_bridge.py
 	python3 -B os/menu/test_stream_router.py
 	python3 -B os/menu/test_stream_library.py
+	python3 -B os/menu/test_cloud_news.py
+	python3 -B os/menu/test_cloud_titles.py
+	node tests/test_artwork.js
 	node os/menu/test_stream_tab.js
 	node os/menu/test_luna_video.js
 	node os/menu/test_stream_buffer.js
@@ -247,6 +250,7 @@ test-ui: ui
 	python3 -B os/menu/check_clock_launch.py
 	python3 -B os/menu/check_update_clock.py
 	python3 -B os/menu/check_cloud_keyboard.py
+	python3 -B os/menu/check_cloud_news.py
 	python3 -B os/menu/check_search_keyboard.py
 	python3 -B os/menu/check_zge_ui.py .
 	python3 -B os/menu/check_premium.py
@@ -286,14 +290,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.48.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.49.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.48_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.49_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.48.zip --verify
+	python3 dist/ZOCKO-0.12.49.zip --verify

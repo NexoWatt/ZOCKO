@@ -98,6 +98,34 @@ async function check(){
  assert.equal(recent(),'Example|Moonlight|Port|');
  await shelf.open('clear');
  assert.equal(recent(),'Moonlight|Port|Steam game|');
+ const xbox={id:'pick-x',provider:'xbox',productId:'9ABCDEF12345',name:'Race'};
+ const luna={id:'new-y',provider:'luna',productId:'B0ABCD1234',name:'Flight',image:'dynamic'};
+ const coverCalls=[];
+ const art={image(a,src){
+   coverCalls.push([a.productId,src]);
+   return a.coverLocal?'poster':(src||'poster');
+ }};
+ const covered=vm.runInNewContext(code,{...args,tab:2,cloudPage:3,cloudQuery:'',$:()=>null,
+    window:{...args.window,ZArt:art},xboxPicks:[xbox],cloudCovers:{[xbox.productId]:'static'},
+    osDiscovery:{latest:()=>[],image:(p,id)=>p==='luna'&&id===luna.productId?'discovered':''},
+    localImage:a=>a.coverLocal?'local-cover':''});
+ assert.match(covered.tile(xbox),/static/);
+ assert.match(covered.tile(luna),/discovered/);
+ assert.match(covered.tile({...luna,productId:'B0ABCD1235'}),/dynamic/);
+ library={ok:true,games:[{...luna,id:'f'.repeat(24)},{...xbox,id:'e'.repeat(24)},
+    {...xbox,id:'d'.repeat(24),productId:undefined,image:'untrusted'}]};
+ await covered.refresh();
+ assert.match(covered.cards(),/cloud-thumb">discovered.*cloud-thumb">static.*cloud-thumb">poster/);
+ base.push({id:'rom:c',system:'ps1',name:'Fresh with cover'});
+ coverCalls.length=0;
+ assert.match(covered.homeTitles([],()=>{}),/static/);
+ state.set('cloudNews.auto',false);
+ coverCalls.length=0;
+ const home=covered.homeTitles([],()=>{});
+ assert.match(home,/local-cover/);
+ assert.match(home,/poster/);
+ assert.doesNotMatch(home,/static|discovered|dynamic|untrusted/);
+ assert.deepEqual(coverCalls,[[xbox.productId,undefined]]);
  console.log('OK · mixed launch history, pagination, device reload, removal, local additions, cloud clear');
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

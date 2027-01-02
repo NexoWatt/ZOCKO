@@ -146,8 +146,8 @@ def check(page):
     applied("")
     selected("#cloud-grid button")
 
-    # All four kiosk tabs must accept the shortcut, including the live shelf.
-    for tab in (0, 3, 2, 1):
+    # All five kiosk tabs must accept the shortcut, including the live shelf.
+    for tab in (4, 0, 3, 2, 1):
         pad("rt")
         assert page.locator(f'[data-action="cloud:{tab}"].active').is_visible()
         if tab == 3:
