@@ -1657,12 +1657,19 @@ class Controller:
         error = "Kopplung konnte nicht entfernt werden. Prüfe den Eintrag und versuche es erneut."
         try:
             self.io.call(self.adapter, ADAPTER, "RemoveDevice", path)
-            tree = self.io.objects()
         except Exception:
             return failure(error)
-        remaining = tree.get(path, {}).get(DEVICE, {})
-        if remaining.get("Address") == address and saved(remaining) and not temporary_pad(remaining):
-            return failure(error)
+        try:
+            tree = self.io.objects()
+        except Exception:
+            # RemoveDevice succeeded. If reading the adapter then fails,
+            # retire stale jobs anyway and do not claim a verified state.
+            tree = None
+        if tree is not None:
+            remaining = tree.get(path, {}).get(DEVICE, {})
+            if (remaining.get("Address") == address and saved(remaining)
+                    and (not temporary_pad(remaining) or temporary_pad(self.devices[path]))):
+                return failure(error)
 
         # BlueZ can reuse exactly the same path on the next discovery.
         # Retire callbacks by job identity before reading the new link.
@@ -1673,10 +1680,13 @@ class Controller:
             records.pop(address, None)
         self.auth_failed.discard(address)
         self.played.discard(address)
-        self.new_bonds.pop((path, address), None)
+        self.new_bonds = {key: t for key, t in self.new_bonds.items() if key[1] != address}
         self.devices.pop(path, None)
         self.paused.add(address)  # Only an explicitly approved setup may resume.
         self.pair_error = ""
+        if tree is None:
+            self.message = "Kopplungsstatus unbekannt. Bitte die Geräteliste erneut prüfen."
+            return failure(self.message)
         self.refresh(tree=tree)
         self.message = "Kopplung gelöscht."
         return self.state()

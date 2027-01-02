@@ -980,7 +980,8 @@ class Pairing(unittest.TestCase):
         self.io.pending[-1][3](error)
         self.assertEqual(self.send("status")["devices"][0]["autoLink"], "auth")
 
-    def test_failed_or_ambiguous_forget_preserves_selected_link_and_jobs(self):
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_failed_or_ambiguous_forget_preserves_selected_link_and_jobs(self, _status):
         self.waiting_pad(Paired=True, Bonded=True, Trusted=True)
         self.c.restore[MAC] = time.monotonic() + 5
         profile = self.c.profiles[MAC] = bt.MissingInput(0, pending=("ConnectProfile", 30))
@@ -1001,7 +1002,32 @@ class Pairing(unittest.TestCase):
                 self.assertNotIn(MAC, self.c.paused)
                 self.assertTrue(self.io.device["Trusted"])
 
-    def test_forget_retires_only_selected_address_and_its_last_hid_grant(self):
+    def test_verified_remove_with_lost_status_reply_retires_old_job(self):
+        self.waiting_pad(Paired=True, Bonded=True, Trusted=True, Connected=False)
+        self.c.started -= 20
+        self.c.tick()
+        with patch.object(self.io, "objects", side_effect=[self.io.tree, TimeoutError()]):
+            result = self.send("forget", id=MAC)
+        self.assertFalse(result["ok"])
+        self.assertIn("unbekannt", result["error"])
+        self.assertIsNone(self.c.background)
+        self.assertNotIn(D, self.io.tree)
+        self.send("scan")
+        self.io.tree[D] = {bt.DEVICE: dict(self.io.device, Trusted=False, Bonded=False)}
+        self.assertTrue(self.send("pair", id=MAC)["busy"])
+
+    def test_scan_only_offers_temporary_pair_when_target_is_free(self):
+        self.waiting_pad(Paired=True, Connected=False)
+        self.c.background = (D, time.monotonic() + 10)
+        row, = self.send("scan")["devices"]
+        self.assertNotIn("canPair", row)
+        self.assertFalse(self.send("pair", id=MAC)["ok"])
+        self.c.background = None
+        row, = self.send("status")["devices"]
+        self.assertTrue(row["canPair"])
+
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_forget_retires_only_selected_address_and_its_last_hid_grant(self, _status):
         self.waiting_pad(Paired=True, Bonded=True, Trusted=True)
         other = "AA:BB:CC:DD:EE:FF"
         path = A + "/dev_" + other.replace(":", "_")
@@ -1009,6 +1035,7 @@ class Pairing(unittest.TestCase):
         self.send("status")
         until = time.monotonic() + 5
         job = self.c.background = (path, until)
+        self.c.new_bonds[D + "_old", MAC] = until
         for key, address in ((D, MAC), (path, other)):
             self.c.new_bonds[key, address] = until
             self.c.advertised[address] = self.c.incoming[address] = self.c.restore[address] = until

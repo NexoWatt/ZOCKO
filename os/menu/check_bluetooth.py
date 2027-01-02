@@ -120,6 +120,7 @@ def check(browser, source):
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     pad = dict(id=PAD, name="<img src=x> Controller", kind="pad", paired=False, connected=False)
     keyboard = dict(id=KEYS, name="Tastatur" + "W"*52, kind="keyboard", paired=False, connected=False)
+    nearby = [pad, keyboard]
     nintendo = []
     slow_pad = "02:34:56:78:90:0F"
     failed_scan = failed_forget = False
@@ -196,7 +197,7 @@ def check(browser, source):
                 temporary.update(canPair=True)
                 state.update(scanning=True)
             else:
-                state.update(scanning=True, devices=[pad, keyboard] + nintendo)
+                state.update(scanning=True, devices=nearby + nintendo, message='Gerät auswählen.')
         elif action in ("bt-stop", "bt-close"):
             state.update(scanning=False, usbReady=False, busy=False, prompt=None, pairingId="", pairError="")
         elif action == "bt-pair" and payload["id"] == slow_pad:
@@ -222,7 +223,9 @@ def check(browser, source):
             if failed_forget:
                 return route.fulfill(json={"ok":False,"error":"Kopplung konnte nicht entfernt werden."})
             pad.update(paired=False, connected=False)
-            state.update(message="Kopplung gelöscht.", devices=[d for d in state["devices"] if d is not pad] if pad.get("autoLink") else state["devices"])
+            pad.pop("autoLink", None)
+            pad.pop("bonded", None)
+            state.update(message="Kopplung gelöscht.", devices=[d for d in state["devices"] if d is not pad])
         elif action == "bt-relink":
             target = next(d for d in state["devices"] if d["id"] == payload["id"])
             target.update(canRelink=False,inputAction="reset")
@@ -721,7 +724,8 @@ def check(browser, source):
     assert not any(c["action"] == "bt-forget" for c in calls)
     button("ask").tap()
     button("forget").tap()
-    device.wait_for()
+    button("scan").wait_for()
+    assert not device.count()
     assert {"action": "bt-forget", "id": PAD} in calls
     button("device:" + KEYS).click()
     button("pair").tap()
@@ -948,7 +952,8 @@ def check(browser, source):
     # removed explicitly, and success starts discovery, never pairing.
     pad.update(name="ACEGAMER Wireless Controller", paired=True, bonded=True, autoLink="auth")
     other=dict(pad,id=slow_pad,autoLink="wired")
-    state.update(devices=[pad,other,keyboard])
+    nearby.append(other)
+    state.update(devices=nearby[:])
     system()
     start=len(calls)
     button("device:"+slow_pad).tap()
@@ -984,7 +989,7 @@ def check(browser, source):
     button("stop").wait_for()
     assert "SHARE + PS" in panel.locator("#bt-feedback").inner_text()
     assert PAD in panel.locator("#bt-feedback").inner_text()
-    assert other["paired"] and not pad["paired"]
+    assert other["paired"] and button("device:"+slow_pad).is_visible() and not pad["paired"]
     device.tap()
     button("pair").wait_for()
     assert "SHARE + PS" in panel.inner_text()
