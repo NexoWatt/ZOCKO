@@ -475,16 +475,60 @@ def check(browser, source):
     second.wait_for()
     assert [p for p in calls if p["action"] in ("bt-connect","bt-disconnect","bt-pair","bt-forget")]==before+[{"action":"bt-connect","id":KEYS}]
     assert panel.locator("#bt-live").inner_text().split()[1]=="1"
-    pro[1]["canRelink"]=True
-    second.get_by_text("Pad neu verbinden",exact=False).wait_for()
+    # A DS4 can be bonded on a Pi while its Bluetooth input is still pending.
+    # Profile replies alone never create a player or trigger a UI-side retry.
+    start=len(calls)
+    state["message"]="Verbunden."
+    pro[1].update(bonded=True,trusted=True)
+    for action,reply,phrase in (("settling","pending","Bluetooth schließt die Verbindung ab"),
+                                ("retry","socket","Eingabekanal blockiert"),
+                                ("retry","interrupted","Eingabekanal unterbrochen"),
+                                ("retry","timeout","Antwort fehlt"),
+                                ("retry","refused","Verbindungsversuch abgelehnt"),
+                                ("failed","unknown","Profilaufbau fehlgeschlagen")):
+        pro[1].update(inputAction=action,inputReply=reply)
+        pending.nth(2).get_by_text(phrase,exact=False).wait_for()
+        assert "Eingabe ausstehend" in pending.nth(2).inner_text()
+        assert not panel.locator(".bt-message").count()
+        if action!="failed":
+            assert not second.count()
+            if action=="retry":
+                assert "erneut an" in pending.nth(2).inner_text()
+    state["message"]=""
+    pro[1].update(inputReply="auth")
+    second.get_by_text("Kopplung abgewiesen",exact=False).wait_for()
+    second.tap()
+    assert "SHARE + PS" in panel.inner_text() and "Geräte suchen" in panel.inner_text()
+    assert "Kopplung gespeichert" not in panel.inner_text()
+    assert button("ask").count() and not any(button(k).count() for k in ("trust","connect","relink","pair"))
+    button("ask").tap()
+    assert button("cancel").evaluate("b=>b.classList.contains('sel')")
+    assert button("forget").count() and not button("forget-scan").count()
+    gamepad("b")
+    gamepad("b")
+    pro[1].update(inputAction="auth",padModel="054C:05C4")
+    second.get_by_text("054C:05C4",exact=False).wait_for()
+    second.tap()
+    assert "Kopplung abgewiesen" in panel.inner_text() and not button("connect").count()
+    gamepad("b")
+    pro[1].update(inputAction="failed",padModel="054C:09CC",inputReply="socket",canRelink=True)
+    second.get_by_text("Keine Eingabe erkannt. Wähle „Pad neu verbinden“",exact=False).wait_for()
+    pro[1]["inputStatus"]="driver"
+    second.get_by_text("Controller-Treiber noch nicht bereit. Wähle „Pad neu verbinden“",exact=False).wait_for()
+    assert "Keine Eingabe erkannt" not in second.inner_text()
     second.tap()
     button("relink").wait_for()
+    assert "drücke kurz die PS-Taste" in panel.inner_text()
     assert not button("connect").count()
+    check_panel(panel)
+    assert all(c["action"]=="bt-status" for c in calls[start:])
+    pro[1].update(inputStatus="missing",inputReply=None)
     button("relink").tap()
     pending.nth(2).get_by_text("Verbindung neu",exact=False).wait_for()
     assert [p for p in calls if p["action"]=="bt-relink"]==[{"action":"bt-relink","id":KEYS}]
     pro[1].update(inputAction="failed")
     second.get_by_text("Eingabe verbinden",exact=False).wait_for()
+    print("OK · Pi 5 · DS4-Status, abgewiesene Kopplung und gezielte Wiederverbindung")
     # Reproduce the connected but unpaired Wireless Controller from 0.12.35.
     # Opening either screen (including a background status refresh) must not
     # initiate pairing, scan the room or disconnect the other controller.

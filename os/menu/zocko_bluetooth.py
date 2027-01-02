@@ -56,6 +56,11 @@ DRIVER_GRACE = 45  # Allow the kernel and the Pi HID fallback to finish probing.
 # DS4: two-second probe poll, ten seconds before drivers_probe, then two
 # three-second BlueZ feature requests. Any partial interface cancels repair.
 DS4_DRIVER_GRACE = 20
+# Allow the Pi's two three-second feature transactions to finish. A BlueZ
+# discovery/Connect already in progress is separate from the two HID tries.
+DS4_TIMEOUT = 9
+DS4_BUSY_GRACE = 10
+DS4_MODEL = re.compile(r"(?:usb|bluetooth):v054cp(05c4|09cc)d[0-9a-f]{4}", re.I)
 # The OS also configures a 60-second BlueZ timeout in case the kiosk exits.
 PAIR_WINDOW = 55
 PAIR_RETRY = 0.8
@@ -151,7 +156,7 @@ def wireless_controller(p):
     Alias or a name alone to select a profile repair.
     """
     model = str(p.get("Modalias", ""))
-    if re.fullmatch(r"(?:usb|bluetooth):v054cp(?:05c4|09cc)d[0-9a-f]{4}", model, re.I):
+    if DS4_MODEL.fullmatch(model):
         return True
     return (gamepad_class(p) and not re.match(r"(?:usb|bluetooth):v(?:054c|057e)", model, re.I)
             and bool(re.fullmatch(r"(?:ACEGAMER )?Wireless Controller", str(p.get("Name", "")).strip(), re.I)))
@@ -321,14 +326,39 @@ class MissingInput:
     pending: tuple | None = None
     action: str = "request"
     response: str = ""
+    discovery_until: float = 0
+    transport_errors: int = 0
+    target: tuple | None = None
 
     def stalled(self, p):
         # A DS4-compatible peer can go from busy to already connected
-        # while the Linux device is still missing. Only cycle the profile
-        # for mixed replies. A full disconnect requires two busy replies.
+        # while the Linux device is still missing. Count only known channel
+        # failures for a verified Pi DS4. InProgress never counts as EBUSY.
         n = len(HID_DELAYS)
         return (n in (self.busy, self.acknowledged) or
+                (self.target is not None and self.transport_errors and
+                 self.busy + self.acknowledged + self.transport_errors == n) or
                 (self.busy + self.acknowledged == n and wireless_controller(p)))
+
+
+def ds4_error(name, detail):
+    """BlueZ 5.88 classic connection replies. Never forward a raw message."""
+    if name in (BLUEZ + ".Error.AuthenticationFailed", BLUEZ + ".Error.AuthenticationRejected"):
+        return "auth"
+    if name in ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout"):
+        return "timeout"
+    if name != BLUEZ + ".Error.Failed":
+        return "error"
+    return {
+        "br-connection-key-missing": "auth",
+        "br-connection-page-timeout": "timeout",
+        "br-connection-timeout": "timeout",
+        "br-connection-refused": "refused",
+        "br-connection-bad-socket": "socket",
+        "br-connection-aborted-by-remote": "interrupted",
+        "br-connection-aborted-by-local": "interrupted",
+        "br-connection-unknown": "unknown",
+    }.get(detail, "error")
 
 
 @dataclass
@@ -468,6 +498,9 @@ class Controller:
     """State is scoped to the current adapter and the ZOCKO session."""
     def __init__(self, transport, paused=None):
         self.io = transport
+        self.pi5 = Path("/etc/pi5").is_file()
+        self.ds4_connecting = {}
+        self.ds4_restore = {}
         self.adapter = self.pending = self.challenge = None
         self.pair_adapter = None
         self.resolved_identity = None
@@ -494,6 +527,49 @@ class Controller:
         self.discovering = False
         self.started = time.monotonic()
         self.boot_until = self.started + 17 if (RUNTIME / "zocko-bt-boot/active").is_dir() else 0
+
+    def pi_ds4(self, p):
+        # A Bluetooth PnP record may use the USB vendor namespace. Never
+        # opt a pad into Pi-specific recovery based on a display name.
+        if self.pi5 and classic_controls(p) and all(
+                str(u).lower() in (HID, PNP) for u in p.get("UUIDs", ())):
+            match = DS4_MODEL.fullmatch(str(p.get("Modalias", "")))
+            if match:
+                return match[1].upper()
+        return None
+
+    def _connect(self, path, done, failed, timeout):
+        """Track the original Device1.Connect past Connected=true on Pi.
+
+        BlueZ raises Connected for the ACL before HID finishes. The menu
+        and radio scheduler can move on, but that same pad must not race
+        its own host request. Late replies cannot unlock a newer request.
+        """
+        p = self.devices[path]
+        model = self.pi_ds4(p)
+        if not model:
+            return self.io.invoke(path, "Connect", done, failed, timeout=timeout)
+        address = p["Address"]
+        job = (path, model, time.monotonic() + timeout + 2)
+        self.ds4_connecting[address] = job
+
+        def finish(error=None):
+            if self.ds4_connecting.get(address) is job:
+                self.ds4_connecting.pop(address)
+                if error is not None and ds4_error(
+                        getattr(error, "get_dbus_name", lambda: None)(),
+                        getattr(error, "get_dbus_message", lambda: None)()) == "auth":
+                    self.auth_failed.add(address)
+                    self.restore.pop(address, None)
+            if error is None:
+                done()
+            else:
+                failed(error)
+
+        try:
+            self.io.invoke(path, "Connect", finish, finish, timeout=timeout)
+        except Exception as exc:
+            finish(exc)
 
     def boot_busy(self, now):
         if self.boot_until > now and (RUNTIME / "zocko-bt-boot/active").is_dir():
@@ -610,6 +686,9 @@ class Controller:
                         rank = max(rank, rating)
                 return rank, adapter == self.adapter
             current = max(active, key=preference)
+        if current != self.adapter or (current in active) != self.powered:
+            self.ds4_connecting.clear()
+            self.ds4_restore.clear()
         if current != self.adapter:
             self.stop()
             self.adapter, self.pending = current, None
@@ -652,12 +731,22 @@ class Controller:
         # Keep arrival order across refreshes even if BlueZ reorders its object tree.
         connected = {p["Address"]: None for p in self.devices.values()
                      if powered and p.get("Connected") and not p.get("Blocked") and kind_of(p) == "pad"}
+        for address, (path, model, until) in list(self.ds4_connecting.items()):
+            peer = self.devices.get(path, {})
+            if (now >= until or peer.get("Address") != address or self.pi_ds4(peer) != model
+                    or not reconnectable(peer) or address in self.paused
+                    or (address in self.connected_pads and address not in connected)):
+                self.ds4_connecting.pop(address)
         for path, p in self.devices.items():
             address = p["Address"]
-            if address in connected and path not in previous:
+            pi_wake = (address not in self.connected_pads and self.pi_ds4(p)
+                       and (p.get("_pad_initiates") or not p.get("_classic_input")))
+            if address in connected and (path not in previous or pi_wake):
                 # The ACL can already be up at agent startup, or appear via
-                # InterfacesAdded without a separate Connected signal.
-                if p.get("_pad_initiates") and p.get("Bonded") and p.get("Trusted") and wireless_controller(p):
+                # InterfacesAdded without a separate Connected signal. A
+                # Pi status read can also beat that signal for a known pad.
+                if ((pi_wake or p.get("_pad_initiates")) and p.get("Bonded")
+                        and p.get("Trusted") and wireless_controller(p)):
                     self.incoming.setdefault(address, now + WAKE_GRACE)
             elif (powered and not p.get("Connected") and address in self.link_start
                   and now - self.link_start[address] <= SHORT_LINK and address not in self.dropped):
@@ -721,7 +810,7 @@ class Controller:
                 # Don't cancel that link at menu close or block other pads.
                 self.pending = None
                 self.message = "Bluetooth verbunden."
-                if incomplete_wireless(peer):
+                if incomplete_wireless(peer) and address not in self.ds4_connecting:
                     self.profiles[address] = MissingInput(float("inf"), discovery=True, action="failed")
         if self.pending and self.pending[0] == "bond":
             # BlueZ can replace an LE private address with the identity
@@ -853,6 +942,10 @@ class Controller:
             return
         address = p["Address"]
         started = self.link_start.pop(address, None)
+        if reason == BLUEZ + ".Reason.Authentication" and self.pi_ds4(p):
+            self.restore.pop(address, None)
+            self.ds4_restore.pop(address, None)
+            self.ds4_connecting.pop(address, None)
         if address in self.paused or address in self.restore:
             return
         if reason == BLUEZ + ".Reason.Authentication":
@@ -907,6 +1000,7 @@ class Controller:
                 self._finish_hid()
             self.new_bonds.pop((path, p["Address"]), None)
             self.incoming.pop(p["Address"], None)
+            self.ds4_connecting.pop(p["Address"], None)
             self.profiles.pop(p["Address"], None)
             self.connected_pads.pop(p["Address"], None)
             # Retain the timestamp until Disconnected or the next refresh.
@@ -967,17 +1061,25 @@ class Controller:
         wireless = {pad.get("address") or None for pad in pads if _wireless_player(pad)}
         self.auth_failed.difference_update(wireless & connected)
         self.played.update(wireless & connected)
+        for address in wireless & connected:
+            self.ds4_connecting.pop(address, None)
         _, wired, waiting = player_links(known.values(), pads=pads)
         # A connected pad with no HID node is already awake. Do not spend
         # its wake window waiting for a scan or for a different sleeping pad.
         profiles, restore = {}, {}
-        for p in known.values():
+        for path, p in known.items():
             address = p["Address"]
-            if address in self.auth_failed:
+            if address in self.auth_failed or address in self.ds4_connecting:
                 continue
             deadline = self.restore.get(address, 0)
+            # Input1 and the HID UUID can disappear during the deliberate
+            # disconnect. Restore only the same verified Pi DS4 on this
+            # adapter with an empty/PNP-only cache, never a new service.
+            target = self.ds4_restore.get(address)
+            same = target is not None and target == (path, self.pi_ds4(p))
             if (deadline > now and address not in wired and address not in wireless
-                    and p.get("Bonded") and classic_pad(p)
+                    and p.get("Bonded") and (classic_pad(p) or same)
+                    and (not target or (same and self._same_target(path, address, False)))
                     and p.get("AddressType") == "public"
                     and all(str(uuid).lower() in (HID, PNP) for uuid in p.get("UUIDs", ()))
                     and (address in waiting or not p.get("Connected"))):
@@ -986,6 +1088,14 @@ class Controller:
             if not status:
                 continue
             old = self.profiles.get(address)
+            if old and old.target and old.target != (path, self.pi_ds4(p)):
+                old = None
+            # A PnP-only Connect may publish Input1 before its callback,
+            # and vice versa. Preserve its deadline and any auth failure.
+            if old and old.target and status.state == "missing" and (
+                    old.pending or (same and address in restore and old.action == "reset")):
+                profiles[address] = old
+                continue
             # A paired controller can wake with only its PnP record.
             # Let BlueZ finish enumeration first, then ask it once to
             # connect. Input1 or HID replaces this job immediately.
@@ -1013,6 +1123,7 @@ class Controller:
                 profiles[address] = old if old and not old.unbound else MissingInput(due)
         self.profiles = profiles
         self.restore = restore
+        self.ds4_restore = {a: target for a, target in self.ds4_restore.items() if a in restore}
         for address, profile in profiles.items():
             if (profile.action == "reset" and not profile.pending and not profile.reconnect
                     and address not in self.restore):
@@ -1049,6 +1160,8 @@ class Controller:
                     and address not in self.auth_failed and not (wireless - {address} and p.get("_no_host_reconnect"))
                     and (address in wireless or now < drop.retry_after)):
                 settling = True
+            if address in self.ds4_connecting:
+                continue
             if address in wireless or None in wireless:
                 self.retries[address] = (0, now + 4)
                 continue
@@ -1083,12 +1196,14 @@ class Controller:
             address = p["Address"]
             if address in self.restore and address not in connected:
                 self.restore.pop(address)
+                self.ds4_restore.pop(address, None)
                 self.retries[address] = (1, now + PRO_BACKOFF[0])
                 self.next_attempt = now + RADIO_GAP
                 # The next poll verifies the actual ACL and input node.
                 # Replies cannot overwrite a manual disconnect or another job.
                 with contextlib.suppress(Exception):
-                    self.io.invoke(path, "Connect", lambda: None, lambda exc: None, timeout=HID_TIMEOUT)
+                    self._connect(path, lambda: None, lambda exc: None,
+                                  timeout=CONNECT_TIMEOUT if self.pi_ds4(p) else HID_TIMEOUT)
                 active += 1
             elif self._profile_request(path, p, profiles[address], now):
                 active += 1
@@ -1123,13 +1238,15 @@ class Controller:
                     self._connect_auth_failed(path, address, error)
 
         try:
-            self.io.invoke(path, "Connect", finished, finished, timeout=CONNECT_TIMEOUT)
+            self._connect(path, finished, finished, timeout=CONNECT_TIMEOUT)
         except Exception as exc:
             finished(exc)
 
     def _profile_request(self, path, p, profile, now):
-        """Two requests, one deferral for discovery, at most one repair per peer per boot."""
+        """Two requests, bounded discovery wait, at most one repair per peer per boot."""
         address = p["Address"]
+        model = self.pi_ds4(p)
+        profile.target = (path, model) if model else None
         profile.due = float("inf")
         if profile.discovery:
             if not incomplete_wireless(p) or player_links((p,), refresh=True)[2].get(address) != InputStatus("missing"):
@@ -1137,6 +1254,10 @@ class Controller:
             method = "Connect"
         elif profile.reconnect:
             profile.reconnect = False
+            if model and (address in self.played or not self._same_target(path, address, False)
+                          or not still_stalled(p, profile.unbound)):
+                profile.action = "failed"
+                return False
             method = "ConnectProfile"
         elif profile.unbound or profile.attempts >= len(HID_DELAYS):
             # BlueZ may acknowledge both requests before Input1 appears.
@@ -1151,14 +1272,19 @@ class Controller:
                     return False
                 profile.resolve_until = 0
             if (address in self.played or (not profile.unbound and not profile.stalled(p))
+                    or (model and not self._same_target(path, address, False))
                     or not claim_stalled_pad(p, profile.unbound)):
                 profile.action = "failed"
                 return False
             # A half-open control socket reports EBUSY and has no complete
             # profile to close. For acknowledged requests, cycle only HID.
-            method = "Disconnect" if profile.busy == len(HID_DELAYS) else "DisconnectProfile"
+            # On the Pi, a DS4 can stay connected without any usable HID
+            # after DisconnectProfile. Rebuild only that bonded link.
+            method = "Disconnect" if model or profile.busy == len(HID_DELAYS) else "DisconnectProfile"
             profile.action = "reset"
-            self.restore[address] = now + HID_TIMEOUT + 3
+            if model:
+                profile.response = ""
+            self._schedule_restore(path, p, now)
         else:
             # A hot-plug can finish after the cached player scan, notably
             # on a fast DS4 wake. Do not send a redundant profile command
@@ -1169,12 +1295,14 @@ class Controller:
             # If BlueZ has no handler for the cached remote UUID, use
             # Device1.Connect for the second attempt on HID-only pads.
             # No broad reconnect on authentication failures or timeouts.
-            method = ("Connect" if profile.unavailable and wireless_controller(p) and single_hid_link(p)
+            method = ("Connect" if (profile.unavailable or (model and profile.transport_errors))
+                      and wireless_controller(p) and single_hid_link(p)
                       else "ConnectProfile")
             profile.attempts += 1
             if profile.attempts < len(HID_DELAYS):
                 profile.due = now + HID_DELAYS[profile.attempts]
-        job = (method, now + HID_TIMEOUT + 1)
+        timeout = DS4_TIMEOUT if model else HID_TIMEOUT
+        job = (method, now + timeout + 1)
         profile.pending = job
 
         def finished(error=None):
@@ -1184,10 +1312,13 @@ class Controller:
             if method == "DisconnectProfile" and error is None:
                 profile.reconnect = True
                 profile.due = time.monotonic()
+            elif model and method == "Disconnect" and (error is None or
+                    getattr(error, "get_dbus_name", lambda: None)() == BLUEZ + ".Error.NotConnected"):
+                self._after_ds4_disconnect(address, profile)
             elif method in ("ConnectProfile", "Connect") and profile.action != "reset":
                 name = getattr(error, "get_dbus_name", lambda: None)()
                 detail = getattr(error, "get_dbus_message", lambda: None)()
-                profile.response = "error"
+                profile.response = ds4_error(name, detail) if model else "error"
                 if error is None or already_connected(name, detail):
                     # BlueZ returns success for EALREADY. Wait for actual HID.
                     profile.acknowledged += 1
@@ -1203,6 +1334,17 @@ class Controller:
                       or (name == BLUEZ + ".Error.Failed" and detail == "br-connection-profile-unavailable")):
                     profile.unavailable = True
                     profile.response = "unavailable"
+                elif model and name == BLUEZ + ".Error.InProgress":
+                    # A pending SDP/Connect is not evidence of a stuck HID
+                    # socket. Wait with a hard deadline, never disconnect.
+                    current = time.monotonic()
+                    if not profile.discovery_until:
+                        profile.discovery_until = current + DS4_BUSY_GRACE
+                    if not profile.discovery:
+                        profile.attempts -= 1
+                    profile.due = (current + HID_DELAYS[-1] if current + HID_DELAYS[-1] <= profile.discovery_until
+                                   else float("inf"))
+                    profile.response = "pending" if profile.due != float("inf") else "timeout"
                 elif (name == BLUEZ + ".Error.InProgress" and (method == "ConnectProfile" or profile.discovery)
                       and not profile.deferred):
                     # Service discovery is still pending. This is not EBUSY.
@@ -1211,6 +1353,14 @@ class Controller:
                     if not profile.discovery:
                         profile.attempts -= 1
                     profile.due = time.monotonic() + HID_DELAYS[-1]
+                if model:
+                    if profile.response == "auth":
+                        self.auth_failed.add(address)
+                        profile.due = float("inf")
+                    elif profile.response in ("socket", "unknown", "channel", "unavailable"):
+                        profile.transport_errors += 1
+                    # A late reply must not immediately collide with retry 2.
+                    profile.due = max(profile.due, time.monotonic() + WAKE_GRACE)
                 if profile.stalled(p):
                     profile.due = time.monotonic() + HID_GRACE
                     if wireless_controller(p) and sole_hid(p):
@@ -1219,13 +1369,31 @@ class Controller:
             elif error is not None:
                 self.restore.pop(address, None)
                 profile.action = "failed"
-                profile.response = "error"
+                profile.response = ds4_error(getattr(error, "get_dbus_name", lambda: None)(),
+                                             getattr(error, "get_dbus_message", lambda: None)()) if model else "error"
+                if profile.response == "auth":
+                    self.auth_failed.add(address)
 
         try:
-            self.io.invoke(path, method, finished, finished, timeout=HID_TIMEOUT)
+            self.io.invoke(path, method, finished, finished, timeout=timeout)
         except Exception as exc:
             finished(exc)
         return True
+
+    def _schedule_restore(self, path, p, now):
+        address = p["Address"]
+        model = self.pi_ds4(p)
+        if model:
+            self.ds4_restore[address] = (path, model)
+        self.restore[address] = now + (DS4_TIMEOUT if model else HID_TIMEOUT) + 3
+
+    def _after_ds4_disconnect(self, address, profile):
+        # A complete disconnect/reconnect can fit between polls. If BlueZ
+        # never reports the down edge, recheck this pad once after settling.
+        # A real down edge discards the profile and uses restore instead.
+        if self.profiles.get(address) is profile and address in self.restore:
+            profile.reconnect = True
+            profile.due = time.monotonic() + HID_GRACE
 
     def can_relink(self, p):
         """A user may request one host connection after profile repair failed."""
@@ -1233,6 +1401,7 @@ class Controller:
         profile = self.profiles.get(address)
         return (profile is not None and profile.action == "failed" and not profile.pending
                 and address not in self.paused and address not in self.restore
+                and address not in self.auth_failed and address not in self.ds4_connecting
                 and single_hid_link(p) and (wireless_controller(p) or
                 bool(profile.unbound and profile.unbound[0].startswith("0005:054C:"))))
 
@@ -1240,23 +1409,47 @@ class Controller:
         # Check again even when a fresh panel offered the action. Never
         # interrupt a peer that has gained a usable or partial interface.
         address = p["Address"]
+        model = self.pi_ds4(p)
+        if model and self.can_relink(p) and (self.scan_end or self.usb_end):
+            self.stop_search()
+            self.refresh()
+            p = self.devices.get(path, {})
+            if (not self.powered or p.get("Address") != address or self.pi_ds4(p) != model
+                    or not self._same_target(path, address, False)):
+                return failure("Controller-Status geändert. Prüfe den Spielerplatz.")
         if (not self.can_relink(p) or (self.background and self.background[0] == path)
+                or self.profiles[address].target not in (None, (path, model))
+                or (model and not self._same_target(path, address, False))
                 or not still_stalled(p, self.profiles[address].unbound)):
             return failure("Controller-Status geändert. Prüfe den Spielerplatz.")
         profile = self.profiles[address]
         now = time.monotonic()
+        profile.target = (path, model) if model else None
         profile.action = "reset"
+        if model:
+            profile.response = ""
         profile.due = float("inf")
         # The existing restore logic starts Connect only after BlueZ reports
         # this exact peer disconnected. An explicit Disconnect cancels it.
-        self.restore[address] = now + HID_TIMEOUT + 3
+        self._schedule_restore(path, p, now)
+        def disconnected():
+            if model:
+                self._after_ds4_disconnect(address, profile)
         def failed(_error):
             if self.profiles.get(address) is profile and profile.action == "reset":
+                name = getattr(_error, "get_dbus_name", lambda: None)()
+                if model and name == BLUEZ + ".Error.NotConnected":
+                    disconnected()
+                    return
                 self.restore.pop(address, None)
                 profile.action = "failed"
-                profile.response = "error"
+                profile.response = (ds4_error(name, getattr(_error, "get_dbus_message", lambda: None)())
+                                    if model else "error")
+                if profile.response == "auth":
+                    self.auth_failed.add(address)
         try:
-            self.io.invoke(path, "Disconnect", lambda: None, failed, timeout=HID_TIMEOUT)
+            self.io.invoke(path, "Disconnect", disconnected, failed,
+                           timeout=DS4_TIMEOUT if model else HID_TIMEOUT)
         except Exception as exc:
             failed(exc)
         return self.state()
@@ -1334,6 +1527,12 @@ class Controller:
                 if model:
                     rows[-1]["padModel"] = ":".join(model.groups()).upper()
                 profile = self.profiles.get(address)
+                if self.pi_ds4(p) and address in self.auth_failed:
+                    rows[-1].update(inputAction="auth", inputReply="auth")
+                    continue
+                if address in self.ds4_connecting:
+                    rows[-1].update(inputAction="settling", inputReply="pending")
+                    continue
                 if profile:
                     rows[-1]["inputReply"] = profile.response
                     if waiting[address].state in ("missing", "driver") and self.can_relink(p):
@@ -1613,6 +1812,8 @@ class Controller:
         self.pending = job
         self.profiles.pop(address, None)
         self.restore.pop(address, None)
+        self.ds4_restore.pop(address, None)
+        self.ds4_connecting.pop(address, None)
         if action == "disconnect":
             self.paused.add(address)
         elif action == "connect":
@@ -1643,8 +1844,12 @@ class Controller:
             self.message = "Getrennt." if action == "disconnect" else "Verbunden."
 
         try:
-            self.io.invoke(path, "ConnectProfile" if linked_pad else action.capitalize(), finish, finish,
-                           timeout=HID_TIMEOUT if linked_pad else 20)
+            if action == "connect" and not linked_pad:
+                self._connect(path, finish, finish, timeout=20)
+            else:
+                timeout = DS4_TIMEOUT if self.pi_ds4(self.devices[path]) else HID_TIMEOUT
+                self.io.invoke(path, "ConnectProfile" if linked_pad else action.capitalize(), finish, finish,
+                               timeout=timeout if linked_pad else 20)
         except Exception as exc:
             finish(exc)
 
@@ -1675,7 +1880,8 @@ class Controller:
         # Retire callbacks by job identity before reading the new link.
         if self.background and self.background[0] == path:
             self.background = None
-        for records in (self.profiles, self.restore, self.retries, self.advertised, self.link_start,
+        for records in (self.profiles, self.restore, self.ds4_connecting, self.ds4_restore,
+                        self.retries, self.advertised, self.link_start,
                         self.dropped, self.incoming, self.connected_pads):
             records.pop(address, None)
         self.auth_failed.discard(address)
@@ -1777,7 +1983,8 @@ class Controller:
             self.stop_search()
             if cmd == "bt-connect":
                 profile = self.profiles.get(p["Address"])
-                if (self.background and self.background[0] == path) or (profile and profile.pending):
+                if ((self.background and self.background[0] == path) or (profile and profile.pending)
+                        or p["Address"] in self.ds4_connecting):
                     return failure("Verbindung läuft bereits. Bitte kurz warten.")
                 if not p.get("Trusted"):
                     self.io.set(path, DEVICE, "Trusted", True)

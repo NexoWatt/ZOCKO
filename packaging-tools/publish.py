@@ -346,6 +346,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.53 · PS4-Controller am Raspberry Pi 5**\n\n"
+           "- **Bluetooth** · Bei 054C:09CC und 054C:05C4 wartet der Pi auf die laufende Verbindung, bevor er das Eingabeprofil erneut anfordert.\n"
+           "- **Pad neu verbinden** · Bei blockiertem Eingabekanal kann ZOCKO die Verbindung des betroffenen Pads neu aufbauen. Die Kopplung bleibt gespeichert. Die PC-Automatik bleibt unverändert.\n"
+           "- **Spielerplätze** zeigen an, ob die Verbindung noch läuft, die Kopplung abgewiesen wurde oder der Treiber noch fehlt. [Test am Gerät](https://github.com/NexoWatt/ZOCKO/blob/v0.12.53/os/README.md#spielerplätze)\n"
+           "- Update über **System → Konsole → Softwareupdate** im Beta-Kanal. Die Tests simulieren Bluetooth und Eingabegeräte. Ein Test am betroffenen Pi steht aus.\n"
+           if tag == "v0.12.53" else "")
         + ("\n\n**ZOCKO OS 0.12.52 · Hardware Manager für PC und Raspberry Pi 5**\n\n"
            "- **Menü** · Steuerkreuz und Stick folgen der Anordnung der Kacheln. Die Systemeinstellungen merken sich die zuletzt besuchte Zeile.\n"
            "- **Aktive Cloud-Sitzung** · Mit Home zur Startseite, weiterspielen oder die lokale Verbindung nach Bestätigung beenden. Die Partie beim Anbieter kann weiterlaufen.\n"
