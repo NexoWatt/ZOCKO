@@ -78,7 +78,7 @@ class StreamTests(unittest.TestCase):
         self.assertIn("DefaultEnableGpuRasterization", key)
         self.assertIn("--enable-zero-copy", result)
         self.assertEqual(stream.tune(result), result)
-        self.va.assert_called_once_with(self.intel_render.return_value)
+        self.va.assert_called_once_with(self.intel_render.return_value, background=True)
         self.assertEqual(result[-2:], self.argv[-2:])
         self.assertFalse(any(s in result for s in ("--ignore-gpu-blocklist", "--no-sandbox",
                                                     "--disable-gpu-driver-bug-workaround")))
@@ -111,7 +111,7 @@ class StreamTests(unittest.TestCase):
             self.assertEqual([x for x in args if x.startswith("--disk-cache-size=")],
                              [f"--disk-cache-size={mb*1024**2}"] if mb else [])
             env = stream.mesa_environment(args)
-            self.assertEqual(bool(env), mb == 32)
+            self.assertIsNone(env)  # Keep the Intel shader cache warm across launches.
             with ExitStack() as stack:
                 scoped, _, scratch = stream.private_caches(args,env,stack)
                 self.assertEqual(scratch is not None, bool(mb))

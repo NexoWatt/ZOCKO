@@ -65,14 +65,9 @@ _va_lock = threading.Lock()
 _va_result = None
 
 
-def intel_h264(node):
-    """Probe decode support, not just installed files. Never wait for another caller."""
+def _read_h264(node):
     global _va_result
-    if not node or os.geteuid() != 1000 or not _va_lock.acquire(blocking=False):
-        return None
     try:
-        if _va_result and _va_result[0] == node and time.monotonic() < _va_result[1]:
-            return _va_result[2]
         try:
             check = subprocess.run(("/usr/bin/vainfo", "--display", "drm", "--device", str(node)),
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -87,6 +82,22 @@ def intel_h264(node):
         return supported
     finally:
         _va_lock.release()
+
+
+def intel_h264(node, *, background=False):
+    """Prime the result during discovery. Never hold up a stream or start twice."""
+    if not node or os.geteuid() != 1000 or not _va_lock.acquire(blocking=False):
+        return None
+    if _va_result and _va_result[0] == node and time.monotonic() < _va_result[1]:
+        _va_lock.release()
+        return _va_result[2]
+    if not background:
+        return _read_h264(node)
+    try:
+        threading.Thread(target=_read_h264, args=(node,), daemon=True, name="intel-vaapi").start()
+    except (OSError, RuntimeError):
+        _va_lock.release()
+    return None
 
 
 def _model(arch):

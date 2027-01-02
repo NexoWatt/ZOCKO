@@ -64,8 +64,8 @@ def cache_flags(flags, *, intel=False):
 
 
 def mesa_environment(argv):
-    """Keep transient shaders in a private per-service cache with enough RAM."""
-    if (not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+    """Keep transient V3D shaders off the SD card. Reuse normal Intel shader caches."""
+    if (os.uname().machine != "aarch64" or not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
             or len(argv) < 6 or argv[-2] != "--" or not argv[-1].startswith("https://")
             or any(key.startswith(("MESA_SHADER_CACHE_", "MESA_DISK_CACHE_"))
                    for key in os.environ)):
@@ -263,7 +263,7 @@ def tune(argv):
     if (render and "AcceleratedVideoDecodeLinuxGL" not in selected and
             not any(s.partition("=")[0] in ("--disable-accelerated-video-decode",
                                             "--disable-accelerated-video-decode-for-webrtc")
-                    for s in flags) and hardware.intel_h264(render)):
+                    for s in flags) and hardware.intel_h264(render, background=True)):
         # Leave Chromium's codec selection, sandbox, GPU blocklist and
         # driver workarounds intact. A successful probe is not a live FPS test.
         wanted.append("AcceleratedVideoDecodeLinuxGL")

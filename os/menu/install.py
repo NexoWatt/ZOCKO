@@ -80,6 +80,8 @@ def backend(text):
                   """device["steamArm"] = bool(device["arch"] == "arm64" and client)
             import hardware
             device["intelCompact"] = hardware.intel_compact()
+            if device["intelCompact"]:
+                hardware.intel_h264(hardware.intel_render(), background=True)
             steam = steam_games(client) if client else {}
             import gaming, steam_requirements
             ids = {app['steamId'] for app in APPS.values() if app.get('steamId')}

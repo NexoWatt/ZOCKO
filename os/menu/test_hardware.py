@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -129,6 +130,32 @@ class HardwareTests(unittest.TestCase):
             self.clock.return_value += 21
             self.assertIsNone(hardware.intel_h264(node))
         self.assertEqual(self.run.call_count, 4)
+
+    def test_va_warmup_never_waits_in_the_launcher_or_starts_two_probes(self):
+        self.enterContext(patch.object(hardware, "_va_result", None))
+        node = Path("/dev/dri/renderD129")
+        started, release = threading.Event(), threading.Event()
+        def delayed(*args, **kwargs):
+            started.set()
+            if not release.wait(3):
+                raise subprocess.TimeoutExpired("vainfo", .65)
+            return SimpleNamespace(stdout=b"VAProfileH264Main : VAEntrypointVLD")
+        self.run.side_effect = delayed
+        try:
+            self.assertIsNone(hardware.intel_h264(node, background=True))
+            self.assertTrue(started.wait(1))
+            for _ in range(10):
+                self.assertIsNone(hardware.intel_h264(node, background=True))
+            self.run.assert_called_once()
+        finally:
+            release.set()
+        self.assertTrue(hardware._va_lock.acquire(timeout=2))
+        hardware._va_lock.release()
+        self.assertTrue(hardware.intel_h264(node, background=True))
+        with patch.object(threading.Thread, "start", side_effect=RuntimeError):
+            self.clock.return_value += 301
+            self.assertIsNone(hardware.intel_h264(node, background=True))
+            self.assertFalse(hardware._va_lock.locked())
 
     def test_stream_display_reads_primary_only_without_gpu_probes_or_mode_changes(self):
         self.assertEqual(self.sample("display-mode"),

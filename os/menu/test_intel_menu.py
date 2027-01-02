@@ -3,10 +3,10 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
-from check_system import PAGE, URL
-
 
 def exercise(browser, compact):
+    from check_system import PAGE, URL
+
     page = browser.new_page(viewport=dict(width=1920, height=1080))
     page.set_default_timeout(12000)
     errors, launches = [], []
@@ -55,6 +55,10 @@ def exercise(browser, compact):
           }finally{proto.getBoundingClientRect=original}
         }""", steps.split())
 
+    cover = page.evaluate("""() => ZArt.image(
+        {id:'stream_test',kind:'Stream',productId:'9ZZZZZZZZZZZ'},
+        'https://store-images.s-microsoft.com/image/apps.test0000?w=480&h=270&q=85')""")
+    assert 'official-cover' in cover and ('loading="lazy"' in cover) == compact
     if compact:
         # Unchanged app scans keep the actual decoded cover nodes. A new ROM
         # must still appear immediately when another scan reports it.
@@ -75,6 +79,13 @@ def exercise(browser, compact):
         games.pop()
         page.evaluate("window.padResume()")
         expect(new_tile).to_have_count(0)
+        page.locator('.console-quick[data-item="demo:kurvenwind"]').focus()
+        assert moves("down up")["ids"] == ["demo:bogenbucht", "demo:kurvenwind"]
+        expect(page.locator(".spot-art canvas")).to_be_visible(timeout=9000)
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        expect(page.locator(".spot-art")).to_have_count(0)
+        with page.expect_response("**/api/apps"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
 
     page.locator(".console-tiles button").first.focus()
     home = moves("right "*5+"left "*5)
