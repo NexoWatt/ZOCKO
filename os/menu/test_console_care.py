@@ -11,6 +11,7 @@ import console_report as report
 import measurement_copy
 import measurement_watch as usb
 import native_games as games
+import zocko_os as kiosk
 
 
 class Maintenance(unittest.TestCase):
@@ -20,6 +21,7 @@ class Maintenance(unittest.TestCase):
         self.root = Path(tmp.name)
         report.EVENTS.clear()
         for change in (patch.object(report, "SYS", self.root),
+                       patch.object(report, "_last_pair_error", None),
                        patch.object(os, "getuid", return_value=1000),
                        patch.object(os, "geteuid", return_value=1000)):
             change.start()
@@ -56,6 +58,51 @@ class Maintenance(unittest.TestCase):
             report.observe(["bt-connect","audio-test"][i%2],dict(ok=False))
         report.observe("audio-test",dict(ok=False))
         self.assertEqual(len(report.EVENTS),32)
+
+    def test_pairing_failure_only_once_across_status_polls_and_no_identifiers(self):
+        private = "11:22:33:44:55:66"
+        request = dict(action="bt-pair",id=private)
+        pending = dict(ok=True, busy=True, pairingId=private, pairError="")
+        failed = dict(ok=True, busy=False, pairError="AuthenticationFailed", message=private,
+                      prompt=dict(code="012345",token="private-token"),devices=[dict(id=private,name="private-name")])
+        service = Mock()
+        with patch.object(kiosk,"bluetooth",service), patch.object(kiosk,"player_request",return_value=dict(ok=False)), \
+                patch.object(report.time,"monotonic",return_value=100) as clock:
+            service.request.return_value = dict(ok=False,error=private)
+            self.assertFalse(kiosk.request(request)["ok"])
+            self.assertEqual(report.EVENTS[-1]["ereignis"],"Bluetooth-Kopplung fehlgeschlagen")
+            service.request.return_value = pending
+            self.assertEqual(kiosk.request(request),pending)
+            self.assertEqual(len(report.EVENTS),1)
+            service.request.return_value = failed
+            for now in (101,102,200,600):
+                clock.return_value = now
+                result = kiosk.request(dict(action="bt-status"))
+                self.assertEqual(result["pairError"],"AuthenticationFailed")
+                if now == 102:
+                    report.observe("audio-test",dict(ok=False))
+            self.assertEqual(len(report.EVENTS),3)
+            self.assertEqual(report.EVENTS[1],dict(sekunde=101,ereignis="Bluetooth · Gerätebestätigung fehlgeschlagen (AuthenticationFailed)"))
+            # A fresh attempt can fail identically without waiting for a timer.
+            service.request.return_value = pending
+            kiosk.request(request)
+            service.request.return_value = failed
+            kiosk.request(dict(action="bt-status"))
+            self.assertEqual(len(report.EVENTS),4)
+            self.assertEqual(report.EVENTS[3]["ereignis"],report.EVENTS[1]["ereignis"])
+            for datum in (private,"012345","private-token","private-name"):
+                self.assertNotIn(datum,json.dumps(list(report.EVENTS)))
+
+    def test_pairing_only_accepts_declared_actions_and_fixed_failures(self):
+        for action in (None, {}, "bt-other","console-report","bt-forget","audio-test"):
+            report.observe(action,dict(ok=True,pairError="Storage"))
+        for reason in (None, [], {}, True, "012345", "Bond private", "00:11:22:33:44:55"):
+            report.observe("bt-status",dict(ok=True,pairError=reason))
+        self.assertFalse(report.EVENTS)
+        report.observe("bt-pair",dict(ok=True,pairError="Storage"))
+        report.observe("bt-status",dict(ok=True,pairError="Storage"))
+        self.assertEqual(len(report.EVENTS),1)
+        self.assertIn("(Storage)",report.EVENTS[0]["ereignis"])
 
     def test_report_requires_confirmation_for_usb(self):
         emit=Mock()

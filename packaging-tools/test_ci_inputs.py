@@ -13,6 +13,27 @@ system = runpy.run_path(str(HERE / 'ci-build-inputs.py'))['system']
 
 
 class RecipeTests(unittest.TestCase):
+    def test_vaapi_recipe_offline(self):
+        helpers = runpy.run_path(str(HERE.parent / 'os/sources.py'))
+        revision = 'eae0c5eddcb26fa25049881c0e2a22286d384889'
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / 'sources.zip'
+            with ZipFile(snapshot, 'w'):
+                pass
+            with patch.dict(system.__globals__, snapshot=lambda *_: snapshot):
+                system(folder)
+            package = ('libva-utils', 'community', revision, '')
+            get_recipe = helpers['get_recipe']
+            with patch.dict(get_recipe.__globals__, urlopen=lambda *_a, **_kw: self.fail('unexpected download')):
+                _, items = get_recipe(folder/'sources', package)
+                self.assertIn('libva-utils', helpers['NOTICES'])
+                self.assertEqual([r[2] for r in items], ['libva-utils-2.24.0.tar.gz'])
+                self.assertEqual(items[0][3], '299add13d11354d443422dfe7538d29290339ac3368849c544248b542da442f3'
+                                              'a8b6fb50c0beb9b2d5c7f947510e1c480ec0bd99ce869c2ea80a45c3bb800f06')
+                with self.assertRaises(ValueError):
+                    get_recipe(folder/'sources', ('libva-utils', 'main', revision, ''))
+
     def test_real_game_recipes_in_source_kit(self):
         get_recipe = runpy.run_path(str(HERE.parent / 'os/sources.py'))['get_recipe']
         games = base64.b64decode((HERE / 'alpine-games.b64').read_bytes())

@@ -11,6 +11,7 @@ import time
 SYS = Path("/sys")
 EVENTS = deque(maxlen=32)
 GUARD = threading.Lock()
+_last_pair_error = None
 FAMILIES = {"01": "Speicher", "02": "Netzwerk", "03": "Grafik", "0401": "Audio",
             "0403": "Audio", "0c03": "USB", "0d": "Funk"}
 
@@ -62,11 +63,30 @@ def _record(event):
 
 def observe(action, reply):
     # Never use request fields, exception text or diagnostic payloads as log messages.
+    global _last_pair_error
+    if not isinstance(action, str) or not isinstance(reply, dict):
+        return
+    if action in ("bt-status", "bt-pair", "bt-accept", "bt-reject", "bt-scan", "bt-stop", "bt-close"):
+        reason = reply.get("pairError")
+        if type(reason) is str and reply.get("ok") is True:
+            # The same failure remains visible across polls until the controller
+            # clears it. Only known internal categories may enter the USB report.
+            with GUARD:
+                if not reason:
+                    _last_pair_error = None
+                elif reason != _last_pair_error:
+                    from zocko_bluetooth import PAIR_ERRORS
+                    if reason in PAIR_ERRORS:
+                        _last_pair_error = reason
+                        summary = PAIR_ERRORS[reason].partition(".")[0]
+                        EVENTS.append(dict(sekunde=int(time.monotonic()), ereignis=f"Bluetooth · {summary} ({reason})"))
+            return
     labels = {"native-play":"Spielstart", "native-install":"Installation", "native-update-next":"Spielupdate",
-              "bt-connect":"Bluetooth", "audio-test":"Tontest", "audio-select":"Audioauswahl",
+              "bt-connect":"Bluetooth", "bt-pair":"Bluetooth-Kopplung",
+              "audio-test":"Tontest", "audio-select":"Audioauswahl",
               "ota-install":"Systemupdate", "rom-usb-open":"USB-Spielespeicher",
               "session-resume":"Fortsetzen", "net-result":"Netztest", "connect":"Netzwerk"}
-    if isinstance(action, str) and action in labels and isinstance(reply, dict) and reply.get("ok") is False:
+    if action in labels and reply.get("ok") is False:
         _record(labels[action] + " fehlgeschlagen")
 
 

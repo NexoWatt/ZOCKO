@@ -579,9 +579,10 @@ class Controller:
                     return
                 self.io.call(path, DEVICE, method)
 
-    def refresh(self, *, settle=True):
+    def refresh(self, *, settle=True, tree=None):
         now = time.monotonic()
-        tree = self.io.objects()
+        if tree is None:
+            tree = self.io.objects()
         adapters = sorted(path for path, obj in tree.items() if ADAPTER in obj)
         active = [p for p in adapters if tree[p][ADAPTER].get("Powered")
                   and tree[p][ADAPTER].get("PowerState", "on") == "on"]
@@ -831,6 +832,19 @@ class Controller:
             self.advertised[address] = now + CONNECT_TIMEOUT + 2 + REJOIN_WINDOW
         self.retries[address] = (0, 0)
         return True
+
+    def _connect_auth_failed(self, path, address, error):
+        # A failed Connect can return before BlueZ ever reports an ACL or
+        # Disconnected. Only mark an explicit authentication error for the
+        # same, still offline bond. A timeout is not evidence of a bad key.
+        name = getattr(error, "get_dbus_name", lambda: None)()
+        if name not in (BLUEZ + ".Error.AuthenticationFailed", BLUEZ + ".Error.AuthenticationRejected"):
+            return False
+        peer = self.devices.get(path, {})
+        if peer.get("Address") != address or peer.get("Connected"):
+            return False
+        self.disconnected(path, BLUEZ + ".Reason.Authentication")
+        return address in self.auth_failed
 
     def disconnected(self, path, reason):
         """Device1.Disconnected precedes Connected=false on BlueZ 5.88."""
@@ -1105,6 +1119,8 @@ class Controller:
         def finished(error=None):
             if self.background is job:
                 self.background = None
+                if error is not None:
+                    self._connect_auth_failed(path, address, error)
 
         try:
             self.io.invoke(path, "Connect", finished, finished, timeout=CONNECT_TIMEOUT)
@@ -1277,7 +1293,8 @@ class Controller:
                 rows[-1]["connectedOrder"] = order[address]
             if temporary_pad(p):
                 rows[-1]["temporary"] = True
-                if self.scan_end and not p.get("Connected"):
+                if (self.scan_end and not p.get("Connected")
+                        and self._pair_target_free(p, (links, wired, waiting))):
                     rows[-1]["canPair"] = True
                 if restart_pair(p, waiting.get(address)):
                     rows[-1]["restartPair"] = True
@@ -1616,6 +1633,10 @@ class Controller:
                     getattr(error, "get_dbus_message", lambda: None)()):
                 error = None
             if error is not None:
+                if action == "connect" and self._connect_auth_failed(path, address, error):
+                    self.message = ("Gespeicherte Kopplung abgelehnt. Nach einem Konsolenwechsel "
+                                    "bei diesem Pad „Kopplung entfernen“ wählen und erneut koppeln.")
+                    return
                 self.message = ("Trennen fehlgeschlagen." if action == "disconnect" else
                                 "Noch keine Verbindung. Gerät einschalten und erneut verbinden.")
                 return
@@ -1626,6 +1647,49 @@ class Controller:
                            timeout=HID_TIMEOUT if linked_pad else 20)
         except Exception as exc:
             finish(exc)
+
+    def _forget(self, path, address):
+        # Only RemoveDevice on an explicit, unambiguous selection. Failed
+        # requests must not disarm the old page, input repair or retry.
+        if not self._same_target(path, address, False):
+            return failure("Eingabegerät nicht eindeutig. Bitte erneut suchen.")
+        self.stop_search()
+        error = "Kopplung konnte nicht entfernt werden. Prüfe den Eintrag und versuche es erneut."
+        try:
+            self.io.call(self.adapter, ADAPTER, "RemoveDevice", path)
+        except Exception:
+            return failure(error)
+        try:
+            tree = self.io.objects()
+        except Exception:
+            # RemoveDevice succeeded. If reading the adapter then fails,
+            # retire stale jobs anyway and do not claim a verified state.
+            tree = None
+        if tree is not None:
+            remaining = tree.get(path, {}).get(DEVICE, {})
+            if (remaining.get("Address") == address and saved(remaining)
+                    and (not temporary_pad(remaining) or temporary_pad(self.devices[path]))):
+                return failure(error)
+
+        # BlueZ can reuse exactly the same path on the next discovery.
+        # Retire callbacks by job identity before reading the new link.
+        if self.background and self.background[0] == path:
+            self.background = None
+        for records in (self.profiles, self.restore, self.retries, self.advertised, self.link_start,
+                        self.dropped, self.incoming, self.connected_pads):
+            records.pop(address, None)
+        self.auth_failed.discard(address)
+        self.played.discard(address)
+        self.new_bonds = {key: t for key, t in self.new_bonds.items() if key[1] != address}
+        self.devices.pop(path, None)
+        self.paused.add(address)  # Only an explicitly approved setup may resume.
+        self.pair_error = ""
+        if tree is None:
+            self.message = "Kopplungsstatus unbekannt. Bitte die Geräteliste erneut prüfen."
+            return failure(self.message)
+        self.refresh(tree=tree)
+        self.message = "Kopplung gelöscht."
+        return self.state()
 
     def handle(self, data):
         cmd = data.get("action")
@@ -1695,6 +1759,8 @@ class Controller:
                     return failure("Bitte erneut suchen oder ein gekoppeltes Gerät verbinden.")
             elif not saved(p) and not (cmd == "bt-disconnect" and p.get("Connected")):
                 return failure("Bitte zuerst koppeln.")
+            elif cmd == "bt-forget":
+                return self._forget(path, p["Address"])
             elif cmd == "bt-connect" and temporary_pad(p):
                 return failure("Die Kopplung ist nur vorübergehend. Bitte erneut koppeln.")
             self.pair_error = ""
@@ -1709,23 +1775,14 @@ class Controller:
                 self.message = "Dieses Pad darf sich automatisch verbinden."
                 return self.state()
             self.stop_search()
-            if cmd == "bt-forget":
-                self.profiles.pop(p["Address"], None)
-                self.restore.pop(p["Address"], None)
-                self.io.call(self.adapter, ADAPTER, "RemoveDevice", path)
-                self.paused.add(p["Address"])
-                self.retries.pop(p["Address"], None)
-                self.message = "Kopplung gelöscht."
-                self.refresh()
-            else:
-                if cmd == "bt-connect":
-                    profile = self.profiles.get(p["Address"])
-                    if (self.background and self.background[0] == path) or (profile and profile.pending):
-                        return failure("Verbindung läuft bereits. Bitte kurz warten.")
-                    if not p.get("Trusted"):
-                        self.io.set(path, DEVICE, "Trusted", True)
-                        self.devices[path] = dict(p, Trusted=True)
-                self.operation(cmd[3:], path)
+            if cmd == "bt-connect":
+                profile = self.profiles.get(p["Address"])
+                if (self.background and self.background[0] == path) or (profile and profile.pending):
+                    return failure("Verbindung läuft bereits. Bitte kurz warten.")
+                if not p.get("Trusted"):
+                    self.io.set(path, DEVICE, "Trusted", True)
+                    self.devices[path] = dict(p, Trusted=True)
+            self.operation(cmd[3:], path)
         return self.state()
 
 
