@@ -376,7 +376,7 @@ def check(page, host, preview):
     assert 'Datenverlust' in page.inner_text('#popup p')
     assert not [r for r in host.calls if r['action']=='oc-stage']
     pad('right right a')
-    page.locator('#popup',has_text='ZOCKO startet neu').wait_for()
+    page.locator('#popup',has_text='GALAXIO startet neu').wait_for()
     assert [r for r in host.calls if r['action']=='oc-stage']==[
         dict(action='oc-stage',confirm='yes',kind='benchmark',id='1080')]
     assert host.tasks()==previous

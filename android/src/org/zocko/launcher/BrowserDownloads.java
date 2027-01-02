@@ -93,7 +93,7 @@ final class BrowserDownloads {
                     .setData(document).putExtra("source", source)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             host.startForegroundService(intent);
-            note("Download läuft im Hintergrund. Du kannst zu ZOCKO zurückkehren.");
+            note("Download läuft im Hintergrund. Du kannst zu GALAXIO OS zurückkehren.");
         } catch (RuntimeException unavailable) {
             note("Download konnte nicht gestartet werden. Bitte leere Zieldatei prüfen.");
         }

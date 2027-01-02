@@ -2,7 +2,7 @@
 // becomes a command, URL or unescaped HTML. Use the existing pad focus model.
 window.zockoPorts=(()=>{
  const home=['games:home','Lokal spielen'],back=['games:ports','Zur Liste'];
- const filters={all:'Alle Titel',supported:'Mit ZOCKO-Startweg',installed:'Installiert',
+ const filters={all:'Alle Titel',supported:'Mit GALAXIO-Startweg',installed:'Installiert',
    complete:'Spieldaten enthalten',data:'Eigene Daten nötig',arch:'CPU bei PortMaster gelistet'};
  let page=0,mode='all',query='',rows=[];
  const option=(id,label)=>['games:ports:'+id,label];
@@ -76,7 +76,7 @@ window.zockoPorts=(()=>{
  function action(value){
    const [,cmd,arg]=value.split(':');
    if(cmd==='search')return search();
-   if(cmd==='filter')return panel('PortMaster filtern','„Mit ZOCKO-Startweg“ zeigt die Spiele mit passender Installationsmethode.',
+   if(cmd==='filter')return panel('PortMaster filtern','„Mit GALAXIO-Startweg“ zeigt die Spiele mit passender Installationsmethode.',
      [...Object.entries(filters).map(([id,label])=>option('mode:'+id,label)),back]);
    if(cmd==='show'&&/^[0-7]$/.test(arg))return detail(rows[Number(arg)]);
    if(cmd==='mode'&&Object.hasOwn(filters,arg)){mode=arg;page=0}

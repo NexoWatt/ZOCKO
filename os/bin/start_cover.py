@@ -48,7 +48,9 @@ class Cover(HomeWindows):
         # from the identified local kiosk. The page drops its start
         # suffix after layout, font loading and the first visible frame.
         title = self.value(self.query(xid, self.title), self.utf8, 8)
-        return bool(title and title.rstrip(b"\0") in (b"ZOCKO", b"ZOCKO - Chromium"))
+        return bool(title and title.rstrip(b"\0") in (b"GALAXIO", b"GALAXIO - Chromium",
+                                                        b"GALAXIO OS", b"GALAXIO OS - Chromium",
+                                                        b"ZOCKO", b"ZOCKO - Chromium"))
 
 
 class GameCover(Cover):

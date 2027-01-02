@@ -21,7 +21,7 @@ case "$flags" in
     *[!A-Za-z0-9.,=:_' '/+-]*) echo >&2 "Invalid kernel command line"; exit 1;;
 esac
 cat > "$dest/boot.cfg" <<CFG
-# ZOCKO OS
+# GALAXIO OS
 if [ -f /splash.png ]; then
   if loadfont /ascii.pf2; then
     set gfxmode=1280x720,auto

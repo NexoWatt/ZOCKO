@@ -44,13 +44,13 @@ def check_startup(browser):
                 page.clock.run_for(150)
             assert response.value.json()['platform']=='linux'
             page.clock.run_for(100)
-        assert page.title()=='ZOCKO · Start'
+        assert page.title()=='GALAXIO · Start'
         assert page.evaluate("""() => getComputedStyle(document.documentElement).backgroundColor==='rgb(7, 11, 19)'
             && getComputedStyle(document.body).visibility==='hidden'""")
         page.set_viewport_size(tv)
         page.evaluate("document.fonts.ready.then(()=>true)")
         page.clock.run_for(1600 if stalled else 300)
-        assert page.title()=='ZOCKO' and page.locator('html[data-menu-ready] .play-hub').is_visible()
+        assert page.title()=='GALAXIO' and page.locator('html[data-menu-ready] .play-hub').is_visible()
         assert page.evaluate("""() => {
             const box=document.getElementById('frame').getBoundingClientRect();
             const font=parseFloat(getComputedStyle(document.querySelector('header nav button')).fontSize);
@@ -341,7 +341,7 @@ def exercise(browser, arch, model):
         assert ('V3D nutzt den RAM nach Bedarf' in info) == pi
         assert ('Dieser Start' in info and metrics['startInfo']['current'] in info) == pi
         assert ('Zuletzt erfasst' in info and metrics['startInfo']['previous'] in info) == pi
-        assert ('Startversuche vor dem Laden von ZOCKO' in info) == pi
+        assert ('Startversuche vor dem Laden von GALAXIO' in info) == pi
         if mini:
             assert 'J3455' in info and 'Intel HD Graphics 500' in info
         assert ('H.264-Dekodierung verfügbar' in info) == mini

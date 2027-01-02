@@ -65,6 +65,7 @@ test-store: ui
 	python3 -B tests/check_store.py
 
 test: ui
+	python3 -B tests/check_brand_compat.py
 	python3 -B -m unittest discover -s linux -v
 	cmp web/index.html android/assets/index.html
 	python3 -B os/test_ota.py

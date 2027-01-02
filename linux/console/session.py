@@ -67,13 +67,13 @@ def run_session(env, stopping):
 
 def main():
     if os.getuid() == 0 or os.geteuid() == 0:
-        sys.exit("Die ZOCKO-Sitzung benötigt ein normales Benutzerkonto.")
+        sys.exit("Die Sitzung von GALAXIO OS benötigt ein normales Benutzerkonto.")
     if (not os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
             or os.environ.get("XDG_SESSION_TYPE", "x11") != "x11"
             or os.environ.get("ZOCKO_SESSION")):
-        sys.exit("Bitte ZOCKO im Sitzungsmenü einer X11-Anmeldung auswählen.")
+        sys.exit("Bitte GALAXIO OS im Sitzungsmenü einer X11-Anmeldung auswählen.")
     if not os.access(OPENBOX, os.X_OK) or not os.path.isfile(CONFIG):
-        sys.exit("Openbox oder die ZOCKO-Konfiguration fehlt.")
+        sys.exit("Openbox oder die Konfiguration von GALAXIO OS fehlt.")
     if not os.environ.get("DBUS_SESSION_BUS_ADDRESS") and os.access(DBUS, os.X_OK):
         os.execv(DBUS, [DBUS, "--", SESSION])
     env = dict(os.environ, ZOCKO_SESSION="1", XDG_CURRENT_DESKTOP="ZOCKO", XDG_SESSION_TYPE="x11")
@@ -87,4 +87,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except OSError as err:
-        sys.exit(f"ZOCKO-Sitzung konnte nicht gestartet werden. {err}")
+        sys.exit(f"GALAXIO OS konnte nicht gestartet werden. {err}")

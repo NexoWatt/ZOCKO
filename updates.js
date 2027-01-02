@@ -32,12 +32,12 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    if(ready){
      if(browser)text+=' auf GitHub. Öffne die Veröffentlichung für Android oder Linux.';
      else if(android){
-       text+='. ZOCKO prüft die APK und die Signatur. Android fragt vor der Installation nach deiner Bestätigung.';
+       text+='. GALAXIO prüft die APK und die Signatur. Android fragt vor der Installation nach deiner Bestätigung.';
        actions.push(['update:install','Update installieren']);
      }else if(format==='SOURCE'){
-       text+='. Quellinstallation. Aktualisiere den Projektordner und baue ZOCKO neu.';
+       text+='. Quellinstallation. Aktualisiere den Projektordner und baue GALAXIO neu.';
      }else{
-       text+='. ZOCKO prüft die Signatur und installiert das Update'+(format==='DEB'?' nach deiner Systemfreigabe.':' im Benutzerkonto.');
+       text+='. GALAXIO prüft die Signatur und installiert das Update'+(format==='DEB'?' nach deiner Systemfreigabe.':' im Benutzerkonto.');
        actions.push(['update:install','Update installieren · '+format]);
      }
    }
@@ -51,10 +51,10 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
      text+=' Diese Vorschau installiert nichts auf deinem Gerät.';
    }else if(!busy()){
      actions.push(['update:toggle','Automatisch prüfen · '+(automatic()?'An':'Aus')]);
-     text+=' Bei automatischer Suche fragt ZOCKO beim Start und danach alle sechs Stunden GitHub ab.';
+     text+=' Bei automatischer Suche fragt GALAXIO beim Start und danach alle sechs Stunden GitHub ab.';
    }
    actions.push(['dismiss','Schließen']);
-   dialog('Updates · ZOCKO '+current,text,actions,'<span id="update-panel" hidden></span>');
+   dialog('Updates · GALAXIO '+current,text,actions,'<span id="update-panel" hidden></span>');
  }
  function receive(data,id=generation){
    if(id!==generation)return;
@@ -69,7 +69,7 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    if(status==='available')note='';
    refresh();
    if(shown())panel();
-   else if(status==='available'&&allowed())toast('ZOCKO '+version+' verfügbar · System → Updates');
+   else if(status==='available'&&allowed())toast('GALAXIO '+version+' verfügbar · System → Updates');
    else if(status==='installed'&&allowed())toast(note||label());
  }
  if(android)window.padUpdate=data=>{

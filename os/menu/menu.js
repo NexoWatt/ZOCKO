@@ -1,4 +1,4 @@
-// ZOCKO OS controls. Request data stays on this console.
+// GALAXIO OS controls. Request data stays on this console.
 // Chromium may map a small window before X11 applies fullscreen. Let CSS lay
 // out the real menu behind the splash. Never wait for focus or remote images.
 const osShowMenu=(()=>{
@@ -7,7 +7,7 @@ const osShowMenu=(()=>{
  function ready(){
    clearTimeout(timer);
    cancelAnimationFrame(frame);
-   document.title='ZOCKO';
+   document.title='GALAXIO';
  }
  function reveal(){
    if(shown)return;
@@ -81,7 +81,7 @@ function osIntro(mode){
    const modes=[['sound','Animation mit Ton'],['silent','Animation ohne Ton'],['static','Standbild ohne Ton']];
    const rows=modes.map(([key,label])=>btn('os:intro:'+key,'<b>'+label+'</b>'+
      (key===data.mode?'<small>Aktiv</small>':''),'plain')).join('');
-   dialog('Startlogo & Ton',mode?'Gespeichert. Die Auswahl gilt ab dem nächsten Start.':'Wie soll ZOCKO beim Einschalten starten?',
+   dialog('Startlogo & Ton',mode?'Gespeichert. Die Auswahl gilt ab dem nächsten Start.':'Wie soll GALAXIO beim Einschalten starten?',
      [['dismiss','Zurück']],'<div class="os-list">'+rows+'</div>');
    choose(modal.querySelector('.os-list small')?.closest('button'),false);
  });
@@ -182,10 +182,10 @@ function osPassword(index,mode=''){
  const network=wifiChoices[index];
  if(!network||(mode==='wpa2'&&!network.mixed)||(['a','bg'].includes(mode)&&!network.dualBand))return;
  keyboardPage=0;
- const notice=mode==='wpa2'?'ZOCKO nutzt für dieses WLAN nur WPA2 ohne geschützte Management-Frames. Dein Router bleibt unverändert.':
-              mode==='a'?'ZOCKO verwendet nur 5 GHz. WPA bleibt unverändert.':mode==='bg'?'ZOCKO nutzt für dieses WLAN nur 2,4 GHz. Die WLAN-Sicherheit bleibt unverändert.':'';
+ const notice=mode==='wpa2'?'GALAXIO nutzt für dieses WLAN nur WPA2 ohne geschützte Management-Frames. Dein Router bleibt unverändert.':
+              mode==='a'?'GALAXIO verwendet nur 5 GHz. WPA bleibt unverändert.':mode==='bg'?'GALAXIO nutzt für dieses WLAN nur 2,4 GHz. Die WLAN-Sicherheit bleibt unverändert.':'';
  // On short displays the regular dialog paragraph is hidden to fit the keyboard.
- dialog(network.ssid,notice?'':'Nach dem Verbinden speichert ZOCKO das Passwort auf diesem Gerät.',[
+ dialog(network.ssid,notice?'':'Nach dem Verbinden speichert GALAXIO das Passwort auf diesem Gerät.',[
   ['os:connect',mode==='wpa2'?'Mit WPA2 verbinden':mode==='a'?'Mit 5 GHz verbinden':mode==='bg'?'Mit 2,4 GHz verbinden':'Verbinden'],['os:wifi','Zurück']],
   (notice?'<div role="note">'+esc(notice)+'</div>':'')+
   '<div class="os-entry"><input id="os-secret" data-index="'+index+'" data-mode="'+mode+'" type="password" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="WLAN-Passwort" autocomplete="off" placeholder="WLAN-Passwort">'+
@@ -284,7 +284,7 @@ function osAction(cmd){
      [['dismiss','Abbrechen'],['os:confirm:'+cmd,label]]);
  }
  if(cmd==='confirm:off'||cmd==='confirm:reboot'){
-   const message=cmd==='confirm:off'?'ZOCKO wird ausgeschaltet …':'ZOCKO startet neu …';
+   const message=cmd==='confirm:off'?'GALAXIO wird ausgeschaltet …':'GALAXIO startet neu …';
    return osRequest({action:cmd.slice(8),confirm:'yes'},message,'Bitte warte einen Moment.',()=>dialog(message,'',[]));
  }
  if(!field)return;
@@ -335,7 +335,7 @@ function osSlotInfo(slot){
  return next?'System '+slot+' aktiv · Updateziel System '+next:'';
 }
 function osUpdateSummary(data){
- return ['ZOCKO OS '+data.current,osSlotInfo(data.slot),data.message].filter(Boolean).join(' · ');
+ return ['GALAXIO OS '+data.current,osSlotInfo(data.slot),data.message].filter(Boolean).join(' · ');
 }
 let osCleanup=null;
 function osStorageAmount(bytes){
@@ -369,7 +369,7 @@ function osStorageDialog(data,prefix=''){
  const details='<section class="os-storage">'+
    row(pc?'ROMs, Spiele und Daten':'Datenpartition für Spiele und Updates',data.freeBytes,data.totalBytes,
        Number.isInteger(data.freeMiB)?data.freeMiB+' MiB':data.free+' GiB',data.total+' GiB')+
-   (Number.isInteger(data.bootFreeMiB)?row(pc?'Startdateien von ZOCKO OS':'Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
+   (Number.isInteger(data.bootFreeMiB)?row(pc?'Startdateien von GALAXIO OS':'Startpartition für Windows und ROMs',data.bootFreeBytes,data.bootTotalBytes,
        data.bootFreeMiB+' MiB',data.bootTotalMiB?gib(data.bootTotalMiB*1048576):''):'')+
    '<small>'+esc(expand)+'</small>'+
    (osCleanup?'<small>Unterbrochener Update-Download · '+esc(osCleanup.amount)+' belegter Speicher</small>':'')+
@@ -477,13 +477,13 @@ function osUpdate(cmd){
    if(cmd!=='ota-boost-cancel'&&osClockGameOpen())return show('Beende zuerst dein Spiel.');
    if(cmd==='ota-boost-ask'||cmd==='ota-boost-usb-ask'){
      const usb=cmd==='ota-boost-usb-ask';
-     return dialog('ZOCKO OS '+osUpdateVersion+' vorbereiten?',
-       (usb?'USB-Stick bis zum Ende der Prüfung eingesteckt lassen. ':'ZOCKO lädt das Update im Hintergrund. ')+
+     return dialog('GALAXIO OS '+osUpdateVersion+' vorbereiten?',
+       (usb?'USB-Stick bis zum Ende der Prüfung eingesteckt lassen. ':'GALAXIO lädt das Update im Hintergrund. ')+
        'Der Spieltakt bleibt aktiv. Nach der Prüfung wählst du den Neustart unter Softwareupdate.',
        [['os:ota-status','Zurück'],[usb?'os:ota-boost-usb-stage':'os:ota-boost-stage','Vorbereiten']]);
    }
-   if(cmd==='ota-boost-restart')return dialog('ZOCKO OS '+osUpdateVersion+' installieren?',
-     'ZOCKO startet mit Werkstakt neu, prüft die Signatur erneut, überschreibt das inaktive System und startet dann automatisch zum Test. Netzteil angeschlossen lassen. Dein Taktprofil bleibt gespeichert und kehrt beim nächsten normalen Start nach dem Test zurück.',
+   if(cmd==='ota-boost-restart')return dialog('GALAXIO OS '+osUpdateVersion+' installieren?',
+     'GALAXIO startet mit Werkstakt neu, prüft die Signatur erneut, überschreibt das inaktive System und startet dann automatisch zum Test. Netzteil angeschlossen lassen. Dein Taktprofil bleibt gespeichert und kehrt beim nächsten normalen Start nach dem Test zurück.',
      [['dismiss','Später'],['os:ota-boost-apply','Installieren und neu starten']]);
  }
  if(cmd==='ota-rollback-ask'||cmd==='ota-rollback'){
@@ -491,12 +491,12 @@ function osUpdate(cmd){
    // selects the verified slot; no slot, path or version is sent by the UI.
    if(!osPrevious||modal.hidden||!modal.querySelector('[data-action="os:'+cmd+'"]'))return;
    if(Retro.active||window.jetInput||portal.game()||document.hidden)return show('Beende zuerst dein Spiel.');
-   if(cmd==='ota-rollback-ask')return dialog('ZOCKO OS '+osPrevious+' testen?',
-     'Speichere und beende zuerst alle Spiele. ZOCKO startet die Vorversion einmal zum Test. Erst wenn die Spieleauswahl geladen ist, wird sie übernommen. Bei einem Fehlstart bleibt das aktuelle System erhalten. Spiele, Spielstände und persönliche Daten bleiben auf dem Gerät.',
+   if(cmd==='ota-rollback-ask')return dialog('GALAXIO OS '+osPrevious+' testen?',
+     'Speichere und beende zuerst alle Spiele. GALAXIO startet die Vorversion einmal zum Test. Erst wenn die Spieleauswahl geladen ist, wird sie übernommen. Bei einem Fehlstart bleibt das aktuelle System erhalten. Spiele, Spielstände und persönliche Daten bleiben auf dem Gerät.',
      [['dismiss','Abbrechen'],['os:ota-rollback','Jetzt neu starten']]);
    osPrevious='';
    return osRequest({action:cmd,confirm:'yes'},'Zur Vorversion',
-     'Vorherige Version wird geprüft. Bei Erfolg startet ZOCKO neu.',
+     'Vorherige Version wird geprüft. Bei Erfolg startet GALAXIO neu.',
      ()=>dialog('Neustart','Der Teststart der Vorversion wird vorbereitet.',[]));
  }
  if(cmd==='ota-usb-help')return dialog('Update vom USB-Stick',
@@ -504,9 +504,9 @@ function osUpdate(cmd){
   [['os:ota-usb','USB-Stick prüfen'],['os:ota-status','Zurück']]);
  if(cmd==='ota-usb-ask'||cmd==='ota-ask'){
   const usb=cmd==='ota-usb-ask';
-  return dialog('ZOCKO OS '+osUpdateVersion+(usb?' vom USB-Stick':'')+' installieren?',
-   (usb?'ZOCKO prüft das Paket offline. Auch eine signierte Beta ist möglich. ':'ZOCKO lädt und prüft das Update im Hintergrund. ')+
-   'Danach überschreibt ZOCKO '+(osUpdateTarget?'das inaktive System '+osUpdateTarget:'die inaktive Systempartition')+'. '+
+  return dialog('GALAXIO OS '+osUpdateVersion+(usb?' vom USB-Stick':'')+' installieren?',
+   (usb?'GALAXIO prüft das Paket offline. Auch eine signierte Beta ist möglich. ':'GALAXIO lädt und prüft das Update im Hintergrund. ')+
+   'Danach überschreibt GALAXIO '+(osUpdateTarget?'das inaktive System '+osUpdateTarget:'die inaktive Systempartition')+'. '+
    'Nach der Installation wird die Zwischenkopie entfernt. '+
    (usb?'Stick und Netzteil':'Netzteil')+' angeschlossen lassen. Du bestimmst den Neustart.',
    [['os:ota-status','Zurück'],[usb?'os:ota-usb-install':'os:ota-install','Installieren']]);
@@ -526,7 +526,7 @@ function osUpdate(cmd){
      data=>osStorageDialog(data,'Teil-Download entfernt ('+osStorageAmount(data.removedBytes)+'). '));
  }
  if(cmd==='ota-expand')return dialog('Speicher erweitern?',
-  'ZOCKO fügt den freien Bereich am Ende des Laufwerks dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für ZOCKO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
+  'GALAXIO fügt den freien Bereich am Ende des Laufwerks dauerhaft der Datenpartition hinzu. Die Startpartition bleibt gleich groß. Verwende nur ein für GALAXIO reserviertes Medium. Sichere vorher deine Daten und schließe das Netzteil an.',
   [['dismiss','Abbrechen'],['os:ota-grow','Speicher erweitern']]);
  const payload={action:cmd};
  if(['ota-boost-stage','ota-boost-usb-stage','ota-boost-apply','ota-boost-cancel'].includes(cmd)){
@@ -539,7 +539,7 @@ function osUpdate(cmd){
  osRequest(payload,storage?'Speicherplatz':'Softwareupdate',
    cmd==='ota-grow'?'Speicher wird erweitert. Nicht ausschalten.':'Einen Moment …',async data=>{
     if(storage)return osStorageDialog(data,cmd==='ota-grow'?'Speicher erweitert. Update erneut prüfen. ':'');
-    if(cmd==='ota-boost-apply')return dialog('Neustart','ZOCKO startet mit Werkstakt und setzt das Update fort.',[]);
+    if(cmd==='ota-boost-apply')return dialog('Neustart','GALAXIO startet mit Werkstakt und setzt das Update fort.',[]);
     if(cmd==='ota-boost-cancel')osTask.clear();
     if(cmd==='ota-apply')return dialog('Neustart','Der Teststart wird vorbereitet.',[]);
     if((cmd==='ota-status'&&(data.ready||data.installing||data.prepared))||data.storageHelp)osTask.track(data);
@@ -547,8 +547,8 @@ function osUpdate(cmd){
       osPrevious='';
       osUpdateVersion=data.prepared;
       const playing=osClockGameOpen();
-      return dialog('ZOCKO OS '+data.prepared+' geprüft',data.message+
-        (playing?' Beende zuerst das laufende Spiel.':' ZOCKO wechselt für die Installation automatisch zum Werkstakt.'),
+      return dialog('GALAXIO OS '+data.prepared+' geprüft',data.message+
+        (playing?' Beende zuerst das laufende Spiel.':' GALAXIO wechselt für die Installation automatisch zum Werkstakt.'),
         [['dismiss','Später'],...(playing?[]:[['os:ota-boost-restart','Weiter zur Installation']]),
          ['os:ota-boost-cancel','Vorbereitung aufheben']]);
     }
@@ -585,7 +585,7 @@ function osUpdate(cmd){
       }else{
         actions.unshift(['os:gameclock:return','Mit Werkstakt neu starten']);
         if(verified&&!data.ready){
-          summary+=' Updates lassen sich jetzt vorbereiten. ZOCKO wechselt bei der Installation selbst zum Werkstakt.';
+          summary+=' Updates lassen sich jetzt vorbereiten. GALAXIO wechselt bei der Installation selbst zum Werkstakt.';
           if(data.version)actions.unshift([usb?'os:ota-boost-usb-ask':'os:ota-boost-ask',
             (usb?'USB · ':'Version ')+data.version+' vorbereiten']);
         }else summary+=' Zum Installieren mit Werkstakt neu starten und das Update erneut wählen.';
@@ -631,7 +631,7 @@ async function osBoot(){
       data=await hostAPI('os',{action:'ota-status'});
      }
      if(data?.version&&data.source!=='usb'&&data.version!==osAnnounced){
-       osAnnounced=data.version;show('ZOCKO OS '+data.version+' verfügbar · System → Softwareupdate');
+       osAnnounced=data.version;show('GALAXIO OS '+data.version+' verfügbar · System → Softwareupdate');
      }
     }catch{}
   };
@@ -645,7 +645,7 @@ function osCores(action){
  const args={action};
  if(action==='cores-install'||action==='cores-repair')args.confirm='yes';
  if(action==='cores-repair-confirm')return dialog('Von SD-Karte reparieren?',
-   'ZOCKO prüft die Archive auf der Startkarte und ersetzt nur fehlende oder beschädigte Dateien. Deine Spiele und Spielstände bleiben erhalten. Es wird keine Internetverbindung benötigt.',
+   'GALAXIO prüft die Archive auf der Startkarte und ersetzt nur fehlende oder beschädigte Dateien. Deine Spiele und Spielstände bleiben erhalten. Es wird keine Internetverbindung benötigt.',
    [['dismiss','Abbrechen'],['os:cores-repair','Offline reparieren']]);
  if(action==='cores-confirm')return dialog('Weitere Konsolen einrichten?',
    'Direktbezug von Libretro für den privaten Gebrauch. Einige Lizenzen beschränken die kommerzielle Nutzung. Hinweise auf der Startpartition unter Retro/NOTICE.md. Es werden keine Spiele oder BIOS-Dateien geladen.',
@@ -668,7 +668,7 @@ function osCores(action){
    if(missing){
      info='Fehlend oder beschädigt · '+data.missing.join(', ')+'.';
      if(data.onCard){
-       info+=' Auf der SD-Karte gefunden · '+data.onCard+' von '+missing+' Archiven. ZOCKO kann sie ohne Internet prüfen und installieren.';
+       info+=' Auf der SD-Karte gefunden · '+data.onCard+' von '+missing+' Archiven. GALAXIO kann sie ohne Internet prüfen und installieren.';
        options.push(['os:cores-repair-confirm','Von SD-Karte reparieren']);
      }
      if(data.failed.length)info+=' Zuletzt fehlgeschlagen bei '+data.failed.slice(0,2).join(', ')+'.';

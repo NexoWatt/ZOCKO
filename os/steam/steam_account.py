@@ -153,12 +153,12 @@ class Callback(BaseHTTPRequestHandler):
         # Remove the one-time assertion from the visible URL and the current history entry.
         nonce = secrets.token_urlsafe(20)
         page = f"""<!doctype html><html lang="de"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>ZOCKO · Steam</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>GALAXIO OS · Steam</title>
 <script nonce="{nonce}">history.replaceState(null, "", "/steam")</script>
 <style>body{{margin:12vh 9vw;background:#091322;color:#eef6ff;font:clamp(18px,2.1vw,38px) system-ui}}
 b,strong{{color:#4cfada}}h1{{font-size:1.75em}}</style>
-<body><b>ZOCKO · STEAM</b><h1>{title}</h1><p>{detail}</p>
-<p>Wähle jetzt <strong>„Zurück zu ZOCKO“</strong>.</p></body></html>""".encode()
+<body><b>GALAXIO OS · STEAM</b><h1>{title}</h1><p>{detail}</p>
+<p>Wähle jetzt <strong>„Zurück zu GALAXIO OS“</strong>.</p></body></html>""".encode()
         self.send_response(200 if ok else 400)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")

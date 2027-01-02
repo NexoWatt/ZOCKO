@@ -175,7 +175,7 @@ const osGameClock=(()=>{
    dialog('Spieltakt','Startmedium, Temperatur und Stromversorgung werden geprüft …',[]);
    const r=await api('oc-stage',{confirm:'yes',...plan});
    if(r?.ok===true&&r.reboot===true){
-     return dialog('Spieltakt','ZOCKO startet neu. Lass den Spielespeicher angeschlossen.'+
+     return dialog('Spieltakt','GALAXIO startet neu. Lass den Spielespeicher angeschlossen.'+
        (plan.kind==='benchmark'?'':' '+duration),[]);
    }
    // A lost response may mean a reboot is already in progress. Never

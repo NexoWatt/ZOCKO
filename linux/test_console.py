@@ -816,12 +816,13 @@ class ConsoleTests(unittest.TestCase):
         desktop = configparser.ConfigParser()
         desktop.read(path)
         fields = desktop["Desktop Entry"]
-        self.assertEqual(fields["Name"], "ZOCKO")
+        self.assertEqual(fields["Name"], "GALAXIO OS")
         self.assertEqual(fields["Exec"], session.SESSION)
         self.assertEqual(fields["TryExec"], session.OPENBOX)
         doc = ElementTree.parse(root / "openbox.xml")
         keys = {el.get("key"): el for el in doc.findall(".//{*}keybind")}
         self.assertEqual(set(keys), {"W-z", "A-Tab", "A-S-Tab", "A-F4"})
         self.assertEqual(keys["W-z"].findtext(".//{*}class"), "ZockoConsole")
+        self.assertIn("GALAXIO OS", [el.text for el in keys["W-z"].findall(".//{*}title")])
         self.assertIn("Raise", [el.get("name") for el in keys["W-z"].iter()])
         self.assertNotIn("Execute", [el.get("name") for el in doc.iter()])

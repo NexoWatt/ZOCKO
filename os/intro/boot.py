@@ -1,4 +1,4 @@
-"""One-shot ZOCKO startup. Vector paths and sound come only from the OS image."""
+"""One-shot GALAXIO startup. Vector paths and sound come only from the OS image."""
 from functools import lru_cache
 from math import cos, sin, pi, hypot, radians
 from pathlib import Path
@@ -10,7 +10,7 @@ BASE = Path(__file__).resolve().parent
 DURATION = 3.0
 HDMI_LEAD = 2.0
 FINAL_HOLD = .65
-DARK, LIME = "#070b13", "#dfff54"
+DARK, GOLD = "#070b13", "#ffca47"
 
 
 def read_mode(path):
@@ -44,14 +44,14 @@ def sparkle(x, y, radius):
 
 @lru_cache(maxsize=1)
 def contours(mark):
-    """Tessellate the shipped mark.svg once. Its two eye loops wind in reverse."""
+    """Tessellate the three G segments, the orbit and the star once."""
     rings = []
     path = re.search(r' d="([^"]+)"', mark)[1]
     for op, args in re.findall(r'([A-Z])([^A-Z]*)', path):
         if op == 'Z':
             if points[-1] == points[0]:
                 points.pop()
-            rings.append(tuple((x-634.5, y-531.5) for x, y in points))
+            rings.append(tuple((x-350, y-250) for x, y in points))
         elif op == 'H':
             points.append((float(args), points[-1][1]))
         else:
@@ -73,18 +73,18 @@ def contours(mark):
                                  for (x, y), (a, b) in zip(curve, curve[1:])]
                     points.append(curve[0])
             else:
-                raise ValueError('Unexpected ZOCKO mark contour')
+                raise ValueError('Unexpected GALAXIO mark contour')
     return tuple(rings)
 
 
 def solid_mark(t, mark):
-    """Rotate a solid Z in camera space and paint its visible walls back to front."""
+    """Rotate the planet G in camera space and paint its visible walls back to front."""
     yaw = radians(-72 + 92*ease(t, .08, 1.07) - 24*ease(t, 1.07, 1.65) + 4*ease(t, 1.65, 1.94))
     pitch = radians(22 - 33*ease(t, .56, 1.25) + 11*ease(t, 1.25, 1.94))
     roll = radians(-18 + 23*ease(t, .12, .92) - 5*ease(t, .92, 1.82))
     cy, sy, cp, sp, cr, sr = cos(yaw), sin(yaw), cos(pitch), sin(pitch), cos(roll), sin(roll)
     amount = 1 - ease(t, 1.40, 1.94)
-    depth = 120*amount
+    depth = 76*amount
     lens = 1700
 
     def rotate(x, y, z):
@@ -95,7 +95,7 @@ def solid_mark(t, mark):
     def project(x, y, z):
         x, y, z = rotate(x, y, z)
         k = lens/(lens-z)
-        return 634.5+x*k, 531.5+y*k, z
+        return 350+x*k, 250+y*k, z
 
     def vertex(x, y, z):
         x, y, z = project(x, y, z)
@@ -113,8 +113,8 @@ def solid_mark(t, mark):
             if lens*w <= nx*x + ny*y:  # Normal faces away from the camera.
                 continue
             light = max(0., (.46*u - .75*v + .47*w)/hypot(nx, ny))
-            # Warm gold on the outside, dark inner walls in the eye sockets.
-            rgb = (186, 128, 28) if index else (255, 195, 40)
+            # The orbit and the star catch more light than the body.
+            rgb = (255, 196, 60) if index >= 3 else (205, 124, 26)
             shade = .39 + .61*light
             color = '#%02x%02x%02x' % tuple(round(c*shade) for c in rgb)
             quad = (top[i-1], base[i-1], base[i], top[i])
@@ -124,14 +124,18 @@ def solid_mark(t, mark):
 
     def gradient(name, colors):
         stops = []
-        for offset, rgb in colors:
-            tint = tuple(round(a+(b-a)*amount) for a, b in zip((223, 255, 84), rgb))
+        for offset, base_rgb, rgb in colors:
+            tint = tuple(round(a+(b-a)*amount) for a, b in zip(base_rgb, rgb))
             stops.append(f'<stop offset="{offset}" stop-color="#%02x%02x%02x"/>' % tint)
-        return (f'<linearGradient id="{name}" x2=".24" y2="1">'
+        return (f'<linearGradient id="{name}" x2="0" y2="1">'
                 + ''.join(stops) + '</linearGradient>')
 
-    face = gradient('face', [(0, (255, 255, 201)), (.32, (255, 246, 79)), (1, (245, 183, 12))])
-    rim = gradient('rim', [(0, (255, 255, 255)), (.55, (255, 250, 156)), (1, (255, 210, 48))])
+    # At rest use the exact gold stops from the vector mark.
+    face = gradient('face', [(0, (255, 241, 162), (255, 255, 219)),
+                             (.45, (255, 202, 71), (255, 215, 91)),
+                             (1, (239, 146, 30), (239, 135, 14))])
+    rim = gradient('rim', [(0, (255, 255, 255), (255, 255, 255)),
+                           (1, (255, 210, 80), (255, 210, 80))])
     profile = f'<path fill-rule="evenodd" d="{"".join(front)}"/>'
     # A thin shared stroke closes antialiasing seams between adjoining walls.
     body = (f'<defs>{face}{rim}</defs><g stroke-width="1.5" stroke-linejoin="round">'
@@ -139,7 +143,7 @@ def solid_mark(t, mark):
             + f'<g fill="url(#face)" stroke="url(#rim)" stroke-linejoin="round" '
               f'stroke-width="{8*amount:.2f}">{profile}</g>')
     if .42 < t < .72:
-        x, y, _ = project(298, -259, 0)
+        x, y, _ = project(222, -163, 0)
         body += sparkle(x, y, 42*sin(pi*ease(t, .42, .72)))
     return body, profile
 
@@ -154,7 +158,7 @@ def tile_geometry(t, scale):
     elif t < 1.66:
         width, height = 608, 464
     else:
-        width, height = 384, 256
+        width, height = 384, 320
     view = f'{640-width//2} {360-height//2} {width} {height}'
 
     def size(factor):
@@ -165,7 +169,7 @@ def tile_geometry(t, scale):
 
 
 def frame(t, art, width, height, view='0 0 1280 720'):
-    """Monotonic seconds, with a final pose matching pc/splash.png (1920×1080)."""
+    """Monotonic seconds, ending on the same pose as pc/splash.png (1920×1080)."""
     mark, word, badge = art
     if t < 0:
         # A short, silent lead-in while the TV locks on to the new video mode.
@@ -175,41 +179,41 @@ def frame(t, art, width, height, view='0 0 1280 720'):
         opacity = .72 * sin(pi * phase)
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{view}">'
                 f'<rect width="1280" height="720" fill="{DARK}"/>'
-                f'<g opacity="{opacity:.3f}" fill="{LIME}">'
+                f'<g opacity="{opacity:.3f}" fill="{GOLD}">'
                 f'<rect x="{640-spread:.1f}" y="267" width="{spread*2:.1f}" height="2"/>'
                 + sparkle(640-spread, 268, 5) + sparkle(640+spread, 268, 5)
                 + '</g></svg>').encode()
-    reveal = ease(t, .84, 1.22)
-    dock = ease(t, 1.04, 1.26)
-    pulse = ease(t, 1.14, 1.27) - ease(t, 1.27, 1.50)
+    reveal = ease(t, .88, 1.42)
+    dock = ease(t, 1.22, 1.60)
+    pulse = ease(t, 1.30, 1.46) - ease(t, 1.46, 1.63)
     halo = .26 * (ease(t, 0, .34) - ease(t, .47, 1.57)) + .11 * pulse
     shine = ease(t, 1.21, 1.94)
     # Keep the exact original Béziers once the 3D mark has settled.
-    scale = (.257 + .269*(1-ease(t, .53, .98))) * ease(t, .085, .38)
+    scale = (.380 + .202*(1-ease(t, .53, .98))) * ease(t, .085, .38)
     body, profile = solid_mark(t, mark) if scale and shine < 1 else (mark, mark)
     clip = profile.replace('fill-rule','clip-rule') if 0 < shine < 1 else ''
     parts = [f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{view}">
     <defs>
       <radialGradient id="aura">
-        <stop stop-color="#bada47"/><stop offset="1" stop-color="#96d314" stop-opacity="0"/>
+        <stop stop-color="#ffc553"/><stop offset="1" stop-color="#ec8e1c" stop-opacity="0"/>
       </radialGradient>
-      <linearGradient id="beam"><stop stop-color="{LIME}" stop-opacity="0"/>
+      <linearGradient id="beam"><stop stop-color="{GOLD}" stop-opacity="0"/>
         <stop offset="1" stop-color="#fff"/></linearGradient>
       <linearGradient id="light"><stop stop-color="#fff" stop-opacity="0"/>
         <stop offset=".55" stop-color="#fff" stop-opacity=".85"/>
         <stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <clipPath id="symbol">{clip}</clipPath>
-      <clipPath id="title"><rect x="85" y="790" width="{1100*reveal:.2f}" height="300"/></clipPath>
+      <clipPath id="title"><rect x="0" y="0" width="{840*reveal:.2f}" height="108"/></clipPath>
     </defs>
     <rect width="1280" height="720" fill="{DARK}"/>
     <ellipse cx="640" cy="336" rx="298" ry="206" fill="url(#aura)" opacity="{halo:.3f}"/>''']
     if t < .55:
-        # Two offset streaks meet the leading edge of the Z.
+        # Two streaks converge along the angle of the orbit.
         arrival = ease(t, 0, .23)
         length = 146*sin(pi*ease(t, 0, .54))
         for sign in (-1, 1):
-            parts.append(f'<g transform="translate(640 314) scale({sign} {sign})">'
-                         f'<rect x="{-250+arrival*248-length:.1f}" y="-46" width="{length:.1f}" '
+            parts.append(f'<g transform="translate(640 337) rotate(-17) scale({sign} {sign})">'
+                         f'<rect x="{-250+arrival*248-length:.1f}" y="0" width="{length:.1f}" '
                          'height="2.4" fill="url(#beam)"/></g>')
     if .17 < t < 1.66:
         for i in range(24):
@@ -222,25 +226,24 @@ def frame(t, art, width, height, view='0 0 1280 720'):
                 parts.append(sparkle(x, y, size*2.7))
             else:
                 parts.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{size:.2f}" height="{size:.2f}" '
-                             f'fill="{LIME}" opacity="{.82*(1-age):.2f}"/>')
+                             f'fill="{GOLD}" opacity="{.82*(1-age):.2f}"/>')
     if scale:
-        y = 314 + 39*(1-ease(t, .55, .98))
+        y = 309 + 44*(1-ease(t, .55, .98))
         parts.append(f'<g transform="translate(640 {y:.2f}) scale({scale:.6f}) '
-                     'translate(-634.5 -531.5)">' + body)
+                     'translate(-350 -250)">' + body)
         if 0 < shine < 1:
-            parts.append(f'<g clip-path="url(#symbol)"><rect transform="skewX(-19)" x="{100+1250*shine:.2f}" '
-                         'y="255" width="216" height="550" fill="url(#light)"/></g>')
+            parts.append(f'<g clip-path="url(#symbol)"><rect transform="skewX(-19)" x="{-164+1070*shine:.2f}" '
+                         'y="-20" width="126" height="540" fill="url(#light)"/></g>')
         parts.append('</g>')
     if reveal:
-        parts.append(f'<g transform="translate(610 {431+12*(1-reveal):.2f}) scale(.227) '
-                     'translate(-626.5 -934.5)" clip-path="url(#title)">'+word+'</g>')
+        parts.append(f'<g transform="translate(640 {428+12*(1-reveal):.2f}) scale(.390) '
+                     'translate(-420 -54)" clip-path="url(#title)">'+word+'</g>')
     if dock:
-        factor = .74 + .26*dock + .10*pulse
-        parts.append(f'<g transform="translate({777+34*(1-dock):.2f} 431) scale({factor:.3f}) '
-                     f'translate(-777 -431)" opacity="{dock:.3f}">{badge}</g>')
-        parts.append(sparkle(808, 411, 19*pulse))
+        factor = .74 + .26*dock + .06*pulse
+        parts.append(f'<g transform="translate(640 {479+8*(1-dock):.2f}) scale({factor:.3f})" '
+                     f'opacity="{dock:.3f}">{badge}</g>')
     if 1.53 < t < 2.08:
-        parts.append(sparkle(719, 255, 13*sin(pi*ease(t, 1.53, 2.08))))
+        parts.append(sparkle(724.36, 247.06, 26*sin(pi*ease(t, 1.53, 2.08))))
     return (''.join(parts)+'</svg>').encode()
 
 

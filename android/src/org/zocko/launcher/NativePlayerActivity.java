@@ -177,7 +177,7 @@ public final class NativePlayerActivity extends Activity implements SurfaceHolde
         top.topMargin = dp(6);
         root.addView(pause, top);
         loading = new TextView(this);
-        loading.setText("ZOCKO   /   Spiel startet …");
+        loading.setText("GALAXIO OS   /   Spiel startet …");
         loading.setGravity(Gravity.CENTER);
         loading.setTextColor(ACCENT);
         loading.setBackgroundColor(PANEL);
@@ -205,7 +205,7 @@ public final class NativePlayerActivity extends Activity implements SurfaceHolde
         row(column, resume);
         row(column, button("Speichern", () -> request(SAVE)), button("Laden", () -> request(LOAD)));
         row(column, button("Titelbild setzen", () -> request(COVER)), touch);
-        row(column, button("Zurück zu ZOCKO", this::quit));
+        row(column, button("Zurück zu GALAXIO OS", this::quit));
         scroll.addView(column, -1, -2);
         int width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(500));
         overlay.addView(scroll, new FrameLayout.LayoutParams(width, -2, Gravity.CENTER));

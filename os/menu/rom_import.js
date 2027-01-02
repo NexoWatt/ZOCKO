@@ -1,4 +1,4 @@
-// ZOCKO OS reads standard ROMs folders. The menu never passes a device, path or URL.
+// GALAXIO OS reads standard ROMs folders. The menu never passes a device, path or URL.
 const romImport=(()=>{
  const title='Spiele übertragen', back=['os:roms','Zur Auswahl'], space=['os:ota-storage','Speicherplatz'];
  let ticket='';
@@ -21,7 +21,7 @@ const romImport=(()=>{
      'Spiele direkt vom USB-Laufwerk oder kopiere Spiele in den Datenbereich der Systemkarte. Der Ordner ROMs im Windows-Explorer liegt auf der kleinen Startpartition.',
      [...(status?[status]:[]),['os:share','Vom PC im Heimnetz'],['os:rom-drive','USB-Spielespeicher'],['os:rom-usb','Von USB kopieren'],
      ...card,space,['dismiss','Schließen']],
-     '<div class="local-note">Nutze vorher „Speicher erweitern“, falls noch Platz auf dem Laufwerk ungenutzt ist. 1,5 GiB bleiben für ZOCKO frei.</div>');
+     '<div class="local-note">Nutze vorher „Speicher erweitern“, falls noch Platz auf dem Laufwerk ungenutzt ist. 1,5 GiB bleiben für GALAXIO frei.</div>');
  }
  function report(r,existing){
    if(r.busy){
@@ -81,7 +81,7 @@ const romImport=(()=>{
    const local=note('USB-Ordner · '+folder);
    if(!state.measurements)return panel(heading,
      (action==='measure-off'?'Speichern auf USB ausgeschaltet. ':'')+
-     'Nach dem Einschalten kopiert ZOCKO bis zu 32 aktuelle Testberichte und danach neue Messungen auf diesen Stick. Die Originale bleiben auf dem Gerät.',
+     'Nach dem Einschalten kopiert GALAXIO bis zu 32 aktuelle Testberichte und danach neue Messungen auf diesen Stick. Die Originale bleiben auf dem Gerät.',
      [drive,['os:rom-measure-on','Für diese Sitzung einschalten'],eject,['dismiss','Schließen']],
      local+note('Beende vor dem Einschalten alle Spiele. Es werden nur Messdaten als JSON kopiert. Es erfolgt kein Upload.'));
    const r=state.report;
@@ -118,7 +118,7 @@ const romImport=(()=>{
      return ['games:native:'+g.id,g.name+(g.freeTest===true?' · Testfassung':'')+' · '+state];
    });
    const info=games.length+' Spiele · '+free+' MiB auf dem Gerät frei'+(last?' · Seite '+(page+1)+' von '+(last+1):'');
-   const view=panel('ZOCKO-Spiele auf USB',info,
+   const view=panel('GALAXIO-Spiele auf USB',info,
      [...options,...(page>0?[['os:rom-packages-'+(page-1),'Vorige Seite']]:[]),
        ...(page<last?[['os:rom-packages-'+(page+1),'Nächste Seite']]:[]),
        ...(errors.length?[['os:rom-package-errors','Hinweise prüfen']]:[]),metrics,drive,['dismiss','Schließen']]);
@@ -137,9 +137,9 @@ const romImport=(()=>{
    const memory=state.remembered?['os:rom-forget','Automatik ausschalten']:['os:rom-remember','Beim Start verbinden'];
    if(!state.active)return panel(drive[1],
      (action==='eject'?'Ausgeworfen. Du kannst das Laufwerk jetzt abziehen. ':state.remembered?'Gespeichertes Laufwerk ist getrennt. ':'')+
-     'ZOCKO sucht auf USB nach einer passenden exFAT- oder FAT32-Partition mit dem Ordner ROMs. Zusätzliche Partitionen ohne Spieleordner können bleiben. Ab 4 GiB pro Datei ist exFAT nötig.',
+     'GALAXIO sucht auf USB nach einer passenden exFAT- oder FAT32-Partition mit dem Ordner ROMs. Zusätzliche Partitionen ohne Spieleordner können bleiben. Ab 4 GiB pro Datei ist exFAT nötig.',
      [['os:rom-use','Als Spielespeicher nutzen'],...(state.remembered?[memory]:[]),back,['dismiss','Schließen']],
-     '<div class="local-note">Lege .zgame-Pakete in ROMs/ZOCKO-Spiele ab. Für Retro-Spiele nutze z. B. ROMs/snes/Spiel.sfc. Verwende einen eigenen Spielestick ohne Startsystem oder Update. ZOCKO formatiert nichts.</div>');
+     '<div class="local-note">Lege .zgame-Pakete in ROMs/ZOCKO-Spiele ab. Für Retro-Spiele nutze z. B. ROMs/snes/Spiel.sfc. Verwende einen eigenen Spielestick ohne Startsystem oder Update. GALAXIO formatiert nichts.</div>');
    const info=facts?.total?amount(facts.free)+' frei von '+amount(facts.total):'Speicherplatz unbekannt';
    let status;
    try{status=await hostAPI('os',{action:'native-status'})}catch{}
@@ -150,7 +150,7 @@ const romImport=(()=>{
    const packages=ok?status.games.filter(g=>g?.packageAvailable===true&&
      (ui.packageTitle(g)||ui.usbTitle(g)&&g.usbPlayable===true)):[];
    const errors=Array.isArray(status?.usbErrors)?status.usbErrors.filter(s=>typeof s==='string'&&s.trim()).slice(0,6):[];
-   if(!ok)errors.unshift('Die ZOCKO-Spielpakete konnten nicht geprüft werden.');
+   if(!ok)errors.unshift('Die GALAXIO-Spielpakete konnten nicht geprüft werden.');
    if(page==='errors'&&errors.length)return panel('Hinweise zum Spielestick','Bitte die markierten Pakete prüfen.',
      [drive,['dismiss','Schließen']],errors.map(s=>'<div class="local-note">'+esc(s.slice(0,250))+'</div>').join(''));
    if(packages.length>1&&(action==='open'||Number.isInteger(page)))
@@ -170,7 +170,7 @@ const romImport=(()=>{
      note=ready?'Nach der Installation kannst du auch ohne Stick spielen. ':g.installed?'Das Spiel ist auf dem Gerät installiert. ':'';
      if(g.freeTest===true)note='Kostenlose Testfassung in dieser Beta. '+note;
    }else if(packages.length>1){
-     quick.push(['os:rom-packages-0','ZOCKO-Spiele öffnen · '+packages.length]);
+     quick.push(['os:rom-packages-0','GALAXIO-Spiele öffnen · '+packages.length]);
      note='Wähle ein Spiel zum Installieren oder Aktualisieren. ';
    }
    if(errors.length){
@@ -194,8 +194,8 @@ const romImport=(()=>{
    if(cmd==='rom-usb'||cmd==='rom-card'){
      const card=cmd==='rom-card';
      return panel(card?(pc()?'Alte ROMs übernehmen':'Spiele der Startkarte'):'Von USB kopieren',
-       card&&pc()?'ZOCKO sucht auf der bisherigen Startpartition nach ROMs und kopiert sie nach Bestätigung in den Datenbereich. Die Originale bleiben erhalten.':
-       card?'ZOCKO durchsucht den sichtbaren Ordner ROMs der eingelegten Systemkarte und kopiert ausgewählte Formate in die Datenpartition.':
+       card&&pc()?'GALAXIO sucht auf der bisherigen Startpartition nach ROMs und kopiert sie nach Bestätigung in den Datenbereich. Die Originale bleiben erhalten.':
+       card?'GALAXIO durchsucht den sichtbaren Ordner ROMs der eingelegten Systemkarte und kopiert ausgewählte Formate in die Datenpartition.':
        'Schließe ein FAT32- oder exFAT-Laufwerk mit einem Ordner ROMs an. Lege jedes Spiel in den Systemordner, zum Beispiel ROMs/snes oder ROMs/ps2. Für Dateien ab 4 GiB brauchst du exFAT.',
        [[card?'os:rom-card-scan':'os:rom-scan','Zum Kopieren suchen'],...(card?[]:[drive]),back],
        '<div class="local-note">Beende externe Spiele und Apps. Verwende nur eigene, vertrauenswürdige Spiele. Du bestätigst den Import erst nach der Suche.</div>');

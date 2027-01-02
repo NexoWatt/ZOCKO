@@ -319,7 +319,7 @@ const premiumSmart=(()=>{
      'Die Messung endet und alle gesammelten Werte dieses Berichts werden entfernt.',
      [back('doctor'),['confirm','Löschen',()=>doctor('clear',r.id)]],[],'doctor')]);
    const title=r.running?'Game Doctor · Messung läuft':'Game Doctor · Ergebnis';
-   const message=r.running?'Starte jetzt dein Spiel. Bei Rückkehr mit Home oder zum ZOCKO-Fenster findest du den Bericht hier.':
+   const message=r.running?'Starte jetzt dein Spiel. Bei Rückkehr mit Home oder zum GALAXIO-Fenster findest du den Bericht hier.':
      r.count+' Messpunkte aus den letzten '+r.window+' Sekunden der Messung. Das sind Hinweise für das gesamte System.';
    const extra=r.running?'':diagnosis(r)+cloudAdvice(await os({action:'stream-library'}));
    if(ready())menu('doctor',title,message,buttons,[],'home',extra);

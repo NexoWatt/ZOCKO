@@ -180,7 +180,11 @@ class Handoff(unittest.TestCase):
         for state, title, ok in ((b'', b'ZOCKO', False), (None, b'ZOCKO', False),
                                  (struct.pack("=I", 123), b'ZOCKO / login', False),
                                  (struct.pack("=I", 123), 'ZOCKO · Start'.encode(), False),
-                                 (struct.pack("=I", 123), b'ZOCKO', True)):
+                                 (struct.pack("=I", 123), b'ZOCKO', True),
+                                 (struct.pack("=I", 123), b'GALAXIO', True),
+                                 (struct.pack("=I", 123), b'GALAXIO - Chromium', True),
+                                 (struct.pack("=I", 123), b'GALAXIO OS', True),
+                                 (struct.pack("=I", 123), 'GALAXIO · Start'.encode(), False)):
             obj.value.side_effect = [state, title]
             self.assertEqual(splash.Cover.ready(obj), ok)
 
@@ -219,7 +223,7 @@ class Handoff(unittest.TestCase):
         w = Gtk.Window()
         self.addCleanup(w.destroy)
         w.set_wmclass("fixture", "ZockoConsole")
-        w.set_title("ZOCKO · Start")
+        w.set_title("GALAXIO · Start")
         css = Gtk.CssProvider()
         css.load_from_data(b'window {background: #ffffff;}')
         w.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -240,7 +244,7 @@ class Handoff(unittest.TestCase):
             self.assertEqual(pixel(), background)
             css.load_from_data(b'window {background: #326e98;}')
             settle()
-            w.set_title("ZOCKO")
+            w.set_title("GALAXIO")
             settle()
             self.assertTrue(cover.ready())
             self.assertEqual(pixel(), background)

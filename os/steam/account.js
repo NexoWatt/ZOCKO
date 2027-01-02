@@ -21,7 +21,7 @@ async function osSteam(action){
    const note=waiting?'Bestätige die Anmeldung bei Steam. Mit der PS-Taste kommst du zurück.':
      linked?'Verknüpft · Steam-ID '+data.steamId:
      data?.error||(!data?.ok?'Verbindung derzeit nicht verfügbar. Öffne Steam direkt oder versuche es erneut.':
-     'Scanne bei Steam den QR-Code oder nutze die Tastatur. Bestätige die Verknüpfung für diese Konsole (127.0.0.1). ZOCKO speichert nur deine Steam-ID.');
+     'Scanne bei Steam den QR-Code oder nutze die Tastatur. Bestätige die Verknüpfung für diese Konsole (127.0.0.1). GALAXIO OS speichert nur deine Steam-ID.');
    const options=waiting?[['steam-account:cancel','Anmeldung abbrechen']]:
      linked?[['steam-account:games','Meine Steam-Spiele']]:
      [['steam-account:begin','Mit Steam anmelden'],['retro:launch:steam_games','Spieleliste im Web']];

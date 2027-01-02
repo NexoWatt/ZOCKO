@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "ZOCKO Stream-Puffer",
+  "name": "GALAXIO OS Stream-Puffer",
   "description": "Optionales Abfedern von Schwankungen beim Empfang von WebRTC-Spielvideos.",
   "version": "1.0",
   "content_scripts": [

@@ -1,9 +1,9 @@
-// Local, optional ZOCKO goals. No account data, timestamps or uploads.
+// Local, optional GALAXIO goals. No account data, timestamps or uploads.
 const premiumAwards=(()=>{
  const goals=[
    ['first','Erste Runde','Starte ein Spiel.',25],
    ['variety','Abwechslung','Starte drei verschiedene Spiele.',75],
-   ['pc','Am PC','Starte ein installiertes PC-Spiel über ZOCKO.',50],
+   ['pc','Am PC','Starte ein installiertes PC-Spiel über GALAXIO.',50],
    ['trio','PC-Trio','Starte drei verschiedene lokale PC-Spiele.',100],
    ['rally','Zielflagge','Beende eine Strecke in Kurvenwind.',50],
    ['gold','Goldrunde','Schlage die Goldzeit in Kurvenwind oder erreiche sie genau.',125],
@@ -83,8 +83,8 @@ const premiumAwards=(()=>{
    if(page)actions.push([prefix+(page-1),'Vorige']);
    if(page<2)actions.push([prefix+(page+1),'Weitere Ziele']);
    if(d.done.length||d.enabled)actions.push([prefix+'erase','Fortschritt löschen']);
-   consent=premium.panel('ZOCKO Erfolge · '+(allowed()?premiumProfiles.name(premiumSlot):'Vorschau'),
-     on?'Aktiv · Lokale Ziele für ZOCKO. Steam-Erfolge bleiben getrennt.':
+   consent=premium.panel('GALAXIO Erfolge · '+(allowed()?premiumProfiles.name(premiumSlot):'Vorschau'),
+     on?'Aktiv · Lokale Ziele für GALAXIO. Steam-Erfolge bleiben getrennt.':
      'Freiwillig und lokal. Nach Aktivierung speichert das Profil erreichte Ziele, bis zu sechs Spielkennungen und drei Streckennummern.',
      actions,'<div class="za-score"><b>Level '+level+' / 5</b><span>'+xp+' / 1.000 XP</span><strong>'+d.done.length+
        ' von 12 Erfolgen</strong></div><div class="zp-list">'+rows+'</div><p>Seite '+(page+1)+' von 3</p>');
@@ -98,7 +98,7 @@ const premiumAwards=(()=>{
    }
    if(!consent?.isConnected)return;
    if(op==='erase'){
-     confirmation=premium.panel('Erfolge löschen?','Entfernt nur die lokalen ZOCKO-Erfolge und XP dieses Profils und beendet die Erfassung.',
+     confirmation=premium.panel('Erfolge löschen?','Entfernt nur die lokalen GALAXIO-Erfolge und XP dieses Profils und beendet die Erfassung.',
        [['premium:awards','Abbrechen'],[prefix+'clear','Löschen']],'','awards');
    }
    if(allowed()&&['on','off'].includes(op)){

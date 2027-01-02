@@ -47,7 +47,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      kind,label:fit?.warning&&(local||kind==='setup')?fit.warning:label,
      note:fit?note+' '+fit.note:note,local
    });
-   const internal=()=>state('builtin','Integriert','ZOCKO startet das Spiel direkt auf diesem Gerät.',true);
+   const internal=()=>state('builtin','Integriert','GALAXIO startet das Spiel direkt auf diesem Gerät.',true);
    if(a.id==='jet'||a.kind==='Offline')return internal();
    if(a.system){
      if(a.available===false)return state('missing','Datei fehlt','Wähle die Spieldatei erneut aus.');
@@ -65,13 +65,13 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
      const client=a.localId?'Steam':a.kind;
      if(a.zockoLocal)return state(a.available?'installed':'missing',a.available?client+' · bereit':'Voraussetzung fehlt',a.note,a.available);
      if(hub.profile().steamArm&&client==='Steam')return state('check','Steam · ARM-Test','Installiert. Windows-Titel brauchen ARM64-Proton, Linux-x86-Spiele eine passende FEX-Umgebung.',true);
-     return state('installed',client+' · installiert','ZOCKO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
+     return state('installed',client+' · installiert','GALAXIO hat die Installation erkannt. Teste den Start und die Leistung auf diesem Gerät.',true);
    }
    const nativeOption=window.zockoGames?.linuxOption?.(a);
    if(nativeOption){
      const local=nativeOption.installed;
      return {kind:local?'installed':'setup', label:nativeOption.button[1], local,
-       note:'Die Linux-Fassung für ZOCKO benötigt kein Steam-Konto. Die Installation prüft den freien Speicher.'};
+       note:'Die Linux-Fassung für GALAXIO benötigt kein Steam-Konto. Die Installation prüft den freien Speicher.'};
    }
    if(a.steamId&&hub.profile().steamArm)return state('setup','Steam · ARM-Test','Prüfe für diesen Titel die Grafikvoraussetzungen und die passende Übersetzung. Die Installation ist experimentell.');
    if(a.steamId&&hub.profile().arch==='x86_64'){
@@ -131,7 +131,7 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    const items=all().filter(isGame)
      .sort((a,b)=>Number(b.kind==='Offline')-Number(a.kind==='Offline'));
    const index=Math.max(0,Math.min(Math.ceil(items.length/10)-1,page||0));
-   dialog('Spielprofile',host()==='linux'?'ZOCKO zeigt, wie ein Spiel auf diesem Gerät startet. Für Messwerte und eigene Tests wähle ein Spiel oder drücke in der Bibliothek Select.':'Bewertungen sind deine persönlichen Einträge für dieses Gerät. Wähle ein Spiel oder drücke in der Bibliothek Select.',
+   dialog('Spielprofile',host()==='linux'?'GALAXIO zeigt, wie ein Spiel auf diesem Gerät startet. Für Messwerte und eigene Tests wähle ein Spiel oder drücke in der Bibliothek Select.':'Bewertungen sind deine persönlichen Einträge für dieses Gerät. Wähle ein Spiel oder drücke in der Bibliothek Select.',
      [...items.slice(index*10,index*10+10).map(a=>['quality:title:'+a.id,a.name+' · '+(readiness(a)?.label||label(a))]),
        ...(index?[['quality:list:'+(index-1),'‹ Vorherige']]:[]),
        ...(items.length>(index+1)*10?[['quality:list:'+(index+1),'Weitere ›']]:[]),

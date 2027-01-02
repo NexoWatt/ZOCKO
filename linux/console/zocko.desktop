@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ZOCKO
+Name=GALAXIO OS
 Comment=Vollbild-Spielsitzung unter X11
 Exec=/usr/bin/zocko-session
 TryExec=/usr/bin/openbox

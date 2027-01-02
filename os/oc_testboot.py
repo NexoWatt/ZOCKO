@@ -300,7 +300,7 @@ def status(updates):
                continuous=False, paused=False, canBoost=False, fixed=False,
                gameOnly=True, enabled=None, canEnable=False, canDisable=False, cpuMHz=None, v3dMHz=None,
                cpuNowMHz=None, v3dNowMHz=None, tempC=None, throttled=None,
-               message="Nur für Raspberry Pi 5 Model B unter ZOCKO OS.")
+               message="Nur für Raspberry Pi 5 Model B unter GALAXIO OS.")
     try:
         if not _board():
             return out
@@ -475,8 +475,8 @@ def healthy(updates, *, ota_trial=False):
                 return
             updates.busy = True
             if fixed:
-                return "Festtakt wird geladen. ZOCKO prüft die Taktgrenzen beim Start."
-            return "Dauerboost wird geladen. ZOCKO startet mit Spieltakt."
+                return "Festtakt wird geladen. GALAXIO OS prüft die Taktgrenzen beim Start."
+            return "Dauerboost wird geladen. GALAXIO OS startet mit Spieltakt."
     except ERRORS:
         # Never interfere with confirmation of a real OTA boot.
         return

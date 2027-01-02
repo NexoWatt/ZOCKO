@@ -105,7 +105,7 @@ public final class BrowserDownloadService extends Service {
                 + (queue.size() > 1 ? " · " + (queue.size() - 1) + " warten" : "");
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("ZOCKO · Download").setContentText(detail)
+                .setContentTitle("GALAXIO OS · Download").setContentText(detail)
                 .setOnlyAlertOnce(true).setOngoing(true)
                 .setProgress(100, total > 0 ? (int)(100.0 * bytes / total) : 0, total <= 0)
                 .addAction(new Notification.Action.Builder(null, "Abbrechen", stop).build()).build();

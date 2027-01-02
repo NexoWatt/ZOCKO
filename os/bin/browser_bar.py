@@ -561,7 +561,7 @@ class Tools:
 
 
 def toolbar(width):
-    items = [('‹  ZOCKO', 'home'), ('←', 'Alt+Left')]
+    items = [('‹  GALAXIO', 'home'), ('←', 'Alt+Left')]
     if width >= 800:
         items.append(('→', 'Alt+Right'))
     items.append(('Neu laden' if width >= 1024 else '↻', 'Ctrl+r'))
@@ -635,8 +635,8 @@ def main(heartbeat=None):
         window.set_resizable(False)
         return window
 
-    bar = dock("Zurück zu ZOCKO")
-    panel = dock("ZOCKO · Bildschirmtastatur")
+    bar = dock("Zurück zu GALAXIO OS")
+    panel = dock("GALAXIO OS · Bildschirmtastatur")
     screen = bar.get_screen()
     style = Gtk.CssProvider()
     Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -801,7 +801,7 @@ def main(heartbeat=None):
             if not web_actions.return_to(command):
                 overlay.show(time.monotonic())
                 paint()
-                hint.set_text("ZOCKO nicht erreichbar. Bitte erneut versuchen.")
+                hint.set_text("GALAXIO OS nicht erreichbar. Bitte erneut versuchen.")
                 return
         elif command == 'switch':
             if not nav.can_switch(panel.get_visible()):

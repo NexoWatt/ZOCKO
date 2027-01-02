@@ -5,47 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>ZOCKO · Android auf dem Pi 5 starten</title>
-<link rel="icon" href="mark.svg">
+<title>GALAXIO · Android auf dem Pi 5 starten</title>
+<link rel="icon" href="mark.svg?galaxio=1">
 <script defer src="android-pi.js"></script>
 <style>
-:root{color-scheme:dark;font:16px/1.53 system-ui,sans-serif;--lime:#dfff54;--muted:#c0ccdb;--line:#ffffff22;background:#090b11;color:#f5f7ff}
+:root{color-scheme:dark;font:16px/1.53 system-ui,sans-serif;--gold:#ffca47;--muted:#c0ccdb;--line:#ffffff22;background:#070b13;color:#fffaf0}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% -5%,#202738aa,transparent 58%)}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% -5%,#1c3057aa,transparent 58%)}
 main{width:min(920px,91vw);margin:auto;padding:1.6rem 0 3rem}
 header,.buttons,header a{display:flex;align-items:center;gap:.8rem}
 header{border-bottom:1px solid var(--line);padding-bottom:1.2rem;justify-content:space-between}
 header a{color:white;text-decoration:none}
-header small{color:var(--lime);font-weight:680}
+header small{color:var(--gold);font-weight:680}
 h1,h2{letter-spacing:-.035em;line-height:1.13}
 h1{font-size:clamp(2rem,4.7vw,3rem);margin:2rem 0 .85rem}
 h2{font-size:1.3rem;margin:0 0 .75rem}
-h2 span{color:var(--lime);margin-right:.5rem}
+h2 span{color:var(--gold);margin-right:.5rem}
 p{color:var(--muted);max-width:76ch;margin:.5rem 0}
 strong{color:#fff}
-a{color:var(--lime);text-underline-offset:.18em}
+a{color:var(--gold);text-underline-offset:.18em}
 .buttons{flex-wrap:wrap;margin:1.35rem 0 1rem}
 button,.buttons a{color:#fff;cursor:pointer;background:#242a38;border:1px solid var(--line);font:inherit;font-weight:700;border-radius:.8rem;padding:.77rem 1.15rem;text-decoration:none;text-align:center}
-button,.buttons a:not([hidden]){background:var(--lime);color:#0a0c12}
+button,.buttons a:not([hidden]){background:var(--gold);color:#0a0c12}
 button.secondary{color:white;background:#242a38}
 button:hover,a:hover{filter:brightness(.88)}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
-section{background:#161c28;border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,1.5rem);margin:1rem 0}
+section{background:#111928;border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,1.5rem);margin:1rem 0}
 code{font: .88rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere;min-width:0;color:#f2f5fc}
 .ok{color:#adf2cb}.warn{color:#ffd47c}.bad{color:#ffaca8}
 #status{font-size:1rem;font-weight:650;margin:1rem 0}
 footer{padding-top:.6rem}
-@media(max-width:500px){.buttons>*{width:100%}header{gap:.5rem}header small{font-size:.77rem;text-align:right}header img{width:118px;height:auto}}
+@media(max-width:500px){.buttons>*{width:100%}header{gap:.5rem;flex-wrap:wrap}header small{font-size:.77rem;text-align:right}header img{width:118px;height:auto}}
 </style>
 </head>
 <body>
 <main>
-<header><a href="./" aria-label="Zur ZOCKO-Downloadseite"><img src="type.svg" width="145" height="40" alt="ZOCKO"></a><small>Pi 5 Model B · Experimentell</small></header>
+<header><a href="./" aria-label="Zur GALAXIO-Downloadseite"><img src="type.svg?galaxio=1" width="145" height="19" alt="GALAXIO"></a><small>Pi 5 Model B · Experimentell</small></header>
 <h1>Android vom USB-Laufwerk starten</h1>
-<p>Ab ZOCKO OS 0.12.1 kannst du Android direkt auf deinem Pi 5 ausprobieren. ZOCKO bleibt auf der microSD. Für Android brauchst du ein eigenes USB-Laufwerk, mindestens 2 GB RAM und einen Bootloader ab 14. Januar 2025.</p>
+<p>Ab ZOCKO OS 0.12.1 kannst du Android direkt auf deinem Pi 5 ausprobieren. GALAXIO bleibt auf der microSD. Für Android brauchst du ein eigenes USB-Laufwerk, mindestens 2 GB RAM und einen Bootloader ab 14. Januar 2025.</p>
 <section>
 <h2><span>1</span> Android-Laufwerk vorbereiten</h2>
-<p class="warn">Sichere deine Daten. Ziehe die ZOCKO-Karte und andere Laufwerke ab. Das Schreiben des Abbilds löscht das gewählte Ziellaufwerk.</p>
+<p class="warn">Sichere deine Daten. Ziehe die GALAXIO-Karte und andere Laufwerke ab. Das Schreiben des Abbilds löscht das gewählte Ziellaufwerk.</p>
 <p>Lade das vollständige <a href="https://konstakang.com/devices/rpi5/LineageOS24/">Pi-5-Abbild von KonstaKANG</a>. Prüfe die SHA-256-Summe der ZIP-Datei anhand der Anbieterangabe. Schreibe das Abbild mit <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a> auf ein eigenes USB-Laufwerk. Lehne danach alle Formatierungsvorschläge von Windows ab.</p>
 <p>Der inoffizielle Android-Build ist für nicht kommerzielle Nutzung vorgesehen. Nutzerdaten werden nicht verschlüsselt. Verwende keine sensiblen Daten.</p>
 <p>Die <a href="https://github.com/NexoWatt/ZOCKO/blob/v0.12.1/os/android/README.md">ausführliche Anleitung</a> beschreibt einen zweiten Weg mit Python, bei dem ZIP-Prüfung und USB-Umstellung bereits vor dem Schreiben erfolgen.</p>
@@ -61,12 +61,12 @@ footer{padding-top:.6rem}
 </section>
 <section>
 <h2><span>3</span> Android testen und wechseln</h2>
-<p>Teste das Android-Laufwerk zuerst <strong>ohne eingelegte microSD</strong>. Richte Android ein. Für die ZOCKO-Oberfläche kannst du dort die <a href="./#mobile">ZOCKO-APK</a> installieren. Schalte den Pi komplett aus und ziehe das Laufwerk ab.</p>
-<p>Starte ZOCKO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Öffne <strong>System → Spiele → Weitere Optionen → Android auf dem Pi 5 → Android-Laufwerk prüfen</strong> und bestätige den einmaligen Neustart.</p>
-<p class="warn">Android kann auf eine eingelegte microSD zugreifen. Bestätige keine Formatierung der ZOCKO-Karte. Der gemeinsame Betrieb ist auf echter Hardware noch ungeprüft.</p>
-<p><strong>Zurück zu ZOCKO</strong> kommst du, indem du Android ausschaltest, das USB-Laufwerk abziehst und den Pi mit der microSD neu startest.</p>
+<p>Teste das Android-Laufwerk zuerst <strong>ohne eingelegte microSD</strong>. Richte Android ein. Für die GALAXIO-Oberfläche kannst du dort die <a href="./#mobile">Android-App</a> installieren. In der Beta 0.12.54 heißt sie noch ZOCKO. Schalte den Pi komplett aus und ziehe das Laufwerk ab.</p>
+<p>Starte GALAXIO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Öffne <strong>System → Spiele → Weitere Optionen → Android auf dem Pi 5 → Android-Laufwerk prüfen</strong> und bestätige den einmaligen Neustart.</p>
+<p class="warn">Android kann auf eine eingelegte microSD zugreifen. Bestätige keine Formatierung der GALAXIO-Karte. Der gemeinsame Betrieb ist auf echter Hardware noch ungeprüft.</p>
+<p><strong>Zurück zu GALAXIO</strong> kommst du, indem du Android ausschaltest, das USB-Laufwerk abziehst und den Pi mit der microSD neu startest.</p>
 </section>
-<footer><a href="./#usb">Zu den ZOCKO-Softwareupdates</a></footer>
+<footer><a href="./#usb">Zu den GALAXIO-Softwareupdates</a></footer>
 </main>
 </body>
 </html>

@@ -51,7 +51,7 @@ public final class ApkUpdater {
         host.runOnUiThread(() -> {
             betaChannel = check ? beta : selected.betaChannel;
             if (!host.canUpdate() || (!check && selected != offer)) {
-                fail("Öffne ZOCKO und prüfe erneut auf Updates.");
+                fail("Öffne GALAXIO OS und prüfe erneut auf Updates.");
                 return;
             }
             if (check) offer = null;
@@ -107,7 +107,7 @@ public final class ApkUpdater {
                         Uri.parse("package:" + host.getPackageName())));
             }
         } catch (RuntimeException unavailable) { /* Explain the missing permission below. */ }
-        fail("Erlaube ZOCKO in den Android-Einstellungen als Installationsquelle. Prüfe danach erneut.");
+        fail("Erlaube GALAXIO OS in den Android-Einstellungen als Installationsquelle. Prüfe danach erneut.");
     }
 
     private static Signature[] signers(PackageInfo info) {
@@ -189,7 +189,7 @@ public final class ApkUpdater {
                 }
                 try { context.getPackageManager().getPackageInstaller().abandonSession(id); }
                 catch (RuntimeException ignored) { /* Session already ended. */ }
-                if (match) updater.fail("Öffne ZOCKO und starte das Update erneut.");
+                if (match) updater.fail("Öffne GALAXIO OS und starte das Update erneut.");
                 return;
             }
             if (updater == null || id != updater.sessionId) return;

@@ -1062,7 +1062,7 @@ def check(browser, source):
     assert not button("forget-scan").count(), "confirmation expired on reconnect"
     pad.update(connected=False,autoLink="trying")
     button("connect").wait_for()
-    assert "ZOCKO verbindet das Pad" in panel.inner_text()
+    assert "GALAXIO verbindet das Pad" in panel.inner_text()
     button("ask").tap()
     assert not [c for c in calls[start:] if c["action"]!="bt-status"]
     failed_forget=True

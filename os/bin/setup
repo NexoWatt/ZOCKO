@@ -3,8 +3,8 @@ set -eu
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 exec </dev/null >/run/start.log 2>&1
 case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)" in *QEMU*) exec >/dev/ttyS0 2>&1;; esac
-blocked() { echo "ZOCKO OS / $1" >/dev/tty1; chvt 1; while :; do sleep 60; done; }
-echo 'ZOCKO OS - data'
+blocked() { echo "GALAXIO OS / $1" >/dev/tty1; chvt 1; while :; do sleep 60; done; }
+echo 'GALAXIO OS - data'
 # The boot manager already consumed the one-shot selection. If the kiosk
 # fails to render during a trial, the next boot uses the last known system.
 if grep -q "zocko.test=1" /proc/cmdline || [ "$(od -An -tu1 /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d " ")" = "0001" ]; then touch /run/trial; fi
@@ -54,7 +54,7 @@ hostname zocko
 ip link set lo up
 # USB updates can also be read from exFAT flash drives.
 modprobe exfat 2>/dev/null || :
-echo 'ZOCKO OS - hardware'
+echo 'GALAXIO OS - hardware'
 # Older Atheros USB radios enumerate twice. Register their firmware loader
 # before btusb can claim the uninitialised device during udev coldplug.
 modprobe ath3k 2>/dev/null || :
@@ -136,7 +136,7 @@ if [ -f /etc/pi5 ]; then
     break
   done
 fi
-echo 'ZOCKO OS - display'
+echo 'GALAXIO OS - display'
 if read -r elapsed rest </proc/uptime; then
   printf '%s\n' "$elapsed" >/run/zocko-display-ready || :
 fi

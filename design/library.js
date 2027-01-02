@@ -141,7 +141,7 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    const nativeOption=host()==='linux'&&window.zockoGames?.linuxOption?.(a);
    if(nativeOption){
      options.push(nativeOption.button);
-     hint+='Die Linux-Version läuft direkt auf ZOCKO. Dafür brauchst du kein Steam-Konto. ';
+     hint+='Die Linux-Version läuft direkt auf GALAXIO. Dafür brauchst du kein Steam-Konto. ';
    }
    if(a.localId)options.push(['book:play:'+a.id,'Jetzt spielen']);
    else if(route==='steam'){
@@ -168,13 +168,13 @@ window.ZLibrary=({get,catalog,webplay,mobile,host,hub,btn,esc,ico,dialog,close,r
    if(a.steamId&&mobile().allowed())options.push(['apc:open','Eigener PC und Cloud']);
    else if(a.steamId)options.push(['book:remote:'+a.id,'Vom eigenen PC streamen']);
    if(a.kind==='Stream')options.push(['book:remoteXbox:'+a.id,'Eigene Xbox']);
-   if(route&&!a.localId&&!nativeOption)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu ZOCKO.';
+   if(route&&!a.localId&&!nativeOption)hint+=preview?'Die Vorschau öffnet nur die Produktseite.':'Bestätige die Installation im Store. Wechsle danach zurück zu GALAXIO.';
    options.push(['quality:title:'+a.id,'Spielprofil'],['dismiss','Schließen']);
    dialog(a.name,hint.trim()||'Installiertes Spiel auf diesem Gerät.',options);
  }
  function accountPanel(){
    const service=['app_xbox','app_ps','app_steam','app_epic','app_gog','luna','geforcenow','boosteroid','shadow','antstream'];
-   dialog('Konten & Dienste','Öffne den Anbieter und melde dich dort an. Sitzungen bleiben auf dem Gerät gespeichert. Melde dich nach der Nutzung beim Anbieter ab. ZOCKO speichert keine Passwörter und liest keine Käufe aus.',
+   dialog('Konten & Dienste','Öffne den Anbieter und melde dich dort an. Sitzungen bleiben auf dem Gerät gespeichert. Melde dich nach der Nutzung beim Anbieter ab. GALAXIO speichert keine Passwörter und liest keine Käufe aus.',
      [...service.filter(id=>!mobile().allowed()||id!=='antstream').map(id=>['book:account:'+id,get(id).name]),['dismiss','Schließen']]);
  }
  function steamAccount(){

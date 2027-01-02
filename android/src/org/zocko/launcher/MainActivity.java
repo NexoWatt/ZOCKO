@@ -259,7 +259,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             if (code == SAVE_STATE) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-Spielstand.zsave")
+                        .putExtra(Intent.EXTRA_TITLE, "GALAXIO-Spielstand.zsave")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)

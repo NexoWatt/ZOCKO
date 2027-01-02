@@ -1,0 +1,111 @@
+/* GALAXIO OS. Keep the hero and five launch targets in the first TV
+   viewport. Provider artwork remains accessible one row further down. */
+body{background:radial-gradient(ellipse at 75% -30%,#18304a,transparent 65%),#070b13}
+header nav button.active:after{left:6%;right:6%;bottom:0;background:#ffce00;height:max(3px,.3vw)}
+#tabs button.active:before{display:none}
+#tabs{gap:1.55vw;inset-inline:18%}
+#tabs button{color:#f5f6fa;font-weight:500}
+#tabs button.active,#tabs button.sel{font-weight:700}
+#tabs .gal-short{display:flex;align-items:center;justify-content:center;min-width:1.95em}
+#tabs .gal-short svg{width:1.28em;height:1.28em}
+#tabs .gal-search{border-left:1px solid #ffffff50;border-radius:0;padding-left:1.4vw}
+#tabs .gal-short.sel,#tabs .gal-short:focus-visible{color:var(--acid)}
+.gal-player{display:none}
+.gal-cover{position:absolute;inset:0;display:block;background-image:url('galaxio-games.jpg');background-size:301% 201%;background-repeat:no-repeat}
+.gal-kardyron{background-position:0 0}.gal-kipu{background-position:50% 0}
+.gal-kurvenwind{background-position:100% 0}.gal-jet{background-position:0 100%}
+.gal-nebelwacht{background-position:50% 100%}.gal-aschorbit{background-position:100% 100%}
+.play-hub :is(.spot-art,.hub-art) .gal-cover{inset:0 0 0 auto;width:auto;aspect-ratio:1/1}
+.play-hub .copy p,.play-hub .copy p span{display:flex;align-items:center;gap:.7em}
+.play-hub .copy p span+span:before{content:"";display:inline-block;width:.18em;height:.18em;border-radius:50%;background:#fff;margin-inline:.4em}
+.play-hub .copy p svg{flex:none;width:1.44em;height:1.44em}
+.play-hub .actions .gal-options{border-radius:50%;aspect-ratio:1;padding:0!important}
+.play-hub .actions .plain{background:#151822bd;border:1px solid #ffffff52}
+#frame:has(.gal-home){background:linear-gradient(to bottom,transparent 50%,#03070d55 64%,#03070dfa 91%),url('galaxio-orbit.jpg') center top/cover no-repeat,#03070d}
+body:not([data-zp-style]) .console-top .play-hub:not(:has(.has-cover,.spot-art)),.console-top .play-hub[data-session]:not(:has(.has-cover)){
+ background:none;box-shadow:none;border-color:transparent
+}
+#frame .gal-home .play-hub .hub-art:not(.has-cover):after,
+body:not([data-zp-style]) .play-hub .hub-art:not(.has-cover):before,
+.play-hub[data-session] .hub-art:not(.has-cover):before{display:none}
+.gal-home .play-hub .pill i{box-shadow:0 0 .76em #ffcd00ad}
+#frame footer .legend{flex-direction:row-reverse}
+#frame footer .legend kbd{background:transparent;color:var(--acid);box-shadow:inset 0 0 0 max(1.5px,.11vw) currentColor}
+@media(min-aspect-ratio:11/10) and (min-width:700px){
+ #frame:has(.gal-home){--inset:2vw}
+ #frame:has(.gal-home) header{height:9%;padding-inline:.8vw;z-index:1}
+ #frame:has(.gal-home) #brand svg:first-child{width:4.2vw}
+ #frame:has(.gal-home) #brand svg:nth-child(2){width:12.9vw}
+ #frame:has(.gal-home) nav{inset-inline:20% 16%;gap:1.55vw}
+ #frame:has(.gal-home) nav button{height:78%}
+ #frame:has(.gal-home) .status{gap:1vw}
+ #frame:has(.gal-home) .status:has(#os-update:not([hidden])) #signal{display:none}
+ #frame:has(.gal-home) .status:has(#os-update:not([hidden])) #os-update span{display:none}
+ #frame:has(.gal-home) footer{height:10%;color:#fff;font-size:calc(1.29 * var(--unit));padding-inline:.6vw}
+ #frame:has(.gal-home) footer .gal-player{display:flex;align-items:center;gap:1.1em;margin-right:auto}
+ .gal-player>svg{width:1.7em;height:1.7em}
+ .gal-player>span{border-left:1px solid #ffffff68;padding-left:1em;max-width:20vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #frame:has(.gal-home) footer .mini{display:none}
+ #stage.gal-home{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain;
+   margin-inline:calc(-1 * var(--inset));padding-inline:var(--inset);scroll-padding-block:1.2vh}
+ #stage.gal-home::-webkit-scrollbar{display:none}
+ .gal-home .console-top{flex:none;height:100%;display:grid;grid-template-columns:100%;grid-template-rows:61% 39%;gap:0}
+ .gal-home .console-top .play-hub{border-radius:0;margin-inline:calc(-1 * var(--inset));border:0}
+ .gal-home .play-hub .copy{margin-left:4.55%;width:92%;gap:2.55vh}
+ .gal-home .play-hub .pill{font-size:calc(1.25 * var(--unit));letter-spacing:.28em;color:#ffce00}
+ .gal-home .play-hub .copy h1{max-width:59%;font:700 calc(4.55 * var(--unit))/1.08 Space,system-ui,sans-serif;letter-spacing:-.04em;text-shadow:0 2px 9px #0008}
+ .gal-home .play-hub .copy h1.gal-word{display:block;max-width:none;overflow:visible;font:400 calc(5.1 * var(--unit))/1 Race,Impact,sans-serif;
+   transform:skewX(-7deg) scaleX(1.39);transform-origin:left center;letter-spacing:.012em;text-transform:uppercase}
+ .gal-home .play-hub .copy p{color:#fff;font-size:calc(1.48 * var(--unit));max-width:75%}
+ .gal-home .play-hub .actions{gap:1.25vw;margin-top:1.3vh}
+ .gal-home .play-hub .actions button{height:8vh;font-size:calc(1.58 * var(--unit));padding-inline:1.34em;border-radius:1.3vw}
+ .gal-home .play-hub .actions .gal-options{border-radius:50%}
+ .gal-home .play-hub .actions .main{background:linear-gradient(120deg,#ffdb10,#ffca00);color:#090900}
+ .gal-home .play-hub .actions .plain{font-weight:500}
+ .gal-home .play-hub .actions button.sel{box-shadow:0 0 0 .13vw #fff6,0 .3em 1.6em #0005}
+ body.keys .gal-home .play-hub .actions button.sel{box-shadow:0 0 0 .19vw #09101b,0 0 0 .4vw var(--acid)}
+ .gal-home .console-top .play-hub:has(.spot-art) .copy{gap:1.5vh}
+ .gal-home .console-top .play-hub:has(.spot-art) h1{font-size:calc(3.55 * var(--unit));max-width:52%}
+ .gal-home .play-hub .hub-art.has-cover:after,.gal-home .play-hub .spot-art:after{background:linear-gradient(90deg,#050912 26%,#050912bc 43%,transparent 73%)}
+ .gal-home .play-hub:has(.gal-cover) .spot-art{background:transparent}
+ .gal-home .console-side{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:15% 1fr;gap:1.8vh .82vw;padding-bottom:1vh}
+ .gal-home .console-side>div{grid-column:1/-1;padding-inline:1vw}
+ .gal-home .console-side h2{color:#fff;font-size:calc(1.85 * var(--unit));letter-spacing:-.025em}
+ .gal-home .console-side .link{font-size:calc(1.22 * var(--unit));color:#fff}
+ .gal-home .console-side .console-quick{display:block;position:relative;padding:0;overflow:hidden;border:1px solid #ffffff4d;
+   border-radius:.83vw;background:#0e1420;font-size:calc(1.33 * var(--unit));min-width:0;min-height:0}
+ .gal-home .console-side .console-quick b{width:100%;height:100%;border-radius:0}
+ .gal-home .console-side .console-quick .game-photo{image-rendering:auto}
+ .gal-home .console-side .console-quick>span{position:absolute;inset:auto 0 0;text-align:left;background:linear-gradient(transparent,#03070df7 68%);padding:2em .8em .64em;color:#fff}
+ .gal-home .console-side .console-quick:has(.gal-cover)>span{clip-path:inset(100%)}
+ .gal-home .console-side .console-quick>.ico{display:none}
+ .gal-home .console-side .console-quick:is(.sel,:focus-visible){box-shadow:0 0 0 .14vw #050b12,0 0 0 .32vw var(--acid);border-color:#ffdc2f}
+ .gal-home .console-row{height:8vh;flex:none;margin-top:1.8vh}
+ .gal-home .console-tiles{height:31%;flex:none;margin-bottom:1.3vh}
+}
+@media(max-width:950px) and (orientation:landscape){
+ #frame header #tabs{gap:.65vw}
+ #frame header #tabs button{font-size:max(10px,1.42vw)}
+ #frame header #tabs .gal-short{min-width:1.9em}
+ #frame header .status{font-size:max(11px,1.42vw)}
+}
+@media(max-width:699px) and (orientation:landscape){
+ #frame header #tabs{position:static;height:100%;inset:auto;gap:.85vw}
+ #frame header #tabs button{font-size:min(10px,2.1vw)}
+ #brand svg:nth-child(2),#frame header time{display:none}
+ .console-top:has(.console-quick:nth-of-type(4)){grid-template-columns:1.85fr 1fr}
+ .console-side{gap:.7vh}
+ .console-side .console-quick{padding:.1em .3em}
+ .console-quick small{display:none}
+ .play-hub .copy p{font-size:10px}
+ .play-hub .copy p span+span{display:none}
+}
+@media(max-aspect-ratio:1/1){
+ #frame header #tabs{gap:1vw}
+ #frame header #tabs button{font-size:clamp(10px,3.05vw,16px)}
+ #frame header #tabs .gal-short{min-width:1.58em}
+ #frame:has(.gal-home){background-size:auto 50vh;background-position:65% top}
+ .play-hub .copy p span+span{display:none}
+ .console-side .console-quick:has(.gal-cover) b{height:29vw}
+ .play-hub .actions{flex-wrap:wrap}
+}

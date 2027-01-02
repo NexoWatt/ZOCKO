@@ -92,12 +92,24 @@ for app in catalog['apps']:
         assert len(jpg) < 400000 and jpg.startswith(b'\xff\xd8')
         link = 'data:image/jpeg;base64,' + base64.b64encode(jpg).decode('ascii')
     covers[pid] = link
+def home_style():
+    """Package one background and one cover atlas for offline use on every device."""
+    css = read('design/galaxio.css')
+    for key in ('orbit', 'games'):
+        data = Path(f'design/galaxio-{key}.jpg').read_bytes()
+        assert data.startswith(b'\xff\xd8') and data.endswith(b'\xff\xd9')
+        marker = f'galaxio-{key}.jpg'
+        assert css.count(marker) == 1
+        css = css.replace(marker, 'data:image/jpeg;base64,' + base64.b64encode(data).decode('ascii'))
+    return css
+
+
 tokens = {
     'STATIC_PREVIEW': preview, 'LOCAL_SHOTS': script_json(local_shots), 'UPDATE': read('updates.js'),
     'DISCS': script_json(discs),
     'CHIPGAMES': script_json([row for row, raw in sd_pack.community()]),
     'FONTS': ''.join(fonts()), 'MARK': read('design/mark.svg'), 'TYPE': read('design/type.svg'),
-    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css') + '\n' + read('design/apps.css') + '\n' + read('design/library.css') + '\n' + read('design/pc.css') + '\n' + read('design/console.css') + '\n' + read('design/controller.css') + '\n' + read('design/quality.css') + '\n' + read('design/artwork.css') + '\n' + read('design/store.css'),
+    'ART': poster(), 'STYLES': read('design/theme.css') + '\n' + read('retro/retro.css') + '\n' + read('design/cloud.css') + '\n' + read('design/apps.css') + '\n' + read('design/library.css') + '\n' + read('design/pc.css') + '\n' + read('design/console.css') + '\n' + read('design/controller.css') + '\n' + read('design/quality.css') + '\n' + read('design/artwork.css') + '\n' + read('design/store.css') + '\n' + home_style(),
     'CONTROL': read('retro/controller.js'), 'LOGIC': 'window.ZArtwork='+script_json(covers)+';\n'+read('design/rom-art.js') + '\n' + read('design/artwork.js') + '\n' + read('design/center.js') + '\n' + read('design/store.js') + '\n' + read('design/quality.js') + '\n' + read('design/console.js') + '\n' + read('design/pc.js') + '\n' + read('design/android-pc.js') + '\n' + read('design/library.js') + '\n' + read('design/remote.js') + '\n' + read('design/portal.js') + '\n' + read('design/webplay.js') + '\n' + read('design/browser.js') + '\n' + read('design/media-apps.js') + '\n' + read('design/apps.js') + '\n' + read('main.js'), 'GAME': read('game.js'), 'CATALOG': script_json(catalog),
     'SDPACK': script_json(dict(name=sd_pack.ARCHIVE, data=base64.b64encode(sd_bytes).decode('ascii'))),
     'PORTS': read('retro/sprung.js') + '\n;\n' + read('retro/kurvenwind.js') + '\n;\n' +

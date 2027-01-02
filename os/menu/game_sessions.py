@@ -653,6 +653,15 @@ def request(data):
                 rows = []
                 for token, (key, win) in current.items():
                     row = {'id':token, 'kind':key.kind, 'game':key.game}
+                    # Linux /proc starttime uses clock ticks since boot. Only
+                    # report elapsed time for an actual local game process.
+                    if key.kind == 'local' and key.start > 0 and key.game.startswith('zlocal:native:'):
+                        try:
+                            elapsed = time.clock_gettime(time.CLOCK_BOOTTIME) - key.start / os.sysconf('SC_CLK_TCK')
+                            if elapsed >= 0:
+                                row['minutes'] = int(elapsed // 60)
+                        except (AttributeError, OSError, ValueError, ZeroDivisionError):
+                            pass
                     if key in _closing:
                         row['closing'] = True
                         if not win:

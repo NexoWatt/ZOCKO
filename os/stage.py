@@ -91,7 +91,16 @@ write('etc/group','\n'.join(lines)+'\n')
 write('etc/shadow',re.sub(r'^root:[^:]*:', 'root:!:',(root/'etc/shadow').read_text(),flags=re.M),0o600)
 write('etc/zocko-id',slots.marker(arch))
 if arch=='aarch64':write('etc/pi5','5\n')
-write('etc/motd','ZOCKO OS\n')
+write('etc/motd','GALAXIO OS\n')
+# Keep Alpine's technical ID, version and package metadata. Do not follow an
+# absolute os-release symlink into the build host when staging either image.
+release = root / 'etc/os-release'
+if release.is_symlink() or not release.exists():
+    release = root / 'usr/lib/os-release'
+metadata = release.read_text() if not release.is_symlink() and release.is_file() else 'ID=alpine\n'
+write('etc/os-release', f'NAME="GALAXIO OS"\nPRETTY_NAME="GALAXIO OS {slots.VERSION}"\n' +
+      ''.join(line for line in metadata.splitlines(keepends=True)
+              if not line.startswith(('NAME=', 'PRETTY_NAME='))))
 write('etc/hostname','zocko\n')
 # Save to the writable ext4 profile on the boot medium, not /tmp or boot FAT.
 write('etc/chromium/policies/managed/zocko-downloads.json',
@@ -142,7 +151,7 @@ wifi.backend=wpa_supplicant
 # Shorter BR/EDR page scans for pads that initiate the connection. BlueZ
 # checks adapter support. setup enables it on x86 after checking for a battery.
 write('etc/bluetooth/main.conf',f'''[General]
-Name=ZOCKO
+Name=GALAXIO OS
 FastConnectable={'true' if arch == 'aarch64' else 'false'}
 AlwaysPairable=false
 PairableTimeout=60
@@ -233,7 +242,7 @@ for item in ['manifest.json','buffer.js']:
     write('usr/share/zocko/stream-buffer/'+item,(src/'stream-buffer'/item).read_text())
 # Separate extension directories keep the default free of any WebRTC hook.
 direct=json.loads((src/'stream-buffer/manifest.json').read_text())
-direct.update(name='ZOCKO Stream · Direkt',description='Kleines Pufferziel für stabiles WebRTC-Spielvideo.')
+direct.update(name='GALAXIO OS Stream · Direkt',description='Kleines Pufferziel für stabiles WebRTC-Spielvideo.')
 direct['content_scripts'][0]['js']=['direct.js','buffer.js']
 write('usr/share/zocko/stream-direct/manifest.json',json.dumps(direct))
 for item in ['direct.js','buffer.js']:

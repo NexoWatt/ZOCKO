@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
-  --bg: #090b11;
-  --text: #f7f8ff;
-  --muted: #b6bece;
-  --acid: #dfff54;
+  --bg: #070b13;
+  --text: #fffaf0;
+  --muted: #c3cbdb;
+  --gold: #ffca47;
   --line: #ffffff20;
   font: 16px/1.5 system-ui, sans-serif;
   color: var(--text);
@@ -12,15 +12,15 @@
 * { box-sizing: border-box }
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 38% -5%, #20273877, transparent 56%) no-repeat;
+  background: radial-gradient(ellipse at 73% 10%, #20345f70, transparent 68%) top center / 100% 990px no-repeat;
 }
 [hidden] { display: none !important }
 h1, h2, p { margin: 0 }
 a { color: inherit; text-decoration: none }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0 }
 button, summary, a { cursor: pointer; touch-action: manipulation }
-:focus-visible { outline: 3px solid var(--acid); outline-offset: 4px; border-radius: 6px }
-:where(a, button):hover { color: var(--acid) }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; border-radius: 6px }
+:where(a, button):hover { color: var(--gold) }
 .wrap { width: min(1160px, 92%); margin-inline: auto }
 .icons { position: absolute }
 a svg, .usb-device svg {
@@ -33,33 +33,68 @@ a svg, .usb-device svg {
   stroke-linejoin: round;
   flex: none;
 }
-header { border-bottom: 1px solid var(--line); background: #090b1177 }
+header { border-bottom: 1px solid var(--line); background: #070b13db }
 nav, nav a, footer, .intro, .version, .version a, .downloads a, .usb-head, .usb-version, .usb-device h3 {
   display: flex;
   align-items: center;
 }
-nav { gap: clamp(18px, 3.2vw, 42px); min-height: 78px }
+nav { gap: clamp(18px, 2.8vw, 38px); min-height: 78px }
 nav a, footer { font-size: .9375rem; gap: .55rem; font-weight: 600 }
 nav a { min-height: 44px }
-.brand { margin-right: auto; gap: 12px }
+.brand { margin-right: auto; gap: 9px }
 nav .play { padding: .6rem 1rem; border-radius: 12px }
 nav .play svg { display: block }
-@media (max-width: 920px) {
+@media (max-width: 980px) {
   nav { flex-wrap: wrap; padding-block: .5rem 1rem; gap: .55rem 1.2rem }
   nav .play { width: 100%; justify-content: center }
 }
-.intro { justify-content: space-between; gap: 1.1rem; margin-block: clamp(28px, 4vw, 56px) 28px }
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr);
+  align-items: center;
+  gap: clamp(24px, 4.5vw, 68px);
+  padding-block: clamp(28px, 4vw, 54px);
+  border-bottom: 1px solid var(--line);
+}
+.preview p { max-width: 42ch; margin-top: 1rem; font-size: clamp(1.05rem, 1.5vw, 1.2rem) }
+.preview .transition { max-width: 52ch; color: var(--muted); font-size: .95rem }
+.transition strong { color: var(--text) }
+.preview .jump {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1.25rem;
+  padding: .8rem 1.08rem;
+  min-height: 48px;
+  max-width: 100%;
+  gap: .6rem;
+  border-radius: 12px;
+  font-weight: 750;
+  background: var(--gold);
+  color: #13100a;
+}
+.preview .jump:hover { background: #ffe28c }
+.preview figure { min-width: 0; margin: 0 }
+.preview figure a {
+  display: block;
+  border: 1px solid #fff4d63d;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 18px 52px #0007;
+  cursor: zoom-in;
+}
+.preview figure a:hover { border-color: var(--gold) }
+.preview img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #070b13 }
+.preview figcaption { margin-top: .55rem; font-size: .84rem; color: var(--muted); text-align: center }
+@media (max-width: 760px) {
+  .preview { grid-template-columns: minmax(0, 1fr); gap: 1.5rem }
+  .preview p, .preview .transition { max-width: none }
+}
+.intro { justify-content: space-between; gap: 1.1rem; margin-block: clamp(24px, 3vw, 36px) 24px; scroll-margin-top: 20px }
+.intro h2 { font-size: clamp(2rem, 3vw, 2.65rem) }
+.intro p a { color: var(--gold); text-decoration: underline; text-underline-offset: .2em }
 h1, h2 { font-weight: 800; letter-spacing: -.05em; line-height: 1.12 }
 h1 { font-size: clamp(2.45rem, 5vw, 4.1rem); letter-spacing: -.06em }
-h1::after {
-  content: "";
-  display: inline-block;
-  margin-left: .09em;
-  background: var(--acid);
-  width: .18em;
-  height: .18em;
-  transform: skewX(-14deg);
-}
+
 .intro p { margin-top: .55rem; color: var(--muted); font-size: clamp(1rem, 1.55vw, 1.14rem) }
 .version { gap: 1rem; flex-shrink: 0; flex-direction: row-reverse }
 .version a {
@@ -70,11 +105,11 @@ h1::after {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.version span { font-size: .86rem; font-weight: 700; color: #ffcd8b }
-.version .stable { color: var(--acid) }
+.version span { font-size: .86rem; font-weight: 700; color: #ffda7f }
+.version .stable { color: var(--gold) }
 .version svg { width: 1rem; color: var(--muted) }
 .version button, #usb-switch { min-height: 44px; font-size: .9rem; text-decoration: underline; text-underline-offset: .25em }
-noscript a, .usb-tip a { color: var(--acid); text-decoration: underline; text-underline-offset: .2em }
+noscript a, .usb-tip a { color: var(--gold); text-decoration: underline; text-underline-offset: .2em }
 noscript p, #status:not(:empty) { color: #ffdbad; font-size: .91rem; margin: -6px 0 20px }
 .products {
   display: grid;
@@ -82,7 +117,7 @@ noscript p, #status:not(:empty) { color: #ffdbad; font-size: .91rem; margin: -6p
   gap: clamp(14px, 1.8vw, 24px);
 }
 article {
-  --accent: 89 255 185;
+  --accent: 255 194 58;
   display: flex;
   flex-direction: column;
   border-radius: 24px;
@@ -90,8 +125,8 @@ article {
   background: linear-gradient(160deg, #1a202e, #11141e 76%);
   box-shadow: 0 20px 46px #0002;
 }
-#mobile { --accent: 176 114 255 }
-#desktop { --accent: 255 148 81 }
+#mobile { --accent: 103 141 255 }
+#desktop { --accent: 248 150 72 }
 .scene {
   position: relative;
   border-radius: 23px 23px 0 0;
@@ -133,31 +168,31 @@ h2 { font-size: clamp(1.58rem, 2.45vw, 2rem) }
   font-weight: 700;
 }
 [data-card] span span, [data-card-ak1] span span { display: block; font-size: .73rem; font-weight: 500; color: var(--muted); line-height: 1.35; margin-top: .18rem }
-.downloads a:first-child { background: var(--acid); color: #101402 }
-.downloads a:hover { border-color: var(--acid); background: #ffffff0f; color: var(--acid) }
-.downloads a:first-child:hover { background: #edff9b; color: #141800 }
+.downloads a:first-child { background: var(--gold); color: #13100a }
+.downloads a:hover { border-color: var(--gold); background: #ffffff0f; color: var(--gold) }
+.downloads a:first-child:hover { background: #ffe28c; color: #1b1203 }
 .downloads small { font-size: .8rem; font-weight: 600; opacity: .8; margin-left: auto; white-space: nowrap }
 .body .hint { margin-top: 1rem; font-size: .848rem; color: #a7b0c5; min-height: 3em }
 #os .hint { color: #e8c19c }
 #os a[href="#usb"] {
   display: inline-flex; align-items: center; gap: .4rem; min-height: 44px;
-  color: var(--acid); font-weight: 650; text-decoration: underline; text-underline-offset: .2em;
+  color: var(--gold); font-weight: 650; text-decoration: underline; text-underline-offset: .2em;
 }
 #usb { margin-top: clamp(2.6rem, 5vw, 4.1rem); scroll-margin-top: 20px }
 .usb-head, .usb-version { justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap }
-#usb-state { color: var(--acid); font-size: .95rem; font-weight: 650 }
+#usb-state { color: var(--gold); font-size: .95rem; font-weight: 650 }
 #usb > p { margin-top: .65rem; color: var(--muted) }
 #usb b { color: var(--text) }
 #usb-files, .usb-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem; margin-block: 1.5rem }
 #usb-files[inert] { opacity: .6 }
 .usb-device {
   padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--line); border-radius: 20px;
-  background: linear-gradient(120deg, #162a2c, #111620 80%);
+  background: linear-gradient(120deg, #2b271d, #111620 80%);
 }
 .usb-device + .usb-device { background: linear-gradient(120deg, #1d2340, #111620 80%) }
 .usb-device h3 { gap: .65rem; font-size: 1.25rem; letter-spacing: -.03em; margin: 0 0 1rem }
-.usb-device h3 svg { color: #67e9bf }
-.usb-device + .usb-device h3 svg { color: #a7b3ff }
+.usb-device h3 svg { color: var(--gold) }
+.usb-device + .usb-device h3 svg { color: #9fbcff }
 .usb-steps {
   grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0;
   color: var(--muted); font-size: .93rem; counter-reset: step;
@@ -165,7 +200,7 @@ h2 { font-size: clamp(1.58rem, 2.45vw, 2rem) }
 .usb-steps li { position: relative; padding-left: 2.45rem; counter-increment: step }
 .usb-steps li::before {
   content: counter(step); position: absolute; left: 0; top: 0; width: 1.8rem; height: 1.8rem;
-  display: grid; place-items: center; background: #dfff5414; color: var(--acid); border-radius: 50%; font-weight: 700;
+  display: grid; place-items: center; background: #ffca4714; color: var(--gold); border-radius: 50%; font-weight: 700;
 }
 .usb-steps b { display: block; font-size: 1.02rem; margin-bottom: .35rem }
 .usb-tip { font-size: .9rem }
@@ -196,13 +231,13 @@ summary {
   font-weight: 650;
 }
 summary::-webkit-details-marker { display: none }
-summary::after { content: "+"; color: var(--acid); font-size: 1.5rem; line-height: 1 }
+summary::after { content: "+"; color: var(--gold); font-size: 1.5rem; line-height: 1 }
 details[open] summary::after { content: "−" }
 details :is(p, ul) { color: var(--muted); max-width: 52rem; margin: 0 0 1.3rem; line-height: 1.7 }
 details ul { padding-inline-start: 1.2rem }
 details li { margin-bottom: .6rem }
 details b, code { color: var(--text) }
-details a { color: var(--acid); text-decoration: underline; text-underline-offset: .2em }
+details a { color: var(--gold); text-decoration: underline; text-underline-offset: .2em }
 footer { border-top: 1px solid var(--line); padding-block: 1.7rem; color: var(--muted); flex-wrap: wrap; gap: 1.4rem; font-weight: 500 }
 footer span { margin-right: auto }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -231,8 +266,8 @@ footer span { margin-right: auto }
   .wrap { max-width: 440px }
   nav { min-height: 67px; column-gap: 17px }
   .brand { gap: 8px }
-  .brand img:first-child { width: 31px }
-  .brand img:last-child { width: 87px }
+  .brand img:first-child { width: 45px }
+  .brand img:last-child { width: 130px }
   nav a, footer { font-size: .85rem }
   nav svg { display: none }
   article { flex-direction: column; align-items: stretch }
@@ -261,7 +296,7 @@ footer span { margin-right: auto }
   padding: clamp(.85rem, 1.5vw, 1.35rem);
   gap: clamp(.85rem, 1.7vw, 1.4rem);
   align-items: center;
-  background: linear-gradient(120deg, #26183e, #131621 73%);
+  background: linear-gradient(120deg, #30271a, #131621 73%);
   border: 1px solid var(--line);
   border-radius: 20px;
 }
@@ -281,15 +316,15 @@ footer span { margin-right: auto }
   gap: .55rem;
   align-items: center;
   min-height: 44px;
-  color: var(--acid);
+  color: var(--gold);
   font-size: .9rem;
   font-weight: 700;
   padding: .5rem .65rem;
-  border: 1px solid #dfff5459;
+  border: 1px solid #ffca4759;
   border-radius: 10px;
 }
-.game a:hover, a.play { background: var(--acid); color: var(--bg) }
-a.play:hover { background: #edff9b; color: var(--bg) }
+.game a:hover, a.play { background: var(--gold); color: var(--bg) }
+a.play:hover { background: #ffe28c; color: var(--bg) }
 .sources { display: flex; gap: 1.1rem; font-size: .9rem; margin-top: .7rem }
 .sources a { text-decoration: underline; text-underline-offset: .25em }
 @media (max-width: 920px) {

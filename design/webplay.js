@@ -15,7 +15,7 @@ window.ZWebPlay=({portal,system,pack,dialog,close,btn,esc,show,logged})=>{
    const games=pack.filter(a=>a.system===id).map(a=>['retro:launch:'+a.id,a.name+' spielen']);
    const actions=[...games,['webplay:file:'+id,'Eigene Datei öffnen']];
    if(id==='n64')actions.push(['webplay:test:n64','Farbtest ohne eigene Datei']);
-   if(id==='ps2')return dialog(s.name,'PlayStation 2 im Browser ist experimentell. Auf schwächeren Geräten kann es ruckeln. ZOCKO öffnet eine eigene Spielansicht mit Rückkehrtaste.',[...actions,['dismiss','Zurück']]);
+   if(id==='ps2')return dialog(s.name,'PlayStation 2 im Browser ist experimentell. Auf schwächeren Geräten kann es ruckeln. GALAXIO öffnet eine eigene Spielansicht mit Rückkehrtaste.',[...actions,['dismiss','Zurück']]);
    const bios=firmware.get(id);
    const required=['a5200','fds','coleco','segacd','pcecd'].includes(id);
    const limit=['snes9x','picodrive'].includes(cores.get(id)[0]);

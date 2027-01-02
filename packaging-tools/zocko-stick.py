@@ -169,7 +169,7 @@ def write(args):
         existing, count = installed(fd, args.public)
         final = {**existing, **{key: pair[0] for key, pair in games.items()}}
         pkg.require(len(final) <= 128 and count + len(games.keys() - existing.keys()) <= 4096,
-                    "Zu viele Dateien für die ZOCKO-Spieleübersicht.")
+                    "Zu viele Dateien für die Spieleübersicht von GALAXIO OS.")
         pkg.require(sum(game.header_bytes for game in final.values()) <= 16 * 1024**2,
                     "Über 16 MiB Paketinformationen. Weitere Spiele auf einen zweiten Stick verteilen.")
         space = os.fstatvfs(fd)

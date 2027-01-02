@@ -1,4 +1,4 @@
-# PortMaster in ZOCKO OS
+# PortMaster in GALAXIO OS
 
 Unter **Lokal spielen → PortMaster** öffnest du die Liste für dein Gerät. Mit **Suchen** findest du Spiele nach Titel oder Genre. Verwende die Tasten auf dem Bildschirm oder eine Tastatur. Die Suche läuft auf dem Gerät.
 
@@ -6,14 +6,14 @@ Der Katalog entspricht dem [PortMaster-Stand vom 19. Dezember 2026](https://gith
 
 ## Was lässt sich spielen?
 
-- **Mit ZOCKO-Startweg** zeigt Titel, für die ZOCKO eine Installationsmethode auf dem Gerät kennt. Öffne den Titel und wähle **Installation prüfen**. Vor dem Download siehst du den benötigten freien Speicher.
+- **Mit GALAXIO-Startweg** zeigt Titel, für die GALAXIO eine Installationsmethode auf dem Gerät kennt. Öffne den Titel und wähle **Installation prüfen**. Vor dem Download siehst du den benötigten freien Speicher.
 - **Installiert** zeigt bereits eingerichtete Titel. Spielstände liegen im Benutzerprofil.
 - **Spieldaten enthalten** und **Eigene Daten nötig** beziehen sich auf das PortMaster-Paket. Manche Ports benötigen Dateien aus dem Originalspiel.
 - **CPU bei PortMaster gelistet** zeigt die Prozessorangaben des Projekts. Die tatsächliche Leistung hängt unter anderem von Grafiktreiber, Arbeitsspeicher und Auflösung ab.
 
-Über **LÖVE** lassen sich 25 ausgewählte PortMaster-Pakete einrichten. ZOCKO nutzt die Spieldaten mit seiner passenden Linux-Laufzeit. Manche Spiele benötigen eine Tastatur oder Maus, weil die Controller-Skripte des Ports nicht ausgeführt werden. Die angegebenen Prozessoren des Originalports können von der in ZOCKO verwendeten Laufzeit abweichen.
+Über **LÖVE** lassen sich 25 ausgewählte PortMaster-Pakete einrichten. GALAXIO nutzt die Spieldaten mit seiner passenden Linux-Laufzeit. Manche Spiele benötigen eine Tastatur oder Maus, weil die Controller-Skripte des Ports nicht ausgeführt werden. Die angegebenen Prozessoren des Originalports können von der in GALAXIO verwendeten Laufzeit abweichen.
 
-Für SuperTux, SuperTuxKart, OpenTTD, Pingus, The Battle for Wesnoth und Luanti bietet ZOCKO Linux-Pakete an. Bei Luanti kannst du Mineclonia nach dem ersten Start unter **Inhalte** laden. Die Größe des Originalarchivs und der benötigte freie Speicher für die Linux-Installation unterscheiden sich.
+Für SuperTux, SuperTuxKart, OpenTTD, Pingus, The Battle for Wesnoth und Luanti bietet GALAXIO Linux-Pakete an. Bei Luanti kannst du Mineclonia nach dem ersten Start unter **Inhalte** laden. Die Größe des Originalarchivs und der benötigte freie Speicher für die Linux-Installation unterscheiden sich.
 
 ## Technische Prüfung
 

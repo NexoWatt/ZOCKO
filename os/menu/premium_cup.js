@@ -1,5 +1,5 @@
 // One local tournament per console. Scores are entered manually, including for
-// matches played outside ZOCKO. The preview never opens the saved tournament.
+// matches played outside GALAXIO. The preview never opens the saved tournament.
 const premiumCup=(()=>{
  const key='zocko.cup.v1',prefix='premium:cup:';
  const seeds=['BLITZ','FUCHS','NOVA','KOMET','EDDY','LUNA','TURBO','FALKE'];
@@ -78,7 +78,7 @@ const premiumCup=(()=>{
  }
  function roster(){
    const rows=names.map((name,i)=>btn(prefix+'name:'+i,'<span>'+(i+1)+'</span>'+esc(name),'plain')).join('');
-   panel('Eure Runde · '+names.length+' Personen','Wählt einen Namen zum Ändern. ZOCKO speichert Namen und Ergebnisse lokal auf dieser Konsole.',
+   panel('Eure Runde · '+names.length+' Personen','Wählt einen Namen zum Ändern. GALAXIO speichert Namen und Ergebnisse lokal auf dieser Konsole.',
      [[prefix+'start','Turnier starten'],[prefix+'open','Anzahl ändern'],home],
      '<div class="pcup-roster">'+rows+'</div>','cup:open','start');
  }

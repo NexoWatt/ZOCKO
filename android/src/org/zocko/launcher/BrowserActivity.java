@@ -118,7 +118,7 @@ public class BrowserActivity extends WebScreen {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
                 if (BrowserPolicy.parse(request.getUrl().toString()) != null) return false;
-                if (request.isForMainFrame()) note("Diese Adresse ist im ZOCKO-Browser gesperrt.");
+                if (request.isForMainFrame()) note("Diese Adresse ist im Browser von GALAXIO OS gesperrt.");
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest request) {

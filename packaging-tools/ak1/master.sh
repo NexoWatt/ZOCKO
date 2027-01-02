@@ -26,8 +26,8 @@ cp "$image.sig" "$stage/ZOCKO/$file.sig"
 find "$stage" -type f -exec chmod 0644 {} +
 find "$stage" -type d -exec chmod 0755 {} +
 xorriso -no_rc -abort_on FAILURE -indev "$base" -outdev "$out" -overwrite on -joliet on \
-    -map "$stage" / -volid RESCUE1304 -publisher ZOCKO \
-    -application_id 'ZOCKO OS 0.12.53 PC AK1 Installer R4 - SystemRescue 13.04' \
+    -map "$stage" / -volid RESCUE1304 -publisher 'GALAXIO OS' \
+    -application_id 'GALAXIO OS PC AK1 Installer R4 - SystemRescue 13.04' \
     -boot_image any replay -boot_image any gpt_disk_guid=3b48dc6a5a767540998ae6824b8aa9f2 \
     -uid 0 -gid 0 -volume_date uuid 2027010216000000 \
     -alter_date_r b =1798905600 / -- -commit -end

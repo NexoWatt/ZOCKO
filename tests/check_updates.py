@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     tap('page:3')
     tap('update:show')
     expect('Vorschau')
-    expect('Updates · ZOCKO ' + current)
+    expect('Updates · GALAXIO ' + current)
     assert page.locator('[data-action="update:install"]').count()==0
     api='https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest'
     def github_reply(handler):

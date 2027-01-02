@@ -34,14 +34,14 @@ const osMenuPoll=(()=>{
  };
 })();
 
-// Part of the local ZOCKO kiosk. Selection only affects subsequent game starts.
+// Part of the local GALAXIO kiosk. Selection only affects subsequent game starts.
 const osVideoDriver=(()=>{
  const title='Videotreiber',back=['dismiss','Zurück'];
  const modes=[
    ['stock','Werkstreiber','Für alle Spiele'],
    ['auto','Automatisch pro Spiel','Werkstreiber oder ZGE nach 3D-Test'],
-   ['once','ZOCKO Graphics Engine · Test','Einmal'],
-   ['zge','ZOCKO Graphics Engine','Standard für kompatible Spiele']
+   ['once','GALAXIO Graphics Engine · Test','Einmal'],
+   ['zge','GALAXIO Graphics Engine','Standard für kompatible Spiele']
  ];
  const pi=device=>device?.arch==='arm64'&&/^Raspberry Pi 5(?: |$)/.test(device.model||'');
  let active=null,allowed=[],confirm=null,testing=false,stressChoice=false;
@@ -253,8 +253,8 @@ const osVideoDriver=(()=>{
    const item=allowed.find(([id])=>cmd==='video-driver:'+id);
    if(!item)return;
    const [id,label]=item;
-   const note=id==='stock'?'ZOCKO verwendet wieder den Werkstreiber. Ein vorgemerkter Test entfällt.':
-     id==='auto'?'ZOCKO wählt beim Start anhand der lokalen 3D-Tests. Ohne eindeutigen Vorteil oder nach einem Absturz bleibt das Spiel beim Werkstreiber.':
+   const note=id==='stock'?'GALAXIO verwendet wieder den Werkstreiber. Ein vorgemerkter Test entfällt.':
+     id==='auto'?'GALAXIO wählt beim Start anhand der lokalen 3D-Tests. Ohne eindeutigen Vorteil oder nach einem Absturz bleibt das Spiel beim Werkstreiber.':
      (id==='once'?'Der Testtreiber gilt für einen unterstützten Spielstart. Anschließend gilt wieder der Werkstreiber.':
      'Kompatible Spiele nutzen standardmäßig ZGE. Nach einem Absturz gilt wieder der Werkstreiber.')+
      ' Bei Bildfehlern kannst du hier zurückwechseln.';
@@ -502,7 +502,7 @@ const osConsoleClock=(()=>{
      offerBoost=offerFixed=false;
      permitted=fixed?'oc-fixed':'oc-boost';
      const target=fixed?
-       'ZOCKO fordert 2.800 MHz CPU und 1.050 MHz V3D als Unter- und Obergrenze an, auch im Menü. Die Firmware kann drosseln.':
+       'GALAXIO fordert 2.800 MHz CPU und 1.050 MHz V3D als Unter- und Obergrenze an, auch im Menü. Die Firmware kann drosseln.':
        'Die Ziele 2.800 MHz CPU und 1.050 MHz V3D gelten auch im Menü. Der Takt kann bei wenig Last sinken.';
      dialog(fixed?'Festtakt testen?':'Dauerboost einschalten?',
        'Der Pi startet jetzt neu. '+target+' Nach sauberem Ausschalten braucht das Profil beim Hochfahren einen zusätzlichen Startschritt. Bei einem Fehlstart bleibt der Werkstakt aktiv. Updates behalten die Wahl.',
@@ -520,8 +520,8 @@ const osConsoleClock=(()=>{
      await osRequest({action:cmd,confirm:'yes'},title,reboot?'Neustart wird angefordert …':'Einstellung wird gespeichert …',data=>{
        if(data.ok!==true||data.reboot!==reboot||data.enabled!==(cmd!=='oc-off'))
          return dialog(title,'Änderung nicht bestätigt. Bitte den Taktstatus erneut prüfen.',[back]);
-       if(reboot)return dialog('ZOCKO startet neu …',data.enabled?
-         (cmd==='oc-fixed'?'Festtakt':'Dauerboost')+' wird beim Start geprüft.':'Übertaktung ausgeschaltet. ZOCKO startet mit Werkstakt.',[]);
+       if(reboot)return dialog('GALAXIO startet neu …',data.enabled?
+         (cmd==='oc-fixed'?'Festtakt':'Dauerboost')+' wird beim Start geprüft.':'Übertaktung ausgeschaltet. GALAXIO startet mit Werkstakt.',[]);
        dialog('Einstellung gespeichert',data.enabled?
          'Ab erstem Spiel · Ein. Unterstützte lokale Spiele starten automatisch mit Spieltakt, bis du hier ausschaltest. Updates behalten die Einstellung.':
          'Übertaktung · Aus. Spiele starten mit Werkstakt.',[back]);
@@ -542,7 +542,7 @@ const osSystem=(()=>{
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
      row('os:hardware','proton','Grafik & Leistung',pc?'Auslastung, 2D-Menütest und 3D-Test':'Bildausgabe, Auslastung und 2D-Menütest')+
      (pc?row('os:pc-graphics','tune','Grafikeinstellungen','3D-Test, HDMI und Spielprofile'):'')+
-     (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
+     (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','GALAXIO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
      row('os:manager','gear','Hardware Manager','Gerätetreiber prüfen und automatische Spielprofile ansehen')+
      row('os:boost','tune','Spiele-Boost',pc?'CPU-Leistungsprofil für Spiele · LAN und WLAN':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
@@ -566,11 +566,11 @@ const osSystem=(()=>{
      row('device','globe','Gerätetest','Display, Video und Netzwerk'),
      row('os:diagnostics','info','Systemdiagnose','Controller, Treiber und USB-Bericht')+
      row('help','pad','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+
-     row('console','home','Zurück zu ZOCKO','Controller-Tastatur und Fensterwechsel')+
-     row('about','info','Über ZOCKO','Version und Lizenzen')+
+     row('console','home','Zurück zu GALAXIO','Controller-Tastatur und Fensterwechsel')+
+     row('about','info','Über GALAXIO','Version und Lizenzen')+
      row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')
    ];
-   return '<div class="section os-title"><h2>System</h2><span>'+esc(device.model||'ZOCKO')+' · ZOCKO OS '+esc(version)+'</span></div>'+
+   return '<div class="section os-title"><h2>System</h2><span>'+esc((device.model||'GALAXIO').replace(/^ZOCKO\b/,'GALAXIO'))+' · GALAXIO OS '+esc(version)+'</span></div>'+
      '<div id="os-system"><div class="os-index" role="group" aria-label="Systembereiche">'+
      sections.map(([icon,name],i)=>btn('os:section:'+i,ico(icon)+name,'os-category')).join('')+
      btn('leave',ico('exit')+'Energie','os-energy')+'</div><div class="os-options">'+
@@ -714,7 +714,7 @@ const osSystem=(()=>{
      const pi5=data.model?.startsWith('Raspberry Pi 5');
      const vk=data.vulkan?['Vulkan',data.vulkanVersion].filter(Boolean).join(' '):'Vulkan';
      const driver=[data.vulkan,data.vulkanDriver].filter(Boolean).join(' · ');
-     const screen='<div id="os-hardware"><div class="os-board"><b>'+esc(data.model||hub.profile().model||'ZOCKO')+'</b>'+
+     const screen='<div id="os-hardware"><div class="os-board"><b>'+esc((data.model||hub.profile().model||'GALAXIO').replace(/^ZOCKO\b/,'GALAXIO'))+'</b>'+
        '<span class="os-live">Live</span></div><div class="os-meters">'+
        '<div>CPU<strong class="os-cpu"></strong><progress class="os-load" max="100"></progress></div>'+
        '<div>RAM belegt<strong class="os-used"></strong><progress class="os-ram" max="100"></progress><span class="os-available"></span></div>'+
@@ -724,7 +724,7 @@ const osSystem=(()=>{
           data.intelH264===false?'Kein H.264-Decoder gemeldet':'Treiberprüfung ohne Ergebnis'):'')+
        (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+
        (pi5&&data.startInfo?item('Dieser Start',data.startInfo.current)+item('Zuletzt erfasst',data.startInfo.previous):'')+'</dl>'+
-       (pi5&&data.startInfo?'<p>Startversuche vor dem Laden von ZOCKO bleiben unsichtbar.</p>':'')+
+       (pi5&&data.startInfo?'<p>Startversuche vor dem Laden von GALAXIO bleiben unsichtbar.</p>':'')+
        (lowRefresh?'<p>Für flüssigere Bewegungen 60 Hz wählen, falls verfügbar.</p>':'')+
        (data.accelerated===false?'<p>OpenGL nutzt den Prozessor. 3D-Spiele können deutlich langsamer laufen.</p>':'')+
        (lastTest?'<p>Letzter 720p-Test · '+esc(lastTest)+'</p>':'')+'</div>';

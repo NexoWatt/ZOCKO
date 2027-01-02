@@ -172,14 +172,14 @@ public final class StreamActivity extends WebScreen {
         web.setOnFocusChangeListener((view, focused) -> updateStickDispatch());
         player.addView(web, FILL, FILL);
         // This touch target belongs to ZOCKO, outside the WebView and its DOM.
-        exit = button("‹ ZOCKO", v -> onBackPressed());
+        exit = button("‹ GALAXIO", v -> onBackPressed());
         exit.setTextSize(13);
         exit.setFocusable(false);
         exit.setBackgroundColor(0xa0111926);
-        exit.setContentDescription("Zurück zu ZOCKO · Halten für die Navigationsleiste");
+        exit.setContentDescription("Zurück zu GALAXIO OS · Halten für die Navigationsleiste");
         exit.setOnLongClickListener(v -> { toggle(); return true; });
         exit.setVisibility(View.GONE);
-        player.addView(exit, new FrameLayout.LayoutParams(dp(76), dp(48), Gravity.START | Gravity.TOP));
+        player.addView(exit, new FrameLayout.LayoutParams(dp(92), dp(48), Gravity.START | Gravity.TOP));
         WebSettings s = web.getSettings();
         s.setAllowContentAccess(false);
         s.setAllowFileAccess(false);
@@ -216,7 +216,7 @@ public final class StreamActivity extends WebScreen {
                         gamingPage(false);
                     return false;
                 }
-                note("Dieser Link ist in ZOCKO nicht verfügbar.");
+                note("Dieser Link ist in GALAXIO OS nicht verfügbar.");
                 return true;
             }
             @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap image) {

@@ -102,7 +102,7 @@ const premiumPeer=(()=>{
  function link(video,options,{onKeys=()=>{},onState=()=>{},onSplit=()=>{},onGrid=()=>{},onSlot=()=>{},onWide=()=>{}},assigned,requestPicture){
    const pc=new RTCPeerConnection(options),media=new MediaStream(),host=!video;
    let slot=assigned?.slot,wide=assigned?.wide;
-   let pad,deadline,heartbeat,ended=false,up=false,picture=false,mask=0,last=null;
+   let pad,deadline,heartbeat,settling=0,ended=false,up=false,picture=false,mask=0,last=null;
    function stop(lost=false){
      if(ended)return;
      ended=true;
@@ -155,6 +155,9 @@ const premiumPeer=(()=>{
    function announce(){
      if(ended||up||last===null||!host&&!picture||pad?.readyState!=='open')return;
      up=true;clearTimeout(deadline);
+     // A guest's video track can unmute before its first frame is decoded.
+     // Keep a paused lobby visible for six more heartbeats, then stop painting.
+     if(host)settling=6;
      if(!host)send();
      onState('connected');
    }
@@ -199,7 +202,8 @@ const premiumPeer=(()=>{
          if(ended)return;
          const gap=performance.now()-last;
          if(last!==null&&gap>5000)return loss();
-         if(host&&!up){
+         if(host&&(!up||settling>0)){
+           if(up)settling--;
            // A paused canvas otherwise has no follow-up after a lost first frame.
            try{requestPicture()}catch{return loss()}
          }

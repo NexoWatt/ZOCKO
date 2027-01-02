@@ -1,4 +1,4 @@
-/* ZOCKO — device-local launcher. No external content or passwords in our view. */
+/* GALAXIO — device-local launcher. No external content or passwords in our view. */
 (()=>{
 'use strict';
 const $=q=>document.querySelector(q);
@@ -9,6 +9,11 @@ const symbols={
   proton:'<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-40 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(40 12 12)"/><circle cx="12" cy="12" r="1"/>',
   heroic:'<path d="M4 5l8-3 8 3v7q0 6-8 10-8-4-8-10zM9 8v7m6-7v7m-6-4h6"/>',
   wine:'<path d="M6 3h12l1 6a7 7 0 0 1-14 0L6 3zM6 9q3-2 6 0t6 0m-6 7v5m-4 0h8"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  stop:'<rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/>',
+  more:'<path stroke-width="4" d="M4 12h.1m7.9 0h.1m7.9 0h.1"/>',
+  find:'<circle cx="10" cy="10" r="7.5"/><path d="M16 16l6 6"/>',
+  squares:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M3 21a9 8 0 0 1 18 0"/>',
   wifi:'<path d="M2 8q10-8 20 0M5 12q7-6 14 0M8.5 15.5q3.5-3 7 0"/><circle cx="12" cy="19" r="1"/>',
   offline:'<path d="M2 8q3-2 4-2m4-1q6-1 12 3M5 12q3-2 5-2m6 0 3 2M8 16q3-3 7-1M2 2l20 20"/><circle cx="12" cy="19" r="1"/>',
@@ -40,7 +45,7 @@ function ico(name,filled=false){return '<svg aria-hidden="true" class="ico" view
 const {apps:catalog,systems}=window.ZCatalog;
 const profiles=systems;
 const profilesById=new Map(profiles.map(s=>[s.id,s]));
-const system=id=>id==='zocko'?{id,name:'ZOCKO'}:profilesById.get(id);
+const system=id=>id==='zocko'?{id,name:'GALAXIO'}:profilesById.get(id);
 const bundled=window.ZGames.map((a,i)=>({...a,id:'demo:'+a.id,kind:'Offline',available:true,
  bg:['#201760','#053549','#4d1849','#193720'][i],hi:['#694abb','#098eaa','#ce3e88','#648c43'][i]}));
 for(const a of [
@@ -53,7 +58,7 @@ for(const a of window.ZChipGames)bundled.push({...a,key:a.id,id:'demo:chip8:'+a.
 bundled.push({...window.ZSchipDemo,id:'demo:schip',port:'chip8',kind:'Offline',system:'schip',available:true,bg:'#241245',hi:'#914499'});
 const pack=window.ZDiscs.map(a=>({...a,id:'pack:'+a.id,kind:'Spiel',bg:'#1e2140',hi:a.system==='psx'?'#4c43a3':'#17658a'}));
 const base=[{id:'jet',name:'Jetstrom',kind:'Offline',bg:'#653369',hi:'#fc7537',available:true},...catalog];
-const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote','Store','Apps'],order=[0,1,4,6,2,5,7,3];
+const tabs=['Start','Bibliothek','Cloud','System','Retro','Remote','Store','Apps'],order=[0,1,4,2,6,5,7,3];
 let retroPage=0,group='Alle',nativeGames=[],carts=[],query='',clipped=false;
 const supported=a=>!!a&&(insideOnly()?!!a.url&&!blocked(a):a.url||host==='browser'||a.linux);
 const insideOnly=()=>!!android||host==='browser'&&hub.profile().os==='android';
@@ -305,7 +310,7 @@ function shelf(){
      const setup=auto?'pc:remote:'+a.id:'hub:details:'+a.id;
      const name=a.id==='chiaki'?'PlayStation Remote Play':a.name;
      const target=web?'Eigene Xbox · Webzugang':a.id==='chiaki'?(hub.profile().os==='linux'?'PS4 / PS5 · chiaki-ng':'PS4 / PS5 · PS Remote Play'):'Eigener Spiele-PC';
-     const mode=native?'Verbinden':web?'Ohne Xbox-App öffnen':auto?'Mit ZOCKO einrichten':hub.compatible(a)?'Einrichten':'Anleitung';
+     const mode=native?'Verbinden':web?'Ohne Xbox-App öffnen':auto?'Mit GALAXIO einrichten':hub.compatible(a)?'Einrichten':'Anleitung';
      const launch=native||web?'run':setup;
      return '<section class="remote-card" style="--hi:'+a.hi+';--bg:'+a.bg+'"><button class="remote-start row" data-action="'+launch+'" data-item="'+a.id+'">'+ico(a.id)+'<span><strong>'+esc(name)+'</strong><small>'+target+'</small></span></button>'+
        '<div>'+btn(native||web?'retro:launch:'+a.id:setup,mode,'plain')+btn('hub:details:'+a.id,'Kopplung','link')+'</div></section>';
@@ -392,7 +397,7 @@ function retroShelf(){
  (clipped?'<p class="hint">Nur ein Teil der Dateien wird angezeigt. Hinweise in der Linux-Anleitung.</p>':'')+
  '<div class="grid library-rows" id="rom-grid">'+retroGrid()+'</div>'+
  '<div class="covers">'+covers+'</div>'+
- (!consoles?'':'<h3 class="shelf-label">PlayStation <small>'+(webplay.active()?'Im Browser spielen':insideOnly()?(android?'Offline · in ZOCKO':'Vorschau · in der Android-APK spielbar'):'Mitgeliefert · Einrichtung prüfen')+'</small></h3><div class="covers ps-games">'+consoles+'</div>')+
+ (!consoles?'':'<h3 class="shelf-label">PlayStation <small>'+(webplay.active()?'Im Browser spielen':insideOnly()?(android?'Offline · in GALAXIO':'Vorschau · in der Android-APK spielbar'):'Mitgeliefert · Einrichtung prüfen')+'</small></h3><div class="covers ps-games">'+consoles+'</div>')+
  '<h3 class="shelf-label">CHIP-8 &amp; SUPER-CHIP <small>10 Community-Spiele und Leuchtfang</small></h3><div class="covers c8-games">'+mini+'</div></div>';
 }
 const previewItems=[...bundled,...window.ZCenterGames];
@@ -429,7 +434,7 @@ function localImage(a){
  if(a.id==='jet')return '<img class="game-photo jet-art" alt="" src="'+jetPoster+'">';
  const png=window.ZScreens[a.port]||a.shot||Retro.cover(a.id)||localShots.get(a.id);
  if(png)return '<img class="game-photo" alt="" src="data:image/png;base64,'+png+'">';
- // Only the fixed set shipped with ZOCKO may run to paint a preview.
+ // Only the fixed set shipped with GALAXIO may run to paint a preview.
  const index=previewItems.findIndex(x=>x.id===a.id);
  if(index<0)return /^(rom|cart):/.test(a.id)?window.ZArt.poster(a)+ico('cart'):window.ZArt.image(a);
  schedulePreview();
@@ -495,17 +500,17 @@ const updates=window.ZUpdates({host:()=>host,android,call:hostAPI,open:id=>run(i
 function deviceMode(){
  const h=hub.profile(),real=!!android;
  const info=real?[
-   h.homeScreen?'ZOCKO ist dein Startbildschirm.':'Du kannst ZOCKO als Startbildschirm wählen.',
+   h.homeScreen?'GALAXIO ist dein Startbildschirm.':'Du kannst GALAXIO als Startbildschirm wählen.',
    h.freeGiB!=null?h.freeGiB+' GiB frei.':'',
    h.win64?'Windows x64 · experimentell.':'Windows x64 benötigt ARM64, Android 12+ und 4-KiB-Speicherseiten.',
    h.gl&&h.gl<0x30002?'PS2 benötigt OpenGL ES 3.2.':'',
    'Im Cloud-Spiel kehrst du mit L1 + R1 + Start oder F10 direkt zurück.'
- ].filter(Boolean).join(' '):'In der Android-APK kannst du ZOCKO als Startbildschirm auswählen. Die Oberfläche bleibt auch bei Cloud-Spielen in derselben App. Im Browser führt Zurück nach dem Spielen ins Menü.';
- dialog('ZOCKO als Startbildschirm',info,[...(real?[['homepick',h.homeScreen?'Startbildschirm ändern':'Als Start-App wählen']]:[]),['apc:open','PC-Spiele'],['dismiss','Zurück']]);
+ ].filter(Boolean).join(' '):'In der Android-APK kannst du GALAXIO als Startbildschirm auswählen. Die Oberfläche bleibt auch bei Cloud-Spielen in derselben App. Im Browser führt Zurück nach dem Spielen ins Menü.';
+ dialog('GALAXIO als Startbildschirm',info,[...(real?[['homepick',h.homeScreen?'Startbildschirm ändern':'Als Start-App wählen']]:[]),['apc:open','PC-Spiele'],['dismiss','Zurück']]);
 }
 function settings(){
  const row=(id,ic,title,detail)=>btn(id,ico(ic)+'<span>'+title+'<small>'+detail+'</small></span>'+ico('arrow'),'row');
- return '<div class="section"><h2>System</h2><span>'+platform()+' · ZOCKO 0.12.54</span></div><div class="settings">'+row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+row('update:show','refresh','Updates',updates.label())+(android?.webDownloads?row('web-progress','refresh','Web-Downloads','Fortschritt und Abbrechen'):'')+(apc.allowed()?row('home-mode','home','Handheld-Modus',android?(hub.profile().homeScreen?'ZOCKO ist Startbildschirm':'Als Startbildschirm einrichten'):'Android · Vorschau'):'')+(host==='linux'||host==='browser'&&!apc.allowed()?row('console','home',consoleSession?'ZOCKO-Sitzung':'Konsolenmodus',consoleSession?'Super + Z für das Hauptmenü':'Als Linux-Sitzung anmelden'):'')+(host==='linux'?row('screen','xbox','Cloud-Fenster',read('streamWindow',true)?'Eigenes Fenster im Vollbild':'Standardbrowser'):'')+(android?.androidGames?row('apc:installed','pad','Android-Spiele','Installierte Spiele anzeigen'):'')+(apc.allowed()?row('apc:open','proton','PC-Spiele','Windows lokal und Streaming'):'')+(pc.allowed()?row('pc:open','proton','Linux-PC einrichten','Steam, Proton, Heroic und Wine'):'')+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Sticks, Trigger und Tasten prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über ZOCKO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit',consoleSession?'Sitzung beenden':'ZOCKO verlassen',consoleSession?'Abmelden und zur Anmeldung zurück':'Zurück zum System'))+'</div>';
+ return '<div class="section"><h2>System</h2><span>'+platform()+' · GALAXIO 0.12.54</span></div><div class="settings">'+row('quality:open','tune','Gameplay','Leistung, FPS und Spielprofile')+row('update:show','refresh','Updates',updates.label())+(android?.webDownloads?row('web-progress','refresh','Web-Downloads','Fortschritt und Abbrechen'):'')+(apc.allowed()?row('home-mode','home','Handheld-Modus',android?(hub.profile().homeScreen?'GALAXIO ist Startbildschirm':'Als Startbildschirm einrichten'):'Android · Vorschau'):'')+(host==='linux'||host==='browser'&&!apc.allowed()?row('console','home',consoleSession?'GALAXIO-Sitzung':'Konsolenmodus',consoleSession?'Super + Z für das Hauptmenü':'Als Linux-Sitzung anmelden'):'')+(host==='linux'?row('screen','xbox','Cloud-Fenster',read('streamWindow',true)?'Eigenes Fenster im Vollbild':'Standardbrowser'):'')+(android?.androidGames?row('apc:installed','pad','Android-Spiele','Installierte Spiele anzeigen'):'')+(apc.allowed()?row('apc:open','proton','PC-Spiele','Windows lokal und Streaming'):'')+(pc.allowed()?row('pc:open','proton','Linux-PC einrichten','Steam, Proton, Heroic und Wine'):'')+row('device','tune','Gerätetest','Display, Video und Netzwerk')+row('mapping','pad','Tasten belegen','Steuerung für dein Gerät anpassen')+row('test','pad','Controller testen','Sticks, Trigger und Tasten prüfen')+row('help','info','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+(android?row('os','gear','Android-Einstellungen','WLAN, Bluetooth und Apps'):'')+row('refresh','refresh','Bibliothek neu laden','Apps und Verbindung aktualisieren')+row('reset','star','Favoriten & Verlauf','Gespeicherte Einträge löschen')+row('about','info','Über GALAXIO','Version und Lizenzen')+(host==='browser'?'':row('leave','exit',consoleSession?'Sitzung beenden':'GALAXIO verlassen',consoleSession?'Abmelden und zur Anmeldung zurück':'Zurück zum System'))+'</div>';
 }
 function buttons(){
  return Array.from(menuCandidates()).filter(e=>!e.disabled&&e.getClientRects().length);
@@ -519,14 +524,18 @@ const pcMenu=()=>host==='linux'&&modal.hidden&&!previewsPaused&&
 // The kiosk gets this flag from the local hardware probe. Browser previews,
 // the desktop launcher and other devices retain the general navigation path.
 const compactMenu=()=>pcMenu()&&(hub.profile().intelCompact===true||hub.profile().compactGPU===true);
-const menuScroll=el=>el.scrollIntoView({block:'nearest',inline:'nearest'});
+const menuScroll=el=>{
+ if(stage.classList.contains('gal-home')&&el.closest('.console-top,header')&&
+    matchMedia('(min-aspect-ratio: 11/10) and (min-width: 700px)').matches)stage.scrollTop=0;
+ el.scrollIntoView({block:'nearest',inline:'nearest'});
+};
 // A direct neighbour in a regular row or column needs no measurement of
 // the entire library. Check live geometry (resizes, filters, partial rows)
 // and fall back to spatial search at boundaries or in irregular layouts.
 function adjacentTile(el,box,key){
  const vertical=key==='up'||key==='down',backward=key==='up'||key==='left';
  if(!el.matches('.console-tiles>.tile,#book-grid>.tile,#cloud-grid.play-grid>.tile,.news-games>.tile')&&
-    !(vertical&&el.matches('.console-side>.console-quick')))return;
+    !el.matches('.console-side>.console-quick'))return;
  const step=backward?'previousElementSibling':'nextElementSibling';
  let other=el;
  for(let i=0;i<(vertical?6:1);i++){
@@ -612,6 +621,16 @@ function focusRegion(el){
  return '';
 }
 let lastHome;
+function navigation(){
+ const icons={5:'xboxremote',7:'squares',3:'gear'};
+ return order.map(i=>{
+   const icon=icons[i];
+   const button=icon?'<button class="gal-short'+(i===tab?' active':'')+'" data-action="page:'+i+
+     '" aria-label="'+tabs[i]+'" title="'+tabs[i]+'">'+ico(icon)+'</button>':
+     btn('page:'+i,tabs[i],i===tab?'active':'');
+   return i===5?'<button class="gal-short gal-search" data-action="home:find" aria-label="Spiele suchen" title="Spiele suchen">'+ico('find')+'</button>'+button:button;
+ }).join('');
+}
 function render(keep=false){
  const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
  const content=pcOpen==='android'?apc.view():pcOpen?pc.view():tab===7?hub.view():tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
@@ -622,7 +641,9 @@ function render(keep=false){
  const reuse=remember&&keep&&lastHome===content&&stage.firstElementChild?.matches('.console-top')&&
    !stage.querySelector('.rom-art');
  if(!reuse){
-   $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
+   $('#tabs').innerHTML=navigation();
+   stage.classList.toggle('gal-home',tab===0&&!pcOpen);
+   if(!keep)stage.scrollTop=0;
    stage.innerHTML=content;
  }
  lastHome=remember?content:undefined;
@@ -635,7 +656,7 @@ function render(keep=false){
  updates.refresh();
  if(tab===4&&retroPage===0)schedulePreview();
  romArt.scan(stage);
- $('footer').innerHTML='<div class="mini">'+(tab===3||pcOpen?'ZOCKO · 0.12.54':field?'Y · Suche öffnen':'Gedrückt halten für Favoriten')+'</div><div class="legend">'+(tab===3||pcOpen?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
+ $('footer').innerHTML='<div class="mini">'+(tab===3||pcOpen?'GALAXIO · 0.12.54':field?'Y · Suche öffnen':'Gedrückt halten für Favoriten')+'</div>'+(tab===0&&!pcOpen?'<div class="gal-player">'+ico('pad')+'<span>Spieler 1</span></div>':'')+'<div class="legend">'+(tab===3||pcOpen?'':btn('pin','<kbd>X</kbd>Favorit'))+btn('back','<kbd>B</kbd>Zurück')+btn('ok','<kbd class="yes">A</kbd>Auswählen')+'</div>';
  const scrollView=$('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover');if(keep&&scrollView)scrollView.scrollTop=pos;
  const region=focusRegion(prev);
  const next=keep&&Array.prototype.find.call(menuCandidates(),x=>!x.disabled&&x.dataset.action===old&&idOf(x)===id&&
@@ -708,13 +729,13 @@ function pickEmulator(target,selected){
  }
  const items=[{key:'auto',name:game?'Systemstandard':'Automatisch'},...choices.map((em,i)=>({...em,name:s.name+(choices.length>1?' · Variante '+(i+1):'')}))];
  const note=game?'Diese Auswahl gilt nur für dieses Spiel.':'Diese Auswahl gilt für alle passenden Spiele dieses Systems.';
- dialog(game?.name||s.name,note+' ZOCKO wählt bei Bedarf eine verfügbare Alternative.',
+ dialog(game?.name||s.name,note+' GALAXIO wählt bei Bedarf eine verfügbare Alternative.',
    [...items.map(em=>['retro:prefer:'+em.key+':'+target,(old===em.key?'✓ ':'')+em.name]),['dismiss','Abbrechen']]);
 }
 function showSD(){
  sdPopup=true;
  const state=sd.busy?'Ordnerauswahl oder Suche läuft …':sd.connected?'Ordner verknüpft · '+sd.count+' Spiele':'Noch kein Ordner verknüpft.';
- const advice=host==='browser'?'In der Browserfassung kannst du eigene Dateien der neun integrierten Systeme importieren. Für den gesamten Ordner nutze die Android- oder Linux-App.':'Wähle den Ordner ZOCKO/ROMs auf deiner Speicherkarte. ZOCKO erkennt Spiele anhand von Systemordner und Dateiformat. Die Originale bleiben auf der Karte.';
+ const advice=host==='browser'?'In der Browserfassung kannst du eigene Dateien der neun integrierten Systeme importieren. Für den gesamten Ordner nutze die Android- oder Linux-App.':'Wähle den Ordner ZOCKO/ROMs auf deiner Speicherkarte. GALAXIO erkennt Spiele anhand von Systemordner und Dateiformat. Die Originale bleiben auf der Karte.';
  const actions=host==='browser'||sd.busy?[]:[['retro:sd:pick','Ordner wählen']];
  if(sd.connected&&!sd.busy)actions.push(['retro:sd:rescan','Neu suchen'],['retro:sd:unlink','Trennen']);
  if(!sd.busy)actions.push(['retro:starter','Starterpaket']);
@@ -725,7 +746,7 @@ function showStarter(){
  const actions=[['retro:export','ZIP speichern']];
  if(host!=='browser')actions.push(['retro:card','SD-Karte']);
  actions.push(['dismiss','Zurück']);
- dialog('SD-Starterpaket','Enthält 20 Spiele für PS1, PS2, NES, Game Boy und CHIP-8. Entpacke die ZIP auf der Karte oder im Gerätespeicher. Wähle in der Android- oder Linux-App unter SD-Karte den Ordner ZOCKO/ROMs. '+(nativeSystem('psx')&&nativeSystem('ps2')?'Alle 20 Titel sind in der Android-APK direkt anwählbar.':'16 Spiele laufen direkt in ZOCKO. Für die vier PS1- und PS2-Spiele brauchst du unter Linux einen passenden Emulator.'),actions);
+ dialog('SD-Starterpaket','Enthält 20 Spiele für PS1, PS2, NES, Game Boy und CHIP-8. Entpacke die ZIP auf der Karte oder im Gerätespeicher. Wähle in der Android- oder Linux-App unter SD-Karte den Ordner ZOCKO/ROMs. '+(nativeSystem('psx')&&nativeSystem('ps2')?'Alle 20 Titel sind in der Android-APK direkt anwählbar.':'16 Spiele laufen direkt in GALAXIO. Für die vier PS1- und PS2-Spiele brauchst du unter Linux einen passenden Emulator.'),actions);
 }
 function exportStarter(){
  close();
@@ -789,16 +810,16 @@ function inspectSystem(s){
  if(matches.length>6)options.push(['retro:select:'+s.id,'Alle Spiele für '+s.name]);
  const folder='ZOCKO/ROMs/'+s.id+'/';
  if(webplay.uses(s.id))return webplay.menu(s);
- if(webplay.active()&&!isIntegrated(s))return dialog(s.name,'Für dieses System ist in der Browserversion kein Emulator enthalten. Welche Systeme auf einem Gerät laufen, hängt von der installierten ZOCKO-Version und der Hardware ab.',[['retro:tab:2','Im Browser spielbar'],['dismiss','Zurück']]);
+ if(webplay.active()&&!isIntegrated(s))return dialog(s.name,'Für dieses System ist in der Browserversion kein Emulator enthalten. Welche Systeme auf einem Gerät laufen, hängt von der installierten GALAXIO-Version und der Hardware ab.',[['retro:tab:2','Im Browser spielbar'],['dismiss','Zurück']]);
  if(nativeSystem(s.id)){
    if(android)options.push(['retro:pick:'+s.id,'Spieldatei auswählen']);
    for(const game of pack.filter(a=>a.system===s.id))options.push(['retro:launch:'+game.id,game.name+(android?' spielen':' ansehen')]);
    options.push(['retro:card','SD-Karte'],['dismiss','Zurück']);
    const extra=s.id==='ps2'?' OpenGL ES 3.2 erforderlich.':s.id==='psx'?' Bei mehreren CD-Spuren verwende ein eigenes CHD-Image.':'';
    return dialog(s.name,nativeFormats[s.id].map(x=>'.'+x).join(' · ')+'.'+extra+
-     (android?' Ordner '+folder+'. Zum Start benötigt ZOCKO Speicher für eine Arbeitskopie.':' Die native Emulation läuft in der Android-APK.'),options);
+     (android?' Ordner '+folder+'. Zum Start benötigt GALAXIO Speicher für eine Arbeitskopie.':' Die native Emulation läuft in der Android-APK.'),options);
  }
- if(insideOnly()&&!isIntegrated(s))return dialog(s.name,'Nur Katalog. ZOCKO erkennt Dateien in '+folder+' auf der SD-Karte. Für dieses System ist kein interner Emulator enthalten.',[['retro:tab:2','Eingebaute Systeme'],['dismiss','Zurück']]);
+ if(insideOnly()&&!isIntegrated(s))return dialog(s.name,'Nur Katalog. GALAXIO erkennt Dateien in '+folder+' auf der SD-Karte. Für dieses System ist kein interner Emulator enthalten.',[['retro:tab:2','Eingebaute Systeme'],['dismiss','Zurück']]);
  if(start)options.push(['retro:launch:'+start.id,start.name+' spielen']);
  if(isIntegrated(s))options.push(['retro:import:'+s.id,'Intern importieren']);
  if(host==='linux')options.push(['retro:pick:'+s.id,'Spieleordner öffnen']);
@@ -843,7 +864,7 @@ function romMenu(a){
  let hint='';
  if(a.available===false)hint='Der Zugriff ist abgelaufen. Bitte die Datei erneut auswählen.';
  else if(insideOnly()&&!preferred)hint='Nur Katalog. Für diese Datei ist kein interner Emulator enthalten.';
- else if(nativeSystem(s.id))hint=(packed?a.description+' ':'')+s.name+(android?' · Lokaler Start in ZOCKO.':' · In der Android-APK spielbar.');
+ else if(nativeSystem(s.id))hint=(packed?a.description+' ':'')+s.name+(android?' · Lokaler Start in GALAXIO.':' · In der Android-APK spielbar.');
  else if(packed)hint=a.description+(host==='browser'?' Die vier Konsolentitel im SD-Paket benötigen einen Emulator unter Linux.':'');
  else if(host==='linux')hint=quality.readiness(a).note;
  else if(a.ext==='elf')hint='Programm für PlayStation 2.';
@@ -854,7 +875,7 @@ async function startCart(a){
  if(a&&pack.includes(a)&&webplay.uses(a.system))return webplay.start(a);
  if(a&&nativeSystem(a.system)){
    if(a.system==='ps2'&&android&&hub.profile().gl&&hub.profile().gl<0x30002)return dialog(a.name,'Dieses Gerät meldet keine Unterstützung für OpenGL ES 3.2. PlayStation 2 ist hier nicht verfügbar.');
-   if(!android)return dialog(a.name,'Die Vorschau zeigt das Spielmenü. Zum Spielen brauchst du die ZOCKO-App für Android.');
+   if(!android)return dialog(a.name,'Die Vorschau zeigt das Spielmenü. Zum Spielen brauchst du die GALAXIO-App für Android.');
    if(!modal.hidden)close();
    if(a.available===false||!isIntegrated(system(a.system),a)||!android.playNative(a.id))return show('Spiel derzeit nicht verfügbar.');
    logged(a.id);return;
@@ -906,7 +927,7 @@ function setup(a){
  if(insideOnly())return show('Dieser Dienst bietet hier keinen integrierten Start.');
  const url=a.linux?.setup||a.setup;
  const options=url?[['retro:setup:'+a.id,'Anleitung öffnen']]:[];
- dialog(a.name,a.info+' '+(host==='browser'?'Für lokale Apps ist die ZOCKO-Version für Linux oder Android nötig.':'Installiere oder öffne die passende App und lade die Liste danach neu.'),[...options,['dismiss','Schließen']]);
+ dialog(a.name,a.info+' '+(host==='browser'?'Für lokale Apps ist die GALAXIO-Version für Linux oder Android nötig.':'Installiere oder öffne die passende App und lade die Liste danach neu.'),[...options,['dismiss','Schließen']]);
 }
 async function run(id,recommended=false){
  const a=get(id);if(!a)return;
@@ -922,7 +943,7 @@ async function run(id,recommended=false){
  if(id.startsWith('win32:'))return apc.action('game:'+id.slice(6));
  if(id.startsWith('pack:')&&(webplay.uses(a.system)||nativeSystem(a.system)&&android))return startCart(a);
  if(a.classic&&(!a.localId||tab===6||tab===4&&retroPage===3))return retroStore().release(a);
- if(insideOnly()&&(blocked(a)||id.startsWith('pkg:')||a.kind==='Remote'&&id!=='xboxremote'))return show('In ZOCKO für Android nicht verfügbar.');
+ if(insideOnly()&&(blocked(a)||id.startsWith('pkg:')||a.kind==='Remote'&&id!=='xboxremote'))return show('In GALAXIO für Android nicht verfügbar.');
  if(recommended||tab===0||tab===1&&filter!==5&&a.localId){
    clock();const route=quality.preferred(a);
    if(route==='cloud')return retroAction('cloudplay:'+id);
@@ -1003,7 +1024,7 @@ async function retroAction(cmd){
   case 'group':group=arg;render();choose($('.categories .active'));return;
   case 'guide':{
     const kind=tab===2?'Cloud':'Remote';
-    if(insideOnly())return dialog('Webzugang','Öffne einen Anbieter in ZOCKO. Die Verfügbarkeit von Login und Wiedergabe in der Webansicht hängt vom Anbieter ab.',[['quality:network','Streaming testen'],['dismiss','Schließen']]);
+    if(insideOnly())return dialog('Webzugang','Öffne einen Anbieter in GALAXIO. Die Verfügbarkeit von Login und Wiedergabe in der Webansicht hängt vom Anbieter ab.',[['quality:network','Streaming testen'],['dismiss','Schließen']]);
     return dialog(kind==='Cloud'?'Cloud Gaming':'Remote Play','Wähle einen Dienst für die Einrichtung.',[...catalog.filter(t=>t.kind===kind).map(t=>['retro:info:'+t.id,t.name]),['dismiss','Zurück']]);
   }
   case 'installed':
@@ -1036,7 +1057,7 @@ async function retroAction(cmd){
   case 'add':
     if(webplay.active())return dialog('Spiel hinzufügen','NES, Game Boy, GBC, GBA, Master System, Game Gear, SG-1000, CHIP-8 und SUPER-CHIP lassen sich hier offline speichern. Für weitere Konsolen wählst du zuerst das System und dann eine eigene Datei.',
       [['retro:tab:2','System und Datei wählen'],['retro:import:all','Offline importieren'],['browser:show','Webbrowser'],['dismiss','Zurück']]);
-    return dialog('Spiel hinzufügen','Kopiere eigene Dateien mit .nes, .gb, .gbc, .gba, .sms, .gg, .sg, .ch8, .sc8 in ZOCKO. Weitere Formate findest du unter Systeme. Nutze nur Spiele, für die du die nötigen Rechte hast.',[['retro:import:all','Module auswählen'],...['psx','ps2','n64'].filter(nativeSystem).map(s=>['retro:system:'+s,system(s).name]),['retro:systems','Andere Systeme'],['retro:card','SD-Karte'],['browser:show','Webbrowser'],['dismiss','Zurück']]);
+    return dialog('Spiel hinzufügen','Kopiere eigene Dateien mit .nes, .gb, .gbc, .gba, .sms, .gg, .sg, .ch8, .sc8 in GALAXIO. Weitere Formate findest du unter Systeme. Nutze nur Spiele, für die du die nötigen Rechte hast.',[['retro:import:all','Module auswählen'],...['psx','ps2','n64'].filter(nativeSystem).map(s=>['retro:system:'+s,system(s).name]),['retro:systems','Andere Systeme'],['retro:card','SD-Karte'],['browser:show','Webbrowser'],['dismiss','Zurück']]);
   case 'systems':close();tab=4;retroPage=1;return render();
   case 'import':{
     const input=$('#import-cart');input.accept=arg==='all'?'.nes,.gb,.gbc,.gba,.sms,.gg,.sg,.ch8,.sc8':'.'+(system(arg)?.ext[0]||arg);input.value='';
@@ -1058,7 +1079,7 @@ async function retroAction(cmd){
   }
   case 'via':return via(get(parts.slice(1).join(':')),parts[0]);
   case 'play':return startCart(a);
-  case 'forget':return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr ZOCKO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.':'Die Datei bleibt erhalten. Nur die Verknüpfung wird entfernt.',[['dismiss','Abbrechen'],['retro:confirm:'+arg,'Entfernen']]);
+  case 'forget':return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr GALAXIO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.':'Die Datei bleibt erhalten. Nur die Verknüpfung wird entfernt.',[['dismiss','Abbrechen'],['retro:confirm:'+arg,'Entfernen']]);
   case 'confirm':return removeGame(a);
  }
 }
@@ -1108,6 +1129,11 @@ async function act(action,el){
  if(action.startsWith('pad:'))return controller.act(action);
  if(action.startsWith('center:'))return center.action(action.slice(7));
  if(action.startsWith('retro:'))return retroAction(action.slice(6));
+ if(action==='home:find'){
+   if(!searchField()||pcOpen)changePage(1);
+   if(searchField())return searchKeyboard();
+   return;
+ }
  if(action==='home:favorites'){
    media.reset();pcOpen=false;book.reset();tab=1;filter=1;render();$('#frame').scrollTop=0;return;
  }
@@ -1129,15 +1155,15 @@ async function act(action,el){
   case 'help':return dialog('So spielst du','Tippe auf ein Spiel. Langes Drücken oder X speichert es als Favorit. Bis zu fünf Apps oder Dienste erscheinen im Schnellstart. Mit L/R oder Q/E wechselst du den Bereich. In Retro wechseln die Trigger die Unterseiten. In den integrierten Emulatoren öffnet L oder Esc die Pause. Start ist Enter, Select ist die Leertaste. Pfeiltasten bewegen die Auswahl, A oder Enter startet, B oder Esc führt zurück. In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück. Für Cloud-Spiele brauchst du Internet und gegebenenfalls ein Konto beim Anbieter. Dort gelten dessen Spiel- und Geräteanforderungen.');
   case 'reset':return dialog('Einträge löschen?','Favoriten und Verlauf werden auf diesem Gerät geleert. Dein Jetstrom-Rekord bleibt erhalten.',[['dismiss','Abbrechen'],['clear','Löschen']]);
   case 'clear':fav=[];recent=[];write('favorites',[]);write('recent',[]);close();render(true);show('Einträge gelöscht');return;
-  case 'about':return dialog('ZOCKO 0.12.54','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote nutzen unter Android die integrierte Webansicht. Anmeldedaten bleiben beim jeweiligen Anbieter. ZOCKO unter MIT. Emulatoren, Windows-Laufzeit und Schriften unter eigenen Lizenzen.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
-  case 'licenses':return dialog('Lizenzen','ZOCKO · JSNES · Game Boy · mGBA · TotalSMS · PCSX-ReARMed · Play! · ParaLLEl · Boxedwine · Box64 · Winlator · Wine · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
-  case 'console':return dialog('ZOCKO als Linux-Sitzung',consoleSession?'Du bist im Konsolenmodus. Mit Super + Z holst du ZOCKO zurück. Alt + Tab wechselt zwischen Spielen und Programmen. Über System kannst du dich abmelden. Speichere vorher alle Spielstände.':'Installiere auf deinem Linux-PC das Debian-Paket mit Openbox. Melde dich ab und wähle auf dem X11-Anmeldebildschirm ZOCKO als Sitzung. Dein anderer Desktop bleibt auswählbar. Im Browser wird nur die Oberfläche gezeigt.',[['dismiss','Schließen']]);
+  case 'about':return dialog('GALAXIO 0.12.54','Testversion für '+platform()+'. Spiel und Menü funktionieren lokal. Cloud-Angebote nutzen unter Android die integrierte Webansicht. Anmeldedaten bleiben beim jeweiligen Anbieter. GALAXIO unter MIT. Emulatoren, Windows-Laufzeit und Schriften unter eigenen Lizenzen.',[['dismiss','Schließen'],['licenses','Lizenzen']]);
+  case 'licenses':return dialog('Lizenzen','GALAXIO · JSNES · Game Boy · mGBA · TotalSMS · PCSX-ReARMed · Play! · ParaLLEl · Boxedwine · Box64 · Winlator · Wine · Space Grotesk · Racing Sans One',[['dismiss','Schließen']],'<pre style="font:inherit;font-size:.81em;white-space:pre-wrap;max-height:40vh;overflow:auto">'+esc($('#license').content.textContent)+'</pre>');
+  case 'console':return dialog('GALAXIO als Linux-Sitzung',consoleSession?'Du bist im Konsolenmodus. Mit Super + Z holst du GALAXIO zurück. Alt + Tab wechselt zwischen Spielen und Programmen. Über System kannst du dich abmelden. Speichere vorher alle Spielstände.':'Installiere auf deinem Linux-PC das Debian-Paket mit Openbox. Melde dich ab und wähle auf dem X11-Anmeldebildschirm GALAXIO als Sitzung. Dein anderer Desktop bleibt auswählbar. Im Browser wird nur die Oberfläche gezeigt.',[['dismiss','Schließen']]);
   case 'screen':return dialog('Cloud-Fenster','Im eigenen Fenster startet jeder Cloud-Anbieter im Vollbild mit einem getrennten Chromium-Profil. F11 blendet die Browserleiste ein oder aus. Mit Alt + F4 schließt du das Fenster. Im Konsolenmodus holt Super + Z das Menü zurück.',[['screen-app','Eigenes Fenster im Vollbild'],['screen-web','Standardbrowser'],['dismiss','Abbrechen']]);
   case 'screen-app':case 'screen-web':write('streamWindow',action==='screen-app');close();render(true);return;
   case 'leave':
-    if(pc.working())return dialog('Vorgang läuft','Warte den aktuellen Installations- oder Startvorgang ab, bevor du ZOCKO beendest.');
-    if(consoleSession)return dialog('ZOCKO-Sitzung beenden?','Du wirst abgemeldet. Offene Spiele und Programme werden geschlossen. Speichere deine Daten und warte laufende Installationen ab.',[['dismiss','Bleiben'],['quit','Abmelden']]);
-    return dialog('ZOCKO verlassen?',android?'Android schließt die App. Falls ZOCKO deine Start-App ist, wähle unter System zunächst einen anderen Startbildschirm.':'Die lokale Oberfläche wird geschlossen.',[['dismiss','Bleiben'],['quit','Verlassen']]);
+    if(pc.working())return dialog('Vorgang läuft','Warte den aktuellen Installations- oder Startvorgang ab, bevor du GALAXIO beendest.');
+    if(consoleSession)return dialog('GALAXIO-Sitzung beenden?','Du wirst abgemeldet. Offene Spiele und Programme werden geschlossen. Speichere deine Daten und warte laufende Installationen ab.',[['dismiss','Bleiben'],['quit','Abmelden']]);
+    return dialog('GALAXIO verlassen?',android?'Android schließt die App. Falls GALAXIO deine Start-App ist, wähle unter System zunächst einen anderen Startbildschirm.':'Die lokale Oberfläche wird geschlossen.',[['dismiss','Bleiben'],['quit','Verlassen']]);
   case 'quit':close();if(android)android.exit();else if(host==='linux'){try{await hostAPI('exit',{})}catch{}}return;
  }
 }

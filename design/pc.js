@@ -126,7 +126,7 @@ window.ZPC=({host,hub,btn,esc,ico,dialog,close,run,call,refresh,render,show,logg
    const {list,skip}=plan(id);
    if(!list.length)return dialog('Einrichtung prüfen',skip.join(' ')||'Schon eingerichtet. Prüfe den PC bei Bedarf erneut.');
    const notice=demo()?'Nur zur Vorschau. Es werden keine Dateien geladen oder installiert.':
-     'ZOCKO führt die angezeigten Schritte nacheinander aus. Bestätige Systemänderungen im Linux-Dialog. Bei einem Fehler bleiben abgeschlossene Schritte erhalten.';
+     'GALAXIO führt die angezeigten Schritte nacheinander aus. Bestätige Systemänderungen im Linux-Dialog. Bei einem Fehler bleiben abgeschlossene Schritte erhalten.';
    const details=(remote&&id==='steam'?'<p>Steam wird nach der Installation zur Kopplung geöffnet.</p>':'')+'<ol class="pc-steps">'+list.map(key=>'<li>'+esc(effects[key])+'</li>').join('')+'</ol>'+(skip.length?'<p>Separat einrichten</p><ul>'+skip.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>':'');
    confirmed=list;pairing=remote?id:'';
    dialog('Einrichtung prüfen',notice,[['pc:confirm:'+(++ticket),demo()?'Simulieren':'Einrichtung starten'],['dismiss','Abbrechen']],details);
@@ -159,10 +159,10 @@ window.ZPC=({host,hub,btn,esc,ico,dialog,close,run,call,refresh,render,show,logg
  }
  function info(id){
    const help={
-     steam:'Melde dich in Steam an. Öffne dann die ZOCKO-Bibliothek und wähle Installieren. Spiele und Lizenzen verwaltest du in Steam.',
+     steam:'Melde dich in Steam an. Öffne dann die GALAXIO-Bibliothek und wähle Installieren. Spiele und Lizenzen verwaltest du in Steam.',
      proton:'Steam wählt für viele Spiele automatisch Proton. Falls nötig, öffne in Steam die Eigenschaften des Spiels und wähle unter Kompatibilität eine Proton-Version. „Erkannt“ bedeutet, dass eine Version installiert ist.',
-     heroic:'Melde dich in Heroic bei Epic, GOG oder Amazon an und installiere dein Spiel dort. Heroic verwaltet eigene Wine- und Proton-Versionen. Danach in ZOCKO die Bibliothek neu laden.',
-     wine:'Wähle einen vertrauenswürdigen EXE-Installer und installiere auf Laufwerk C. Danach wählst du die EXE des Spiels aus. Portable Spiele kannst du direkt verknüpfen. Für jedes Spiel nutzt ZOCKO einen eigenen Wine-Ordner. Ältere Spiele können zusätzliche 32-Bit-Pakete benötigen. Wine schützt deine persönlichen Dateien nicht vor fremden Programmen.'
+     heroic:'Melde dich in Heroic bei Epic, GOG oder Amazon an und installiere dein Spiel dort. Heroic verwaltet eigene Wine- und Proton-Versionen. Danach in GALAXIO die Bibliothek neu laden.',
+     wine:'Wähle einen vertrauenswürdigen EXE-Installer und installiere auf Laufwerk C. Danach wählst du die EXE des Spiels aus. Portable Spiele kannst du direkt verknüpfen. Für jedes Spiel nutzt GALAXIO einen eigenen Wine-Ordner. Ältere Spiele können zusätzliche 32-Bit-Pakete benötigen. Wine schützt deine persönlichen Dateien nicht vor fremden Programmen.'
    };
    if(help[id])dialog(names[id],help[id]);
  }

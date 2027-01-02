@@ -79,7 +79,7 @@ class TestAccount(unittest.TestCase):
         self.connect.assert_not_called()
         status, page = self.send()
         self.assertEqual(status, 200)
-        self.assertIn("Zurück zu ZOCKO", page)
+        self.assertIn("Zurück zu GALAXIO OS", page)
         self.assertIn("history.replaceState", page)
         self.assertNotIn(USER, page)
         self.connect.assert_called_once_with("steamcommunity.com", timeout=10)

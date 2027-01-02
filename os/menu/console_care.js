@@ -7,14 +7,14 @@ const osCare=(()=>{
  let busy=false,started=false,timer,info='',lastError=0;
  function settings(){
    const choice=m=>['os:care-set-'+m,(m===mode()?'✓ ':'')+labels[m]];
-   dialog('Spielupdates',(info?info+' ':'')+'ZOCKO aktualisiert im Startmenü nur installierte eigene Spiele. Lokale Pakete liegen im Spielordner oder auf dem verbundenen USB-Spielespeicher. Online sind zusätzlich freigegebene Downloads möglich. Entwicklerpakete bleiben manuell.',[
+   dialog('Spielupdates',(info?info+' ':'')+'GALAXIO aktualisiert im Startmenü nur installierte eigene Spiele. Lokale Pakete liegen im Spielordner oder auf dem verbundenen USB-Spielespeicher. Online sind zusätzlich freigegebene Downloads möglich. Entwicklerpakete bleiben manuell.',[
      choice('off'),choice('local'),choice('online'),['os:care-scan','Jetzt prüfen'],['os:care-reload','Bibliothek neu laden'],['dismiss','Schließen']]);
  }
  async function scan(){
    return osRequest({action:'native-status'},'Spielupdates','Prüfe verfügbare Pakete …',r=>{
      const list=r.games.filter(g=>g.source==='ZOCKO'&&g.installed&&g.updateAvailable);
      const items=list.filter(g=>/^[a-z0-9_-]{1,48}$/.test(g.id)).map(g=>['games:native:'+g.id,g.name+' · '+g.installedVersion+' → '+g.version]);
-     dialog('Spielupdates',r.busy?r.message:list.length?'Wähle ein Spiel für die Einzelheiten.':(r.usbErrors?.[0]||'Keine neueren Pakete für installierte ZOCKO-Spiele gefunden.'),
+     dialog('Spielupdates',r.busy?r.message:list.length?'Wähle ein Spiel für die Einzelheiten.':(r.usbErrors?.[0]||'Keine neueren Pakete für installierte GALAXIO-Spiele gefunden.'),
        [...items,['os:care-games','Automatik einstellen'],['os:rom-drive','USB-Spielespeicher'],['dismiss','Schließen']]);
      modal.firstChild.classList.add('local-games');
    });
@@ -94,7 +94,7 @@ const osCare=(()=>{
      schedule(5000);return settings();
    }
    if(cmd==='care-export')return dialog('Diagnose auf USB speichern?',
-     'Verwende den verbundenen USB-Spielespeicher. ZOCKO schreibt einen Bericht in ZOCKO-MESSUNGEN/ASCHORBIT. Enthalten sind Messwerte und Fehlerkategorien, keine Kontodaten oder Tasteneingaben.',
+     'Verwende den verbundenen USB-Spielespeicher. GALAXIO schreibt einen Bericht in ZOCKO-MESSUNGEN/ASCHORBIT. Enthalten sind Messwerte und Fehlerkategorien, keine Kontodaten oder Tasteneingaben.',
      [['dismiss','Abbrechen'],['os:rom-drive','USB-Spielespeicher'],['os:care-write','Bericht speichern']]);
    if(cmd==='care-write')return osRequest({action:'console-export',confirm:'yes'},'USB-Bericht','Speichere Bericht …',r=>{
      dialog('Diagnose gespeichert','ZOCKO-MESSUNGEN/ASCHORBIT/'+r.file+(r.restored?'':' · USB-Messordner noch aktiv. Bitte sicher auswerfen.'),

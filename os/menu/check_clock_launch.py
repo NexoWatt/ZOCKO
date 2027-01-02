@@ -43,7 +43,7 @@ def check(browser, plan, mode):
         if req.url.endswith('/apps'):
             if mode=='unreadable':return route.abort()
             rom=dict(id=ROM['id'],system='n64',name='Rennspiel',source='usb' if mode.startswith('usb') else 'sd',available=mode!='missing',ext='z64')
-            game=dict(id='native:kipu',name='Kipu',installed=True,source='ZOCKO',available=True,freeGame=True,
+            game=dict(id='native:kipu',name='Kipu',installed=True,source='GALAXIO',available=True,freeGame=True,
                       usbPlayable=mode.startswith('usb'),premiumRequired=mode=='locked')
             return route.fulfill(json=dict(platform='linux',hardware=dict(arch='arm64',model='Raspberry Pi 5'),
                 apps=[dict(id='retroarch',name='RetroArch',native=True,available=True,cores=['mupen64plus_next'])],
@@ -291,7 +291,7 @@ def check(browser, plan, mode):
             assert count(play)==1 and count('oc-stage')==1 and count('oc-status')==1,calls[-12:]
         else:
             if mode=='lostreply':assert 'Neustart nicht bestätigt' in page.inner_text('#popup')
-            else:assert 'ZOCKO startet neu' in page.inner_text('#popup') and 'Ausschalten' in page.inner_text('#popup'),calls[-10:]
+            else:assert 'GALAXIO startet neu' in page.inner_text('#popup') and 'Ausschalten' in page.inner_text('#popup'),calls[-10:]
             # Repeated input, even for another title, must not stage again.
             page.evaluate('window.__clockTest.rom()')
             page.evaluate('window.__clockTest.native()')

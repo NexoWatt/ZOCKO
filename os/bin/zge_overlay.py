@@ -103,7 +103,7 @@ def rows(data, sample, cpu, gpu, render=False):
 def panel(Gtk, rect, values):
     # Override-redirect, pass-through input region. Keep X11 focus and the full
     # display resolution with the game even when it runs in exclusive fullscreen.
-    hud = Gtk.Window(type=Gtk.WindowType.POPUP, title='ZOCKO · Leistung')
+    hud = Gtk.Window(type=Gtk.WindowType.POPUP, title='GALAXIO OS · Leistung')
     hud.set_accept_focus(False)
     hud.set_focus_on_map(False)
     hud.set_keep_above(True)

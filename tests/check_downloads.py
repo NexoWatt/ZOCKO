@@ -102,6 +102,11 @@ with sync_playwright() as pw:
     assert 'Ohne JavaScript siehst du die Beta 0.12.54' in nojs.locator('noscript').text_content()
     assert nojs.locator(f'#neu a[href="{REPO}/tag/v0.12.54"]').count() == 1
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
+    assert nojs.locator('nav .brand').get_attribute('aria-label') == 'GALAXIO'
+    assert nojs.locator('h1').inner_text() == 'GALAXIO OS'
+    assert 'ZOCKO OS heißt jetzt GALAXIO OS' in nojs.locator('.transition').text_content()
+    assert nojs.locator('.preview img').get_attribute('src') == 'galaxio-home.jpg'
+    assert nojs.locator('.preview a[href="#downloads"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(term in nojs.locator('#intel-mini-pc').text_content() for term in ('Intel Stereo (48 kHz)', 'Treiber & Fehlerbericht'))
     assert 'Beta-Update 0.12.54' in nojs.locator('#ak1-hilfe').text_content()
@@ -151,7 +156,8 @@ with sync_playwright() as pw:
     assert nojs.locator('#pi-android [href="android-pi.html"]').count()==1
     assert nojs.locator('#graphics').count()==1
     assert 'Asphalt Legends' in nojs.locator('#free-to-play').text_content()
-    assert 'In ZOCKO öffnen' in nojs.locator('#free-to-play').text_content()
+    for label in ('In GALAXIO öffnen', 'In ZOCKO öffnen'):
+        assert label in nojs.locator('#free-to-play').text_content()
     assert '9NZQPT0MWTD0' in nojs.locator('#free-to-play a').first.get_attribute('href')
     assert 'Weiter surfen' in nojs.locator('#zocko-web').text_content()
     assert 'F10' in nojs.locator('#zocko-web').text_content()
@@ -161,7 +167,7 @@ with sync_playwright() as pw:
     assert 'Start freigeben' in nojs.locator('#weiterspielen').text_content()
     assert 'FPS anzeigen' in nojs.locator('#graphics').text_content()
     assert 'Spiel beenden' in nojs.locator('#weiterspielen').text_content()
-    for word in ('Verbindung beenden', 'Fenster schließen', 'Zurück zu ZOCKO'):
+    for word in ('Verbindung beenden', 'Fenster schließen', 'Zurück zu GALAXIO', 'Zurück zu ZOCKO'):
         assert word in nojs.locator('#weiterspielen').text_content()
     for word in ('Start / Options', 'A / Kreuz', 'Share + Options'):
         assert word in nojs.locator('#xbox-anmeldung').text_content()

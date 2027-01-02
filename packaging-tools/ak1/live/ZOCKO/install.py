@@ -37,10 +37,10 @@ def local_console():
     require(os.isatty(0) and os.isatty(1) and os.ttyname(0)==os.ttyname(1)
             and re.fullmatch('/dev/tty[1-9][0-9]?',os.ttyname(0)), 'Lokale Bildschirmkonsole erforderlich.')
     require(os.path.ismount(MEDIA) and APP==Path(__file__).resolve().parent and not APP.is_symlink(),
-            'Vom ZOCKO-Installationsmedium starten.')
+            'Vom GALAXIO OS-Installationsmedium starten.')
     if Path('/sys/firmware/efi').exists():
         for var in Path('/sys/firmware/efi/efivars').glob('SecureBoot-*'):
-            require(var.read_bytes()[4:5]==b'\0','Secure Boot ist aktiv. Der ZOCKO-Startlader ist nicht signiert.')
+            require(var.read_bytes()[4:5]==b'\0','Secure Boot ist aktiv. Der Startlader ist nicht signiert.')
 
 def ask(msg):
     termios.tcflush(0,termios.TCIFLUSH)
@@ -129,7 +129,7 @@ def choose(devices):
 def confirm(d):
     print('\n\033[1;31mACHTUNG! ALLE PARTITIONEN UND DATEIEN AUF DIESEM LAUFWERK GEHEN VERLOREN.\033[0m')
     show_disk(d)
-    print('Auch vorhandene ZOCKO-Spiele, Spielstaende und Einstellungen werden geloescht.')
+    print('Auch vorhandene Spiele, Spielstaende und Einstellungen werden geloescht.')
     print('Pruefe die externe Sicherung und ziehe das Sicherungslaufwerk ab.')
     print('Nur Ja bestaetigt. Nein oder Enter ohne Eingabe bricht ab.')
     require(ask('1/2 Sind alle wichtigen Daten gesichert? (Ja/Nein)').lower()=='ja','Abgebrochen.')
@@ -148,7 +148,7 @@ def authenticated(app):
             'PC-Abbild fehlt oder ist ungueltig. Die vollstaendige Boot-ISO auf den Stick schreiben.')
     ram=int(re.search(r'^MemAvailable:\s*(\d+)',Path('/proc/meminfo').read_text(),re.M)[1])*1024
     require(ram>path.stat().st_size+800*MIB,'Zu wenig freier Arbeitsspeicher.')
-    print('Kopiere das komprimierte PC-Abbild in den RAM und pruefe die ZOCKO-Signatur ...',flush=True)
+    print('Kopiere das komprimierte PC-Abbild in den RAM und pruefe die Abbildsignatur ...',flush=True)
     fd=os.memfd_create('ZOCKO-PC',os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
     with os.fdopen(fd,'w+b',buffering=0) as data, tempfile.TemporaryDirectory(dir='/run') as temp:
         with path.open('rb') as src:
@@ -170,12 +170,12 @@ def authenticated(app):
         data.seek(0)
         res=sp.run(['openssl','dgst','-sha256','-verify',str(k),'-signature',str(s)],stdin=data,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
         require(res.returncode==0,'Signatur ungueltig. Nichts installieren. Dateien neu laden.')
-        print('ZOCKO-Signatur bestaetigt. Pruefe jetzt die 17 GiB des PC-Abbilds.')
+        print('Abbildsignatur bestaetigt. Pruefe jetzt die 17 GiB des PC-Abbilds.')
         yield data
 
 def layout(first):
     require(len(first)>=MIB and first[510:512]==b'\x55\xaa' and first[2047*512:2047*512+32]==TAG,
-            'Kein ZOCKO-PC-Abbild im erwarteten Format.')
+            'Kein PC-Abbild im erwarteten Format.')
     for number,(start,size,kind) in enumerate(PARTS):
         flag,typ,lba,count=struct.unpack_from('<B3xB3xII',first,446+16*number)
         require((flag,typ,lba,count)==(128 if number==0 else 0,kind,start*2048,size*2048),'Partitionstabelle stimmt nicht.')
@@ -307,7 +307,8 @@ def main():
     print("\033[2J\033[H",end="",flush=True)
     require(all(shutil.which(x) for x in ('zstd','openssl','lsblk','udevadm','resize2fs','e2fsck')),
             'Werkzeuge fehlen. Mit SystemRescue starten.')
-    print('\n\033[1;36m  Z O C K O    O S     0.12.53 Beta\033[0m     PC x86-64  /  AK1  /  Installer R4\n')
+    print('\n\033[1;36m  G A L A X I O    O S\033[0m     PC x86-64  /  AK1  /  Installer R4\n')
+    print('Enthaltenes PC-Abbild: ZOCKO OS 0.12.53 Beta')
     print('Offline-Installation  |  Start, A und B je 5 GiB  |  Rest fuer Spiele')
     print('Neuinstallation auf einem leeren oder bereits genutzten internen Laufwerk.')
     print('Der Startstick ist als Ziel gesperrt. Deine Daten muessen extern gesichert sein.')
@@ -315,7 +316,7 @@ def main():
     with authenticated(APP) as data:
         wanted=stream(data,'Pruefe PC-Abbild')
         device=choose(candidates())
-        print('Reserviert fuer ZOCKO OS: Start 5 GiB, System A 5 GiB und System B 5 GiB.')
+        print('Reserviert fuer das System: Start 5 GiB, System A 5 GiB und System B 5 GiB.')
         available=data_sectors(int(device['size']))*512
         print(f'Gemeinsam fuer ROMs, Spiele und Daten: {available/1e9:.1f} GB vor Dateisystemverwaltung.')
         confirm(device)
@@ -330,7 +331,7 @@ def main():
         finally:
             os.close(fd)
         finish_data(device,length)
-    print('\nZOCKO OS ist geschrieben und vollstaendig zurueckgelesen.')
+    print('\nDas PC-Abbild ist geschrieben und vollstaendig zurueckgelesen.')
     print('Erst nach dem Ausschalten den USB-Stick abziehen. Dann vom internen Laufwerk starten.')
     if ask('Zum Ausschalten Enter druecken') in ('', 'AUS'):
         sp.run(['systemctl','poweroff'],check=True)

@@ -34,7 +34,7 @@ fi
 # Do not block the console on a missing sound card or a stalled sound server.
 timeout -s KILL 5 pulseaudio --start --exit-idle-time=-1 || :
 timeout -s KILL 4 /usr/bin/python3 -I -B /usr/share/zocko/linux/audio_output.py --startup ||
-  echo 'ZOCKO OS - Kein aktiver Audioausgang beim Start'
+  echo 'GALAXIO OS - Kein aktiver Audioausgang beim Start'
 # /run is fresh at power-on and survives a respawn of the display service.
 # Let HDMI, the splash and the cue finish before any window manager or
 # launcher can cover the animation. Do not hold up the console on failure.
@@ -51,5 +51,5 @@ timeout -s KILL 4 /usr/bin/python3 -I -B /usr/share/zocko/linux/audio_output.py 
 # Start only after any SD import dialog. Never block or grab input for
 # the launcher. The external deadline also covers a stalled X connection.
 timeout -s KILL 14 /usr/bin/python3 -B /usr/lib/zocko/start_cover.py &
-echo 'ZOCKO OS - kiosk'
+echo 'GALAXIO OS - kiosk'
 exec /usr/bin/python3 -B /usr/share/zocko/linux/console/session.py

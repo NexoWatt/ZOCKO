@@ -246,6 +246,9 @@ names, ids = json.loads((src/'usr/share/libretro/autoconfig/zocko-index.json').r
 assert 'Microsoft X-Box 360 pad' in names and all(pair in ids for pair in ([1118,654],[1356,1476],[1356,2508]))
 policy = json.loads((src/"etc/chromium/policies/managed/zocko-downloads.json").read_text())
 assert policy["TranslateEnabled"] is False
+system_names = (src / "etc/os-release").read_text().splitlines()
+assert system_names.count('NAME="GALAXIO OS"') == 1
+assert system_names.count(f'PRETTY_NAME="GALAXIO OS {slots.VERSION}"') == 1
 assert policy["DownloadDirectory"] == "/home/zocko/ZOCKO/Downloads" and policy["PromptForDownloadLocation"] is False
 for asset in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
     assert (src/"usr/share/zocko/download-keeper"/asset).read_bytes() == (Path(__file__).parent/"menu/download-keeper"/asset).read_bytes()
@@ -304,7 +307,7 @@ with image.open('rb') as f:
         assert any(mbr[:440])
         assert (work/'boot/EFI/BOOT/BOOTX64.EFI').read_bytes()[:2]==b'MZ'
         assert not (work/'boot/ROMs').exists()
-        assert (work/'boot/ZOCKO.txt').read_text(encoding="utf-8-sig").startswith(f"ZOCKO OS {slots.VERSION} / PC x86-64\n")
+        assert (work/'boot/ZOCKO.txt').read_text(encoding="utf-8-sig").startswith(f"GALAXIO OS {slots.VERSION} / PC x86-64\n")
     else:
         assert (work/'boot/ROMs').is_dir()
         assert (work/'boot/A/kernel_2712.img').read_bytes()[56:60]==b'ARM\x64'

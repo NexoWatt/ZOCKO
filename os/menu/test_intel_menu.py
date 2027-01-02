@@ -80,7 +80,7 @@ def exercise(browser, compact):
         page.evaluate("window.padResume()")
         expect(new_tile).to_have_count(0)
         page.locator('.console-quick[data-item="demo:kurvenwind"]').focus()
-        assert moves("down up")["ids"] == ["demo:bogenbucht", "demo:kurvenwind"]
+        assert moves("right left")["ids"] == ["demo:bogenbucht", "demo:kurvenwind"]
         expect(page.locator(".spot-art canvas")).to_be_visible(timeout=9000)
         page.evaluate("window.dispatchEvent(new Event('blur'))")
         expect(page.locator(".spot-art")).to_have_count(0)

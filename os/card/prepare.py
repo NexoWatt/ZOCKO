@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Erstellt offline ein neues Abbild für den Raspberry Pi 5 mit mehr Platz für ROMs.
 
-Verwende die SHA-256-Prüfsumme der offiziellen ZOCKO-Veröffentlichung.
+Verwende die SHA-256-Prüfsumme der offiziellen Veröffentlichung von GALAXIO OS.
 Das Programm schreibt nur eine neue Datei. Schreibe diese anschließend
 auf eine separate, leere Karte.
 """
@@ -129,7 +129,7 @@ def header(data, rom_gib):
     require(rom_gib in SIZES, "Nicht unterstützte ROM-Größe.")
     require(len(data) == MIB and data[510:512] == b"\x55\xaa" and not any(data[:440])
             and data[-512:-480] == MARKER and data[440:444] == hashlib.sha256(MARKER).digest()[:4],
-            "Kein originales Raspberry-Pi-5-Abbild von ZOCKO OS.")
+            "Kein originales Raspberry-Pi-5-Abbild von GALAXIO OS.")
     result = bytearray(data)
     delta = rom_gib * 1024 - PARTS[0][1]
     for i, (start, size, kind) in enumerate(PARTS):
@@ -158,7 +158,7 @@ def resize_fat(src, dst, rom_gib):
             and not word(boot, 40) and not word(boot, 42) and number(boot, 44) == 2
             and 1 <= track <= 63 and volume - track < old_total <= volume
             and 1 <= length <= 8192,
-            "Die Startpartition hat kein unterstütztes ZOCKO-FAT32-Format.")
+            "Die Startpartition hat kein unterstütztes FAT32-Format für GALAXIO OS.")
     old_count = (old_total - reserved - fats * length) // spc
     require(65525 <= old_count and old_count + 2 <= length * 128, "Ungültige FAT32-Größe.")
     area = bytearray(boot + read_exact(src, (reserved - 1) * SECTOR))
@@ -224,7 +224,7 @@ def transfer(src, dst, size, part=0):
             require(block == ZERO, "Slot B ist nicht leer.")
         if first and part == 4:
             require(block[1080:1082] == b"\x53\xef" and block[1144:1160].rstrip(b"\0") == b"ZOCKODATA",
-                    "Die ZOCKO-Datenpartition fehlt.")
+                    "Die Datenpartition für GALAXIO OS fehlt.")
         dst.write(block)
         size -= len(block)
         first = False

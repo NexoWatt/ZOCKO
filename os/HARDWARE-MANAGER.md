@@ -1,4 +1,6 @@
-# Hardware Manager in ZOCKO OS 0.12.52
+# Hardware Manager in GALAXIO OS
+
+Der Hardware Manager ist seit ZOCKO OS 0.12.52 verfügbar.
 
 Unter **System → Konsole → Hardware Manager** siehst du die Grundeinstellung für aufwendige 3D-Spiele, das Cloud-Ziel und die erkannten Geräte. Die erste Seite zeigt die Gruppen mit Hinweisen. Mit dem Steuerkreuz und **A** blätterst du durch die Liste. **Neu prüfen** liest den aktuellen Zustand ein, etwa nach dem Anschließen eines USB-Adapters. **Update** öffnet die Softwareaktualisierung.
 
@@ -7,7 +9,7 @@ Unter **System → Konsole → Hardware Manager** siehst du die Grundeinstellung
 | Anzeige | Bedeutung und nächster Schritt |
 | --- | --- |
 | Gebunden | Linux hat dem Gerät einen Treiber zugeordnet. Prüfe Bild, Ton oder Eingabe separat, wenn etwas nicht funktioniert. |
-| Nicht gebunden | ZOCKO hat die Gerätefunktion erkannt. Bei USB das Gerät direkt anschließen und erneut prüfen. Bei interner Hardware auf Systemupdates prüfen. |
+| Nicht gebunden | GALAXIO hat die Gerätefunktion erkannt. Bei USB das Gerät direkt anschließen und erneut prüfen. Bei interner Hardware auf Systemupdates prüfen. |
 | Paket fehlt | Mindestens ein dem Treiber zugeordnetes Paket fehlt im aktuellen Systemabbild. Ein Treiber kann trotzdem funktionieren. |
 | Paketliste nicht lesbar | Der Vergleich mit dem installierten System war nicht möglich. Die angezeigte Treiberbindung kommt weiterhin vom Kernel. |
 | H.264 verfügbar | Der Videotreiber meldet Unterstützung für die Dekodierung. Die tatsächliche Wiedergabe siehst du unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests**. |
@@ -28,13 +30,13 @@ Die bisherigen Boost-, FPS- und Anzeigeeinstellungen werden beim ersten Speicher
 
 ## Wenn am AK1 das Bild da ist und der Ton fehlt
 
-Lass den Fernseher beim Start eingeschaltet. ZOCKO prüft den Tonausgang nach dem Bildschirmwechsel rund 15 Sekunden lang erneut. Eine eindeutige Rückmeldung des Fernsehers über die unterstützten Audioformate hilft bei einer unklaren HDMI-Buchse. Gespeicherte Ausgänge, laufende Wiedergabe und Stummschaltung werden berücksichtigt.
+Lass den Fernseher beim Start eingeschaltet. GALAXIO prüft den Tonausgang nach dem Bildschirmwechsel rund 15 Sekunden lang erneut. Eine eindeutige Rückmeldung des Fernsehers über die unterstützten Audioformate hilft bei einer unklaren HDMI-Buchse. Gespeicherte Ausgänge, laufende Wiedergabe und Stummschaltung werden berücksichtigt.
 
-Auf dem AK1 mit Intel Apollo Lake kann der Fernseher ein Bild zeigen, obwohl der HDMI-Testton ausbleibt. Ab 0.12.54 prüft ZOCKO bei diesem Intel-Controller zusätzlich die Tondaten des Fernsehers am jeweiligen Anschluss. Bestätigt der Fernseher Stereo mit 48 kHz und 16 Bit, kann ZOCKO einen weiteren Ausgang **Intel Stereo (48 kHz)** anbieten. Bei der automatischen Auswahl hat ein verfügbarer regulärer HDMI-Ausgang Vorrang.
+Auf dem AK1 mit Intel Apollo Lake kann der Fernseher ein Bild zeigen, obwohl der HDMI-Testton ausbleibt. Ab 0.12.54 prüft GALAXIO bei diesem Intel-Controller zusätzlich die Tondaten des Fernsehers am jeweiligen Anschluss. Bestätigt der Fernseher Stereo mit 48 kHz und 16 Bit, kann GALAXIO einen weiteren Ausgang **Intel Stereo (48 kHz)** anbieten. Bei der automatischen Auswahl hat ein verfügbarer regulärer HDMI-Ausgang Vorrang.
 
-1. Wähle am Fernseher den richtigen HDMI-Eingang. Öffne in ZOCKO **System → Geräte → Tonausgabe → Neu suchen**.
+1. Wähle am Fernseher den richtigen HDMI-Eingang. Öffne in GALAXIO **System → Geräte → Tonausgabe → Neu suchen**.
 2. Wähle den HDMI-Ausgang des Fernsehers. Ist er bereits aktiv und bleibt stumm, beende laufende Spiele und Streams. Wähle beim passenden Anschluss **Intel Stereo (48 kHz)**, sofern angeboten.
-3. Prüfe die Lautstärke am Fernseher und in ZOCKO. Hebe bei Bedarf die Stummschaltung auf und wähle **Testton**. Du solltest den Ton zuerst auf beiden Lautsprechern, dann links, rechts und erneut auf beiden hören. „HDMI-Test gesendet“ bestätigt nur die Übergabe an den Audiodienst. Prüfe danach die Wiedergabe in einem neu gestarteten Spiel.
+3. Prüfe die Lautstärke am Fernseher und in GALAXIO. Hebe bei Bedarf die Stummschaltung auf und wähle **Testton**. Du solltest den Ton zuerst auf beiden Lautsprechern, dann links, rechts und erneut auf beiden hören. „HDMI-Test gesendet“ bestätigt nur die Übergabe an den Audiodienst. Prüfe danach die Wiedergabe in einem neu gestarteten Spiel.
 4. Fehlt die Bestätigung für Stereo, verbinde den AK1 testweise direkt mit dem Fernseher und wähle erneut **Neu suchen**. Ein Adapter oder AV-Receiver kann die gemeldeten Tonformate verändern.
 
 Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du die USB-Ausgabe. Sie enthält Gerätegruppen, Bindungszahlen und bekannte fehlende Pakete. Seriennummern, MAC-Adressen, persönliche Gerätenamen und vollständige Protokolle werden dafür nicht übernommen.

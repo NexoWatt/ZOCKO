@@ -1,22 +1,24 @@
-# Grafik für einzelne Spiele in ZOCKO OS 0.12.24
+# Grafik für einzelne Spiele in GALAXIO OS
 
-Öffne im Spielprofil **Grafik für dieses Spiel**. ZOCKO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über ZOCKO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht ZOCKOs Startoptionen.
+Die Einstellungen gibt es seit ZOCKO OS 0.12.24.
+
+Öffne im Spielprofil **Grafik für dieses Spiel**. GALAXIO zeigt die erkannte Hardware, das ausgewählte Profil und die Einstellungen für den nächsten Start an. Beende ein laufendes Spiel und starte es erneut über GALAXIO, damit die Änderungen greifen. Ein Start direkt aus dem geöffneten Steam-Client umgeht GALAXIOs Startoptionen.
 
 **Automatisch** prüft beim Start erneut, welche Grafikeinheit, CPU, Speichermenge, Prozessorarchitektur und Bildschirmgröße verfügbar sind. Der Wechsel zwischen dem eingebauten Steam-Deck-Display und einem Fernseher wird dadurch berücksichtigt. **Leistung**, **Ausgewogen** und **Qualität** legen das Profil für diesen Titel fest. **Spielvorgabe** überlässt Auflösung und Bildfilter dem Spiel. Die Fokus-Pause für RetroArch und Dolphin bleibt aktiv. RetroArch verwendet dafür ein randloses Vollbildfenster. Mit **Automatisch** entfernst du die gespeicherte Auswahl.
 
 ## Was automatisch gewählt wird
 
-- Bei fehlender Grafikbeschleunigung, weniger als vier CPU-Threads oder unter 3 GiB nutzbarem RAM beginnt ZOCKO mit **Leistung**. Das gilt auch, wenn die lokal gespeicherten Steam-Mindestanforderungen mehr RAM nennen, als das System meldet.
-- Auf ARM64 wählt ZOCKO bei Steam, Dolphin und SuperTuxKart ebenfalls **Leistung**. Bei leichteren Spielen ist **Ausgewogen** möglich. Für automatische Startauflösungen ist die Breite auf dem Pi auf 1280 Pixel begrenzt.
-- Bei ausgewählten leistungsstärkeren PC-Grafikkarten, mindestens sechs CPU-Threads und ausreichend RAM kann ZOCKO **Qualität** wählen. Ansonsten gilt **Ausgewogen**.
+- Bei fehlender Grafikbeschleunigung, weniger als vier CPU-Threads oder unter 3 GiB nutzbarem RAM beginnt GALAXIO mit **Leistung**. Das gilt auch, wenn die lokal gespeicherten Steam-Mindestanforderungen mehr RAM nennen, als das System meldet.
+- Auf ARM64 wählt GALAXIO bei Steam, Dolphin und SuperTuxKart ebenfalls **Leistung**. Bei leichteren Spielen ist **Ausgewogen** möglich. Für automatische Startauflösungen ist die Breite auf dem Pi auf 1280 Pixel begrenzt.
+- Bei ausgewählten leistungsstärkeren PC-Grafikkarten, mindestens sechs CPU-Threads und ausreichend RAM kann GALAXIO **Qualität** wählen. Ansonsten gilt **Ausgewogen**.
 - Am Steam Deck LCD und OLED begrenzt **Automatisch** die Startauflösung unterstützter Spiele auf höchstens 1280 Pixel Breite, wenn ein externer Bildschirm als Hauptanzeige dient. Auf einem Fernseher mit 16:9 sind das 1280 × 720. Du kannst mit **Ausgewogen** oder **Qualität** höhere Auflösungen wählen. Die Bildwiederholrate und das Spieltempo der Emulatoren bleiben unverändert.
-- Die Zielbreiten liegen bei höchstens 1280, 1600 oder 2560 Pixeln. ZOCKO erhält das Seitenverhältnis und berücksichtigt das primäre Display. Ein 1280 × 800 großes Steam-Deck-Display bleibt so bei 1280 × 800. Falls X11 keine Auflösung liefert, verwendet ZOCKO 1280 × 720 als vorsichtige Vorgabe.
+- Die Zielbreiten liegen bei höchstens 1280, 1600 oder 2560 Pixeln. GALAXIO erhält das Seitenverhältnis und berücksichtigt das primäre Display. Ein 1280 × 800 großes Steam-Deck-Display bleibt so bei 1280 × 800. Falls X11 keine Auflösung liefert, verwendet GALAXIO 1280 × 720 als vorsichtige Vorgabe.
 
 Diese Regeln sind Startwerte. Sie messen keine Bildrate im Spiel und garantieren keine bestimmte Leistung. Nur Spiele mit passenden Startoptionen erhalten ein FPS-Ziel. Auf dem Pi oder bei knapper Leistung sind das im Profil **Leistung** höchstens 30 FPS, auf stärkeren PCs bis zu 120. **Ausgewogen** zielt auf bis zu 60 FPS und **Qualität** auf bis zu 120 FPS. Die erkannte Bildwiederholrate begrenzt diese Werte.
 
 ## Pi 5 und Mini-PC mit Intel J3455
 
-ZOCKO verwendet auf dem Pi 5 den vorhandenen Mesa-Treiber mit V3D und lässt Linux den Arbeitsspeicher dynamisch verteilen. Es reserviert keinen festen Speicherblock für die Grafik. Prüfe unter **System → Konsole → Grafik & Leistung**, ob die Hardwarebeschleunigung aktiv ist und wie viele Hertz der Bildschirm anzeigt.
+GALAXIO verwendet auf dem Pi 5 den vorhandenen Mesa-Treiber mit V3D und lässt Linux den Arbeitsspeicher dynamisch verteilen. Es reserviert keinen festen Speicherblock für die Grafik. Prüfe unter **System → Konsole → Grafik & Leistung**, ob die Hardwarebeschleunigung aktiv ist und wie viele Hertz der Bildschirm anzeigt.
 
 Für N64 und PSP prüft **Automatisch** beim Start unter anderem die Grafikbeschleunigung, mindestens vier CPU-Threads und 3 GiB nutzbaren RAM. Beim Pi 5 muss V3D erkennbar sein. Meldet das Gerät weniger als 768 MiB verfügbaren RAM oder mindestens 75 °C CPU-Temperatur, wählen die Emulatorprofile **Leistung**. Die Auswahl bleibt während des Spiels gleich. Bei Aussetzern hilft oft **Leistung** für diesen Titel. Probiere **Qualität** erst aus, wenn eine anspruchsvolle Szene mit gleichmäßigem Bild und sauberem Ton läuft.
 
@@ -40,16 +42,16 @@ Für N64 und PSP prüft **Automatisch** beim Start unter anderem die Grafikbesch
 | SNES mit bsnes | Scharfe Pixel. Qualität rendert Mode-7-Szenen in 2×. |
 | Dreamcast mit Flycast | Je nach Profil 640 × 480, 800 × 600 oder 960 × 720. Auf dem Pi automatisch 640 × 480. |
 | Weitere RetroArch-Kerne und Mednafen | Bei Leistung ganzzahlige Skalierung, bei Ausgewogen scharfes Bild mit beibehaltenem Seitenverhältnis und bei Qualität ein weicherer Filter. Eigene Core-, Modul- und Spielprofile können Vorrang haben. |
-| Steam auf PC und Pi | Bekannte Titel bekommen Startoptionen für Source, Unity, Unreal oder OpenTTD. Für weitere installierte Titel prüft ZOCKO die Steam-Bibliothek auf typische Unity- oder Unreal-Dateien. Ohne eindeutige Zuordnung erscheint eine Empfehlung für die Einstellungen im Spiel. |
+| Steam auf PC und Pi | Bekannte Titel bekommen Startoptionen für Source, Unity, Unreal oder OpenTTD. Für weitere installierte Titel prüft GALAXIO die Steam-Bibliothek auf typische Unity- oder Unreal-Dateien. Ohne eindeutige Zuordnung erscheint eine Empfehlung für die Einstellungen im Spiel. |
 | Windows-EXE über Wine | Virtueller Desktop im eigenen Wine-Profil des Spiels und FPS-Ziel für kompatible DXVK-Versionen. WineD3D nutzt das DXVK-Limit nicht. |
 
-Bei Emulatoren verändert ZOCKO das Spieltempo nicht. Steam, Proton und FEX müssen für den Titel und die Hardware geeignet sein. Spiele können Optionen ignorieren oder ihre eigenen Einstellungen behalten. Die ZOCKO-Auswahl entfernt keine vom Spiel selbst gespeicherten Werte.
+Bei Emulatoren verändert GALAXIO das Spieltempo nicht. Steam, Proton und FEX müssen für den Titel und die Hardware geeignet sein. Spiele können Optionen ignorieren oder ihre eigenen Einstellungen behalten. Die GALAXIO-Auswahl entfernt keine vom Spiel selbst gespeicherten Werte.
 
 ## Technische Hinweise
 
 Die Auswahl pro Spielkennung liegt in `~/.config/zocko/game-graphics.json`. Hardwaredaten, ROM-Pfade, Konten und Startbefehle werden dort nicht gespeichert. Temporäre Emulatoroptionen liegen im privaten Laufzeitverzeichnis der Sitzung. Die Grafikeinrichtung ändert weder den X11-Desktop noch die Systemkonfiguration. Das Spiel selbst kann im Vollbild einen anderen Anzeigemodus verwenden.
 
-Die Erkennung nutzt den aktiven Steam-Client und dessen registrierte Bibliotheken. ZOCKO prüft die App-ID und den Installationsstatus. Bei Unity werden Player-Bibliothek, passendes Programm und Spieldaten benötigt. Bei Unreal werden der Engine-Ordner, eine passende Shipping-Datei und der Datenordner geprüft. Die Suche ist auf 256 Einträge im Installationsordner begrenzt. ZOCKO folgt dort keinen symbolischen Links und startet keine Erkennungsprogramme aus dem Spielordner. Die Kommandozeile verwendet ausschließlich fest hinterlegte Optionen und berechnete Zahlenwerte.
+Die Erkennung nutzt den aktiven Steam-Client und dessen registrierte Bibliotheken. GALAXIO prüft die App-ID und den Installationsstatus. Bei Unity werden Player-Bibliothek, passendes Programm und Spieldaten benötigt. Bei Unreal werden der Engine-Ordner, eine passende Shipping-Datei und der Datenordner geprüft. Die Suche ist auf 256 Einträge im Installationsordner begrenzt. GALAXIO folgt dort keinen symbolischen Links und startet keine Erkennungsprogramme aus dem Spielordner. Die Kommandozeile verwendet ausschließlich fest hinterlegte Optionen und berechnete Zahlenwerte.
 
 Die Umsetzung orientiert sich an [Dolphin 2606a](https://github.com/dolphin-emu/dolphin/blob/2606a/Source/Core/Core/Config/GraphicsSettings.cpp), [PPSSPP 1.19.3](https://github.com/hrydgard/ppsspp/blob/v1.19.3/UI/NativeApp.cpp), [RetroArch](https://github.com/libretro/RetroArch/blob/master/docs/retroarch.6), [Mednafen](https://mednafen.github.io/documentation/mednafen.html), [Steam](https://help.steampowered.com/en/faqs/view/7d01-d2dd-d75e-2955) und [DXVK](https://github.com/doitsujin/dxvk/wiki/Configuration).
 

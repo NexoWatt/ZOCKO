@@ -23,13 +23,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [test, test-ui, test-java]
+        suite: [test, test-java, ui-library, ui-system, ui-party, ui-extra]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Browser für die Menütests
-        if: matrix.suite == 'test-ui'
+        if: startsWith(matrix.suite, 'ui-')
         run: |
           python3 -m venv "$RUNNER_TEMP/galaxio-venv"
           source "$RUNNER_TEMP/galaxio-venv/bin/activate"
@@ -37,4 +37,31 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Tests ohne Freigabeschlüssel
-        run: make -k ${{ matrix.suite }}
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          case "$SUITE" in
+            test|test-java) make "$SUITE" ;;
+            ui-*)
+              make ui
+              case "$SUITE" in
+                ui-library) section=1 ;;
+                ui-system) section=2 ;;
+                ui-party) section=3 ;;
+                ui-extra) section=4 ;;
+              esac
+              make -n test-ui | awk -v target="$section" '
+                /tests\/check_quality.py/ {n=1}
+                /os\/menu\/check_premium.py/ {n=2}
+                /os\/menu\/check_bluetooth.py/ {n=3}
+                n+1==target && !/build.py/ {print}
+              ' > "$RUNNER_TEMP/ui-tests"
+              test -s "$RUNNER_TEMP/ui-tests"
+              failed=0
+              while IFS= read -r line; do
+                echo "::group::$line"
+                bash -eo pipefail -c "$line" </dev/null || { echo "::error::$line"; failed=1; }
+                echo "::endgroup::"
+              done < "$RUNNER_TEMP/ui-tests"
+              exit "$failed" ;;
+          esac
