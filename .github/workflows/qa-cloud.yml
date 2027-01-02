@@ -18,18 +18,24 @@ jobs:
           python3 -B - <<'PY'
           import cloud_news as n, cloud_titles as c, urllib.parse as u, urllib.request as req,json
           from concurrent.futures import ThreadPoolExecutor
-          import http.client as client
           import re
-          for url in ['https://boosteroid.com/sitemap.xml','https://boosteroid.com/','https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K']:
-              for hdr in [{"User-Agent":"ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)"},{"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)"},{"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)","Accept":"text/html"}]:
-                  try:
-                      parsed=u.urlsplit(url)
-                      con=client.HTTPSConnection(parsed.netloc,timeout=6)
-                      con.request("GET", parsed.path, headers=hdr)
-                      resp=con.getresponse()
-                      data=resp.read(600000).decode("utf-8","ignore")
-                      print("INFO",url,hdr,resp.status,resp.getheader('Location','').split('?')[0],len(data),data[data.find('og:image'):data.find('og:image')+135])
-                      if "boosteroid.com" in url:print('FOUND',re.findall(r'https://boosteroid.com/[^<> "\']*(?:blog|news|games)[^<> "\']*',data)[:4])
-                      con.close()
-                  except Exception as e:print("INFO",str(e)[:90])
+          for url in ["https://boosteroid.com/sitemap.xml","https://boosteroid.com/games/","https://boosteroid.com/robots.txt"]:
+              try:
+                  doc=n._get_document(url)
+                  print("BOOST",url,len(doc),sorted(set(re.findall(r'https://boosteroid.com/blog/20\d\d/[^"> <]*',doc)), reverse=True)[:3],re.findall(r'https://[^<>" ]*sitemap[^<>" ]*',doc)[:4])
+              except Exception as e: print('BOOST',url,str(e)[:120])
+          def test(pair):
+              mod,p=pair
+              try:
+                  rows=mod.fetch(p)
+                  print('LIVE',mod.__name__,p,len(rows),sum(bool(g.get("image")) for g in rows),[r.get("name",r.get("title",""))[:28] for r in rows[:2]], [u.urlsplit(g.get("image","")).netloc for g in rows[:1]],flush=True)
+              except Exception as e: print('LIVE',p,str(e)[:150])
+          def cover(pair):
+              k,url=pair
+              try:
+                  with req.urlopen(url,timeout=6) as h: print("COVER",k,h.status,h.headers.get("Content-Type"),h.read(8))
+              except Exception as e:print("COVER",k,str(e)[:80])
+          with ThreadPoolExecutor(4) as pool:
+              list(pool.map(test,[(n,p) for p in n.SOURCES]+[(c,'xbox'),(c,'luna')]))
+              list(pool.map(cover,json.load(open("cloud_covers.json")).items()))
           PY

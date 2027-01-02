@@ -114,7 +114,6 @@ def _get_document(url):
         target = parts.path + ("?" + parts.query if parts.query else "")
         client.request("GET", target, headers={
             "User-Agent": "ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)",
-            "Accept": "text/html, application/rss+xml, application/xml",
             "Accept-Encoding": "identity", "Connection": "close"})
         with client.getresponse() as response:
             if (response.status != 200 or response.getheader("Content-Encoding", "identity") != "identity"
