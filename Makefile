@@ -142,6 +142,7 @@ test: ui
 	python3 -B os/menu/test_cloud_news.py
 	python3 -B os/menu/test_cloud_titles.py
 	node tests/test_artwork.js
+	node tests/test_retro_counts.js
 	node os/menu/test_stream_tab.js
 	node os/menu/test_luna_video.js
 	node os/menu/test_stream_buffer.js

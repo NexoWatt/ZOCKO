@@ -39,7 +39,8 @@ const symbols={
 function ico(name,filled=false){return '<svg aria-hidden="true" class="ico" viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(symbols[name]||symbols.pad)+'</svg>'}
 const {apps:catalog,systems}=window.ZCatalog;
 const profiles=systems;
-const system=id=>id==='zocko'?{id,name:'ZOCKO'}:profiles.find(a=>a.id===id);
+const profilesById=new Map(profiles.map(s=>[s.id,s]));
+const system=id=>id==='zocko'?{id,name:'ZOCKO'}:profilesById.get(id);
 const bundled=window.ZGames.map((a,i)=>({...a,id:'demo:'+a.id,kind:'Offline',available:true,
  bg:['#201760','#053549','#4d1849','#193720'][i],hi:['#694abb','#098eaa','#ce3e88','#648c43'][i]}));
 for(const a of [
@@ -140,7 +141,7 @@ async function refresh(){
     apc.sync();
     await media.sync(response);
     book.sync(response);
-    nativeGames=(response.games||[]).filter(a=>/^rom:[a-f0-9-]{1,48}$/.test(a.id)&&systems.some(s=>s.id===a.system)).map(romStyle);
+    nativeGames=(response.games||[]).filter(a=>/^rom:[a-f0-9-]{1,48}$/.test(a.id)&&profilesById.has(a.system)).map(romStyle);
     clipped=!!response.gamesTruncated;
     if(response.sd){sd=response.sd;trackSD()}
     if(response.platform==='linux'){
@@ -337,12 +338,19 @@ function retroGrid(){
  if(retroPage===4)return center.grid(group,query);
  if(retroPage===3)return discover();
  if(retroPage===1){
-   return profiles.filter(s=>(group==='Alle'||group===s.group)&&visibleText(s.name+' '+s.id+' '+s.ext.join(' '))).map(s=>{
-     const count=retroList().filter(g=>g.system===s.id).length;
+   const matches=profiles.filter(s=>(group==='Alle'||group===s.group)&&visibleText(s.name+' '+s.id+' '+s.ext.join(' ')));
+   if(!matches.length)return '<p class="empty">Kein System gefunden.</p>';
+   const counts=new Map();
+   for(const game of retroList()){
+     const id=game.system;
+     counts.set(id,(counts.get(id)||0)+1);
+   }
+   return matches.map(s=>{
+     const count=counts.get(s.id)||0;
      const found=emulatorChoice(null,s);
      const state=webplay.uses(s.id)?'Im Browser':found?'Bereit':webplay.active()?'Nicht im Browser':insideOnly()?'Nur Katalog':'Einrichten';
-     return '<button class="system-card" data-action="retro:system:'+s.id+'"><small>'+esc(s.group)+'</small><strong>'+esc(s.name)+'</strong><span>'+esc(state)+(count?' · '+count+' Spiele':'')+'</span></button>';
-   }).join('')||'<p class="empty">Kein System gefunden.</p>';
+     return '<button class="system-card" data-action="retro:system:'+s.id+'"><small>'+esc(s.group)+'</small><strong>'+esc(s.name)+'</strong><span>'+esc(state)+(count?' · '+count+(count===1?' Spiel':' Spiele'):'')+'</span></button>';
+   }).join('');
  }
  const games=[...carts,...nativeGames].filter(a=>visibleText(a.name+' '+system(a.system).name));
  const included=query.trim()?[...bundled,...playStationTitles()].filter(a=>visibleText(a.name+' '+system(a.system).name+' '+a.system)):[];

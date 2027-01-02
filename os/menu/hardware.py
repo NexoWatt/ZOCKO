@@ -36,12 +36,16 @@ def _cpu_model(model):
         return "Arm Cortex-A76"
 
 
-def intel_compact():
-    """Only known low-power Apollo/Gemini Lake Celerons. No GL probe at boot."""
-    return os.uname().machine == "x86_64" and bool(re.search(
+def _intel_model(cpu):
+    return bool(re.search(
         r"\bIntel(?:\(R\)|®)?\s+Celeron(?:\(R\)|®)?\s+(?:CPU\s+)?"
         r"(?:J3355|J3455|N3350|N3450|J4005|J4105|J4115|J4125|N4000|N4020|N4100|N4120)\b",
-        _cpu_model("") or "", re.I))
+        cpu or "", re.I))
+
+
+def intel_compact():
+    """Only known low-power Apollo/Gemini Lake Celerons. No GL probe at boot."""
+    return os.uname().machine == "x86_64" and _intel_model(_cpu_model(""))
 
 
 def _render_nodes():
@@ -97,15 +101,13 @@ def local_limit():
     return 0
 
 
-def _profile_inputs(result):
-    nodes = _render_nodes()
-    driver, _ = pc_adapter(nodes)
+def _profile_inputs(result, render_count, driver, intel):
     ready = ((result.get("accelerated") is True or bool(result.get("vulkan")))
              and result.get("accelerated") is not False and
              not SOFTWARE.search(result.get("renderer") or result.get("vulkan") or ""))
     compact = (device_profile.pc_compact(driver, result["ramTotal"], result["cores"])
-               or (driver == "i915" and intel_compact()))
-    result.update(renderCount=len(nodes), compactGPU=compact, gpuReady=bool(ready))
+               or (driver == "i915" and intel))
+    result.update(renderCount=render_count, compactGPU=compact, gpuReady=bool(ready))
 
 
 _va_lock = threading.Lock()
@@ -196,6 +198,10 @@ def _load():
     """Aggregate utilization since the last recent sample, without waiting."""
     global _previous
     with _cpu_lock:
+        # Concurrent consumers share the existing 100 ms sample window.
+        old = _previous
+        if old and time.monotonic() - old[0] < 0.1:
+            return old[3]
         try:
             with (PROC / "stat").open() as counters:
                 parts = counters.readline(512).split()
@@ -208,9 +214,6 @@ def _load():
         total = sum(values)
         idle = values[3] + values[4]
         now = time.monotonic()
-        old = _previous
-        if old and now - old[0] < 0.1:
-            return old[3]
         load = None
         if old and now - old[0] <= 10 and total > old[1]:
             ticks = total - old[1]
@@ -302,8 +305,14 @@ def request(data):
             # Only on opening the panel. Game launches probe their own mode
             # and the periodic CPU/RAM samples must not spawn X11 clients.
             result["display"] = _display()
-            if intel_compact():
-                result["intelH264"] = va_h264(intel_render())
+        # Share only within this request. Recheck drivers and device access
+        # on the next call, even when the graphics probe is still cached.
+        intel = arch == "x86_64" and _intel_model(result["cpuModel"])
+        nodes = _render_nodes()
+        driver, node = pc_adapter(nodes)
+        if "display" in data:
+            if intel:
+                result["intelH264"] = va_h264(node if driver == "i915" else None)
             if arch == "aarch64" and model.startswith("Raspberry Pi 5"):
                 try:
                     import pi_start
@@ -314,11 +323,10 @@ def request(data):
     total, available = _memory()
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
     if data["action"] == "hardware":
-        _profile_inputs(result)
+        _profile_inputs(result, len(nodes), driver, intel)
         if "display" in data:
             import hardware_manager
-            intel = "intelH264" in result
-            manager = hardware_manager.inventory(arch, model, sys=SYS)
+            manager = hardware_manager.inventory(arch, model, sys=SYS, render_nodes=nodes)
             profile, reason = device_profile.automatic(result)
             hd = (result["compactGPU"] or intel or model.startswith("Raspberry Pi 5")
                   or model in ("Steam Deck LCD", "Steam Deck OLED"))
@@ -327,7 +335,7 @@ def request(data):
                            reason=reason, cloudTarget="720p · Ziel 60 FPS" if hd else "Anbietervorgabe")
             if intel:
                 manager.update(videoH264=result["intelH264"])
-            elif (adapter := pc_adapter())[1]:
-                manager.update(videoDriver=adapter[0], videoH264=va_h264(adapter[1]))
+            elif node:
+                manager.update(videoDriver=driver, videoH264=va_h264(node))
             result["hardwareManager"] = manager
     return result
