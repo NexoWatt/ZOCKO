@@ -347,7 +347,7 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.54 · AK1 und Raspberry Pi 5**\n\n"
-           "- **HDMI am AK1** · Fehlt ein bestätigter HDMI-Ausgang, prüft ZOCKO beim Intel-Audiocontroller zusätzlich die Stereoformate des Fernsehers. Unter **System → Geräte → Tonausgabe → Neu suchen** kannst du den Ausgang auswählen und den Testton abspielen. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.54/os/HARDWARE-MANAGER.md)\n"
+           "- **HDMI am AK1** · Bleibt HDMI stumm, wähle unter **System → Geräte → Tonausgabe → Neu suchen** die Option **Intel Stereo (48 kHz)**, wenn dein Fernseher sie unterstützt. Der neue Testton prüft beide Kanäle gemeinsam und einzeln. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.54/os/HARDWARE-MANAGER.md)\n"
            "- **Menü** · Bei unveränderten Geräten bleibt die Controller-Zuordnung erhalten. Tasten und Sticks werden weiter bei jeder Abfrage gelesen. Die Retro-Übersicht zählt alle Spiele in einem Durchlauf.\n"
            "- **Hardwareanzeige** · ZOCKO vermeidet doppelte CPU- und Grafikabfragen. Temperatur und freier Arbeitsspeicher werden weiterhin aktuell erfasst.\n"
            "- **Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Tonausgabe wurde mit simulierten Anschlüssen getestet. Ein Hörtest am physischen AK1 steht aus.\n"
