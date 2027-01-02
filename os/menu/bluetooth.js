@@ -21,7 +21,7 @@ const osInputs=(()=>{
  const trustHere=d=>d.connected&&d.kind==='pad'&&d.bonded===true&&d.trusted===false;
  const ps4=d=>d?.kind==='pad'&&/acegamer|dualshock ?4|ps[- ]?4|^wireless controller$/i.test(d.name||'');
  const pairingTip='PS4 / ACEGAMER · Bei ausgeschaltetem Pad SHARE + PS (bzw. SHARE + Home) bis zum schnellen Blinken halten.';
- const detachTip='Trenne dieses Pad am bisherigen Gerät (z. B. AK1).';
+ const detachTip='Wähle am bisherigen Gerät (z. B. AK1) nur bei diesem Pad „Trennen“.';
  const canRescan=(data,d)=>d?.kind==='pad'&&d.paired&&!d.connected&&!d.playerId&&!d.temporary&&
    d.autoLink!=='wired'&&data.powered&&!data.busy&&(!data.usbReady||data.scanning);
  function automatic(d,details=false){
@@ -32,7 +32,7 @@ const osInputs=(()=>{
       const who=Object.hasOwn(by,d.linkReason)?by[d.linkReason]:'Grund unbekannt';
       return details?'Die Verbindung hielt nur kurz. '+who+'. ZOCKO versucht es erneut. Lass das Pad eingeschaltet.':'Kurz verbunden · '+who;
     }
-    case 'auth':return details?'Kopplung abgewiesen. Prüfe, ob das Pad noch mit einem anderen Gerät verbunden ist.':'Kopplung abgewiesen';
+    case 'auth':return details?'Die gespeicherte Kopplung wurde abgewiesen.':'Kopplung abgewiesen';
     case 'permission':return details?'Wähle „Verbinden“, um dein eigenes Pad für die automatische Verbindung freizugeben.':'Freigabe fehlt';
     case 'paused':return details?'Die Automatik pausiert nach dem Trennen. Wähle „Verbinden“, um sie fortzusetzen.':'Automatik pausiert';
     case 'wired':return details?'Dieses Pad ist über USB aktiv. Ziehe das Kabel ab und schalte das Pad ein.':'Über USB aktiv';
@@ -356,7 +356,7 @@ const osInputs=(()=>{
      pair||d.temporary?'':d.paired?button('connect','Verbinden',scan?'plain':'main'):button('pair','Koppeln','main'))+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
-    (s.forget==='rescan'?'Nur die Kopplung dieses Pads auf dieser Konsole löschen? Die Suche startet ohne automatische Kopplung.':
+    (s.forget==='rescan'?'Nur die Kopplung dieses Pads auf dieser Konsole löschen? Nach der Suche wählst du dein Pad selbst aus.':
      s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      trust?'Kopplung gespeichert. Gib nur dein eigenes Pad für die automatische Verbindung frei. Die aktuelle Verbindung bleibt bestehen.':
      pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.'+
@@ -367,8 +367,9 @@ const osInputs=(()=>{
        ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?(automatic(d,true)||'Dieses Gerät ist bereits gekoppelt.'):unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
-    '</p>'+(!s.forget&&rescan?'<p>'+ (d.autoLink==='auth'?'':'Falls „Verbinden“ scheitert, starte die Kopplung neu. ')+
-      detachTip+' Wähle „Kopplung entfernen“ und dann „Entfernen und suchen“.</p>':'')+
+    '</p>'+(!s.forget&&rescan&&(d.autoLink==='auth'||ps4(d))?
+      '<p>'+(d.autoLink==='auth'?'':'Falls „Verbinden“ scheitert, starte die Kopplung neu. ')+
+      detachTip+' Wähle hier „Kopplung entfernen“ und dann „Entfernen und suchen“.</p>':'')+
     (!s.forget&&ps4(d)&&(pair||!d.paired||partial)?'<p>'+detachTip+' '+pairingTip+'</p>':'')+
     '<div>'+button('cancel','Zurück')+actions+'</div></section>';
  }
@@ -416,7 +417,7 @@ const osInputs=(()=>{
    let message=s.error||data.message||(data.pairError?'Kopplung fehlgeschlagen.':data.busy?'Verbindung wird hergestellt …':'');
    if(!data.scanning)s.rescanId=null;
    if(!s.error&&s.screen==='overview'&&!data.busy){
-     if(data.pairError&&s.ps4Pair)message+=' '+detachTip+' '+pairingTip+' Wähle „Geräte suchen“.';
+     if(data.pairError&&s.ps4Pair)message+=' Pad am bisherigen Gerät trennen, SHARE + PS bis zum schnellen Blinken halten und „Geräte suchen“ wählen.';
      else if(s.rescanId)message='Kopplung gelöscht. '+(s.ps4Pair?pairingTip:'Aktiviere den Kopplungsmodus am Pad.')+
        ' Wähle das Pad mit der Adresse '+s.rescanId+' und dann „Koppeln“.';
    }
@@ -470,7 +471,7 @@ const osInputs=(()=>{
      if(cmd!=='status'||data.prompt||performance.now()>=s.errorUntil)s.error='';
    }
    if(rescan&&data?.ok&&data.powered&&!data.busy&&!data.prompt&&
-      data.devices?.every(d=>d.id!==payload.id||!d.paired&&!d.connected)){
+      data.devices?.every(d=>d.id!==payload.id||(!d.paired||d.temporary)&&!d.connected)){
      s.rescanId=payload.id;s.device=null;s.forget=false;s.guide=null;
      return request(s,'scan');
    }
@@ -528,9 +529,9 @@ const osInputs=(()=>{
      s.ps4Pair=ps4(d);
      return request(s,'forget',{id:d.id},true);
    }
-   if(cmd==='trust'&&s.device&&!s.forget&&s.data?.devices?.some(d=>d.id===s.device&&trustHere(d)))
+   if(cmd==='trust'&&d&&!s.forget&&trustHere(d))
      return request(s,cmd,{id:s.device});
-   if(cmd==='relink'&&s.device&&!s.forget&&s.data?.devices?.some(d=>d.id===s.device&&waiting(d)&&d.canRelink))
+   if(cmd==='relink'&&d&&!s.forget&&waiting(d)&&d.canRelink)
      return request(s,cmd,{id:s.device});
    if(s.device&&(['connect','disconnect','pair'].includes(cmd)||cmd==='forget'&&s.forget)){
      if(cmd==='pair')s.ps4Pair=ps4(d);

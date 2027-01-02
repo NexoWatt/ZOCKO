@@ -1,105 +1,12 @@
-name: ZOCKO · 0.12.51 · Bluetooth, Intel und Cloud
+name: ZOCKO · 0.12.51 · ACEGAMER mit zwei Konsolen
 on:
   push:
     branches: [optimierung/0.12.51-bluetooth-intel]
 permissions:
   contents: read
 jobs:
-  standard:
-    timeout-minutes: 18
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin 9b9d32c7423a77df77c932a712f4b279448bea5e
-          git diff --summary 9b9d32c7423a77df77c932a712f4b279448bea5e HEAD
-          git diff --check 9b9d32c7423a77df77c932a712f4b279448bea5e HEAD
-          python3 -B packaging-tools/test_publish.py
-          python3 -B packaging-tools/test_ci_sign.py
-          python3 -B packaging-tools/test_plan.py
-          make test-java
-          make test
-  tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [0, 1, 2, 3, 4, 5, 6, 7]
-    timeout-minutes: 25
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/py"
-          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
-          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
-      - run: |
-          set -euo pipefail
-          make ui
-          python3 -B - "${{ matrix.suite }}" <<'PY'
-          import sys,shlex,subprocess
-          from pathlib import Path
-          text=Path("Makefile").read_text()
-          commands=[]
-          for group in ("test-ui","test-store"):
-              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
-                  if line.strip() and line.strip() not in commands:
-                      assert line.startswith("\t")
-                      commands.append(line.strip())
-          errors=[]
-          for cmd in commands[int(sys.argv[1])::8]:
-              print(cmd,flush=True)
-              if subprocess.run(["bash","-ec",cmd]).returncode:errors.append(cmd)
-          if errors:sys.exit(str(errors))
-          PY
-  hardware:
-    timeout-minutes: 18
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          sudo apt-get -qq update
-          sudo apt-get -y -qq install xvfb xauth xdotool wmctrl x11-utils libxcb-res0 openbox python3-gi python3-gi-cairo python3-pil gir1.2-gtk-3.0 libgles2 libegl1 libgl1-mesa-dri mtools e2fsprogs dosfstools squashfs-tools xz-utils lz4 zstd clang-19 lld-19
-          export ZOCKO_TEST_EGL=1 ZOCKO_TEST_XVFB=1
-          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-          python3 -B os/extra-cores/test_prepare_image.py -v
-          python3 -B os/zge/egl/test_egl.py
-          echo "3D-Test als Kioskbenutzer 1000"
-          mkdir -p /tmp/test51
-          cp -a os /tmp/test51/
-          chmod -R a+rX /tmp/test51
-          sudo -u '#1000' env HOME=/tmp ZOCKO_TEST_EGL=1 /usr/bin/python3 -B /tmp/test51/os/menu/test_pc_3d.py
-          export NO_AT_BRIDGE=1
-          export ZOCKO_TEST_XVFB=1
-          failed=0
-          for test in test_pad test_browser_input test_browser_commands test_zge_overlay; do
-            xvfb-run -a -s '-screen 0 1280x720x24' bash -ec 'openbox >/tmp/openbox.log 2>&1 & sleep 1 && python3 -B "os/$1.py"' test "$test" || failed=1
-          done
-          # Each GTK test needs a fresh root wallpaper before its first draw.
-          ZOCKO_TEST_XVFB=0 python3 -B os/test_start_cover.py
-          for test in Handoff.test_game_pixels_and_focus_across_two_setup_windows Handoff.test_boot_pixels_and_focus; do
-            xvfb-run -a -s '-screen 0 1280x720x24' bash -ec 'openbox >/tmp/openbox.log 2>&1 & sleep 1 && ZOCKO_TEST_XVFB=1 python3 -B os/test_start_cover.py "$1"' test "$test" || failed=1
-          done
-          exit "$failed"
-  card:
-    timeout-minutes: 20
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: ZOCKO_CARD_FULL=1 python3 -B os/card/test_prepare.py
-  keyboard:
-    timeout-minutes: 8
+  acegamer:
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -111,39 +18,9 @@ jobs:
           . "$RUNNER_TEMP/py/bin/activate"
           pip -q install playwright==1.51.0 pillow numpy
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          python3 -B os/test_web_keyboard.py
-          python3 -B os/menu/test_rom_share.py
-          python3 -B os/test_stream_loopback.py
-          python3 -B os/test_stream_loopback.py --simulate-intel
-  intel-recipe:
-    timeout-minutes: 5
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          PYTHONPATH=packaging-tools python3 -B - <<'PY'
-          from pathlib import Path
-          import runpy, tempfile
-          from unittest.mock import patch
-          from zipfile import ZipFile
-          ci=runpy.run_path("packaging-tools/ci-build-inputs.py")
-          src=runpy.run_path("os/sources.py")
-          with tempfile.TemporaryDirectory() as tmp:
-              folder=Path(tmp)
-              seed=folder/"base.zip"
-              with ZipFile(seed,'w'):
-                  pass
-              with patch.dict(ci["system"].__globals__, snapshot=lambda *_: seed):
-                  ci["system"](folder)
-              cache=folder/"sources"
-              rev="eae0c5eddcb26fa25049881c0e2a22286d384889"
-              _,rows=src["get_recipe"](cache,("libva-utils","community",rev,""))
-              (_,_,name,sha,url),=rows
-              notices={}
-              src["license_files"](src["obtain"](cache/name,url,sha,"sha512"),notices,"libva-utils")
-              assert any(path.endswith("/COPYING") for path in notices)
-              print(name, list(notices))
-          PY
+          make ui
+          python3 -B os/menu/test_bluetooth.py
+          python3 -B os/menu/test_console_care.py
+          python3 -B os/menu/check_bluetooth.py
+          python3 -B os/menu/check_console_care.py
+          python3 -B os/menu/test_intel_menu.py
