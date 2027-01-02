@@ -664,6 +664,11 @@ const osSystem=(()=>{
      const pi5=data.model?.startsWith('Raspberry Pi 5');
      const vk=data.vulkan?['Vulkan',data.vulkanVersion].filter(Boolean).join(' '):'Vulkan';
      const driver=[data.vulkan,data.vulkanDriver].filter(Boolean).join(' · ');
+     const manager=data.hardwareManager;
+     const drivers=manager?item('Empfohlenes Profil',manager.recommendedProfile+' · Cloud '+manager.cloudTarget)+
+       (manager.devices||[]).map(d=>item(d.kind+' · '+d.vendor,(d.driver||'Kein Treiber')+' · '+d.status+
+         (d.count>1?' ×'+d.count:'')+(d.missing.length?' · '+d.missing.join(', '):''))).join('')+
+       item('Treiberupdates',manager.updateMethod+(manager.packageInventory?'':' · Paketbestand nicht lesbar')):'';
      const screen='<div id="os-hardware"><div class="os-board"><b>'+esc(data.model||hub.profile().model||'ZOCKO')+'</b>'+
        '<span class="os-live">Live</span></div><div class="os-meters">'+
        '<div>CPU<strong class="os-cpu"></strong><progress class="os-load" max="100"></progress></div>'+
@@ -672,7 +677,7 @@ const osSystem=(()=>{
        '<dl>'+item('Bildausgabe',output)+item('Prozessor',cpu)+item('OpenGL · '+accel,data.renderer)+item(vk,driver||'Keine Hardware bestätigt')+
        (Object.hasOwn(data,'intelH264')?item('Intel · VA-API',data.intelH264===true?'H.264-Dekodierung verfügbar':
           data.intelH264===false?'Kein H.264-Decoder gemeldet':'Treiberprüfung ohne Ergebnis'):'')+
-       (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+
+       drivers+(pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+
        (pi5&&data.startInfo?item('Dieser Start',data.startInfo.current)+item('Zuletzt erfasst',data.startInfo.previous):'')+'</dl>'+
        (pi5&&data.startInfo?'<p>Startversuche vor dem Laden von ZOCKO bleiben unsichtbar.</p>':'')+
        (lowRefresh?'<p>Für flüssigere Bewegungen 60 Hz wählen, falls verfügbar.</p>':'')+

@@ -265,5 +265,8 @@ def request(data):
                 else:
                     result["startInfo"] = pi_start.report(PROC)
     total, available = _memory()
+    if data["action"] == "hardware" and "display" in data:
+        import hardware_manager
+        result["hardwareManager"] = hardware_manager.inventory(arch, model, total, intel_compact(), sys=SYS)
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
     return result

@@ -6,6 +6,7 @@ dir=$(cd "$(dirname "$0")" && pwd)
 cache=$(realpath -m "${1:?build directory required}")
 mkdir -p "$cache"
 cd "$dir/.."
+python3 -B "$dir/menu/test_hardware_manager.py"
 python3 -B "$dir/retro-runtime/test_runtime.py"
 python3 -B "$dir/zge/game/test_build.py"
 python3 -B "$dir/intro/test_boot.py"
