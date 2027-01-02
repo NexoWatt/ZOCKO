@@ -98,11 +98,13 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.53', True, fallback=True)
-    assert 'Ohne JavaScript siehst du die Beta 0.12.53' in nojs.locator('noscript').text_content()
-    assert nojs.locator(f'#neu a[href="{REPO}/tag/v0.12.53"]').count() == 1
+    check(nojs, '0.12.54', True, fallback=True)
+    assert 'Ohne JavaScript siehst du die Beta 0.12.54' in nojs.locator('noscript').text_content()
+    assert nojs.locator(f'#neu a[href="{REPO}/tag/v0.12.54"]').count() == 1
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
+    assert all(term in nojs.locator('#intel-mini-pc').text_content() for term in ('Intel Stereo (48 kHz)', 'Treiber & Fehlerbericht'))
+    assert 'Beta-Update 0.12.54' in nojs.locator('#ak1-hilfe').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
     assert 'Kipu & Taro 1.7.0' in news and 'Store → Kostenlose Spiele → Kipu & Taro → Aktualisieren' in news
     assert 'abgebrochenen Update-Download' in nojs.locator('#online').text_content()
@@ -322,7 +324,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.53', True, fallback=True)
+    check(page, '0.12.54', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
