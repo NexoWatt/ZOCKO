@@ -1068,7 +1068,9 @@ def player_request(data):
 
 def request(data):
     result = _dispatch_kiosk(data)
-    if type(data) is dict and isinstance(result,dict) and result.get("ok") is False:
+    # BlueZ reports Pair errors asynchronously. A successful status request
+    # may be the first place the menu learns the outcome of an earlier Pair.
+    if type(data) is dict and isinstance(result,dict) and (result.get("ok") is False or "pairError" in result):
         with contextlib.suppress(ImportError, OSError, ValueError):
             import console_report
             console_report.observe(data.get("action"), result)

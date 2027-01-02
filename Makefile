@@ -295,14 +295,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.50.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.51.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.50_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.51_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.50.zip --verify
+	python3 dist/ZOCKO-0.12.51.zip --verify

@@ -19,6 +19,11 @@ const osInputs=(()=>{
  // gone away. Only the service can tell us when it is safe to pair again.
  const pairHere=d=>d.canPair===true||waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
  const trustHere=d=>d.connected&&d.kind==='pad'&&d.bonded===true&&d.trusted===false;
+ const ps4=d=>d?.kind==='pad'&&/acegamer|dualshock ?4|ps[- ]?4|^wireless controller$/i.test(d.name||'');
+ const pairingTip='PS4 / ACEGAMER · Bei ausgeschaltetem Pad SHARE + PS (bzw. SHARE + Home) bis zum schnellen Blinken halten.';
+ const detachTip='Trenne dieses Pad am bisherigen Gerät (z. B. AK1).';
+ const canRescan=(data,d)=>d?.kind==='pad'&&d.paired&&!d.connected&&!d.playerId&&!d.temporary&&
+   d.autoLink!=='wired'&&data.powered&&!data.busy&&(!data.usbReady||data.scanning);
  function automatic(d,details=false){
    if(d.connected||d.kind!=='pad'||!d.paired||d.temporary)return '';
    switch(d.autoLink){
@@ -27,7 +32,7 @@ const osInputs=(()=>{
       const who=Object.hasOwn(by,d.linkReason)?by[d.linkReason]:'Grund unbekannt';
       return details?'Die Verbindung hielt nur kurz. '+who+'. ZOCKO versucht es erneut. Lass das Pad eingeschaltet.':'Kurz verbunden · '+who;
     }
-    case 'auth':return details?'Kopplung abgewiesen. Prüfe den Modus am Pad und wähle „Verbinden“.':'Kopplung abgewiesen';
+    case 'auth':return details?'Kopplung abgewiesen. Prüfe, ob das Pad noch mit einem anderen Gerät verbunden ist.':'Kopplung abgewiesen';
     case 'permission':return details?'Wähle „Verbinden“, um dein eigenes Pad für die automatische Verbindung freizugeben.':'Freigabe fehlt';
     case 'paused':return details?'Die Automatik pausiert nach dem Trennen. Wähle „Verbinden“, um sie fortzusetzen.':'Automatik pausiert';
     case 'wired':return details?'Dieses Pad ist über USB aktiv. Ziehe das Kabel ab und schalte das Pad ein.':'Über USB aktiv';
@@ -113,6 +118,13 @@ const osInputs=(()=>{
      button('done',(first?'Weiter zu ZOCKO':'Zurück zu System')+ico('arrow'),'main')+'</div></section>';
    const s=current={first,root:$('#bt-panel'),body:$('#bt-body'),data:null,seq:0,waiting:false,writing:false,
      device:null,forget:false,guide:null,order:[],activity:new Map(),events:new AbortController()};
+   // The gamepad and Enter activate the selection via click(). A second
+   // press when the prompt appears must not immediately reject it. Direct
+   // pointer clicks and an explicit Back still work without a delay.
+   s.root.addEventListener('click',e=>{
+     if(!e.isTrusted&&e.target.closest('[data-action="os:bt:reject"]')&&performance.now()<s.rejectAfter)
+       e.stopPropagation();
+   },{signal:s.events.signal});
    const activity=kind=>s.activity.set(kind,performance.now()+1400);
    const options={signal:s.events.signal,capture:true,passive:true};
    document.addEventListener('keydown',()=>activity('keyboard'),options);
@@ -323,7 +335,7 @@ const osInputs=(()=>{
       (data.usbReady?'<p class="bt-on">USB-Kopplung bereit. Schließe den Controller bei Bedarf erneut an und bestätige die Anfrage.</p>'+
          (!data.scanning&&!data.busy?button('stop','USB-Kopplung beenden'):''):button('usb','USB-Kopplung starten')):'')+
     '</section><section><h3>'+icon('radio')+' Bluetooth</h3>'+
-    '<p>Schon gekoppelt? Normal einschalten. Nur zum Koppeln bis zum Blinken halten. PS4 / ACEGAMER · SHARE + PS bzw. SHARE + Home, DualSense · Create + PS, Xbox · Kopplungstaste.</p>'+
+    '<p>Schon gekoppelt? Normal einschalten. Zum Koppeln das Pad am bisherigen Gerät trennen. '+pairingTip+' DualSense · Create + PS, Xbox · Kopplungstaste.</p>'+
     status+scan+'<div class="bt-guides">'+button('joy',icon('joy')+'Joy-Con','bt-help')+
     button('wii',icon('wii')+'Wii Remote + Nunchuk','bt-help')+
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
@@ -334,7 +346,9 @@ const osInputs=(()=>{
    const trust=trustHere(d);
    const partial=d.kind==='pad'&&!d.connected&&d.paired&&d.bonded===false;
    const scan=partial&&!pair&&s.data.powered&&!s.data.busy&&!s.data.scanning;
-   const actions=s.forget?button('forget','Kopplung entfernen'):
+   const rescan=canRescan(s.data,d);
+   const actions=s.forget?(s.forget==='rescan'?
+     button('forget-scan','Entfernen und suchen')+button('forget','Nur entfernen'):button('forget','Kopplung entfernen')):
     (trust?button('trust','Pad freigeben','main'):
      retry?(d.canRelink?button('relink','Pad neu verbinden','main'):button('connect','Eingabe verbinden','main')):
      pair?button('pair','Jetzt koppeln','main'):scan?button('scan','Geräte suchen','main'):'')+
@@ -342,7 +356,8 @@ const osInputs=(()=>{
      pair||d.temporary?'':d.paired?button('connect','Verbinden',scan?'plain':'main'):button('pair','Koppeln','main'))+
     (d.paired?button('ask','Kopplung entfernen'):'');
    return '<section class="bt-question"><h3 dir="auto">'+caption(d)+'</h3><p>'+esc(d.id)+'</p><p>'+
-    (s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
+    (s.forget==='rescan'?'Nur die Kopplung dieses Pads auf dieser Konsole löschen? Die Suche startet ohne automatische Kopplung.':
+     s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      trust?'Kopplung gespeichert. Gib nur dein eigenes Pad für die automatische Verbindung frei. Die aktuelle Verbindung bleibt bestehen.':
      pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.'+
        (d.restartPair?' ZOCKO baut die vorübergehende Verbindung zu diesem Pad kurz neu auf.':''):
@@ -352,7 +367,10 @@ const osInputs=(()=>{
        ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?(automatic(d,true)||'Dieses Gerät ist bereits gekoppelt.'):unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
-    '</p><div>'+button('cancel','Zurück')+actions+'</div></section>';
+    '</p>'+(!s.forget&&rescan?'<p>'+ (d.autoLink==='auth'?'':'Falls „Verbinden“ scheitert, starte die Kopplung neu. ')+
+      detachTip+' Wähle „Kopplung entfernen“ und dann „Entfernen und suchen“.</p>':'')+
+    (!s.forget&&ps4(d)&&(pair||!d.paired||partial)?'<p>'+detachTip+' '+pairingTip+'</p>':'')+
+    '<div>'+button('cancel','Zurück')+actions+'</div></section>';
  }
  function pairing(data){
    const d=data.devices?.find(d=>d.id===data.pairingId);
@@ -370,7 +388,8 @@ const osInputs=(()=>{
     !accept?'Unlesbare Kopplungsanfrage. Brich ab und starte die Kopplung erneut.':
     pad?'Vergleiche den Code, falls das Pad ihn anzeigt. Ohne Anzeige nur bestätigen, wenn du dein eigenes Pad gerade zum Koppeln ausgewählt hast.':
     valid?'Stimmt der Code auf beiden Geräten überein?':'Erkennst du dieses Gerät und möchtest es koppeln?';
-   return '<section class="bt-question"><h3 dir="auto">'+caption(prompt)+'</h3><p>'+info+'</p>'+
+   return '<section class="bt-question"><h3 dir="auto">'+caption(prompt)+'</h3><p>'+info+
+    (accept?' Zum Bestätigen nach rechts wechseln und A drücken.':'')+'</p>'+
     (valid?'<strong class="bt-code">'+code+'</strong>':'')+'<div>'+
     button('reject',display?'Abbrechen':'Ablehnen')+
     (accept?button('accept',valid&&!pad?'Code stimmt überein':'Kopplung bestätigen','main'):'')+'</div></section>';
@@ -381,6 +400,8 @@ const osInputs=(()=>{
    const d=(data.devices||[]).find(d=>d.id===s.device);
    const pairingId=data.busy&&data.pairingId;
    if(!d||prompt||pairingId){s.device=null;s.forget=false}
+   // A saved pad may reconnect over Bluetooth or USB during confirmation.
+   if(s.forget==='rescan'&&!canRescan(data,d))s.forget=false;
    if(pairingId)s.pairingId=pairingId;
    else if(s.pairingId&&!prompt){
      const target=data.devices?.find(d=>d.id===s.pairingId);
@@ -390,8 +411,15 @@ const osInputs=(()=>{
    if(s.player&&!osPlayers.players().some(p=>p.id===s.player))s.player=null;
    const previous=s.screen;
    s.screen=prompt?'prompt:'+prompt.token:pairingId?'pairing:'+pairingId:d?'device:'+d.id+':'+s.forget:(s.guide==='players'&&s.player?'select:'+s.player:s.guide)||'overview';
+   if(prompt&&previous!==s.screen)s.rejectAfter=performance.now()+600;
    const html=prompt?passkey(prompt):pairingId?pairing(data):d?confirmation(s,d):overview(s,data);
-   const message=s.error||data.message||(data.pairError?'Kopplung fehlgeschlagen.':data.busy?'Verbindung wird hergestellt …':'');
+   let message=s.error||data.message||(data.pairError?'Kopplung fehlgeschlagen.':data.busy?'Verbindung wird hergestellt …':'');
+   if(!data.scanning)s.rescanId=null;
+   if(!s.error&&s.screen==='overview'&&!data.busy){
+     if(data.pairError&&s.ps4Pair)message+=' '+detachTip+' '+pairingTip+' Wähle „Geräte suchen“.';
+     else if(s.rescanId)message='Kopplung gelöscht. '+(s.ps4Pair?pairingTip:'Aktiviere den Kopplungsmodus am Pad.')+
+       ' Wähle das Pad mit der Adresse '+s.rescanId+' und dann „Koppeln“.';
+   }
    // Async completion often arrives while the last controller in a long
    // discovery list is selected. Keep the result outside that scroll area.
    const feedback=message?'<p class="bt-message'+(s.error||data.pairError?' bt-error':'')+'">'+esc(message)+'</p>':'';
@@ -422,7 +450,7 @@ const osInputs=(()=>{
    if(previous==='overview'&&s.screen===s.guide)s.body.scrollTop=0;
    else if(previous&&item.closest('#bt-body'))item.scrollIntoView({block:'nearest'});
  }
- async function request(s,cmd,payload={}){
+ async function request(s,cmd,payload={},rescan=false){
    if(current!==s||s.writing)return;
    const seq=++s.seq;
    s.waiting=true;s.writing=cmd!=='status';
@@ -435,11 +463,16 @@ const osInputs=(()=>{
    if(!data?.ok){
      s.error=data?.error||'Bluetooth-Dienst nicht erreichbar. USB-Geräte kannst du weiterhin nutzen.';
      s.errorUntil=performance.now()+5000;
-     if(cmd!=='real-wii')s.data={available:false,powered:false,devices:[],inputs:s.data?.inputs||[]};
+     if(cmd!=='real-wii'&&cmd!=='forget')s.data={available:false,powered:false,devices:[],inputs:s.data?.inputs||[]};
    }else{
      if(cmd!=='real-wii')s.data=data;
      // Keep a failed operation readable across successful background polls.
      if(cmd!=='status'||data.prompt||performance.now()>=s.errorUntil)s.error='';
+   }
+   if(rescan&&data?.ok&&data.powered&&!data.busy&&!data.prompt&&
+      data.devices?.every(d=>d.id!==payload.id||!d.paired&&!d.connected)){
+     s.rescanId=payload.id;s.device=null;s.forget=false;s.guide=null;
+     return request(s,'scan');
    }
    const previous=s.device;
    // A selected temporary record can become eligible while searching. Keep
@@ -489,12 +522,18 @@ const osInputs=(()=>{
      if(!s.forget)s.device=null;
      s.forget=false;return renderPanel(s,s.device?null:'os:bt:device:'+id);
    }
-   if(cmd==='ask'&&s.device){s.forget=true;return renderPanel(s)}
+   const d=s.data?.devices?.find(d=>d.id===s.device);
+   if(cmd==='ask'&&d?.paired){s.forget=canRescan(s.data,d)?'rescan':true;return renderPanel(s)}
+   if(cmd==='forget-scan'&&s.forget==='rescan'&&canRescan(s.data,d)){
+     s.ps4Pair=ps4(d);
+     return request(s,'forget',{id:d.id},true);
+   }
    if(cmd==='trust'&&s.device&&!s.forget&&s.data?.devices?.some(d=>d.id===s.device&&trustHere(d)))
      return request(s,cmd,{id:s.device});
    if(cmd==='relink'&&s.device&&!s.forget&&s.data?.devices?.some(d=>d.id===s.device&&waiting(d)&&d.canRelink))
      return request(s,cmd,{id:s.device});
    if(s.device&&(['connect','disconnect','pair'].includes(cmd)||cmd==='forget'&&s.forget)){
+     if(cmd==='pair')s.ps4Pair=ps4(d);
      return request(s,cmd,{id:s.device});
    }
    if(['enable','scan','usb','stop'].includes(cmd))return request(s,cmd);

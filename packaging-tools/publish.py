@@ -346,14 +346,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.12.50 · PC und Raspberry Pi 5**\n\n"
+        + ("\n\n**ZOCKO OS 0.12.51 · PC und Raspberry Pi 5**\n\n"
+           "- **Bluetooth** · Nach dem Wechsel zwischen AK1 und Pi 5 lässt sich der alte Controller-Eintrag gezielt entfernen und die Suche neu starten. Veraltete Verbindungsversuche blockieren die neue Kopplung nicht mehr. Die Systemdiagnose zeigt Kopplungsfehler an.\n"
            "- **AK1 und Intel** · Schnellere Kachelauswahl, weniger Hintergrundlast und 720p als Cloud-Voreinstellung mit 60 FPS als Ziel. Treiberprüfung und Messwerte für die Wiedergabe im Spiel.\n"
            "- **Start und Eingabe** · Früheres Startbild, HDMI-Auswahl, Bluetooth-Wiederverbindung und Spielerplätze. Bessere Steuerung der Codeeingabe bei der Cloud-Anmeldung.\n"
            "- **Spielen** · Boost je Titel, Schnellmenü für unterstützte Spiele und dynamische Renderauflösung in Jetstrom. Die PC-Spielelast vergleicht dieselben Szenen von 720p bis 4K. Spielupdates lassen sich unter System → Spiele einschalten.\n"
            "- **Startseite** · Spielinfos, Avatare, Vorschauen und nach dem ersten Cloud-Besuch regelmäßige Empfehlungen bei eingeschalteter Automatik.\n"
            "- **Diagnose** · Unter System → Hilfe → Systemdiagnose findest du Treiberhinweise, Startzeiten und den USB-Bericht.\n"
            "- **Beta** · System → Konsole → Softwareupdate. Die automatisierten Tests decken nicht jede Kombination aus Hardware, Fernseher, Controller und Anbieter ab.\n"
-           if tag == "v0.12.50" else "")
+           if tag == "v0.12.51" else "")
         + ("\n\n**ZOCKO OS 0.12.49 · Neue Cloud-Spiele, Cover und Startmenü**\n\n"
            "- **Start** · Direkter Zugriff auf die Bibliothek, Favoriten und die letzten Spiele.\n"
            "- **Cloud → Neuheiten** · RT wechselt von den Spielen zu neuen Xbox-Spielseiten, Lunas Monatsauswahl und Meldungen der Dienste. Y öffnet die Suche. Region und Abo prüft der jeweilige Anbieter.\n"

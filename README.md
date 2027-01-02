@@ -4,7 +4,9 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.50 (Beta)
+## Neu in ZOCKO OS 0.12.51 (Beta)
+
+**Controller zwischen AK1 und Pi 5 wechseln** · Wenn die neue Konsole den Controller findet, aber die Kopplung scheitert, kannst du den alten Eintrag für dieses Pad gezielt entfernen und die Suche neu starten. ZOCKO räumt dabei den alten Verbindungsversuch auf. [ACEGAMER mit SHARE und PS neu koppeln](os/README.md#controller-zwischen-ak1-und-pi-5-wechseln)
 
 **Intel-Mini-PCs** · Auf dem AK1 reagiert die Kachelauswahl mit weniger Rechenaufwand. Für Cloud-Spiele bevorzugt ZOCKO 720p mit dem Ziel 60 FPS. Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** siehst du die tatsächliche Wiedergabe. [Intel-Profil prüfen](os/README.md#mini-pc-mit-intel-j3455)
 

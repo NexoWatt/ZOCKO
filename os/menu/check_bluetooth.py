@@ -122,7 +122,7 @@ def check(browser, source):
     keyboard = dict(id=KEYS, name="Tastatur" + "W"*52, kind="keyboard", paired=False, connected=False)
     nintendo = []
     slow_pad = "02:34:56:78:90:0F"
-    failed_scan = False
+    failed_scan = failed_forget = False
     state = dict(ok=True, realWii=False, available=True, powered=True, scanning=False, usbReady=False,
                  inputs=[dict(name="ZOCKO Pro Controller 1", kind="pad", bus="usb")], devices=[],
                  busy=False, message="", prompt=None)
@@ -218,7 +218,11 @@ def check(browser, source):
                          token="display" if display else "number", code="012345",
                          mode="display" if display else "confirm"))
         elif action == "bt-forget":
+            assert payload["id"] == PAD
+            if failed_forget:
+                return route.fulfill(json={"ok":False,"error":"Kopplung konnte nicht entfernt werden."})
             pad.update(paired=False, connected=False)
+            state.update(message="Kopplung gelöscht.", devices=[d for d in state["devices"] if d is not pad] if pad.get("autoLink") else state["devices"])
         elif action == "bt-relink":
             target = next(d for d in state["devices"] if d["id"] == payload["id"])
             target.update(canRelink=False,inputAction="reset")
@@ -712,6 +716,7 @@ def check(browser, source):
         assert {"action": "bt-" + action, "id": PAD} in calls
     device.click()
     button("ask").tap()
+    assert not button("forget-scan").count(), "no shortcut on a connected pad"
     page.keyboard.press("Escape")
     assert not any(c["action"] == "bt-forget" for c in calls)
     button("ask").tap()
@@ -877,12 +882,25 @@ def check(browser, source):
     panel.get_by_text(state["message"],exact=True).wait_for()
     assert slow_pad in progress.inner_text() and button("stop").is_visible()
     state["devices"].append(target)
+    # Simulate another A press as soon as the prompt replaces the progress
+    # dialog, even if the Python test runner is heavily scheduled.
+    panel.evaluate("""p=>{
+        const observer=new MutationObserver(()=>{
+            if(!p.querySelector('[data-action="os:bt:reject"].sel'))return;
+            observer.disconnect();
+            padKey('a','test');padKeyUp('a','test');
+            window.testPromptPress=true;
+        });
+        observer.observe(p,{subtree:true,childList:true});
+    }""")
     state.update(prompt=dict(name=target["name"],token="late",code="000000",mode="confirm",pad=True))
     button("accept").wait_for()
     assert not progress.count() and button("reject").evaluate("b=>b.classList.contains('sel')")
     assert "Ohne Anzeige" in panel.inner_text() and button("accept").inner_text()=="Kopplung bestätigen"
-    assert panel.locator(".bt-code").inner_text()=="000000"
-    button("accept").tap()
+    assert panel.locator(".bt-code").inner_text()=="000000" and page.evaluate("window.testPromptPress")
+    assert "nach rechts" in panel.inner_text()
+    gamepad("right")
+    gamepad("a")
     progress.wait_for()
     assert not button("pair").count() and not button("accept").count()
     assert [c for c in calls[start:] if c["action"]!="bt-status"]==[
@@ -891,6 +909,7 @@ def check(browser, source):
     target.update(connected=True,playerId=None,inputAction="temporary",restartPair=True)
     state.update(busy=False, pairingId="", pairError="timeout",message="Kopplung fehlgeschlagen. <img src=x>")
     panel.locator(".bt-error").wait_for()
+    assert "SHARE + PS" in panel.locator(".bt-error").inner_text()
     assert not panel.locator("img").count() and entry.evaluate("b=>b.classList.contains('sel')")
     for width,height in ((1280,720),(640,320),(320,568),(1920,1080)):
         page.set_viewport_size(dict(width=width,height=height))
@@ -925,7 +944,57 @@ def check(browser, source):
     panel.wait_for(state="detached")
     state.update(devices=[],message="")
     print("OK · Vorübergehende Kopplung, Fortschritt, verspätete Bestätigung, sichtbare Fehler und Abbruch")
-    state.update(powered=False)
+    # A previously saved pad changed hosts. The old bond may only be
+    # removed explicitly, and success starts discovery, never pairing.
+    pad.update(name="ACEGAMER Wireless Controller", paired=True, bonded=True, autoLink="auth")
+    other=dict(pad,id=slow_pad,autoLink="wired")
+    state.update(devices=[pad,other,keyboard])
+    system()
+    start=len(calls)
+    button("device:"+slow_pad).tap()
+    button("ask").tap()
+    assert not button("forget-scan").count(), "no shortcut on a USB pad"
+    gamepad("b")
+    gamepad("b")
+    device.get_by_text("Kopplung abgewiesen",exact=False).wait_for()
+    device.tap()
+    assert "AK1" in panel.inner_text() and "Entfernen und suchen" in panel.inner_text()
+    button("ask").tap()
+    assert button("cancel").evaluate("b=>b.classList.contains('sel')")
+    assert PAD in panel.inner_text() and slow_pad not in panel.inner_text()
+    gamepad("b")
+    button("ask").tap()
+    pad.update(connected=True)
+    button("disconnect").wait_for()
+    assert not button("forget-scan").count(), "confirmation expired on reconnect"
+    pad.update(connected=False,autoLink="trying")
+    button("connect").wait_for()
+    assert "ZOCKO verbindet das Pad" in panel.inner_text()
+    button("ask").tap()
+    assert not [c for c in calls[start:] if c["action"]!="bt-status"]
+    failed_forget=True
+    button("forget-scan").tap()
+    panel.get_by_text("Kopplung konnte nicht entfernt werden.",exact=True).wait_for()
+    assert pad["paired"] and [c for c in calls[start:] if c["action"]!="bt-status"]==[{"action":"bt-forget","id":PAD}]
+    failed_forget=False
+    start=len(calls)
+    device.tap()
+    button("ask").tap()
+    button("forget-scan").tap()
+    button("stop").wait_for()
+    assert "SHARE + PS" in panel.locator("#bt-feedback").inner_text()
+    assert PAD in panel.locator("#bt-feedback").inner_text()
+    assert other["paired"] and not pad["paired"]
+    device.tap()
+    button("pair").wait_for()
+    assert "SHARE + PS" in panel.inner_text()
+    assert [c for c in calls[start:] if c["action"]!="bt-status"]==[{"action":"bt-forget","id":PAD},{"action":"bt-scan"}]
+    gamepad("b")
+    button("stop").tap()
+    button("done").tap()
+    panel.wait_for(state="detached")
+    print("OK · ACEGAMER · gezieltes Entfernen, neue Suche nur nach Erfolg, kein automatisches Koppeln")
+    state.update(powered=False,devices=[],message="")
     system()
     button("enable").click()
     button("scan").wait_for()

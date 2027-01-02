@@ -906,6 +906,142 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.io.pending[-1][1], "Connect")
         self.assertFalse(self.send("forget", id=MAC)["devices"])
 
+    @patch.object(bt, "input_status", return_value=bt.InputStatus("missing"))
+    def test_console_switch_can_pair_same_address_while_old_connect_is_outstanding(self, _status):
+        for connected in (False, True):
+            with self.subTest(connected=connected), patch.object(bt.time, "monotonic", return_value=100):
+                self.io = Radio()
+                self.c = bt.Controller(self.io)
+                self.ok.reset_mock()
+                self.waiting_pad(Name="ACEGAMER Wireless Controller", Paired=True, Bonded=True,
+                                 Trusted=True, Connected=False)
+                self.c.started -= 20
+                self.c.tick()
+                old, = self.io.pending
+                self.assertEqual(old[:2], (D, "Connect"))
+                self.assertEqual(self.send("status")["devices"][0]["autoLink"], "trying")
+                self.assertFalse(self.send("forget", id=MAC)["devices"])
+                self.assertIsNone(self.c.background)
+                self.assertIn(MAC, self.c.paused)
+                self.send("scan")
+                # Same Device1 path, before the next timer poll. Some pads
+                # show a temporary key, others already have an incoming ACL.
+                fresh = dict(self.io.device, Paired=not connected, Bonded=False,
+                             Trusted=False, Connected=connected)
+                self.io.tree[D] = {bt.DEVICE: fresh}
+                row, = self.send("status")["devices"]
+                if not connected:
+                    self.assertTrue(row["canPair"])
+                self.assertTrue(self.send("pair", id=MAC)["busy"])
+                self.assertTrue(self.c.ask(D, "confirm", "000000", self.ok, self.no))
+                prompt = self.send("status")["prompt"]
+                self.assertEqual(prompt["code"], "000000")
+                old[2]()
+                self.assertFalse(self.send("accept", token="expired")["ok"])
+                self.ok.assert_not_called()
+                self.assertFalse(fresh["Trusted"])
+                self.assertTrue(self.send("accept", token=prompt["token"])["ok"])
+                self.ok.assert_called_once()
+                self.no.assert_not_called()
+                self.assertFalse(fresh["Trusted"])
+                fresh.update(Paired=True, Bonded=True, Connected=True)
+                self.io.pending[1][2]()
+                self.assertTrue(fresh["Trusted"])
+                self.assertNotIn(MAC, self.c.paused)
+                self.assertNotIn(MAC, self.c.auth_failed)
+                self.assertEqual([x[1] for x in self.io.pending[:2]], ["Connect", "Pair"])
+                self.assertEqual([x for x in self.io.calls if x[1] == "RemoveDevice"],
+                                 [(A, "RemoveDevice", (D,))])
+
+    def test_late_old_auth_error_cannot_end_new_background_job_on_same_path(self):
+        self.waiting_pad(Paired=True, Bonded=True, Trusted=True, Connected=False)
+        self.c.started -= 20
+        self.c.tick()
+        old, = self.io.pending
+        self.send("forget", id=MAC)
+        self.send("scan")
+        fresh = dict(self.io.device, Paired=False, Bonded=False, Trusted=False)
+        self.io.tree[D] = {bt.DEVICE: fresh}
+        self.send("pair", id=MAC)
+        fresh.update(Paired=True, Bonded=True)
+        self.io.pending[-1][2]()
+        self.io.pending[-1][2]()
+        self.c.next_attempt = 0
+        self.c.retries.clear()
+        self.c.tick()
+        new = self.c.background
+        self.assertIsNotNone(new)
+        self.assertEqual([x[1] for x in self.io.pending], ["Connect", "Pair", "Connect", "Connect"])
+        error = Mock()
+        error.get_dbus_name.return_value = bt.BLUEZ + ".Error.AuthenticationFailed"
+        old[3](error)
+        self.assertIs(self.c.background, new)
+        self.assertEqual(self.send("status")["devices"][0]["autoLink"], "trying")
+        self.io.pending[-1][3](error)
+        self.assertEqual(self.send("status")["devices"][0]["autoLink"], "auth")
+
+    def test_failed_or_ambiguous_forget_preserves_selected_link_and_jobs(self):
+        self.waiting_pad(Paired=True, Bonded=True, Trusted=True)
+        self.c.restore[MAC] = time.monotonic() + 5
+        profile = self.c.profiles[MAC] = bt.MissingInput(0, pending=("ConnectProfile", 30))
+        job = self.c.background = (D, time.monotonic() + 10)
+        self.io.tree[D + "0"] = {bt.DEVICE: dict(self.io.device)}
+        self.assertFalse(self.send("forget", id=MAC)["ok"])
+        self.assertFalse(self.io.calls)
+        del self.io.tree[D + "0"]
+        for exception in (OSError("private"), None):
+            with self.subTest(error=exception), patch.object(self.io, "call", side_effect=exception):
+                result = self.send("forget", id=MAC)
+                self.assertFalse(result["ok"])
+                self.assertIn("nicht entfernt", result["error"])
+                self.assertNotIn("private", result["error"])
+                self.assertIs(self.c.background, job)
+                self.assertIs(self.c.profiles[MAC], profile)
+                self.assertIn(MAC, self.c.restore)
+                self.assertNotIn(MAC, self.c.paused)
+                self.assertTrue(self.io.device["Trusted"])
+
+    def test_forget_retires_only_selected_address_and_its_last_hid_grant(self):
+        self.waiting_pad(Paired=True, Bonded=True, Trusted=True)
+        other = "AA:BB:CC:DD:EE:FF"
+        path = A + "/dev_" + other.replace(":", "_")
+        self.io.tree[path] = {bt.DEVICE: dict(self.io.device, Address=other)}
+        self.send("status")
+        until = time.monotonic() + 5
+        job = self.c.background = (path, until)
+        for key, address in ((D, MAC), (path, other)):
+            self.c.new_bonds[key, address] = until
+            self.c.advertised[address] = self.c.incoming[address] = self.c.restore[address] = until
+            self.c.auth_failed.add(address)
+            self.c.played.add(address)
+            self.c.dropped[address] = bt.DroppedLink("remote", until, 0)
+            self.c.retries[address] = (1, until)
+            self.c.profiles[address] = bt.MissingInput(until)
+        result = self.send("forget", id=MAC)
+        self.assertEqual([d["id"] for d in result["devices"]], [other])
+        self.assertIs(self.c.background, job)
+        for records in (self.c.profiles, self.c.restore, self.c.retries, self.c.advertised,
+                        self.c.link_start, self.c.dropped, self.c.incoming, self.c.connected_pads,
+                        self.c.auth_failed, self.c.played):
+            self.assertEqual(set(records), {other})
+        self.assertEqual(self.c.new_bonds, {(path, other): until})
+        self.assertEqual(self.c.paused, {MAC})
+        self.assertEqual(self.io.calls, [(A, "RemoveDevice", (D,))])
+
+    def test_saved_auth_failure_guides_manual_repair_without_removing_anything(self):
+        self.waiting_pad(Paired=True, Bonded=True, Trusted=True, Connected=False)
+        for code in ("AuthenticationRejected", "AuthenticationFailed", "AuthenticationTimeout"):
+            self.assertTrue(self.send("connect", id=MAC)["ok"])
+            self.pair_error(code)
+            status = self.send("status")
+            failed = code != "AuthenticationTimeout"
+            self.assertEqual(status["devices"][0]["autoLink"] == "auth", failed)
+            self.assertEqual("Kopplung entfernen" in status["message"], failed)
+            self.assertNotIn("private", status["message"])
+            self.assertFalse(self.send("pair", id=MAC)["ok"])
+            self.assertTrue(self.io.device["Bonded"])
+        self.assertFalse(self.io.calls)
+
     def test_usb_verification_and_timeout(self):
         self.io.device["Modalias"] = "usb:v054Cp09CCd0001"
         with patch.object(bt, "cable_nodes", return_value=[(None, "09cc")]):
