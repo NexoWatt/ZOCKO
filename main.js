@@ -497,7 +497,7 @@ const menuScroll=el=>el.scrollIntoView({block:'nearest',inline:'nearest'});
 function choose(el,scroll=true){
  if(!el)return;
  selection?.classList.remove('sel');selection=el;el.classList.add('sel');
- homeScreen.focus(el);
+ if(typeof homeScreen!=='undefined')homeScreen.focus(el);
  if(scroll)menuScroll(el);
 }
 function preferred(){

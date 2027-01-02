@@ -430,6 +430,8 @@ def _eligible(entry, allow_download):
             and entry.get("channel","release")=="release"):
         return False
     mode=entry.get("sourceMode")
+    if mode not in ("cloud","local","usb","package"):
+        return False
     if mode=="cloud" and (not allow_download or entry.get("premiumRequired")):
         return False
     if mode=="package" and not re.fullmatch(r"[a-f0-9]{64}",entry.get("packageToken") or ""):

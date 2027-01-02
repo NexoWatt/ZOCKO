@@ -4,25 +4,25 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.49 (Beta)
+## Neu in ZOCKO OS 0.12.50 (Beta)
+
+**AK1 und Pi 5** · Das Startbild erscheint früher. ZOCKO prüft den HDMI-Ausgang beim Start und versucht, bekannte Bluetooth-Controller samt Spielerplatz wieder zu verbinden. Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du Messwerte und den USB-Export.
+
+**Im Spiel** · Mit Home gelangst du bei unterstützten Spielen zum Schnellmenü für Ton, Temperatur, freien Speicher und verfügbare FPS. Im Spielprofil legst du den Boost je Titel fest. Jetstrom passt die Renderauflösung im Automatikmodus an die Bildzeiten an.
+
+**Spiele und Cloud** · Unter **System → Spiele → Spielupdates** kannst du die Bibliothek neu laden oder automatische Updates für installierte ZOCKO-Spiele einschalten. Das Startmenü zeigt Spielinfos, Avatare und kurze Vorschauen. Nach dem ersten Cloud-Besuch aktualisieren sich die Empfehlungen bei eingeschalteter Automatik auch auf der Startseite.
+
+**Öffentliche Beta** · Die automatischen Prüfungen ersetzen keinen Test mit deinem Fernseher, Funkadapter oder Controller. [Bedienung und Grenzen](os/README.md#spielprofile-und-diagnose)
+
+### Seit 0.12.49
 
 **Startmenü** · Die Bibliothek und die Favoriten sind direkt erreichbar. Rechts stehen die letzten Spiele. Darunter erscheinen neue lokale Spiele und Cloud-Empfehlungen.
 
 **Cloud → Neuheiten** · Wechsle von „Spiele“ mit RT zu den Neuheiten. Dort findest du neue Xbox-Spielseiten und die Monatsauswahl von Luna. Anbieterbeiträge öffnen erst nach Bestätigung im Browser. Mit Y suchst du nach Spiel oder Meldung. Region, Lizenz und Abo prüft der Dienst.
 
-**Aktualisierung** · Bei geöffneter Cloud-Seite prüft ZOCKO die öffentlichen Quellen alle sechs Stunden. Bei Ausfällen bleibt die letzte Auswahl mit Zeitangabe erhalten. „Automatisch aus“ stoppt den regelmäßigen Abruf. „Jetzt prüfen“ zeigt den letzten Stand und aktualisiert fällige Quellen.
+**Aktualisierung** · Bei geöffneter Cloud- oder aktivierter Startseite prüft ZOCKO die öffentlichen Quellen alle sechs Stunden. Bei Ausfällen bleibt die letzte Auswahl mit Zeitangabe erhalten. „Automatisch aus“ stoppt den regelmäßigen Abruf. „Jetzt prüfen“ zeigt den letzten Stand und aktualisiert fällige Quellen.
 
 **Cover** · Vorhandene Spielbilder und eigene ROM-Cover bleiben erhalten. Für Xbox und Luna nutzt ZOCKO passende Produktkennungen. Zusätzliche Steam-Cover lassen sich im Dialog „Cover für eigene Spiele“ einschalten. Fehlt ein Bild, erscheint eine lokale Illustration.
-
-### Seit 0.12.48
-
-**3D-Test am PC** · Unter **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** misst du 30 Sekunden lang drei Szenen in 1080p, 1440p oder 4K. Der Fernseher bleibt im gewählten Modus. Die Kurve zeigt, wann die Bildrate einbricht.
-
-**FPS im Spiel** · In den **Grafikeinstellungen** kannst du für Kipu & Taro, ASCHORBIT und KARDYRON auf kompatiblen Mesa-OpenGL-Treibern eine Live-Anzeige einschalten. Starte das Spiel danach erneut.
-
-**CPU-Lüfter am PC** · Unter **System → Konsole → Spiele-Boost → CPU-Lüfter** siehst du die Temperatur und, wenn verfügbar, die Drehzahl. Unterstützt dein Gerät die optionale Zusatzkühlung, kann ZOCKO ab 70 °C die höchste Lüfterstufe anfordern. Die Geräteautomatik behält Vorrang.
-
-**PC-Menü im Leerlauf** · Ohne verbundenes Pad wartet das Menü auf das Verbindungssignal. Bei ruhenden Controllern entfällt ein Teil der Eingabeverarbeitung.
 
 ## Bedienung und Grafik
 

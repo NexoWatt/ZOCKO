@@ -171,6 +171,7 @@ test: ui
 	python3 -B os/menu/test_hardware.py
 	python3 -B os/menu/test_pc_3d.py
 	python3 -B os/menu/test_native_games.py
+	python3 -B os/menu/test_console_care.py
 	python3 -B os/menu/test_play_options.py
 	python3 -B os/menu/test_aschorbit_usb.py
 	python3 -B os/menu/test_game_package.py
@@ -253,6 +254,7 @@ test-ui: ui
 	python3 -B os/menu/check_cloud_keyboard.py
 	python3 -B os/menu/check_cloud_news.py
 	python3 -B os/menu/check_showcase.py
+	python3 -B os/menu/check_console_care.py
 	python3 -B os/menu/check_search_keyboard.py
 	python3 -B os/menu/check_zge_ui.py .
 	python3 -B os/menu/check_premium.py

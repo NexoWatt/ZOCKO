@@ -12,11 +12,23 @@ Beim ersten Start öffnet ZOCKO OS die Einrichtung der Eingabegeräte. Ab dem zw
 
 Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzwungenem Secure Boot ist sie nicht startfähig. Auf x86-64 sind Mesa-Treiber für Intel, AMD und unterstützte NVIDIA-Grafikkarten (Nouveau und NVK) enthalten. Die Grafikausgabe und Funkchips hängen vom Treiber des Geräts ab. Proprietäre NVIDIA-Treiber sind nicht enthalten. Die kompakte PC-Ausgabe enthält passende Versionen der Intel-WLAN-Firmware und lässt Treiber für Kameras, TV-Karten, FireWire und spezielle Servergeräte aus. Wenn der WLAN-Chip nicht erkannt wird, verwende Ethernet. Für ARM-PCs und andere Pi-Modelle sind diese Abbilder nicht vorgesehen.
 
+## Spielprofile und Diagnose
+
+**System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** prüft unter anderem die PCI- und USB-Treiberbindung, HDMI-Ausgabe und Anzahl der Bluetooth-Adapter. Eine fehlende Bindung ist ein Hinweis. Ein gewählter Ausgang garantiert keinen hörbaren Ton. Die Zeitwerte beginnen beim Kernelstart und messen, wann die Anzeige bereit war und das Logo angefordert wurde. Die Zeit im BIOS ist darin nicht enthalten. Die Lüfterdrehzahl wird nur bei verfügbarem Messwert angezeigt.
+
+Der Bericht enthält Messwerte und bis zu 32 Fehlerkategorien der Sitzung. Wähle **Auf USB speichern** und bestätige mit **Bericht speichern**. Ziel ist der Messordner `ZOCKO-MESSUNGEN/ASCHORBIT` auf dem verbundenen FAT- oder exFAT-Spielespeicher mit Ordner `ROMs`. War der Messordner inaktiv, schließt ZOCKO ihn anschließend wieder. Der Bericht enthält keine Kontonamen, Eingaben oder Geräteadressen. Es gibt keinen automatischen Upload.
+
+**System → Spiele → Spielupdates** startet mit ausgeschalteter Automatik. Wähle lokale Pakete oder erlaube zusätzlich freigegebene Downloads. ZOCKO prüft im Startmenü nur installierte eigene Spiele. Voraussetzung sind eine neuere geprüfte Fassung für die Architektur, freier Platz und gegebenenfalls die passende Lizenz. Entwicklerpakete bleiben manuell. Beim Ausschalten der Automatik laufen begonnene Installationen zu Ende. Der Eintrag **Bibliothek neu laden** befindet sich ebenfalls hier.
+
+**Spiele-Boost für diesen Titel** kann die Gerätevorgabe bei unterstützten lokalen Spielen einschränken. Der Temperaturschutz hat Vorrang. Das FPS-Limit für unterstützte Godot-Spiele und das Mesa-Overlay gelten ab dem nächsten Start. Das **Schnellmenü** über Home zeigt die verfügbaren Messwerte. Fehlende FPS bleiben offen. Jetstrom regelt die interne Auflösung im Automatikmodus nach den gemessenen Bildzeiten. Das HDMI-Signal bleibt unverändert.
+
 ## Cloud und Cover
 
 **Cloud → Neuheiten** zeigt Xbox-Spielseiten, die Luna-Monatsauswahl und Beiträge von Xbox, Luna, GeForce NOW, Boosteroid, Antstream und Shadow, soweit die öffentlichen Seiten erreichbar sind. Beiträge können auf Englisch sein. Der Anbieterfilter grenzt die Auswahl ein. Die Liste sagt nichts über deinen eigenen Tarif oder die Spielbarkeit eines Titels aus.
 
-Der erste Besuch der Cloud-Seite startet die Aktualisierung im Hintergrund. Solange die Seite geöffnet ist, prüft ZOCKO in Abständen von 15 Minuten, ob eine Quelle seit mindestens sechs Stunden nicht aktualisiert wurde. Nach einem Fehler wartet ZOCKO mindestens 15 Minuten. Der letzte Stand bleibt im Benutzerkonto des Geräts gespeichert. „Jetzt prüfen“ fragt den lokalen Stand ab und stößt fällige Abrufe an. „Automatisch aus“ beendet die regelmäßige Aktualisierung.
+Der erste Besuch der Cloud-Seite startet die Aktualisierung im Hintergrund. Danach prüft ZOCKO auf der Cloud-Seite und im Startmenü in Abständen von 15 Minuten, ob eine Quelle seit mindestens sechs Stunden nicht aktualisiert wurde. Nach einem Fehler wartet ZOCKO mindestens 15 Minuten. Der letzte Stand bleibt im Benutzerkonto des Geräts gespeichert. „Jetzt prüfen“ fragt den lokalen Stand ab und stößt fällige Abrufe an. „Automatisch aus“ beendet die regelmäßige Aktualisierung.
+
+Die Startseite zeigt bei Kurvenwind, Bogenbucht und Wolkensaat kurze stumme Spielszenen. Reduzierte Bewegung deaktiviert die Vorschau. Zusätzlich kannst du eine eigene Aufnahme als Vorschau wählen. Über das Profilbild stehen acht lokale Avatare zur Verfügung.
 
 Der Abruf verwendet öffentliche Seiten ohne Anmeldecookies. ZOCKO sendet dafür weder eine Spieleliste noch den Spielverlauf. Beim Laden der Bilder erhält der jeweilige Bilddienst die IP-Adresse und die angefragte Bildadresse. Die Startseite lädt bei eingeschalteter Automatik Bilder der öffentlichen Cloud-Empfehlungen. Bei ausgeschalteter Automatik verwendet sie vorhandene Bilder und Illustrationen. Zusätzliche Steam-Bilder für eigene Spiele sind standardmäßig aus. Lokale Cover und Illustrationen funktionieren auch ohne Internet.
 

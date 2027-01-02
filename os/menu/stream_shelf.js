@@ -263,8 +263,13 @@ const osStreams=(()=>{
    const samples=['luna','xbox'].map(p=>{
      const row=network?.networkHealth?.[p],delay=network?.displayDelay?.[p];
      const parts=[];
-     if(details&&healthLine(row))parts.push(healthLine(row));
-     if(!details&&Number.isSafeInteger(row?.[8]))parts.push('RTT '+row[8]+' ms');
+     if(details&&healthLine(row)){
+       parts.push(healthLine(row));
+       const [jitter,loss,decode,,,fps,,,rtt]=row;
+       if(loss>=10||jitter>=15||rtt>=80)parts.push('LAN testen und Downloads pausieren');
+       else if(fps>0&&decode*fps>=1000)parts.push('Dekodierung dauert ein Bild oder länger. Falls möglich 720p testen');
+     }
+     if(!details&&Number.isSafeInteger(row?.[8])&&row[8]>=0)parts.push('RTT '+row[8]+' ms');
      if(Number.isSafeInteger(delay)&&delay>=0&&delay<=4000){
        const peak=network?.displayPeak?.[p];
        const extra=details&&Number.isSafeInteger(peak)&&peak>=delay&&peak<=4000?' · Spitze '+peak+' ms':'';

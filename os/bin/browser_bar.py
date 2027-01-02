@@ -87,9 +87,12 @@ class PairWindows:
 
 def external_window(xid, pairing=None, *, allow_bubble=False):
     """Classify external browsers or selected game windows without reading titles."""
+    # A classification-only caller never consumes process metadata.
+    properties = ["WM_CLASS", "WM_WINDOW_ROLE", "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"]
+    if pairing is not None:
+        properties.append("_NET_WM_PID")
     try:
-        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE",
-                                 "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE", "_NET_WM_PID"],
+        result = subprocess.run(["xprop", "-notype", "-id", str(xid), *properties],
                                 capture_output=True, timeout=1)
     except (OSError, subprocess.TimeoutExpired):
         return None

@@ -179,6 +179,28 @@ async function test(arch){
  for(let i=0;i<5;i++)assert.equal(controller.observe(60,17,60),false);
  assert.equal(controller.observe(60,17,60),true);
  assert.equal(controller.ratio,1);
+ // Run the real loop with synthetic 35 ms frames. Keep the 1080p CSS box intact.
+ const ctx=new Proxy({},{get:()=>()=>({addColorStop(){}})});
+ let t=0,next,canvas;
+ api.document.createElement=()=>({style:{},dataset:{},setAttribute(){},addEventListener(){},remove(){},focus(){},
+   getContext:()=>ctx,getBoundingClientRect:()=>({width:1920,height:1080})});
+ api.document.body={appendChild:c=>{canvas=c}};
+ api.document.removeEventListener=api.window.removeEventListener=api.cancelAnimationFrame=()=>{};
+ api.devicePixelRatio=1;
+ api.performance={now:()=>t};
+ api.requestAnimationFrame=f=>{next=f;return 1};
+ for(const explicit of [false,true]){
+   api.window.ZockoQuality=api.window.ZQuality({hub:api.hub,host:()=>'linux',
+     read:()=>explicit?{mode:'balanced'}:{}});
+   api.window.ZockoQuality.begin('jet');
+   api.window.jetStart(()=>{});
+   api.window.jetInput('a');
+   assert.equal(canvas.width,1600);
+   for(let i=0;i<60;i++){t+=35;next(t)}
+   assert.equal(canvas.width,explicit?1600:1360);
+   assert.equal(canvas.getBoundingClientRect().width,1920);
+   api.window.jetStop();
+ }
 }
 Promise.all(['arm64','x86_64'].map(test)).catch(e=>{console.error(e);process.exitCode=1});
 """

@@ -8,7 +8,7 @@ const osCare=(()=>{
  function settings(){
    const choice=m=>['os:care-set-'+m,(m===mode()?'✓ ':'')+labels[m]];
    dialog('Spielupdates',(info?info+' ':'')+'ZOCKO aktualisiert im Startmenü nur installierte eigene Spiele. Lokale Pakete liegen im Spielordner oder auf dem verbundenen USB-Spielespeicher. Online sind zusätzlich freigegebene Downloads möglich. Entwicklerpakete bleiben manuell.',[
-     choice('off'),choice('local'),choice('online'),['os:care-scan','Jetzt prüfen'],['dismiss','Schließen']]);
+     choice('off'),choice('local'),choice('online'),['os:care-scan','Jetzt prüfen'],['os:care-reload','Bibliothek neu laden'],['dismiss','Schließen']]);
  }
  async function scan(){
    return osRequest({action:'native-status'},'Spielupdates','Prüfe verfügbare Pakete …',r=>{
@@ -83,6 +83,7 @@ const osCare=(()=>{
    modal.firstChild.classList.add('local-games');
  }
  function action(cmd){
+   if(cmd==='care-reload'){close();return refresh().then(()=>{clock();render(true);show('Bibliothek aktualisiert')})}
    if(cmd==='care-games')return settings();
    if(cmd==='care-scan')return scan();
    if(cmd.startsWith('care-set-')){
