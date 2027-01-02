@@ -8,7 +8,7 @@ import sys, tempfile, termios, shutil
 
 MEDIA = Path('/run/archiso/bootmnt')
 APP = MEDIA / 'ZOCKO'
-IMAGE = 'ZOCKO-OS-0.12.45-PC-x86_64.img.zst'
+IMAGE = 'ZOCKO-OS-0.12.53-PC-x86_64.img.zst'
 PUBSHA = '96de2e687062d7aacedac1304ebc124e7eeb49e5dc0597fa38814e317789f96d'
 MIB = 1024**2
 RAW = 17 * 1024 * MIB
@@ -307,7 +307,7 @@ def main():
     print("\033[2J\033[H",end="",flush=True)
     require(all(shutil.which(x) for x in ('zstd','openssl','lsblk','udevadm','resize2fs','e2fsck')),
             'Werkzeuge fehlen. Mit SystemRescue starten.')
-    print('\n\033[1;36m  Z O C K O    O S     0.12.45 Beta\033[0m     PC x86-64  /  AK1  /  Installer R3\n')
+    print('\n\033[1;36m  Z O C K O    O S     0.12.53 Beta\033[0m     PC x86-64  /  AK1  /  Installer R4\n')
     print('Offline-Installation  |  Start, A und B je 5 GiB  |  Rest fuer Spiele')
     print('Neuinstallation auf einem leeren oder bereits genutzten internen Laufwerk.')
     print('Der Startstick ist als Ziel gesperrt. Deine Daten muessen extern gesichert sein.')

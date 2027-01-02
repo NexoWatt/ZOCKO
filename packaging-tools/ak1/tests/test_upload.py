@@ -93,7 +93,7 @@ class Inventory(unittest.TestCase):
         self.enterContext(patch.object(release, "BASE", hashlib.sha256(data).hexdigest()))
         self.add = add
 
-    def test_r3_is_additive(self):
+    def test_r4_is_additive(self):
         self.assertEqual(len(release.inventory(self.info)), 22)
         self.add(release.SIG.name, 384, "sha256:" + "b"*64)
         self.assertEqual(len(release.inventory(self.info)), 23)

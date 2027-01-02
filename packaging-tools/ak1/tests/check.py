@@ -209,7 +209,7 @@ class Check(unittest.TestCase):
                 with self.assertRaises(app.Stop),app.authenticated(t):pass
     def test_material(self):
         self.assertEqual(hashlib.sha256((ROOT.parents[1]/'linux/update-public.pem').read_bytes()).hexdigest(),app.PUBSHA)
-        self.assertEqual(app.IMAGE,'ZOCKO-OS-0.12.45-PC-x86_64.img.zst')
+        self.assertEqual(app.IMAGE,'ZOCKO-OS-0.12.53-PC-x86_64.img.zst')
         self.assertIn(str(app.APP/'install.py'),(ROOT/'live/sysrescue.d/950-zocko.yaml').read_text())
         with self.assertRaises(app.Stop):app.local_console()
 

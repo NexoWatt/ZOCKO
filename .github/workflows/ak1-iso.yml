@@ -1,9 +1,9 @@
 name: PC- und AK1-Installationsmedium
-run-name: PC und AK1 · ISO 0.12.45 R3 · ${{ github.ref_name }}
+run-name: PC und AK1 · ISO 0.12.53 R4 · ${{ github.ref_name }}
 
 on:
   push:
-    branches: [main, os/pc-ak1-iso-0.12.45-r3]
+    branches: [main, os/pc-ak1-iso-0.12.53-r4]
     paths: [packaging-tools/ak1/release.json]
   workflow_dispatch:
 
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ak1-iso-0.12.45
+  group: ak1-iso-0.12.53
   cancel-in-progress: false
 
 defaults:
@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     name: PC und AK1 · Offline-ISO bauen und prüfen
-    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/pc-ak1-iso-0.12.45-r3')
+    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/pc-ak1-iso-0.12.53-r4')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -34,17 +34,18 @@ jobs:
       - run: bash packaging-tools/ak1/ci.sh
       - name: Geprüfte Größe und SHA-256 für den Freigabeplan ausgeben
         run: |
-          file=dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
+          file=dist/ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso
           stat -c 'AK1_BYTES=%s' "$file"
           sha256sum "$file"
       - name: Nur eine vorab geprüfte ISO zur Signierung weitergeben
+        if: github.ref == 'refs/heads/main'
         run: python3 -I -B packaging-tools/ak1/promote.py check
       - id: iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main'
         with:
           name: ak1-iso-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
+          path: dist/ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
@@ -82,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ak1-signatur-${{ github.run_attempt }}
-          path: dist/ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso.sig
+          path: dist/ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso.sig
           if-no-files-found: error
           retention-days: 1
 

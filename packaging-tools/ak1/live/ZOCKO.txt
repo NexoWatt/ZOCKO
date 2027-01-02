@@ -1,5 +1,5 @@
-ZOCKO OS 0.12.45 Beta   /   PC x86-64 und AK1   /   Offline-Installer R3
-ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
+ZOCKO OS 0.12.53 Beta   /   PC x86-64 und AK1   /   Offline-Installer R4
+ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso
 
 Diese ISO enthaelt die Startumgebung, den Installer und das signierte
 ZOCKO-PC-Abbild. Eine Internetverbindung ist nicht erforderlich.
@@ -40,13 +40,13 @@ Das offizielle PC-Abbild und die zugehoerige Signatur liegen in ZOCKO/.
 Die zugehoerige ISO-Signatur wird als separate .iso.sig-Datei angeboten.
 Die Signatur der ISO ist unabhaengig von UEFI Secure Boot.
 Veroeffentlichung, PC-System und Quelltexte
-https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.45
+https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53
 Bauanleitung und Quelltext des Installers
 https://github.com/NexoWatt/ZOCKO/tree/main/packaging-tools/ak1
 Startumgebung auf Basis von SystemRescue 13.04 (amd64)
 https://www.system-rescue.org/manual/Building_SystemRescue_from_Source/
 https://gitlab.com/systemrescue/systemrescue-sources
-Von ZOCKO am 01.01.2027 fuer die Offline-Installation angepasst.
+Von ZOCKO am 02.01.2027 fuer die Offline-Installation angepasst.
 Bootmenues, Offline-Autostart und reduziertes Live-Dateisystem ohne
 Desktop-Anwendungen. Die Paketlizenzen liegen in /usr/share/licenses.
 Das Live-System dient nur zum Installieren und bleibt auf dem USB-Stick.

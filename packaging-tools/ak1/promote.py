@@ -15,12 +15,12 @@ sys.path.insert(0, str(TOOLS))
 import publish
 
 REPO = "NexoWatt/ZOCKO"
-TAG = "v0.12.45"
-COMMIT = "3722e8bce6d70510a52d9b71b0eefa3762685643"
-RELEASE = 506855155
+TAG = "v0.12.53"
+COMMIT = "45dc7d52516004571b9c122eaf820ff93c073e3c"
+RELEASE = 507728657
 # Canonical list of the 22 original assets (name, id, byte size and GitHub digest).
-BASE = "a9443f37ce8dc7ceb25aee365636f2ed8958b8d3082c54f9e7914411aeab3e7f"
-NAME = "ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso"
+BASE = "1ba1cafe8fd4ef73301ab212efaa0baa55a9f3c6ff7ac25e1216e74c24304b70"
+NAME = "ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso"
 DIST = publish.ROOT / "dist"
 ISO = DIST / NAME
 SIG = DIST / (NAME + ".sig")
