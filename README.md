@@ -10,6 +10,8 @@
 
 **Im Spiel** · Mit Home gelangst du bei unterstützten Spielen zum Schnellmenü für Ton, Temperatur, freien Speicher und verfügbare FPS. Im Spielprofil legst du den Boost je Titel fest. Jetstrom passt die Renderauflösung im Automatikmodus an die Bildzeiten an.
 
+**PC-Grafiktest** · Vergleiche unter **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** dieselben drei Szenen in 1080p und 720p. Die Auswertung zeigt die langsamste Szene und wie oft Bilder zu spät fertig wurden. Die HDMI-Ausgabe bleibt gleich.
+
 **Spiele und Cloud** · Unter **System → Spiele → Spielupdates** kannst du die Bibliothek neu laden oder automatische Updates für installierte ZOCKO-Spiele einschalten. Das Startmenü zeigt Spielinfos, Avatare und kurze Vorschauen. Nach dem ersten Cloud-Besuch aktualisieren sich die Empfehlungen bei eingeschalteter Automatik auch auf der Startseite.
 
 **Öffentliche Beta** · Die automatischen Prüfungen ersetzen keinen Test mit deinem Fernseher, Funkadapter oder Controller. [Bedienung und Grenzen](os/README.md#spielprofile-und-diagnose)

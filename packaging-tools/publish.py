@@ -348,7 +348,7 @@ def publish(tag, files, beta):
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.50 · PC und Raspberry Pi 5**\n\n"
            "- **Start und Eingabe** · Früheres Startbild, HDMI-Auswahl, Bluetooth-Wiederverbindung und Spielerplätze. Bessere Steuerung der Codeeingabe bei der Cloud-Anmeldung.\n"
-           "- **Spielen** · Boost je Titel, Schnellmenü für unterstützte Spiele und dynamische Renderauflösung in Jetstrom. Spielupdates lassen sich unter System → Spiele einschalten.\n"
+           "- **Spielen** · Boost je Titel, Schnellmenü für unterstützte Spiele und dynamische Renderauflösung in Jetstrom. Die PC-Spielelast vergleicht dieselben Szenen von 720p bis 4K. Spielupdates lassen sich unter System → Spiele einschalten.\n"
            "- **Startseite** · Spielinfos, Avatare, Vorschauen und nach dem ersten Cloud-Besuch regelmäßige Empfehlungen bei eingeschalteter Automatik.\n"
            "- **Diagnose** · Unter System → Hilfe → Systemdiagnose findest du Treiberhinweise, Startzeiten und den USB-Bericht.\n"
            "- **Beta** · System → Konsole → Softwareupdate. Die automatisierten Tests decken nicht jede Kombination aus Hardware, Fernseher, Controller und Anbieter ab.\n"
