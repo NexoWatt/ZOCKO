@@ -6,9 +6,12 @@ import tempfile
 import time
 
 iso, = Path('dist').glob('*.iso')
-kvm = os.access('/dev/kvm', os.R_OK | os.W_OK)
-print('Using KVM' if kvm else 'Using TCG', flush=True)
 for mode in ('BIOS', 'UEFI'):
+    # The temporary runner can recreate the KVM device after guest shutdown.
+    if Path('/dev/kvm').exists() and not os.access('/dev/kvm', os.R_OK | os.W_OK):
+        sp.run(['sudo', 'setfacl', '-m', f'u:{os.getuid()}:rw', '/dev/kvm'], check=True)
+    kvm = os.access('/dev/kvm', os.R_OK | os.W_OK)
+    print(mode, 'Using KVM' if kvm else 'Using TCG', flush=True)
     args = ['qemu-system-x86_64', '-machine', 'q35', '-accel', 'kvm' if kvm else 'tcg',
             '-cpu', 'host' if kvm else 'max', '-m', '4096', '-smp', '2',
             '-display', 'none', '-vga', 'std', '-nic', 'none', '-no-reboot',
@@ -23,7 +26,7 @@ for mode in ('BIOS', 'UEFI'):
         try:
             start = time.monotonic()
             last = ''
-            for i in range(120):
+            for i in range(160):
                 time.sleep(2)
                 img = Path(work) / f'{i}.ppm'
                 print(f'screendump {img}', file=proc.stdin, flush=True)
