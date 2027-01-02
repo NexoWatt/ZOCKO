@@ -18,12 +18,11 @@ jobs:
       - name: Virtuelle Rechner einrichten
         run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install --no-install-recommends -y qemu-system-x86 seabios ovmf tesseract-ocr tesseract-ocr-eng
+          sudo apt-get -qq install --no-install-recommends -y acl qemu-system-x86 seabios ovmf tesseract-ocr tesseract-ocr-eng
       - name: Beide Firmwarevarianten ohne Zielplatte starten
         run: |
           set -eu
-          if test -c /dev/kvm && getent group kvm >/dev/null; then
-            sudo -u "$(id -un)" -g kvm -- python3 -IB packaging-tools/ak1/tests/boot_probe.py
-          else
-            python3 -IB packaging-tools/ak1/tests/boot_probe.py
+          if test -c /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
+          python3 -IB packaging-tools/ak1/tests/boot_probe.py
