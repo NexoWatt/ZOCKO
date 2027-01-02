@@ -1,4 +1,4 @@
-name: ZOCKO · öffentliche Kataloge prüfen
+name: ZOCKO · Neuheiten und Cover
 on:
   push:
     branches: [test/cloud-0.12.49]
@@ -9,24 +9,37 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - run: |
+          cd os/menu
           python3 -B - <<'PY'
-          import urllib.request as u,re,concurrent.futures as f
-          def check(url):
+          import urllib.request as u,re,json,concurrent.futures as f
+          import cloud_news as n
+          from urllib.parse import urlsplit
+          def check(provider):
               try:
-                  with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=14) as r:
-                      s=r.read(5500000).decode('utf-8','replace')
-                      parts=[str(len(s)),r.geturl(),r.headers.get_content_type()]
-                      if s.lstrip().startswith(('<?xml','<urlset','<sitemap')):
-                          parts.append(s[:460])
-                      else:
-                          hits=list(re.finditer(r'<a [^>]*href="[^"]*(?:/news/articles/|/de/blog/[^"]+|/blog/20|/post/|/products/|/game/)[^"]*"',s,re.I))
-                          if hits:
-                              m=hits[min(len(hits)-1,5 if 'shadow' in url else 0)]
-                              parts.append(s[m.start()-90:m.end()+1950])
-                          parts.append(str(re.findall(r'<meta [^>]*og:image[^>]*>',s)[:2]))
-                          if 'antstream' in url:parts.append(str(re.findall(r'href="([^"]*(?:new|blog|posts)[^"]*)"',s,re.I)[:10]))
-                      print("SOURCE",url,repr(parts),flush=True)
-              except Exception as e: print("SOURCE",url,str(e)[:150],flush=True)
-          with f.ThreadPoolExecutor(4) as pool:list(pool.map(check,["https://www.antstream.com/sitemap.xml","https://www.antstream.com/rss.xml","https://www.antstream.com/","https://www.antstream.com/retro-gaming-news","https://boosteroid.com/blog/wp-sitemap.xml","https://boosteroid.com/blog/sitemap_index.xml","https://boosteroid.com/blog","https://www.amazongamestudios.com/de-de/news","https://shadow.tech/de/blog/","https://play.xbox.com/de-de/gallery/recently-added","https://luna.amazon.de/game/warhammer-40000-space-marine-2/B0HTCV3TN7","https://luna.amazon.com/game/warhammer-40000-space-marine-2/B0HTCV3TN7","https://play.xbox.com/de-de/products/9NZQPT0MWTD0/asphalt-legends","https://luna.amazon.de/?g=s","https://news.xbox.com/de-de/feed/","https://www.amazongamestudios.com/de-de/news?tag=luna"]))
+                  rows=n.fetch(provider)
+                  print("RESULT",provider,len(rows),[(r["title"][:28],r["date"],urlsplit(r["image"]).netloc) for r in rows],flush=True)
+              except Exception as e:print("RESULT",provider,str(e)[:135],flush=True)
+          def cover(pair):
+              key,url=pair
+              try:
+                  with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=11) as r:
+                      s=r.read(1500000).decode('utf-8','replace')
+                      a=re.search('<meta property="og:image" content="(https://[^"]+)"',s)
+                      if a:print("COVER",key,a[1][:220],flush=True)
+              except Exception as e:print("MISSING",key,str(e)[:90],flush=True)
+          games={p:'https://play.xbox.com/de-de/products/'+p for a,b,p,*rest in json.load(open('xbox_picks.json'))}
+          games.update({p:'https://luna.amazon.com/game/'+p for a,b,p,*rest in json.load(open('luna.json'))})
+          with f.ThreadPoolExecutor(4) as pool:
+              list(pool.map(check,n.SOURCES))
+              list(pool.map(cover,games.items()))
+          for url in ['https://www.antstream.com/sitemap.xml','https://www.amazongamestudios.com/de-de/news/articles/luna-november-2026','https://boosteroid.com/sitemap.xml']:
+              try:
+                  data=u.urlopen(url,timeout=10).read(2000000).decode()
+                  refs=re.findall(r'<loc>([^<]+)</loc>',data) or re.findall(r'href="([^"]*luna.amazon[^"]*)"',data)
+                  print('REFS',url,[p for p in refs if '/game/' in p or 'news/' in p or 'blog/' in p or '/post/' in p][:6],refs[:3])
+              except Exception as e:print("MISSING",url,str(e)[:72])
           PY
