@@ -17,15 +17,16 @@ jobs:
                   with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=14) as r:
                       s=r.read(5500000).decode('utf-8','replace')
                       parts=[str(len(s)),r.geturl(),r.headers.get_content_type()]
-                      if '<item' in s:
-                          parts.append(s[s.index('<item'):s.index('<item')+740])
-                      elif s.lstrip().startswith(('[','{')):
-                          parts.append(s[:320])
+                      if s.lstrip().startswith(('<?xml','<urlset','<sitemap')):
+                          parts.append(s[:460])
                       else:
-                          m=re.search(r'<a [^>]*href="[^"]*(?:/blog/geforce-now|/news/articles/|/de/blog/[^"]+|/blog/20|/post/|/en-us/20|/products/|/game/)[^"]*"',s,re.I)
-                          if m:parts.append(s[m.start()-150:m.end()+650])
-                          parts.append(str({k:s.count(k) for k in ['gameId','/products/','/game/','/detail/','/games/','store-images.s-microsoft.com','/dp/']}))
+                          hits=list(re.finditer(r'<a [^>]*href="[^"]*(?:/news/articles/|/de/blog/[^"]+|/blog/20|/post/|/products/|/game/)[^"]*"',s,re.I))
+                          if hits:
+                              m=hits[min(len(hits)-1,5 if 'shadow' in url else 0)]
+                              parts.append(s[m.start()-90:m.end()+1950])
+                          parts.append(str(re.findall(r'<meta [^>]*og:image[^>]*>',s)[:2]))
+                          if 'antstream' in url:parts.append(str(re.findall(r'href="([^"]*(?:new|blog|posts)[^"]*)"',s,re.I)[:10]))
                       print("SOURCE",url,repr(parts),flush=True)
               except Exception as e: print("SOURCE",url,str(e)[:150],flush=True)
-          with f.ThreadPoolExecutor(4) as pool:list(pool.map(check,["https://news.xbox.com/en-us/xbox-game-pass/","https://blogs.nvidia.com/blog/category/gaming/","https://www.amazongamestudios.com/de-de/news","https://shadow.tech/de/blog/","https://boosteroid.com/blog/","https://boosteroid.com/blog/feed/","https://boosteroid.com/feed/","https://www.antstream.com/blog-feed.xml","https://www.antstream.com/retro-gaming-news","https://news.xbox.com/en-us/xbox-game-pass/feed/","https://blogs.nvidia.com/blog/category/gaming/feed/","https://play.xbox.com/de-de/gallery/recently-added","https://luna.amazon.de/","https://www.nvidia.com/de-de/geforce-now/games/","https://www.nvidia.com/en-us/geforce-now/games/","https://catalog.gamepass.com/sigls/v2?id=29a81209-df6f-41fd-a528-2ae6b91f719c&language=de-de&market=DE","https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=BT5P2X999VH2&market=DE&languages=de-DE"]))
+          with f.ThreadPoolExecutor(4) as pool:list(pool.map(check,["https://www.antstream.com/sitemap.xml","https://www.antstream.com/rss.xml","https://www.antstream.com/","https://www.antstream.com/retro-gaming-news","https://boosteroid.com/blog/wp-sitemap.xml","https://boosteroid.com/blog/sitemap_index.xml","https://boosteroid.com/blog","https://www.amazongamestudios.com/de-de/news","https://shadow.tech/de/blog/","https://play.xbox.com/de-de/gallery/recently-added","https://luna.amazon.de/game/warhammer-40000-space-marine-2/B0HTCV3TN7","https://luna.amazon.com/game/warhammer-40000-space-marine-2/B0HTCV3TN7","https://play.xbox.com/de-de/products/9NZQPT0MWTD0/asphalt-legends","https://luna.amazon.de/?g=s","https://news.xbox.com/de-de/feed/","https://www.amazongamestudios.com/de-de/news?tag=luna"]))
           PY
