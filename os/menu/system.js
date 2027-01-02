@@ -269,12 +269,18 @@ const osVideoDriver=(()=>{
 // display modes, game profiles or Pi driver/clock settings.
 const osPcGraphics=(()=>{
  const title='3D-Test · PC',back=['os:pc-graphics','Zurück'],hide=['dismiss','Ausblenden'];
- const presets=['1080p','720p'];
+ const sizes=new Map([['high1080','1080p · 1920 × 1080'],['high1440','1440p · 2560 × 1440'],['high2160','4K · 3840 × 2160']]);
+ const presets=['1080p','720p',...sizes.keys()];
+ const phases=['Schlucht','Industriehafen','Nachtfahrt'];
+ const loadMenu=['os:pc-3d:load','Spielelast · 30 s'];
+ const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:2});
+ const value=(n,unit='')=>Number.isFinite(n)&&n>=0?fmt(n)+unit:'–';
  const isPC=()=>hub.profile()?.arch==='x86_64';
  const current=panel=>!modal.hidden&&panel===modal.firstChild;
  function settings(){
    const rows=[
-     ['os:pc-3d','3D-Test','1080p oder 720p'],
+     ['os:pc-3d','3D-Test','Kurztest oder Spielelast bis 4K'],
+     ['os:pc-3d:meter','FPS im Spiel','Bildrate, Bildzeit und CPU-Auslastung'],
      ['os:hdmi-status','HDMI','Standard 1080p · 60 Hz bei passendem TV'],
      ['quality:list','Spielprofile','Grafik pro Spiel'],
      ['quality:open','Gameplay','Leistung und FPS']
@@ -284,20 +290,79 @@ const osPcGraphics=(()=>{
      '<div class="os-list">'+rows.map(([key,name,hint])=>
        btn(key,'<b>'+name+'</b><small>'+hint+'</small>','plain')).join('')+'</div>');
  }
+ function meter(key){
+   const body={action:'pc-3d',task:'meter'};
+   if(key!=='meter')body.enabled=key==='meter-on';
+   return osRequest(body,'FPS im Spiel',key==='meter'?'Einstellung wird geprüft …':'Einstellung wird gespeichert …',data=>{
+     if(typeof data.enabled!=='boolean'||('enabled' in body&&data.enabled!==body.enabled))
+       return dialog('FPS im Spiel','Einstellung konnte nicht bestätigt werden.',[back,['os:pc-3d:meter','Erneut prüfen']]);
+     dialog('FPS im Spiel · '+(data.enabled?'Ein':'Aus'),
+       'Blende FPS, Bildzeit und CPU-Auslastung in Kipu & Taro, ASCHORBIT und KARDYRON ein. '+
+       'Die Anzeige funktioniert lokal mit kompatiblen Mesa-OpenGL-Treibern. Vulkan und Cloud-Spiele sind ausgenommen. '+
+       'Deine Wahl bleibt gespeichert und gilt ab dem nächsten Spielstart.',
+       [back,data.enabled?['os:pc-3d:meter-off','Ausschalten']:['os:pc-3d:meter-on','Einschalten']]);
+   });
+ }
  function unavailable(message){
    dialog(title,message||'Status unklar. Ein Test kann noch laufen. Bitte erneut prüfen.',
      [['os:pc-3d','Status prüfen'],back]);
  }
+ function loadSettings(){
+   dialog('Spielelast · 30 s','Drei Testszenen messen die Grafikleistung. Wähle die interne Auflösung. Der HDMI-Modus bleibt unverändert.',
+     [...Array.from(sizes,([key,label])=>['os:pc-3d:choose-'+key,label]),['os:pc-3d','Zurück']]);
+ }
+ function historyGraph(history){
+   const points=Array.isArray(history)?history.slice(-30).filter(n=>Number.isFinite(n)&&n>=0):[];
+   if(!points.length)return '<span>Verlauf wird gemessen …</span>';
+   const max=Math.max(70,...points),y=fps=>(90-80*(fps/max)).toFixed(1);
+   const line=points.map((fps,i)=>(36+560*i/29).toFixed(1)+','+y(fps)).join(' ');
+   return '<svg viewBox="0 0 605 100" width="100%" style="max-height:14vh" role="img" aria-label="FPS je Sekunde im Verlauf des 30-Sekunden-Tests">'+
+     [60,30].map(fps=>'<g transform="translate(0 '+y(fps)+')">'+
+       (fps===60||max<=150?'<text y="5" fill="#ced3e3" font-size="15">'+fps+'</text>':'')+
+       '<path d="M36 0H596" stroke="#8595ab" stroke-dasharray="5 5"/></g>').join('')+
+     '<path d="M36 90H596" stroke="#8595ab"/>'+
+     '<polyline points="'+line+'" stroke="#dfff54" stroke-width="3" stroke-linejoin="round" fill="none"/>'+
+     '<circle cx="'+(36+560*(points.length-1)/29).toFixed(1)+'" cy="'+y(points.at(-1))+'" r="4" fill="#dfff54"/></svg>';
+ }
+ function loadStats(panel,data){
+   const root=panel.querySelector('#pc-load');
+   const live=data.running;
+   const phase=Number.isInteger(data.phase)&&phases[data.phase-1];
+   const time=Number.isFinite(data.seconds)?Math.max(0,Math.min(30,data.seconds)):0;
+   const ram=Number.isFinite(data.ramAvailable)?value(data.ramAvailable/1024,' GiB'):'–';
+   const phaseRates=phases.map((name,i)=>name+' '+value(data.phaseFps?.[i])).join(' · ');
+   const renderer=typeof data.renderer==='string'?data.renderer.slice(0,120):'';
+   const gpu=data.accelerated===false?'Softwaregrafik':data.accelerated===true?'Hardwarebeschleunigung':'';
+   root.innerHTML='<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3em">'+
+     '<strong>'+(live?(phase||'Vorbereitung')+' · '+value(data.liveFps,' FPS'):'Ø '+value(data.fps,' FPS'))+'</strong>'+
+     '<span>'+(live?'Ø '+value(data.fps,' FPS')+' · ':'')+'1 % Low '+value(data.lowFps,' FPS')+'</span></div>'+
+     '<span>'+value(data.frames,' Bilder')+' · '+value(data.seconds,' s')+' von 30 s · '+value(data.avgMs,' ms')+' je Bild · P99 '+value(data.p99Ms,' ms')+'</span>'+
+     (live?'<progress aria-label="Fortschritt" value="'+time+'" max="30"></progress>':'')+
+     historyGraph(data.history)+
+     '<span>FPS je Szene · '+phaseRates+'</span>'+
+     '<span>Bilder über 16,7 ms (60 FPS) · '+value(data.slow60)+' &nbsp; Über 33,3 ms (30 FPS) · '+value(data.slow30)+'</span>'+
+     '<div class="zge-sensors">CPU '+value(data.cpuTemp,' °C')+' · Spitze '+value(data.peakTemp,' °C')+
+       ' · Last '+value(data.cpuLoad,' %')+' · RAM frei '+ram+'</div>'+
+     (!live&&renderer?'<small>'+esc([gpu,renderer].filter(Boolean).join(' · '))+'</small>':'');
+ }
  function result(data){
-   const options=[['os:pc-3d:1080p','1080p testen'],['os:pc-3d:720p','720p testen'],back];
+   const options=[['os:pc-3d:1080p','1080p testen'],['os:pc-3d:720p','720p testen'],loadMenu,back];
    const info='Der Test rendert eine 3D-Szene im Hintergrund. Die Bildausgabe bleibt unverändert.';
    if(data.state==='idle')return dialog(title,info,options);
    if(data.state==='stopped')return dialog(title,'Test gestoppt. '+info,options);
-   if(data.state==='failed')return dialog(title,data.error||'Die 3D-Messung ist fehlgeschlagen.',options);
-   if(data.state!=='done'||!presets.includes(data.preset)||!Number.isSafeInteger(data.frames)||data.frames<1||
+   const partial=data.state==='failed'&&sizes.has(data.preset)&&data.frames>0&&data.seconds>0&&data.fps>0;
+   if(data.state==='failed'&&!partial)return dialog(title,data.error||'Die 3D-Messung ist fehlgeschlagen.',options);
+   if((data.state!=='done'&&!partial)||!presets.includes(data.preset)||!Number.isSafeInteger(data.frames)||data.frames<1||
       !Number.isFinite(data.fps)||data.fps<=0||!Number.isFinite(data.seconds)||data.seconds<=0)
      return unavailable('Keine vollständigen Messwerte erhalten.');
-   const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:2});
+   if(sizes.has(data.preset)){
+     dialog('Spielelast · '+sizes.get(data.preset),partial?'Abgebrochen · Teilmessung. '+(data.error||''):
+       'Nur für diese Szenen. 1 % Low misst die langsamsten Bilder. 99 % der Bilder benötigen höchstens die P99-Zeit.',
+       [loadMenu,['os:pc-3d:short','Kurztest'],back],
+       '<div id="zge-result"><div class="zge-running" id="pc-load"></div></div>');
+     loadStats(modal.firstChild,data);
+     return;
+   }
    const mode=data.accelerated===false?'Softwaregrafik':data.accelerated===true?'Hardwarebeschleunigung':'Beschleunigung unbestätigt';
    const renderer=typeof data.renderer==='string'?data.renderer.slice(0,160):'';
    dialog(title+' · '+data.preset,'Die Render-FPS gelten nur für die Testszene. Im Spiel kann die Bildrate abweichen.',
@@ -306,7 +371,7 @@ const osPcGraphics=(()=>{
        (renderer?' · '+esc(renderer):'')+'</span></div></div>');
  }
  // Poll only the current panel. Never repeat a start or stop after a lost reply.
- async function request(panel,body,until){
+ async function request(panel,body,until,first=true){
    if(!current(panel))return;
    const remaining=until-performance.now();
    if(remaining<=0)return unavailable();
@@ -316,21 +381,34 @@ const osPcGraphics=(()=>{
    if(!current(panel))return;
    if(data?.ok!==true||typeof data.running!=='boolean')return unavailable(data?.error);
    if(!data.running)return result(data);
-   if(body.task!=='status'||!panel.querySelector('[data-action="os:pc-3d:stop"]')){
-     dialog(title+(presets.includes(data.preset)?' · '+data.preset:''),
-       '3D-Test läuft. Beim Ausblenden läuft die Messung im Hintergrund weiter.',
-       [hide,['os:pc-3d:stop','Test stoppen']]);
+   const heavy=sizes.has(data.preset);
+   if(!panel.querySelector('[data-action="os:pc-3d:stop"]')||heavy!==!!panel.querySelector('#pc-load')){
+     if(heavy&&first)until+=30000;
+     dialog(heavy?'Spielelast · '+sizes.get(data.preset):title+(presets.includes(data.preset)?' · '+data.preset:''),
+       'Beim Ausblenden läuft die Messung im Hintergrund weiter.',
+       [hide,['os:pc-3d:stop','Test stoppen']],
+       heavy?'<div id="zge-result"><div class="zge-running" id="pc-load"></div></div>':'');
      panel=modal.firstChild;
    }
-   setTimeout(()=>request(panel,{action:'pc-3d',task:'status'},until),600);
+   if(heavy)loadStats(panel,data);
+   setTimeout(()=>request(panel,{action:'pc-3d',task:'status'},until,false),600);
  }
  async function action(cmd){
    if(!isPC())return;
    if(cmd==='pc-graphics')return settings();
    const preset=cmd.slice('pc-3d:'.length);
    const task=cmd==='pc-3d'?'status':preset==='stop'?'stop':presets.includes(preset)?'start':'';
+   const choice=preset.startsWith('choose-')?preset.slice(7):'';
    const panel=modal.firstChild;
-   if(!task||!panel||!current(panel)||!panel.querySelector('[data-action="os:'+cmd+'"]'))return;
+   const isMeter=['meter','meter-on','meter-off'].includes(preset);
+   if(!task&&preset!=='load'&&preset!=='short'&&!sizes.has(choice)&&!isMeter)return;
+   if(!panel||!current(panel)||!panel.querySelector('[data-action="os:'+cmd+'"]'))return;
+   if(isMeter)return meter(preset);
+   if(preset==='load')return loadSettings();
+   if(preset==='short')return result({state:'idle'});
+   if(sizes.has(choice))return dialog('Spielelast · '+sizes.get(choice),
+     'Der Test belastet die Grafik 30 Sekunden lang stärker. Prüfe vorher die Kühlung. Ab 75 °C CPU-Temperatur bricht der Test ab.',
+     [['os:pc-3d:load','Abbrechen'],['os:pc-3d:'+choice,'Test starten']]);
    if(task==='start'&&(!await osSessions.guard('pc-3d')||!current(panel)))return;
    const body={action:'pc-3d',task};
    if(task==='start')body.preset=preset;
@@ -442,7 +520,7 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.47';
+   const version='0.12.48';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+

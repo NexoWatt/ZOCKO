@@ -79,6 +79,9 @@ def exercise(browser, arch, model):
 
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
     pc_calls=[]
+    meter=dict(ok=True,enabled=False)
+    fan=dict(ok=True,available=mini,enabled=False,temp=66.5,rpm=0 if mini else None,
+             message="Lüftertest")
     trial=dict(ok=True,state='idle',running=False)
     games=[]
     def fake(route):
@@ -97,6 +100,12 @@ def exercise(browser, arch, model):
             requests.append(action)
             if action=='sessions':
                 return route.fulfill(json=dict(ok=True,sessions=[]))
+            if action in ('fan-status','fan-on','fan-off'):
+                assert pc
+                if action != 'fan-status':
+                    assert mini and req.post_data_json==dict(action=action,confirm='yes')
+                    fan.update(enabled=action=='fan-on')
+                return route.fulfill(json=fan)
             if action=='diagnostics':
                 return route.fulfill(json=dict(ok=True,dock=True,pads=2))
             if action=='pad-measure':
@@ -113,9 +122,17 @@ def exercise(browser, arch, model):
                 assert pc
                 body=req.post_data_json
                 pc_calls.append(body)
+                if body['task']=='meter':
+                    if 'enabled' in body:
+                        assert set(body)=={'action','task','enabled'} and type(body['enabled']) is bool
+                        meter.update(enabled=body['enabled'])
+                    else:
+                        assert body==dict(action=action,task='meter')
+                    return route.fulfill(json=meter)
                 if body['task']=='start':
-                    assert body in [dict(action=action,task='start',preset=p) for p in ('720p','1080p')]
-                    trial.update(state='running',running=True,preset=body['preset'])
+                    assert body in [dict(action=action,task='start',preset=p) for p in ('720p','1080p','high1080','high1440','high2160')]
+                    trial.clear()
+                    trial.update(ok=True,state='running',running=True,preset=body['preset'])
                 elif body['task']=='stop':
                     assert body==dict(action=action,task='stop')
                     trial.update(state='stopped',running=False)
@@ -153,6 +170,25 @@ def exercise(browser, arch, model):
     assert bool(page.locator('[data-action="os:oc-status"]').count())==pi
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
+    tap('os:boost')
+    assert bool(page.locator('#popup [data-action="os:boost-fan"]').count())==pc
+    if pc:
+        tap('os:boost-fan')
+        page.locator('#fan-note',has_text='Lüftertest').wait_for()
+        assert ('0 U/min' if mini else 'Drehzahl nicht lesbar') in page.inner_text('#popup')
+        if mini:
+            for mode in ('on','off'):
+                tap('os:boost-fan-toggle')
+                assert 'fan-'+mode not in requests
+                page.locator('#popup [data-action="os:boost-fan-confirm-'+mode+'"]').wait_for()
+                pad('right')
+                pad('a')
+                page.locator('#fan-note',has_text='Lüftertest').wait_for()
+                assert requests.count('fan-'+mode)==1
+        else:
+            assert page.locator('#popup [data-action="os:boost-fan-toggle"]').is_hidden()
+    pad('b')
+    assert page.locator('#popup').is_hidden()
     group=page.locator('.os-options [data-section="1"]')
     assert group.locator('button').count()<=8
     group.locator('[data-action="games:more"]').tap()
@@ -266,6 +302,48 @@ def exercise(browser, arch, model):
         page.locator('#popup',has_text='Test gestoppt').wait_for()
         assert [c['preset'] for c in pc_calls if c['task']=='start']==['1080p','720p']
         assert sum(c['task']=='stop' for c in pc_calls)==1
+        if mini:
+            tap('os:pc-3d:load')
+            for preset,size in [('high1080','1920 × 1080'),('high1440','2560 × 1440'),('high2160','3840 × 2160')]:
+                assert size in page.inner_text('#popup')
+                before=len(pc_calls)
+                tap('os:pc-3d:choose-'+preset)
+                assert '75 °C' in page.inner_text('#popup')
+                assert page.locator('#popup .sel[data-action="os:pc-3d:load"]').count()
+                assert len(pc_calls)==before
+                pad('right')
+                assert page.locator('#popup .sel[data-action="os:pc-3d:'+preset+'"]').count()
+                pad('a')
+                page.locator('#pc-load').wait_for()
+                assert size in page.inner_text('#modal-title')
+                assert pc_calls[before]==dict(action='pc-3d',task='start',preset=preset)
+                assert 'NaN' not in page.inner_text('#pc-load')
+                trial.update(seconds=12,frames=588,fps=49,liveFps=48.25,history=[55,49,48.25],
+                             lowFps=None,p99Ms=None,slow30=6,slow60=121,phase=2,phaseFps=[50,48,None],
+                             cpuLoad=72,cpuTemp=65,ramAvailable=3072,peakTemp=68,avgMs=20.4,
+                             accelerated=True,renderer='Intel <img src=x>')
+                page.locator('#pc-load svg polyline').wait_for(state='attached')
+                info=page.inner_text('#pc-load')
+                assert all(s in info for s in ('Industriehafen','48,25 FPS','588 Bilder','65 °C','72 %','3 GiB','P99 –')),info
+                assert page.locator('#pc-load progress').get_attribute('value')=='12'
+                if preset=='high1080':
+                    trial.update(state='done',running=False,frames=1470,seconds=30,lowFps=27.8,
+                                 phase=3,phaseFps=[50,48,49],p99Ms=36.2)
+                    page.locator('#pc-load',has_text='1 % Low 27,8 FPS').wait_for()
+                    assert 'Nachtfahrt 49' in page.inner_text('#pc-load')
+                    assert 'P99 36,2 ms' in page.inner_text('#pc-load')
+                    assert not page.locator('#popup img').count()
+                elif preset=='high1440':
+                    trial.update(state='failed',running=False,error='Temperaturgrenze erreicht')
+                    page.locator('#popup',has_text='Teilmessung').wait_for()
+                    assert 'Temperaturgrenze' in page.inner_text('#popup')
+                else:
+                    pad('right')
+                    pad('a')
+                    page.locator('#popup',has_text='Test gestoppt').wait_for()
+                assert sum(c.get('preset')==preset for c in pc_calls)==1
+                tap('os:pc-3d:load')
+            print('OK · PC load profiles, confirmation, live graph, timings, thermal abort and stop')
         pad('b')
         trial.update(state='failed',error='EGL fehlt')
         tap('os:hardware')
@@ -273,6 +351,21 @@ def exercise(browser, arch, model):
         page.locator('#popup',has_text='EGL fehlt').wait_for()
         assert 'Render-FPS' not in page.inner_text('#popup')
         page.locator('#popup [data-action="os:pc-graphics"]').tap()
+        start=len(pc_calls)
+        read=dict(action='pc-3d',task='meter')
+        for enabled in (True,False):
+            tap('os:pc-3d:meter')
+            before,after=('Aus','Ein') if enabled else ('Ein','Aus')
+            page.locator('#modal-title',has_text='FPS im Spiel · '+before).wait_for()
+            assert pc_calls[-1]==read and meter['enabled'] is not enabled
+            assert all(s in page.inner_text('#popup') for s in ('Kipu & Taro','ASCHORBIT','KARDYRON','Mesa','Vulkan','Cloud'))
+            pad('right')
+            pad('a')
+            page.locator('#modal-title',has_text='FPS im Spiel · '+after).wait_for()
+            assert meter['enabled'] is enabled
+            pad('a')
+            page.locator('#popup .sel[data-action="os:pc-3d"]').wait_for()
+        assert pc_calls[start:]==[read,dict(read,enabled=True),read,dict(read,enabled=False)]
         assert 'video-driver-benchmark' not in requests and 'video-driver-status' not in requests
         print('OK · PC graphics settings, controller-only 3D runs, rendered frames and stop')
     if pi or pc:

@@ -65,7 +65,7 @@ const playBoost=(()=>{
  }
  function overview(saved){
    const showCpu=pi()||pc();
-   const root=panel(title,'',[['os:boost-test','Internet testen'],wifi,['dismiss','Schließen']],
+   const root=panel(title,'',[['os:boost-test','Internet testen'],...(pc()?[['os:boost-fan','CPU-Lüfter']]:[]),wifi,['dismiss','Schließen']],
      (showCpu?'<div id="boost-cpu">CPU wird geprüft …</div>':'')+
      '<div class="os-board"><b>Verbindung zum Router</b><span class="os-live">Alle 4 s</span></div>'+
      '<div class="game-facts" id="boost-links" style="padding:.45em 0" hidden></div>'+
@@ -102,6 +102,48 @@ const playBoost=(()=>{
    if(!root.isConnected)return;
    if(!data?.ok)return panel('CPU-Boost',data?.error||'Änderung fehlgeschlagen.',[back,['dismiss','Schließen']]);
    overview(data);
+ }
+ function fanPanel(saved){
+   const root=panel('CPU-Lüfter','Lüfter wird geprüft …',[back,['os:boost-fan-toggle','Einschalten …']],
+     '<div class="local-note" id="fan-note"></div>');
+   const button=root.querySelector('[data-action="os:boost-fan-toggle"]');
+   button.hidden=true;
+   function update(data){
+     if(root!==modal.firstChild||modal.hidden)return;
+     const valid=data?.ok===true&&typeof data.enabled==='boolean'&&typeof data.available==='boolean';
+     const state=data?.enabled?'Eingeschaltet':data?.available?'Aus':'Nicht verfügbar';
+     const temp=Number.isFinite(data?.temp)?data.temp.toLocaleString('de-DE',{maximumFractionDigits:1})+' °C':'Temperatur nicht lesbar';
+     const rpm=Number.isSafeInteger(data?.rpm)&&data.rpm>=0?data.rpm+' U/min':'Drehzahl nicht lesbar';
+     root.querySelector('p').textContent=valid?[state,temp,rpm].join(' · '):'Status nicht verfügbar';
+     root.querySelector('#fan-note').textContent=valid?data.message||'':data?.error||'Lüfterstatus konnte nicht geprüft werden.';
+     root.fanChange=valid&&(data.enabled||data.available)?(data.enabled?'fan-off':'fan-on'):null;
+     button.textContent=data?.enabled?'Ausschalten …':'Einschalten …';
+     button.hidden=!root.fanChange;
+     if(button.hidden&&button.classList.contains('sel'))choose(root.querySelector('button'),false);
+   }
+   if(saved)update(saved);
+   osMenuPoll(async()=>update(await request('fan-status')),2000,saved?2000:0,root);
+ }
+ async function fanAction(cmd){
+   if(cmd==='boost-fan')return fanPanel();
+   const current=modal.firstChild;
+   if(!current||modal.hidden||!osFocused())return;
+   if(cmd==='boost-fan-toggle'&&current.fanChange){
+     const on=current.fanChange==='fan-on';
+     const confirm=panel(on?'Zusatzkühlung einschalten?':'Zusatzkühlung ausschalten?',
+       (on?'Ab 70 °C fordert ZOCKO die höchste Stufe des erkannten CPU-Lüfters an. ':
+           'ZOCKO fordert keine zusätzliche Kühlung mehr an. ')+
+       'Linux kann die Stufe ändern oder bis zum Neustart beibehalten. Der CPU-Boost bleibt unverändert.',
+       [['os:boost-fan','Abbrechen'],['os:boost-fan-confirm-'+(on?'on':'off'),on?'Einschalten':'Ausschalten']]);
+     confirm.fanAction=current.fanChange;
+   }else if((cmd==='boost-fan-confirm-on'&&current.fanAction==='fan-on')||
+            (cmd==='boost-fan-confirm-off'&&current.fanAction==='fan-off')){
+     const pending=panel('CPU-Lüfter','Einstellung wird gespeichert …',[['dismiss','Ausblenden']]);
+     const result=await request(current.fanAction,true);
+     if(pending!==modal.firstChild||modal.hidden)return;
+     if(!result?.ok)return panel('CPU-Lüfter',result?.error||'Änderung fehlgeschlagen.',[['os:boost-fan','Status prüfen'],back]);
+     fanPanel(result);
+   }
  }
  function cloudPanel(){
    const data=modal.firstChild?.cloudState;
@@ -147,6 +189,7 @@ const playBoost=(()=>{
    }
    if(cmd==='boost-download')return measure(true);
    if(pc()){
+     if(cmd.startsWith('boost-fan'))return fanAction(cmd);
      if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
        'Bei erkannten Spielen fordert ZOCKO das Leistungsprofil der CPU an. Der PC kann wärmer werden und mehr Strom verbrauchen. Die Taktgrenzen bleiben erhalten. Bei 75 °C oder fehlender Temperaturmessung pausiert der Boost. Mit Home gilt wieder das vorherige Profil.',
        [back,['os:boost-confirm-on','Einschalten']]);

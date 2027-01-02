@@ -16,6 +16,7 @@ import uuid
 
 updates = None
 booster = None
+fan = None
 bluetooth = None
 last_usb = 0
 USER = 1000
@@ -370,6 +371,11 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                 env = _pairing_environment(argv)
                 cover_game = bool(env and env.get("SDL_APP_ID") == "ZockoKipu" and _is_kipu(argv))
             argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
+            if cover_game and env and os.uname().machine == "x86_64":
+                # Only after the local launch recipe and package have been checked.
+                with contextlib.suppress(ImportError, OSError, RuntimeError, ValueError):
+                    import pc_3d
+                    env = pc_3d.game_meter(env)
 
         live = None
         if os.uname().machine == 'aarch64' and zge_recipe and zge_recipe[0] != '/usr/bin/bwrap':
@@ -720,6 +726,8 @@ def dispatch(request):
     if not isinstance(request, dict) or not all(isinstance(s, str) for s in request.values()):
         return {"ok": False}
     action = request.get("action")
+    if fan is not None and action in ("fan-status", "fan-on", "fan-off"):
+        return fan.handle(request)
     if booster is not None and action in ("boost-status", "boost-on", "boost-off", "boost-dynamic", "boost-play",
                                           "boost-stop", "boost-stream", "boost-cloud-on", "boost-cloud-off"):
         return booster.handle(request)
@@ -876,7 +884,7 @@ def _start_sensors():
 def serve():
     if os.getuid() != 0:
         raise SystemExit("OS-Dienst benötigt Systemrechte.")
-    global updates, ota, booster
+    global updates, ota, booster, fan
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     import ota
@@ -895,6 +903,11 @@ def serve():
         fixed = state["fixed"] and state["active"]
     booster = boost.Controller(fixed=fixed)
     booster.start()
+    if os.uname().machine == "x86_64":
+        import pc_fan
+        fan = pc_fan.Controller()
+        with contextlib.suppress(OSError, RuntimeError):
+            fan.start()
     import pro_recovery
     threading.Thread(target=pro_recovery.watch, name="zocko-pro-recovery", daemon=True).start()
     _start_sensors()
