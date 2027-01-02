@@ -4,15 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in [ZOCKO OS 0.12.53 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53)
+## Neu in [ZOCKO OS 0.12.54 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.54)
 
-**PS4-Controller am Raspberry Pi 5** · Wenn „Wireless Controller“ verbunden ist, wartet ZOCKO auf die Spieleingabe. Die Modelle 054C:09CC und 054C:05C4 bekommen mehr Zeit für den Verbindungsaufbau. Bei einem blockierten Eingabekanal kann ZOCKO die Verbindung einmal pro Systemstart gezielt neu aufbauen. Die gespeicherte Kopplung bleibt erhalten.
+**HDMI am AK1** · Bleibt ein angezeigter HDMI-Ausgang stumm, beende laufende Spiele und Streams. Öffne **System → Geräte → Tonausgabe → Neu suchen** und wähle **Intel Stereo (48 kHz)**, sofern angeboten. Der PC-Testton prüft beide Kanäle gemeinsam und einzeln. [Hilfe zum HDMI-Ton](os/HARDWARE-MANAGER.md)
 
-**So prüfst du die Verbindung** · Drücke am bereits gekoppelten Controller kurz **PS**. Öffne **System → Geräte → Controller & Bluetooth → Spielerplätze**. Sobald die Spielernummer erscheint, prüfe das Steuerkreuz und die Kreuz-Taste. Wenn das Pad weiter wartet, zeigt das Menü den letzten Verbindungsstatus. [Hilfe für PS4-Controller](os/README.md#spielerplätze)
+**Menü auf AK1 und Pi 5** · Bei unveränderten Geräten behält das Menü die Spielerzuordnung bei. Die Retro-Übersicht zählt die Spiele in einem Durchlauf. Die Hardwareanzeige vermeidet doppelte Abfragen.
 
-**Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Bluetooth-Automatik auf dem PC bleibt unverändert. [Hilfe zur Wiederverbindung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
-
-**Hardware Manager** · Unter **System → Konsole → Hardware Manager** siehst du die Treiber für Grafik, Ton, Netzwerk, Bluetooth und USB. [Anzeige, automatische Spielprofile und HDMI-Ton am AK1](os/HARDWARE-MANAGER.md)
+**Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Für ein bereits installiertes ZOCKO OS brauchst du keine Neuinstallation. [USB-Update](https://nexowatt.github.io/ZOCKO/#usb)
 
 ## Bedienung und Grafik
 
@@ -40,7 +38,7 @@ ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
 
 ## [ZOCKO OS herunterladen](https://nexowatt.github.io/ZOCKO/#os) und installieren
 
-**[PC und AK1 · Boot-ISO R4 herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert ZOCKO OS 0.12.53 Beta direkt und offline auf Intel- und AMD-PCs mit x86-64, auch auf Notebooks und Mini-PCs. Unterstützt werden klassisches BIOS und 64-Bit-UEFI ohne Secure Boot. Du kannst leere Laufwerke oder bestehende Installationen wie Linux mit ext4, Windows oder ZOCKO auswählen. Für interne SATA-, NVMe- und eMMC-Laufwerke gelten die [Voraussetzungen des Installers](packaging-tools/ak1/README.md#internes-laufwerk-neu-einrichten). Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus.
+**[PC und AK1 · Boot-ISO R4 herunterladen](https://nexowatt.github.io/ZOCKO/#ak1)** · Der [Installer für Rufus](https://nexowatt.github.io/ZOCKO/#ak1-hilfe) installiert ZOCKO OS 0.12.53 Beta direkt und offline auf Intel- und AMD-PCs mit x86-64, auch auf Notebooks und Mini-PCs. Unterstützt werden klassisches BIOS und 64-Bit-UEFI ohne Secure Boot. Du kannst leere Laufwerke oder bestehende Installationen wie Linux mit ext4, Windows oder ZOCKO auswählen. Für interne SATA-, NVMe- und eMMC-Laufwerke gelten die [Voraussetzungen des Installers](packaging-tools/ak1/README.md#internes-laufwerk-neu-einrichten). Verwende einen leeren Stick ab 8 GB und bei Nachfrage den DD-Abbild-Modus. Installiere nach dem ersten Start das [Beta-Update auf 0.12.54](https://nexowatt.github.io/ZOCKO/#online).
 
 **Bei der Neuinstallation gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.** Sichere deine Daten vorher extern, prüfe die Sicherung und trenne die Sicherungsplatte. Die Neuinstallation ersetzt keine sichere Datenlöschung.
 
