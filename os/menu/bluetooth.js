@@ -15,11 +15,13 @@ const osInputs=(()=>{
  const caption=d=>esc(d.name||labels[d.kind]||'Gerät');
  const wired=p=>p.bus===3&&!p.wireless;
  const waiting=d=>d.connected&&d.kind==='pad'&&d.playerId===null;
+ const rejected=d=>waiting(d)&&(d.inputAction==='auth'||d.inputReply==='auth');
+ const ds4=d=>/^054C:(05C4|09CC)$/.test(d.padModel||'');
  // A temporary link can leave a "paired" record even after the pad has
  // gone away. Only the service can tell us when it is safe to pair again.
  const pairHere=d=>d.canPair===true||waiting(d)&&(!d.paired||['unpaired','temporary'].includes(d.inputAction));
  const trustHere=d=>d.connected&&d.kind==='pad'&&d.bonded===true&&d.trusted===false;
- const ps4=d=>d?.kind==='pad'&&/acegamer|dualshock ?4|ps[- ]?4|^wireless controller$/i.test(d.name||'');
+ const ps4=d=>d?.kind==='pad'&&(ds4(d)||/acegamer|dualshock ?4|ps[- ]?4|^wireless controller$/i.test(d.name||''));
  const pairingTip='PS4 / ACEGAMER · Bei ausgeschaltetem Pad SHARE + PS (bzw. SHARE + Home) bis zum schnellen Blinken halten.';
  const detachTip='Wähle am bisherigen Gerät (z. B. AK1) nur bei diesem Pad „Trennen“.';
  const canRescan=(data,d)=>d?.kind==='pad'&&d.paired&&!d.connected&&!d.playerId&&!d.temporary&&
@@ -43,28 +45,34 @@ const osInputs=(()=>{
    }
  }
  function bondLabel(d){
-   if(d.kind!=='pad')return '';
+   if(d.kind!=='pad'||rejected(d))return '';
    if(d.bonded===true)return d.trusted?' · Kopplung gespeichert':' · Kopplung gespeichert · Freigabe fehlt';
    if(d.bonded===false&&d.paired&&d.inputAction!=='unpaired')return ' · Dauerhafte Kopplung unbestätigt';
    return '';
  }
- const retryInput=d=>waiting(d)&&!pairHere(d)&&d.paired&&(d.canRelink||
+ const retryInput=d=>waiting(d)&&!rejected(d)&&!pairHere(d)&&d.paired&&(d.canRelink||
    d.inputStatus==='missing'&&['failed','untrusted','paused'].includes(d.inputAction));
  function diagnostic(d){
    const model=/^[0-9A-F]{4}:[0-9A-F]{4}$/.test(d.padModel||'')?d.padModel:'';
    if(!waiting(d))return '';
    const replies={accepted:'Profil bestätigt',busy:'Profil belegt',timeout:'Antwort fehlt',
      channel:'Eingabekanal nicht geöffnet',services:'Dienstsuche fehlgeschlagen',
+     pending:'Bluetooth schließt die Verbindung ab …',socket:'Eingabekanal blockiert',
+     refused:'Verbindungsversuch abgelehnt',interrupted:'Eingabekanal unterbrochen',
+     unknown:'Profilaufbau fehlgeschlagen',
      error:'Profilfehler',unavailable:'Profil fehlt',discovery:'Suche läuft'};
    const reply=Object.hasOwn(replies,d.inputReply)?replies[d.inputReply]:'';
    const info=[model,reply].filter(Boolean).join(' · ');
    return info?' · '+esc(info):'';
  }
  function reason(d){
+   if(rejected(d))return 'Kopplung abgewiesen. Bitte neu koppeln.';
    if(trustHere(d))return 'Wähle „Pad freigeben“ für die automatische Verbindung.';
    if(d.inputAction==='temporary')return 'Nur vorübergehend gekoppelt. Wähle „Jetzt koppeln“.';
    if(pairHere(d))return 'Kopplung fehlt. Wähle „Jetzt koppeln“.';
-   if(d.canRelink)return 'Keine Eingabe erkannt. Wähle „Pad neu verbinden“.';
+   if(d.canRelink)return (d.inputStatus==='driver'?'Controller-Treiber noch nicht bereit.':'Keine Eingabe erkannt.')+
+     ' Wähle „Pad neu verbinden“.';
+   if(d.inputAction==='settling')return d.inputReply==='pending'?'Lass das Pad eingeschaltet.':'Bluetooth schließt die Verbindung ab …';
    switch(d.inputStatus){
      case 'driver':return d.inputAction==='reset'?'ZOCKO verbindet den Controller-Treiber erneut.':
        d.inputAction==='failed'?'Controller-Treiber fehlt. USB-Datenkabel testen.':
@@ -248,7 +256,7 @@ const osInputs=(()=>{
          '<span><strong>'+caption(d)+' · Eingabe ausstehend</strong><small>'+reason(d)+diagnostic(d)+'</small></span>';
        // Keep the seat provisional. Let another pad open the targeted
        // retry dialog here, without having to leave the player overview.
-       if(retryInput(d)||pairHere(d)||trustHere(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
+       if(retryInput(d)||pairHere(d)||trustHere(d)||rejected(d))return button('device:'+d.id,details+ico('arrow'),'bt-device bt-slot');
        return '<div class="bt-device bt-slot" aria-disabled="true">'+details+'</div>';
      }
      const signal=p&&!selected&&p.kind!=='wii'?'<b class="bt-held" hidden> · Aktiv</b>':'';
@@ -341,9 +349,10 @@ const osInputs=(()=>{
     button('pro',icon('pad')+'Pro Controller','bt-help')+'</div>'+list+'</section></div>';
  }
  function confirmation(s,d){
+   const auth=rejected(d);
    const retry=retryInput(d);
-   const pair=pairHere(d);
-   const trust=trustHere(d);
+   const pair=!auth&&pairHere(d);
+   const trust=!auth&&trustHere(d);
    const partial=d.kind==='pad'&&!d.connected&&d.paired&&d.bonded===false;
    const scan=partial&&!pair&&s.data.powered&&!s.data.busy&&!s.data.scanning;
    const rescan=canRescan(s.data,d);
@@ -362,8 +371,9 @@ const osInputs=(()=>{
      pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.'+
        (d.restartPair?' ZOCKO baut die vorübergehende Verbindung zu diesem Pad kurz neu auf.':''):
      partial?'Die dauerhafte Kopplung ist noch nicht bestätigt.'+(scan?' Starte den Kopplungsmodus am Pad und wähle „Geräte suchen“.':''):
+     auth?reason(d)+' Wähle „Kopplung entfernen“ und bestätige. '+pairingTip+' Wähle dann „Geräte suchen“ und kopple das Pad erneut.'+diagnostic(d):
      waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
-       ' ZOCKO trennt nur dieses Pad kurz und verbindet es erneut. Die Kopplung bleibt erhalten.':
+       ' ZOCKO trennt nur dieses Pad kurz. Die Kopplung bleibt erhalten.'+(ps4(d)?' Falls das Pad ausgeht, drücke kurz die PS-Taste.':''):
        ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?(automatic(d,true)||'Dieses Gerät ist bereits gekoppelt.'):unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
@@ -415,6 +425,9 @@ const osInputs=(()=>{
    if(prompt&&previous!==s.screen)s.rejectAfter=performance.now()+600;
    const html=prompt?passkey(prompt):pairingId?pairing(data):d?confirmation(s,d):overview(s,data);
    let message=s.error||data.message||(data.pairError?'Kopplung fehlgeschlagen.':data.busy?'Verbindung wird hergestellt …':'');
+   // A successful radio connection does not confirm a usable controller.
+   if(!s.error&&['Verbunden.','Bluetooth verbunden.'].includes(message)&&
+      data.devices?.some(p=>waiting(p)&&ds4(p)))message='';
    if(!data.scanning)s.rescanId=null;
    if(!s.error&&s.screen==='overview'&&!data.busy){
      if(data.pairError&&s.ps4Pair)message+=' Pad am bisherigen Gerät trennen, SHARE + PS bis zum schnellen Blinken halten und „Geräte suchen“ wählen.';
@@ -524,6 +537,7 @@ const osInputs=(()=>{
      s.forget=false;return renderPanel(s,s.device?null:'os:bt:device:'+id);
    }
    const d=s.data?.devices?.find(d=>d.id===s.device);
+   if(d&&rejected(d)&&['trust','connect','relink','pair'].includes(cmd))return;
    if(cmd==='ask'&&d?.paired){s.forget=canRescan(s.data,d)?'rescan':true;return renderPanel(s)}
    if(cmd==='forget-scan'&&s.forget==='rescan'&&canRescan(s.data,d)){
      s.ps4Pair=ps4(d);

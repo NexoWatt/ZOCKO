@@ -1336,6 +1336,113 @@ class Reconnect(unittest.TestCase):
                               Bonded=True, ServicesResolved=True, AddressType="public", UUIDs=[bt.HID, bt.PNP])
         self.io.device.update(kw)
 
+    def ds4_connect(self, *, pi5=True, manual=False, signal_first=True):
+        self.c.pi5 = pi5
+        self.wireless(Connected=False, Modalias="usb:v054Cp09CCd0100")
+        if manual:
+            self.assertTrue(self.c.handle({"action":"bt-connect", "id":MAC})["ok"])
+        else:
+            self.tick(4)
+        self.assertEqual([job[:2] for job in self.io.pending], [(D, "Connect")])
+        self.io.device["Connected"] = True
+        # A poll can see the ACL before the PropertiesChanged callback.
+        if not signal_first:
+            self.tick(0)
+        self.c.link_changed(D, True)
+        self.tick(.5)
+
+    def assert_ds4_settling(self):
+        row, = self.c.state()["devices"]
+        self.assertEqual((row["padModel"], row["inputStatus"], row["inputAction"]),
+                         ("054C:09CC", "missing", "settling"))
+        self.assertIsNone(row["playerId"])
+        self.assertFalse(row.get("canRelink"))
+
+    def test_pi_ds4_signal_first_delayed_player_wins_over_pending_connect(self):
+        self.ds4_connect()
+        # Previously three competing ConnectProfile requests could exhaust
+        # all retries within 6.5s, before the original Connect had replied.
+        for delay in (0, 3, 3):
+            self.tick(delay)
+            self.assert_ds4_settling()
+            self.assertEqual([job[1] for job in self.io.pending], ["Connect"])
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(1)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+        self.io.pending[0][3](TimeoutError())
+        self.tick(60)
+        row, = self.c.state()["devices"]
+        self.assertEqual(row["playerId"], "a"*32)
+        self.assertNotIn("inputAction", row)
+        self.assertEqual([job[1] for job in self.io.pending], ["Connect"])
+
+    def test_pi_ds4_poll_first_releases_profile_on_connect_callback(self):
+        with patch.object(self.io, "invoke", wraps=self.io.invoke) as invoke:
+            self.ds4_connect(signal_first=False)
+            self.assertEqual(invoke.call_args.kwargs["timeout"], bt.CONNECT_TIMEOUT)
+            self.tick(3)
+            self.assert_ds4_settling()
+            self.assertEqual(invoke.call_count, 1)
+            self.io.pending[0][2]()
+            self.tick(0)
+            self.tick(3)
+            self.assertEqual([job[1] for job in self.io.pending], ["Connect", "ConnectProfile"])
+            self.assertEqual(invoke.call_args.kwargs["timeout"], bt.DS4_TIMEOUT)
+
+    def test_pi_ds4_lost_connect_reply_has_a_watchdog(self):
+        self.ds4_connect()
+        self.tick(bt.CONNECT_TIMEOUT - 1)
+        self.assert_ds4_settling()
+        self.assertEqual(len(self.io.pending), 1)
+        self.tick(4)
+        self.tick(3)
+        self.assertEqual([job[1] for job in self.io.pending], ["Connect", "ConnectProfile"])
+        self.io.pending[0][2]()  # Stale reply must not start another attempt.
+        self.tick(1)
+        self.assertEqual(len(self.io.pending), 2)
+
+    def test_pi_ds4_manual_connect_remains_protected_after_menu_close(self):
+        self.ds4_connect(manual=True, signal_first=False)
+        self.assertTrue(self.c.handle({"action":"bt-close"})["ok"])
+        self.tick(6)
+        self.assert_ds4_settling()
+        self.assertEqual([job[1] for job in self.io.pending], ["Connect"])
+        self.io.pending[0][2]()
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(30)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+        self.assertEqual(len(self.io.pending), 1)
+
+    def test_pi_ds4_relink_waits_for_restore_connect_before_profile(self):
+        self.c.pi5 = True
+        self.wireless(Modalias="usb:v054Cp09CCd0100")
+        self.c.refresh()
+        self.c.profiles[MAC] = bt.MissingInput(float("inf"), action="failed", response="error")
+        self.assertTrue(self.c.handle({"action":"bt-relink", "id":MAC})["ok"])
+        self.assertEqual(self.io.pending[0][:2], (D, "Disconnect"))
+        self.io.pending[0][2]()
+        self.io.device["Connected"] = False
+        self.c.link_changed(D, False)
+        self.tick(0)
+        self.io.device["Connected"] = True
+        self.c.link_changed(D, True)
+        self.tick(.5)
+        self.tick(5)
+        self.assert_ds4_settling()
+        self.assertEqual([job[1] for job in self.io.pending], ["Disconnect", "Connect"])
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(1)
+        self.io.pending[1][2]()
+        self.tick(30)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+        self.assertEqual(len(self.io.pending), 2)
+
+    def test_pc_ds4_retains_short_wake_grace_and_profile_timeout(self):
+        with patch.object(self.io, "invoke", wraps=self.io.invoke) as invoke:
+            self.ds4_connect(pi5=False)
+            self.assertEqual([job[1] for job in self.io.pending], ["Connect", "ConnectProfile"])
+            self.assertEqual(invoke.call_args.kwargs["timeout"], bt.HID_TIMEOUT)
+
     def test_splash_only_wakes_known_trusted_bond_and_yields_to_menu(self):
         self.wireless(Connected=False)
         self.assertEqual(bt.boot_target(self.io.tree, []), D)
@@ -2753,6 +2860,216 @@ class Reconnect(unittest.TestCase):
         self.c.handle({"action": "bt-stop"})
         self.tick(1)
         self.assertEqual(self.c.adapter, A)
+
+
+    def pi_link(self, model="usb:v054Cp09CCd0100", **changes):
+        self.c.pi5 = True
+        self.wireless(Modalias=model, **changes)
+        self.tick(0)
+        self.tick(bt.WAKE_GRACE + .01)
+
+    def reply_error(self, detail, name="org.bluez.Error.Failed"):
+        error = Mock()
+        error.get_dbus_name.return_value = name
+        error.get_dbus_message.return_value = detail
+        self.io.pending[-1][3](error)
+
+    def blocked_channel(self):
+        self.pi_link()
+        self.reply_error("br-connection-bad-socket")
+        self.tick(bt.HID_DELAYS[-1])
+        self.assertEqual(self.io.pending[-1][:2], (D, "Connect"))
+        self.reply_error("br-connection-unknown")
+        self.assertEqual(self.c.state()["devices"][0]["inputReply"], "unknown")
+
+    def test_pi_ds4_poll_before_signal_gives_pad_first_chance(self):
+        self.c.pi5 = True
+        self.wireless(Connected=False, Modalias="bluetooth:v054Cp05C4d0100")
+        self.io.tree[D][bt.BLUEZ + ".Input1"] = {"ReconnectMode":"any"}
+        self.tick(0)
+        self.io.device["Connected"] = True
+        self.c.handle({"action":"bt-status"})
+        self.tick(.075)
+        self.c.link_changed(D, True)
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(1)
+        self.assertFalse(self.io.pending)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+
+    def test_pi_ds4_in_progress_does_not_consume_hid_attempts_or_reset(self):
+        self.pi_link()
+        for i in range(4):
+            self.assertEqual(len(self.io.pending), i + 1)
+            self.reply_error("br-connection-busy", "org.bluez.Error.InProgress")
+            self.assertEqual(self.c.profiles[MAC].attempts, 0)
+            self.tick(bt.HID_DELAYS[-1])
+        self.tick(120)
+        row, = self.c.state()["devices"]
+        self.assertTrue(row["canRelink"])
+        self.assertEqual(row["inputReply"], "timeout")
+        self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile"] * 4)
+        self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_pi_ds4_slow_reply_leaves_time_for_evdev(self):
+        self.pi_link()
+        self.tick(7)
+        self.assertEqual(len(self.io.pending), 1)
+        self.io.pending[0][2]()
+        self.tick(.08)
+        self.players.return_value = [dict(bus=5, id="f"*32, address=MAC)]
+        self.tick(2)
+        self.assertEqual(len(self.io.pending), 1)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "f"*32)
+
+    def test_pi_ds4_only_unbound_exact_hid_is_rebuilt_after_driver_grace(self):
+        self.c.pi5 = True
+        node = self.unbound_ds4(Modalias="bluetooth:v054Cp09ccd0230")
+        self.tick(bt.DS4_DRIVER_GRACE - 1)
+        self.assertFalse(self.io.pending)
+        self.tick(1)
+        self.assertEqual([x[:2] for x in self.io.pending], [(D, "Disconnect")])
+        self.io.pending[-1][2]()
+        (node / "driver").mkdir()  # a probe succeeded while the ACL was up
+        self.tick(bt.HID_GRACE)
+        self.assertEqual(len(self.io.pending), 1)
+        self.assertFalse(self.c.profiles)
+
+    def test_pi_ds4_stale_connect_auth_failure_cannot_mask_new_session(self):
+        self.ds4_connect()
+        late = self.io.pending[-1][3]
+        self.c.link_changed(D, False)
+        self.io.device["Connected"] = False
+        self.tick(1)
+        self.c.handle({"action":"bt-connect", "id":MAC})
+        self.io.device["Connected"] = True
+        self.c.link_changed(D, True)
+        self.tick(.1)
+        e = Mock()
+        e.get_dbus_name.return_value = "org.bluez.Error.AuthenticationRejected"
+        late(e)
+        self.tick(1)
+        self.assertNotIn(MAC, self.c.auth_failed)
+        self.assert_ds4_settling()
+        self.assertEqual([x[1] for x in self.io.pending], ["Connect", "Connect"])
+
+    def test_pi_ds4_menu_disconnect_while_waiting_does_not_reopen(self):
+        self.ds4_connect()
+        self.assertFalse(self.c.handle({"action":"bt-connect", "id": MAC})["ok"])
+        self.assertTrue(self.c.handle({"action":"bt-disconnect", "id": MAC})["ok"])
+        self.io.device["Connected"] = False
+        self.io.pending[-1][2]()
+        self.io.pending[0][2]()
+        self.tick(60)
+        self.assertEqual([t[1] for t in self.io.pending], ["Connect", "Disconnect"])
+        self.assertEqual(self.c.state()["devices"][0]["autoLink"], "paused")
+
+    def test_pi_ds4_profile_late_input1_keeps_discovery_and_auth_reply(self):
+        self.pi_link(UUIDs=[bt.PNP], ServicesResolved=False)
+        self.tick(2)
+        self.io.tree[D][bt.BLUEZ + ".Input1"] = {"ReconnectMode":"any"}
+        self.tick(1)
+        self.assertEqual([x[1] for x in self.io.pending], ["Connect"])
+        self.reply_error("br-connection-key-missing")
+        self.tick(30)
+        row, = self.c.state()["devices"]
+        self.assertEqual(row["inputReply"], "auth")
+        self.assertFalse(row.get("canRelink"))
+        self.assertEqual(len(self.io.pending), 1)
+
+    def test_pi_ds4_transport_errors_get_one_repair_and_late_pnp_restore(self):
+        self.blocked_channel()
+        self.tick(bt.HID_GRACE)
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.io.device.update(UUIDs=[bt.PNP], ServicesResolved=False)
+        self.tick(2)
+        self.io.pending[-1][2]()
+        self.io.device["Connected"] = False
+        self.c.link_changed(D, False)
+        self.tick(.1)
+        self.assertEqual([x[1] for x in self.io.pending],
+                         ["ConnectProfile", "Connect", "Disconnect", "Connect"])
+        self.io.pending[-1][2]()
+        self.io.pending.clear()
+        self.blocked_channel()
+        self.tick(bt.HID_GRACE)
+        self.tick(60)
+        self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile", "Connect"])
+        self.assertEqual(len(list(self.runtime.iterdir())), 1)
+
+    def test_pi_ds4_auth_signal_cancels_pending_restore(self):
+        self.blocked_channel()
+        self.tick(bt.HID_GRACE)
+        self.c.disconnected(D, bt.BLUEZ + ".Reason.Authentication")
+        self.io.device["Connected"] = False
+        self.c.link_changed(D, False)
+        self.io.pending[-1][2]()
+        self.tick(120)
+        self.assertFalse(self.c.restore or self.c.ds4_restore)
+        self.assertEqual(self.c.state()["devices"][0]["autoLink"], "auth")
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+
+    def test_pi_ds4_restore_manual_disconnect_usb_and_other_services_win(self):
+        for event in ("usb", "other", "disconnect", "late-player", "different-path", "different-model"):
+            with self.subTest(event=event):
+                self.io = Radio()
+                self.io.device.update(Trusted=True, Paired=True)
+                self.c = bt.Controller(self.io)
+                self.players.return_value = []
+                self.blocked_channel()
+                if event == "usb":
+                    self.players.return_value = [dict(bus=3, id="a"*32, address=MAC)]
+                elif event == "other":
+                    self.io.device["UUIDs"].append("audio")
+                elif event == "disconnect":
+                    self.assertTrue(self.c.handle({"action":"bt-disconnect", "id":MAC})["ok"])
+                elif event == "late-player":
+                    self.players.side_effect = [[], [dict(bus=5,id="b"*32,address=MAC)]]
+                elif event == "different-path":
+                    self.io.tree[D+"_new"] = self.io.tree.pop(D)
+                elif event == "different-model":
+                    self.io.device.update(Modalias="usb:v054Cp05C4d0100")
+                self.tick(bt.HID_GRACE)
+                self.players.side_effect = None
+                self.assertEqual(sum(j[1] == "Disconnect" for j in self.io.pending), int(event=="disconnect"))
+                self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_pi_ds4_relink_still_connected_checks_hid_once_and_preserves_pairing(self):
+        self.pi_link()
+        for delay in (0, bt.HID_DELAYS[-1]):
+            self.tick(delay)
+            self.reply_error("private text")
+        self.c.handle({"action":"bt-scan"})
+        self.assertTrue(self.c.handle({"action":"bt-relink","id":MAC})["ok"])
+        self.assertEqual(self.io.calls[-1][1], "StopDiscovery")
+        self.assertEqual(self.io.pending[-1][:2], (D, "Disconnect"))
+        self.io.pending[-1][2]()  # no Connected=false observed
+        self.tick(bt.HID_GRACE)
+        self.assertEqual(self.io.pending[-1][:2], (D, "ConnectProfile"))
+        self.io.pending[-1][2]()
+        self.players.return_value = [dict(bus=5, id="e"*32, address=MAC)]
+        self.tick(1)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "e"*32)
+        self.assertEqual(len(self.io.pending), 4)
+        self.assertTrue(self.io.device["Bonded"])
+        self.assertFalse(any(j[1]=="RemoveDevice" for j in self.io.calls))
+
+    def test_pi_ds4_no_broad_reset_for_timeouts_rejection_or_unknown_device(self):
+        for model, detail, code in (("usb:v054Cp09CCd0100","br-connection-refused","refused"),
+                                    ("usb:v054Cp05c4d0100","br-connection-page-timeout","timeout"),
+                                    ("usb:v054Cp09CCd0100","private message","error"),
+                                    ("usb:v1234p09CCd0100","br-connection-bad-socket","error")):
+            with self.subTest(model=model,detail=detail):
+                self.c = bt.Controller(self.io)
+                self.io.pending.clear()
+                self.pi_link(model)
+                self.reply_error(detail)
+                self.tick(bt.HID_DELAYS[-1])
+                self.reply_error(detail)
+                self.tick(60)
+                row, = self.c.state()["devices"]
+                self.assertEqual(row["inputReply"], code)
+                self.assertNotIn(detail, str(row))
+                self.assertEqual([x[1] for x in self.io.pending], ["ConnectProfile"] * 2)
 
 
 class BusLifecycle(unittest.TestCase):

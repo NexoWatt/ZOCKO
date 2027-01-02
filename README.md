@@ -4,21 +4,15 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.52 (Beta)
+## Neu in ZOCKO OS 0.12.53 (Beta)
 
-**Menü mit Controller** · Steuerkreuz und Stick folgen der Anordnung der Tasten und Kacheln. In den Systemeinstellungen führt Links zu den Kategorien und Rechts zurück zur zuletzt gewählten Zeile.
+**PS4-Controller am Raspberry Pi 5** · Wenn „Wireless Controller“ verbunden ist, wartet ZOCKO auf die Spieleingabe. Die Modelle 054C:09CC und 054C:05C4 bekommen mehr Zeit für den Verbindungsaufbau. Bei einem blockierten Eingabekanal kann ZOCKO die Verbindung einmal pro Systemstart gezielt neu aufbauen. Die gespeicherte Kopplung bleibt erhalten.
 
-**Cloud-Gaming** · Drücke **Home, PS oder Guide**. Auf der Startseite kannst du die [aktive Sitzung](os/README.md#weiterspielen) fortsetzen oder **Verbindung beenden** wählen. Wenn der Spieltitel fehlt, zeigt ZOCKO den Dienst an.
+**So prüfst du die Verbindung** · Drücke am bereits gekoppelten Controller kurz **PS**. Öffne **System → Geräte → Controller & Bluetooth → Spielerplätze**. Sobald die Spielernummer erscheint, prüfe das Steuerkreuz und die Kreuz-Taste. Wenn das Pad weiter wartet, zeigt das Menü den letzten Verbindungsstatus. [Hilfe für PS4-Controller](os/README.md#spielerplätze)
 
-**Hardware Manager** · Unter **System → Konsole → Hardware Manager** siehst du, welche Treiber Linux für Grafik, Ton, Netzwerk, Bluetooth und USB verwendet. **Neu prüfen** aktualisiert die Liste nach einem Gerätewechsel. [Anzeige und Hinweise verstehen](os/HARDWARE-MANAGER.md)
+**Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Bluetooth-Automatik auf dem PC bleibt unverändert. [Alle Änderungen in 0.12.53](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53)
 
-**Spielstart und Cloud** · Die Automatik berücksichtigt die Grafikleistung, den verfügbaren RAM und die Temperatur. Für ASCHORBIT und KARDYRON kannst du das FPS-Limit je Spiel auswählen. Auf kompakten Intel- und AMD-PCs lassen sich 720p und die Browseroptimierung einzeln einstellen. 60 FPS sind ein Ziel.
-
-**HDMI am AK1** · Nach dem Wechsel der Bildauflösung prüft ZOCKO den Tonausgang erneut. Bei einem stummen TV öffne **System → Geräte → Tonausgabe → Neu suchen** und wähle den HDMI-Ausgang für den Testton.
-
-**Treiberupdates** · Passende Module lädt Linux beim Start und beim Anschließen. Neue Treiber kommen über signierte Systemupdates. Der USB-Fehlerbericht enthält jetzt auch fehlende Treiberpakete. [Installation und Updates](os/README.md)
-
-**Controller wechseln** · [ACEGAMER mit SHARE und PS an einer anderen Konsole koppeln](os/README.md#controller-zwischen-ak1-und-pi-5-wechseln)
+**Hardware Manager** · Unter **System → Konsole → Hardware Manager** siehst du die Treiber für Grafik, Ton, Netzwerk, Bluetooth und USB. [Anzeige, automatische Spielprofile und HDMI-Ton am AK1](os/HARDWARE-MANAGER.md)
 
 ## Bedienung und Grafik
 
