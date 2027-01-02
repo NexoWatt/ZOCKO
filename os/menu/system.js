@@ -534,8 +534,9 @@ const osConsoleClock=(()=>{
 const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
+ const lastRow=new Map();
  function view(row){
-   const version='0.12.51';
+   const version='0.12.52';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
@@ -543,6 +544,7 @@ const osSystem=(()=>{
      (pc?row('os:pc-graphics','tune','Grafikeinstellungen','3D-Test, HDMI und Spielprofile'):'')+
      (osVideoDriver.pi(device)?row('os:video-driver','tune','Videotreiber','ZOCKO Graphics Engine · Automatik und 3D-Test'):'')+
      (osVideoDriver.pi(device)?row('os:oc-status','proton','Übertaktung','Ab erstem Spiel, Dauerboost oder Festtakt · 2.800 MHz CPU und 1.050 MHz V3D'):'')+
+     row('os:manager','gear','Hardware Manager','Gerätetreiber prüfen und automatische Spielprofile ansehen')+
      row('os:boost','tune','Spiele-Boost',pc?'CPU-Leistungsprofil für Spiele · LAN und WLAN':'Dynamischer Spieltakt ohne Neustart · LAN und WLAN')+
      row('os:ota-storage','cart','Speicherplatz','Freien Platz prüfen und erweitern')+
      row('os:roms','pad','Spiele übertragen',pc?'Vom PC oder USB-Stick in den Datenbereich':'Vom PC, USB-Stick oder ROMs-Ordner')+
@@ -601,15 +603,22 @@ const osSystem=(()=>{
    const row=selection.closest('[data-section]'), vertical=['up','down'].includes(key);
    const compact=matchMedia('(max-aspect-ratio:1/1)').matches;
    if(row&&key==='left'){
+     lastRow.set(row.dataset.section,selection.dataset.action);
      choose(stage.querySelectorAll('.os-category')[Number(row.dataset.section)]);
    }else if(!row&&selection.matches('.os-category')&&key===(compact?'down':'right')){
-     jump(selection.dataset.action.split(':')[2]);
+     const index=selection.dataset.action.split(':')[2];
+     const group=$('.os-options')?.children[Number(index)];
+     const saved=[...group.querySelectorAll('.row')].find(b=>!b.disabled&&b.dataset.action===lastRow.get(index));
+     if(saved)choose(saved);
+     else jump(index);
    }else if(row?vertical:compact!==vertical){
-     const choices=[...stage.querySelectorAll(row?'.os-options .row':'.os-index button')];
+     const choices=[...stage.querySelectorAll(row?'.os-options .row':'.os-index button')].filter(b=>!b.disabled&&!b.hidden);
      const next=choices.indexOf(selection)+(['up','left'].includes(key)?-1:1);
      if(next<0&&key==='up')choose(compact?$('.os-category'):$('#tabs .active'));
      else choose(choices[next]);
-   }else return false;
+   }else if(compact&&!row&&key==='up')choose($('#tabs .active'));
+   // Consume outward presses at the edges of either pane. They must never
+   // jump diagonally out of System to the logo or to the power shortcut.
    return true;
  }
 
@@ -653,6 +662,47 @@ const osSystem=(()=>{
    const vk=info.vulkan?'Vulkan '+(info.vulkanVersion||'')+' · '+info.vulkan:'Vulkan unbestätigt';
    line.textContent=gl+' · '+vk;
  };
+ // Page the snapshot locally. A new scan is always explicit, never on a timer.
+ let snapshot=null;
+ function manager(cmd){
+   if(cmd==='manager'){
+     snapshot=null;
+     return osRequest({action:'hardware',display:'current'},'Hardware Manager','Geräte und Treiber werden geprüft …',data=>{
+       const report=data.hardwareManager;
+       if(!Array.isArray(report?.devices))return dialog('Hardware Manager','Die Geräteliste ist derzeit nicht verfügbar.',[['os:manager','Erneut prüfen'],['dismiss','Zurück']]);
+       const devices=[...report.devices].sort((a,b)=>Number(!!b.hint)-Number(!!a.hint));
+       snapshot={report,devices,page:0};
+       driverPage();
+     });
+   }
+   if(!snapshot||!$('#os-manager'))return;
+   const last=Math.max(0,Math.ceil(snapshot.devices.length/3)-1);
+   snapshot.page=Math.max(0,Math.min(last,snapshot.page+(cmd==='manager-next'?1:-1)));
+   driverPage();
+ }
+ function driverPage(){
+   const {report:m,devices,page}=snapshot;
+   const pages=Math.max(1,Math.ceil(devices.length/3));
+   const cards=devices.slice(page*3,page*3+3).map(d=>{
+     const issue=d.hint||d.missing?.length||!d.driver;
+     const title=d.kind+' · '+d.vendor+(d.count>1?' ×'+d.count:'');
+     const detail=[d.driver||'Kein Treiber',d.status,...(d.missing||[])].join(' · ');
+     return '<li'+(issue?' class="os-issue"':'')+'><b>'+esc(title)+'</b><span>'+esc(detail)+
+       (d.hint?'<small>'+esc(d.hint)+'</small>':'')+'</span></li>';
+   }).join('');
+   const decode=Object.hasOwn(m,'videoH264')?' · H.264 '+(m.videoH264===true?'verfügbar':m.videoH264===false?'nicht gemeldet':'ungeprüft'):'';
+   const screen='<div id="os-manager"><div class="os-profiles"><div>3D-Automatik<strong>'+esc(m.recommendedProfile)+'</strong></div>'+
+     '<div>Cloud-Standard<strong>'+esc(m.cloudTarget)+'</strong></div></div>'+
+     '<div class="os-policy">'+esc(m.reason)+'. Spielprofile haben Vorrang'+esc(decode)+'.'+'</div>'+
+     '<div class="os-bus"><b>Treiber · '+(page+1)+' / '+pages+'</b><span>'+esc(m.issueCount===1?'1 Hinweis':m.issueCount+' Hinweise')+'</span></div>'+
+     '<ul id="os-manager-list">'+(cards||'<li>Keine passenden Geräte erkannt.</li>')+'</ul>'+
+     '<div class="os-policy">'+(m.packageInventory?'Treiber über signierte Systemupdates aktualisieren.':'Paketliste nicht lesbar. Systemupdate prüfen.')+'</div></div>';
+   const actions=[];
+   if(page<pages-1)actions.push(['os:manager-next','Weiter']);
+   if(page>0)actions.push(['os:manager-prev','Vorherige']);
+   actions.push(['os:manager','Neu prüfen'],['os:ota-status','Update'],['dismiss','Schließen']);
+   dialog('Hardware Manager','',actions,screen);
+ }
  function hardware(){
    osRequest({action:'hardware',display:'current'},'Grafik & Leistung','Bildausgabe und Grafiktreiber werden geprüft …',data=>{
      const accel=data.accelerated===true?'Hardware aktiv':data.accelerated===false?'Softwaremodus':'Unbestätigt';
@@ -797,5 +847,5 @@ const osSystem=(()=>{
      dialog('HDMI · Bildausgabe','Kein Wechsel nötig oder kein passender Modus erkannt. Der Test benötigt einen einzelnen aktiven HDMI-Ausgang mit 1080p oder 720p bei rund 60 Hz.',[back]);
    });
  }
- return {view,sync,jump,move,hardware,benchmark,hdmi,hdmiOptions};
+ return {view,sync,jump,move,hardware,manager,benchmark,hdmi,hdmiOptions};
 })();

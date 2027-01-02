@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from check_premium import pad_to
 from check_system import PAGE, URL
 
 
@@ -45,13 +46,7 @@ def check(browser):
             page.locator('[data-action="'+key+'"]').first.evaluate("b=>b.click()")
         for key in ["premium:rewind", "premium:rewind:"+mode]:
             target = page.locator('#popup [data-action="'+key+'"]')
-            delta = target.evaluate("""b=>{
-                const buttons=[...document.querySelectorAll('#popup button')];
-                return buttons.indexOf(b)-buttons.findIndex(x=>x.classList.contains('sel'));
-            }""")
-            for _ in range(abs(delta)):
-                pad("right" if delta > 0 else "left")
-            assert target.evaluate("b=>b.classList.contains('sel')")
+            pad_to(target)
             pad("a")
         pad("b")
         page.locator(".zp-landing").wait_for()

@@ -2,7 +2,7 @@
 import os
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -28,13 +28,7 @@ def check(browser):
     def choose(page, key):
         item=target(page,key)
         item.wait_for()
-        assert item.evaluate("""b=>{
-          const el=b.closest('.dialog'),buttons=[...el.querySelectorAll('button')];
-          const delta=buttons.indexOf(b)-buttons.findIndex(x=>x.matches('.sel'));
-          const dir=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){padKey(dir);padKeyUp(dir)}
-          return b.matches('.sel')&&el.scrollWidth<=el.clientWidth+1;
-        }"""),key
+        pad_to(item)
         pad(page,"a")
 
     games=[dict(id="steam:98765",name="A <img> & friends")]

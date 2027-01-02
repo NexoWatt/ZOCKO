@@ -5,7 +5,7 @@ import re
 import time
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_premium_peer import FLAGS, SOURCE, TEST_SOURCE
 from check_system import PAGE, URL
 from premium_link import Link
@@ -39,13 +39,7 @@ def check(pw, stack):
     def choose(page, action):
         button = page.locator('#popup [data-action="premium:share'+(':'+action if action else '')+'"]')
         button.wait_for()
-        assert button.evaluate("""b=>{
-          const el=b.closest('.dialog'),buttons=[...el.querySelectorAll('button')];
-          const delta=buttons.indexOf(b)-buttons.findIndex(x=>x.matches('.sel'));
-          const dir=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){padKey(dir);padKeyUp(dir)}
-          return b.matches('.sel')&&el.scrollWidth<=el.clientWidth+1;
-        }"""), action
+        pad_to(button)
         pad(page,'a')
 
     def kiosk(link, index):

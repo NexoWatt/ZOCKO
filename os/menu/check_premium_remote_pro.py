@@ -4,7 +4,7 @@ import os
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 import premium_remote_pro
 
@@ -59,17 +59,7 @@ def check(browser):
 
     def choose(b):
         b.wait_for()
-        assert b.evaluate("""b=>{
-          const el=b.closest('.dialog');
-          return el.scrollWidth<=el.clientWidth+1;
-        }""")
-        b.evaluate("""b=>{
-          const controls=[...document.querySelectorAll('#popup button')];
-          const delta=controls.indexOf(b)-controls.findIndex(x=>x.classList.contains('sel'));
-          const dir=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){window.padKey(dir);window.padKeyUp(dir)}
-        }""")
-        assert b.evaluate("b=>b.classList.contains('sel')")
+        pad_to(b)
         pad("a")
 
     def select(key):

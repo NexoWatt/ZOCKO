@@ -9,6 +9,7 @@ import tempfile
 import threading
 
 import hardware
+import device_profile
 import native_games
 import retro_graphics as retro
 import standalone_graphics
@@ -271,15 +272,17 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     gl_fallback = (d.get("accelerated") is False or hardware.SOFTWARE.search(d.get("renderer") or ""))
     low = ((d.get("cpuTemp") or 0) >= 75 or
            (d.get("ramAvailable") is not None and d["ramAvailable"] < 768))
+    policy, reason = device_profile.automatic(dict(d, gpuReady=d.get("gpuReady", accelerated)), required)
     limited = not accelerated or cores < 4 or ram < 3072 or ram < required
     if retro_target and (low or gl_fallback or (pi5 and not re.search(r"\bV3D[V]?\b", gpu + " " + (d.get("renderer") or ""), re.I))):
         limited = True
     # Automatic launch sizing reacts to current resource pressure on both
     # architectures. Keep a user's explicit quality selection and HDMI mode.
-    pressure = mode == "auto" and backend in RESOLUTION_BACKENDS and (
-        (d.get("cpuTemp") or 0) >= 70 or
-        (d.get("ramAvailable") is not None and d["ramAvailable"] < 1024))
-    if pressure:
+    pressure = mode == "auto" and backend in RESOLUTION_BACKENDS and bool(device_profile.pressure(d))
+    # Keep inexpensive ARM ports and core-specific enhancements. On compact
+    # PCs make the same savings as on AK1 without assuming an Intel renderer.
+    compact = mode == "auto" and d.get("compactGPU") and backend not in ("ppsspp", retro.N64, "melonds", "desmume")
+    if pressure or compact or (mode == "auto" and not arm and d.get("gpuReady") is False):
         limited = True
     if mini and backend not in ("ppsspp", retro.N64, "melonds", "desmume"):
         limited = True
@@ -288,12 +291,11 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     if backend == "pcsx_rearmed" and key.startswith("pack:"):
         limited = True  # No extra detail from scaling the included 2D demos.
     native_pc = backend == retro.N64 and not arm and not mini and not limited and mode == "auto"
-    discrete = re.search(r"GeForce RTX|Radeon (?:RX |PRO W)[5-9]\d{3}|Arc\(TM\) [AB]\d{3}", gpu, re.I)
     effective = mode
     if mode == "auto":
         if limited or (arm and (key.startswith("steam:") or backend in ("dolphin", "supertuxkart", "play", "xemu", "xenia_edge"))):
             effective = "performance"
-        elif not arm and discrete and cores >= 6 and ram >= max(12288, required * 1.5):
+        elif policy == "quality":
             effective = "quality"
         else:
             effective = "balanced"
@@ -371,6 +373,8 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
         summary = f"Startauflösung {size}" + (f" · Ziel {fps} FPS" if backend in ("source", "pingus.bin", "wesnoth") else "")
     if mini:
         note = f"ZOCKO wählt für den J3455 mit HD Graphics 500 automatisch „{LABELS[effective]}“. " + note
+    elif compact and not pressure:
+        note = "Hardware Manager · " + reason + ". " + note
     if mode == "auto" and retro_target and low and not native_pc:
         note += " Wenig freier RAM oder hohe CPU-Temperatur beim Start."
     if required and ram and ram < required:
@@ -405,7 +409,9 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
 
 # The master boost switch, thermal cut-out and rollback remain in boost.Controller.
 # These options can only narrow an existing lease or limit a local game's FPS.
-PLAY = Path.home() / ".config/zocko/play-profiles.json"
+# Older slots reject the entire document if they see a non-numeric cap.
+# Import their choices only until the first v2 edit. Never rewrite their file.
+PLAY = Path.home() / ".config/zocko/play-profiles-v2.json"
 GODOT = ("native:aschorbit", "native:zg-aschorbit-free", "native:zg-kardyron")
 HUD = ("native:kipu", *GODOT)
 SCOPES = ("system", "cpu", "off")
@@ -419,17 +425,22 @@ def _play_key(value):
 def _valid_play(key, value):
     return (key and key == _play_key(key) and type(value) is dict and
             set(value) == {"scope", "limit", "meter"} and value["scope"] in SCOPES and
-            type(value["limit"]) is int and value["limit"] in ((0, 30, 60) if key in GODOT else (0,)) and
+            ((type(value["limit"]) is int and value["limit"] in ((0, 30, 60) if key in GODOT else (0,)))
+             or (key in GODOT and value["limit"] == "auto")) and
             (value["meter"] is None or key in HUD and type(value["meter"]) is bool))
 
 
 def _play(key, change=None):
-    default = dict(scope="system", limit=0, meter=None)
+    # Existing zero values remain the explicit game default.
+    default = dict(scope="system", limit="auto" if key in GODOT else 0, meter=None)
     with LOCK:
         try:
             settings = json.loads(_read(PLAY, 256 * 1024))
         except FileNotFoundError:
-            settings = {}
+            try:
+                settings = json.loads(_read(PLAY.with_name("play-profiles.json"), 256 * 1024))
+            except FileNotFoundError:
+                settings = {}
         if (type(settings) is not dict or len(settings) > 1024 or
                 not all(_valid_play(k, v) for k, v in settings.items())):
             raise ValueError
@@ -448,6 +459,12 @@ def _play(key, change=None):
         return row
 
 
+def _limit(row):
+    if row["limit"] == "auto":
+        return 30 if row["scope"] == "off" else hardware.local_limit()
+    return row["limit"] or (30 if row["scope"] == "off" else 0)
+
+
 def _play_request(data):
     key = _play_key(data.get("id"))
     if not key:
@@ -457,7 +474,7 @@ def _play_request(data):
         return {"ok": False}
     try:
         row = _play(key, change or None)
-        return dict(ok=True, canLimit=key in GODOT, canMeter=key in HUD, **row)
+        return dict(ok=True, canLimit=key in GODOT, canMeter=key in HUD, effectiveLimit=_limit(row), **row)
     except (OSError, RuntimeError, TypeError, ValueError):
         return dict(ok=False, error="Das Spielprofil ist nicht verfügbar.")
 
@@ -490,9 +507,7 @@ def play_options(argv, env, game_id, verified):
             env.update(GALLIUM_HUD="simple,fps,frametime,cpu", GALLIUM_HUD_PERIOD="0.5")
     if key in GODOT and "--" in argv and "--rendering-method" in argv and "--max-fps" not in argv:
         # Keep Godot switches before the separator and preserve every game argument.
-        limit = row["limit"]
-        if not limit and row["scope"] == "off":
-            limit = 30
+        limit = _limit(row)
         if limit:
             index = argv.index("--")
             argv = [*argv[:index], "--max-fps", str(limit), *argv[index:]]

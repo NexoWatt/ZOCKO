@@ -4,7 +4,7 @@ import os
 import re
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -38,15 +38,7 @@ def check(browser):
 
     def choose(cmd):
         b = page.locator('#popup [data-action="premium:' + cmd + '"]')
-        assert b.evaluate("""b=>{
-          const all=[...document.querySelectorAll('#popup button')];
-          const origin=all.findIndex(e=>e.classList.contains('sel'));
-          if(origin<0)return false;
-          const n=all.indexOf(b)-origin,key=n>0?'right':'left';
-          for(let i=0;i<Math.abs(n);i++){padKey(key);padKeyUp(key)}
-          const r=b.getBoundingClientRect();
-          return b.classList.contains('sel')&&r.top>=-1&&r.bottom<=innerHeight+1;
-        }"""), cmd
+        pad_to(b)
         pad('a')
 
     def store():

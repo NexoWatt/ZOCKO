@@ -221,13 +221,22 @@ def _window(xid):
     if owner:
         state = re.search(rb'^_NET_WM_STATE = (.*)$', props, re.M)
         flags = state[1].replace(b',', b' ').split() if state else ()
-        if b'_NET_WM_STATE_SKIP_TASKBAR' not in flags:
-            if popup and (b'_NET_WM_STATE_HIDDEN' in flags or not mode or
-                          not stream_session._profile(stream_session._arguments(host_pid), require_class=True)
-                          or not _popup_helper()(xid, host_pid)):
+        # A minimized provider window can be omitted from the taskbar. Only a
+        # normal browser window of the dedicated stream profile qualifies.
+        # Some X11 backends report the generic Chromium resource class.
+        skipped = b'_NET_WM_STATE_SKIP_TASKBAR' in flags
+        chromium = app[1].lower() in (b'chromium', b'chromium-browser', b'zockostream')
+        if skipped or (chromium and app[1] != b'ZockoStream'):
+            if (popup or not chromium or not mode or
+                    not re.search(rb'^WM_WINDOW_ROLE = "browser"$', props, re.M)
+                    or not stream_session._profile(stream_session._arguments(host_pid), require_class=True)):
                 return
-            return Window(xid, host_pid, owner[1], owner[0], os.fsdecode(app[1]),
-                          b'_NET_WM_STATE_FULLSCREEN' in flags, b'_NET_WM_STATE_HIDDEN' in flags, popup)
+        if popup and (b'_NET_WM_STATE_HIDDEN' in flags or not mode or
+                      not stream_session._profile(stream_session._arguments(host_pid), require_class=True)
+                      or not _popup_helper()(xid, host_pid)):
+            return
+        return Window(xid, host_pid, owner[1], owner[0], os.fsdecode(app[1]),
+                      b'_NET_WM_STATE_FULLSCREEN' in flags, b'_NET_WM_STATE_HIDDEN' in flags, popup)
 
 
 def _private():
@@ -280,8 +289,9 @@ def _hint():
 def _identity(window):
     # Browsers can already be running when the launcher starts. Validate the
     # actual main process and isolated profile, never a renderer or a title.
-    if window.app == 'ZockoStream':
-        profile = stream_session._owner(window.pid)
+    if window.app.lower() in ('zockostream', 'chromium', 'chromium-browser'):
+        profile = stream_session._profile(stream_session._arguments(window.pid),
+                                          require_class=window.app != 'ZockoStream')
         if profile and profile.resolve() == profile:
             return Identity('stream', 'screen:' + profile.name.removeprefix('zocko-'), window.pid, window.start)
         return
@@ -297,22 +307,41 @@ def _identity(window):
     if steam and int(steam[1]) < 4294967295:
         return Identity('local', 'steam:' + steam[1], window.pid, window.start)
     for record in _started.values():
+        if record.kind == 'stream' and record.game.startswith('screen:'):
+            continue  # A browser child or helper must never inherit the stream.
         if window.sid == record.pid and window.start >= record.start:
             leader = _process(record.pid)
             if leader == (record.pid, record.start) or (leader is None and window.pid != record.pid):
                 return record
 
 
-def _windows():
-    raw = stream_session._run('xprop', '-root', '-notype', '_NET_CLIENT_LIST_STACKING')
-    if not raw.startswith(b'_NET_CLIENT_LIST_STACKING: window id #'):
+def _client_ids():
+    # Openbox may update the stacking order and the list of mapped clients
+    # separately during Home, fullscreen and minimize. Query both at once.
+    raw = stream_session._run('xprop', '-root', '-notype', '_NET_CLIENT_LIST_STACKING', '_NET_CLIENT_LIST')
+    lists = {}
+    for line in raw.splitlines():
+        match = re.fullmatch(rb'(_NET_CLIENT_LIST(?:_STACKING)?)(?:\(WINDOW\))?: window id #\s*(.*)', line)
+        if not match:
+            continue
+        ids = match[2].split(b',') if match[2] else []
+        if len(ids) > 128 or any(not re.fullmatch(rb'0x[0-9a-fA-F]{1,8}', item.strip()) for item in ids):
+            raise OSError(UNCONFIRMED)
+        lists[match[1]] = [int(item.strip(), 16) for item in ids]
+    if not lists:
         raise OSError(GONE)
-    ids = re.findall(rb'0x[0-9a-fA-F]{1,8}\b', raw)
+    # Retain the stacking order for duplicates. Window IDs alone never
+    # authorize an action. _window and _identity verify each candidate.
+    ids = list(dict.fromkeys([*reversed(lists.get(b'_NET_CLIENT_LIST_STACKING', ())),
+                              *reversed(lists.get(b'_NET_CLIENT_LIST', ()))]))
     if len(ids) > 128:
         raise OSError(GONE)
+    return ids
+
+
+def _windows():
     result = []
-    for value in reversed(ids):
-        xid = int(value, 16)
+    for xid in _client_ids():
         try:
             win = _window(xid)
             identity = win and _identity(win)

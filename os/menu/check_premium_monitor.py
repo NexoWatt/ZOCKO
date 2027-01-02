@@ -5,6 +5,7 @@ import os
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
+from check_premium import pad_to
 from check_system import PAGE, URL
 import premium_monitor as monitor
 
@@ -58,6 +59,9 @@ def check(browser):
         scope, sel = ("#console .pausepanel", ".chosen") if pause else ("#popup", ".sel")
         selector = '[data-fn="'+key+'"]' if pause else '[data-action="premium:'+key+'"]'
         button = page.locator(scope+" "+selector)
+        if scope == "#popup":
+            pad_to(button)
+            return pad("a")
         button.wait_for()
         step = button.evaluate("""(b,args)=>{
           const all=[...document.querySelectorAll(args[0]+' button')];

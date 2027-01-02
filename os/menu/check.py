@@ -367,6 +367,11 @@ def check_power_button(page, tap, pad):
     # Reach the button from the initially selected game with just the D-pad.
     tap("page:0")
     pad("up")
+    # A profile badge above the main action is a separate, focusable row.
+    if page.locator(".play-hub .zp-guest").is_visible():
+        assert page.locator(".play-hub .zp-guest.sel").count()==1
+        pad("up")
+    assert page.locator("header .sel").count()==1
     for _ in range(10):
         if page.locator("#os-power.sel").count():
             break
@@ -1112,7 +1117,9 @@ def browser(server, service, executable, launch):
         tap("leave")
         popup("os:off")
         page.keyboard.press("Escape")
-        assert all(call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","web-action","sessions","requirements-status","players",
+        # The game storage dialog reads the local catalogue, without changing any games.
+        assert all(call.args[0] == {"action":"native-status"} or
+                   call.args[0]["action"] in ("ota-healthy","ota-poll","ota-status","ota-usb-status","input-status","input-done","web-resume","web-action","sessions","requirements-status","players",
                                               "remote-ps-discover","remote-ps-pair","remote-pair","remote-close","remote-status","remote-save","remote-stream","remote-ps",
                                               "hardware","graphics-status","graphics-set","graphics-meter") for call in service.call_args_list), {call.args[0]["action"] for call in service.call_args_list}
         tap("os:audio")
@@ -1283,8 +1290,12 @@ def browser(server, service, executable, launch):
         pad("a")
         page.locator('#popup [data-action="os:ota-expand"]').wait_for()
         summary=page.locator('#popup').inner_text()
-        assert "Datenpartition" in summary and "127 MiB" in summary
-        assert "Startpartition" in summary and "45 MiB" in summary
+        pc = launcher.hardware_info()["arch"] == "x86_64"
+        data_label = "ROMs, Spiele und Daten" if pc else "Datenpartition für Spiele und Updates"
+        boot_label = "Startdateien von ZOCKO OS" if pc else "Startpartition für Windows und ROMs"
+        data_row, boot_row = page.locator("#popup .os-storage > div").all_inner_texts()
+        assert data_label in data_row and "127 MiB" in data_row, data_row
+        assert boot_label in boot_row and "45 MiB" in boot_row, boot_row
         assert "System B aktiv · Updateziel System A" in summary
         verify_dialog_width()
         popup("os:ota-expand")
@@ -1597,6 +1608,7 @@ def main():
         def mock(req):
             nonlocal beta,usb
             if req["action"]=="sessions":return dict(ok=True,sessions=[])
+            if req=={"action":"native-status"}:return dict(ok=True,games=[])
             if req["action"].startswith("graphics-"):
                 import game_graphics
                 board = dict(ok=True, model="Raspberry Pi 5", arch="aarch64", cores=4, ramTotal=8050,

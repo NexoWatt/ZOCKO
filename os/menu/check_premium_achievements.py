@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import os
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -37,13 +37,7 @@ def check(browser):
 
     def select(cmd):
         b = page.locator('#popup [data-action="premium:awards'+cmd+'"]')
-        delta = b.evaluate("""b=>{
-            const all=[...document.querySelectorAll('#popup button')];
-            return all.indexOf(b)-all.findIndex(e=>e.classList.contains('sel'));
-        }""")
-        for _ in range(abs(delta)):
-            pad("right" if delta > 0 else "left")
-        assert b.evaluate("b=>b.classList.contains('sel')")
+        pad_to(b)
         pad("a")
 
     def click(selector):

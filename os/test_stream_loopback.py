@@ -102,7 +102,7 @@ def intel_flags():
             patch.object(performance.os, "geteuid", return_value=1000), \
             patch.object(performance.hardware, "intel_compact", return_value=True), \
             patch.object(performance.hardware, "intel_render", return_value=Path("/dev/dri/renderD128")), \
-            patch.object(performance.hardware, "intel_h264", return_value=True), \
+            patch.object(performance.hardware, "va_h264", return_value=True), \
             patch.object(performance, "cache_flags", return_value=[]):
         flags = [s for s in performance.tune(argv) if s.startswith("--enable-")]
     assert any("AcceleratedVideoDecodeLinuxGL" in s for s in flags)

@@ -3,7 +3,7 @@ import json
 import os
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK, PIXEL
+from check_premium import pad_to, PACK, PIXEL
 from check_system import PAGE, URL
 
 
@@ -56,13 +56,7 @@ def check(browser):
     def choose(page, key):
         element = button(page,key)
         element.wait_for()
-        assert element.evaluate("""b=>{
-          const el=b.closest('.dialog'),buttons=[...el.querySelectorAll('button')];
-          const delta=buttons.indexOf(b)-buttons.findIndex(x=>x.matches('.sel'));
-          const dir=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){padKey(dir);padKeyUp(dir)}
-          return b.matches('.sel')&&el.scrollWidth<=el.clientWidth+1;
-        }"""), key
+        pad_to(element)
         pad(page,"a")
 
     def read(page, key):

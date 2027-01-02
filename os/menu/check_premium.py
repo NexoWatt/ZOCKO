@@ -12,6 +12,37 @@ PIXEL = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
          "+A8AAQUBAScY42YAAAAASUVORK5CYII=")
 
 
+def pad_to(target):
+    """Reach the requested dialog button using real directional presses only."""
+    trace = target.evaluate("""target=>{
+      const dialog=target.closest('#popup .dialog'), path=[], tried=new Map();
+      const limit=dialog.querySelectorAll('button').length*6;
+      for(let i=0;i<limit;i++){
+        const current=dialog.querySelector('button.sel');
+        if(!current)throw Error('Missing selection');
+        const t=target.getBoundingClientRect(), r=current.getBoundingClientRect();
+        if(current===target){
+          if(t.width>0&&t.height>0&&t.top>=-1&&t.left>=-1&&t.bottom<=innerHeight+1&&
+             t.right<=innerWidth+1&&dialog.scrollWidth<=dialog.clientWidth+1&&
+             target.contains(document.elementFromPoint(t.x+t.width/2,t.y+t.height/2)))return null;
+          throw Error('Selected button is clipped: '+target.dataset.action);
+        }
+        // Approach the target row, then the column. At irregular edges,
+        // try another direction rather than alternating between two buttons.
+        const dx=t.x+t.width/2-r.x-r.width/2, dy=t.y+t.height/2-r.y-r.height/2;
+        const x=dx>0?'right':'left', y=dy>0?'down':'up';
+        const options=t.bottom<=r.top+1||r.bottom<=t.top+1?[y,x]:[x,y];
+        const attempts=tried.get(current)||0;
+        tried.set(current,attempts+1);
+        const dir=[...new Set([...options,'down','up','right','left'])][attempts%4];
+        path.push(dir);
+        window.padKey(dir);window.padKeyUp(dir);
+      }
+      return {target:target.dataset.action,path};
+    }""")
+    assert trace is None, trace
+
+
 def exercise(browser, width, height, configured):
     page = browser.new_page(viewport=dict(width=width, height=height))
     page.set_default_timeout(5000)
@@ -87,15 +118,7 @@ def exercise(browser, width, height, configured):
         target = page.locator('#popup [data-action="'+action+'"]')
         target.wait_for()
         bounds()
-        assert target.evaluate("""b=>{
-          const all=[...document.querySelectorAll('#popup button')];
-          const origin=all.findIndex(e=>e.classList.contains('sel'));
-          if(origin<0)return false;
-          const n=all.indexOf(b)-origin,key=n>0?'right':'left';
-          for(let i=0;i<Math.abs(n);i++){window.padKey(key);window.padKeyUp(key)}
-          const r=b.getBoundingClientRect();
-          return b.classList.contains('sel')&&r.top>=-1&&r.bottom<=innerHeight+1;
-        }"""), action
+        pad_to(target)
         pad("a")
 
     def back():
@@ -126,6 +149,12 @@ def exercise(browser, width, height, configured):
     assert "19,99 €" in page.locator('#popup').inner_text()
     assert button("page:2").is_visible() and button("page:5").is_visible()
     assert page.locator('.zp-card').count() == 29
+    # Left at the first card must not jump to the last shortcut above it.
+    pad_to(page.locator('#popup [data-action="premium:graphics"]'))
+    for direction, expected in (("left", "graphics"), ("right", "monitor"),
+                                ("down", "multi"), ("left", "quick"), ("up", "graphics")):
+        pad(direction)
+        assert page.locator("#popup button.sel").get_attribute("data-action") == "premium:" + expected
     for action in ("graphics","profiles","cup","saves","rewind","capture","family","vault","monitor","padpro","remotepro","quick","multi","awards",
                    "smart","doctor","anywhere","night","pass","lan","party","roulette","challenge","ghost",
                    "timeline","comeback","share","install"):

@@ -2,7 +2,7 @@
 import os
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -85,15 +85,7 @@ def check(browser):
         item = button(key)
         try:
             item.wait_for()
-            assert item.evaluate("""b=>{
-              const all=[...document.querySelectorAll('#popup button')], form=b.closest('.dialog');
-              const start=all.findIndex(x=>x.classList.contains('sel'));
-              const delta=all.indexOf(b)-start, key=delta>0?'right':'left';
-              for(let i=0;i<Math.abs(delta);i++){padKey(key);padKeyUp(key)}
-              const rect=b.getBoundingClientRect();
-              return b.classList.contains('sel')&&form.scrollWidth<=form.clientWidth+1&&
-                rect.top>=-1&&rect.bottom<=innerHeight+1;
-            }""")
+            pad_to(item)
         except Exception:
             print(key, errors, popup())
             raise

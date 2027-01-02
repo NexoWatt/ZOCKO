@@ -58,7 +58,9 @@ def backend(text):
         zocko_os.start_bluetooth()
         if zocko_os.OS_ID.is_file():
             import hdmi_test
-            hdmi_test.pc_default()''')
+            hdmi_test.pc_default()
+            import audio_output
+            audio_output.after_display_change()''')
     text = change(text, 'def native_command(app):',
                   'def native_command(app):\n    if app == "app_steam":\n        return zocko_deck.client()')
     text = change(text, '            return installed\n    url = CLOUD',
@@ -80,8 +82,10 @@ def backend(text):
                   """device["steamArm"] = bool(device["arch"] == "arm64" and client)
             import hardware
             device["intelCompact"] = hardware.intel_compact()
-            if device["intelCompact"]:
-                hardware.intel_h264(hardware.intel_render(), background=True)
+            driver, node = hardware.compact_adapter()
+            device["compactGPU"] = bool(driver)
+            if device["intelCompact"] or node:
+                hardware.va_h264(hardware.intel_render() if device["intelCompact"] else node, background=True)
             steam = steam_games(client) if client else {}
             import gaming, steam_requirements
             ids = {app['steamId'] for app in APPS.values() if app.get('steamId')}
@@ -430,12 +434,12 @@ def frontend(text):
     # A library refresh can replace the launcher while a dialog is open.
     # Keep the dialog's selection and rebind its return button separately.
     text = change(text, ' choose(next||preferred(),false);', """ if(keep&&!modal.hidden&&returnTarget&&!returnTarget.isConnected){
-   const target=returnTarget, hero=!!target.closest('.play-hub');
+   const target=returnTarget, place=focusRegion(target);
    returnTarget=[...$('#frame').querySelectorAll('button[data-action]:not(:disabled),#stage input[type=search]')].find(b=>
      b.dataset.action===target.dataset.action&&idOf(b)===idOf(target)&&
-     !!b.closest('.play-hub')===hero&&b.getClientRects().length);
+     focusRegion(b)===place&&b.getClientRects().length);
  }
- choose(next||preferred(),false);""")
+ choose(next||(modal.hidden?preferred():buttons()[0]),false);""")
     text = change(text, 'clock();render();previewRoute();', 'clock();render();previewRoute();osPlayers.refresh();osInputs.boot();transfers.boot();')
     text = change(text, 'if(modal.hidden)returnTarget=selection;',
                   'osClearWifi();if(modal.hidden)returnTarget=selection;')
@@ -491,6 +495,7 @@ def frontend(text):
                   """ if(tab===1&&filter===6&&a.localId?.startsWith('steam:'))return book.start(a);
  if(recommended||tab===0||tab===1&&filter!==5&&a.localId){""")
     text = change(text, "  return await res.json()\n}", """  const result=await res.json();
+  if(result?.ok&&endpoint==="launch"&&body?.id?.startsWith("screen:"))osSessions.cloudStarted?.(body.id);
   if(result?.ok&&(endpoint==='steam-game'||endpoint==='launch'&&/^(app_steam$|steam:|install:)/.test(body?.id)))
     window.zockoGames.watchSteam();
   return result
@@ -517,7 +522,7 @@ def frontend(text):
  sdPopup=true;
  const state=sd.busy?'Suche läuft …':'Eigene Spiele · '+nativeGames.length;
  const actions=sd.busy?[]:[['retro:rescan','Neu laden']];
- const note=hub.profile()?.arch==='x86_64'?'ROMs und installierte Spiele liegen im Datenbereich. Nutze „Spiele übertragen“ für den Import per Heimnetz oder USB.':
+ const note=hub.profile()?.arch==='x86_64'?'ROMs, installierte Spiele und ZOCKO/Downloads liegen im Datenbereich. Nutze „Spiele übertragen“ für den Import per Heimnetz oder USB.':
     'Windows zeigt ROMs auf der Startpartition. „Spiele übertragen“ und ZOCKO/Downloads nutzen den Datenbereich.';
  dialog('Spielespeicher',state+' '+(sd.error||'')+' '+note,[...actions,['os:rom-drive','USB-Spielespeicher'],['os:roms','Spiele übertragen'],['os:downloads','Downloads'],['retro:systems','Systeme und Formate'],['browser:show','Webbrowser'],['dismiss','Schließen']]);
 }
@@ -649,7 +654,7 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "window.ZConsole=({get,btn,", "window.ZConsole=({streams,get,btn,")
     text = change(text, "window.ZConsole({get,btn,", "window.ZConsole({streams:()=>osStreams,get,btn,")
     text = change(text, "cloudGames.map(cloud).join('')", "streams().homeTitles(cloudGames,cloud)")
-    text = change(text, "function home(){return homeScreen.home()}", "function home(){queueMicrotask(()=>osStreams.refresh());return homeScreen.home()}")
+    text = change(text, "function home(){return homeScreen.home()}", "function home(){queueMicrotask(()=>{osStreams.refresh();osSessions.homeEntered?.()});return homeScreen.home()}")
     text = change(text, "function logged(id){recent=", "function logged(id){osStreams.stamp(id);recent=")
     text = change(text, "case 'clear':fav=[];recent=[];", "case 'clear':osStreams.forget();fav=[];recent=[];")
     text = change(text, "<h2>Schnellstart</h2>'+btn('page:1','Bibliothek '+ico('arrow'),'link')", "'+streams().heading()")
@@ -932,7 +937,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "game_clock", "web_actions", "web_display", "web_navigation", "hardware", "pc_3d", "pc_scene", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "measurement_usb", "measurement_watch", "measurement_copy", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "pc_fan", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library", "cloud_news", "cloud_titles", "console_report"):
+    for helper in ("game_sessions", "game_clock", "web_actions", "web_display", "web_navigation", "hardware", "hardware_manager", "device_profile", "pc_3d", "pc_scene", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "measurement_usb", "measurement_watch", "measurement_copy", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "pc_fan", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library", "cloud_news", "cloud_titles", "console_report"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     for module in ("aschorbit.py", "studio_games.py", "game_package.py", "kardyron.py", "zge_live.py"):
         shutil.copyfile(HERE / module, server.with_name(module))

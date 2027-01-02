@@ -270,6 +270,69 @@ class Games(unittest.TestCase):
         stream_router.STARTED[argv[1]] = 10
         return argv
 
+    def test_minimized_cloud_windows_return_and_close_for_each_provider(self):
+        for i, provider in enumerate(sorted(stream_session.PROVIDERS)):
+            with self.subTest(provider=provider):
+                pid, xid = 80+i, 480+i
+                self.cloud(provider, pid)
+                self.window(xid, pid, 'Chromium' if i%2 else 'ZockoStream',
+                            b'WM_WINDOW_ROLE = "browser"\n_NET_WM_STATE = _NET_WM_STATE_HIDDEN, _NET_WM_STATE_SKIP_TASKBAR')
+                # A deferred Openbox restack may omit the window from the first list.
+                def delayed(*args, search=False):
+                    if args[:2] == ('xprop', '-root'):
+                        self.assertEqual(args[-2:], ('_NET_CLIENT_LIST_STACKING', '_NET_CLIENT_LIST'))
+                        listing = b', '.join(hex(k).encode() for k in self.windows)
+                        return b'_NET_CLIENT_LIST_STACKING: window id #\n_NET_CLIENT_LIST: window id # ' + listing
+                    return self.x11(*args, search=search)
+                with patch.object(stream_session, '_run', delayed):
+                    row, = self.rows()
+                    self.assertEqual((row['kind'], row['game']), ('stream', 'screen:'+provider))
+                    self.assertNotIn('starting', row)
+                    self.assertTrue(self.resume(row['id'])['ok'])
+                    self.assertEqual(self.focused[-1], xid)
+                    def close(target, *, close):
+                        self.assertTrue(close)
+                        self.assertEqual(target, str(xid))
+                        del self.windows[xid]
+                        (self.proc/str(pid)/'stat').unlink()
+                    self.message.side_effect = close
+                    self.assertTrue(self.end(row['id'])['ok'])
+                    self.assertFalse(self.rows())
+                    self.assertFalse(self.end(row['id'])['ok'])
+        self.assertEqual(self.message.call_count, len(stream_session.PROVIDERS))
+
+    def test_normal_chromium_and_stream_helpers_never_inherit_stream_actions(self):
+        self.cloud()
+        self.process(73, sid=72)
+        self.window(111,73,'Helper')
+        self.window(112,72,'Chromium', b'WM_WINDOW_ROLE = "pop-up"')
+        self.window(113,72,'Chromium', b'WM_WINDOW_ROLE = "bubble"')
+        self.window(114,72,'ZockoStream', b'_NET_WM_STATE = _NET_WM_STATE_SKIP_TASKBAR')
+        self.window(115,72,'Chromium', b'WM_WINDOW_ROLE = "browser"')
+        token = self.rows()[0]['id']
+        # The exact same XID and PID no longer belong to a verified stream.
+        for change in (b'--class=Chromium', b'--class=ZockoStream\0--type=renderer', b'--class=ZockoBrowser'):
+            cmd = self.proc/'72'/'cmdline'
+            original = cmd.read_bytes()
+            cmd.write_bytes(original.replace(b'--class=ZockoStream', change))
+            self.assertFalse(self.end(token)['ok'])
+            self.assertFalse(self.rows())
+            cmd.write_bytes(original)
+        self.message.assert_not_called()
+
+    def test_window_list_deduplication_order_and_invalid_results(self):
+        with patch.object(stream_session, '_run') as read:
+            read.return_value = (b'_NET_CLIENT_LIST_STACKING: window id # 0xa, 0x11\n'
+                                 b'_NET_CLIENT_LIST: window id # 0x11, 0xa, 0x22')
+            self.assertEqual(games._client_ids(), [17, 10, 34])
+            read.return_value = b'_NET_CLIENT_LIST_STACKING: not found.\n_NET_CLIENT_LIST: window id # 0x11'
+            self.assertEqual(games._client_ids(), [17])
+            for output in (b'unknown', b'_NET_CLIENT_LIST: window id # 0x11, wrong',
+                           b'_NET_CLIENT_LIST: window id # ' + b'0x1, '*128 + b'0x2'):
+                read.return_value = output
+                with self.assertRaises(OSError):
+                    games._client_ids()
+
     def test_only_the_launch_profile_of_the_verified_window_is_exposed(self):
         argv = self.cloud()
         self.window(111,72,'ZockoStream')

@@ -11,6 +11,8 @@ import subprocess
 import threading
 import time
 
+import device_profile
+
 PROC = Path("/proc")
 SYS = Path("/sys")
 RENDER = Path("/dev/dri")
@@ -42,23 +44,68 @@ def intel_compact():
         _cpu_model("") or "", re.I))
 
 
-def intel_render():
-    """Do not guess which adapter Chromium selected on a multi-GPU system."""
-    if not intel_compact():
-        return None
+def _render_nodes():
     try:
-        nodes = [n for n in (SYS / "class/drm").glob("renderD*")
-                 if re.fullmatch(r"renderD[0-9]+", n.name)]
-        if len(nodes) == 1:
-            device = nodes[0] / "device"
-            path = RENDER / nodes[0].name
-            if (_read(device / "vendor") == "0x8086" and
-                    "DRIVER=i915" in _read(device / "uevent").splitlines() and
-                    path.is_char_device() and os.access(path, os.R_OK | os.W_OK)):
-                return path
+        return [n for n in (SYS / "class/drm").glob("renderD*")
+                if re.fullmatch(r"renderD[0-9]+", n.name)]
     except OSError:
-        pass
-    return None
+        return []
+
+
+def pc_adapter(nodes=None):
+    """One accessible render node with a matching PCI vendor and kernel driver."""
+    if os.uname().machine != "x86_64":
+        return None, None
+    nodes = _render_nodes() if nodes is None else nodes
+    if len(nodes) == 1:
+        device = nodes[0] / "device"
+        node = RENDER / nodes[0].name
+        drivers = {"0x8086": ("i915", "xe"), "0x1002": ("amdgpu",)}
+        lines = _read(device / "uevent").splitlines()
+        for drv in drivers.get(_read(device / "vendor"), ()):
+            if "DRIVER=" + drv in lines and node.is_char_device() and os.access(node, os.R_OK | os.W_OK):
+                return drv, node
+    return None, None
+
+
+def intel_render():
+    if intel_compact():
+        driver, node = pc_adapter()
+        return node if driver == "i915" else None
+
+
+def compact_adapter():
+    """Cheap at app discovery and stream launch. No GL probe or device inventory."""
+    driver, node = pc_adapter()
+    if driver and device_profile.pc_compact(driver, _memory()[0], os.cpu_count()):
+        return driver, node
+    return None, None
+
+
+def local_limit():
+    """Automatic ceiling for verified, demanding studio games only."""
+    total, free = _memory()
+    temp = _temperature()
+    if device_profile.pressure(dict(cpuTemp=temp, ramAvailable=free)):
+        return 30
+    if os.uname().machine == "aarch64" and _model("aarch64").startswith("Raspberry Pi 5"):
+        return 30 if total and total < 4096 else 60
+    driver, node = pc_adapter()
+    if node and (device_profile.pc_compact(driver, total, os.cpu_count())
+                 or (driver == "i915" and intel_compact())):
+        return 30
+    return 0
+
+
+def _profile_inputs(result):
+    nodes = _render_nodes()
+    driver, _ = pc_adapter(nodes)
+    ready = ((result.get("accelerated") is True or bool(result.get("vulkan")))
+             and result.get("accelerated") is not False and
+             not SOFTWARE.search(result.get("renderer") or result.get("vulkan") or ""))
+    compact = (device_profile.pc_compact(driver, result["ramTotal"], result["cores"])
+               or (driver == "i915" and intel_compact()))
+    result.update(renderCount=len(nodes), compactGPU=compact, gpuReady=bool(ready))
 
 
 _va_lock = threading.Lock()
@@ -84,7 +131,7 @@ def _read_h264(node):
         _va_lock.release()
 
 
-def intel_h264(node, *, background=False):
+def va_h264(node, *, background=False):
     """Prime the result during discovery. Never hold up a stream or start twice."""
     if not node or os.geteuid() != 1000 or not _va_lock.acquire(blocking=False):
         return None
@@ -94,7 +141,7 @@ def intel_h264(node, *, background=False):
     if not background:
         return _read_h264(node)
     try:
-        threading.Thread(target=_read_h264, args=(node,), daemon=True, name="intel-vaapi").start()
+        threading.Thread(target=_read_h264, args=(node,), daemon=True, name="zocko-vaapi").start()
     except (OSError, RuntimeError):
         _va_lock.release()
     return None
@@ -256,7 +303,7 @@ def request(data):
             # and the periodic CPU/RAM samples must not spawn X11 clients.
             result["display"] = _display()
             if intel_compact():
-                result["intelH264"] = intel_h264(intel_render())
+                result["intelH264"] = va_h264(intel_render())
             if arch == "aarch64" and model.startswith("Raspberry Pi 5"):
                 try:
                     import pi_start
@@ -266,4 +313,21 @@ def request(data):
                     result["startInfo"] = pi_start.report(PROC)
     total, available = _memory()
     result.update(ramTotal=total, ramAvailable=available, cpuLoad=_load(), cpuTemp=_temperature())
+    if data["action"] == "hardware":
+        _profile_inputs(result)
+        if "display" in data:
+            import hardware_manager
+            intel = "intelH264" in result
+            manager = hardware_manager.inventory(arch, model, sys=SYS)
+            profile, reason = device_profile.automatic(result)
+            hd = (result["compactGPU"] or intel or model.startswith("Raspberry Pi 5")
+                  or model in ("Steam Deck LCD", "Steam Deck OLED"))
+            manager.update(recommendedProfile={"performance": "Leistung", "balanced": "Ausgewogen",
+                                               "quality": "Qualität"}[profile],
+                           reason=reason, cloudTarget="720p · Ziel 60 FPS" if hd else "Anbietervorgabe")
+            if intel:
+                manager.update(videoH264=result["intelH264"])
+            elif (adapter := pc_adapter())[1]:
+                manager.update(videoDriver=adapter[0], videoH264=va_h264(adapter[1]))
+            result["hardwareManager"] = manager
     return result

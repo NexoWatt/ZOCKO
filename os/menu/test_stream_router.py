@@ -93,6 +93,7 @@ class RouterTests(unittest.TestCase):
         pi = self.enterContext(patch.object(router.boost, "pi5", return_value=True))
         model = self.enterContext(patch.object(router.hardware, "_model", return_value="ZOCKO PC"))
         self.compact = self.enterContext(patch.object(router.hardware, "intel_compact", return_value=False))
+        self.adapter = self.enterContext(patch.object(router.hardware, "compact_adapter", return_value=(None, None)))
         return env, uname, pi, model
 
     def test_pi_luna_video_only_on_fresh_regular_luna_launches(self):
@@ -208,6 +209,19 @@ class RouterTests(unittest.TestCase):
         uname.return_value.machine = "aarch64"
         pi.return_value = self.compact.return_value = True
         self.assertRaises(ValueError, router.prepare, "stock:luna", x11_window)
+
+    def test_compact_amd_video_and_tuning_can_be_disabled_independently(self):
+        _, uname, pi, _ = self.video_device()
+        uname.return_value.machine = "x86_64"
+        pi.return_value = False
+        self.adapter.return_value = ("amdgpu", Path("/dev/dri/renderD129"))
+        with patch.object(router.stream_performance, "tune", side_effect=lambda argv: argv) as tune:
+            for prefix in ("", "stock:", "native:", "stock:native:"):
+                router.STARTED.clear()
+                tune.reset_mock()
+                argv = router.prepare(prefix + "luna", x11_window)
+                self.assertEqual(router.LUNA_VIDEO in " ".join(argv), "native:" not in prefix)
+                self.assertEqual(tune.called, "stock:" not in prefix)
 
     def test_video_defaults_never_guess_or_reload_an_active_session(self):
         _, uname, pi, model = self.video_device()

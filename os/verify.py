@@ -12,6 +12,32 @@ import aschorbit
 from zge.game import runtime as game_runtime
 
 
+def verify_driver_inventory(src, work, kernel):
+    """Check coldplug/hotplug prerequisites and the active slot's manifest."""
+    import hardware_manager
+    relative = hardware_manager.APK_DB.relative_to("/")
+    manifest = src / relative
+    expected = hardware_manager.packages(src / "lib/apk/db/installed")
+    if (not expected or hardware_manager.packages(manifest) != expected
+            or not manifest.stat().st_mode & 0o004 or manifest.is_symlink()):
+        raise ValueError(f"{src.name}: inconsistent hardware package list")
+    packed = subprocess.check_output(["unsquashfs", "-processors", "1", "-no-wildcards", "-cat",
+                                      str(work / "rootfs"), str(relative)])
+    if packed != manifest.read_bytes():
+        raise ValueError(f"{src.name}: hardware package list missing from the OTA slot")
+    for name in ("modules.dep.bin", "modules.alias.bin"):
+        if not (kernel / name).stat().st_size:
+            raise ValueError(f"{src.name}: missing driver lookup table {name}")
+    rules = [line for directory in ("lib", "usr/lib", "etc")
+             for rule in (src / directory / "udev/rules.d").glob("*.rules")
+             if rule.is_file() and not rule.is_symlink()
+             for line in rule.read_text(errors="replace").splitlines()
+             if "MODALIAS" in line and not line.lstrip().startswith("#")]
+    if not any("kmod load" in line or "modprobe" in line for line in rules):
+        raise ValueError(f"{src.name}: no automatic udev driver loading rule")
+    print(src.name, "Driver autoload and in-slot hardware package list OK")
+
+
 def verify_pc_hardware(src, work, kernel):
     """Check the compacted tree and the early modules before releasing a PC image."""
     def module(path):
@@ -144,7 +170,7 @@ for module in ("slots.py", "ota.py", "oc_testboot.py", "usb_update.py", "previou
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
 for module in ("start_cover.py", "browser_bar.py", "web_keyboard.py", "browser_input.py", "browser_pad.py", "pad.py", "zge_overlay.py", "wiiled.py", "nintendo.py"):
     assert (src/"usr/lib/zocko"/module).read_bytes() == (Path(__file__).parent/"bin"/module).read_bytes(), module
-for module in ("game_sessions.py", "zocko_bluetooth.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "live_pads.py", "pro_recovery.py", "pad_translation.py", "virtual_pad.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "pc_3d.py", "pc_scene.py", "video_driver.py", "zocko_os.py", "gaming.py", "native_games.py", "zocko_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "measurement_usb.py", "measurement_watch.py", "measurement_copy.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "pc_fan.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "cloud_news.py", "cloud_titles.py", "console_report.py", "luna.json", "xbox_picks.json"):
+for module in ("game_sessions.py", "zocko_bluetooth.py", "web_display.py", "web_actions.py", "web_navigation.py", "downloads.py", "transfers.py", "download_progress.py", "emulator_pads.py", "live_pads.py", "pro_recovery.py", "pad_translation.py", "virtual_pad.py", "dolphin_pads.py", "native_pads.py", "player_slots.py", "pad_measure.py", "audio_output.py", "hardware.py", "hardware_manager.py", "device_profile.py", "pc_3d.py", "pc_scene.py", "video_driver.py", "zocko_os.py", "gaming.py", "native_games.py", "zocko_games.py", "ports.py", "game_graphics.py", "retro_graphics.py", "standalone_graphics.py", "steam_requirements.py", "steam_minimum.json", "rom_import.py", "rom_share.py", "rom_delete.py", "rom_inbox.py", "rom_sources.py", "rom_usb.py", "usb_games.py", "measurement_usb.py", "measurement_watch.py", "measurement_copy.py", "n64_session.py", "n64_file.py", "n64_unpack.py", "n64_zip.py", "n64_archive.py", "boost.py", "pc_fan.py", "cloud_boost.py", "cloud_gpu.py", "cloud_memory.py", "link_speed.py", "net_probe.py", "xbox.py", "xbox_disc.py", "stream_router.py", "stream_session.py", "stream_performance.py", "stream_bridge.py", "stream_library.py", "cloud_news.py", "cloud_titles.py", "console_report.py", "luna.json", "xbox_picks.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/"menu"/module).read_bytes()
 assert (src/"usr/share/zocko/linux/probe_n64.py").read_bytes() == (Path(__file__).resolve().parents[1]/"nativecores/probe_n64.py").read_bytes()
 for file in ("aschorbit.py", "studio_games.py", "game_package.py", "game-publisher.pub", "kardyron.py", "zge_live.py"):
@@ -203,6 +229,7 @@ if src.name == "aarch64":
 graphics = {"vc4", "v3d", "vcio", "pwm-fan"} if src.name == "aarch64" else {"amdgpu", "i915", "nouveau"}
 assert not graphics - modules, graphics - modules
 verify_adapters(src, kernel)
+verify_driver_inventory(src, work, kernel)
 if src.name == "x86_64":
     verify_pc_hardware(src, work, kernel)
     free = slots.PARTS[1][1] * slots.MIB - (work / "rootfs").stat().st_size
