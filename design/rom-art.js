@@ -228,7 +228,7 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    img.alt='';img.className='game-photo rom-art';img.decoding='async';
    img.onload=()=>{
      if(paused||!box.isConnected)return;
-     box.querySelectorAll(':scope > .game-photo,:scope > .ico').forEach(child=>child.remove());
+     box.querySelectorAll(':scope > .game-photo,:scope > .ico,:scope > .game-poster').forEach(child=>child.remove());
      box.prepend(img);
      if(node===box)node.classList.add('photo','has-rom-art');
    };
@@ -279,10 +279,12 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    const options=[],mobile=host()==='android';
    if(!mobile)options.push(enabled?['art:disable','Online-Suche ausschalten']:['art:enable','Online-Suche einschalten']);
    if(!mobile)options.push(['art:confirm','Online-Bilder löschen']);
+   if(host()==='linux')options.push(read('steamArtwork.online.v1',false)===true?
+     ['art:steam-off','Steam-Cover ausschalten']:['art:steam-on','Steam-Cover einschalten']);
    options.push(['dismiss','Zurück']);
    const info=mobile?'Beim Einlesen der SD-Karte findet ZOCKO auch ein gleichnamiges Bild neben dem Spiel.':
      'Die Online-Suche ist '+(enabled?'an.':'aus.')+' Wenn du sie einschaltest, fragt ZOCKO für sichtbare Spiele ohne eigenes Cover bei Libretro auf GitHub nach. GitHub erhält den aus dem Dateinamen ermittelten Titel, die Konsole und deine IP-Adresse. Das Spiel bleibt auf deinem Gerät. Bis zu 384 gefundene Cover bleiben offline verfügbar.';
-   dialog('Cover für eigene Spiele',info+(host()==='linux'?' Lege alternativ Spiel.png neben Spiel.sfc und wähle „Neu suchen“.':'')+
+   dialog('Cover für eigene Spiele',info+(host()==='linux'?' Alternativ kannst du Spiel.png neben Spiel.sfc ablegen. Bei aktivierten Steam-Covern erhält das Bildnetz von Steam die App-ID und deine IP-Adresse für weitere installierte Steam-Spiele.':'')+
      ' Über Retro → Spiele → Optionen kannst du einem Spiel ein eigenes Bild zuweisen.',options);
  }
  function finish(note){
@@ -306,6 +308,13 @@ window.ZRomArt=({host,android,api,items,dialog,close,render,show,read,write})=>{
    const [op,...parts]=cmd.split(':'),id=parts.join(':');
    try{
      if(op==='settings')return settings();
+     if((op==='steam-on'||op==='steam-off')&&host()==='linux'){
+       const value=op==='steam-on';
+       write('steamArtwork.online.v1',value);
+       if(read('steamArtwork.online.v1',null)!==value)throw Error();
+       window.ZArt.steamEnabled(value);
+       return finish(value?'Zusätzliche Steam-Cover aktiviert.':'Zusätzliche Steam-Cover deaktiviert.');
+     }
      if(op==='confirm')return dialog('Online-Bilder löschen?','Die Suche wird ausgeschaltet. Selbst ausgewählte Bilder, Spiele und Spielstände bleiben erhalten.',[['art:settings','Abbrechen'],['art:clear','Online-Bilder löschen']]);
      if(['enable','disable','clear'].includes(op)&&host()!=='android'){
        enabled=op==='enable';

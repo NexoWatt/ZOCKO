@@ -1,34 +1,60 @@
-name: ZOCKO · öffentliche Kataloge prüfen
+name: ZOCKO · Neuheiten und Cover
 on:
   push:
     branches: [test/cloud-0.12.49]
 permissions:
   contents: read
 jobs:
-  sources:
+  ui:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - run: |
+          set -euo pipefail
+          make ui
+          python3 -m venv "$RUNNER_TEMP/py"
+          source "$RUNNER_TEMP/py/bin/activate"
+          pip -q install playwright==1.51.0 pillow
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
           python3 -B - <<'PY'
-          import urllib.request as u,re,concurrent.futures as f
-          def check(url):
-              try:
-                  with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=14) as r:
-                      s=r.read(5500000).decode('utf-8','replace')
-                      parts=[str(len(s)),r.geturl(),r.headers.get_content_type()]
-                      if 'sitemap.xml' in url:
-                          names=[p for p in re.findall(r'<loc>([^<]+)',s) if re.search('/(news|blog|post|article)/',p)]
-                          parts+=[names[:4],names[-3:],sorted(names,reverse=True)[:3],re.findall(r'<loc>[^<]+/([^/<>]+)/[^/<]+</loc>',s)[:7]]
-                      elif '/news/articles/' in url:
-                          links=re.findall(r'<a [^>]*href="https://luna.amazon.[^"]*/game/[^"]*"[^>]*>.*?</a>',s,re.S)
-                          if links:parts+=[len(links),[p[:230] for p in links[:3]]]
-                          parts+=[list(dict.fromkeys(re.findall(r'https://luna.amazon.[^"]*/game/[^"]*',s)))[:2]]
-                      elif 'media-amazon.' in url or 'store-images.' in url:parts+=['ok']
-                      elif '/game/' in url:parts+=[re.findall(r'<meta property="og:(?:image|title)"[^>]*>',s)[:2]]
-                      elif 'recently-added' in url:
-                          parts+=[re.findall(r'<img [^>]*?src="([^"]+)"',s)[:3], re.findall(r'<a [^>]*?href="([^"]*products/[^"]*)"[^>]*?aria-label="([^"]+)"',s)[:3]]
-                      print("SOURCE",url,repr(parts)[:1350],flush=True)
-              except Exception as e: print("SOURCE",url,str(e)[:150],flush=True)
-          with f.ThreadPoolExecutor(4) as pool:list(pool.map(check,["https://www.antstream.com/sitemap.xml","https://boosteroid.com/sitemap.xml","https://www.amazongamestudios.com/de-de/news/articles/luna-november-2026","https://www.amazongamestudios.com/de-de/news/articles/luna-december-2026","https://play.xbox.com/de-de/gallery/recently-added","https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K","https://luna.amazon.com/game/007-first-light/B0HV5P4F86"]))
+          import sys,os,base64,io
+          from pathlib import Path
+          from PIL import Image
+          from playwright.sync_api import sync_playwright
+          sys.path.insert(0,"os/menu")
+          from install import frontend
+          ui=frontend(Path("web/index.html").read_text())
+          with sync_playwright() as pw:
+              b=pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+              base="http://127.0.0.1/"+"c"*32+"/"
+              def serve(r):
+                  req=r.request
+                  if req.url==base:return r.fulfill(content_type="text/html",body=ui)
+                  if not req.url.startswith(base+"api/"):return r.abort()
+                  if req.url.endswith("api/apps"):return r.fulfill(json=dict(platform="linux",apps=[],games=[],hardware=dict(arch="x86_64",model="ZOCKO PC")))
+                  return r.fulfill(json=dict(ok=False,items=[],players=[],sessions=[],games=[]))
+              p=b.new_page()
+              p.route("**/*",serve)
+              p.on("pageerror",lambda e: print("ERROR",str(e)[:190]))
+              p.goto(base)
+              p.wait_for_selector(".play-hub",timeout=6000)
+              p.wait_for_timeout(450)
+              for i,(w,h) in enumerate([(1366,768),(390,820),(850,398),(1280,720)]):
+                  p.set_viewport_size(dict(width=w,height=h))
+                  if i==3:p.locator('[data-action="page:2"]').first.click()
+                  p.wait_for_timeout(300)
+                  shot=Image.open(io.BytesIO(p.screenshot()))
+                  shot.thumbnail((1024,710))
+                  buf=io.BytesIO()
+                  shot.save(buf,"WEBP",quality=75)
+                  encoded=base64.b64encode(buf.getvalue()).decode()
+                  for pos in range(0,len(encoded),8000):print("PICTURE",i,encoded[pos:pos+8000])
           PY
+          python3 -B tests/check_artwork.py
+          python3 -B tests/check_rom_art.py
+          python3 -B tests/check_ui.py
+          python3 -B os/menu/check_cloud_keyboard.py
+          python3 -B tests/check_library.py
