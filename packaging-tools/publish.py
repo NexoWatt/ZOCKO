@@ -331,6 +331,10 @@ def check_upload(release, tag, sha, expected, beta, draft):
                 "Öffentliche Downloadadressen weichen ab")
 
 
+# Avoid saturating the upload connection with simultaneous 1 GiB disk images.
+SERIAL_UPLOAD_BYTES = 128 * 1024 * 1024
+
+
 def publish(tag, files, beta):
     require(not run("git", "status", "--porcelain"), "Bitte im sauberen Git-Arbeitsbaum veröffentlichen.")
     sha = target(tag)
@@ -347,6 +351,8 @@ def publish(tag, files, beta):
                    "--jq", f'.[] | select(.tag_name == "{tag}") | .id')
 
     expected = [(p.name, p.stat().st_size, "sha256:"+file_digest(p)) for p in files]
+    small = [p for p, (_, size, _) in zip(files, expected) if size < SERIAL_UPLOAD_BYTES]
+    large = [p for p, (_, size, _) in zip(files, expected) if size >= SERIAL_UPLOAD_BYTES]
     require(not release_id(), "Für diesen Tag existiert bereits ein Release oder Entwurf.")
     channel = ["--prerelease"] if beta else []
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
@@ -854,9 +860,14 @@ def publish(tag, files, beta):
            if tag == "v0.11.15" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
-        *files)
+        *small)
     rid = release_id()
     require(rid.isdigit(), "Ungültige Entwurfs-ID")
+    if large:
+        uploaded = [item for item in expected if item[1] < SERIAL_UPLOAD_BYTES]
+        check_upload(api("releases/"+rid), tag, sha, uploaded, beta, True)
+        for path in large:
+            run("gh", "release", "upload", tag, *repo, path)
     check_upload(api("releases/"+rid), tag, sha, expected, beta, True)
     require(target(tag) == sha, "Ziel-Commit hat sich während des Uploads geändert")
     run("gh", "release", "edit", tag, *repo, "--target", sha, "--draft=false",

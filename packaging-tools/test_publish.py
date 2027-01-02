@@ -119,6 +119,32 @@ class Publication(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Image und OTA-Paket"):
                 verify(disk)
 
+    def test_serial_upload_to_verified_draft(self):
+        files = [self.directory / name for name in ("tiny.sig", "pc.zip", "pi.zip")]
+        assets = []
+        for i, path in enumerate(files):
+            path.write_bytes(b"x" * (i+1))
+            assets.append(dict(state="uploaded", name=path.name, size=i+1,
+                               digest="sha256:" + release.file_digest(path),
+                               browser_download_url=f"https://github.com/{release.REPO}/releases/download/{self.tag}/{path.name}"))
+        sha = "1" * 40
+        draft = dict(tag_name=self.tag, target_commitish=sha, draft=True, prerelease=True, assets=assets)
+        initial = dict(draft, assets=assets[:1])
+        with patch.object(release, "target", return_value=sha), patch.object(release, "SERIAL_UPLOAD_BYTES", 2):
+            with patch.object(release, "api", side_effect=[initial, draft, dict(draft, draft=False)]), \
+                    patch.object(release, "run", side_effect=["", "", "", "", "12", "", "", ""]) as run, patch("builtins.print"):
+                release.publish(self.tag, files, True)
+                calls = [c.args for c in run.call_args_list if c.args[:2] == ("gh", "release")]
+                self.assertEqual([c[2] for c in calls], ["create", "upload", "upload", "edit"])
+                self.assertEqual([c[-1] for c in calls[:3]], files)
+                for path in files[1:]:
+                    self.assertNotIn(path, calls[0])
+            with patch.object(release, "api", return_value=dict(initial, draft=False)), \
+                    patch.object(release, "run", side_effect=["", "", "", "", "12"]) as run:
+                with self.assertRaises(ValueError):
+                    release.publish(self.tag, files, True)
+                self.assertFalse(any("upload" in c.args or "edit" in c.args for c in run.call_args_list))
+
     def test_release_gates(self):
         path = self.directory / "example.zip"
         path.write_bytes(b"test")

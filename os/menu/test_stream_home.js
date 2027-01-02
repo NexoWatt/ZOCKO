@@ -108,9 +108,13 @@ async function checkFocus(){
  assert.equal(queries,1);
  assert.equal(paints,0);
  for(const game of base.slice(1,6))shelf.stamp(game.id);
+ shelf.stamp('xbox');
+ assert.match(shelf.heading(),/1 \/ 2/);
  await shelf.open('more');
+ assert.match(shelf.heading(),/2 \/ 2/);
  assert.equal(paints,1);
  await focus();
+ assert.match(shelf.heading(),/1 \/ 2/);
  assert.equal(paints,2);
  await focus();
  assert.equal(paints,2);
@@ -167,7 +171,7 @@ async function check(){
  for(const a of base.slice(0,7))shelf.stamp(a.id);
  assert.equal(recent(),'Moonlight|Port|Steam game|GBA|PS2|');
  shelf.stamp('xbox');
- assert.equal(recent(),'xbox|Moonlight|Port|Steam game|GBA|');
+ assert.equal(recent(),'Xbox|Moonlight|Port|Steam game|GBA|');
  await shelf.open('more');
  assert.equal(recent(),'PS2|');
  shelf.forgetId('xbox');

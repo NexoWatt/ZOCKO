@@ -13,7 +13,7 @@ def check(browser, arch, model):
     page.add_init_script("""
         localStorage.setItem('zocko.osPadReady','true');
         localStorage.setItem('zocko.recent',JSON.stringify([
-            'zlocal:native:kardyron','zlocal:native:kipu','demo:kurvenwind','demo:nebelwacht','demo:bogenbucht'
+            'zlocal:native:kardyron','zlocal:native:kipu','demo:kurvenwind','demo:wolkensaat','demo:bogenbucht'
         ]));
         localStorage.setItem('zocko.favorites','["zlocal:native:kipu"]');
     """)
@@ -70,7 +70,7 @@ def check(browser, arch, model):
             const footer=rect(document.querySelector('footer'));
             const tiles=[...document.querySelectorAll('.console-quick')];
             const issues=[];
-            if(tiles.length<4||tiles.length>5)issues.push('tile count '+tiles.length);
+            if(tiles.length!==5)issues.push('tile count '+tiles.length);
             for(const b of document.querySelectorAll('.console-top button,.gal-word')){
                 const r=rect(b);
                 if(r.top<top.bottom-1||r.bottom>footer.top+1||r.left<0||r.right>innerWidth+1)
