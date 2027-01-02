@@ -662,9 +662,9 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
                   (HERE / 'cloud_discovery.js').read_text() + "\n" + (HERE / 'stream_shelf.js').read_text() +
                   "\nconst cloudViews=['Dienste','Spiele','Eigene Käufe','Meine Cloud','Neuheiten'];")
     text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===4)return osDiscovery.cards();\n if(cloudPage===3)return osStreams.cards();")
-    text = change(text, "const heads=[1,0,2].map", "queueMicrotask(osDiscovery.enter);\n if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,4,0,3,2].map")
-    text = change(text, " const hint=[\n  'Die Spiele laufen beim Anbieter.",
-                  " if(cloudPage===4)return osDiscovery.view(heads);\n const hint=[\n  'Die Spiele laufen beim Anbieter.")
+    heads = "const heads=[1,0,2].map(i=>btn('cloud:'+i,cloudViews[i],i===cloudPage?'active':'')).join('');"
+    text = change(text, heads, "queueMicrotask(osDiscovery.enter);\n if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n " +
+                  heads.replace("[1,0,2]", "[1,4,0,3,2]") + "\n if(cloudPage===4)return osDiscovery.view(heads);")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
  if(id.startsWith('news-')||id.startsWith('post-')||id==='article')return osDiscovery.open(id);
  if(id.startsWith('new-')||id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
