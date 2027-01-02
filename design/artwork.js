@@ -182,7 +182,7 @@ window.ZArt=(()=>{
    }
    const id=key(a),src=source(a,id,providerURL);
    if(!src)return a.isGame||a.provider||['Stream','Titel','Spiel','Offline'].includes(a.kind)||id?poster(a):'';
-   const lazy=a.id.startsWith('steam:')||a.provider?' loading="lazy"':'';
+   const lazy=a.id.startsWith('steam:')||a.provider||document.documentElement?.hasAttribute('data-intel-compact')?' loading="lazy"':'';
    return poster(a)+'<img alt="" class="official-cover"'+lazy+' decoding="async" referrerpolicy="no-referrer" data-release="'+id+'" src="'+src.replace(/&/g,'&amp;')+'">';
  }
  document.addEventListener('load',e=>{

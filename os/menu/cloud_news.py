@@ -22,6 +22,12 @@ import unicodedata
 from urllib.parse import urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
+import hardware
+
+# Titles and news normally have independent queues. On these small PCs they
+# share a cap, including while a launch overlaps a catalogue refresh.
+_intel_slots = threading.BoundedSemaphore(2)
+
 CACHE = Path.home() / ".cache/zocko/cloud-news"
 TTL = 6 * 3600
 RETRY = 15 * 60
@@ -364,7 +370,8 @@ class Snapshots:
         self.rows = {}
         self.retry_after = {}
         self.running = set()
-        self.slots = threading.BoundedSemaphore(3)
+        self.compact = hardware.intel_compact()
+        self.slots = _intel_slots if self.compact else threading.BoundedSemaphore(3)
 
     @property
     def sources(self):
@@ -382,6 +389,12 @@ class Snapshots:
     def refresh(self, provider):
         record = None
         try:
+            if self.compact and threading.current_thread().name == "cloud-news-" + provider:
+                # Only this disposable Linux worker, never the launching thread.
+                with contextlib.suppress(AttributeError, OSError):
+                    tid = threading.get_native_id()
+                    if tid != os.getpid() and os.getpriority(os.PRIO_PROCESS, tid) < 10:
+                        os.setpriority(os.PRIO_PROCESS, tid, 10)
             with self.slots:
                 items = self.fetch(provider)
                 if not items:

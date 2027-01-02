@@ -12,10 +12,12 @@ const osDiscovery=(()=>{
    luna:'https://images.ctfassets.net/5lpapfxq15sk/',shadow:'https://shadow.tech/app/uploads/'};
  const known=id=>Object.hasOwn(sources,id);
  const enabled=()=>read('cloudNews.auto',true)!==false;
+ const compact=()=>hub.profile()?.intelCompact===true;
+ const away=()=>compact()&&!document.hasFocus();
  // On a fresh installation the home screen stays cache-only. Visiting Cloud
  // once with automatic updates enabled arms the same public feed on Home.
  const onHome=()=>tab===0&&enabled()&&read('cloudNews.visited',false)===true;
- const active=()=>host==='linux'&&!pcOpen&&!document.hidden&&modal.hidden&&!$('#frame').inert&&
+ const active=()=>host==='linux'&&!pcOpen&&!document.hidden&&!away()&&modal.hidden&&!$('#frame').inert&&
    (tab===2||onHome()&&!window.Retro?.active&&!window.jetInput&&!window.zockoFamily?.locked?.()&&
      document.querySelector('.play-hub:not([data-session])'));
  function home(){
@@ -141,7 +143,7 @@ const osDiscovery=(()=>{
  }
  function enter(){
    clearTimeout(timer);
-   if((tab!==2&&!onHome())||pcOpen||document.hidden||busy||(!enabled()&&!manual&&!dirty))return;
+   if((tab!==2&&!onHome())||pcOpen||document.hidden||away()||busy||(!enabled()&&!manual&&!dirty))return;
    if(tab===2&&enabled()&&!read('cloudNews.visited',false))write('cloudNews.visited',true);
    if(!active()){timer=setTimeout(enter,2500);return}
    if(dirty){
@@ -201,5 +203,8 @@ const osDiscovery=(()=>{
    }
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)enter()});
+ // Openbox may leave the menu mapped behind the cloud window.
+ window.addEventListener('blur',()=>{if(compact())clearTimeout(timer)});
+ window.addEventListener('focus',()=>{if(compact())enter()});
  return {cards,view,extra,image,enter,open,home,latest:p=>games.filter(g=>g.provider===p).slice(0,2)};
 })();

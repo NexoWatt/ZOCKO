@@ -77,6 +77,8 @@ def exercise(browser, arch, model):
                                   previous='Slot A · Datenordner beim Abschalten noch eingebunden'),
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
+    if mini:
+        metrics['intelH264'] = True
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
     pc_calls=[]
     meter=dict(ok=True,enabled=False)
@@ -259,6 +261,7 @@ def exercise(browser, arch, model):
         assert ('Startversuche vor dem Laden von ZOCKO' in info) == pi
         if mini:
             assert 'J3455' in info and 'Intel HD Graphics 500' in info
+        assert ('H.264-Dekodierung verfügbar' in info) == mini
         assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (model,w,h)
         assert page.evaluate("""() => new Set([...document.querySelectorAll('#popup .actions button')].map(e=>e.offsetTop)).size === 1"""), (model,w,h)
         if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):

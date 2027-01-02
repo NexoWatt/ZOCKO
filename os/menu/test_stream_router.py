@@ -92,6 +92,7 @@ class RouterTests(unittest.TestCase):
         uname.return_value.machine = "aarch64"
         pi = self.enterContext(patch.object(router.boost, "pi5", return_value=True))
         model = self.enterContext(patch.object(router.hardware, "_model", return_value="ZOCKO PC"))
+        self.compact = self.enterContext(patch.object(router.hardware, "intel_compact", return_value=False))
         return env, uname, pi, model
 
     def test_pi_luna_video_only_on_fresh_regular_luna_launches(self):
@@ -142,16 +143,17 @@ class RouterTests(unittest.TestCase):
         uname.return_value.machine = "x86_64"
         skipped(args)
 
-    def test_pi_and_deck_video_helpers_keep_provider_profiles_modes_and_manual_choice(self):
+    def test_pi_deck_and_ak1_video_helpers_keep_provider_profiles_modes_and_manual_choice(self):
         import game_sessions
         _, uname, pi, model = self.video_device()
         recent = router.stream_bridge.title("xbox", next(iter(router.XBOX.values())))
         self.enterContext(patch.object(router.stream_bridge, "inventory", return_value=[recent]))
         for arch, product in (("aarch64", "Raspberry Pi 5"), ("x86_64", "Steam Deck LCD"),
-                              ("x86_64", "Steam Deck OLED")):
+                              ("x86_64", "Steam Deck OLED"), ("x86_64", "AK1")):
             uname.return_value.machine = arch
             pi.return_value = arch == "aarch64"
-            model.return_value = product
+            self.compact.return_value = product == "AK1"
+            model.return_value = "ZOCKO PC" if self.compact.return_value else product
             for name, tokens, helper in (
                 ("luna", ["luna", next(iter(router.LUNA))], router.LUNA_VIDEO),
                 ("xbox", ["xbox", "xbox_all", "stream_fortnite", next(iter(router.XBOX)),
@@ -171,6 +173,41 @@ class RouterTests(unittest.TestCase):
                             router.closed("screen:" + name)
                             native = router.prepare("native:" + mode + token, x11_window)
                             self.assertEqual(native, [s.removesuffix("," + helper) for s in args])
+
+    def test_ak1_tuning_resolution_and_buffer_are_independent(self):
+        _, uname, pi, _ = self.video_device()
+        uname.return_value.machine = "x86_64"
+        pi.return_value = False
+        self.compact.return_value = True
+        with patch.object(router.stream_performance, "tune", side_effect=lambda args: args) as tune:
+            for name in ("luna", "xbox", "geforcenow", "xboxremote", "boosteroid", "shadow", "antstream"):
+                for mode in ("", "direct:", "buffer:"):
+                    for resolution in ("", "native:"):
+                        with self.subTest(name=name, mode=mode, resolution=resolution):
+                            launch = resolution + mode + name
+                            router.STARTED.clear()
+                            tune.reset_mock()
+                            auto = router.prepare(launch, x11_window)
+                            tune.assert_called_once_with(auto)
+                            router.STARTED.clear()
+                            tune.reset_mock()
+                            stock = router.prepare("stock:" + launch, x11_window)
+                            tune.assert_not_called()
+                            self.assertEqual(auto, stock)
+                            loaded = " ".join(stock)
+                            self.assertEqual(router.LUNA_VIDEO in loaded, name == "luna" and not resolution)
+                            self.assertEqual(router.CLOUD_VIDEO in loaded, name in ("xbox", "geforcenow") and not resolution)
+            self.resume.return_value = True
+            self.assertIsNone(router.prepare("stock:native:direct:luna", x11_window))
+            tune.assert_not_called()
+        for token in ("stock:", "stock:stock:xbox", "native:stock:luna", "stock:direct:native:luna",
+                      "stock:trial:xbox", "stock:direct:trial:luna"):
+            self.assertRaises(ValueError, router.prepare, token, x11_window)
+        self.compact.return_value = False
+        self.assertRaises(ValueError, router.prepare, "stock:xbox", x11_window)
+        uname.return_value.machine = "aarch64"
+        pi.return_value = self.compact.return_value = True
+        self.assertRaises(ValueError, router.prepare, "stock:luna", x11_window)
 
     def test_video_defaults_never_guess_or_reload_an_active_session(self):
         _, uname, pi, model = self.video_device()

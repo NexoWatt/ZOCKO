@@ -74,6 +74,12 @@ def valid_delay(value):
     return type(value) is int and 0 <= value <= 4000
 
 
+def valid_decoder(value):
+    """Fixed decoder ID and efficiency hint (unknown, false, true), never raw names."""
+    return (type(value) is list and len(value) == 2 and all(type(n) is int for n in value)
+            and 0 <= value[0] <= 10 and 0 <= value[1] <= 2 and any(value))
+
+
 def valid_cores(value):
     return (type(value) is list and len(value) == 4 and
             all(type(n) is int and 0 <= n <= 100 for n in value))
@@ -171,9 +177,119 @@ def core_load(before, after):
     return loads
 
 
+def _chrome_children(proc):
+    """Only direct children of an already verified Chromium process, never all PIDs."""
+    children = set()
+    with os.scandir(proc / "task") as threads:
+        for n, thread in enumerate(threads):
+            if n >= 128:
+                raise ValueError
+            try:
+                with (Path(thread.path) / "children").open("rb") as f:
+                    raw = f.read(1025)
+            except FileNotFoundError:
+                continue  # Short-lived browser thread.
+            if len(raw) > 1024:
+                raise ValueError
+            children.update(map(int, raw.split()))
+            if len(children) > 48:
+                raise ValueError
+    return children
+
+
+def _i915_clients(proc, node):
+    """Per-client video-engine nanoseconds, not render or video-enhance time."""
+    clients = {}
+    with os.scandir(proc / "fd") as files:
+        for n, fd in enumerate(files):
+            if n >= 256:
+                raise ValueError
+            try:
+                if Path(fd.path).readlink() != node:
+                    continue
+                with (proc / "fdinfo" / fd.name).open("rb") as stream:
+                    raw = stream.read(4096)
+            except FileNotFoundError:
+                continue
+            if not re.search(rb"^drm-driver:[ \t]+i915$", raw, re.M):
+                continue
+            client = re.search(rb"^drm-client-id:[ \t]+([0-9]{1,20})$", raw, re.M)
+            video = re.search(rb"^drm-engine-video:[ \t]+([0-9]{1,20}) ns$", raw, re.M)
+            if client and video:
+                # intel_render() requires a single render node. Shared or
+                # duplicated descriptors of the same client count only once.
+                key = client[1]
+                clients[key] = max(clients.get(key, 0), int(video[1]))
+    return clients
+
+
+class IntelVideo:
+    """Read-only, optional i915 indication for the dedicated browser session."""
+    def __init__(self, provider, node):
+        self.provider, self.node = provider, node
+        self.gpu = self.previous = None
+        self.next = 0
+
+    def counters(self):
+        import cloud_boost
+        import stream_session
+        browser = os.getppid()  # Native host, never a PID supplied by a page.
+        profile = stream_session.PROFILES / ("zocko-" + self.provider)
+        with cloud_boost.process(browser) as proc:
+            if not cloud_boost.stream_process(proc, browser) or stream_session._owner(browser) != profile:
+                return {}
+            # Discover once, including a possible Chromium zygote. On subsequent
+            # samples revalidate the cached GPU process in the same session.
+            pending = [(self.gpu, 0)] if self.gpu else [(pid, 0) for pid in _chrome_children(proc)]
+            for pid, depth in pending:
+                try:
+                    with cloud_boost.process(pid) as child:
+                        if (child.stat().st_uid != cloud_boost.USER or os.getsid(pid) != browser or
+                                str((child / "exe").readlink()) != cloud_boost.BROWSER):
+                            continue
+                        args = stream_session._arguments(pid) or []
+                        flags = args[1:args.index("--")] if "--" in args else args[1:]
+                        kind = [s for s in flags if s.partition("=")[0] == "--type"]
+                        dirs = [s for s in flags if s.partition("=")[0] == "--user-data-dir"]
+                        if dirs and dirs != ["--user-data-dir=" + str(profile)]:
+                            continue
+                        if kind == ["--type=gpu-process"]:
+                            self.gpu = pid
+                            return _i915_clients(child, self.node)
+                        if not depth and kind == ["--type=zygote"] and len(pending) <= 48:
+                            pending.extend((p, 1) for p in _chrome_children(child))
+                except OSError:
+                    continue  # Chromium's sandbox may withhold this information.
+        return {}
+
+    def active(self, now, game):
+        if now < self.next:
+            return False
+        try:
+            values = self.counters()
+        except (OSError, ValueError):
+            values = {}
+        self.next = now + (2 if values else 30)
+        before = self.previous
+        if not values:
+            self.gpu = self.previous = None
+            return False
+        busy = False
+        if before and before[1] == game and 2 <= now - before[0] < LIVE_SECONDS:
+            # DRM accounting can temporarily decrease. A correction to the
+            # previous high-water mark alone does not establish new activity.
+            for key in values.keys() & before[2].keys():
+                busy |= values[key] > before[2][key]
+                values[key] = max(values[key], before[2][key])
+        self.previous = now, game, values
+        return busy
+
+
 # Independent expiry so a fresh screen measurement cannot revive old network data.
 VIDEO_METRICS = {"networkHealth": valid_health, "displayDelay": valid_delay, "playback": valid_video}
-MEASUREMENTS = {**VIDEO_METRICS, "displayPeak": valid_delay, "coreLoad": valid_cores, "resourceLoad": valid_resources}
+MEASUREMENTS = {**VIDEO_METRICS, "decoder": valid_decoder, "displayPeak": valid_delay,
+                "coreLoad": valid_cores, "resourceLoad": valid_resources,
+                "intelVideo": lambda value: value is True}
 
 
 def visit(games, item):
@@ -228,6 +344,11 @@ def serve(handoff=None):
     import boost
     sample_pi = boost.pi5()
     baseline = None
+    intel = None
+    if not sample_pi and os.uname().machine == "x86_64":
+        import hardware
+        if node := hardware.intel_render():
+            intel = IntelVideo(provider, node)
     with socket.socket(socket.AF_UNIX) as server:
         if os.path.lexists(path):
             if not stat.S_ISSOCK(os.lstat(path).st_mode):
@@ -326,12 +447,22 @@ def serve(handoff=None):
                                     if valid_resources(resources):
                                         readings["resourceLoad"] = dict(at=now,game=games[0]["id"],values=resources)
                                 baseline = (now, ticks, pressure)
+                            readings.pop("intelVideo", None)
+                            if intel and intel.active(now, games[0]["id"]):
+                                readings["intelVideo"] = dict(at=now,game=games[0]["id"],values=True)
                             for key, valid in VIDEO_METRICS.items():
                                 # Bind playback to the verified live sample. Ordinary video
                                 # updates can describe trailers on the provider's game page.
                                 value=msg.get("video" if key=="playback" else key)
                                 if valid(value):
                                     readings[key]=dict(at=now,game=games[0]["id"],values=value)
+                                    if key=="networkHealth":
+                                        # A new sample may no longer expose the decoder or
+                                        # may have fallen back to a different implementation.
+                                        readings.pop("decoder",None)
+                                        decoder=msg.get("decoder")
+                                        if valid_decoder(decoder):
+                                            readings["decoder"]=dict(at=now,game=games[0]["id"],values=decoder)
                                     if key=="displayDelay":
                                         # An older extension may send only the median.
                                         readings.pop("displayPeak",None)
@@ -356,6 +487,8 @@ def serve(handoff=None):
                         pending=None
                     if not playing_until:
                         baseline = None
+                        if intel:
+                            intel.previous = None
                 if server not in ready:
                     continue
                 client,_=server.accept()
@@ -379,6 +512,8 @@ def serve(handoff=None):
                         readings.clear()
                         playing_until=0
                         baseline=None
+                        if intel:
+                            intel.previous = None
                         client.sendall(b'{"ok":true}')
                     elif type(req) is dict and set(req)=={"open"} and not pending:
                         dest=req["open"]
@@ -460,6 +595,12 @@ def inventory(stats=None):
                         delay,peak=accepted.get("displayDelay"),accepted.get("displayPeak")
                         if peak and (not delay or peak["at"]!=delay["at"] or peak["values"]<delay["values"]):
                             del accepted["displayPeak"]
+                        health,decoder=accepted.get("networkHealth"),accepted.get("decoder")
+                        if decoder and (not health or decoder["at"]!=health["at"]):
+                            del accepted["decoder"]
+                        engine,playback=accepted.get("intelVideo"),accepted.get("playback")
+                        if engine and (not playback or engine["at"]!=playback["at"]):
+                            del accepted["intelVideo"]
                         for key,reading in accepted.items():
                             stats.setdefault(key,{})[provider]=reading["values"]
                     stamp=raw.get("played")

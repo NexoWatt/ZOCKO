@@ -183,6 +183,24 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(news.request(bad), {"ok":False})
         self.fetch.assert_not_called()
 
+    def test_compact_news_and_catalogue_share_slots_and_only_lower_worker_priority(self):
+        import cloud_titles
+        with patch.object(news.hardware, "intel_compact", return_value=True):
+            self.sender = news._snapshots = news.Snapshots()
+            catalog = cloud_titles.Titles()
+        self.assertIs(self.sender.slots, catalog.slots)
+        with patch.object(news.os, "getpriority", return_value=0), \
+                patch.object(news.os, "setpriority", side_effect=PermissionError) as adjust:
+            with self.sender.slots, catalog.slots:
+                self.assertFalse(self.sender.slots.acquire(blocking=False))
+                self.assertTrue(news.request(ACTION)["refreshing"])
+                self.fetch.assert_not_called()
+            self.wait()
+            adjust.assert_called_once()
+            self.assertNotEqual(adjust.call_args.args[1], threading.get_native_id())
+            self.assertEqual(adjust.call_args.args[2], 10)
+        self.fetch.assert_called_once_with("xbox")
+
     def test_coalesces_nonblocking_and_reuses_persistent_snapshot(self):
         event = threading.Event()
         self.fetch.side_effect = lambda provider: [ITEM] if event.wait(2) else []

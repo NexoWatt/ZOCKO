@@ -85,8 +85,23 @@ const all=()=>[...base,...apps,...book.local(),...retroList()];
 // Steam, ROM and removable entries can change between two menu actions.
 const catalogueIndex=new Map();
 for(const a of base)if(!catalogueIndex.has(a.id))catalogueIndex.set(a.id,a);
+// Scans, imports and removals replace the ROM lists. Index each snapshot
+// lazily so looking up a tile (including the controller footer) does not
+// copy the entire collection. Preserve the first match as Array.find did.
+const romIndexes=new WeakMap();
+function findRetro(id){
+ const list=typeof id==='string'&&(id.startsWith('rom:')?nativeGames:id.startsWith('cart:')?carts:null);
+ if(!list)return retroList().find(a=>a.id===id);
+ let index=romIndexes.get(list);
+ if(!index){
+   index=new Map();
+   for(const a of list)if(!index.has(a.id))index.set(a.id,a);
+   romIndexes.set(list,index);
+ }
+ return index.get(id);
+}
 const get=id=>catalogueIndex.get(id)||apps.find(a=>a.id===id)||
- book.local().find(a=>a.id===id)||retroList().find(a=>a.id===id);
+ book.local().find(a=>a.id===id)||findRetro(id);
 const idOf=b=>b?.dataset.item;
 const byIds=ids=>{const items=new Map(all().map(a=>[a.id,a]));return ids.map(id=>items.get(id)).filter(a=>a?.kind!=='Emulator').filter(a=>a&&supported(a)||a?.system||a?.kind==='Offline'||a?.isGame||a?.kind==='Titel'||a?.id.startsWith('pkg:'))};
 const show=(s)=>{const e=$('#toast');clearTimeout(notice);e.textContent=s;e.hidden=false;notice=setTimeout(()=>e.hidden=true,2800)};
@@ -493,7 +508,28 @@ function menuCandidates(){
 }
 const pcMenu=()=>host==='linux'&&modal.hidden&&!previewsPaused&&
  typeof window.zockoMenuPad==='function'&&hub.profile().arch==='x86_64';
+// The kiosk gets this flag from the local hardware probe. Browser previews,
+// the desktop launcher and other devices retain the general navigation path.
+const compactMenu=()=>pcMenu()&&hub.profile().intelCompact===true;
 const menuScroll=el=>el.scrollIntoView({block:'nearest',inline:'nearest'});
+// A direct neighbour in a regular row or column needs no measurement of
+// the entire library. Check live geometry (resizes, filters, partial rows)
+// and fall back to spatial search at boundaries or in irregular layouts.
+function adjacentTile(el,box,key){
+ const vertical=key==='up'||key==='down',backward=key==='up'||key==='left';
+ if(!el.matches('.console-tiles>.tile,#book-grid>.tile,#cloud-grid.play-grid>.tile,.news-games>.tile')&&
+    !(vertical&&el.matches('.console-side>.console-quick')))return;
+ const step=backward?'previousElementSibling':'nextElementSibling';
+ let other=el;
+ for(let i=0;i<(vertical?6:1);i++){
+   other=other[step];
+   if(!other?.matches('button.tile,button.console-quick')||other.disabled)return;
+   const r=other.getBoundingClientRect();
+   if(!r.width||!r.height)return;
+   const dx=r.left+r.width/2-box.left-box.width/2,dy=r.top+r.height/2-box.top-box.height/2;
+   if(Math.abs(vertical?dx:dy)<1&&(backward?-1:1)*(vertical?dy:dx)>=3)return other;
+ }
+}
 function choose(el,scroll=true){
  if(!el)return;
  selection?.classList.remove('sel');selection=el;el.classList.add('sel');
@@ -504,10 +540,21 @@ function preferred(){
  const field=searchField();
  if(field)return searchFirst()||$('#cloud-grid button')||field;
  return stage.querySelector('.play-hub .main,.pc-head button,.center-card,[data-action="run"],.row,.system-card')||stage.querySelector('button.active,button')||$('nav .active')}
+let lastHome;
 function render(keep=false){
  const prev=selection,old=prev?.dataset.action,id=idOf(prev),pos=($('.pc-scroll')||$('.hub-grid')||$('.retro-scroll')||$('.grid')||$('.discover'))?.scrollTop||0;
- $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
- stage.innerHTML=pcOpen==='android'?apc.view():pcOpen?pc.view():tab===7?hub.view():tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
+ const content=pcOpen==='android'?apc.view():pcOpen?pc.view():tab===7?hub.view():tab===0?home():tab===3?settings():(tab===4||tab===6)?retroShelf():shelf();
+ // An unchanged Home after padResume already owns the decoded covers.
+ // Session controls, artwork scans and the footer still refresh below.
+ const remember=tab===0&&!pcOpen&&compactMenu()&&content.length<524288;
+ // A sidecar ROM cover can disappear without changing its tile markup.
+ const reuse=remember&&keep&&lastHome===content&&stage.firstElementChild?.matches('.console-top')&&
+   !stage.querySelector('.rom-art');
+ if(!reuse){
+   $('#tabs').innerHTML=order.map(i=>btn('page:'+i,tabs[i],i===tab?'active':'')).join('');
+   stage.innerHTML=content;
+ }
+ lastHome=remember?content:undefined;
  const field=searchField();
  if(field){
    field.inputMode='none';
@@ -1060,6 +1107,10 @@ function move(key){
    if(key==='down'&&selection===head)return choose(field);
    if(key==='left'&&selection===$('.cloud-tools button,.book-tools button'))return choose(field);
    if(key==='right'&&selection===field&&field.nextElementSibling?.matches('button'))return choose(field.nextElementSibling);
+ }
+ if(compactMenu()){
+   const next=adjacentTile(selection,box,key);
+   if(next){menuScroll(next);return choose(next,false)}
  }
  const x=box.left+box.width/2,y=box.top+box.height/2,horiz=key==='left'||key==='right';
  let best=Infinity, winner;

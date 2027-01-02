@@ -27,6 +27,9 @@ const osShowMenu=(()=>{
    frame=requestAnimationFrame(measure);
  }
  return ()=>{
+   const device=hub.profile();
+   document.documentElement.toggleAttribute('data-intel-compact',
+     host==='linux'&&device.arch==='x86_64'&&device.intelCompact===true);
    if(started||shown)return;
    started=true;
    document.fonts.ready.then(()=>{if(!shown)frame=requestAnimationFrame(measure)});

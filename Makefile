@@ -254,6 +254,7 @@ test-ui: ui
 	python3 -B os/menu/check_cloud_keyboard.py
 	python3 -B os/menu/check_cloud_news.py
 	python3 -B os/menu/check_showcase.py
+	python3 -B os/menu/test_intel_menu.py
 	python3 -B os/menu/check_console_care.py
 	python3 -B os/menu/check_search_keyboard.py
 	python3 -B os/menu/check_zge_ui.py .

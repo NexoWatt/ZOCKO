@@ -6,6 +6,8 @@
 
 ## Neu in ZOCKO OS 0.12.50 (Beta)
 
+**Intel-Mini-PCs** · Auf dem AK1 reagiert die Kachelauswahl mit weniger Rechenaufwand. Für Cloud-Spiele bevorzugt ZOCKO 720p mit dem Ziel 60 FPS. Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** siehst du die tatsächliche Wiedergabe. [Intel-Profil prüfen](os/README.md#mini-pc-mit-intel-j3455)
+
 **AK1 und Pi 5** · Das Startbild erscheint früher. ZOCKO prüft den HDMI-Ausgang beim Start und versucht, bekannte Bluetooth-Controller samt Spielerplatz wieder zu verbinden. Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du Messwerte und den USB-Export.
 
 **Im Spiel** · Mit Home gelangst du bei unterstützten Spielen zum Schnellmenü für Ton, Temperatur, freien Speicher und verfügbare FPS. Im Spielprofil legst du den Boost je Titel fest. Jetstrom passt die Renderauflösung im Automatikmodus an die Bildzeiten an.

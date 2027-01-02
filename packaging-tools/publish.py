@@ -347,6 +347,7 @@ def publish(tag, files, beta):
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
         + ("\n\n**ZOCKO OS 0.12.50 · PC und Raspberry Pi 5**\n\n"
+           "- **AK1 und Intel** · Schnellere Kachelauswahl, weniger Hintergrundlast und 720p als Cloud-Voreinstellung mit 60 FPS als Ziel. Treiberprüfung und Messwerte für die Wiedergabe im Spiel.\n"
            "- **Start und Eingabe** · Früheres Startbild, HDMI-Auswahl, Bluetooth-Wiederverbindung und Spielerplätze. Bessere Steuerung der Codeeingabe bei der Cloud-Anmeldung.\n"
            "- **Spielen** · Boost je Titel, Schnellmenü für unterstützte Spiele und dynamische Renderauflösung in Jetstrom. Die PC-Spielelast vergleicht dieselben Szenen von 720p bis 4K. Spielupdates lassen sich unter System → Spiele einschalten.\n"
            "- **Startseite** · Spielinfos, Avatare, Vorschauen und nach dem ersten Cloud-Besuch regelmäßige Empfehlungen bei eingeschalteter Automatik.\n"

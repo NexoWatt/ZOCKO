@@ -670,6 +670,8 @@ const osSystem=(()=>{
        '<div>RAM belegt<strong class="os-used"></strong><progress class="os-ram" max="100"></progress><span class="os-available"></span></div>'+
        '<div>CPU-Temperatur<strong class="os-temp"></strong></div></div>'+
        '<dl>'+item('Bildausgabe',output)+item('Prozessor',cpu)+item('OpenGL · '+accel,data.renderer)+item(vk,driver||'Keine Hardware bestätigt')+
+       (Object.hasOwn(data,'intelH264')?item('Intel · VA-API',data.intelH264===true?'H.264-Dekodierung verfügbar':
+          data.intelH264===false?'Kein H.264-Decoder gemeldet':'Treiberprüfung ohne Ergebnis'):'')+
        (pi5?item('Grafikspeicher','V3D nutzt den RAM nach Bedarf.'):'')+
        (pi5&&data.startInfo?item('Dieser Start',data.startInfo.current)+item('Zuletzt erfasst',data.startInfo.previous):'')+'</dl>'+
        (pi5&&data.startInfo?'<p>Startversuche vor dem Laden von ZOCKO bleiben unsichtbar.</p>':'')+

@@ -138,6 +138,7 @@ if src.name == "aarch64":
     assert "ZGE_DRIVER" in (src/"usr/local/bin/zocko-retro").read_text()
 else:
     assert not (src/"usr/share/zocko/linux/zge-mesa").exists()
+    assert (src/"usr/bin/vainfo").is_file(), "Intel VA-API test utility missing"
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
 for module in ("slots.py", "ota.py", "oc_testboot.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module

@@ -174,3 +174,16 @@ footer #os-playing.sel{color:#0a1018;background:var(--acid)}
 .os-storage small{color:#ced3e3;font-size:.94em}
 #popup .dialog:has(.os-storage) .actions{gap:.65em}
 #popup .dialog:has(.os-storage) .actions button{font-size:.92em;padding-inline:1em}
+
+/* Intel low-power PCs keep the focus ring and covers, without blurring the
+   launcher underneath every control or fading in a TV-sized preview. */
+html[data-intel-compact] #frame :is(.fav,.plain){backdrop-filter:none}
+html[data-intel-compact] #frame :is(.console-quick,.console-cover,.play-hub button){transition:none}
+html[data-intel-compact] .play-hub :is(.spot-art,.spot-art canvas,.spot-art video,.spot-info){animation:none}
+html[data-intel-compact] #frame .tile :is(.star,.ico,.game-photo.rom-art){filter:none}
+@media(min-aspect-ratio:1001/1000){
+ /* These desktop grids have fixed row heights. Keep offscreen cells in
+    the spatial navigation grid but postpone laying out their children. */
+ html[data-intel-compact] :is(#book-grid,#cloud-grid.play-grid){contain:layout paint style}
+ html[data-intel-compact] :is(#book-grid,#cloud-grid.play-grid,.news-games)>.tile{content-visibility:auto}
+}

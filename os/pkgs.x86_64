@@ -5,5 +5,5 @@ mesa-vulkan-nouveau linux-firmware-nvidia
 linux-firmware-ath10k linux-firmware-ath11k
 sof-firmware
 linux-firmware-qca
-mesa-va-gallium intel-media-driver libva-intel-driver
+mesa-va-gallium intel-media-driver libva-intel-driver libva-utils
 linux-firmware-radeon linux-firmware-cirrus linux-firmware-ath12k linux-firmware-rsi

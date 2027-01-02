@@ -12,11 +12,21 @@ function healthSample(raw,v){
   if(!raw)return;
   try{
     const data=JSON.parse(raw);
+    // The page can forge events. Only admit the two bounded numeric hints on
+    // a matching live sample. Older senders have a flat array without them.
+    if(!Array.isArray(data)||data.length<6||data.length>10)return;
+    let decoder;
+    if(Array.isArray(data.at(-1))){
+      decoder=data.pop();
+      if(decoder.length!==2||!Number.isInteger(decoder[0])||decoder[0]<0||decoder[0]>10||
+         !Number.isInteger(decoder[1])||decoder[1]<0||decoder[1]>2||!(decoder[0]||decoder[1]))return;
+    }
     // Missing buffer time (-1) or codec (0) may only precede another field.
-    if(!Array.isArray(data)||data.length<6||data.length>9||data[3]!==v.videoWidth||data[4]!==v.videoHeight)return;
+    if(data.length<6||data.length>9||data[3]!==v.videoWidth||data[4]!==v.videoHeight)return;
     const min=[0,0,0,1,1,0,data.length>=8?-1:0,data.length===9?0:1,0];
     if([4000,1000,2000,8192,8192,240,4000,5,10000].slice(0,data.length).every((max,i)=>
-          Number.isInteger(data[i])&&data[i]>=min[i]&&data[i]<=max))return data;
+          Number.isInteger(data[i])&&data[i]>=min[i]&&data[i]<=max))
+      return decoder?{networkHealth:data,decoder}:{networkHealth:data};
   }catch{} // Invalid page events must not affect ordinary video statistics.
 }
 function liveTrack(v,checkLayout=true){
@@ -178,7 +188,7 @@ if(!remoteOnly)setInterval(()=>{
   }
   if(!v){prior=null;return}
   const q=v.getVideoPlaybackQuality(), now=performance.now();
-  const old=prior;prior={v,now,track,total:q.totalVideoFrames,dropped:q.droppedVideoFrames};
+  const old=prior;prior={v,now,track,route:location.pathname,total:q.totalVideoFrames,dropped:q.droppedVideoFrames};
   measureDisplay(prior);
   if(old?.v!==v)return;
   const dt=now-old.now, n=prior.total-old.total, d=prior.dropped-old.dropped;
@@ -187,8 +197,8 @@ if(!remoteOnly)setInterval(()=>{
   const live=prior.track&&prior.track===old.track&&video[0]>0;
   const message=live?{video,live:true}:{video};
   if(live&&readyForPad())message.padReady=true;
-  const health=live&&healthSample(raw,v);
-  if(health)message.networkHealth=health;
+  const health=live&&old.route===prior.route&&healthSample(raw,v);
+  if(health)Object.assign(message,health);
   if(live&&old.delay!=null&&old.path===location.pathname){
     message.displayDelay=old.delay;
     message.displayPeak=old.peak;

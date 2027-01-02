@@ -187,9 +187,9 @@ class Session:
             with contextlib.suppress(OSError,ValueError,RuntimeError):
                 _publish(dict(pid=pid,start=start,updated=now,title=self.title,state=state,
                               driver=self.driver,api=self.api,backend=self.backend,fault=self.fault,
-                              fps=self.fps if valid and 0<=now-self.sample<2.5 else None,
-                              p95_ms=self.p95_ms if valid and 0<=now-self.p95_sample<2.5 else None,
-                              peak_ms=self.peak_ms if valid and 0<=now-self.peak_sample<2.5 else None))
+                              fps=self.fps if valid and self.sample<=now<self.sample+2.5 else None,
+                              p95_ms=self.p95_ms if valid and self.p95_sample<=now<self.p95_sample+2.5 else None,
+                              peak_ms=self.peak_ms if valid and self.peak_sample<=now<self.peak_sample+2.5 else None))
 
     def watch(self,proc):
         from game_sessions import _process

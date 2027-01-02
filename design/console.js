@@ -141,6 +141,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
  // A selected tile never replaces the controls of a running session.
  // Debounce direction repeats before decoding artwork or opening a local clip.
  let pending=0,painted=null;
+ const compact=()=>document.documentElement?.hasAttribute('data-intel-compact');
  const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
  function reset(){
    clearTimeout(pending);
@@ -156,7 +157,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
    box.remove();summary.remove();
  }
  function valid(hub,el){
-   return !document.hidden&&el.isConnected&&el.classList.contains('sel')&&hub.isConnected&&
+   return !document.hidden&&(!compact()||document.hasFocus())&&el.isConnected&&el.classList.contains('sel')&&hub.isConnected&&
      !hub.dataset.session&&!hub.querySelector('.pill i')&&!hub.closest('[inert]')&&
      !window.Retro?.active&&!window.jetInput;
  }
@@ -247,6 +248,8 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
      title.textContent=name;title.after(summary);hub.append(box);hub.classList.add('has-showcase');
      if(reduced())return;
      const canPlay=()=>state===painted&&box.isConnected&&valid(hub,el)&&!reduced();
+     // The cover and title appear first. Wait for navigation to settle
+     // before starting an extra game engine or decoding a recorded clip.
      pending=setTimeout(async()=>{
        if(!canPlay())return;
        try{
@@ -254,7 +257,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
          if(!canPlay())return;
          state.media=saved?clip(saved,box,canPlay):demo(id,box,canPlay);
        }catch{} // The selected cover remains visible without a preview.
-     },530);
+     },compact()?1050:530);
    },180);
  }
  if(typeof document!=='undefined'){

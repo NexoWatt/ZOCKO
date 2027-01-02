@@ -1,5 +1,6 @@
 """Simulate Linux probe output and kernel counters without requiring X11."""
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -73,6 +74,61 @@ class HardwareTests(unittest.TestCase):
 
     def sample(self, action="performance"):
         return zocko_os.request({"action": action})
+
+    def test_compact_intel_detection_uses_exact_model_and_bound_render_node(self):
+        cpu = "Intel(R) Celeron(R) CPU J3455 @ 1.50GHz"
+        def set_cpu(value):
+            self.write("proc/cpuinfo", "model name : " + value)
+        set_cpu(cpu)
+        self.assertFalse(hardware.intel_compact())
+        hardware.os.uname.return_value.machine = "x86_64"
+        for value in ("Intel Celeron J34550", "Intel Core i7", "AMD Celeron J3455", ""):
+            set_cpu(value)
+            self.assertFalse(hardware.intel_compact())
+        for value in ("Intel Celeron N4100", "Intel(R) Celeron(R) J4125", cpu):
+            set_cpu(value)
+            self.assertTrue(hardware.intel_compact())
+        self.assertIsNone(hardware.intel_render())
+        dev = "sys/class/drm/renderD129/device/"
+        self.write(dev+"vendor", "0x8086")
+        self.write(dev+"uevent", "DRIVER=i915\n")
+        with patch.object(Path, "is_char_device", return_value=True), patch.object(os, "access", return_value=True):
+            self.assertEqual(hardware.intel_render(), Path("/dev/dri/renderD129"))
+            self.write(dev+"uevent", "DRIVER=i915_other")
+            self.assertIsNone(hardware.intel_render())
+            self.write(dev+"uevent", "DRIVER=i915")
+            self.write(dev+"vendor", "0x1002")
+            self.assertIsNone(hardware.intel_render())
+            self.write(dev+"vendor", "0x8086")
+            with patch.object(os, "access", return_value=False):
+                self.assertIsNone(hardware.intel_render())
+            self.write("sys/class/drm/renderD128/device/vendor", "0x1002")
+            self.assertIsNone(hardware.intel_render())
+        self.run.assert_not_called()
+
+    def test_va_probe_needs_h264_decode_and_bounds_slow_or_broken_drivers(self):
+        self.enterContext(patch.object(hardware, "_va_result", None))
+        node = Path("/dev/dri/renderD129")
+        self.run.side_effect = [
+            SimpleNamespace(stdout=b"   VAProfileH264High : VAEntrypointVLD\n"),
+            SimpleNamespace(stdout=b"VAProfileH264Main : VAEntrypointEncSlice\nVAProfileVP9Profile0 : VAEntrypointVLD"),
+            subprocess.TimeoutExpired("vainfo", .65), FileNotFoundError()]
+        with patch.object(hardware.os, "geteuid", return_value=0):
+            self.assertIsNone(hardware.intel_h264(node))
+        with hardware._va_lock:
+            self.assertIsNone(hardware.intel_h264(node))
+        self.run.assert_not_called()
+        self.assertTrue(hardware.intel_h264(node))
+        self.assertTrue(hardware.intel_h264(node))
+        self.assertEqual(self.run.call_count, 1)
+        self.assertEqual(self.run.call_args.args[0], ("/usr/bin/vainfo","--display","drm","--device",str(node)))
+        self.assertLess(self.run.call_args.kwargs["timeout"], 1)
+        self.clock.return_value += 301
+        self.assertIs(hardware.intel_h264(node), False)
+        for _ in range(2):
+            self.clock.return_value += 21
+            self.assertIsNone(hardware.intel_h264(node))
+        self.assertEqual(self.run.call_count, 4)
 
     def test_stream_display_reads_primary_only_without_gpu_probes_or_mode_changes(self):
         self.assertEqual(self.sample("display-mode"),

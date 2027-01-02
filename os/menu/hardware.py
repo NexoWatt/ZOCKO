@@ -13,6 +13,7 @@ import time
 
 PROC = Path("/proc")
 SYS = Path("/sys")
+RENDER = Path("/dev/dri")
 SOFTWARE = re.compile(r"llvmpipe|softpipe|swrast|lavapipe|swiftshader|software rasterizer", re.I)
 
 
@@ -31,6 +32,61 @@ def _cpu_model(model):
     # Linux arm64 often reports only the numeric CPU implementer and part.
     if model.startswith("Raspberry Pi 5"):
         return "Arm Cortex-A76"
+
+
+def intel_compact():
+    """Only known low-power Apollo/Gemini Lake Celerons. No GL probe at boot."""
+    return os.uname().machine == "x86_64" and bool(re.search(
+        r"\bIntel(?:\(R\)|®)?\s+Celeron(?:\(R\)|®)?\s+(?:CPU\s+)?"
+        r"(?:J3355|J3455|N3350|N3450|J4005|J4105|J4115|J4125|N4000|N4020|N4100|N4120)\b",
+        _cpu_model("") or "", re.I))
+
+
+def intel_render():
+    """Do not guess which adapter Chromium selected on a multi-GPU system."""
+    if not intel_compact():
+        return None
+    try:
+        nodes = [n for n in (SYS / "class/drm").glob("renderD*")
+                 if re.fullmatch(r"renderD[0-9]+", n.name)]
+        if len(nodes) == 1:
+            device = nodes[0] / "device"
+            path = RENDER / nodes[0].name
+            if (_read(device / "vendor") == "0x8086" and
+                    "DRIVER=i915" in _read(device / "uevent").splitlines() and
+                    path.is_char_device() and os.access(path, os.R_OK | os.W_OK)):
+                return path
+    except OSError:
+        pass
+    return None
+
+
+_va_lock = threading.Lock()
+_va_result = None
+
+
+def intel_h264(node):
+    """Probe decode support, not just installed files. Never wait for another caller."""
+    global _va_result
+    if not node or os.geteuid() != 1000 or not _va_lock.acquire(blocking=False):
+        return None
+    try:
+        if _va_result and _va_result[0] == node and time.monotonic() < _va_result[1]:
+            return _va_result[2]
+        try:
+            check = subprocess.run(("/usr/bin/vainfo", "--display", "drm", "--device", str(node)),
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, timeout=0.65, check=True,
+                                   env=dict(os.environ, LC_ALL="C"))
+            supported = any(re.fullmatch(
+                rb"\s*VAProfileH264(?:ConstrainedBaseline|Baseline|Main|High)\s*:\s*VAEntrypointVLD\s*", line)
+                for line in check.stdout.splitlines())
+        except (OSError, subprocess.SubprocessError):
+            supported = None
+        _va_result = node, time.monotonic() + (300 if supported else 20), supported
+        return supported
+    finally:
+        _va_lock.release()
 
 
 def _model(arch):
@@ -188,6 +244,8 @@ def request(data):
             # Only on opening the panel. Game launches probe their own mode
             # and the periodic CPU/RAM samples must not spawn X11 clients.
             result["display"] = _display()
+            if intel_compact():
+                result["intelH264"] = intel_h264(intel_render())
             if arch == "aarch64" and model.startswith("Raspberry Pi 5"):
                 try:
                     import pi_start

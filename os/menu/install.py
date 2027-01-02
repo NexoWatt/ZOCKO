@@ -78,6 +78,8 @@ def backend(text):
                   'if not steam_id(number) or (hardware_info()["arch"] != "x86_64" and not zocko_deck.client()):')
     text = change(text, 'steam = steam_games(client) if client and device["arch"] == "x86_64" else {}',
                   """device["steamArm"] = bool(device["arch"] == "arm64" and client)
+            import hardware
+            device["intelCompact"] = hardware.intel_compact()
             steam = steam_games(client) if client else {}
             import gaming, steam_requirements
             ids = {app['steamId'] for app in APPS.values() if app.get('steamId')}
