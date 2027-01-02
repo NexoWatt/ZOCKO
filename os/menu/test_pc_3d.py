@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import subprocess as sp
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import game_graphics
 import game_sessions
 import hardware
 import pc_3d as pc
@@ -46,6 +48,27 @@ class Probe(unittest.TestCase):
         self.guard.close.assert_called_once()
         self.assertIsNone(pc._child)
         return zocko_os.request(STATUS)
+
+    def test_meter_persists_local_choice_without_custom_environment(self):
+        meter = dict(STATUS, task="meter")
+        self.assertEqual(pc.METER.parent, game_graphics.PROFILES.parent)
+        original = dict(DISPLAY=":0", GALLIUM_HUD_DUMP_DIR="/tmp", GALLIUM_HUD="help")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(pc, "METER", Path(tmp).resolve()/"hud"):
+            self.assertEqual(zocko_os.request(meter), dict(ok=True,enabled=False))
+            for bad in (dict(meter,enabled=1), dict(meter,enabled="fps"), dict(meter,path="/tmp")):
+                self.assertFalse(zocko_os.request(bad)["ok"])
+            self.assertEqual(zocko_os.request(dict(meter,enabled=True)), dict(ok=True,enabled=True))
+            self.assertTrue(zocko_os.request(meter)["enabled"])
+            self.assertEqual(pc.game_meter(original), dict(DISPLAY=":0", GALLIUM_HUD="simple,fps,frametime,cpu",
+                                                            GALLIUM_HUD_PERIOD="0.5"))
+            self.assertEqual(original["GALLIUM_HUD"], "help")
+            self.assertFalse(zocko_os.request(dict(meter,enabled=False))["enabled"])
+            self.assertEqual(pc.game_meter(original), dict(DISPLAY=":0"))
+            pc.METER.unlink()
+            pc.METER.symlink_to("elsewhere")
+            self.assertFalse(zocko_os.request(dict(meter,enabled=True))["ok"])
+            self.assertEqual(pc.game_meter(original), dict(DISPLAY=":0"))
+        self.spawn.assert_not_called()
 
     def test_isolated_program_and_no_simultaneous_runs(self):
         self.assertEqual(zocko_os.request(STATUS)["state"], "idle")
@@ -92,6 +115,19 @@ class Probe(unittest.TestCase):
         self.guard.close.assert_called_once()
         self.spawn.assert_not_called()
 
+    def test_heavy_presets_fail_closed(self):
+        for temp, free in ((None, 2048), (0, 2048), (75, 2048), (67, 767), (57, None)):
+            with patch.object(hardware, "_temperature", return_value=temp), \
+                    patch.object(hardware, "_memory", return_value=(8192, free)):
+                for preset in pc.HEAVY:
+                    self.assertFalse(zocko_os.request(dict(START, preset=preset))["ok"])
+        self.spawn.assert_not_called()
+        with patch.object(pc, "_resources", return_value=({}, "")):
+            self.assertFalse(zocko_os.request(dict(START, preset="high2160;"))["ok"])
+            self.assertTrue(zocko_os.request(dict(START, preset="high2160"))["running"])
+            self.assertEqual(self.spawn.call_args.args[0][-1], "high2160")
+            self.assertIs(self.thread.call_args.kwargs["args"][-1], True)
+
     def test_stop_wins_race_with_completion(self):
         self.assertEqual(zocko_os.request(dict(START, preset="720p"))["preset"], "720p")
         self.assertEqual(zocko_os.request(STOP)["state"], "stopped")
@@ -137,8 +173,86 @@ class Probe(unittest.TestCase):
                               accelerated)
 
 
+class SceneStats(unittest.TestCase):
+    def test_frame_pacing(self):
+        measurements = pc.Measurements()
+        measurements.add([.01]*99)
+        self.assertIsNone(measurements.status()["lowFps"])
+        measurements.add([.05])
+        report = measurements.status()
+        self.assertEqual(report["frames"], 100)
+        self.assertEqual(report["lowFps"], 20)
+        self.assertEqual(report["p99Ms"], 10)
+        self.assertEqual(report["avgMs"], 10.4)
+        self.assertEqual(report["slow30"], 1)
+        self.assertEqual(report["slow60"], 1)
+        self.assertEqual(report["history"], [99])
+        measurements.add([.016666667, .033333333])
+        self.assertEqual(measurements.slow60, 2)
+        self.assertEqual(measurements.slow30, 1)
+
+    def test_fixed_second_graph_and_stalls(self):
+        for dt, count in ((.1,10), (.2,5)):
+            measurement = pc.Measurements()
+            measurement.add([dt]*(count*30))
+            self.assertEqual(measurement.status()["history"], [count]*30)
+        stalled = pc.Measurements()
+        stalled.add([.5, 2.5])
+        self.assertEqual(stalled.status()["history"], [1,0,1])
+
+    def test_reject_invalid_samples(self):
+        for bad in ([], [.1]*1025, {}, [False], [0], [-1], [float("nan")], [float("inf")], [44]):
+            with self.assertRaises(ValueError):
+                pc.Measurements().add(bad)
+
+    def collect(self, script, readings):
+        guard = Mock()
+        child = sp.Popen([sys.executable, "-IBS", "-c", script], stdout=sp.PIPE)
+        status = dict(ok=True, running=True, state="running")
+        with patch.object(pc, "_status", status), patch.object(pc, "_child", child), \
+                patch.object(pc, "_resources", side_effect=readings):
+            pc._collect(child, guard, True)
+            self.assertIsNone(pc._child)
+        self.assertIsNotNone(child.poll())
+        self.assertTrue(child.stdout.closed)
+        self.assertFalse(status["running"])
+        guard.close.assert_called_once()
+        return status
+
+    def test_finished_and_partial_protocol(self):
+        script = """print([.125]*240)
+print('{"renderer":"llvmpipe"}')"""
+        result = self.collect(script, lambda: (dict(cpuTemp=55), ""))
+        self.assertEqual(result["state"], "done")
+        self.assertEqual(result["phaseFps"], [8, 8, 8])
+        self.assertFalse(result["accelerated"])
+        self.assertEqual(result["peakTemp"], 55)
+        for bad in (script.replace("240", "120"), script + "\nprint([.2])", "print([.1])"):
+            self.assertEqual(self.collect(bad, lambda: (dict(cpuTemp=52), ""))["state"], "failed")
+
+    def test_guard_interrupts_unresponsive_renderer(self):
+        result = self.collect("import time; print([.02]*50,flush=True); time.sleep(20)",
+                              [(dict(cpuTemp=60), ""), (dict(cpuTemp=75), "Temperaturgrenze")])
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["error"], "Temperaturgrenze")
+        self.assertEqual(result["peakTemp"], 75)
+        self.assertEqual(result["frames"], 50)
+
+
 @unittest.skipUnless(os.environ.get("ZOCKO_TEST_EGL") == "1", "requires Mesa software rendering")
 class LocalRender(unittest.TestCase):
+    def test_scene(self):
+        import pc_scene
+        with patch.dict(os.environ, EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2"):
+            for preset, (width, height) in pc.HEAVY.items():
+                with self.subTest(preset=preset):
+                    frames = []
+                    renderer = pc_scene.render(width, height, 3, lambda t, dt: frames.append((t,dt)))
+                    self.assertFalse(pc._acceleration(renderer))
+                    self.assertGreaterEqual(frames[-1][0], 3)
+                    self.assertTrue(all(dt > 0 for t, dt in frames))
+                    self.assertAlmostEqual(sum(dt for t, dt in frames), frames[-1][0])
+
     def test_depth_lighting_and_readback_at_both_sizes(self):
         for preset in pc.SIZES:
             raw = sp.check_output([sys.executable, "-IBS", pc.__file__, preset],

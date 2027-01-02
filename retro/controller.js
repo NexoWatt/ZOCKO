@@ -233,9 +233,22 @@
      if(wizard?.step==='test'||wizard?.step==='tune')drawTest();
    }
 
+   function resting(d,buttons,axes){
+     // Standard pads use at most four stick axes. Compare live values,
+     // not timestamps or objects that the browser may reuse in place.
+     if(d.first||d.held.size||axes.length>4||d.raw[4]||d.raw[5]||
+        wizard||!isPCMenu()||isGame()||isTest())return false;
+     for(let i=0;i<axes.length;i++)if(axes[i]!==d.raw[i])return false;
+     for(let i=0;i<buttons.length;i++){
+       const b=buttons[i];
+       if(b?.pressed||(typeof b==='number'?b:b?.value))return false;
+     }
+     return true;
+   }
    function readPad(d,pad){
-     const keys=new Set();
      const buttons=pad.buttons||[],axes=pad.axes||[];
+     if(pad.mapping==='standard'&&resting(d,buttons,axes))return;
+     const keys=new Set();
      for(let i=0;i<buttons.length;i++){
        const b=buttons[i];
        if(b?.pressed||(typeof b==='number'?b:b?.value)>.55)keys.add('btn'+i);
@@ -275,9 +288,12 @@
        readPad(d,pad);
      });
      for(const [slot,d] of slots)if(d.web&&!present.has(slot))disconnect(slot);
+     // Even a pad temporarily rejected by seat assignment needs every
+     // frame. Only a genuinely empty browser inventory may go idle.
+     if(!present.size&&!list.some(p=>p&&p.connected!==false))return null;
      return present.size;
    }
-   let lastFrame=null,between=null;
+   let lastFrame=null,between=null,probe=null;
    function cancelBetween(){
      if(between!==null)clearTimeout(between);
      between=null;
@@ -286,25 +302,42 @@
      return !asleep&&!wizard&&!document.hidden&&document.hasFocus?.()!==false&&
        typeof window.zockoMenuPad==='function'&&isMenu()&&!isTest()&&!isGame();
    }
-   function poll(stamp){
+   function wake(event){
+     if(probe===null)return;
+     clearTimeout(probe);probe=null;
+     if(document.hidden||document.hasFocus?.()===false)return blur();
+     // A first button press can itself expose the gamepad. Read now,
+     // then allow a frame for browsers that deliver the event first.
+     poll(null,event?.type==='gamepadconnected');
+   }
+   function poll(stamp,hotplug=false){
      if(asleep)return;
+     frame=null;
      cancelBetween();
-     frame=requestAnimationFrame(poll);
      const slow=lastFrame!==null&&stamp-lastFrame>=24;
      lastFrame=stamp;
-     // At 30 Hz a quick tap can fall entirely between paints. Take at
-     // most one extra sample on slow OS menus, sharing the held-key map.
-     // A normal frame cancels the timer, and games keep their own pacing.
-     if(samplePads()&&slow&&menuVisible()){
-       between=setTimeout(()=>{
-         between=null;
-         if(menuVisible())samplePads();
-       },16);
+     try{
+       const count=samplePads();
+       if(count===null&&!hotplug&&frame===null&&menuVisible()&&isPCMenu()){
+         // No continuous compositor wakeups on an empty PC home screen.
+         // The timer is a backstop for a missed connection event.
+         lastFrame=null;
+         probe=setTimeout(wake,200);
+       }else if(count&&slow&&menuVisible()){
+         // At 30 Hz a quick tap can fall entirely between paints.
+         between=setTimeout(()=>{
+           between=null;
+           if(menuVisible())samplePads();
+         },16);
+       }
+     }finally{
+       if(!asleep&&frame===null&&probe===null)frame=requestAnimationFrame(poll);
      }
    }
    function blur(){
      asleep=true;
      cancelBetween();lastFrame=null;
+     if(probe!==null){clearTimeout(probe);probe=null}
      if(frame!==null){cancelAnimationFrame(frame);frame=null}
      release();
    }
@@ -313,11 +346,12 @@
    function focus(){
      if(document.hidden||(webPads&&document.hasFocus?.()===false))return blur();
      asleep=false;
-     if(webPads&&frame===null)frame=requestAnimationFrame(poll);
+     if(webPads&&frame===null&&probe===null)frame=requestAnimationFrame(poll);
    }
    function unplug(e){if(!android&&e.gamepad)disconnect('web/'+e.gamepad.index)}
    window.addEventListener('blur',blur);
    window.addEventListener('focus',focus);
+   window.addEventListener('gamepadconnected',wake);
    window.addEventListener('gamepaddisconnected',unplug);
    document.addEventListener('visibilitychange',focus);
    focus();
@@ -508,6 +542,7 @@
    function destroy(){
      window.removeEventListener('blur',blur);
      window.removeEventListener('focus',focus);
+     window.removeEventListener('gamepadconnected',wake);
      window.removeEventListener('gamepaddisconnected',unplug);
      document.removeEventListener('visibilitychange',focus);
      blur();cancel();

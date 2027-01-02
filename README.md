@@ -4,7 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.47 (Beta)
+## Neu in ZOCKO OS 0.12.48 (Beta)
+
+**3D-Test am PC** · Unter **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** misst du 30 Sekunden lang drei Szenen in 1080p, 1440p oder 4K. Der Fernseher bleibt im gewählten Modus. Die Kurve zeigt, wann die Bildrate einbricht.
+
+**FPS im Spiel** · In den **Grafikeinstellungen** kannst du für Kipu & Taro, ASCHORBIT und KARDYRON auf kompatiblen Mesa-OpenGL-Treibern eine Live-Anzeige einschalten. Starte das Spiel danach erneut.
+
+**CPU-Lüfter am PC** · Unter **System → Konsole → Spiele-Boost → CPU-Lüfter** siehst du die Temperatur und, wenn verfügbar, die Drehzahl. Unterstützt dein Gerät die optionale Zusatzkühlung, kann ZOCKO ab 70 °C die höchste Lüfterstufe anfordern. Die Geräteautomatik behält Vorrang.
+
+**PC-Menü im Leerlauf** · Ohne verbundenes Pad wartet das Menü auf das Verbindungssignal. Bei ruhenden Controllern entfällt ein Teil der Eingabeverarbeitung.
+
+### Seit 0.12.47
 
 **Bluetooth und Spielerplätze** · Schalte das gekoppelte und freigegebene Pad im gewohnten Modus ein. ZOCKO wartet beim Start auf verspätete Funkadapter und versucht nach einem kurzen Abbruch zuerst, den gerade verlorenen Spieler zurückzuholen. Ist nur ein Controller da, bedient er das Menü und behält seinen gewählten Platz für die nächste Mehrspielerrunde. [Spielerplätze und Kopplung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
 

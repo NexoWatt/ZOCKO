@@ -1,4 +1,4 @@
-"""A short offscreen PC render. Only the child process loads native EGL/GLES."""
+"""PC render probes and optional in-game metrics. Only the worker loads EGL/GLES."""
 import json
 import os
 from pathlib import Path
@@ -163,7 +163,6 @@ def _render(preset):
 
 
 def _result(raw):
-    import hardware
     data = json.loads(raw)
     if type(data) is not dict:
         raise ValueError
@@ -172,30 +171,230 @@ def _result(raw):
             type(seconds) is not float or not DURATION <= seconds <= TIMEOUT or
             type(name) is not str or not 1 <= len(name) <= 120 or not name.isprintable()):
         raise ValueError
+    accelerated = _acceleration(name)
+    return dict(state="done", renderer=name, accelerated=accelerated, frames=frames,
+                seconds=round(seconds, 3), fps=round(frames/seconds, 1))
+
+
+def _acceleration(name):
+    import hardware
     # EGL may choose a different device from GLX on a hybrid laptop.
     if hardware.SOFTWARE.search(name):
         accelerated = False
     else:
         device, direct = hardware._gl(hardware._probe("/usr/bin/glxinfo", "-B"))
         accelerated = direct if device == name else None
-    return dict(state="done", renderer=name, accelerated=accelerated, frames=frames,
-                seconds=round(seconds, 3), fps=round(frames/seconds, 1))
+    return accelerated
 
 
-def _collect(child, guard):
+# The short cube probe stays comparable with older releases. The heavier
+# test uses a fixed local scene, no scripts, arguments or shaders from IPC.
+HEAVY = {"high1080": (1920,1080), "high1440": (2560,1440), "high2160": (3840,2160)}
+SCENE_SECONDS = 30
+SCENE_TIMEOUT = 43
+METER = Path.home() / ".config/zocko/pc-game-meter"
+
+
+def _meter(enabled=None):
+    import game_graphics
+    try:
+        if enabled is not None:
+            game_graphics._write(METER, b"1" if enabled else b"0")
+        return dict(ok=True, enabled=game_graphics._read(METER, 1) == b"1")
+    except FileNotFoundError:
+        if enabled is None:
+            return dict(ok=True, enabled=False)
+    except (ValueError, RuntimeError, OSError):
+        pass
+    return dict(ok=False, error="Die Einstellung für die FPS-Anzeige ist nicht verfügbar.")
+
+
+def game_meter(env):
+    """Verified local game only. Never load a plugin or accept HUD commands from the UI."""
+    child = {k:v for k,v in env.items() if not k.startswith("GALLIUM_HUD")}
+    if _meter().get("enabled"):
+        child.update(GALLIUM_HUD="simple,fps,frametime,cpu", GALLIUM_HUD_PERIOD="0.5")
+    return child
+
+
+def _scene(preset):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import pc_scene
+    batch = []
+    sent = 0
+
+    def send(elapsed, frame_seconds):
+        nonlocal sent
+        batch.append(frame_seconds)
+        if elapsed - sent >= .45 or len(batch) >= 1024:
+            print(json.dumps(batch, separators=(",",":")), flush=True)
+            sent = elapsed
+            batch.clear()
+
+    renderer = pc_scene.render(*HEAVY[preset], SCENE_SECONDS, send)
+    if batch:
+        print(json.dumps(batch, separators=(",",":")), flush=True)
+    print(json.dumps({"renderer":renderer}), flush=True)
+
+
+class Measurements:
+    def __init__(self):
+        self.times = []
+        self.elapsed = 0.
+        self.phases = [[0,0.] for _ in range(3)]
+        self.history = []
+        self.count = 0
+        self.slow30 = self.slow60 = 0
+
+    def add(self, batch):
+        if type(batch) is not list or not 1 <= len(batch) <= 1024 or len(self.times)+len(batch)>250000:
+            raise ValueError
+        for dt in batch:
+            if type(dt) not in (int,float) or not 0 < dt <= SCENE_TIMEOUT:
+                raise ValueError
+            phase = min(2, int(self.elapsed * 3 / SCENE_SECONDS))
+            self.phases[phase][0] += 1
+            self.phases[phase][1] += dt
+            self.elapsed += dt
+            if self.elapsed > SCENE_TIMEOUT:
+                raise ValueError
+            self.times.append(dt)
+            # Allow for timer granularity at the exact 30 and 60 Hz boundaries.
+            self.slow30 += dt > 1/30 + .5e-9
+            self.slow60 += dt > 1/60 + .5e-9
+            # Count completions in fixed one-second bins. Crossing a boundary
+            # late must not shift subsequent bins or conceal an entire stall.
+            while len(self.history) < SCENE_SECONDS and self.elapsed > len(self.history)+1+1e-8:
+                self.history.append(self.count)
+                self.count = 0
+            self.count += 1
+            if len(self.history) < SCENE_SECONDS and self.elapsed >= len(self.history)+1-1e-8:
+                self.history.append(self.count)
+                self.count = 0
+
+    def status(self):
+        ordered = sorted(self.times)
+        n = len(ordered)
+        if not n:
+            raise ValueError
+        # 1% low is the reciprocal of the mean duration of the slowest
+        # one percent. The p99 figure is a distinct nearest-rank percentile.
+        worst = (n+99)//100
+        low = round(worst / sum(ordered[-worst:]),1) if n >= 100 else None
+        p99 = round(1000*ordered[(99*n+99)//100-1],2) if n >= 100 else None
+        span = 0.
+        for recent, dt in enumerate(reversed(self.times), 1):
+            span += dt
+            if span >= 1:
+                break
+        live = round(recent/span,1)
+        return dict(frames=n, seconds=round(self.elapsed,3), fps=round(n/self.elapsed,1),
+                    liveFps=live, lowFps=low, p99Ms=p99, avgMs=round(1000*self.elapsed/n,2),
+                    slow30=self.slow30, slow60=self.slow60, history=self.history.copy(),
+                    phase=min(3, 1+int(self.elapsed*3/SCENE_SECONDS)),
+                    phaseFps=[round(n/t,1) if t else None for n,t in self.phases])
+
+
+def _resources():
+    import hardware
+    temp = hardware._temperature()
+    _, ram = hardware._memory()
+    metrics = dict(cpuTemp=temp, ramAvailable=ram, cpuLoad=hardware._load())
+    if temp is None or temp <= 0:
+        return metrics, "CPU-Temperatur nicht lesbar. Spielelast bleibt aus."
+    if temp >= 75:
+        return metrics, "Temperaturgrenze erreicht. PC abkühlen lassen und Kühlung prüfen."
+    if ram is None or ram < 768:
+        return metrics, "Zu wenig freier Arbeitsspeicher für den 3D-Lasttest."
+    return metrics, ""
+
+
+def _watch_scene(child):
+    """Monitor even when the dialog is hidden or the GPU stops responding."""
+    import select
+    deadline = time.monotonic() + SCENE_TIMEOUT
+    sample_at, peak = 0., 0
+    frames = Measurements()
+    renderer = None
+    data = b""
+    fd = child.stdout.fileno()
+    while True:
+        now = time.monotonic()
+        if now >= deadline:
+            raise sp.TimeoutExpired("3D",SCENE_TIMEOUT)
+        if now >= sample_at:
+            metrics, reason = _resources()
+            peak = max(peak,metrics["cpuTemp"] or 0)
+            with _lock:
+                if child is not _child or not _status["running"]:
+                    return dict(state="stopped")
+                _status.update(metrics,peakTemp=peak or None)
+            if reason:
+                return dict(state="failed",error=reason)
+            sample_at = now+.4
+        if not select.select([fd],[],[],.2)[0]:
+            continue
+        chunk = os.read(fd,32768)
+        if not chunk:
+            break
+        data += chunk
+        while b"\n" in data:
+            row, data = data.split(b"\n",1)
+            if len(row)>24576 or renderer is not None:
+                raise ValueError
+            event = json.loads(row)
+            if type(event) is dict:
+                if set(event)!={"renderer"}:
+                    raise ValueError
+                renderer=event["renderer"]
+                if not isinstance(renderer,str) or not 1<=len(renderer)<=120 or not renderer.isprintable():
+                    raise ValueError
+            else:
+                frames.add(event)
+                update = frames.status()
+                with _lock:
+                    if child is not _child or not _status["running"]:
+                        return dict(state="stopped")
+                    _status.update(update)
+        if len(data)>24576:
+            raise ValueError
+    child.wait(timeout=max(.1,deadline-time.monotonic()))
+    import signal
+    if child.returncode == -signal.SIGALRM:
+        raise sp.TimeoutExpired("3D", SCENE_TIMEOUT)
+    if (data or child.returncode or not renderer or frames.elapsed+.001 < SCENE_SECONDS
+            or not all(n for n, _ in frames.phases)):
+        raise ValueError
+    metrics, reason = _resources()
+    if reason:
+        return dict(metrics, state="failed",error=reason,peakTemp=max(peak,metrics.get("cpuTemp") or 0))
+    return dict(frames.status(),**metrics,peakTemp=max(peak,metrics["cpuTemp"]),state="done",
+                renderer=renderer,accelerated=_acceleration(renderer))
+
+
+def _collect(child, guard, intensive=False):
     global _child
     try:
-        raw, _ = child.communicate(timeout=TIMEOUT)
-        if child.returncode:
-            raise ValueError
-        report = _result(raw)
+        if intensive:
+            report = _watch_scene(child)
+        else:
+            raw, _ = child.communicate(timeout=TIMEOUT)
+            if child.returncode:
+                raise ValueError
+            report = _result(raw)
     except sp.TimeoutExpired:
-        child.kill()
-        child.communicate()
+        if not intensive:
+            child.kill()
+            child.communicate()
         report = dict(state="failed", error="Das Zeitlimit des 3D-Tests wurde erreicht.")
-    except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError, sp.SubprocessError):
         report = dict(state="failed", error="Kein gültiges 3D-Ergebnis. Prüfe die Grafikbeschleunigung.")
     finally:
+        if intensive:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+            child.stdout.close()
         guard.close()
     with _lock:
         if _child is child:
@@ -212,6 +411,12 @@ def request(data):
             os.getenv("XDG_SESSION_TYPE") != "x11" or os.getenv("DISPLAY") != ":0"):
         return dict(ok=False, error="Nur in der lokalen PC-Sitzung verfügbar.")
     with _lock:
+        if data.get("task") == "meter":
+            if data == {"action":"pc-3d", "task":"meter"}:
+                return _meter()
+            if set(data) == {"action","task","enabled"} and type(data["enabled"]) is bool:
+                return _meter(data["enabled"])
+            return dict(ok=False,error="Ungültige FPS-Einstellung.")
         if data == {"action":"pc-3d", "task":"status"}:
             return dict(_status)
         if data == {"action":"pc-3d", "task":"stop"}:
@@ -220,7 +425,7 @@ def request(data):
                 _status.update(running=False, state="stopped")
             return dict(_status)
         if (set(data) != {"action","task","preset"} or data["task"] != "start" or
-                type(data["preset"]) is not str or data["preset"] not in SIZES):
+                type(data["preset"]) is not str or data["preset"] not in (*SIZES, *HEAVY)):
             return dict(ok=False, error="Ungültiger 3D-Test.")
         if _child is not None:
             return dict(ok=False, error="Ein 3D-Test läuft bereits.")
@@ -229,6 +434,11 @@ def request(data):
         live = game_sessions.request({"action":"sessions"})
         if not live.get("ok") or any(s["kind"] != "web" for s in live.get("sessions", [])):
             return dict(ok=False, error="Beende zuerst das laufende Spiel.")
+        intensive = data["preset"] in HEAVY
+        if intensive:
+            _, reason = _resources()
+            if reason:
+                return dict(ok=False,error=reason)
         guard = None
         try:
             guard = Path("/etc/zocko-id").open("rb")
@@ -245,7 +455,7 @@ def request(data):
         _child = child
         _status = dict(ok=True, state="running", running=True, preset=data["preset"])
         try:
-            threading.Thread(target=_collect, args=(child, guard), daemon=True, name="PC-3D").start()
+            threading.Thread(target=_collect, args=(child, guard, intensive), daemon=True, name="PC-3D").start()
         except RuntimeError:
             child.kill()
             child.communicate()
@@ -256,8 +466,12 @@ def request(data):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in SIZES or os.getuid() != 1000 or os.geteuid() != 1000:
+    if len(sys.argv) != 2 or sys.argv[1] not in (*SIZES, *HEAVY) or os.getuid() != 1000 or os.geteuid() != 1000:
         raise SystemExit(2)
     import signal
-    signal.alarm(TIMEOUT)
-    print(json.dumps(_render(sys.argv[1])))
+    if sys.argv[1] in HEAVY:
+        signal.alarm(SCENE_TIMEOUT)
+        _scene(sys.argv[1])
+    else:
+        signal.alarm(TIMEOUT)
+        print(json.dumps(_render(sys.argv[1])))
