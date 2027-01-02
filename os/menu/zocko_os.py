@@ -541,7 +541,8 @@ def lan_policy(request):
         if not props.Get(service, "ConnectivityCheckAvailable", timeout=2):
             return {"ok":False,"error":"Die optionale Internetprüfung ist nicht verfügbar."}
         if action != "lan-status":
-            if action == "lan-check-on" and str(props.Get(service, "ConnectivityCheckUri", timeout=2)) != "https://nexowatt.github.io/ZOCKO/net.txt":
+            if action == "lan-check-on" and str(props.Get(service, "ConnectivityCheckUri", timeout=2)) not in (
+                    "https://nexowatt.github.io/ZOCKO/net.txt", "https://nexowatt.github.io/GALAXIO/net.txt"):
                 return {"ok":False,"error":"Unerwartete Prüfadresse. Aktualisiere das System."}
             props.Set(service, "ConnectivityCheckEnabled", dbus.Boolean(action=="lan-check-on",variant_level=1),
                       signature="ssv",timeout=3)
@@ -1105,7 +1106,7 @@ def _dispatch_kiosk(data):
         return remote_play.current.request(data, launch_native)
     if isinstance(action, str) and action.startswith(("native-", "games-", "ports-", "graphics-", "requirements-", "share-")):
         if os.getuid() != USER or os.geteuid() != USER:
-            return {"ok": False, "error": "Nur in der ZOCKO-Sitzung verfügbar."}
+            return {"ok": False, "error": "Nur in der GALAXIO-Sitzung verfügbar."}
         if action.startswith("share-"):
             import rom_share
             return rom_share.request(data)

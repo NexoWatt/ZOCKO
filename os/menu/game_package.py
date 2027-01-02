@@ -37,7 +37,7 @@ ACCESS = ("free", "premium")
 _RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.].*)?", re.I)
 
 
-def require(ok, message="Ungültiges ZOCKO-Spielpaket."):
+def require(ok, message="Ungültiges GALAXIO-Spielpaket."):
     if not ok:
         raise ValueError(message)
 

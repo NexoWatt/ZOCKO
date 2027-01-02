@@ -214,7 +214,7 @@ def _volatile(home, arch):
             # Never recursively delete an unfamiliar directory.
             if (PORTABLE.is_symlink() or not valid(PORTABLE,arch,183 if arch=="aarch64" else 62)
                     or running(PORTABLE)):
-                raise ValueError("USB-Sitzung belegt. Spiel beenden oder ZOCKO neu starten.")
+                raise ValueError("USB-Sitzung belegt. Spiel beenden oder GALAXIO neu starten.")
             shutil.rmtree(PORTABLE)
         required = PACKAGES[arch].size + sum(size for size, _ in _files(arch).values()) + 32*1024**2
         if shutil.disk_usage(parent).free < required:

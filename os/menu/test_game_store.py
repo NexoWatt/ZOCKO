@@ -157,6 +157,27 @@ class GameStore(unittest.TestCase):
         self.enterContext(patch.object(packages, "PART_BYTES", size))
         return self.enterContext(patch.object(packages.http.client, "HTTPSConnection")).return_value
 
+    def test_move_rebuilds_pinned_url_without_following_location(self):
+        client = self.cloud_parts(4)
+        package = packages.PACKAGES['x86_64']
+        suffix = f"/{REV}/{package.name}.001"
+        for code in (301, 308, 404):
+            with self.subTest(code=code):
+                client.reset_mock()
+                first = Response(b"", code)
+                first.headers["Location"] = "https://example.invalid/anything"
+                client.getresponse.side_effect = [first, Response(b"data")]
+                with packages._part(package, 1, 4) as part:
+                    self.assertTrue(first.closed)
+                    self.assertEqual(part.read(), b"data")
+                self.assertEqual([c.args for c in client.request.call_args_list],
+                                 [("GET", "/NexoWatt/" + repo + suffix) for repo in ("ZOCKO", "GALAXIO")])
+                self.assertEqual(client.close.call_count, 2)
+        client.getresponse.side_effect = [Response(b"", 404), Response(b"short")]
+        with self.assertRaises(packages.InvalidPackage):
+            with packages._part(package, 1, 4):
+                self.fail("unexpected size")
+
     def test_pc_upgrade_download_explicit_and_retryable(self):
         self.cpu.machine = "x86_64"
         path = self.fixture()

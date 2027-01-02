@@ -77,6 +77,8 @@ class NetworkTests(unittest.TestCase):
             dbus.Boolean.assert_called_with(flag,variant_level=1)
             self.assertEqual(props.Set.call_args.args[1],"ConnectivityCheckEnabled")
         self.assertEqual(props.Set.call_count,2)
+        props.Get.side_effect=[True,"https://nexowatt.github.io/GALAXIO/net.txt",True]
+        self.assertEqual(api.dispatch({"action":"lan-check-on","confirm":"yes"}),{"ok":True,"enabled":True})
         props.Get.side_effect=OSError("private")
         reply=api.dispatch({"action":"lan-status"})
         self.assertFalse(reply["ok"])

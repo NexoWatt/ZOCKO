@@ -342,7 +342,7 @@ class Controller:
         if cause:
             self.last = cause
         if not self.restore():
-            self.last = "CPU-Profil konnte nicht zurückgesetzt werden. ZOCKO versucht es erneut."
+            self.last = "CPU-Profil konnte nicht zurückgesetzt werden. GALAXIO versucht es erneut."
 
     def tick(self):
         with self.lock:
@@ -452,7 +452,7 @@ class Controller:
             if self.recovery:
                 message = "Grafik- oder Cloud-Profil konnte nicht zurückgesetzt werden. Starte den Pi neu."
             elif self.previous and not self.active:
-                message = "CPU-Profil wird zurückgesetzt. ZOCKO versucht es erneut."
+                message = "CPU-Profil wird zurückgesetzt. GALAXIO versucht es erneut."
             elif self.pc and temp is None:
                 message = "CPU-Temperatur nicht lesbar."
             elif self.dynamic and not adaptive:

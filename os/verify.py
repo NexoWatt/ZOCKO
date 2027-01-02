@@ -340,7 +340,8 @@ with image.open('rb') as f:
 network=(src/"etc/NetworkManager/NetworkManager.conf").read_text()
 for kind,metric in (("ethernet",100),("wifi",600)):
     assert f"match-device=type:{kind}\nipv4.route-metric={metric}\nipv6.route-metric={metric}" in network
-assert "[connectivity]\nenabled=false\nuri=https://nexowatt.github.io/ZOCKO/net.txt" in network
+pages_project = "GALAXIO" if os.environ.get("GITHUB_REPOSITORY") == "NexoWatt/GALAXIO" else "ZOCKO"
+assert f"[connectivity]\nenabled=false\nuri=https://nexowatt.github.io/{pages_project}/net.txt" in network
 for item in ("manifest.json","buffer.js"):
     assert (src/"usr/share/zocko/stream-buffer"/item).read_bytes() == (Path(__file__).parent/"stream-buffer"/item).read_bytes()
 direct=src/"usr/share/zocko/stream-direct"

@@ -7,7 +7,7 @@ import subprocess
 CHIAKI = "/usr/bin/chiaki"
 PRIVATE = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 UNAVAILABLE = "Die Liste der gekoppelten Konsolen ist nicht verfügbar. Bitte erneut versuchen."
-UNKNOWN = "Bitte die Konsole zuerst in ZOCKO koppeln und einen eindeutigen Konsolennamen wählen."
+UNKNOWN = "Bitte die Konsole zuerst in GALAXIO koppeln und einen eindeutigen Konsolennamen wählen."
 INVALID_IP = "Bitte die private IPv4-Adresse deiner PlayStation im Heimnetz eingeben."
 
 

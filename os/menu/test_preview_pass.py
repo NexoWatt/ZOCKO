@@ -85,7 +85,7 @@ class Pass(unittest.TestCase):
         with patch.object(games.usb_games, "_mounted", side_effect=FileNotFoundError):
             self.assertIn("USB-Spielespeicher", self.call()["error"])
         with patch.object(slots, "VERSION", "0.0.0"):
-            self.assertIn("Signatur passt nicht zu ZOCKO 0.0.0", self.call()["error"])
+            self.assertIn("Signatur passt nicht zu GALAXIO 0.0.0", self.call()["error"])
         with patch.object(service.subprocess, "run", side_effect=OSError):
             self.assertIn("Signaturprüfung", self.call()["error"])
         self.passfile.write_bytes(self.good[:-1])

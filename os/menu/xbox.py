@@ -176,7 +176,7 @@ def inputs(folder, arm=False):
             # Never replace an existing HDD or treat a dangling link as absent.
             if arm and field == "hdd_path" and not os.path.lexists(path):
                 continue
-            raise ValueError(f"{name} fehlt in BIOS/xbox/ auf der ZOCKO-Karte." if folder == BIOS
+            raise ValueError(f"{name} fehlt in BIOS/xbox/ auf der GALAXIO-Karte." if folder == BIOS
                              else f"{name} fehlt im gespeicherten Xbox-Profil.") from None
     return total
 
@@ -293,7 +293,7 @@ def get_xenia():
                 dest.write(chunk)
                 remaining -= len(chunk)
         candidate.chmod(0o700)
-        check(verified(candidate), "Xbox-360-Download unvollständig oder Prüfsumme falsch. Prüfe die ZOCKO-Version.")
+        check(verified(candidate), "Xbox-360-Download unvollständig oder Prüfsumme falsch. Prüfe die GALAXIO-Version.")
         candidate.replace(image)
 
 
@@ -321,7 +321,7 @@ def device(system, arch):
                     result["detail"] += " Eigene Dateien gefunden. Bitte die Einrichtung bestätigen."
                     return result
                 check_space(total)
-                result["detail"] += " Beim ersten Start kopiert ZOCKO deine Xbox-Dateien in ein privates Profil."
+                result["detail"] += " Beim ersten Start kopiert GALAXIO deine Xbox-Dateien in ein privates Profil."
         result["ready"] = installed
     except ValueError as exc:
         result["detail"] += " " + str(exc)

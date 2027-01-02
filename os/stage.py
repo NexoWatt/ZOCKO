@@ -116,7 +116,8 @@ write('etc/inittab','''::sysinit:/usr/lib/zocko/setup
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/usr/lib/zocko/shutdown
 ''')
-write('etc/NetworkManager/NetworkManager.conf','''[main]
+pages_project = "GALAXIO" if os.environ.get("GITHUB_REPOSITORY") == "NexoWatt/GALAXIO" else "ZOCKO"
+write('etc/NetworkManager/NetworkManager.conf',f'''[main]
 plugins=keyfile
 dhcp=internal
 rc-manager=file
@@ -138,7 +139,7 @@ carrier-wait-timeout=2000
 
 [connectivity]
 enabled=false
-uri=https://nexowatt.github.io/ZOCKO/net.txt
+uri=https://nexowatt.github.io/{pages_project}/net.txt
 interval=20
 timeout=5
 response=NetworkManager is online

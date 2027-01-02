@@ -31,7 +31,7 @@ LOCKED = "Bitte das Spiel vor dem Aktualisieren oder Entfernen beenden."
 # retain per-title PCK lookup without allowing command-line path overrides.
 ZGE_DIR = Path("/usr/lib/zocko/zge1")
 ZGE_OWNER = 0
-ZGE_ABSENT = "ZOCKO Game Engine 1 fehlt oder ist unvollständig. Bitte ZOCKO OS aktualisieren."
+ZGE_ABSENT = "GALAXIO Game Engine 1 fehlt oder ist unvollständig. Bitte GALAXIO OS aktualisieren."
 
 
 def zge_root(game_id):
@@ -176,7 +176,7 @@ def scan(arch, warn):
                     warn("Zu viele Pakete. Bitte weniger Spiele auf diesen Stick legen.")
                     return {}
                 if not trusted_key():
-                    warn("Der öffentliche Spieleschlüssel fehlt in dieser ZOCKO-Version.")
+                    warn("Der öffentliche Spieleschlüssel fehlt in dieser GALAXIO-Version.")
                     return {}
                 try:
                     with source(folder,ent.name) as (_,item):
@@ -459,7 +459,7 @@ def catalogue(base,arch,fixed,game_class):
             continue
         product=Product(key,path,arch,current,offer,legacy,old)
         m=product.meta
-        kind="Kostenlose Testfassung" if free_test(m) else ("Testfassung" if m["channel"]=="dev" else "ZOCKO-Spiel")
+        kind="Kostenlose Testfassung" if free_test(m) else ("Testfassung" if m["channel"]=="dev" else "GALAXIO-Spiel")
         detail=kind+" · "+("ARM64" if arch=="aarch64" else "x86-64")
         result[key]=game_class(m["name"],detail,product.budget,(),m["entry"],"",
                                distribution=product,premium_required=m["access"]=="premium")

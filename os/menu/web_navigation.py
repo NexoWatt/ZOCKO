@@ -23,7 +23,7 @@ PROFILES = {"web": ("ZockoBrowser", "zocko-web"), "catalog": ("ZockoCatalog", "z
 ROOT = Path("/home/zocko/.local/share")
 PROC = Path("/proc")
 RUNTIME = Path("/run/user/1000")
-WAIT = "ZOCKO Web ist noch beschäftigt. Wähle „Weiter surfen“ oder versuche es erneut."
+WAIT = "GALAXIO Web ist noch beschäftigt. Wähle „Weiter surfen“ oder versuche es erneut."
 
 
 def valid(url):

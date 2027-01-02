@@ -45,7 +45,7 @@ def describe(core, level, *, native_pc=False, packed=False, pi=False):
         # The enhanced renderer then displays a stale page every other frame.
         upscale = level == 2 or (level == 1 and not packed)
         return ("PS1 · 2× bei geeigneten Spielen" if upscale else "PS1 · Standard",
-                "ZOCKO erhöht die Auflösung externer EXE-Dateien nicht. Bei Bildfehlern „Leistung“ wählen.")
+                "GALAXIO erhöht die Auflösung externer EXE-Dateien nicht. Bei Bildfehlern „Leistung“ wählen.")
     if core == "flycast":
         size = FLYCAST_SIZES[level].replace("x", " × ")
         return f"Dreamcast / NAOMI / Atomiswave · {size}", "Originaltempo ohne automatisches Überspringen von Bildern."

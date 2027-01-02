@@ -104,7 +104,7 @@ def register(data):
     except subprocess.TimeoutExpired:
         raise ValueError("Die Konsole antwortet nicht. Prüfe das Heimnetz und hole eine neue PIN.") from None
     except OSError:
-        raise ValueError("Die Kopplung ist nicht verfügbar. Prüfe das ZOCKO-Update.") from None
+        raise ValueError("Die Kopplung ist nicht verfügbar. Prüfe das GALAXIO-Update.") from None
     if result.returncode:
         raise ValueError(ERRORS.get(result.returncode, FAILED))
     name = result.stdout.removesuffix(b"\n").decode("utf-8", "replace")
