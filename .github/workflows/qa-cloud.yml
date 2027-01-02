@@ -19,38 +19,17 @@ jobs:
           import cloud_news as n, cloud_titles as c, urllib.parse as u, urllib.request as req,json
           from concurrent.futures import ThreadPoolExecutor
           import http.client as client
-          def probe():
-              for url in ["https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K", "https://boosteroid.com/blog/", "https://boosteroid.com/blog/category/gaming/", "https://boosteroid.com/sitemap.xml", "https://boosteroid.com/blog/wp-json/wp/v2/posts", "https://boosteroid.com/blog"]:
+          import re
+          for url in ['https://boosteroid.com/sitemap.xml','https://boosteroid.com/','https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K']:
+              for hdr in [{"User-Agent":"ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)"},{"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)"},{"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)","Accept":"text/html"}]:
                   try:
                       parsed=u.urlsplit(url)
                       con=client.HTTPSConnection(parsed.netloc,timeout=6)
-                      con.request("GET", parsed.path, headers={"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)","Accept":"text/html, application/rss+xml, application/xml","Accept-Encoding":"identity","Connection":"close"})
+                      con.request("GET", parsed.path, headers=hdr)
                       resp=con.getresponse()
                       data=resp.read(600000).decode("utf-8","ignore")
-                      print("INFO",url,resp.status,resp.getheader('Location','').split('?')[0],resp.getheader('Content-Encoding'),len(data),data[data.find('og:image'):data.find('og:image')+135])
+                      print("INFO",url,hdr,resp.status,resp.getheader('Location','').split('?')[0],len(data),data[data.find('og:image'):data.find('og:image')+135])
+                      if "boosteroid.com" in url:print('FOUND',re.findall(r'https://boosteroid.com/[^<> "\']*(?:blog|news|games)[^<> "\']*',data)[:4])
                       con.close()
                   except Exception as e:print("INFO",str(e)[:90])
-          probe()
-          original=n._get_document
-          def printget(url):
-              try:
-                  v=original(url)
-                  if 'luna.amazon.com/game' in url:print('AMZ',url,len(v),v[v.find('og:image'):v.find('og:image')+135])
-                  return v
-              except Exception as e:print('FAIL',url,type(e).__name__,str(e)[:120]);raise
-          n._get_document=printget
-          def test(pair):
-              mod,p=pair
-              try:
-                  rows=mod.fetch(p)
-                  print('LIVE',mod.__name__,p,len(rows),sum(bool(g.get("image")) for g in rows),[r.get("name",r.get("title",""))[:28] for r in rows[:2]], [u.urlsplit(g.get("image","")).netloc for g in rows[:1]],flush=True)
-              except Exception as e: print('LIVE',p,str(e)[:150])
-          def cover(pair):
-              k,url=pair
-              try:
-                  with req.urlopen(url,timeout=6) as h: print("COVER",k,h.status,h.headers.get("Content-Type"),h.read(8))
-              except Exception as e:print("COVER",k,str(e)[:80])
-          with ThreadPoolExecutor(4) as pool:
-              list(pool.map(test,[(n,p) for p in n.SOURCES]+[(c,'xbox'),(c,'luna')]))
-              list(pool.map(cover,json.load(open("cloud_covers.json")).items()))
           PY
