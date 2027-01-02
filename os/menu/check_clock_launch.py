@@ -167,6 +167,10 @@ def check(browser, plan, mode):
         if page.evaluate('window.__clockTest?.ready()'):break
         page.wait_for_timeout(80)
     else:raise AssertionError(errors or 'Katalog fehlt')
+    # The inventory can arrive before fonts and the first visible frame.
+    # During that interval the kiosk hides the body, so innerText can be
+    # empty even with a complete dialog. Keep the early boot probes above.
+    page.locator('html[data-menu-ready] #frame').wait_for(state='visible')
     count=lambda act:sum(row.get('action')==act for row in calls)
     play='native-play' if plan==GAME else 'rom' if plan==ROM else 'video-driver-benchmark'
     if recap:
@@ -255,6 +259,7 @@ def check(browser, plan, mode):
                 assert count('oc-return')==1
     elif plan==TEST and mode=='continuous':
         page.evaluate('window.__clockTest.sessionTest()')
+        page.locator('#popup [data-action="os:oc-status"]').wait_for(state='visible')
         assert 'Dauerboost nicht aktiv' in page.inner_text('#popup')
         assert page.locator('[data-action="os:oc-status"]').count()==1
         assert not page.locator('[data-action^="os:gameclock:"]').count()

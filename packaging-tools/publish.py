@@ -346,7 +346,9 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
-        + ("\n\n**ZOCKO OS 0.12.48 · PC-Kühlung und Leerlauf**\n\n"
+        + ("\n\n**ZOCKO OS 0.12.48 · PC-Grafik, Kühlung und Leerlauf**\n\n"
+           "- **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** · Drei Szenen in 30 Sekunden, intern bis 4K. FPS-Verlauf, Bildzeiten, 1 % Low, CPU und RAM. Die Ausgabe bleibt unverändert. Ab 75 °C CPU-Temperatur stoppt der Test.\n"
+           "- **FPS im Spiel** · Optionale Live-Anzeige für lokale Starts von Kipu & Taro, ASCHORBIT und KARDYRON mit kompatiblen Mesa-OpenGL-Treibern. Der 3D-Test allein kann die Bildrate eines Spiels nicht vorhersagen.\n"
            "- **System → Konsole → Spiele-Boost → CPU-Lüfter** · Zeigt CPU-Temperatur und eine verfügbare Lüfterdrehzahl. Die Zusatzkühlung lässt sich unabhängig vom CPU-Boost aktivieren.\n"
            "- **Kompatible PCs** · Bei passender ACPI-Steuerung kann ZOCKO ab 60 °C eine Zwischenstufe und ab 70 °C die höchste Stufe anfordern. Die Automatik kann die Anforderung ändern. Ohne sichere Zuordnung bleibt sie allein zuständig.\n"
            "- **Leerlauf** · Weniger Abfragen ohne verbundenes Pad. Mit Controller bleibt die schnelle Eingabe aktiv.\n"

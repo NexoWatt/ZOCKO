@@ -371,6 +371,11 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
                 env = _pairing_environment(argv)
                 cover_game = bool(env and env.get("SDL_APP_ID") == "ZockoKipu" and _is_kipu(argv))
             argv, env = _zge_prepare(zge_recipe, game_id, argv, env, zge_observers)
+            if cover_game and env and os.uname().machine == "x86_64":
+                # Only after the local launch recipe and package have been checked.
+                with contextlib.suppress(ImportError, OSError, RuntimeError, ValueError):
+                    import pc_3d
+                    env = pc_3d.game_meter(env)
 
         live = None
         if os.uname().machine == 'aarch64' and zge_recipe and zge_recipe[0] != '/usr/bin/bwrap':
