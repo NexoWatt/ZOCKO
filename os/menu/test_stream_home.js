@@ -118,6 +118,9 @@ async function check(){
  assert.match(covered.cards(),/cloud-thumb">discovered.*cloud-thumb">static.*cloud-thumb">poster/);
  base.push({id:'rom:c',system:'ps1',name:'Fresh with cover'});
  coverCalls.length=0;
+ assert.match(covered.homeTitles([],()=>{}),/static/);
+ state.set('cloudNews.auto',false);
+ coverCalls.length=0;
  const home=covered.homeTitles([],()=>{});
  assert.match(home,/local-cover/);
  assert.match(home,/poster/);

@@ -22,7 +22,7 @@ def snapshot(refreshing):
     # Keep the actual service response format, including its URL redaction.
     now = int(time.time()) - (cloud_news.TTL + 1 if refreshing else 0)
     games = cloud_titles._items("xbox", [dict(name="Aurora", url=GAME)], now)
-    posts = cloud_news._items("xbox", [dict(title="Winterspiele", url=ARTICLE, date=now)], now)
+    posts = cloud_news._items("xbox", [dict(title="Winterspiele und ein langer Titel, der auf einem Fernsehbildschirm mehrere Zeilen beansprucht", url=ARTICLE, date=now)], now)
 
     def result(items):
         return dict(ok=True, refreshing=refreshing, providers=[
@@ -107,6 +107,10 @@ def check(page):
     expect(post).to_have_count(1)
     expect(post).to_contain_text("Winterspiele")
 
+    for w,h in ((800,480), (1280,720)):
+        page.set_viewport_size(dict(width=w,height=h))
+        assert post.evaluate("""b=>b.scrollWidth<=b.clientWidth+1&&
+            b.querySelector('strong').scrollWidth<=b.querySelector('strong').clientWidth+1""")
     # The next automatic poll completes while the user is editing a query.
     search.focus()
     search.fill("auro")

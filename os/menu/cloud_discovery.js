@@ -65,7 +65,7 @@ const osDiscovery=(()=>{
    let info=loading?'Aktualisiere …':error?'Abruf fehlgeschlagen':enabled()?'Prüfung alle 6 Stunden':'Automatik aus';
    if(times.length){
      const t=Math.min(...times);
-     info+=' · Stand ab '+date(t)+' '+new Date(t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+     info+=' · Ältester Stand '+date(t)+' '+new Date(t*1000).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
    }
    if(error&&times.length)info+=' · gespeicherte Auswahl';
    if(failed.length&&!loading)info+=' · Ohne Aktualisierung bei '+failed.join(', ');
@@ -85,8 +85,8 @@ const osDiscovery=(()=>{
    for(const a of articles)(first.length<3&&!first.some(b=>a.provider===b.provider)?first:more).push(a);
    const section=(title,rows,news=false)=>rows.length?'<h3>'+title+'</h3><div class="news-'+(news?'stories':'games')+'">'+
       rows.map(a=>news?post(a):osStreams.tile(a)).join('')+'</div>':'';
-   const html=section('Neue Spielseiten',titles.slice(0,5))+section('Von den Anbietern',first,true)+
-      section('Weitere Spielseiten',titles.slice(5))+section('Weitere Meldungen',more,true);
+   const html=section('Neu im Katalog',titles.slice(0,5))+section('Von den Anbietern',first,true)+
+      section('Weitere Spiele',titles.slice(5))+section('Weitere Meldungen',more,true);
    if(html)return html;
    if(q)return '<p class="empty">Keine Treffer. Versuche einen anderen Suchbegriff.</p>';
    if(filter)return '<p class="empty">Keine Meldungen für diesen Dienst verfügbar.</p>'+
@@ -124,9 +124,10 @@ const osDiscovery=(()=>{
  }
  function enter(){
    clearTimeout(timer);
-   if(tab!==2||pcOpen||document.hidden||busy||(!enabled()&&!manual))return;
+   if(tab!==2||pcOpen||document.hidden||busy||(!enabled()&&!manual&&!dirty))return;
    if(!active()){timer=setTimeout(enter,2500);return}
    if(dirty)paint(true);
+   if(!enabled()&&!manual)return;
    if(Date.now()<next){timer=setTimeout(enter,next-Date.now());return}
    check();
  }

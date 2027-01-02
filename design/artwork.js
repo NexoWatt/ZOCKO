@@ -146,11 +146,11 @@ window.ZArt=(()=>{
    </g>`
  ];
  const palettes=['flame','lagoon','violet','mint','gold','berry'];
- const themes=[/mountain|alpin|snow|ski\b|survival/i,/race|racing|rennen|rally|kart|auto\b|forza|speed/i,
+ const themes=[/mountain|alpin|snow|winter|weihnacht|ski\b|survival/i,/race|racing|rennen|rally|asphalt|kart|auto\b|forza|speed/i,
    /space|star|orbit|weltraum|galax|halo/i,
    /castle|burg\b|knight|dungeon|fantasy|empire|strateg|schloss|ritter/i,
-   /sea\b|ocean|pirat|sail|segel|schiff|insel|island/i,/city|stadt|skate|metro|cyber|street|warzone/i,
-   /football|fu[ßs]+ball|soccer|fifa|sports fc/i,/jump|platform|familie|adventure|abenteuer|arcade/i,
+   /sea\b|ocean|pirat|sail|segel|schiff|insel|island/i,/city|stadt|skate|metro|cyber|street|precinct|warzone/i,
+   /football|fu[ßs]+ball|soccer|fifa|sports fc/i,/jump|platform|familie|digging|adventure|abenteuer|arcade/i,
    /flight|flieger|pilot|jet\b/i];
  function shape(g){
    const text=[g.name,g.genre,g.subtitle].join(' ').slice(0,320);

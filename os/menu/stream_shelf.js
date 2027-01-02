@@ -83,7 +83,10 @@ const osStreams=(()=>{
       const key=(a.provider||(a.kind==='Stream'?'xbox':'local'))+norm(a.name);
       if(used.has(key))return;
       used.add(key);
-      const home={...a,coverLocal:true};
+      // Display public recommendations with their real covers. History,
+      // private titles and a disabled automatic feed use local art only.
+      const publicPick=/^(luna-|pick-|new-)/.test(a.id)||a.kind==='Stream';
+      const home={...a,coverLocal:!publicPick||read('cloudNews.auto',true)===false};
       result.push(a.provider?tile(home):a.kind==='Stream'?cloud(home):tile(home,true));
    }
    localNews.forEach(add);

@@ -16,9 +16,9 @@ Die PC-Version enthält einen unsignierten EFI-Loader. Auf einem Gerät mit erzw
 
 **Cloud → Neuheiten** zeigt Xbox-Spielseiten, die Luna-Monatsauswahl und Beiträge von Xbox, Luna, GeForce NOW, Boosteroid, Antstream und Shadow, soweit die öffentlichen Seiten erreichbar sind. Beiträge können auf Englisch sein. Der Anbieterfilter grenzt die Auswahl ein. Die Liste sagt nichts über deinen eigenen Tarif oder die Spielbarkeit eines Titels aus.
 
-Der erste Besuch der Cloud-Seite startet die Aktualisierung im Hintergrund. Bei geöffneter Seite prüft ZOCKO spätestens nach sechs Stunden wieder. Nach einem Fehler wartet ZOCKO mindestens 15 Minuten. Der letzte Stand bleibt im Benutzerkonto des Geräts gespeichert. „Jetzt prüfen“ fragt den lokalen Stand ab und stößt fällige Abrufe an. „Automatisch aus“ beendet die regelmäßige Aktualisierung.
+Der erste Besuch der Cloud-Seite startet die Aktualisierung im Hintergrund. Solange die Seite geöffnet ist, prüft ZOCKO in Abständen von 15 Minuten, ob eine Quelle seit mindestens sechs Stunden nicht aktualisiert wurde. Nach einem Fehler wartet ZOCKO mindestens 15 Minuten. Der letzte Stand bleibt im Benutzerkonto des Geräts gespeichert. „Jetzt prüfen“ fragt den lokalen Stand ab und stößt fällige Abrufe an. „Automatisch aus“ beendet die regelmäßige Aktualisierung.
 
-Der Abruf verwendet öffentliche Seiten ohne Anmeldecookies. ZOCKO sendet dafür weder eine Spieleliste noch den Spielverlauf. Beim Laden der Bilder erhält der jeweilige Bilddienst die IP-Adresse und die angefragte Bildadresse. Zusätzliche Steam-Bilder für eigene Spiele sind standardmäßig aus. Lokale Cover und Illustrationen funktionieren auch ohne Internet.
+Der Abruf verwendet öffentliche Seiten ohne Anmeldecookies. ZOCKO sendet dafür weder eine Spieleliste noch den Spielverlauf. Beim Laden der Bilder erhält der jeweilige Bilddienst die IP-Adresse und die angefragte Bildadresse. Die Startseite lädt bei eingeschalteter Automatik Bilder der öffentlichen Cloud-Empfehlungen. Bei ausgeschalteter Automatik verwendet sie vorhandene Bilder und Illustrationen. Zusätzliche Steam-Bilder für eigene Spiele sind standardmäßig aus. Lokale Cover und Illustrationen funktionieren auch ohne Internet.
 
 ## Quellstand und Lizenzen
 
