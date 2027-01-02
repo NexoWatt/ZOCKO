@@ -1,0 +1,43 @@
+name: PC und AK1 · Bedienung und Downloadseite
+on:
+  push:
+    branches: [test/pc-ak1-r4-0.12.53]
+permissions:
+  contents: read
+jobs:
+  ui:
+    name: Oberfläche · Gruppe ${{ matrix.group }} von 8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Oberfläche bauen und Tests mit Chromium ausführen
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python3 -m pip install --quiet playwright==1.62.0
+          export ZOCKO_CHROMIUM="$(command -v google-chrome)"
+          "$ZOCKO_CHROMIUM" --version
+          make ui
+          python3 - <<'PY'
+          import os, shlex, subprocess
+          steps = subprocess.check_output(['make','-s','-n','test-ui'], text=True).splitlines()
+          assert steps.pop(0) == "python3 -B build.py"
+          assert len(steps) == 75
+          errors = []
+          for step in steps[int(os.environ['GROUP']) - 1::8]:
+              print(step, flush=True)
+              if subprocess.run(shlex.split(step)).returncode:
+                  errors.append(step)
+          if errors:
+              raise SystemExit(str(errors))
+          PY

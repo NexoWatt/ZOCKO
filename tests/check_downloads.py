@@ -14,12 +14,12 @@ URL = (ROOT / 'docs/index.html').as_uri()
 API = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases'
 REPO = 'https://github.com/NexoWatt/ZOCKO/releases'
 CORS = {'Access-Control-Allow-Origin': '*'}
-AK1 = json.loads((ROOT / 'packaging-tools/ak1/release.json').read_text())
+AK1 = json.loads((ROOT / 'packaging-tools/ak1/release-r3.json').read_text())
 assert AK1['tag'] == 'v0.12.45' and AK1['file'] == 'ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso'
 assert isinstance(AK1['bytes'], int) and AK1['bytes'] > 0, 'PC/AK1 R3 size not approved'
 assert re.fullmatch(r'[0-9a-f]{64}', AK1['sha256'] or ''), 'PC/AK1 R3 SHA-256 not approved'
 AK1_SIZE = f"{(AK1['bytes'] + 500_000) // 1_000_000:,} MB".replace(',', '.')
-FALLBACK_SIZES = ['1.066 MB', AK1_SIZE, '780 MB', '786 MB', '262 MB', '794 kB', '1,1 MB', '798 MB', '384 B', '1.066 MB', '384 B']
+FALLBACK_SIZES = ['1.073 MB', AK1_SIZE, '981 MB', '986 MB', '262 MB', '806 kB', '1,1 MB', '999 MB', '384 B', '1.073 MB', '384 B']
 
 
 def release(version, beta=False):
@@ -61,7 +61,7 @@ def check(page, version, beta, *, fallback=False):
                '0.12.45 Beta direkt und offline', 'Ja, JA, ja oder jA', 'leere Eingabe', 'Nein'))
     assert page.locator('#ak1-hilfe li code').all_text_contents() == ['Ja', 'Ja', 'Enter']
     assert not any(term in help_text for term in ('BACKUP', 'LOESCHEN', 'AUS', '0.12.43'))
-    assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release.json"]').count() == 1
+    assert page.locator('#ak1-hilfe a[href="https://github.com/NexoWatt/ZOCKO/blob/main/packaging-tools/ak1/release-r3.json"]').count() == 1
     card = page.locator('[data-card]')
     if tuple(map(int,version.split('.'))) >= (0,12,1):
         url = f'{REPO}/download/v{version}/ZOCKO-OS-{version}-RPi5-arm64-ROMs-40GiB.img.xz'
@@ -98,7 +98,9 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(**({'executable_path': executable} if executable else {}))
     nojs = browser.new_page(java_script_enabled=False)
     nojs.goto(URL)
-    check(nojs, '0.12.45', True, fallback=True)
+    check(nojs, '0.12.53', True, fallback=True)
+    assert 'Ohne JavaScript siehst du die Beta 0.12.53' in nojs.locator('noscript').text_content()
+    assert nojs.locator(f'#neu a[href="{REPO}/tag/v0.12.53"]').count() == 1
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(word in news for word in ('Videotreiber', 'Übertaktung', 'Werkstakt', '3D-Test'))
@@ -114,6 +116,9 @@ with sync_playwright() as pw:
     assert nojs.locator('#neu a[href="#spielerplaetze"]').count() == 1
     slots = nojs.locator('#spielerplaetze').text_content()
     for word in ('Spieler 1', 'Jetzt koppeln', 'Kopplung gespeichert', 'Aktiv', 'Automatisch zuordnen', 'Kopplung', 'Spieler-LEDs', 'Eingabe ausstehend', 'Home', 'zwei menschliche Spieler', 'Zu zweit am N64',
+                 'Automatik aktiv', 'Automatik pausiert', 'Freigabe fehlt', 'Pad freigeben',
+                 'Kurz verbunden', 'innerhalb einer Minute', 'Eingabe verbinden', 'Pad neu verbinden',
+                 'Kopplung abgewiesen', 'System → Geräte → Controller testen',
                  'kein Menü öffnen', 'unabhängig vom Hersteller', 'Platz 2, 3 und 4'):
         assert word in slots, word
     setup = nojs.locator('#remote-koppeln').text_content()
@@ -317,7 +322,7 @@ with sync_playwright() as pw:
     assert page.locator('a[data-asset]:visible').count() == 0
     assert page.locator('#usb-files a[href]').count() == 0
     visit({}, 403)
-    check(page, '0.12.45', True, fallback=True)
+    check(page, '0.12.53', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
     assert not errors, errors
