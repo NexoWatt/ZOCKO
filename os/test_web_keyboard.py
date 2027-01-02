@@ -247,9 +247,21 @@ class KeyboardBridge(unittest.TestCase):
             for url in ("https://login.live.com.invalid/", "http://login.live.com/",
                         "https://www.amazon.de/cart", "https://connect.ubisoft.com:8443/"):
                 page.goto(url)
+                # Chrome can upgrade a navigation through HSTS before
+                # Playwright's offline handler sees it. Only the exact
+                # secure login origin may auto-open the keyboard.
+                origin = page.evaluate("location.origin")
+                if url == "http://login.live.com/":
+                    self.assertIn(origin, ("http://login.live.com", "https://login.live.com"))
+                else:
+                    self.assertNotEqual(origin, "https://login.live.com")
                 page.wait_for_function("document.activeElement.type==='email'")
-                page.wait_for_timeout(80)
-                self.assertEqual(page.evaluate("calls"), [])
+                if origin == "https://login.live.com":
+                    page.wait_for_function("calls.length===1")
+                    self.assertEqual(page.evaluate("[calls,confirmations]"), [["show"], [[None, True]]])
+                else:
+                    page.wait_for_timeout(140)
+                    self.assertEqual(page.evaluate("calls"), [], url)
             for url in ("https://login.live.com/", "https://www.amazon.de/ap/signin",
                         "https://connect.ubisoft.com/#/login/"):
                 page.goto(url)
@@ -265,8 +277,10 @@ class KeyboardBridge(unittest.TestCase):
                 page.wait_for_function("calls.length===3")
                 self.assertEqual(page.evaluate("confirmations"), [[None, True]] * 3)
             page.goto("https://play.xbox.com/launch")
-            page.keyboard.press("Tab")
             frame = page.frames[1]
+            page.keyboard.down("Tab")
+            frame.wait_for_function("document.hasFocus() && document.activeElement?.type==='password'")
+            page.keyboard.up("Tab")
             frame.wait_for_function("calls.length===1")
             page.keyboard.press("Tab")
             frame.wait_for_function("calls.length===2")
@@ -1009,9 +1023,21 @@ class KeyboardBridge(unittest.TestCase):
                 content_type="text/html", body='<input autofocus><iframe src="https://login.invalid/"></iframe>'))
             page.goto("https://main.invalid/")
             page.wait_for_function("document.activeElement===document.querySelector('input')")
-            page.keyboard.press("Tab")
-            page.frames[1].wait_for_function("calls.length===1")
-            page.keyboard.press("Shift+Tab")
+            # Cross-origin frames can live in another renderer. An immediate
+            # down/up pair can dispatch both events in the source renderer.
+            # Wait for the browser to transfer focus, never focus by script.
+            frame = page.frames[1]
+            page.keyboard.down("Tab")
+            frame.wait_for_function("document.hasFocus() && document.activeElement?.type==='password'")
+            self.assertEqual(frame.evaluate("calls"), [])
+            page.keyboard.up("Tab")
+            frame.wait_for_function("calls.length===1")
+            page.keyboard.down("Shift")
+            page.keyboard.down("Tab")
+            page.wait_for_function("document.hasFocus() && document.activeElement===document.querySelector('input')")
+            self.assertEqual(page.evaluate("calls"), [])
+            page.keyboard.up("Tab")
+            page.keyboard.up("Shift")
             page.wait_for_function("calls.length===1")
             for frame in page.frames:
                 self.assertEqual(frame.evaluate("[calls,confirmations]"), [["show"],[[None,True]]])

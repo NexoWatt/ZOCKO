@@ -5,6 +5,34 @@ on:
 permissions:
   contents: read
 jobs:
+  hardware:
+    timeout-minutes: 18
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -y -qq install xvfb xauth xdotool wmctrl x11-utils openbox python3-gi python3-gi-cairo python3-pil gir1.2-gtk-3.0 libgles2 libegl1 libgl1-mesa-dri mtools dosfstools squashfs-tools xz-utils lz4 zstd clang-19 lld-19
+          export ZOCKO_TEST_EGL=1 ZOCKO_TEST_XVFB=1
+          export PATH=/usr/bin:/bin
+          python3 -B os/extra-cores/test_prepare_image.py -v
+          python3 -B os/zge/egl/test_egl.py
+          echo "3D-Test als Kioskbenutzer 1000"
+          mkdir -p /tmp/test50
+          cp -a os /tmp/test50/
+          chmod -R a+rX /tmp/test50
+          sudo -u '#1000' env HOME=/tmp ZOCKO_TEST_EGL=1 /usr/bin/python3 -B /tmp/test50/os/menu/test_pc_3d.py
+          xvfb-run -a -s '-screen 0 1280x720x24' bash -ec '
+          openbox >/tmp/openbox.log 2>&1 &
+          sleep 2
+          python3 -B os/test_pad.py
+          python3 -B os/test_start_cover.py
+          python3 -B os/test_browser_input.py
+          python3 -B os/test_browser_commands.py
+          python3 -B os/test_zge_overlay.py'
   keyboard:
     timeout-minutes: 8
     runs-on: ubuntu-24.04
@@ -18,27 +46,5 @@ jobs:
           . "$RUNNER_TEMP/py/bin/activate"
           pip -q install playwright==1.51.0 pillow numpy
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          git fetch origin 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 --depth=1
-          git worktree add --detach /tmp/previous 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6
-          echo "Base comparison"
-          (cd /tmp/previous && python3 -B os/test_web_keyboard.py KeyboardBridge.test_login_redirect_autofocus_and_nested_password KeyboardBridge.test_keyboard_gestures) || echo 'Base also affected'
-          echo "Current test"
           python3 -B os/test_web_keyboard.py
           python3 -B os/menu/test_rom_share.py
-  view:
-    timeout-minutes: 8
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/py"
-          . "$RUNNER_TEMP/py/bin/activate"
-          pip -q install playwright==1.51.0 pillow numpy
-          export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          make ui
-          git grep -lE '0\.12\.45|Installer-r3' -- docs/ README.md tests/ packaging-tools/*test*.py || true
-          python3 -B os/menu/check_system.py
-          git grep -lE '0\.12\.45|Installer-r3' -- docs/ README.md packaging-tools/ak1/ tests/ packaging-tools/*test*.py || true
