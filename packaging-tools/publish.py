@@ -346,6 +346,12 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.54 · AK1 und Raspberry Pi 5**\n\n"
+           "- **HDMI am AK1** · Fehlt ein bestätigter HDMI-Ausgang, prüft ZOCKO beim Intel-Audiocontroller zusätzlich die Stereoformate des Fernsehers. Unter **System → Geräte → Tonausgabe → Neu suchen** kannst du den Ausgang auswählen und den Testton abspielen. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.54/os/HARDWARE-MANAGER.md)\n"
+           "- **Menü** · Bei unveränderten Geräten bleibt die Controller-Zuordnung erhalten. Tasten und Sticks werden weiter bei jeder Abfrage gelesen. Die Retro-Übersicht zählt alle Spiele in einem Durchlauf.\n"
+           "- **Hardwareanzeige** · ZOCKO vermeidet doppelte CPU- und Grafikabfragen. Temperatur und freier Arbeitsspeicher werden weiterhin aktuell erfasst.\n"
+           "- **Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Tonausgabe wurde mit simulierten Anschlüssen getestet. Ein Hörtest am physischen AK1 steht aus.\n"
+           if tag == "v0.12.54" else "")
         + ("\n\n**ZOCKO OS 0.12.53 · PS4-Controller am Raspberry Pi 5**\n\n"
            "- **Bluetooth** · Bei 054C:09CC und 054C:05C4 wartet der Pi auf die laufende Verbindung, bevor er das Eingabeprofil erneut anfordert.\n"
            "- **Pad neu verbinden** · Bei blockiertem Eingabekanal kann ZOCKO die Verbindung des betroffenen Pads neu aufbauen. Die Kopplung bleibt gespeichert. Die PC-Automatik bleibt unverändert.\n"

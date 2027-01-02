@@ -14,7 +14,12 @@ import wave
 
 PI = Path("/etc/pi5")
 DRM = Path("/sys/class/drm")
+SOUND = Path("/sys/class/sound")
 ALSA = Path("/proc/asound")
+# HDA-Intel.conf maps hdmi:CARD,DEV to these playback PCMs on Apollo Lake.
+# The ordinal of an eld# file or a DRM connector is not that mapping.
+_HDA_PCM = (3, 7, 8)
+_HDA_NAME = "alsa_output.zocko_hdmi_apl_"
 CUE = "/usr/share/zocko/intro/start.wav"
 PREFERENCE = Path.home() / ".config/zocko/audio-output"
 _LOCK = threading.Lock()
@@ -68,6 +73,53 @@ def _cable(number):
     return "unknown"
 
 
+def _stereo_eld(text):
+    """Read the ELD control of one PCM. Require LPCM stereo at 48 kHz/16 bit."""
+    data = re.search(r"^\s*: values=(0x[\da-fA-F]{2}(?:,0x[\da-fA-F]{2}){22,255})\s*$", text, re.M)
+    if not data:
+        return False
+    eld = bytes(int(v, 16) for v in data[1].split(","))
+    # Linux DRM ELD header, monitor name and three-byte CEA audio descriptors.
+    name_len, count = eld[4] & 31, eld[5] >> 4
+    start = 20 + name_len
+    end = start + 3 * count
+    if (eld[0] >> 3 != 2 or name_len > 16 or (eld[5] & 12) not in (0, 4)
+            or not end <= 4 + 4 * eld[2] <= len(eld)):
+        return False
+    return any(9 <= eld[i] <= 15 and eld[i+1] & 4 and eld[i+2] & 1
+               for i in range(start, end, 3))
+
+
+def _hda_card(card):
+    """Only Intel Apollo Lake HDA, never USB audio or an unrelated sound card."""
+    if PI.is_file() or not re.fullmatch(r"[0-9]{1,3}", card):
+        return False
+    pci = SOUND / ("card" + card) / "device"
+    try:
+        return ((pci / "vendor").read_text().strip() == "0x8086"
+                and (pci / "device").read_text().strip() == "0x5a98"
+                and (pci / "driver").readlink().name == "snd_hda_intel")
+    except (OSError, UnicodeError):
+        return False
+
+
+def _hda_cards():
+    if PI.is_file():
+        return []
+    return [p.name[4:] for p in SOUND.glob("card[0-9]*") if _hda_card(p.name[4:])]
+
+
+def _hda_ready(card, index):
+    pcm = _HDA_PCM[index]
+    if not (ALSA / ("card" + card) / f"pcm{pcm}p").is_dir():
+        return False
+    try:
+        return _stereo_eld(_run("/usr/bin/amixer", "-c", card, "cget",
+                                f"iface=PCM,name=ELD,device={pcm}", timeout=.25))
+    except _FAILURES:
+        return False
+
+
 def _output(row):
     name = row["name"]
     # Only current, concrete playback devices. Never select auto_null,
@@ -84,6 +136,14 @@ def _output(row):
                 return
             available = port.get("availability") in ("available", "yes")
     props = row.get("properties", {})
+    if name.startswith(_HDA_NAME):
+        card = str(props.get("alsa.card", ""))
+        suffix = name[len(_HDA_NAME):]
+        if (suffix not in ("0", "1", "2") or not _hda_card(card)
+                or str(props.get("alsa.device")) != str(_HDA_PCM[int(suffix)])
+                or not _hda_ready(card, int(suffix))):
+            return
+        available = True
     number = _connector(props) if PI.is_file() else None
     if re.fullmatch(r"alsa_output\.zocko_hdmi[01]", name):
         number = int(name[-1])
@@ -96,6 +156,8 @@ def _output(row):
     label = "".join(c for c in label if c.isprintable()).strip()[:90]
     if number is not None:
         label = f"HDMI {number} · {label}"
+    elif name.startswith(_HDA_NAME):
+        label = f"HDMI {int(suffix) + 1} · Intel Stereo (48 kHz)"
     volume = max((channel["value"] for channel in row["volume"].values()), default=0)
     return dict(id=_token(name), name=label, hdmi=hdmi, available=available,
                 owner=str(row.get("owner_module", "")), port=active, running=row.get("state") == "RUNNING",
@@ -209,8 +271,61 @@ def _pc_profiles(outputs):
     return list(choices.values())
 
 
+def _pc_choices(outputs):
+    """Prefer native profiles. Offer a verified PCM if Pulse missed the jack."""
+    choices = _pc_profiles(outputs)
+    if (PI.is_file() or any(o["hdmi"] and o["available"] for o in (*outputs, *choices))):
+        return choices
+    cards = _hda_cards()
+    if len(cards) != 1:
+        return choices
+    card, = cards
+    for index in range(len(_HDA_PCM)):
+        if _hda_ready(card, index):
+            device = _HDA_NAME + str(index)
+            choices.append(dict(id=_token(device), name=f"HDMI {index+1} · Intel Stereo (48 kHz)",
+                                device=device, hdmi=True, available=True, hda=card, index=index))
+    return choices
+
+
+def _activate_hda(choice, current):
+    """Add one Pulse sink, preserving the existing card profile and microphone."""
+    card, index = choice["hda"], choice["index"]
+    if not _hda_card(card) or not _hda_ready(card, index):
+        return None
+    # The TV handshake can take longer than a game launch or a USB hotplug.
+    # Do not replace a default that changed while the PCM was being checked.
+    outputs, before = _snapshot()
+    if before != current or any(o["hdmi"] and o["available"] for o in outputs):
+        return None
+    owner = _pactl("load-module", "module-alsa-sink", f"device=hdmi:{card},{index}",
+                   "sink_name=" + choice["device"], "namereg_fail=true", "rate=48000",
+                   "alternate_rate=48000", "channels=2", "format=s16le", "tsched=false", "mmap=false")
+    if not re.fullmatch(r"[0-9]{1,10}", owner):
+        return None
+    try:
+        outputs, default = _snapshot()
+        target = next((o for o in outputs if o["owner"] == owner and o["device"] == choice["device"]), None)
+        if target and default in (current, target):
+            if target != default:
+                _pactl("set-default-sink", target["device"])
+                _, default = _snapshot()
+            if default and default["id"] == target["id"] and default["owner"] == owner:
+                return default
+    except _FAILURES:
+        pass
+    _pactl("unload-module", owner)
+    if current:
+        outputs, default = _snapshot()
+        if not default and current in outputs:
+            _pactl("set-default-sink", current["device"])
+    return None
+
+
 def _activate(choice, current):
     """Revalidate before switching. Restore the original profile on failure."""
+    if "hda" in choice:
+        return _activate_hda(choice, current)
     card, old, new = choice["card"], choice["old"], choice["profile"]
     def unchanged(profile):
         return any(c.get("name") == card and str(c.get("owner_module")) == choice["owner"]
@@ -250,14 +365,14 @@ def _pc_target(outputs, current, preferred, tried):
         active = next((o for o in outputs if o["id"] == preferred), None)
         if active:
             return active
-        candidates = [p for p in _pc_profiles(outputs) if p["id"] == preferred]
+        candidates = [p for p in _pc_choices(outputs) if p["id"] == preferred]
     else:
         if current and (current["hdmi"] or current["muted"] or not current["volume"]
                         or current["running"] or not current["device"].startswith("alsa_output.pci-")
                         or current["port"] not in ("analog-output-speaker", "analog-output-lineout",
                                                    "analog-output", "[Out] Speaker", "[Out] Line", None)):
             return current
-        candidates = [o for o in outputs + _pc_profiles(outputs) if o["hdmi"] and o["available"]]
+        candidates = [o for o in outputs + _pc_choices(outputs) if o["hdmi"] and o["available"]]
         if len(candidates) == 1 and "old" in candidates[0]:
             candidate = candidates[0]
             if any(o is not current and o["owner"] == candidate["owner"] for o in outputs):
@@ -268,10 +383,13 @@ def _pc_target(outputs, current, preferred, tried):
     if len(candidates) != 1:
         return None
     choice = candidates[0]
-    if "profile" in choice:
-        if choice["card"] in tried:
+    if "hda" in choice and not preferred and any(o["running"] for o in outputs):
+        return None
+    if "profile" in choice or "hda" in choice:
+        key = choice.get("card", choice["device"])
+        if key in tried:
             return None
-        tried.add(choice["card"])
+        tried.add(key)
         return _activate(choice, current)
     return choice
 
@@ -283,6 +401,9 @@ def _pc_hint(outputs):
                 continue
         except OSError:
             continue
+        if not any(o["hdmi"] and o["available"] for o in outputs) and _hda_cards():
+            return ("HDMI verbunden. Für Intel liegt noch keine Bestätigung für Stereo-Ton vor. "
+                    "Fernseher einschalten, HDMI-Eingang wählen und „Neu suchen“ drücken.")
         if any(o["hdmi"] for o in outputs):
             return "Für TV-Ton den passenden HDMI-Ausgang wählen und mit „Testton“ prüfen."
         return "HDMI verbunden, aber kein HDMI-Tonausgang bereit. TV-Eingang prüfen und „Neu suchen“ wählen."
@@ -291,7 +412,7 @@ def _pc_hint(outputs):
 
 def _reply(outputs=(), current=None, *, error="", message=""):
     if not error or outputs:
-        outputs = list(outputs) + _pc_profiles(outputs)
+        outputs = list(outputs) + _pc_choices(outputs)
     current = current or {}
     if not current and not error:
         message = ("Wähle einen Audioausgang." if outputs else
@@ -533,7 +654,7 @@ def request(data):
         if action == "audio-select":
             target = next((out for out in outputs if out["id"] == data["id"]), None)
             if not target:
-                choices = [p for p in _pc_profiles(outputs) if p["id"] == data["id"]]
+                choices = [p for p in _pc_choices(outputs) if p["id"] == data["id"]]
                 if len(choices) == 1:
                     target = _activate(choices[0], current)
                     if not target:

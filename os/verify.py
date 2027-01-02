@@ -165,6 +165,10 @@ if src.name == "aarch64":
 else:
     assert not (src/"usr/share/zocko/linux/zge-mesa").exists()
     assert (src/"usr/bin/vainfo").is_file(), "Intel VA-API test utility missing"
+    # The AK1 stereo path needs the PCM capabilities and a PulseAudio ALSA sink.
+    for dependency in ("usr/bin/amixer", "usr/share/alsa/pcm/hdmi.conf",
+                       "usr/share/alsa/cards/HDA-Intel.conf", "usr/lib/pulseaudio/modules/module-alsa-sink.so"):
+        assert (src / dependency).is_file(), dependency
 assert "LIBINPUT_IGNORE_DEVICE" in (src/"etc/udev/rules.d/74-zocko-usb-pad.rules").read_text()
 for module in ("slots.py", "ota.py", "oc_testboot.py", "usb_update.py", "previous-system.json"):
     assert (src/"usr/share/zocko/linux"/module).read_bytes() == (Path(__file__).parent/module).read_bytes(), module
