@@ -380,7 +380,7 @@ class LiveTest(unittest.TestCase):
             s.feed(b'ZGE-EGL fps=59.1\n')
         self.assertEqual(display(s.created+1),(None,None))
         self.assertEqual(display(s.created+4.4),(59.1,16.7))
-        self.assertEqual(display(s.created+4.5),(59.1,None))
+        self.assertEqual(display(s.p95_sample+2.5),(59.1,None))
         self.assertEqual(display(s.created+6),(None,None))
         s.feed(b'ZGE-EGL api=GLES\nZGE-EGL active opt=1\n')
         self.assertEqual(s.driver,'zge')

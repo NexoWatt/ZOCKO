@@ -77,6 +77,8 @@ def exercise(browser, arch, model):
                                   previous='Slot A · Datenordner beim Abschalten noch eingebunden'),
                    display=dict(width=3840, height=2160, hz=30 if pi or mini else 60))
 
+    if mini:
+        metrics['intelH264'] = True
     hdmi=dict(state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94})
     pc_calls=[]
     meter=dict(ok=True,enabled=False)
@@ -130,7 +132,7 @@ def exercise(browser, arch, model):
                         assert body==dict(action=action,task='meter')
                     return route.fulfill(json=meter)
                 if body['task']=='start':
-                    assert body in [dict(action=action,task='start',preset=p) for p in ('720p','1080p','high1080','high1440','high2160')]
+                    assert body in [dict(action=action,task='start',preset=p) for p in ('720p','1080p','high720','high1080','high1440','high2160')]
                     trial.clear()
                     trial.update(ok=True,state='running',running=True,preset=body['preset'])
                 elif body['task']=='stop':
@@ -259,6 +261,7 @@ def exercise(browser, arch, model):
         assert ('Startversuche vor dem Laden von ZOCKO' in info) == pi
         if mini:
             assert 'J3455' in info and 'Intel HD Graphics 500' in info
+        assert ('H.264-Dekodierung verfügbar' in info) == mini
         assert page.evaluate("""() => [...document.querySelectorAll('#popup .dialog,#popup button')].every(e=>e.scrollWidth<=e.clientWidth+1)"""), (model,w,h)
         assert page.evaluate("""() => new Set([...document.querySelectorAll('#popup .actions button')].map(e=>e.offsetTop)).size === 1"""), (model,w,h)
         if os.getenv('ZOCKO_CAPTURE') and w in (320,800,1280):
@@ -304,7 +307,7 @@ def exercise(browser, arch, model):
         assert sum(c['task']=='stop' for c in pc_calls)==1
         if mini:
             tap('os:pc-3d:load')
-            for preset,size in [('high1080','1920 × 1080'),('high1440','2560 × 1440'),('high2160','3840 × 2160')]:
+            for preset,size in [('high1080','1920 × 1080'),('high720','1280 × 720'),('high1440','2560 × 1440'),('high2160','3840 × 2160')]:
                 assert size in page.inner_text('#popup')
                 before=len(pc_calls)
                 tap('os:pc-3d:choose-'+preset)
@@ -327,12 +330,19 @@ def exercise(browser, arch, model):
                 assert all(s in info for s in ('Industriehafen','48,25 FPS','588 Bilder','65 °C','72 %','3 GiB','P99 –')),info
                 assert page.locator('#pc-load progress').get_attribute('value')=='12'
                 if preset=='high1080':
-                    trial.update(state='done',running=False,frames=1470,seconds=30,lowFps=27.8,
-                                 phase=3,phaseFps=[50,48,49],p99Ms=36.2)
+                    trial.update(state='done',running=False,fps=63,frames=1890,seconds=30,lowFps=27.8,
+                                 slow60=756,slow30=70,phase=3,phaseFps=[101,48,40],p99Ms=36.2)
                     page.locator('#pc-load',has_text='1 % Low 27,8 FPS').wait_for()
-                    assert 'Nachtfahrt 49' in page.inner_text('#pc-load')
+                    assert 'Nachtfahrt 40' in page.inner_text('#pc-load')
+                    assert 'unter 30 FPS' in page.inner_text('#popup') and '720p testen' in page.inner_text('#popup')
+                    assert '40 %' in ' '.join(page.inner_text('#pc-load').split())
                     assert 'P99 36,2 ms' in page.inner_text('#pc-load')
                     assert not page.locator('#popup img').count()
+                elif preset=='high720':
+                    trial.update(state='done',running=False,fps=85,frames=2550,seconds=30,lowFps=61,
+                                 slow60=0,slow30=0,phase=3,phaseFps=[116,76,63],p99Ms=16)
+                    page.locator('#popup',has_text='mindestens 60 FPS').wait_for()
+                    assert 'unter 30 FPS' not in page.inner_text('#popup')
                 elif preset=='high1440':
                     trial.update(state='failed',running=False,error='Temperaturgrenze erreicht')
                     page.locator('#popup',has_text='Teilmessung').wait_for()

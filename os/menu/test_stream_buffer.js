@@ -278,6 +278,28 @@ async function check(){
     assert.ok(!JSON.stringify(reports).includes('private'));
   }
   {
+    // The pair is an optional suffix on the same measurement. Unknown labels,
+    // driver details, IDs and arbitrary page-provided text must not escape.
+    const {sample,reports,writes}=fixture(null,true);
+    await sample(4);
+    for(const [decoderImplementation,powerEfficientDecoder,expected] of [
+        ['ExternalDecoder (VaapiVideoDecoder)',true,[1,2]],['FFmpeg',false,[2,1]],
+        ['libvpx',undefined,[3,0]],['dav1d',true,[4,2]],['OpenH264',false,[5,1]],
+        ['libaom',undefined,[6,0]],['ExternalDecoder',true,[7,2]],
+        ['ExternalDecoder (MojoVideoDecoder)',true,[8,2]],['VDAVideoDecoder',false,[9,1]],
+        ['V4L2VideoDecoder',undefined,[10,0]],['private-device-42',false,[0,1]],
+        ['FFmpeg (fallback from: ExternalDecoder (VaapiVideoDecoder))',false,[2,1]],
+        ['private (fallback from: ExternalDecoder (VaapiVideoDecoder))',true,[0,2]],
+        [null,true,[0,2]],['VAAPI private','true'],['FFmpeg'+' '.repeat(60),1],
+        [undefined,undefined],[{},null],['ExternalDecoder (VaapiVideoDecoder) private',undefined]]){
+      await sample(4,{decoderImplementation,powerEfficientDecoder});
+      const base=[4,0,3,1280,720,30];
+      assert.deepEqual(reports.at(-1),['zocko-stream-health',expected?[...base,expected]:base]);
+    }
+    assert.deepEqual(writes,[0]);
+    assert.ok(!JSON.stringify(reports).includes('private'));
+  }
+  {
     // The seventh value is the actual delay per emitted frame over the interval.
     // Invalid deltas must leave a usable six-field report.
     const {sample,reports}=fixture();

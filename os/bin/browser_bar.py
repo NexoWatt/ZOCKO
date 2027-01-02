@@ -6,6 +6,7 @@ import os
 import time
 import tempfile
 import socket
+import stat
 import sys
 
 
@@ -17,6 +18,7 @@ class PairWindows:
         self.main = None
         self.target = None
         self.stream_game = False
+        self.game_pid = 0
         self.steam = None
 
     @staticmethod
@@ -85,9 +87,12 @@ class PairWindows:
 
 def external_window(xid, pairing=None, *, allow_bubble=False):
     """Classify external browsers or selected game windows without reading titles."""
+    # A classification-only caller never consumes process metadata.
+    properties = ["WM_CLASS", "WM_WINDOW_ROLE", "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"]
+    if pairing is not None:
+        properties.append("_NET_WM_PID")
     try:
-        result = subprocess.run(["xprop", "-notype", "-id", str(xid), "WM_CLASS", "WM_WINDOW_ROLE",
-                                 "WM_TRANSIENT_FOR", "_NET_WM_WINDOW_TYPE"],
+        result = subprocess.run(["xprop", "-notype", "-id", str(xid), *properties],
                                 capture_output=True, timeout=1)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -119,7 +124,31 @@ def external_window(xid, pairing=None, *, allow_bubble=False):
         if re.fullmatch(rb'WM_CLASS = "[^"]*", "(?:retroarch|xemu|app[.]xemu[.]xemu|xenia|dolphin-emu|ppssppqt|mednafen|moonlight|moonlight-qt|com[.]moonlight_stream[.]Moonlight|chiaki|love|supertux2?|supertuxkart|openttd|ZockoKipu|ASCHORBIT|KARDYRON|steam_app_[0-9]{1,10})"', wm_class, re.I):
             if pairing:
                 pairing.stream_game = PairWindows.classes.fullmatch(wm_class) is not None
+                pairing.game_pid = next((int(m[1]) for line in roles if (
+                    m := re.fullmatch(rb'_NET_WM_PID = ([1-9][0-9]{0,6})', line))), 0)
             return "Game"
+
+
+def game_scope(pid, runtime="/run/user/1000"):
+    """Only restrict a normal opt-in lease for this specific launch and its children."""
+    if type(pid) is not int or pid <= 1:
+        return "system"
+    try:
+        sid = os.getsid(pid)
+        with open(f"/proc/{sid}/stat", "rb") as process:
+            if os.fstat(process.fileno()).st_uid != os.getuid():
+                return "system"
+            fields = process.read(4096).rsplit(b") ", 1)[1].split()
+        if int(fields[3]) != sid:
+            return "system"
+        marker = os.path.join(runtime, f"zocko-lease-{sid}-{int(fields[19])}")
+        with os.fdopen(os.open(marker, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as file:
+            info = os.fstat(file.fileno())
+            if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
+                return {b"cpu":"cpu", b"off":"off"}.get(file.read(8), "system")
+    except (OSError, ValueError, IndexError):
+        pass
+    return "system"
 
 
 def game_pulse(pid=0, *, stop=False, cpu_only=False):
@@ -934,13 +963,19 @@ def main(heartbeat=None):
 
     lease = GameLease()
     next_pulse = 0
+    scope, scope_at, scope_window = "system", 0, None
 
     def report():
-        nonlocal next_pulse
+        nonlocal next_pulse, scope, scope_at, scope_window
         now = time.monotonic()
         playing = game or (target and not nav.steam and nav.game and not panel.get_visible())
-        lease.update(playing, now, watcher.pid if watcher and nav.main_stream else 0,
-                     cpu_only=not game or pairing.stream_game)
+        if not game or pairing.stream_game:
+            scope, scope_window = "system", None
+        elif active != scope_window or now >= scope_at:
+            scope = game_scope(pairing.game_pid)
+            scope_window, scope_at = active, now + 3
+        lease.update(playing and scope != "off", now, watcher.pid if watcher and nav.main_stream else 0,
+                     cpu_only=not game or pairing.stream_game or scope == "cpu")
         if now >= next_pulse:
             if not target:
                 # Keep the controller count current in System diagnostics.

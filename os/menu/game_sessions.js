@@ -53,11 +53,56 @@ const osSessions=(()=>{
    const {play,primary}=describe(s);
    const opts=[[play,primary]];
    if(canEnd(s))opts.push(['session:ask:'+key,endLabel(s)]);
+   if(canTune(s))opts.push(['session:quick:'+key,'Schnellmenü']);
    if(s.canStop)opts.push(['session:stopAsk:'+key,s.background?'Cloud-Browser beenden …':'Prozess beenden …']);
    if(!parked&&running.length>1)opts.push(['session:next:'+key,'Andere Sitzung ('+running.length+')']);
    dialog(label(s),[info,hint].filter(Boolean).join(' '),[...opts,['dismiss','Zurück zu ZOCKO']]);
    modal.firstChild.classList.add('local-games','session-panel');
    modal.firstChild.dataset.session=key;
+ }
+ const canTune=s=>!s.starting&&!s.popup&&!s.windowMissing&&!s.background&&!s.closing;
+ const soundState=new WeakMap();
+ async function quickAudio(s,cmd){
+   const root=modal.firstChild, sound=soundState.get(root);
+   if(!sound||sound.id!==s.id||sound.pending||modal.hidden)return;
+   const state=sound.state;
+   const request=!state?{action:'audio-status'}:cmd==='mute'?{action:'audio-mute',muted:!state.muted}:
+     {action:'audio-volume',volume:Math.max(0,Math.min(100,state.volume+(cmd==='louder'?10:-10)))};
+   sound.pending=true;
+   let r;
+   try{r=await hostAPI('os',request)}catch{}
+   sound.pending=false;
+   if(root!==modal.firstChild||modal.hidden||s.id!==selected()?.id)return;
+   sound.state=r?.ok&&Number.isInteger(r.volume)&&typeof r.muted==='boolean'?r:null;
+   root.querySelector('#quick-level').textContent=sound.state?
+     r.volume+' %'+(r.muted?' · Stumm':''):'Nicht verfügbar';
+ }
+ function quick(s){
+   const id=s.id, a=item(s), buttons=[['session:play:'+id,'Weiterspielen'],
+     ['session:quieter:'+id,'− 10 %'],['session:louder:'+id,'+ 10 %'],['session:mute:'+id,'Ton an/aus']];
+   if(id==='internal'&&a)buttons.push(['quality:setmode:'+s.game,'Grafikprofil']);
+   else if(s.kind==='local')buttons.push(...window.zockoGames.tuning(a,s.game));
+   else if(s.kind==='stream')buttons.push(['os:audio','Tonausgabe']);
+   buttons.push(['session:show','Zur Sitzung']);
+   dialog('Schnellmenü · '+label(s),id==='internal'?'Letzte Messung vor der Pause.':
+     'Grafikänderungen gelten beim nächsten Spielstart. FPS erscheinen nur mit Messdaten.',
+     buttons,'<div class="game-facts">'+[['level','Ton'],['cpu','CPU'],['ram','RAM frei'],['fps','Bilder/s']]
+       .map(([name,label])=>'<div><small>'+label+'</small><strong id="quick-'+name+'">–</strong></div>').join('')+'</div>');
+   const root=modal.firstChild;
+   root.classList.add('local-games');
+   root.dataset.session=id;
+   soundState.set(root,{id});
+   quickAudio(s,'status');
+   osMenuPoll(async()=>{
+     if(modal.hidden||selected()?.id!==id)return;
+     let r;
+     try{r=await hostAPI('os',{action:'graphics-live',id})}catch{}
+     if(modal.hidden||root!==modal.firstChild||selected()?.id!==id)return;
+     const set=(key,n,unit)=>root.querySelector('#quick-'+key).textContent=Number.isFinite(n)?Math.round(n)+unit:'–';
+     set('cpu',r?.cpu,' °C');
+     set('ram',r?.available,' MiB');
+     set('fps',id==='internal'?window.ZockoQuality?.lastSample?.(s.game)?.fps:r?.fps,' FPS');
+   },2000,0,root);
  }
  // Home, the first controller press and launch checks can arrive together.
  // Share one snapshot. A completed close invalidates any older read.
@@ -140,6 +185,8 @@ const osSessions=(()=>{
    }
    const s=selected();
    if(!s||s.id!==id)return show('Dieses Spiel ist nicht mehr geöffnet.');
+   if(cmd==='quick'&&canTune(s))return quick(s);
+   if(['louder','quieter','mute'].includes(cmd)&&canTune(s))return quickAudio(s,cmd);
    const stream=s.kind==='remote'||s.kind==='stream';
    if(cmd==='next'&&!parked&&running.length>1){
      active=running[(running.indexOf(s)+1)%running.length];

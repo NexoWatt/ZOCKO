@@ -14,6 +14,22 @@
   const watched=new WeakSet(), active=new WeakSet();
   const formats=new Map([['video/h264',1],['video/h265',2],['video/hevc',2],
                          ['video/vp8',3],['video/vp9',4],['video/av1',5]]);
+  // Keep the browser's driver strings inside this page. IDs correspond to the
+  // fixed labels in stream_shelf.js. A wrapper alone cannot identify the GPU.
+  const decoders=new Map([
+    ['vaapivideodecoder',1],['vaapi',1],['ffmpeg',2],['ffmpegvideodecoder',2],
+    ['libvpx',3],['vpxvideodecoder',3],['dav1d',4],['dav1dvideodecoder',4],
+    ['openh264',5],['libaom',6],['aomvideodecoder',6],['externaldecoder',7],
+    ['oopvideodecoder',7],['mojovideodecoder',8],['vdavideodecoder',9],['v4l2videodecoder',10]
+  ]);
+  function decoderId(name){
+    if(typeof name!=='string'||name.length>96)return 0;
+    // WebRTC appends the previous decoder after a software fallback. Never
+    // attribute a failed acceleration backend to the new frames.
+    const key=name.toLowerCase().replace(/ \(fallback from: [^\r\n]+\)$/,'');
+    const wrapped=/^externaldecoder \(([a-z0-9]+)\)$/.exec(key);
+    return decoders.get(wrapped?wrapped[1]:key)||0;
+  }
   function linked(stats,id,type){
     if(typeof id!=='string'||!id)return;
     const row=stats.get?.(id);
@@ -47,7 +63,11 @@
       if(measured)data.push(Math.round(1000*rtt));
     }
     if(data.every(Number.isSafeInteger)){
-      // Only rounded measurements. Never send a WebRTC report or any endpoint identifiers.
+      // These fields are optional and privacy-gated. Never request additional
+      // permissions, equate efficiency with acceleration or forward raw text.
+      const id=decoderId(s.decoderImplementation);
+      const efficiency=s.powerEfficientDecoder===true?2:s.powerEfficientDecoder===false?1:0;
+      if(id||efficiency)data.push([id,efficiency]);
       document.dispatchEvent(new CustomEvent('zocko-stream-health',{detail:JSON.stringify(data)}));
     }
   }

@@ -25,7 +25,94 @@ const args={
 };
 const code=fs.readFileSync(path.join(__dirname,'stream_shelf.js'),'utf8')+';osStreams';
 const boot=()=>vm.runInNewContext(code,{...args});
+async function checkIntel(){
+ const choices=new Map(), modal={hidden:false,firstChild:{classList:{add(){}}}};
+ const data={ok:true,networkHealth:{luna:[4,0,6,1280,720,60],xbox:[4,0,7,1920,1080,30]}};
+ const probes=[];
+ let popup;
+ const device=(intelCompact,arch='x86_64')=>vm.runInNewContext(code,{...args,modal,
+   hub:{profile:()=>({model:'ZOCKO PC',arch,intelCompact})},
+   read:(k,d)=>choices.get(k)??d,write:(k,v)=>choices.set(k,v),
+   dialog:(title,hint,options=[])=>{popup={title,hint,labels:Object.fromEntries(options)}},
+   hostAPI:async(_,q)=>{
+     if(['display-mode','hdmi-status'].includes(q?.action)){
+       probes.push(q.action);
+       return {ok:true,display:{width:1920,height:1080,hz:60}};
+     }
+     return q?.action==='stream-library'?data:{ok:true,sessions:[],running:0};
+   }
+ });
+ const ak1=device(true);
+ assert.equal(ak1.preferHD(),true);
+ assert.equal(ak1.launchId('screen:xbox'),'screen:direct:xbox');
+ await ak1.open('buffer');
+ assert.match(popup.hint,/Standard 720p · Ziel 60 FPS/);
+ assert.match(popup.hint,/Luna · Empfangen 1280 × 720 · 60 FPS/);
+ assert.equal(popup.labels['cloud:buffer-video'],'Spielvideo · 720p');
+ await ak1.open('buffer-video');
+ assert.equal(popup.labels['cloud:buffer-intel-auto'],'✓ Intel-Optimierung · Automatisch');
+ await ak1.open('buffer-intel-off');
+ assert.equal(popup.labels['cloud:buffer-intel-off'],'✓ Intel-Optimierung · Aus');
+ assert.equal(ak1.launchId('screen:geforcenow'),'screen:stock:direct:geforcenow');
+ await ak1.open('buffer-video-native');
+ assert.equal(popup.labels['cloud:buffer-video'],'Spielvideo · Anbieter');
+ const reboot=device(true);
+ assert.equal(reboot.launchId('screen:luna'),'screen:stock:native:direct:luna');
+ assert.equal(reboot.launchId('screen:luna-compat'),'screen:luna-compat');
+ for(const [arch,id] of [['arm64',true],['x86_64',false],['x86_64','true']]){
+   const other=device(id,arch);
+   await other.open('buffer');
+   assert.equal(popup.labels['cloud:buffer-video'],undefined);
+   assert.equal(other.launchId('screen:xbox'),arch==='arm64'?'screen:xbox':'screen:direct:xbox');
+ }
+ choices.set('streamMode','buffer');
+ assert.equal(reboot.launchId('screen:xbox'),'screen:stock:native:buffer:xbox');
+ await reboot.open('buffer-intel-auto');
+ assert.equal(reboot.launchId('screen:xbox'),'screen:native:buffer:xbox');
+ await reboot.open('buffer-video-hd');
+ assert.equal(reboot.launchId('screen:xbox'),'screen:buffer:xbox');
+ assert.deepEqual(probes,[]);
+ await reboot.open('buffer-details');
+ assert.deepEqual(probes,['display-mode']);
+ assert.match(popup.hint,/Ausgabe 1920 × 1080 · ca. 60 Hz/);
+ assert.doesNotMatch(popup.hint,/Intel-Videoeinheit/);
+ assert.match(popup.hint,/Decoder unbekannt/);
+ data.decoder={luna:[1,2],xbox:[2,1]};
+ await reboot.open('buffer-details');
+ assert.match(popup.hint,/Decoder VA-API · energieeffizient laut Browser/);
+ assert.match(popup.hint,/Decoder FFmpeg · laut Browser nicht energieeffizient/);
+ data.decoder={luna:['<img>',2],xbox:[11,0]};
+ await reboot.open('buffer-details');
+ assert.equal(popup.hint.match(/Decoder unbekannt/g).length,2);
+ assert.doesNotMatch(popup.hint,/<img>|energieeffizient/);
+ data.intelVideo={xbox:true,luna:'true'};
+ data.networkHealth={luna:[4,0,19,1280,720,60]};
+ await reboot.open('buffer-details');
+ assert.match(popup.hint,/Xbox · Intel-Videoeinheit im Cloud-Browser aktiv/);
+ assert.equal(popup.hint.match(/Intel-Videoeinheit/g).length,1);
+ assert.match(popup.hint,/Dekodierung dauert mindestens ein Bildintervall/);
+ assert.doesNotMatch(popup.hint,/720p testen/);
+}
+async function checkFocus(){
+ let focus,paints=0,queries=0;
+ const shelf=vm.runInNewContext(code,{...args,window:{addEventListener(key,fn){if(key==='focus')focus=fn}},
+   render(){paints++},hostAPI:async()=>{queries++;return {ok:true}}});
+ await focus();
+ assert.equal(queries,1);
+ assert.equal(paints,0);
+ for(const game of base.slice(1,6))shelf.stamp(game.id);
+ await shelf.open('more');
+ assert.equal(paints,1);
+ await focus();
+ assert.equal(paints,2);
+ await focus();
+ assert.equal(paints,2);
+ assert.equal(queries,2);
+ state.clear();
+}
 async function check(){
+ await checkIntel();
+ await checkFocus();
  let shelf=boot();
  assert.equal(shelf.mode(),'direct');
  for(const [arch,model,automatic] of [
@@ -126,6 +213,6 @@ async function check(){
  assert.match(home,/poster/);
  assert.doesNotMatch(home,/static|discovered|dynamic|untrusted/);
  assert.deepEqual(coverCalls,[[xbox.productId,undefined]]);
- console.log('OK · mixed launch history, pagination, device reload, removal, local additions, cloud clear');
+ console.log('OK · Intel controls, stream diagnostics, focus, history, pagination, reload, local additions, clear');
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

@@ -61,6 +61,70 @@ class StreamTests(unittest.TestCase):
                      [*self.argv, "--", "https://example.org"]):
             self.assertEqual(stream.tune(argv), argv)
 
+    def intel(self):
+        self.machine.return_value.machine = "x86_64"
+        self.enterContext(patch("stream_session.PROFILES", stream.cloud_boost.PROFILES))
+        self.enterContext(patch.object(stream.hardware, "intel_compact", return_value=True))
+        self.intel_render = self.enterContext(patch.object(stream.hardware, "intel_render",
+                                                           return_value=Path("/dev/dri/renderD129")))
+        self.va = self.enterContext(patch.object(stream.hardware, "intel_h264", return_value=True))
+
+    def test_intel_activation_is_scoped_idempotent_and_respects_decoder_overrides(self):
+        self.intel()
+        feature = "AcceleratedVideoDecodeLinuxGL"
+        result = stream.tune(self.argv)
+        key, = [s for s in result if s.startswith("--enable-features=")]
+        self.assertIn(feature, key)
+        self.assertIn("DefaultEnableGpuRasterization", key)
+        self.assertIn("--enable-zero-copy", result)
+        self.assertEqual(stream.tune(result), result)
+        self.va.assert_called_once_with(self.intel_render.return_value, background=True)
+        self.assertEqual(result[-2:], self.argv[-2:])
+        self.assertFalse(any(s in result for s in ("--ignore-gpu-blocklist", "--no-sandbox",
+                                                    "--disable-gpu-driver-bug-workaround")))
+        for flag in ("--disable-features="+feature, "--disable-accelerated-video-decode"):
+            argv = [*self.argv[:-3], flag, *self.argv[-2:]]
+            self.assertFalse(any(feature in s for s in stream.tune(argv) if s.startswith("--enable-features=")))
+        self.va.assert_called_once()
+        for name in ("DRI_PRIME", "LIBVA_DRIVER_NAME", "LIBVA_DRIVERS_PATH"):
+            with patch.dict(os.environ, {name:"custom"}):
+                self.assertEqual(stream.tune(self.argv), self.argv)
+        for profile in (self.argv[1]+"-compat", "--user-data-dir=/other"):
+            argv = [self.argv[0], profile, *self.argv[2:]]
+            self.assertEqual(stream.tune(argv), argv)
+        for supported in (False, None):
+            self.va.return_value = supported
+            self.assertNotIn(feature, " ".join(stream.tune(self.argv)))
+        self.intel_render.return_value = None
+        self.assertEqual(stream.tune(self.argv), self.argv)
+
+    def test_intel_tmpfs_is_private_bounded_and_independent_of_pi_boost(self):
+        self.intel()
+        runtime = stream.RUN/"user/1000"
+        runtime.mkdir(mode=0o700,parents=True)
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n")
+        self.enterContext(patch.object(stream.shutil, "disk_usage", return_value=SimpleNamespace(free=2**30)))
+        argv = [*self.argv[:-2],"--disable-background-mode",*self.argv[-2:]]
+        for kb, mb in ((5000000,32),(3000000,16),(1500000,0)):
+            stream.MEMINFO.write_text(f"MemAvailable: {kb} kB\n")
+            args = stream.tune(argv)
+            self.assertEqual([x for x in args if x.startswith("--disk-cache-size=")],
+                             [f"--disk-cache-size={mb*1024**2}"] if mb else [])
+            env = stream.mesa_environment(args)
+            self.assertIsNone(env)  # Keep the Intel shader cache warm across launches.
+            with ExitStack() as stack:
+                scoped, _, scratch = stream.private_caches(args,env,stack)
+                self.assertEqual(scratch is not None, bool(mb))
+                self.assertIn(argv[1], scoped)
+                if mb:
+                    folder = Path(next(x.split("=",1)[1] for x in scoped if x.startswith("--disk-cache-dir=")))
+                    self.assertTrue(folder.is_dir() and folder.name.startswith("session-"))
+            if mb:
+                self.assertFalse(folder.exists())
+        stream.MEMINFO.write_text("MemAvailable: 6000000 kB\n")
+        stream.MOUNTS.write_text(f"1 0 0:1 / {stream.RUN} rw - tmpfs tmpfs rw\n2 0 0:1 / {runtime} rw - tmpfs tmpfs rw\n")
+        self.assertFalse(any(x.startswith("--disk-cache-") for x in stream.tune(argv)))
+
     def test_temporary_cache_only_with_consent_private_tmpfs_and_headroom(self):
         user = stream.RUN/"user/1000"
         user.mkdir(mode=0o700,parents=True)

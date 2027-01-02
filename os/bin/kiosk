@@ -6,9 +6,12 @@ xset s off
 xsetroot -solid '#070b13'
 # The firmware splash may disappear during KMS handover. Put the ZOCKO
 # still back as soon as X is ready, without waiting for audio or Bluetooth.
-if [ ! -e /etc/pi5 ]; then
-  timeout -s KILL 3 feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png </dev/null &
+if read -r elapsed rest </proc/uptime; then
+  # Record the first X11 request only. A kiosk respawn must not replace
+  # this measurement. It does not include firmware or TV display latency.
+  ( set -C; printf '%s\n' "$elapsed" >"$XDG_RUNTIME_DIR/zocko-logo-requested" ) 2>/dev/null || :
 fi
+timeout -s KILL 3 feh --no-fehbg --image-bg '#070b13' --bg-max /usr/share/zocko/splash.png </dev/null &
 unclutter-xfixes --start-hidden --timeout 3 --hide-on-touch &
 mkdir -p ZOCKO/Downloads ZOCKO/ROMs .config/zocko .config/retroarch .local/share .cache Downloads
 # The writable home library is always in ZOCKODATA. Advertise the

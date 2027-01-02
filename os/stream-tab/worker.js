@@ -137,7 +137,13 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if(playing&&Array.isArray(health)&&health.length>=6&&health.length<=9){
       const min=[0,0,0,1,1,0,health.length>=8?-1:0,health.length===9?0:1,0];
       if([4000,1000,2000,8192,8192,240,4000,5,10000].slice(0,health.length).every((max,i)=>
-         Number.isInteger(health[i])&&health[i]>=min[i]&&health[i]<=max))report.networkHealth=health;
+         Number.isInteger(health[i])&&health[i]>=min[i]&&health[i]<=max)){
+        report.networkHealth=health;
+        const decoder=message.decoder;
+        if(Array.isArray(decoder)&&decoder.length===2&&Number.isInteger(decoder[0])&&
+           decoder[0]>=0&&decoder[0]<=10&&Number.isInteger(decoder[1])&&decoder[1]>=0&&
+           decoder[1]<=2&&(decoder[0]||decoder[1]))report.decoder=decoder;
+      }
     }
     const delay=message.displayDelay,peak=message.displayPeak;
     if(playing&&Number.isInteger(delay)&&delay>=0&&delay<=4000){

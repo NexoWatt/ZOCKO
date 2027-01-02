@@ -1,4 +1,4 @@
-"""Use the Pi 5's V3D compositor for ZOCKO's isolated streaming window."""
+"""Per-window Chromium settings for Pi 5 V3D and compact Intel PCs."""
 import os
 from pathlib import Path
 import secrets
@@ -8,6 +8,7 @@ import time
 
 import boost
 import cloud_boost
+import hardware
 
 
 DRM = Path("/sys/class/drm")
@@ -23,9 +24,11 @@ def _private(path):
             and not info.st_mode & 0o077)
 
 
-def cache_flags(flags):
+def cache_flags(flags, *, intel=False):
     """Keep only disposable browser cache in private tmpfs. Never move a login."""
-    if not (boost.ENABLED.is_file() and cloud_boost.ENABLED.is_file()):
+    # Intel has a separate, reversible browser setting. It does not change
+    # the system-wide CPU policy or depend on the Pi's boost files.
+    if not intel and not (boost.ENABLED.is_file() and cloud_boost.ENABLED.is_file()):
         return []
     if any(arg.partition("=")[0] in ("--disk-cache-dir", "--disk-cache-size",
                                      "--disable-cache", "--type") for arg in flags):
@@ -39,7 +42,7 @@ def cache_flags(flags):
 
     try:
         runtime = RUN / "user/1000"
-        if not _private(runtime):
+        if not _private(runtime) or (intel and not _scratch_mount(runtime)):
             return []
         with MOUNTS.open() as mounts:
             if not any(row.split()[4] == str(RUN) and " - tmpfs " in row for row in mounts):
@@ -61,8 +64,8 @@ def cache_flags(flags):
 
 
 def mesa_environment(argv):
-    """Keep transient V3D shaders off the SD card in a private per-service cache."""
-    if (not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
+    """Keep transient V3D shaders off the SD card. Reuse normal Intel shader caches."""
+    if (os.uname().machine != "aarch64" or not argv or argv[0] not in ("/usr/bin/chromium", "/usr/bin/chromium-browser")
             or len(argv) < 6 or argv[-2] != "--" or not argv[-1].startswith("https://")
             or any(key.startswith(("MESA_SHADER_CACHE_", "MESA_DISK_CACHE_"))
                    for key in os.environ)):
@@ -229,8 +232,20 @@ def tune(argv):
                                    "--disable-gpu-memory-buffer-compositor-resources",
                                    "--use-gl", "--use-angle") for s in flags):
         return args
+    intel = False
+    render = None
     if not _v3d_available():
-        return args
+        # A browser with the wrong profile, an external launcher or a second
+        # GPU must never inherit Intel decoder/compositor options.
+        import stream_session
+        profile = stream_session._profile(args, require_class=True)
+        if (profile is None or profile.name == "zocko-luna-compat" or
+                os.geteuid() != cloud_boost.USER or not hardware.intel_compact() or
+                any(os.getenv(key) for key in ("DRI_PRIME", "LIBVA_DRIVER_NAME", "LIBVA_DRIVERS_PATH")) or
+                any(s.partition("=")[0] in ("--guest", "--incognito", "--disable-extensions") for s in flags)):
+            return args
+        intel = True
+        render = hardware.intel_render()
 
     # Chromium 159 on Alpine. DefaultEnableGpuRasterization still consults
     # Chromium's GPU blocklist. The force-rasterization switch bypasses it.
@@ -242,8 +257,17 @@ def tune(argv):
     selected = {name.strip().lstrip("*").split("<")[0].split(":")[0]
                 for s in flags if s.startswith(("--enable-features=", "--disable-features="))
                 for name in s.partition("=")[2].split(",")}
-    extra = [name for name in ("DefaultEnableGpuRasterization", "SharedImageStubHighPriority")
-             if name not in selected]
+    wanted = []
+    if not intel or render:
+        wanted.extend(("DefaultEnableGpuRasterization", "SharedImageStubHighPriority"))
+    if (render and "AcceleratedVideoDecodeLinuxGL" not in selected and
+            not any(s.partition("=")[0] in ("--disable-accelerated-video-decode",
+                                            "--disable-accelerated-video-decode-for-webrtc")
+                    for s in flags) and hardware.intel_h264(render, background=True)):
+        # Leave Chromium's codec selection, sandbox, GPU blocklist and
+        # driver workarounds intact. A successful probe is not a live FPS test.
+        wanted.append("AcceleratedVideoDecodeLinuxGL")
+    extra = [name for name in wanted if name not in selected]
     if extra:
         if enabled:
             i = flags.index(enabled[0])
@@ -254,7 +278,8 @@ def tune(argv):
 
     # Chromium checks scanout support before allocating compositor tiles.
     # Zero-copy covers tiles rasterized on the CPU with GPU compositing.
-    for switch in ("--enable-gpu-memory-buffer-compositor-resources", "--enable-zero-copy"):
-        if switch not in flags:
-            flags.append(switch)
-    return [args[0], *flags, *cache_flags(flags), *args[-2:]]
+    if not intel or render:
+        for switch in ("--enable-gpu-memory-buffer-compositor-resources", "--enable-zero-copy"):
+            if switch not in flags:
+                flags.append(switch)
+    return [args[0], *flags, *cache_flags(flags, intel=intel), *args[-2:]]

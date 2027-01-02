@@ -37,7 +37,7 @@ BUNDLED_SOURCES = REMOTE_SOURCES | {"libqrencode", "libseccomp"}
 NOTICES = set("""aom font-alias font-cursor-misc font-misc-misc libarchive libmd libmodplug
 libxcvt libxkbcommon rav1e tzdata webrtc-audio-processing-1 xauth xdpyinfo xz fdk-aac
 linux-firmware sof-firmware bluez py3-dbus busybox retroarch mednafen mednaffe ppsspp dolphin-emu
-intel-gmmlib intel-media-driver libva-intel-driver mesa-demos vulkan-tools""".split()) | BUNDLED_SOURCES
+intel-gmmlib intel-media-driver libva-intel-driver libva-utils mesa-demos vulkan-tools""".split()) | BUNDLED_SOURCES
 
 
 def grub_from_apt():

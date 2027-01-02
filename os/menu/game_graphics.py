@@ -274,6 +274,13 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     limited = not accelerated or cores < 4 or ram < 3072 or ram < required
     if retro_target and (low or gl_fallback or (pi5 and not re.search(r"\bV3D[V]?\b", gpu + " " + (d.get("renderer") or ""), re.I))):
         limited = True
+    # Automatic launch sizing reacts to current resource pressure on both
+    # architectures. Keep a user's explicit quality selection and HDMI mode.
+    pressure = mode == "auto" and backend in RESOLUTION_BACKENDS and (
+        (d.get("cpuTemp") or 0) >= 70 or
+        (d.get("ramAvailable") is not None and d["ramAvailable"] < 1024))
+    if pressure:
+        limited = True
     if mini and backend not in ("ppsspp", retro.N64, "melonds", "desmume"):
         limited = True
     if backend == "flycast" and arm:
@@ -303,9 +310,14 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
                    and backend in RESOLUTION_BACKENDS)
     if mode == "auto" and (arm or docked_game):
         max_width = 1280
+    if pressure and low:
+        max_width = min(max_width, 960)
     factor = min(1.0, max_width / width, max_width * 0.75 / height)
     w, h = (int(edge * factor) // 2 * 2 for edge in (width, height))
     fps = min(refresh, (30 if arm or limited else 120, 60, 120)[level])
+    if pressure:
+        # Keep an integer number of display intervals per frame for 50/60 Hz.
+        fps = max(1, refresh // max(1, (refresh + 29) // 30))
     scale = min((1, 2, 4)[level], max(1, round(height / (272 if backend == "ppsspp" else 528))))
     size = f"{w} × {h}"
     sync = ("VSync nach Spiel, Standard aus", "VSync nach Spiel, Standard an", "VSync an")[level]
@@ -363,6 +375,8 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
         note += " Wenig freier RAM oder hohe CPU-Temperatur beim Start."
     if required and ram and ram < required:
         note += f" Steam nennt mindestens {required} MiB RAM. Grafikoptionen ersetzen keinen Speicher."
+    if pressure:
+        note += " Automatisch reduziert wegen CPU-Temperatur oder knappem Arbeitsspeicher."
     if arm and key.startswith("steam:"):
         note += " FEX und ARM64-Proton setzen einen kompatiblen Titel voraus."
     display = f"{width} × {height} · {refresh} Hz" if screen else "Bildschirm unbekannt · Ziel bis 1280 × 720"
@@ -389,10 +403,134 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     return profile
 
 
+# The master boost switch, thermal cut-out and rollback remain in boost.Controller.
+# These options can only narrow an existing lease or limit a local game's FPS.
+PLAY = Path.home() / ".config/zocko/play-profiles.json"
+GODOT = ("native:aschorbit", "native:zg-aschorbit-free", "native:zg-kardyron")
+HUD = ("native:kipu", *GODOT)
+SCOPES = ("system", "cpu", "off")
+
+
+def _play_key(value):
+    key = _key(value)
+    return key if key and key.startswith(("native:", "rom:", "pack:")) else None
+
+
+def _valid_play(key, value):
+    return (key and key == _play_key(key) and type(value) is dict and
+            set(value) == {"scope", "limit", "meter"} and value["scope"] in SCOPES and
+            type(value["limit"]) is int and value["limit"] in ((0, 30, 60) if key in GODOT else (0,)) and
+            (value["meter"] is None or key in HUD and type(value["meter"]) is bool))
+
+
+def _play(key, change=None):
+    default = dict(scope="system", limit=0, meter=None)
+    with LOCK:
+        try:
+            settings = json.loads(_read(PLAY, 256 * 1024))
+        except FileNotFoundError:
+            settings = {}
+        if (type(settings) is not dict or len(settings) > 1024 or
+                not all(_valid_play(k, v) for k, v in settings.items())):
+            raise ValueError
+        row = settings.get(key, default)
+        if change is not None:
+            row = dict(row, **change)
+            if not _valid_play(key, row):
+                raise ValueError
+            if row == default:
+                settings.pop(key, None)
+            else:
+                settings[key] = row
+            if len(settings) > 1024:
+                raise ValueError
+            _write(PLAY, json.dumps(settings, sort_keys=True).encode())
+        return row
+
+
+def _play_request(data):
+    key = _play_key(data.get("id"))
+    if not key:
+        return {"ok": False}
+    change = {k:v for k,v in data.items() if k not in ("action", "id")}
+    if change and (len(change) != 1 or not set(change) <= {"scope", "limit", "meter"}):
+        return {"ok": False}
+    try:
+        row = _play(key, change or None)
+        return dict(ok=True, canLimit=key in GODOT, canMeter=key in HUD, **row)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return dict(ok=False, error="Das Spielprofil ist nicht verfügbar.")
+
+
+def restrict_boost(record, runtime):
+    """Send only a restriction and the kernel start tick to the X11 monitor."""
+    key = _play_key(record.game)
+    if not key or record.kind != "local" or not record.pid or not record.start:
+        return
+    scope = _play(key)["scope"]
+    if scope != "system":
+        _write(runtime / f"zocko-lease-{record.pid}-{record.start}", scope.encode("ascii"))
+
+
+def play_options(argv, env, game_id, verified):
+    """Only post-verification game parameters. No X11 modesets or arbitrary options."""
+    if not verified or not argv or not env or os.getuid() != 1000 or os.geteuid() != 1000:
+        return argv, env
+    title = env.get("ZOCKO_GAME_ID")
+    if title is None:
+        title = "kipu" if env.get("SDL_APP_ID") == "ZockoKipu" else "aschorbit" if Path(argv[0]).name == "ASCHORBIT" else None
+    key = {"kipu":"native:kipu", "aschorbit":"native:aschorbit",
+           "aschorbit-free":"native:zg-aschorbit-free", "kardyron":"native:zg-kardyron"}.get(title)
+    if not key:
+        return argv, env
+    row = _play(key)
+    if row["meter"] is not None:
+        env = {k:v for k,v in env.items() if not k.startswith("GALLIUM_HUD")}
+        if row["meter"]:
+            env.update(GALLIUM_HUD="simple,fps,frametime,cpu", GALLIUM_HUD_PERIOD="0.5")
+    if key in GODOT and "--" in argv and "--rendering-method" in argv and "--max-fps" not in argv:
+        # Keep Godot switches before the separator and preserve every game argument.
+        limit = row["limit"]
+        if not limit and row["scope"] == "off":
+            limit = 30
+        if limit:
+            index = argv.index("--")
+            argv = [*argv[:index], "--max-fps", str(limit), *argv[index:]]
+    return argv, env
+
+
+def _live(data):
+    if set(data) != {"action", "id"} or type(data["id"]) is not str or not re.fullmatch("[a-f0-9]{32}|internal", data["id"]):
+        return {"ok": False}
+    result = dict(ok=True, cpu=hardware._temperature(), available=hardware._memory()[1], fps=None)
+    if data["id"] == "internal" or os.uname().machine != "aarch64":
+        return result
+    try:
+        import time
+        import game_sessions
+        import zge_live
+        with game_sessions.LOCK:
+            own = next((s for s,t in game_sessions._tokens.items() if t == data["id"] and s.kind == "local"), None)
+        if own and own.pid and game_sessions._process(own.pid) == (own.pid, own.start):
+            row = json.loads(_read(zge_live.LIVE, 4096))
+            if (type(row) is dict and row.get("state") == "active" and
+                    (row.get("pid"), row.get("start")) == (own.pid, own.start) and
+                    type(row.get("updated")) in (int,float) and 0 <= time.monotonic()-row["updated"] <= 2.5 and
+                    type(row.get("fps")) in (int,float) and 0 < row["fps"] < 1000):
+                result["fps"] = row["fps"]
+    except (ImportError, OSError, RuntimeError, ValueError):
+        pass
+    return result
+
+
 def request(data):
     """Only a catalogue key, optional emulator tag and enumerated mode cross the API."""
     if type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
+    if data.get("action") == "graphics-play":
+        return _play_request(data)
+    if data.get("action") == "graphics-live":
+        return _live(data)
     if data.get("action") in ("graphics-pro-status", "graphics-pro-set"):
         import premium_graphics
         return premium_graphics.request(data)

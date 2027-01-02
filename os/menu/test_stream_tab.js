@@ -172,6 +172,20 @@ async function test(){
    dispatch(new CustomEvent(JSON.stringify(networkHealth)));sample();
    assert.deepEqual(events.at(-1),{...confirmed,networkHealth});
  }
+ const decoders=[[0,1],[1,2],[2,1],[7,0],[10,2]];
+ const badDecoders=[[],[1],[1,2,0],[0,0],[true,1],[1,false],['private',1],[1,'2'],
+   [-1,0],[11,2],[1,3],[1,-1],[1.5,1],[1,0.5],[[1],1]];
+ for(const decoder of decoders)for(const networkHealth of [values,...validHealth]){
+   dispatch(new CustomEvent(JSON.stringify([...networkHealth,decoder])));sample();
+   assert.deepEqual(events.at(-1),{...confirmed,networkHealth,decoder});
+ }
+ for(const decoder of badDecoders){
+   dispatch(new CustomEvent(JSON.stringify([...values,decoder])));sample();
+   assert.deepEqual(events.at(-1),confirmed);
+ }
+ dispatch(new CustomEvent(JSON.stringify([...values,[1,2]])));
+ location.pathname='/play/games/new';sample();
+ assert.deepEqual(events.at(-1),confirmed); // Same player, new game.
  sample();assert.deepEqual(events.at(-1),confirmed); // Never replay a previous sample.
  dispatch(new CustomEvent(raw));document.hidden=true;sample();
  document.hidden=false;sample();sample();assert.deepEqual(events.at(-1),confirmed);
@@ -249,6 +263,16 @@ async function test(){
  report({...measured,secret:'private'});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth:values});
  for(const networkHealth of validHealth){
    report({...confirmed,networkHealth});assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth});
+ }
+ for(const decoder of decoders){
+   report({...measured,decoder});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth:values,decoder});
+   report({...confirmed,decoder});assert.deepEqual(events.at(-1),{video:[57,5],playing:original});
+   report({...measured,decoder,live:false});assert.deepEqual(events.at(-1),{video:[57,5]});
+ }
+ for(const decoder of [...badDecoders,null,'private',{},new Array(2)]){
+   report({...measured,decoder});
+   assert.deepEqual(events.at(-1),{video:[57,5],playing:original,networkHealth:values});
  }
  for(const displayDelay of [0,20,4000]){
    report({...confirmed,displayDelay});

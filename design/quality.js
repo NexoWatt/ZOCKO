@@ -17,12 +17,19 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    const low=s.powerSave||(s.battery>=0&&s.battery<=15&&!s.charging)||s.thermal>=3;
    const high=(p.ramMiB>=8192&&p.refresh>60&&(s.thermal??-1)<2);
    const mode=chosen==='auto'?(low?'eco':high?'performance':'balanced'):modes[chosen]?chosen:'balanced';
-   return {mode,metrics:global.metrics===true,limit:{eco:30,balanced:60,performance:120}[mode]};
+   const automatic=chosen==='auto'&&host()==='linux';
+   let limit={eco:30,balanced:60,performance:120}[mode];
+   if(automatic&&Number.isFinite(p.refresh)&&p.refresh>=24&&p.refresh<=360){
+     const hz=Math.round(p.refresh);
+     limit=hz/Math.ceil(hz/limit);
+   }
+   return {mode,automatic,metrics:global.metrics===true,limit};
  }
  function begin(id){playing=id;sample=null}
  function record(fps,p95){
    if(!playing||![fps,p95].every(Number.isFinite)||fps<0||fps>500||p95<0)return;
-      if(!sample)sample={n:0,sum:0,worst:0};
+   if(!sample)sample={n:0,sum:0,worst:0};
+   sample.last={fps,p95};
    sample.n++;sample.sum+=fps;sample.worst=Math.max(sample.worst,p95);
  }
  function end(){
@@ -153,7 +160,10 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    if(internal)actions.push(['quality:setmode:'+a.id,'Profil · '+(modes[v.mode]||'Gerätestandard')]);
    if(cap.local&&cap.cloud)actions.push(['quality:route:'+a.id,'Bevorzugt · '+(routes[v.route]||routes.auto)]);
    actions.push(['quality:rate:'+a.id,'Test eintragen'],['quality:list','Alle Spiele'],['dismiss','Schließen']);
-   dialog(a.name,check?.note||'Automatik bevorzugt lokal spielbare Titel. Ein Cloud-Link belegt weder Lizenz noch Kompatibilität. Messungen gelten nur für das integrierte Spiel.',actions,
+   const facts=window.ZGameFacts?.(a);
+   const note=check?.note||'Automatik bevorzugt lokal spielbare Titel. Ein Cloud-Link belegt weder Lizenz noch Kompatibilität. Messungen gelten nur für das integrierte Spiel.';
+   const detail=[facts?.description,!note.includes('Steam-Minimum')&&facts?.need].filter(x=>x&&!note.includes(x)).join(' · ');
+   dialog(a.name,[detail,note].filter(Boolean).join(' '),actions,
      factsHTML(info)+(gpu?'<div id="game-gpu" hidden></div>':''));
    if(gpu)window.zockoGameGPU();
  }
@@ -216,5 +226,5 @@ window.ZQuality=({host,hub,android,get,all,dialog,read,write,btn,esc,show,close,
    return title(a);
  }
 
- return {settings,preferred,action,overview,record,begin,end,probeResult,host,isGame,label,readiness,caption};
+ return {settings,preferred,action,overview,record,begin,end,lastSample:id=>playing===id?sample?.last:null,probeResult,host,isGame,label,readiness,caption};
 };

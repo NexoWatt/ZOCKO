@@ -374,7 +374,46 @@ def check_arm_library(page, tap, data, calls):
     print('OK · Pi home shortcut, Steam-only collection, new and removed installs, keyboard and touch launches')
 
 
-def test(browser, pc):
+def check_intel_stream(page, tap, live, launches, display_calls):
+    """Simulated AK1. Keep the stream, Intel and TV settings independent."""
+    live.update(networkHealth=dict(luna=[4,0,6,1280,720,60,8,1,25],xbox=[4,0,7,1920,1080,30,9,1,38]),
+                decoder=dict(luna=[1,2],xbox=[2,1]),intelVideo=dict(luna=True),
+                playback=dict(luna=[60,0],xbox=[30,1]))
+    popup=page.locator('#popup')
+    tap('page:2','body')
+    tap('cloud:0','main')
+    tap('cloud:buffer','main')
+    expect(popup).to_contain_text('✓ Direkt')
+    expect(popup).to_contain_text('Standard 720p · Ziel 60 FPS')
+    expect(popup).to_contain_text('Empfangen 1280 × 720 · 60 FPS')
+    check_tv_dialog(page,'Stream einstellen')
+    tap('cloud:buffer-video')
+    expect(popup).to_contain_text('✓ 720p bevorzugen')
+    expect(popup).to_contain_text('✓ Intel-Optimierung · Automatisch')
+    check_tv_dialog(page,'Spielvideo')
+    tap('cloud:buffer-intel-off')
+    expect(popup).to_contain_text('✓ Intel-Optimierung · Aus')
+    tap('cloud:buffer-video-native')
+    expect(popup).to_contain_text('Spielvideo · Anbieter')
+    assert not display_calls
+    tap('cloud:buffer-details')
+    expect(popup).to_contain_text('Ausgabe 3840 × 2160 · ca. 30 Hz')
+    expect(popup).to_contain_text('Decoder VA-API · energieeffizient laut Browser')
+    expect(popup).to_contain_text('Decoder FFmpeg · laut Browser nicht energieeffizient')
+    expect(popup).to_contain_text('Intel-Videoeinheit im Cloud-Browser aktiv')
+    expect(popup.locator('[data-action^="os:hdmi-"]')).to_have_count(0)
+    assert display_calls==[dict(action='display-mode')]
+    check_tv_dialog(page,'Messwerte & Tests')
+    tap('cloud:buffer')
+    tap('dismiss')
+    tap('cloud:luna-check','main')
+    with page.expect_response('**/api/launch'):
+        tap('cloud:luna')
+    assert launches[-1]==dict(id='screen:stock:native:direct:luna')
+    print('OK · AK1 stream preferences, Intel opt-out, display and decoder reports')
+
+
+def test(browser, pc, *, intel=False):
     page=browser.new_page(viewport=dict(width=800,height=480),has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
     errors, requests=[], []
@@ -382,6 +421,7 @@ def test(browser, pc):
     game=dict(id='mrrescue',name='Mr. Rescue',installed=False,source='PortMaster',detail='LÖVE',available=True,mb=320)
     steam=dict(id='app_steam',name='Steam',available=True,native=False)
     device=dict(arch='x86_64' if pc else 'arm64',model='Steam Deck' if pc else 'Raspberry Pi 5',ramMiB=3900,freeMB=20)
+    if intel:device.update(model='ZOCKO PC',intelCompact=True)
     data=dict(platform='linux',hardware=device,apps=[steam],games=[],localTitles=[])
     arm=dict(pagesize=16384,ready=False,canInstall=False,fex=False,proton=False,message='16 KiB · <img src=x>')
     job=dict(busy=False,failed=False,message='',job='',free=14,minimum=10)
@@ -417,7 +457,8 @@ def test(browser, pc):
                     return route.fulfill(json=dict(ok=True,state='testing',seconds=12,id='abc',previous='3840 × 2160 · 30 Hz',target=target))
                 return route.fulfill(json=dict(ok=True,state='available',previous='3840 × 2160 · 30 Hz',targets={'1080p':60,'720p':59.94}))
             if action=='display-mode':
-                assert not pc and body==dict(action='display-mode')
+                assert (not pc or intel) and body==dict(action='display-mode')
+                hdmi_calls.append(body)
                 return route.fulfill(json=dict(ok=True,display=dict(width=3840,height=2160,hz=30)))
             if action=='stream-library':return route.fulfill(json=dict(ok=True,**live))
             if action=='sessions':
@@ -515,6 +556,11 @@ def test(browser, pc):
     page.goto(URL)
     def tap(key,root='#popup'):
         page.locator(root+' [data-action="'+key+'"]').first.tap()
+    if intel:
+        check_intel_stream(page,tap,live,steam_calls,hdmi_calls)
+        assert not errors,errors
+        page.close()
+        return
     check_boost(page,tap,pc,boost_calls,boost)
     closed_calls=list(boost_calls)
     if pc:
@@ -1086,6 +1132,7 @@ def test(browser, pc):
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv('ZOCKO_CHROMIUM'))
+    test(browser,True,intel=True)
     for pc in (True,False):test(browser,pc)
     browser.close()
     print('OK · boost, LAN/WLAN, speed test consent, local games, ARM gates, Steam, requirements, Windows, installed ports')

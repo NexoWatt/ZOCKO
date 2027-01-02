@@ -81,6 +81,29 @@ class PlayerSlotsTests(unittest.TestCase):
                 ps.assign(two["id"],1)
             self.assertEqual(ps.snapshot()[0]["id"],two["id"])
 
+    def test_radio_returns_on_another_event_mid_scan_without_an_empty_cached_seat(self):
+        devices = self.root / "dev"
+        devices.mkdir()
+        address = "01:02:03:04:05:06"
+        self.add(7, bus=5, serial=address)
+        with mock.patch.object(ps, "DEV", devices), mock.patch.object(ps.time, "monotonic", return_value=100):
+            one, = ps.snapshot()
+            (self.sys / "event7").rename(self.root / "gone")
+            os.utime(devices,(1,1))
+            scan = ps._scan
+            def reappear():
+                rows = list(scan())
+                if not rows:
+                    self.add(2, bus=5, serial=address)
+                    os.utime(devices,(2,2))
+                return rows
+            with mock.patch.object(ps,"_scan",side_effect=reappear) as probe:
+                restored, = ps.snapshot(refresh=True)
+                self.assertEqual((restored["id"],restored["slot"],restored["path"]),
+                                 (one["id"],1,str(devices/"event2")))
+                self.assertEqual(ps.snapshot(), [restored])
+                self.assertEqual(probe.call_count, 2)
+
     def test_genuine_wii_and_virtual_joycon_without_auxiliary_nodes(self):
         self.add(1, vendor=0x057e, product=0x2006)
         self.add(2, vendor=0x057e, product=0x2007)

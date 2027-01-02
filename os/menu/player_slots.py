@@ -454,8 +454,17 @@ def _stamp():
 
 def _refresh(choice=None, automatic=False):
     global _cache, _expires, _cache_generation
+    before = _stamp()
     _cache = _update(choice, automatic)
     _cache_generation = _stamp()
+    # A radio controller can remove an event node and reconnect on a new
+    # one *during* discovery. Never tag that old inventory with the new
+    # generation. Ignore our own atomic history writes. Re-read exactly
+    # once without reapplying a manual assignment or a reset.
+    if before and _cache_generation and before[:-1] != _cache_generation[:-1]:
+        _cache = _update()
+        # Leave the pre-retry stamp intact. A further hotplug during the
+        # second scan must invalidate the cache at the very next read.
     _expires = time.monotonic() + .3
 
 

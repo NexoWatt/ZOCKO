@@ -109,13 +109,21 @@ def _video_extension(token, argv):
         return None
     arch = os.uname().machine
     if ((arch == "aarch64" and boost.pi5()) or
-            (arch == "x86_64" and hardware._model(arch) in ("Steam Deck LCD", "Steam Deck OLED"))):
+            (arch == "x86_64" and (hardware._model(arch) in ("Steam Deck LCD", "Steam Deck OLED")
+                                    or hardware.intel_compact()))):
         return helper
     return None
 
 
 def prepare(token, build):
     """Return None after activating an existing tab, or argv for the first window."""
+    # Independent choices: Intel browser tuning, provider resolution, WebRTC
+    # buffer. None of the prefixes belongs to the provider or its session key.
+    stock = token.startswith("stock:")
+    if stock:
+        if os.uname().machine != "x86_64" or not hardware.intel_compact():
+            raise ValueError("Die Intel-Optimierung ist auf diesem Gerät nicht verfügbar.")
+        token = token.removeprefix("stock:")
     native = token.startswith("native:")
     if native:
         token = token.removeprefix("native:")
@@ -221,4 +229,4 @@ def prepare(token, build):
     # Do not keep an empty provider profile resident for background apps.
     # An explicit download helper window may still outlive the stream.
     args = [*argv[:2], "--disable-background-mode", *argv[2:]]
-    return args if compat else stream_performance.tune(args)
+    return args if compat or stock else stream_performance.tune(args)

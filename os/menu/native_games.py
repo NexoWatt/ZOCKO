@@ -422,11 +422,41 @@ def _running(game, target):
     return False
 
 
+def _eligible(entry, allow_download):
+    """Only newer production offers for an already installed, playable title."""
+    if not (entry.get("source")=="ZOCKO" and entry.get("installed") and entry.get("updateAvailable")
+            and entry.get("available") and entry.get("packageAvailable") and not entry.get("reason")
+            and entry.get("entitled", True) is True and not entry.get("developerRequired")
+            and entry.get("channel","release")=="release"):
+        return False
+    mode=entry.get("sourceMode")
+    if mode not in ("cloud","local","usb","package"):
+        return False
+    if mode=="cloud" and (not allow_download or entry.get("premiumRequired")):
+        return False
+    if mode=="package" and not re.fullmatch(r"[a-f0-9]{64}",entry.get("packageToken") or ""):
+        return False
+    try:
+        old, new = entry["installedVersion"], entry["version"]
+        return (all(re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,6}){2}", v) for v in (old,new))
+                and studio_games.number(new)>studio_games.number(old))
+    except (ValueError,TypeError,KeyError):
+        return False
+
+
 def request(data):
     if type(data) is not dict or os.getuid() != 1000 or os.geteuid() != 1000:
         return {"ok": False}
     action, key = data.get("action"), data.get("id")
-    if action in ("native-status", "native-cancel"):
+    if action=="native-update-next":
+        if data not in ({"action":"native-update-next","confirm":"local"},
+                        {"action":"native-update-next","confirm":"online"}):
+            return {"ok":False}
+        import game_sessions
+        state=game_sessions.request({"action":"sessions"})
+        if not state.get("ok") or state.get("sessions")!=[]:
+            return {"ok":False,"error":"Spiel oder Browser aktiv. Aktualisierung zurückgestellt."}
+    elif action in ("native-status", "native-cancel"):
         if set(data) != {"action"}:
             return {"ok": False}
     elif type(key) is not str or not (key in GAMES or studio_games.SLUG.fullmatch(key)):
@@ -454,7 +484,7 @@ def request(data):
         free = shutil.disk_usage(HOME).free // MIB
         ready = os.access(APK, os.X_OK) and any(KEYS.glob("*.pub"))
         with _lock:
-            return _dispatch(action, key, arch, base, free, ready, data.get("confirm") == "download", data.get("token"))
+            return _dispatch(action, key, arch, base, free, ready, data.get("confirm") in ("download","online"), data.get("token"))
     except (OSError, RuntimeError):
         return {"ok": False, "error": "Ungültiger Spieleordner."}
 
@@ -537,6 +567,16 @@ def _dispatch(action, key, arch, base, free, ready, download=False, token=None):
         return result()
     if _state["busy"]:
         return result("Bitte den laufenden Vorgang abwarten.")
+    if action=="native-update-next":
+        # Keep eligibility, source, receipt and installation under one lock.
+        # Neither the UI nor the stick can supply a target path or version.
+        entry=next((g for g in games if _eligible(g,download)),None)
+        if entry is None:
+            return {"ok":True,"started":False,"pending":sum(1 for g in games if g.get("updateAvailable"))}
+        key=entry["id"]
+        token=entry.get("packageToken")
+        download=entry.get("sourceMode")=="cloud"
+        action="native-install"
     if key not in catalogue:
         return result(studio_games.CHANGED)
     game, target = catalogue[key], base / key

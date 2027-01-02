@@ -1,9 +1,26 @@
 /* JETSTROM · standalone lane flyer. Only the active flight holds a RAF. */
 (() => {
   'use strict';
+  // Change only the backing store. Physics, input and HDMI use the original coordinates and timing.
+  function autoScale(){
+    let level=0, slow=0, stable=0;
+    return {
+      get ratio(){return [1,.85,.7,.6][level]},
+      reset(full=false){slow=stable=0;if(full)level=0},
+      observe(fps,p95,target){
+        const before=level;
+        slow=fps<target*.88||p95>1700/target?slow+1:0;
+        stable=fps>=target*.97&&p95<1200/target?stable+1:0;
+        if(slow>=2){level=Math.min(3,level+1);slow=0}
+        if(stable>=6){level=Math.max(0,level-1);stable=0}
+        return before!==level;
+      }
+    };
+  }
   window.jetStart = function (onExit) {
     if (window.jetInput) return;
     let cfg=window.ZockoQuality?.settings()||{limit:60,mode:'balanced'};
+    const render=autoScale();
     let due=0, measured=0, probe=0, sample=[], note='';
     const canvas = document.createElement('canvas');
     const g = canvas.getContext('2d', {alpha: false});
@@ -42,7 +59,8 @@
       const box=canvas.getBoundingClientRect();
       W=box.width; H=box.height;
       if(W<1||H<1) return;
-      const scale=Math.min(devicePixelRatio||1,({eco:960,balanced:1600,performance:2160}[cfg.mode]||1600)/Math.max(W,H),2.5);
+      const base=Math.min(devicePixelRatio||1,({eco:960,balanced:1600,performance:2160}[cfg.mode]||1600)/Math.max(W,H),2.5);
+      const scale=Math.min(base,Math.max(720/Math.max(W,H),base*render.ratio));
       canvas.width=sky.width=Math.ceil(W*scale);
       canvas.height=sky.height=Math.ceil(H*scale);
       g.setTransform(scale,0,0,scale,0,0);
@@ -293,7 +311,9 @@
       if(mode!=='flight')return;
       if(now-probe>5000&&window.ZockoQuality){
         const next=window.ZockoQuality.settings();probe=now;
-        if(next.mode!==cfg.mode){cfg=next;resize()}
+        const changed=next.mode!==cfg.mode||next.limit!==cfg.limit||next.automatic!==cfg.automatic;
+        cfg=next;
+        if(changed){render.reset(true);resize();due=last=measured=now;sample=[]}
       }
       if(now+.35<due){frame=requestAnimationFrame(tick);return}
       const stepMs=1000/cfg.limit;
@@ -301,12 +321,14 @@
       const elapsed=Math.max(0,now-last);
       update(Math.min(.055,elapsed/1000));last=now;
       draw();
-      if(elapsed>0)sample.push(elapsed);
+      if(elapsed>=500){render.reset();sample=[];measured=now}
+      else if(elapsed>0)sample.push(elapsed);
       if(now-measured>=1000&&sample.length){
         const fps=1000*sample.length/(now-measured);
         const p95=sample.sort((a,b)=>a-b)[Math.ceil(.95*sample.length)-1];
         note=Math.round(fps)+' FPS · P95 '+Math.round(p95)+' ms';
         window.ZockoQuality?.record(fps,p95);
+        if(cfg.automatic&&render.observe(fps,p95,cfg.limit))resize();
         sample=[];measured=now;
       }
       if(cfg.metrics&&mode==='flight'){
@@ -322,6 +344,7 @@
         lane=target=roll=distance=time=flash=0;
         oldBest=best; next=1.48; gates=[];fill();
       }
+      render.reset();
       mode='flight';last=measured=performance.now();sample=[];due=last;frame=requestAnimationFrame(tick);draw();
     }
     function pause(){

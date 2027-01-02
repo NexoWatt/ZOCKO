@@ -27,6 +27,9 @@ const osShowMenu=(()=>{
    frame=requestAnimationFrame(measure);
  }
  return ()=>{
+   const device=hub.profile();
+   document.documentElement.toggleAttribute('data-intel-compact',
+     host==='linux'&&device.arch==='x86_64'&&device.intelCompact===true);
    if(started||shown)return;
    started=true;
    document.fonts.ready.then(()=>{if(!shown)frame=requestAnimationFrame(measure)});
@@ -190,6 +193,7 @@ function osPassword(index,mode=''){
 }
 const osClockGameOpen=()=>osSessions.playing()||Retro.active||window.jetInput||portal.game();
 function osAction(cmd){
+ if(cmd.startsWith('care-'))return osCare.action(cmd);
  if(cmd==='gameclock:return'){
    if(modal.hidden||document.hidden||!modal.querySelector('[data-action="os:gameclock:return"]'))return;
    if(osClockGameOpen())return show('Beende zuerst das laufende Spiel.');
@@ -258,7 +262,7 @@ function osAction(cmd){
    if(wait.length)info.push('Wartezeiten der letzten 10 s ('+wait.join(', ')+')');
    if(Number.isFinite(data.oom))info.push(data.oom===0?'Seit dem Start keine Abbrüche durch RAM-Mangel':'Seit dem Start durch RAM-Mangel beendete Prozesse · '+data.oom);
    dialog('Systemdiagnose',info.join(' · ')+'. Bei blockierter Leiste PS oder Home 2 Sekunden halten und loslassen.',
-          [['dismiss','Schließen'],['os:pad-check','Stickmessung'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
+          [['dismiss','Schließen'],['os:pad-check','Stickmessung'],['os:care-check','Treiber & Fehlerbericht'],['os:diagnostics','Aktualisieren'],['os:audio','Tonausgabe'],['os:bt','Controller']]);
  });
  if(cmd==='intro'||cmd.startsWith('intro:'))return osIntro(cmd.slice(6));
  if(cmd.startsWith('ota-'))return osUpdate(cmd);
@@ -612,6 +616,7 @@ async function osBoot(){
   if(healthy.updateResumed)osUpdate('ota-status');
   else if(typeof osGameClock!=='undefined'&&await osGameClock.afterBoot())return;
   osTask.recover();
+  osCare.boot();
   osMenuPoll(osUsbWatch,4500,0);
   const poll=async()=>{
     try{

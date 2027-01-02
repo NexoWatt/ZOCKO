@@ -263,6 +263,37 @@ class AudioTests(unittest.TestCase):
         self.assertIn("--device="+self.monitor["name"], play.call_args.args[0])
         self.assertEqual(self.default, self.monitor["name"])
 
+    def test_pc_silent_start_waits_for_confirmed_hdmi_without_preference(self):
+        card = self.pc_card(status="not available")
+        def display_ready(_delay):
+            card["ports"]["hdmi-output-1"]["availability"] = "available"
+            self.monitor["ports"][0]["availability"] = "available"
+        with patch.object(audio.time,"sleep",side_effect=display_ready):
+            self.assertTrue(audio.startup())
+        self.assertEqual(self.default,self.monitor["name"])
+        self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_pi_delayed_hdmi_uses_one_prewarmed_stream_and_honours_saved_device(self):
+        self.connector(0, "connected")
+        self.sinks = [self.usb]
+        self.cards = [dict(index=2, active_profile="off", properties={"alsa.card_name":"vc4-hdmi-0"},
+                           profiles={"output:hdmi-stereo":{"available":True}})]
+        with patch.object(audio.time,"monotonic",return_value=100), patch.object(audio.sp,"run") as play:
+            self.assertTrue(audio.intro(101.6))
+            play.assert_called_once()
+            self.assertIn("--device="+self.tv["name"],play.call_args.args[0])
+            with wave.open(audio.CUE,"rb") as wav:
+                pcm = wav.readframes(wav.getnframes())
+            data = play.call_args.kwargs["input"]
+            self.assertGreater(len(data),len(pcm))
+            self.assertTrue(data.endswith(pcm))
+            self.assertFalse(any(data[:-len(pcm)]))
+            audio._remember(audio._token(self.usb["name"]))
+            self.usb["mute"] = True
+            self.assertFalse(audio.intro(101.6))
+            self.assertEqual(self.default,self.usb["name"])
+            play.assert_called_once()
+
     def test_pc_delayed_hdmi_gets_one_continuous_stream_with_silent_lead(self):
         audio._remember(self.status()["outputs"][1]["id"])
         self.sinks.pop()

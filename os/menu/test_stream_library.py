@@ -95,20 +95,24 @@ class LibraryTests(unittest.TestCase):
         self.live = [dict(title("luna",1),played=NOW-50), dict(title("xbox",2),played=NOW)]
         health = {"luna":[15,10,3,1920,1080,60,-1,0,132], "xbox":[2,0,4,1280,720,30,37,5]}
         self.stats = {"luna":[59,1], "xbox":[30,0], "networkHealth":health,
+                      "decoder":{"luna":[2,1],"xbox":[1,2]},
                       "displayDelay":{"luna":32}, "displayPeak":{"luna":87}}
         result = self.snapshot()
         self.assertEqual(result["networkHealth"],health)
+        self.assertEqual(result["decoder"],self.stats["decoder"])
         self.assertEqual(result["video"],{"luna":[59,1],"xbox":[30,0]})
         self.assertEqual(result["displayDelay"],{"luna":32})
         self.assertEqual(result["displayPeak"],{"luna":87})
         self.assertNotIn("displayDelay",self.store.read_text())
         self.assertNotIn("displayPeak",self.store.read_text())
         self.assertNotIn("networkHealth",self.store.read_text())
+        self.assertNotIn("decoder",self.store.read_text())
         self.assertNotIn("1920",self.store.read_text())
         with patch.object(library,"_exclusive",side_effect=OSError("no lock")):
             result = self.snapshot()
             self.assertTrue(result["storageError"])
             self.assertEqual(result["networkHealth"],health)
+            self.assertEqual(result["decoder"],self.stats["decoder"])
             self.assertEqual(result["displayPeak"],{"luna":87})
         self.stats.clear()
         self.assertNotIn("networkHealth", self.snapshot())

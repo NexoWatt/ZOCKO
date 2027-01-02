@@ -148,8 +148,13 @@ def fetch(provider):
     if not games:
         raise ValueError("No verified game cards")
     if provider == "luna":
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            list(pool.map(_luna_image, games[:10]))
+        if news.hardware.intel_compact():
+            # Keep metadata requests within the shared background budget.
+            for game in games[:10]:
+                _luna_image(game)
+        else:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(_luna_image, games[:10]))
     return games
 
 

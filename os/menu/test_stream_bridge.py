@@ -376,6 +376,56 @@ class Native(unittest.TestCase):
             self.assertIn("networkHealth",snapshot(**live, networkHealth=HEALTH))
             self.assertNotIn("networkHealth",snapshot(clear=True))
 
+    def test_decoder_is_optional_and_bound_to_the_same_live_health_sample(self):
+        self.start("xbox", {"game":XBOX})
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        def snapshot(**data):
+            if data:
+                os.write(self.write, frame(data))
+            return bridge.request({"action":"stream-library"}).get("decoder")
+
+        with patch.object(bridge,"time",clock):
+            live = dict(playing=XBOX, video=[60,1], networkHealth=HEALTH)
+            self.assertIsNone(snapshot(video=[60,1],networkHealth=HEALTH,decoder=[1,2]))
+            self.assertIsNone(snapshot(playing=XBOX,video=[60,1],decoder=[1,2]))
+            for value in ([1,2],[0,1],[2,1],[10,0],[9,2]):
+                self.assertEqual(snapshot(**live,decoder=value),{"xbox":value})
+            self.assertIsNone(snapshot(**live))  # No stale hint after a decoder change.
+            for bad in (None, {}, [1], [1,2,3], [0,0], [1,-1], [11,1], [2,3], [-1,0],
+                        [True,1], [0,False], ["private",1], [1,1.0], [0,{}]):
+                self.assertIsNone(snapshot(**live,decoder=bad))
+            self.assertEqual(snapshot(**live,decoder=[1,2]),{"xbox":[1,2]})
+            clock.monotonic.return_value = 159.9
+            self.assertEqual(snapshot(),{"xbox":[1,2]})
+            clock.monotonic.return_value = 160
+            self.assertIsNone(snapshot())
+            self.assertEqual(snapshot(**live,decoder=[1,2]),{"xbox":[1,2]})
+            self.assertIsNone(snapshot(clear=True))
+
+    def test_intel_video_requires_live_kernel_delta_never_page_input(self):
+        clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
+        with patch.object(bridge,"time",clock), patch("boost.pi5",return_value=False), \
+                patch.object(bridge.os,"uname",return_value=SimpleNamespace(machine="x86_64")), \
+                patch("hardware.intel_render",return_value=Path("/dev/dri/renderD128")), \
+                patch.object(bridge.IntelVideo,"counters",side_effect=[{7:n} for n in (10,20,20,30,40)]) as read:
+            self.start("luna", {"game":LUNA})
+            def sample(live=True):
+                msg = dict(playing=LUNA if live else "", video=[60,0], intelVideo=True)
+                os.write(self.write, frame(msg))
+                result = bridge.request({"action":"stream-library"})
+                clock.monotonic.return_value += 4
+                return result.get("intelVideo")
+            self.assertIsNone(sample(False))
+            read.assert_not_called()
+            self.assertIsNone(sample())
+            self.assertEqual(sample(), {"luna":True})
+            self.assertIsNone(sample())  # Stable counter, despite a page claim.
+            self.assertIsNone(sample(False))
+            self.assertIsNone(sample())  # New baseline after trailer.
+            self.assertEqual(sample(), {"luna":True})
+            clock.monotonic.return_value += 60
+            self.assertNotIn("intelVideo",self.listing())
+
     def test_playback_is_limited_to_the_current_game_and_expires(self):
         self.start("luna", {"game":LUNA})
         clock = SimpleNamespace(monotonic=Mock(return_value=100), time_ns=time.time_ns)
@@ -569,6 +619,91 @@ class Native(unittest.TestCase):
             self.assertEqual(result.result(timeout=2), {})
 
 
+class IntelVideoTests(unittest.TestCase):
+    def setUp(self):
+        import cloud_boost
+        import stream_session
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.proc = root
+        self.node = Path("/dev/dri/renderD128")
+        self.enterContext(patch.multiple(cloud_boost, PROC=root, PROFILES=root, USER=os.getuid()))
+        self.enterContext(patch.multiple(stream_session, PROC=root, PROFILES=root))
+        self.enterContext(patch.object(os,"getppid",return_value=71))
+        self.sid = self.enterContext(patch.object(os,"getsid",return_value=71))
+        self.enterContext(patch.object(os,"getpgid",return_value=71))
+        def chrome(pid, children, *flags):
+            folder = root / str(pid)
+            thread = folder / "task" / str(pid)
+            thread.mkdir(parents=True)
+            (thread / "children").write_text(children)
+            (folder / "exe").symlink_to(cloud_boost.BROWSER)
+            args = [cloud_boost.BROWSER, "--user-data-dir=" + str(root / "zocko-luna"), *flags]
+            (folder / "cmdline").write_bytes(("\0".join(args)+"\0").encode())
+            return folder
+        self.owner = chrome(71, "72 73 ", "--class=ZockoStream", "--ozone-platform=x11", "--", "https://luna.amazon.de/")
+        chrome(72, "74 ", "--type=zygote")
+        chrome(73, "", "--type=renderer")
+        self.gpu = chrome(74, "", "--type=gpu-process")
+        (self.gpu / "fd").mkdir()
+        (self.gpu / "fdinfo").mkdir()
+        self.meter = bridge.IntelVideo("luna", self.node)
+
+    def counter(self, value, fd=7, client=1, driver="i915", key="video", unit="ns", node=None):
+        file = self.gpu / "fd" / str(fd)
+        file.unlink(missing_ok=True)
+        file.symlink_to(node or self.node)
+        (self.gpu / "fdinfo" / str(fd)).write_text(
+            f"drm-driver:\t{driver}\ndrm-client-id: {client}\ndrm-engine-{key}:\t{value} {unit}\n")
+
+    def test_bound_browser_session_and_gpu_only(self):
+        self.counter(50)
+        self.assertEqual(self.meter.counters(),{b"1":50})
+        with patch.object(bridge,"_chrome_children",side_effect=AssertionError("use cached GPU")):
+            self.assertEqual(self.meter.counters(),{b"1":50})
+        self.assertFalse(bridge.IntelVideo("xbox",self.node).counters())
+        self.sid.side_effect = lambda pid: 72 if pid==74 else 71
+        self.assertFalse(self.meter.counters())
+        self.sid.side_effect = None
+        for folder,a,b in ((self.owner,b"ZockoStream",b"ZockoConsole"), (self.gpu,b"gpu-process",b"renderer"),
+                           (self.gpu,b"zocko-luna",b"zocko-xbox")):
+            cmd = folder / "cmdline"
+            correct = cmd.read_bytes()
+            cmd.write_bytes(correct.replace(a,b))
+            self.assertFalse(self.meter.counters())
+            cmd.write_bytes(correct)
+        (self.gpu / "exe").unlink()
+        (self.gpu / "exe").symlink_to("/usr/bin/unrelated")
+        self.assertFalse(self.meter.counters())
+
+    def test_only_matching_render_node_and_fresh_video_counters(self):
+        self.counter(10)
+        self.counter(5,8)  # Duplicated descriptor.
+        self.counter(500,9,driver="amdgpu")
+        self.counter(500,10,key="video-enhance")
+        self.counter(500,11,key="render")
+        self.counter(500,12,unit="ms")
+        self.counter(500,13,node="/dev/dri/renderD129")
+        self.assertEqual(self.meter.counters(),{b"1":10})
+        self.assertFalse(self.meter.active(100,"game"))
+        self.counter(20)
+        self.assertFalse(self.meter.active(101,"game"))
+        self.assertTrue(self.meter.active(104,"game"))
+        self.counter(40,client=2)
+        self.assertFalse(self.meter.active(108,"game"))
+        self.counter(50,client=2)
+        self.assertFalse(self.meter.active(112,"other"))
+        self.counter(60,client=2)
+        self.assertFalse(self.meter.active(130,"other"))
+        self.counter(58,client=2)
+        self.assertFalse(self.meter.active(134,"other"))
+        self.counter(60,client=2)
+        self.assertFalse(self.meter.active(138,"other"))
+        with patch.object(bridge,"_i915_clients",side_effect=PermissionError) as read:
+            self.assertFalse(self.meter.active(142,"other"))
+            self.assertFalse(self.meter.active(146,"other"))
+            read.assert_called_once()
+
+
 class Validation(unittest.TestCase):
     def test_pressure_uses_only_some_totals_in_microseconds(self):
         with tempfile.TemporaryDirectory() as root, patch.object(bridge,"PRESSURE",Path(root)), \
@@ -688,11 +823,19 @@ class Validation(unittest.TestCase):
             result=bridge.request({"action":"stream-library"})
             self.assertEqual(result["networkHealth"], {"luna":HEALTH})
             self.assertNotIn("private",json.dumps(result))
+            decoder=dict(health,values=[1,2])
+            live["decoder"]=decoder
+            self.assertEqual(bridge.request({"action":"stream-library"})["decoder"],{"luna":[1,2]})
+            for change in ({"at":99.6},{"game":"other"},{"values":[1,3]},{"values":["private",1]}):
+                with patch.dict(decoder,change):
+                    self.assertNotIn("decoder",bridge.request({"action":"stream-library"}))
             invalid=({"video":None}, {"video":[0,0]}, {"video":[True,0]}, {"ok":False},
                      {"networkHealth":[]}, {"playing":"other"}, {"games":[]}, {"games":[{"url":XBOX}]})
             for change in invalid:
                 with patch.dict(live,change):
-                    self.assertNotIn("networkHealth",bridge.request({"action":"stream-library"}))
+                    snapshot=bridge.request({"action":"stream-library"})
+                    self.assertNotIn("networkHealth",snapshot)
+                    self.assertNotIn("decoder",snapshot)
             for change in ({"game":"other"}, {"at":40}, {"at":101}, {"at":True},
                            {"at":10**450}, {"at":float("nan")}, {"values":["private"]},
                            {"values":[*HEALTH,4001]}, {"values":[*HEALTH,-1,6]},

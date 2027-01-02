@@ -141,6 +141,7 @@ const osStreams=(()=>{
  }
  async function refresh(clear=false){
    if(host!=='linux'||tab!==0&&(tab!==2||cloudPage!==3))return;
+   if(tab===0&&typeof osDiscovery!=='undefined')osDiscovery.home?.();
    if(busy){again=clear?'clear':again||true;return}
    busy=true;
    try{
@@ -180,10 +181,20 @@ const osStreams=(()=>{
    const network=rtt>=0?' · RTT '+rtt+' ms':'';
    return short?picture+wait:picture+network+wait+' · Dekodierung '+decode+' ms/Bild · Schwankung '+jitter+' ms · Verlust '+(loss/10).toLocaleString('de-DE')+' %';
  }
+ function decoderLine(data){
+   // Older browser sessions have no decoder report. Never infer hardware
+   // decoding from the codec, power efficiency or a wrapper like Mojo.
+   const names=['','VA-API','FFmpeg','libvpx','dav1d','OpenH264','libaom','Extern','Mojo','VDA','V4L2'];
+   const efficiency=['',' · laut Browser nicht energieeffizient',' · energieeffizient laut Browser'];
+   const [id,power]=Array.isArray(data)&&data.length===2&&data.every(Number.isSafeInteger)?data:[];
+   return 'Decoder '+(names[id]||'unbekannt')+(efficiency[power]||'');
+ }
  const isPi5=()=>hub.profile().arch==='arm64'&&hub.profile().model==='Raspberry Pi 5';
+ const intelCompact=()=>hub.profile().arch==='x86_64'&&hub.profile().intelCompact===true;
+ const intelOff=()=>read('streamIntel','auto')==='off';
  function hdDevice(){
    const {arch,model}=hub.profile();
-   return isPi5()||(arch==='x86_64'&&['Steam Deck LCD','Steam Deck OLED'].includes(model));
+   return isPi5()||intelCompact()||(arch==='x86_64'&&['Steam Deck LCD','Steam Deck OLED'].includes(model));
  }
  function preferHD(){
    return hdDevice()&&read('streamVideo','hd')==='hd';
@@ -193,16 +204,21 @@ const osStreams=(()=>{
    const dest=id.slice(7),selected=mode();
    const buffer=dest.startsWith('trial:')||selected==='default'?'':selected+':';
    const video=hdDevice()&&!preferHD()?'native:':'';
-   return 'screen:'+video+buffer+dest;
+   const tuning=intelCompact()&&intelOff()?'stock:':'';
+   return 'screen:'+tuning+video+buffer+dest;
  }
  function videoSettings(){
-   const hd=preferHD();
+   const hd=preferHD(),intel=intelCompact(),off=intel&&intelOff();
    dialog('Spielvideo',
-     'Mit „720p bevorzugen“ richtet ZOCKO Luna beim ersten erkannten Start ein. Für Xbox öffne Cloud Gaming → Auflösung, für GeForce NOW Streaming-Qualität → Benutzerdefiniert. '+
-     'ZOCKO wählt im erkannten Menü einmalig 720p. Eine spätere eigene Wahl bleibt erhalten. Bei anderen Diensten wählst du die Qualität beim Anbieter. '+
-     'Die Anzeige bleibt unverändert. Änderungen gelten nach dem Schließen des Cloud-Fensters.',
+     'ZOCKO kann beim ersten Start einmalig 720p wählen. Das Ziel sind 60 FPS, abhängig von Spiel und Anbieter. Bei Luna sucht ZOCKO die Einstellung automatisch. '+
+     'Öffne bei Xbox „Cloud Gaming → Auflösung“, bei GeForce NOW „Streaming-Qualität → Benutzerdefiniert“. '+
+     'Mit „Anbieter steuert“ behältst du deine bisherige Auflösung. Spätere Änderungen beim Anbieter bleiben erhalten. HDMI bleibt unverändert. '+
+     (intel?'Auf „Automatisch“ fordert ZOCKO bei passendem Treiber Videobeschleunigung an und nutzt bei ausreichend freiem RAM einen temporären Browsercache. Bei Bildfehlern ausschalten. ':'')+
+     'Nach Änderungen das Cloud-Fenster schließen und neu starten.',
      [['cloud:buffer-video-hd',(hd?'✓ ':'')+'720p bevorzugen'],
       ['cloud:buffer-video-native',(!hd?'✓ ':'')+'Anbieter steuert'],
+      ...(intel?[['cloud:buffer-intel-auto',(!off?'✓ ':'')+'Intel-Optimierung · Automatisch'],
+                 ['cloud:buffer-intel-off',(off?'✓ ':'')+'Intel-Optimierung · Aus']]:[]),
       ['cloud:buffer','Zurück']]);
    modal.firstChild.classList.add('local-games');
  }
@@ -246,13 +262,14 @@ const osStreams=(()=>{
    return 'Ausgabe '+w+' × '+h+' · ca. '+hz+' Hz ('+Math.round(1000/hz)+' ms/Bild).'+hint+' ';
  }
  async function stability(details=false){
-   const selected=mode(),pi=isPi5(),title=details?'Messwerte & Tests':'Stream einstellen';
+   const selected=mode(),pi=isPi5(),intel=intelCompact(),title=details?'Messwerte & Tests':'Stream einstellen';
    dialog(title,'Lokale Messwerte werden geprüft …');
    const root=modal.firstChild;
    const request=action=>hostAPI('os',{action}).catch(()=>null);
+   const display=details&&(pi||intel)?'display-mode':pi?'hdmi-status':null;
    const [network,downloads,current,screen]=await Promise.all([
      request('stream-library'),hostAPI('download-status').catch(()=>null),
-     request('sessions'),pi?request(details?'display-mode':'hdmi-status'):null]);
+     request('sessions'),display?request(display):null]);
    if(root!==modal.firstChild||modal.hidden)return;
    const sessions=current?.ok&&Array.isArray(current.sessions)?current.sessions:null;
    const active=sessions?.find(s=>s.kind==='stream');
@@ -262,8 +279,15 @@ const osStreams=(()=>{
    const samples=['luna','xbox'].map(p=>{
      const row=network?.networkHealth?.[p],delay=network?.displayDelay?.[p];
      const parts=[];
-     if(details&&healthLine(row))parts.push(healthLine(row));
-     if(!details&&Number.isSafeInteger(row?.[8]))parts.push('RTT '+row[8]+' ms');
+     if(details&&healthLine(row)){
+       parts.push(healthLine(row));
+       parts.push(decoderLine(network?.decoder?.[p]));
+       const [jitter,loss,decode,,height,fps,,,rtt]=row;
+       if(loss>=10||jitter>=15||rtt>=80)parts.push('LAN testen und Downloads pausieren');
+       else if(fps>0&&decode*fps>=1000)parts.push('Dekodierung dauert mindestens ein Bildintervall'+(height>720?'. Falls möglich 720p testen':''));
+     }
+     if(details&&intel&&network?.intelVideo?.[p]===true)parts.push('Intel-Videoeinheit im Cloud-Browser aktiv');
+     if(!details&&Number.isSafeInteger(row?.[8])&&row[8]>=0)parts.push('RTT '+row[8]+' ms');
      if(Number.isSafeInteger(delay)&&delay>=0&&delay<=4000){
        const peak=network?.displayPeak?.[p];
        const extra=details&&Number.isSafeInteger(peak)&&peak>=delay&&peak<=4000?' · Spitze '+peak+' ms':'';
@@ -374,6 +398,12 @@ const osStreams=(()=>{
    }
    if(id==='buffer'||id==='buffer-details')return stability(id==='buffer-details');
    if(hdDevice()&&id==='buffer-video')return videoSettings();
+   if(intelCompact()&&['buffer-intel-auto','buffer-intel-off'].includes(id)){
+     const key=id.slice('buffer-intel-'.length);
+     write('streamIntel',key);
+     if(read('streamIntel',null)!==key)return show('Einstellung nicht gespeichert.');
+     return videoSettings();
+   }
    if(hdDevice()&&['buffer-video-hd','buffer-video-native'].includes(id)){
      const key=id.slice('buffer-video-'.length);
      write('streamVideo',key);
@@ -410,8 +440,9 @@ const osStreams=(()=>{
    }catch(e){show(e.message||'Diese Spielseite ist nicht mehr verfügbar.');refresh()}
  }
  window.addEventListener('focus',()=>{
+   const paged=offset!==0;
    offset=0;
-   if(tab===0&&modal.hidden&&!pcOpen&&!$('#frame').inert)render(true);
+   if(paged&&tab===0&&modal.hidden&&!pcOpen&&!$('#frame').inert)render(true);
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

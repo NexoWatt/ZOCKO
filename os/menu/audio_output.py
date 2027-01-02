@@ -1,4 +1,5 @@
 """Session-local PulseAudio outputs. Never expose hardware addresses to the UI."""
+import contextlib
 import hashlib
 import json
 import os
@@ -310,6 +311,13 @@ def _enable_pi_hdmi():
     return False
 
 
+def _pi_target(outputs, preferred):
+    if preferred:
+        return next((o for o in outputs if o["id"] == preferred), None)
+    return min((o for o in outputs if o["hdmi"]),
+               key=lambda o: o["priority"], default=None)
+
+
 def startup():
     """Select the saved output or a connected display before the menu opens."""
     if os.getuid() != 1000 or os.geteuid() != 1000:
@@ -320,19 +328,18 @@ def startup():
     for attempt in range(3):
         try:
             outputs, current = _snapshot()
-            target = (next((out for out in outputs if out["id"] == preferred), None)
-                      if pi else _pc_target(outputs, current, preferred, tried))
-            if preferred and not pi and target is None and attempt < 2:
-                # The analogue port may appear before the TV reports its capabilities.
-                time.sleep(.25)
-                continue
+            target = (_pi_target(outputs, preferred) if pi
+                      else _pc_target(outputs, current, preferred, tried))
             if not target and pi:
-                target = min((o for o in outputs if o["hdmi"]),
-                             key=lambda o: o["priority"], default=None)
-                if not target and attempt == 1 and _enable_pi_hdmi():
+                if attempt == 1 and not any(o["hdmi"] for o in outputs) and _enable_pi_hdmi():
                     time.sleep(.25)
                     continue
-            if target or (outputs and not pi) or (outputs and attempt == 2):
+                if attempt == 2:
+                    target = _pi_target(outputs, "")
+            # Even without a saved preference, HDMI can appear just after
+            # the analogue output. Recheck before accepting the fallback,
+            # including static or silent boots that skip the sound helper.
+            if target or (outputs and attempt == 2):
                 target = target or current or outputs[0]
                 if not pi and target not in outputs:
                     return True  # _activate verified the new default.
@@ -348,9 +355,10 @@ def startup():
 
 def intro(start_at):
     """Run separately from GTK. Open one stream early to wake a sleeping HDMI receiver."""
-    if (os.getuid() != 1000 or os.geteuid() != 1000 or PI.is_file()
+    if (os.getuid() != 1000 or os.geteuid() != 1000
             or not -.65 <= start_at - time.monotonic() <= 2.5):
         return False
+    pi = PI.is_file()
     preferred = _preferred()
     try:
         with wave.open(CUE, "rb") as wav:
@@ -369,7 +377,14 @@ def intro(start_at):
                 outputs, current = _snapshot()
             except _FAILURES:
                 outputs, current = [], None
-            target = _pc_target(outputs, current, preferred, tried)
+            target = (_pi_target(outputs, preferred) if pi
+                      else _pc_target(outputs, current, preferred, tried))
+            if (pi and not preferred and not target and attempt == 1
+                    and start_at - time.monotonic() > .35):
+                # The VC4 codec can appear after --startup. Do not retry
+                # the module load or disturb a saved non-HDMI output.
+                with contextlib.suppress(*_FAILURES):
+                    _enable_pi_hdmi()
             if not target and not preferred and (attempt >= 5 or start_at - time.monotonic() < .18):
                 target = current
             remaining = start_at - time.monotonic()

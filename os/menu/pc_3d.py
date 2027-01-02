@@ -189,7 +189,7 @@ def _acceleration(name):
 
 # The short cube probe stays comparable with older releases. The heavier
 # test uses a fixed local scene, no scripts, arguments or shaders from IPC.
-HEAVY = {"high1080": (1920,1080), "high1440": (2560,1440), "high2160": (3840,2160)}
+HEAVY = {"high1080": (1920,1080), "high720": (1280,720), "high1440": (2560,1440), "high2160": (3840,2160)}
 SCENE_SECONDS = 30
 SCENE_TIMEOUT = 43
 METER = Path.home() / ".config/zocko/pc-game-meter"

@@ -9,6 +9,27 @@ const premiumCapture=(()=>{
    name.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,50):'Retro-Spiel';
  const formatted=n=>(n/MiB).toLocaleString('de-DE',{maximumFractionDigits:1})+' MiB';
  const isClip=r=>r.data.type==='video/webm';
+ // Existing clips stay private to the gallery. Use only a stable catalogue
+ // ID, never a launch path or a guessed title, for a newly recorded clip.
+ const eligible=id=>typeof id==='string'&&/^(?:demo|cart|pack):[a-zA-Z0-9:_-]{1,140}$/.test(id);
+ const previewKey=()=>'player.'+premiumSlot+'.preview';
+ const pins=()=>{
+   const value=read(previewKey(),[]);
+   return Array.isArray(value)?value.filter(x=>x&&eligible(x.game)&&Number.isSafeInteger(x.id)&&Number.isSafeInteger(x.time)).slice(0,limit):[];
+ };
+ const same=(x,y)=>x.id===y.id&&x.time===y.time&&x.game===y.game;
+ const pinned=row=>pins().some(x=>same(x,row));
+ const canPreview=()=>premium.active()&&!premiumFamily.locked();
+ async function preview(game){
+   if(!eligible(game)||!canPreview())return;
+   const slot=premiumSlot,ref=pins().find(x=>x.game===game);
+   if(!ref)return;
+   try{
+     const row=await access('one',ref.id);
+     if(slot===premiumSlot&&canPreview()&&row&&same(row,ref)&&pinned(row)&&
+        row.data instanceof Blob&&isClip(row)&&row.data.size&&row.data.size<=8*MiB)return row.data;
+   }catch{} // The selected poster remains available without storage.
+ }
  const size=rows=>rows.reduce((n,r)=>n+r.data.size,0);
 
  // Check both limits within the same write transaction as insertion so that
@@ -31,6 +52,11 @@ const premiumCapture=(()=>{
          tx.onabort=()=>reject(Error(reason));
          tx.oncomplete=()=>resolve(result);
          if(op==='remove'){store.delete(value);return}
+         if(op==='one'){
+           const one=store.get(value);
+           one.onsuccess=()=>{result=one.result};
+           return;
+         }
          const request=store.getAll(undefined,limit+1);
          request.onsuccess=()=>{
            const rows=request.result;
@@ -83,7 +109,9 @@ const premiumCapture=(()=>{
      try{
        if(!blob?.size||blob.size>(video?8:4)*MiB)return flash('Aufnahme leer oder zu groß. Bitte kürzer aufnehmen.');
        if(!premium.active())return flash('Aufnahme ohne aktive Lizenz verworfen.');
-       await access('add',{name:title(item.name),time:Date.now(),data:blob});
+       const data={name:title(item.name),time:Date.now(),data:blob};
+       if(video&&eligible(item.id))data.game=item.id;
+       await access('add',data);
        flash(video?'Clip in der Galerie gespeichert.':'Screenshot in der Galerie gespeichert.');
      }catch(e){flash(e.message===full?full:failed)}
      finally{busy=false}
@@ -199,6 +227,8 @@ const premiumCapture=(()=>{
    const video=isClip(row),back='capture:list:'+page;
    const controls=video?[[prefix+'play','Abspielen'],[prefix+'pause','Pause'],[prefix+'stop','Stopp']]:[];
    const date=new Date(row.time).toLocaleString('de-DE');
+   if(video&&eligible(row.game)&&canPreview())controls.push([prefix+'feature:'+row.id,
+     pinned(row)?'Vorschau entfernen':'Als Vorschau']);
    const root=scene(title(row.name),date+' · '+(video?'Clip ohne Ton':'Screenshot')+' · '+formatted(row.data.size),
      [...controls,['premium:'+back,'Zurück'],[prefix+'ask:'+row.id,'Löschen']],
      '<div class="pcap-media">'+(video?'<video playsinline muted preload="metadata"></video>':'<img alt="Spielbild">')+'</div>'+
@@ -206,12 +236,22 @@ const premiumCapture=(()=>{
    const player=root.querySelector('video,img');
    const error=()=>{root.querySelector('[role=status]').textContent='Diese Aufnahme kann nicht angezeigt werden.'};
    player.onerror=error;
-   if(video){view.video=player;player.muted=true}
+   if(video){view.video=player;view.clip=row;view.page=page;player.muted=true}
    player.src=url(row.data);
  }
  async function action(cmd){
    if(cmd==='open'&&!premium.active())return help();
    const [op,n]=cmd.split(':'),id=Number(n||0);
+   if(op==='feature'){
+     const row=view?.clip;
+     if(!row||row.id!==id||!view.root.isConnected||modal.hidden||!eligible(row.game)||!canPreview())return;
+     const use=!pinned(row),next=pins().filter(x=>x.game!==row.game);
+     if(use)next.unshift({game:row.game,id,time:row.time});
+     write(previewKey(),next.slice(0,limit));
+     if(pinned(row)!==use)return show('Die Vorschau konnte nicht gespeichert werden.');
+     detail(row,view.page);
+     return premium.focus(prefix+'feature:'+id);
+   }
    if(['play','pause','stop'].includes(op)){
      const player=view?.video;
      if(!player?.isConnected)return;
@@ -224,7 +264,11 @@ const premiumCapture=(()=>{
    const loading=scene('Galerie','Lokale Aufnahmen werden geladen …',[home]);
    const valid=()=>view?.root===loading&&loading.isConnected&&!modal.hidden;
    try{
-     if(op==='erase')await access('remove',id);
+     if(op==='erase'){
+       await access('remove',id);
+       const kept=pins().filter(x=>x.id!==id);
+       if(kept.length!==pins().length)write(previewKey(),kept);
+     }
      const rows=await access();
      if(!valid())return;
      if(op==='list'||op==='open')return list(rows,id);
@@ -241,6 +285,6 @@ const premiumCapture=(()=>{
      if(valid())scene('Galerie','Die lokalen Aufnahmen sind derzeit nicht verfügbar.',[home]);
    }
  }
- return {action,attach};
+ return {action,attach,preview};
 })();
-window.ZCapture={attach:premiumCapture.attach};
+window.ZCapture={attach:premiumCapture.attach,preview:premiumCapture.preview};
