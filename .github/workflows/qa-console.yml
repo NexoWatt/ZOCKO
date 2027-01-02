@@ -5,32 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
-  base:
+  space:
+    timeout-minutes: 40
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
-          git ls-files 'os/bin/*' 'os/web-keyboard/*' 'os/menu/*' | grep -E 'login|keyboard|web|chrome|browser|pad|session|input|stream|kiosk'
-          python3 -B packaging-tools/ak1/tests/check.py
-          git grep -n -E 'ak1|Boot-ISO|0\.12\.45' docs/releases.js || true
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: |
-          python3 -B - <<'PY'
-          import json,subprocess as sp,hashlib
-          def get(path): return json.loads(sp.check_output(["gh","api","repos/NexoWatt/ZOCKO/"+path]))
-          release=get("releases/tags/v0.12.49")
-          print("VERSION",release["id"],release["tag_name"],release["target_commitish"],release["prerelease"],release["immutable"])
-          original=[]
-          for a in release["assets"]:
-              if "Installer-" in a["name"]:continue
-              print("ASSET",a["name"],a["size"],a["digest"])
-              original.append([a["name"],a["id"],a["size"],a["digest"]])
-          print("BASE",len(original),hashlib.sha256(json.dumps(sorted(original),separators=(",",":")).encode()).hexdigest())
-          PY
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
+          cd packaging-tools/ak1
+          sed -i 's/0\.12\.45/0.12.49/g' ci.sh build.sh master.sh live/ZOCKO/install.py tests/check.py
+          sed -i 's/84f00b5cad1d89d57bfb3d457655ad2214136356f937f154d3eea5d71b541ff4/14863d4c8f67e9c9729f82b12e254649ec34904599fa7b272848654982ac85b4/;s/61d1bbd3f8b14372374fc49de82498f00f05ce210cf8c5a19129efe14174aa0e/13a86248d705af249cbd640590d7cec14fd2ec5a09992de1ecdba821f871b1e7/' build.sh
+          sed -i '/^test .*2147483648/i stat -c "SIZE %s" "$out"' master.sh
+          bash ci.sh
