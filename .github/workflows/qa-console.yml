@@ -5,14 +5,32 @@ on:
 permissions:
   contents: read
 jobs:
-  inventory:
+  base:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
-          git ls-files '.github/workflows/**' 'os/**' 'packaging-tools/**' 'docs/*' | grep -E 'iso|ak1|installer|workflow|game|usb|audio|cloud|hdmi|diagn|update|class|player|video|drivers|xbox|login|report|error|log|benchmark|release|bluetooth|html$'
-          git ls-files -s | awk '$1=="100755" {print "EXEC",$4}' | grep -E '^(EXEC )(os/|packaging-tools/)' | head -90
-          git grep -ln '0\.12\.45' | head -60
+          git ls-files 'os/bin/*' 'os/web-keyboard/*' 'os/menu/*' | grep -E 'login|keyboard|web|chrome|browser|pad|session|input|stream|kiosk'
+          python3 -B packaging-tools/ak1/tests/check.py
+          git grep -n -E 'ak1|Boot-ISO|0\.12\.45' docs/releases.js || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          python3 -B - <<'PY'
+          import json,subprocess as sp,hashlib
+          def get(path): return json.loads(sp.check_output(["gh","api","repos/NexoWatt/ZOCKO/"+path]))
+          release=get("releases/tags/v0.12.49")
+          print("VERSION",release["id"],release["tag_name"],release["target_commitish"],release["prerelease"],release["immutable"])
+          original=[]
+          for a in release["assets"]:
+              if "Installer-" in a["name"]:continue
+              print("ASSET",a["name"],a["size"],a["digest"])
+              original.append([a["name"],a["id"],a["size"],a["digest"]])
+          print("BASE",len(original),hashlib.sha256(json.dumps(sorted(original),separators=(",",":")).encode()).hexdigest())
+          PY
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
