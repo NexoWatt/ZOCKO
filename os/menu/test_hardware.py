@@ -187,6 +187,47 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(data["vulkanDriver"], "V3DV Mesa")
         self.assertNotIn("private", str(data))
 
+    def test_ak1_panel_reads_cpu_and_render_node_once_then_rechecks_access(self):
+        hardware.os.uname.return_value.machine = "x86_64"
+        self.write("proc/cpuinfo", "model name : Intel(R) Celeron(R) CPU J3455 @ 1.50GHz")
+        dev = "sys/class/drm/renderD128/device/"
+        self.write(dev + "vendor", "0x8086")
+        self.write(dev + "uevent", "DRIVER=i915")
+        panel = {"action": "hardware", "display": "current"}
+        self.enterContext(patch.object(Path, "is_char_device", return_value=True))
+        access = self.enterContext(patch.object(os, "access", return_value=True))
+        va = self.enterContext(patch.object(hardware, "va_h264", side_effect=lambda n: True if n else None))
+        with patch.object(hardware, "_cpu_model", wraps=hardware._cpu_model) as cpu, \
+                patch.object(hardware, "_render_nodes", wraps=hardware._render_nodes) as nodes, \
+                patch.object(hardware, "pc_adapter", wraps=hardware.pc_adapter) as adapter:
+            data = zocko_os.request(panel)
+            cpu.assert_called_once()
+            nodes.assert_called_once()
+            adapter.assert_called_once()
+        self.assertTrue(data["compactGPU"])
+        self.assertTrue(data["hardwareManager"]["videoH264"])
+        va.assert_called_once_with(hardware.RENDER / "renderD128")
+        access.return_value = False
+        denied = zocko_os.request(panel)
+        self.assertFalse(denied["compactGPU"])
+        self.assertIsNone(denied["hardwareManager"]["videoH264"])
+        va.assert_called_with(None)
+
+    def test_pi_panel_shares_render_scan_and_detects_hotplug(self):
+        self.write("proc/device-tree/model", "Raspberry Pi 5 Model B")
+        panel = {"action": "hardware", "display": "current"}
+        with patch.object(Path, "glob", autospec=True, side_effect=Path.glob) as scan:
+            before = zocko_os.request(panel)
+            self.assertEqual(sum(call.args[1].startswith("renderD") for call in scan.call_args_list), 1)
+        self.assertEqual(before["renderCount"], 0)
+        self.assertIsNone(before["hardwareManager"]["devices"][0]["driver"])
+        device = hardware.SYS / "class/drm/renderD128/device"
+        device.mkdir(parents=True)
+        (device / "driver").symlink_to("/drivers/v3d")
+        after = zocko_os.request(panel)
+        self.assertEqual(after["renderCount"], 1)
+        self.assertEqual(after["hardwareManager"]["devices"][0]["driver"], "v3d")
+
     def test_deck_and_pc(self):
         hardware.os.uname.return_value = SimpleNamespace(machine="x86_64")
         self.write("dmi/sys_vendor", "Valve")
@@ -243,6 +284,28 @@ class HardwareTests(unittest.TestCase):
         self.clock.return_value += 15
         self.write("proc/stat", "cpu 150 0 0 460 20 0 0 0 10 0")
         self.assertIsNone(self.sample()["cpuLoad"])
+        self.run.assert_not_called()
+
+    def test_cpu_window_shares_one_read_without_caching_ram_or_temperature(self):
+        self.write("proc/stat", "cpu 100 0 0 400 0 0 0 0")
+        self.write("sys/class/thermal/thermal_zone0/type", "cpu-thermal")
+        self.write("sys/class/thermal/thermal_zone0/temp", "56000")
+        self.assertIsNone(self.sample()["cpuLoad"])
+        self.clock.return_value += 1
+        self.write("proc/stat", "cpu 130 0 0 470 0 0 0 0")
+        with patch.object(Path, "open", autospec=True, side_effect=Path.open) as reads:
+            with ThreadPoolExecutor(4) as pool:
+                replies = list(pool.map(self.sample, ["performance"] * 8))
+            self.assertEqual(sum(call.args[0] == hardware.PROC / "stat" for call in reads.call_args_list), 1)
+        self.assertTrue(all(r["cpuLoad"] == 30 and r["cpuTemp"] == 56 for r in replies))
+        self.write("sys/class/thermal/thermal_zone0/temp", "74000")
+        self.write("proc/meminfo", "MemTotal: 8150016 kB\nMemAvailable: 524288 kB")
+        self.write("proc/stat", "cpu 210 0 0 490 0 0 0 0")
+        self.clock.return_value += .099
+        fresh = self.sample()
+        self.assertEqual((fresh["cpuLoad"], fresh["cpuTemp"], fresh["ramAvailable"]), (30, 74, 512))
+        self.clock.return_value += .002
+        self.assertEqual(self.sample()["cpuLoad"], 80)
         self.run.assert_not_called()
 
     def test_gpu_cache_shared_between_callers(self):

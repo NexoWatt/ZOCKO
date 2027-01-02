@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
 async function check() {
-  const pending = [], window = {addEventListener() {}};
+  const pending = [], events = {}, window = {addEventListener(name,fn){events[name]=fn}};
   let now = 100;
   const hostAPI = (type, request) => {
     assert.equal(type, 'os');
@@ -15,7 +15,8 @@ async function check() {
     return new Promise(resolve => pending.push(resolve));
   };
   const seats = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'players.js'), 'utf8') +
-      '\nosPlayers', {window, document:window, hostAPI, performance:{now:()=>now}});
+      '\nosPlayers', {window, document:window, hostAPI, performance:{now:()=>now},
+        osFocused:()=>false, clearTimeout});
   const allowed = window.zockoMenuPad;
   const id = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)';
   const one = {id, axes:[0,0], buttons:[]};
@@ -114,6 +115,44 @@ async function check() {
   assert(allowed(xbox,[port,xbox]));
   assert(allowed(xbox,[pro,port,xbox]));
   assert(!allowed(pro,[pro,port,xbox]));
+  assert.equal(pending.length,0);
+
+  // Repeated samples, including fresh Gamepad objects, should not resolve
+  // the same OS identities again. Always route by live browser position.
+  let lookups=0;
+  one.buttons=[];
+  seats.set([{...first,get vendor(){lookups++;return first.vendor}},second]);
+  const pads=[null,one,port,two];
+  assert(allowed(one,pads));
+  const initial=lookups;
+  assert(initial>0);
+  for(let i=0;i<60;i++){
+    const list=[null,{...two},port,{...one}];
+    assert(allowed(list[1],list));
+    assert(!allowed(list[3],list));
+  }
+  assert.equal(lookups,initial);
+  // Missing events must not leave the old master in control after a
+  // disconnect or replacement, even if the same array and index survive.
+  two.connected=false;
+  assert(!allowed(one,pads));
+  two.connected=true;
+  assert(allowed(one,pads));
+  delete pads[3];
+  assert(!allowed(one,pads));
+  pads[3]=two;
+  assert(allowed(one,pads));
+  two.id=xbox.id;
+  assert(!allowed(one,pads));
+  two.id=id;
+  assert(allowed(one,pads));
+
+  // A hotplug invalidates the single-device fallback before the OS rescan,
+  // even when the browser inventory hasn't caught up yet.
+  seats.set([first]);
+  assert(allowed(xbox,[xbox]));
+  events.gamepadconnected({type:'gamepadconnected'});
+  assert(!allowed(xbox,[xbox]));
   assert.equal(pending.length,0);
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

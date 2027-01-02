@@ -1,7 +1,9 @@
 """Simulated PulseAudio 17 playback devices and Pi DRM status attributes."""
 import json
 from pathlib import Path
+import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import wave
@@ -17,6 +19,13 @@ def sink(name, description, card="", available="available"):
                 volume={"front-left": {"value": 32768}, "front-right": {"value": 32768}})
 
 
+class AudioPipeTest(unittest.TestCase):
+    def test_pactl_gets_eof_and_only_the_tone_gets_pcm(self):
+        cmd = (sys.executable, "-c", "import sys; print(sys.stdin.buffer.read().hex() or 'empty')")
+        self.assertEqual(audio._run(*cmd), "empty")
+        self.assertEqual(audio._run(*cmd, pcm=bytes([0, 255, 17, 0])), "00ff1100")
+
+
 class AudioTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -24,6 +33,8 @@ class AudioTests(unittest.TestCase):
         root = Path(folder.name)
         self.enterContext(patch.object(audio, "PI", root / "pi5"))
         self.enterContext(patch.object(audio, "DRM", root / "drm"))
+        self.enterContext(patch.object(audio, "SOUND", root / "sound"))
+        self.enterContext(patch.object(audio, "DEV_SOUND", root / "dev/snd"))
         self.enterContext(patch.object(audio, "ALSA", root / "asound"))
         self.enterContext(patch.object(audio, "PREFERENCE", root / "config/audio-output"))
         self.enterContext(patch.object(audio.os, "getuid", return_value=1000))
@@ -156,6 +167,311 @@ class AudioTests(unittest.TestCase):
         self.assertTrue(audio.request(dict(action="audio-select", id=back["id"]))["ok"])
         self.assertTrue(audio.startup())
         self.assertEqual(self.default, self.speakers["name"])
+
+    @staticmethod
+    def eld(sad=(9, 7, 7)):
+        # ELD v2, one stereo PCM descriptor, including a private display name.
+        raw = bytes([16, 0, 7, 0, 7, 16]) + bytes(14) + b"Private" + bytes(sad) + bytes(2)
+        return "  ; type=BYTES,access=r--v----,values=32\n  : values=" + ",".join(f"0x{v:02x}" for v in raw)
+
+    def ak1(self, pcms=(7,), *, wrong=False):
+        card = self.pc_card(status="not available")
+        pci = audio.SOUND / "card2/device"
+        pci.mkdir(parents=True)
+        (pci / "vendor").write_text("0x8086\n")
+        (pci / "device").write_text("0x5a98\n")
+        (pci / "driver").symlink_to("/drivers/snd_hda_intel")
+        self.alsa(2, "PCH")
+        audio.DEV_SOUND.mkdir(parents=True)
+        for pcm in (3, 7, 8):
+            (audio.DEV_SOUND / f"pcmC2D{pcm}p").touch()
+            sub = audio.ALSA / f"card2/pcm{pcm}p/sub0"
+            sub.mkdir(parents=True)
+            (sub / "status").write_text("closed\n")
+        self.elds = {pcm: self.eld() for pcm in pcms}
+        def commands(*args, timeout, pcm=None):
+            if args[0] == "/usr/bin/paplay":
+                return ""
+            self.assertEqual(args[:4], ("/usr/bin/amixer", "-c", "2", "cget"))
+            self.assertLessEqual(timeout, .3)
+            self.assertIn(args[4], [f"iface=PCM,name=ELD,device={n}" for n in (3, 7, 8)])
+            return self.elds.get(int(args[4][-1]), "")
+        self.run.side_effect = commands
+        self.loaded = []
+        self.suspended = set()
+        def pulse(*args):
+            if args[0] == "suspend-sink":
+                row = next(s for s in self.sinks if s["name"] == args[1])
+                pcm = row["properties"]["alsa.device"]
+                status = audio.ALSA / f"card2/pcm{pcm}p/sub0/status"
+                if args[2] == "1":
+                    self.suspended.add(args[1])
+                    status.write_text("closed\n")
+                else:
+                    self.suspended.discard(args[1])
+                    status.write_text("state: PREPARED\n")
+                return ""
+            if args[:2] == ("load-module", "module-alsa-sink"):
+                self.assertIn(args[2], [f"device=hdmi:2,{n}" for n in range(3)])
+                index = int(args[2][-1])
+                self.assertEqual(args[3], f"sink_name=alsa_output.zocko_hdmi_apl_{index}")
+                for arg in ("rate=48000", "channels=2", "format=s16le", "namereg_fail=true"):
+                    self.assertIn(arg, args)
+                self.loaded.append(index)
+                tv = sink(args[3].partition("=")[2], "Private")
+                tv.update(owner_module=27, driver="module-alsa-sink.c", active_port=None, ports=[],
+                          properties={"alsa.card": "2", "alsa.device": str(99 if wrong else (3, 7, 8)[index])})
+                for arg in args:
+                    if arg.startswith("sink_properties=zocko.hda_peer="):
+                        tv["properties"]["zocko.hda_peer"] = arg.split("=")[-1]
+                self.sinks.append(tv)
+                return "27"
+            if args == ("unload-module", "27"):
+                self.suspended.difference_update(s["name"] for s in self.sinks if s.get("owner_module") == 27)
+                self.sinks = [s for s in self.sinks if s.get("owner_module") != 27]
+                return ""
+            return self.pulse(*args)
+        self.pactl.side_effect = pulse
+        return card
+
+    def native_ak1(self, *, pcm="7", wrong=False):
+        card = self.ak1(wrong=wrong)
+        card["active_profile"] = "output:hdmi-surround-extra1+input:analog-stereo"
+        card["ports"]["hdmi-output-1"]["availability"] = "available"
+        self.monitor["ports"][0]["availability"] = "available"
+        self.monitor["name"] = self.monitor["name"].replace("hdmi-stereo", "hdmi-surround")
+        self.monitor["properties"].update({"alsa.card":"2", "alsa.device":pcm})
+        self.sinks, self.default = [self.monitor], self.monitor["name"]
+        (audio.ALSA / f"card2/pcm{pcm}p/sub0/status").write_text("state: PREPARED\n")
+        return card
+
+    def test_visible_hdmi_test_offers_confirmed_stereo_without_forcing_a_switch(self):
+        self.native_ak1()
+        before = self.default
+        result = audio.request(dict(action="audio-test"))
+        self.assertTrue(result["ok"])
+        self.assertIn("Intel Stereo (48 kHz)", result["message"])
+        self.assertEqual(self.default, before)
+        self.assertFalse(self.loaded)
+        self.assertFalse(self.suspended)
+        stereo, = [o for o in result["outputs"] if "Intel Stereo" in o["name"]]
+        self.assertTrue(audio.request(dict(action="audio-select", id=stereo["id"]))["ok"])
+        again = audio.request(dict(action="audio-test"))
+        self.assertTrue(again["ok"])
+        self.assertEqual(again["selected"], stereo["id"])
+        self.assertNotIn("Wähle „Intel Stereo", again["message"])
+        played = [c.args for c in self.run.call_args_list if c.args[0] == "/usr/bin/paplay"]
+        self.assertEqual([cmd[1] for cmd in played], ["--device=" + before, "--device=" + self.default])
+
+    def test_ak1_manual_stereo_beside_native_hdmi_releases_same_pcm_and_can_switch_back(self):
+        card = self.native_ak1()
+        old = card["active_profile"]
+        self.assertTrue(audio.startup())
+        audio._late_pc_audio()
+        before = self.status()
+        self.assertFalse(self.loaded)
+        self.assertFalse(self.suspended)
+        stereo, = [o for o in before["outputs"] if "Intel Stereo" in o["name"]]
+        selected = audio.request(dict(action="audio-select", id=stereo["id"]))
+        self.assertTrue(selected["ok"], selected)
+        self.assertEqual(selected["selected"], stereo["id"])
+        self.assertEqual(self.loaded, [1])
+        self.assertEqual(self.suspended, {self.monitor["name"]})
+        self.assertEqual(card["active_profile"], old)
+        self.assertNotIn("alsa.card", str(selected))
+        restored = audio.request(dict(action="audio-select", id=before["selected"]))
+        self.assertTrue(restored["ok"], restored)
+        self.assertEqual(restored["selected"], before["selected"])
+        self.assertFalse(self.suspended)
+        self.assertEqual(self.sinks, [self.monitor])
+        self.assertEqual(card["active_profile"], old)
+
+    def test_ak1_manual_stereo_never_disturbs_a_different_pcm(self):
+        self.native_ak1(pcm="3")
+        stereo, = [o for o in self.status()["outputs"] if "Intel Stereo" in o["name"]]
+        self.assertTrue(audio.request(dict(action="audio-select", id=stereo["id"]))["ok"])
+        self.assertEqual(self.loaded, [1])
+        self.assertFalse(any(c.args[0]=="suspend-sink" for c in self.pactl.call_args_list))
+
+    def test_ak1_manual_stereo_survives_reboot_with_native_hdmi_without_stealing_audio(self):
+        self.native_ak1()
+        stereo, = [o for o in self.status()["outputs"] if "Intel Stereo" in o["name"]]
+        self.assertTrue(audio.request(dict(action="audio-select", id=stereo["id"]))["ok"])
+        self.assertEqual(audio.PREFERENCE.read_text(), stereo["id"])
+        # A new Pulse session has no temporary module, only the native sink.
+        self.loaded.clear()
+        self.suspended.clear()
+        for output in (self.usb, dict(self.usb, name="bluez_output.wireless"),
+                       dict(self.monitor, mute=True), dict(self.monitor, volume={}),
+                       dict(self.monitor, state="RUNNING"),
+                       dict(self.speakers, active_port="analog-output-headphones")):
+            self.sinks, self.default = [output], output["name"]
+            self.pactl.reset_mock()
+            self.assertTrue(audio.startup())
+            audio._late_pc_audio()
+            self.assertEqual(self.default, output["name"])
+            self.assertFalse(self.loaded)
+            self.assertFalse(any(c.args[0] in ("suspend-sink", "set-default-sink", "set-card-profile")
+                                 for c in self.pactl.call_args_list))
+        self.sinks, self.default = [self.monitor], self.monitor["name"]
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.loaded, [1])
+        self.assertEqual(self.status()["selected"], stereo["id"])
+        self.assertEqual(self.suspended, {self.monitor["name"]})
+
+    def test_ak1_busy_or_inaccessible_same_pcm_does_not_load_module(self):
+        self.native_ak1()
+        stereo, = [o for o in self.status()["outputs"] if "Intel Stereo" in o["name"]]
+        self.monitor["state"] = "RUNNING"
+        select = dict(action="audio-select", id=stereo["id"])
+        self.assertIn("belegt", audio.request(select)["error"])
+        self.assertFalse(self.suspended)
+        self.monitor["state"] = "IDLE"
+        with patch.object(audio, "_pcm_closed", return_value=False):
+            self.assertIn("belegt", audio.request(select)["error"])
+        self.assertFalse(self.suspended)
+        (audio.DEV_SOUND / "pcmC2D7p").unlink()
+        self.assertIn("Zugriff", audio.request(select)["error"])
+        self.assertFalse(self.loaded)
+        self.assertFalse(self.suspended)
+        self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_ak1_failed_manual_stereo_restores_idle_native_output(self):
+        self.native_ak1(wrong=True)
+        stereo, = [o for o in self.status()["outputs"] if "Intel Stereo" in o["name"]]
+        self.assertFalse(audio.request(dict(action="audio-select", id=stereo["id"]))["ok"])
+        self.assertEqual(self.default, self.monitor["name"])
+        self.assertEqual(self.sinks, [self.monitor])
+        self.assertFalse(self.suspended)
+        self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_ak1_hdmi_uses_confirmed_pcm_not_card_or_eld_order(self):
+        card = self.ak1()
+        old = card["active_profile"]
+        self.assertTrue(audio.startup())
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.loaded, [1])
+        self.assertEqual(card["active_profile"], old)
+        self.assertEqual(self.default, "alsa_output.zocko_hdmi_apl_1")
+        status = self.status()
+        self.assertNotIn("Private", str(status))
+        self.assertNotIn("alsa_output.", str(status))
+        self.assertTrue(audio.request({"action":"audio-test"})["ok"])
+        played, = [c.args for c in self.run.call_args_list if c.args[0] == "/usr/bin/paplay"]
+        self.assertIn("--device=" + self.default, played)
+        self.elds.clear()
+        self.assertFalse(any(o["hdmi"] for o in self.status()["outputs"]))
+
+    def test_ak1_early_and_late_display_without_pulse_profile(self):
+        self.ak1(())
+        self.sinks, self.cards, self.default = [sink("auto_null", "Dummy")], [], "auto_null"
+        connector = audio.DRM / "card1-HDMI-A-1"
+        connector.mkdir(parents=True)
+        (connector / "status").write_text("connected\n")
+        self.assertFalse(audio.startup())
+        before = self.status()
+        self.assertIn("Stereo-Ton", before["message"])
+        self.assertIn("Neu suchen", before["message"])
+        self.elds[3] = self.eld()
+        self.assertEqual(len(self.status()["outputs"]), 1)
+        self.assertEqual(self.loaded, [])
+        audio._late_pc_audio()
+        self.assertEqual(self.loaded, [0])
+        self.assertEqual(self.default, "alsa_output.zocko_hdmi_apl_0")
+
+    def test_ak1_two_confirmed_displays_require_selection_and_revalidate_eld(self):
+        self.ak1((3, 8))
+        self.assertTrue(audio.startup())
+        self.assertFalse(self.loaded)
+        _, first, second = self.status()["outputs"]
+        del self.elds[3]
+        self.assertFalse(audio.request(dict(action="audio-select", id=first["id"]))["ok"])
+        self.assertFalse(self.loaded)
+        self.assertTrue(audio.request(dict(action="audio-select", id=second["id"]))["ok"])
+        self.assertEqual(self.loaded, [2])
+        self.assertEqual(audio.PREFERENCE.read_text(), second["id"])
+        self.sinks = [self.speakers]
+        self.default = self.speakers["name"]
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.loaded, [2, 2])
+        self.elds[3] = self.eld()
+        self.assertEqual({o["id"] for o in self.status()["outputs"] if o["hdmi"]}, {first["id"], second["id"]})
+        self.assertTrue(audio.request(dict(action="audio-select", id=first["id"]))["ok"])
+        self.assertEqual(self.loaded, [2, 2, 0])
+
+    def test_ak1_skips_untrusted_controls_ports_and_unsupported_pcm(self):
+        self.ak1()
+        for value in (self.eld((17, 7, 7)), self.eld((8, 7, 7)), self.eld((9, 3, 7)),
+                      self.eld((9, 7, 6)), self.eld()[:-5], self.eld().replace("0x10", "0x00", 1),
+                      self.eld().replace("0x07", "0xff", 1), self.eld() + " bad", "no data"):
+            self.elds[7] = value
+            self.assertTrue(audio.startup())
+            self.assertFalse(self.loaded)
+        self.run.side_effect = subprocess.TimeoutExpired("private", .25)
+        self.assertTrue(audio.startup())
+        self.assertNotIn("private", str(self.status()))
+        self.run.reset_mock()
+        (audio.SOUND / "card2/device/vendor").write_text("0x1002")
+        self.assertTrue(audio.startup())
+        self.run.assert_not_called()
+        self.assertFalse(self.loaded)
+
+    def test_ak1_no_auto_switch_for_saved_busy_private_or_muted_outputs(self):
+        self.ak1()
+        for update in (dict(mute=True), dict(volume={}), dict(state="RUNNING"),
+                       dict(active_port="analog-output-headphones"), dict(name=self.usb["name"]),
+                       dict(name="bluez_output.wireless")):
+            self.sinks = [dict(self.speakers, **update)]
+            self.default = self.sinks[0]["name"]
+            self.assertTrue(audio.startup())
+            audio._late_pc_audio()
+            self.assertFalse(self.loaded)
+        self.sinks, self.default = [self.speakers], self.speakers["name"]
+        audio._remember(audio._token(self.default))
+        self.assertTrue(audio.startup())
+        self.run.assert_not_called()
+        self.assertFalse(self.loaded)
+
+    def test_ak1_failed_or_wrong_pcm_rolls_back_without_overwriting_preference(self):
+        self.ak1(wrong=True)
+        before = self.default
+        _, hda = self.status()["outputs"]
+        self.assertFalse(audio.request(dict(action="audio-select", id=hda["id"]))["ok"])
+        self.assertEqual(self.default, before)
+        self.assertEqual(self.sinks, [self.speakers])
+        self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_ak1_stops_when_playback_starts_or_usb_takes_over_during_probe(self):
+        self.ak1()
+        outputs, current = audio._snapshot()
+        choice, = audio._pc_choices(outputs)
+        self.speakers["state"] = "RUNNING"
+        self.assertIsNone(audio._activate(choice, current))
+        self.assertFalse(self.loaded)
+        del self.speakers["state"]
+        pulse = self.pactl.side_effect
+        def takeover(*args):
+            result = pulse(*args)
+            if args[0] == "load-module":
+                self.sinks.append(self.usb)
+                self.default = self.usb["name"]
+            return result
+        self.pactl.side_effect = takeover
+        self.assertIsNone(audio._activate(choice, current))
+        self.assertEqual(self.sinks, [self.speakers, self.usb])
+        self.assertEqual(self.default, self.usb["name"])
+        self.assertFalse(any(c.args[0].startswith("set-") for c in self.pactl.call_args_list))
+
+    def test_pi_and_confirmed_pulse_profile_do_not_use_pc_fallback(self):
+        self.ak1()
+        self.pc_card()
+        self.assertTrue(audio.startup())
+        self.assertEqual(self.default, self.monitor["name"])
+        self.connector(0, "connected")
+        self.sinks, self.default = [self.tv], self.tv["name"]
+        self.assertTrue(audio.startup())
+        self.assertTrue(self.status()["ok"])
+        self.run.assert_not_called()
 
     def test_pc_hdmi_cable_without_sound_has_actionable_hint(self):
         connector = audio.DRM / "card1-HDMI-A-1"
@@ -572,6 +888,45 @@ class AudioTests(unittest.TestCase):
         response = audio.request(dict(action="audio-select", id=old))
         self.assertFalse(response["ok"])
         self.assertEqual(self.default, self.usb["name"])
+        self.assertFalse(audio.PREFERENCE.exists())
+
+    def test_hdmi_check_keeps_both_channels_audible_after_tv_wakes(self):
+        self.pc_card()
+        self.assertTrue(audio.startup())
+        result = audio.request(dict(action="audio-test"))
+        self.assertTrue(result["ok"])
+        self.assertIn("HDMI-Test gesendet", result["message"])
+        self.assertNotIn("abgespielt", result["message"])
+        played, = [c for c in self.run.call_args_list if c.args[0] == "/usr/bin/paplay"]
+        self.assertIn("--device=" + self.default, played.args)
+        for arg in ("--raw", "--rate=48000", "--format=s16le", "--channels=2",
+                    "--property=module-stream-restore.id=zocko-hdmi-test-v1",
+                    "--channel-map=front-left,front-right"):
+            self.assertIn(arg, played.args)
+        self.assertNotIn(audio.CUE, played.args)
+        raw = played.kwargs["pcm"]
+        self.assertEqual(len(raw), 4 * (48000 * 4 + 9600 * 3))
+        for i, peaks in enumerate(((4096, 4096), (4096, 0), (0, 4096), (4096, 4096))):
+            start = i * 57600 * 4
+            part = raw[start:start + 48000 * 4]
+            self.assertEqual(part[:4], bytes(4))
+            self.assertEqual(part[-4:], bytes(4))
+            self.assertEqual(tuple(map(max, zip(*struct.iter_unpack("<hh", part)))), peaks)
+            if i < 3:
+                self.assertEqual(raw[start + 48000 * 4:start + 57600 * 4], bytes(9600 * 4))
+
+    def test_hdmi_check_reports_failed_playback_or_changed_output(self):
+        self.pc_card()
+        self.assertTrue(audio.startup())
+        self.run.side_effect = subprocess.TimeoutExpired("private", 8)
+        result = audio.request(dict(action="audio-test"))
+        self.assertFalse(result["ok"])
+        self.assertNotIn("private", str(result))
+        def unplug(*args, **kwargs):
+            self.sinks = [self.usb]
+            self.default = self.usb["name"]
+        self.run.side_effect = unplug
+        self.assertFalse(audio.request(dict(action="audio-test"))["ok"])
         self.assertFalse(audio.PREFERENCE.exists())
 
     def test_user_volume_mute_and_test_cue(self):

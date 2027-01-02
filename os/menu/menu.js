@@ -89,10 +89,12 @@ function osIntro(mode){
 const osAudio=(()=>{
  let commands=[];
  async function open(key='refresh'){
-   const payload=key==='refresh'?{action:'audio-status'}:commands.find(c=>c.key===key)?.payload;
+   const command=commands.find(c=>c.key===key);
+   const payload=key==='refresh'?{action:'audio-status'}:command?.payload;
    if(!payload)return;
    commands=[];
-   dialog('Tonausgabe',key==='test'?'Testton wird abgespielt …':'Ausgänge werden geprüft …',[['dismiss','Zurück']]);
+   const cue=command?.hdmiTest?'HDMI-Test · Beide Lautsprecher, links, rechts, beide …':'Testton wird abgespielt …';
+   dialog('Tonausgabe',key==='test'?cue:'Ausgänge werden geprüft …',[['dismiss','Zurück']]);
    const pending=modal.firstChild;
    let state;
    try{state=await hostAPI('os',payload)}catch{}
@@ -107,7 +109,8 @@ const osAudio=(()=>{
    }).join('');
    const options=[];
    function add(key,label,payload){
-     commands.push({key,payload});options.push(['os:audio:'+key,label]);
+     const hdmiTest=key==='test'&&chosen?.hdmi&&hub.profile().arch==='x86_64';
+     commands.push({key,payload,hdmiTest});options.push(['os:audio:'+key,label]);
    }
    if(chosen){
      if(state.volume>0)add('down','− 10 %',{action:'audio-volume',volume:Math.max(state.volume-10,0)});

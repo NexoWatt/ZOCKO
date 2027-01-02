@@ -93,7 +93,7 @@ def _hint(kind, vendor, driver_name, missing):
     return "Signiertes Systemupdate prüfen." if missing else ""
 
 
-def inventory(arch, model, *, sys=None, db=None):
+def inventory(arch, model, *, sys=None, db=None, render_nodes=None):
     sys = SYS if sys is None else sys
     installed = packages(APK_DB if db is None else db)
     rows = {}
@@ -127,7 +127,9 @@ def inventory(arch, model, *, sys=None, db=None):
         # V3D is the renderer, VC4 drives the display. A VC4 card alone
         # doesn't establish 3D acceleration. Inspect the render node itself.
         drm = sys / "class/drm"
-        bound = {driver(node / "device") for node in drm.glob("renderD[0-9]*")}
+        if render_nodes is None:
+            render_nodes = drm.glob("renderD[0-9]*")
+        bound = {driver(node / "device") for node in render_nodes}
         add("Grafik", "Broadcom", "v3d" if "v3d" in bound else "",
             ("mesa-dri-gallium", "mesa-vulkan-broadcom"))
         for card in drm.glob("card[0-9]*"):

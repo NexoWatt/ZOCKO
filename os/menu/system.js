@@ -536,7 +536,7 @@ const osSystem=(()=>{
  let scroll=0,lastTest;
  const lastRow=new Map();
  function view(row){
-   const version='0.12.53';
+   const version='0.12.54';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+

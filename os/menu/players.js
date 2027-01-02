@@ -55,13 +55,14 @@
 })();
 
 const osPlayers=(()=>{
- let players=[],ticket=0,rescan=0,retry=0,singlePad=false,known=false;
+ let players=[],ticket=0,rescan=0,retry=0,singlePad=false,known=false,route=null;
  const connected=p=>p&&p.connected!==false;
  const output=p=>/^ZOCKO Player [1-4](?: \((?:STANDARD GAMEPAD )?Vendor: 045e Product: 028e\))?$/i.test(p?.id||'');
  function set(list,notify=false){
    if(!Array.isArray(list))return;
    const previous=players;
    players=list;
+   route=null;
    known=true;
    singlePad=list.length===1&&list[0].kind!=='wii';
    ticket++;
@@ -80,6 +81,7 @@ const osPlayers=(()=>{
    }catch{}
  }
  function change(event){
+   route=null;
    singlePad=false; // Never use the previous device count during hotplug.
    clearTimeout(rescan);
    if(!osFocused())return; // Focus refreshes the list on return from a game.
@@ -124,12 +126,23 @@ const osPlayers=(()=>{
    const rank=players.filter(p=>native(p)&&p.order<master.order).length;
    return pad===list.filter(eligible)[rank];
  }
+ // Resolve the master once per ordered inventory. Chromium can reuse or
+ // replace Gamepad objects between polls. Keep only the IDs and position,
+ // never a Gamepad or its buttons, axes or timestamp.
+ const identity=p=>connected(p)?p.id||'':null;
+ function menuRoute(list){
+   if(route&&route.ids.length===list.length&&route.ids.every((id,i)=>identity(list[i])===id))return route;
+   const pads=list.filter(p=>connected(p)&&!output(p));
+   const master=players.find(p=>p.slot===1);
+   const selected=pads.find(p=>matchesPlayer(p,pads,master));
+   route={ids:Array.from(list,identity),index:selected?list.indexOf(selected):-1,master};
+   return route;
+ }
  window.zockoSeatOutput=output;
  window.zockoMenuPad=(pad,list)=>{
    if(output(pad))return false;
-   if(list.some(output))list=list.filter(p=>!output(p));
-   const master=players.find(p=>p.slot===1);
-   const accepted=matchesPlayer(pad,list,master);
+   const {index,master}=menuRoute(list);
+   const accepted=index>=0&&pad===list[index];
    if(accepted&&master)return true;
    // Recover missed hotplug events on a real gesture, even on the first
    // browser pad we're accepting while the OS inventory is empty. Ignore

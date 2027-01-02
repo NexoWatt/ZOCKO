@@ -30,7 +30,14 @@ Die bisherigen Boost-, FPS- und Anzeigeeinstellungen werden beim ersten Speicher
 
 Lass den Fernseher beim Start eingeschaltet. ZOCKO prüft den Tonausgang nach dem Bildschirmwechsel rund 15 Sekunden lang erneut. Eine eindeutige Rückmeldung des Fernsehers über die unterstützten Audioformate hilft bei einer unklaren HDMI-Buchse. Gespeicherte Ausgänge, laufende Wiedergabe und Stummschaltung werden berücksichtigt.
 
-Öffne **System → Geräte → Tonausgabe**, wähle **Neu suchen**, den passenden HDMI-Ausgang und **Testton**. Bei mehreren möglichen Ausgängen ist eine manuelle Auswahl sinnvoll. Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du die USB-Ausgabe. Sie enthält Gerätegruppen, Bindungszahlen und bekannte fehlende Pakete. Seriennummern, MAC-Adressen, persönliche Gerätenamen und vollständige Protokolle werden dafür nicht übernommen.
+Auf dem AK1 mit Intel Apollo Lake kann der Fernseher ein Bild zeigen, obwohl der HDMI-Testton ausbleibt. Ab 0.12.54 prüft ZOCKO bei diesem Intel-Controller zusätzlich die Tondaten des Fernsehers am jeweiligen Anschluss. Bestätigt der Fernseher Stereo mit 48 kHz und 16 Bit, kann ZOCKO einen weiteren Ausgang **Intel Stereo (48 kHz)** anbieten. Bei der automatischen Auswahl hat ein verfügbarer regulärer HDMI-Ausgang Vorrang.
+
+1. Wähle am Fernseher den richtigen HDMI-Eingang. Öffne in ZOCKO **System → Geräte → Tonausgabe → Neu suchen**.
+2. Wähle den HDMI-Ausgang des Fernsehers. Ist er bereits aktiv und bleibt stumm, beende laufende Spiele und Streams. Wähle beim passenden Anschluss **Intel Stereo (48 kHz)**, sofern angeboten.
+3. Prüfe die Lautstärke am Fernseher und in ZOCKO. Hebe bei Bedarf die Stummschaltung auf und wähle **Testton**. Du solltest den Ton zuerst auf beiden Lautsprechern, dann links, rechts und erneut auf beiden hören. „HDMI-Test gesendet“ bestätigt nur die Übergabe an den Audiodienst. Prüfe danach die Wiedergabe in einem neu gestarteten Spiel.
+4. Fehlt die Bestätigung für Stereo, verbinde den AK1 testweise direkt mit dem Fernseher und wähle erneut **Neu suchen**. Ein Adapter oder AV-Receiver kann die gemeldeten Tonformate verändern.
+
+Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du die USB-Ausgabe. Sie enthält Gerätegruppen, Bindungszahlen und bekannte fehlende Pakete. Seriennummern, MAC-Adressen, persönliche Gerätenamen und vollständige Protokolle werden dafür nicht übernommen.
 
 ## Tests am Gerät
 

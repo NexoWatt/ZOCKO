@@ -142,6 +142,7 @@ test: ui
 	python3 -B os/menu/test_cloud_news.py
 	python3 -B os/menu/test_cloud_titles.py
 	node tests/test_artwork.js
+	node tests/test_retro_counts.js
 	node os/menu/test_stream_tab.js
 	node os/menu/test_luna_video.js
 	node os/menu/test_stream_buffer.js
@@ -299,14 +300,14 @@ test-ui: ui
 	python3 -B tests/check_arm64.py
 
 android: ui
-	bash android/build.sh ./dist/ZOCKO-0.12.53.apk
+	bash android/build.sh ./dist/ZOCKO-0.12.54.apk
 
 deb: ui
-	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.53_all.deb
+	python3 -B packaging-tools/build_deb.py ./dist/zocko_0.12.54_all.deb
 
 sd:
 	python3 -B packaging-tools/sd_pack.py ./dist
 
 release: android deb sd
 	python3 -B packaging-tools/linux_zip.py ./dist
-	python3 dist/ZOCKO-0.12.53.zip --verify
+	python3 dist/ZOCKO-0.12.54.zip --verify
