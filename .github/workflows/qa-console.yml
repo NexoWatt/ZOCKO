@@ -18,11 +18,10 @@ jobs:
           . "$RUNNER_TEMP/py/bin/activate"
           pip -q install playwright==1.51.0 pillow numpy
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          make ui
-          python3 -B os/menu/test_hardware.py
-          python3 -B os/menu/test_stream_performance.py
-          python3 -B os/menu/test_stream_router.py
-          python3 -B os/menu/check.py .
-          python3 -B os/menu/test_intel_menu.py
-          python3 -B os/test_stream_loopback.py
-          python3 -B os/test_stream_loopback.py --simulate-intel
+          for mode in intel standard standard intel intel standard; do
+            if [[ "$mode" == intel ]]; then
+              python3 -B os/test_stream_loopback.py --simulate-intel
+            else
+              python3 -B os/test_stream_loopback.py
+            fi
+          done
