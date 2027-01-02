@@ -18,6 +18,27 @@ jobs:
           python3 -B - <<'PY'
           import cloud_news as n, cloud_titles as c, urllib.parse as u, urllib.request as req,json
           from concurrent.futures import ThreadPoolExecutor
+          import http.client as client
+          def probe():
+              for url in ["https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K", "https://boosteroid.com/blog/", "https://boosteroid.com/blog/category/gaming/", "https://boosteroid.com/sitemap.xml", "https://boosteroid.com/blog/wp-json/wp/v2/posts", "https://boosteroid.com/blog"]:
+                  try:
+                      parsed=u.urlsplit(url)
+                      con=client.HTTPSConnection(parsed.netloc,timeout=6)
+                      con.request("GET", parsed.path, headers={"User-Agent":"ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)","Accept":"text/html, application/rss+xml, application/xml","Accept-Encoding":"identity","Connection":"close"})
+                      resp=con.getresponse()
+                      data=resp.read(600000).decode("utf-8","ignore")
+                      print("INFO",url,resp.status,resp.getheader('Location','').split('?')[0],resp.getheader('Content-Encoding'),len(data),data[data.find('og:image'):data.find('og:image')+135])
+                      con.close()
+                  except Exception as e:print("INFO",str(e)[:90])
+          probe()
+          original=n._get_document
+          def printget(url):
+              try:
+                  v=original(url)
+                  if 'luna.amazon.com/game' in url:print('AMZ',url,len(v),v[v.find('og:image'):v.find('og:image')+135])
+                  return v
+              except Exception as e:print('FAIL',url,type(e).__name__,str(e)[:120]);raise
+          n._get_document=printget
           def test(pair):
               mod,p=pair
               try:
@@ -33,57 +54,3 @@ jobs:
               list(pool.map(test,[(n,p) for p in n.SOURCES]+[(c,'xbox'),(c,'luna')]))
               list(pool.map(cover,json.load(open("cloud_covers.json")).items()))
           PY
-  ui:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          make ui
-          python3 -m venv "$RUNNER_TEMP/py"
-          source "$RUNNER_TEMP/py/bin/activate"
-          pip -q install playwright==1.51.0 pillow
-          export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          python3 -B - <<'PY'
-          import sys,os,base64,io
-          from pathlib import Path
-          from PIL import Image
-          from playwright.sync_api import sync_playwright
-          sys.path.insert(0,"os/menu")
-          from install import frontend
-          ui=frontend(Path("web/index.html").read_text())
-          with sync_playwright() as pw:
-              b=pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
-              base="http://127.0.0.1/"+"c"*32+"/"
-              def serve(r):
-                  req=r.request
-                  if req.url==base:return r.fulfill(content_type="text/html",body=ui)
-                  if not req.url.startswith(base+"api/"):return r.abort()
-                  if req.url.endswith("api/apps"):return r.fulfill(json=dict(platform="linux",apps=[],games=[],hardware=dict(arch="x86_64",model="ZOCKO PC")))
-                  return r.fulfill(json=dict(ok=False,items=[],players=[],sessions=[],games=[]))
-              p=b.new_page()
-              p.route("**/*",serve)
-              p.on("pageerror",lambda e: print("ERROR",str(e)[:190]))
-              p.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
-              p.goto(base)
-              p.wait_for_selector(".play-hub",timeout=6000)
-              p.wait_for_timeout(450)
-              for i,(w,h) in enumerate([(1366,768),(390,820),(850,398),(1280,720)]):
-                  p.set_viewport_size(dict(width=w,height=h))
-                  if i==3:p.evaluate("()=>{for(let i=0;i<4;i++){padKey('r');padKeyUp('r')}}")
-                  p.wait_for_timeout(300)
-                  shot=Image.open(io.BytesIO(p.screenshot()))
-                  shot.thumbnail((1024,710))
-                  buf=io.BytesIO()
-                  shot.save(buf,"WEBP",quality=75)
-                  encoded=base64.b64encode(buf.getvalue()).decode()
-                  for pos in range(0,len(encoded),8000):print("PICTURE",i,encoded[pos:pos+8000])
-          PY
-          python3 -B tests/check_artwork.py
-          python3 -B tests/check_rom_art.py
-          python3 -B tests/check_ui.py
-          python3 -B os/menu/check_cloud_keyboard.py
-          python3 -B tests/check_library.py

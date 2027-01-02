@@ -86,8 +86,11 @@ class Cards(HTMLParser):
             game = self.game
             if not game["name"]:
                 name = "".join(self.label).strip()
-                game["name"] = name if len(name) > 2 and not name.startswith("http") else bridge.title(self.provider, game["url"])["name"]
-            if len(self.rows) < 64:
+                if len(name) > 2 and not name.startswith("http"):
+                    game["name"] = name
+                else:
+                    game["name"] = (bridge.title(self.provider, game["url"]) or {}).get("name", "")
+            if game["name"] and len(self.rows) < 64:
                 self.rows.append(game)
             self.game = None
 
@@ -133,7 +136,7 @@ def fetch(provider):
         cards.feed(news._get_document(GALLERY))
     elif provider == "luna":
         # Select the actual monthly update linked by Amazon, never guess the slug.
-        index = news._parse("luna", news._download(news.SOURCES["luna"]))
+        index = news._luna.read()
         posts = [p for p in index if news.valid_link("luna", p.get("url")) and MONTH.search(p["url"])]
         if not posts:
             raise ValueError("No current Luna update")

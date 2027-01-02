@@ -32,7 +32,8 @@ RSS = """<?xml version="1.0" encoding="UTF-8"?>
 
 class Feeds(unittest.TestCase):
     def fetch(self, provider, data):
-        with patch.object(news, "_download", return_value=data), patch.object(news.time, "time", return_value=NOW):
+        with patch.object(news, "_download", return_value=data), patch.object(news.time, "time", return_value=NOW), \
+                patch.object(news, "_luna", news._LunaIndex()):
             return news.fetch(provider)
 
     def test_rss_titles_images_and_tracking_parameters(self):

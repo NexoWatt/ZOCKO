@@ -258,6 +258,32 @@ def _parse(provider, raw):
     return parser.rows
 
 
+class _LunaIndex:
+    """Share one in-flight index fetch between the news and game workers."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.until = 0
+        self.rows = []
+
+    def read(self):
+        # This lock is never taken by the launcher or another provider.
+        with self.lock:
+            if time.monotonic() >= self.until:
+                self.rows = []
+                try:
+                    self.rows = _parse("luna", _download(SOURCES["luna"]))[:64]
+                finally:
+                    # Briefly coalesce failures too. Keep only parsed cards,
+                    # not a raw document or an exception with its traceback.
+                    self.until = time.monotonic() + 60
+            if not self.rows:
+                raise ValueError("No current Luna index")
+            return [row.copy() for row in self.rows]
+
+
+_luna = _LunaIndex()
+
+
 def _items(provider, candidates, now):
     """Apply the same limits and validation to network and cached data."""
     by_url = {}
@@ -281,7 +307,8 @@ def _items(provider, candidates, now):
 def fetch(provider):
     url = SOURCES[provider]
     try:
-        rows = _items(provider, _parse(provider, _download(url)), time.time())
+        raw_items = _luna.read() if provider == "luna" else _parse(provider, _download(url))
+        rows = _items(provider, raw_items, time.time())
         if rows:
             return rows
     except ValueError:
