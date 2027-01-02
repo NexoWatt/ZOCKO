@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     tap('page:3')
     tap('update:show')
     expect('Vorschau')
-    expect('Updates · ZOCKO ' + current)
+    expect('Updates · GALAXIO ' + current)
     assert page.locator('[data-action="update:install"]').count()==0
     api='https://api.github.com/repos/NexoWatt/ZOCKO/releases/latest'
     def github_reply(handler):
@@ -47,12 +47,26 @@ with sync_playwright() as pw:
         page.route(api,handler)
         tap('update:check')
     cors={'Access-Control-Allow-Origin':'*'}
+    root='https://api.github.com/repos/NexoWatt/'
+    def repo(name):
+        return dict(id=1512853468,owner=dict(id=237103456),full_name='NexoWatt/'+name)
+    page.route(root+'GALAXIO', lambda r:r.fulfill(status=404,headers=cors))
+    page.route(root+'ZOCKO', lambda r:r.fulfill(json=repo('ZOCKO'),headers=cors))
     github_reply(lambda r:r.fulfill(status=404,headers=cors))
     expect('Noch keine stabile')
     github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v'+web_version,'draft':False,'prerelease':False}))
     expect(web_version + ' verfügbar')
     assert page.locator('[data-action="update:install"]').count()==0
     github_reply(lambda r:r.fulfill(status=200,headers=cors,json={'tag_name':'v'+current,'draft':False,'prerelease':True}))
+    expect('nicht möglich')
+    page.unroute(root+'GALAXIO')
+    page.route(root+'GALAXIO',lambda r:r.fulfill(json=repo('GALAXIO'),headers=cors))
+    page.route(root+'GALAXIO/releases/latest',lambda r:r.fulfill(headers=cors,json={'tag_name':'v'+web_version,'draft':False,'prerelease':False}))
+    tap('update:check')
+    expect(web_version + ' verfügbar')
+    page.unroute(root+'GALAXIO')
+    page.route(root+'GALAXIO',lambda r:r.fulfill(json=dict(repo('GALAXIO'),id=9),headers=cors))
+    tap('update:check')
     expect('nicht möglich')
     page.add_init_script("""
        window.historyActions=[];

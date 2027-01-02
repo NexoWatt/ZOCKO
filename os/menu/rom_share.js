@@ -52,7 +52,7 @@ const romShare=(()=>{
    let data;
    try{data=await hostAPI('os',payload)}catch{}
    if(sequence!==generation||modal.hidden||panel!==modal.firstChild)return;
-   if(!data?.ok)return dialog(title,data?.error||'Prüfe den Empfang in ZOCKO.',
+   if(!data?.ok)return dialog(title,data?.error||'Prüfe den Empfang in GALAXIO.',
      [['os:share','Neu prüfen'],['os:wifi','Netzwerk'],['dismiss','Zurück']]);
    if(cmd==='share-library'){close();await refresh();return changePage(1)}
    view(data,sequence)

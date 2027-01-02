@@ -52,7 +52,7 @@ def local(name, create=False):
         if create:
             path.mkdir(mode=0o700, exist_ok=True)
         if path.exists() and (not path.is_dir() or path.stat().st_uid != UID):
-            raise ValueError("Steam-Ordner gehört nicht dem ZOCKO-Benutzer.")
+            raise ValueError("Steam-Ordner gehört nicht dem Systembenutzer.")
     return path
 
 
@@ -97,7 +97,7 @@ def status():
     info = dict(ready=False, installed=False, pagesize=pages, canInstall=False, fex=False, proton=False)
     try:
         if os.uname().machine != "aarch64" or os.getuid() != UID or os.geteuid() != UID:
-            raise ValueError("Steam ARM64 benötigt das Pi-System und den ZOCKO-Benutzer.")
+            raise ValueError("Steam ARM64 benötigt das Pi-System und den Systembenutzer.")
         if pages != 4096:
             raise ValueError(f"Kernel mit {pages // 1024} KiB Seiten erkannt. Steam ARM64 benötigt 4 KiB.")
         if not PINS.is_file() or not os.access(BWRAP, os.X_OK):
@@ -238,7 +238,7 @@ def _open_command_pipe():
                 fd = current
                 info = os.fstat(fd)
                 if info.st_uid != UID:
-                    raise ValueError("Die Steam-Verbindung gehört nicht dem ZOCKO-Benutzer.")
+                    raise ValueError("Die Steam-Verbindung gehört nicht dem Systembenutzer.")
                 if stat.S_ISLNK(info.st_mode):
                     if i < len(prefix):
                         raise ValueError("Verknüpfung im Steam-Installationspfad.")
@@ -281,7 +281,7 @@ def open_big_picture():
 
 def _send(uri, *, tv=False):
     if os.uname().machine != "aarch64" or os.getuid() != UID or os.geteuid() != UID:
-        raise ValueError("Steam ARM64 benötigt das Pi-System und den ZOCKO-Benutzer.")
+        raise ValueError("Steam ARM64 benötigt das Pi-System und den Systembenutzer.")
     try:
         try:
             fd = _open_command_pipe()
@@ -308,7 +308,7 @@ def _send(uri, *, tv=False):
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
-        raise ValueError("Die Downloadquelle hat sich geändert. Bitte prüfe die ZOCKO-Version.")
+        raise ValueError("Die Downloadquelle hat sich geändert. Bitte prüfe die Version von GALAXIO OS.")
 
 
 def download(url, dest, limit, sha=None, exact=False, progress=None, *, cancel=None):
@@ -378,7 +378,7 @@ def download(url, dest, limit, sha=None, exact=False, progress=None, *, cancel=N
                 detail = f" (HTTP {code})" if code else ""
                 if isinstance(getattr(exc, "reason", exc), TimeoutError):
                     detail = " (Zeitüberschreitung)"
-                hint = "Bitte ZOCKO aktualisieren." if deb and code in (404, 410) else "Bitte erneut versuchen."
+                hint = "Bitte GALAXIO OS aktualisieren." if deb and code in (404, 410) else "Bitte erneut versuchen."
                 raise ValueError(f"Download fehlgeschlagen bei {url.split('/')[2]}{detail}. {hint}") from exc
             if cancel is None:
                 time.sleep(2**attempt)

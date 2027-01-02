@@ -1,8 +1,10 @@
-# ZOCKO 0.12.54 • Spiele und Herkunft
+# GALAXIO · Spiele und Herkunft
 
-ZOCKO enthält 25 unterschiedliche Spiele. 19 laufen direkt im Launcher. Zwei weitere NES-Module installiert das Game Center offline. Für vier weitere Titel bringt die ARM64-APK die PS1- und PS2-Emulatoren mit. Auch die gehostete Webfassung enthält PS1 und experimentell PS2. Unter Linux kannst du lokale Emulatoren oder den Web-Player verwenden. Die ZIP-Datei für Speicherkarten enthält die zehn einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
+Diese Übersicht gilt für den Softwarestand 0.12.55.
 
-## ZOCKO-Spiele
+GALAXIO enthält 25 unterschiedliche Spiele. 19 laufen direkt im Launcher. Zwei weitere NES-Module installiert das Game Center offline. Für vier weitere Titel bringt die ARM64-APK die PS1- und PS2-Emulatoren mit. Auch die gehostete Webfassung enthält PS1 und experimentell PS2. Unter Linux kannst du lokale Emulatoren oder den Web-Player verwenden. Die ZIP-Datei für Speicherkarten enthält die zehn einzelnen Konsolenprogramme sowie die zehn CHIP-8-Spiele. Jetstrom, Wolkensaat, Kurvenwind und Bogenbucht sind Teil der App.
+
+## GALAXIO-Spiele
 
 Der Quelltext steht unter https://github.com/NexoWatt/ZOCKO. Für den eigenen Code und die eigenen Grafiken gilt die MIT-Lizenz in LICENSE. Die vier PlayStation-Bilder sind Bildschirmaufnahmen der eigenen Programme im Emulator.
 
@@ -24,7 +26,7 @@ Der Quelltext steht unter https://github.com/NexoWatt/ZOCKO. Für den eigenen Co
 | Funkfeuer | PS2 ELF | retro/ps2game.py |
 | Blitzlicht | PS2 ELF | retro/ps2ziel.py |
 
-Die PS2-Programme enthalten unveränderte Bibliotheken aus PS2SDK unter der Academic Free License 2.0. Der vollständige Hinweis steht in PS2-LIZENZEN.txt im SD-Paket und im Bereich „Über ZOCKO“. Die Konsolenprogramme enthalten keine Hersteller-Firmware.
+Die PS2-Programme enthalten unveränderte Bibliotheken aus PS2SDK unter der Academic Free License 2.0. Der vollständige Hinweis steht in PS2-LIZENZEN.txt im SD-Paket und im Bereich „Über GALAXIO“ (in der bisherigen Beta „Über ZOCKO“). Die Konsolenprogramme enthalten keine Hersteller-Firmware.
 
 ## CHIP-8 Community Archive
 
@@ -49,4 +51,4 @@ Die CHIP-8-Dateien liegen zur Weiterverwendung im Ordner CHIP-8 auf der Karte. I
 
 Die zwölf Store-Einträge führen zu offiziellen PC-Ausgaben und Sammlungen. Die Bibliothek verweist außerdem auf Steam und Xbox Cloud. Diese Spiele sind nicht im Paket enthalten. Konten, Käufe und Abonnements verwaltest du beim Anbieter.
 
-Titelbilder stammen aus den jeweiligen Produktkatalogen von Steam und Microsoft. Die Zuordnung erfolgt nach der Produktnummer der Ausgabe. Im Quellcode liegen Links und Kennungen. Privat gebaute Ausgaben können die Bilder für die Offline-Anzeige zwischenspeichern. Die ZOCKO-Lizenz umfasst diese Bilder, Marken, externen Spiele und deren Inhalte nicht.
+Titelbilder stammen aus den jeweiligen Produktkatalogen von Steam und Microsoft. Die Zuordnung erfolgt nach der Produktnummer der Ausgabe. Im Quellcode liegen Links und Kennungen. Privat gebaute Ausgaben können die Bilder für die Offline-Anzeige zwischenspeichern. Die Projektlizenz umfasst diese Bilder, Marken, externen Spiele und deren Inhalte nicht.

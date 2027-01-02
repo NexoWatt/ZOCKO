@@ -6,7 +6,7 @@ const premiumLan=(()=>{
  const permitted=()=>!premiumFamily.locked();
  const valid=/^(?:zlocal:native:(?:supertuxkart|openttd|wesnoth|luanti)|steam:[1-9][0-9]{0,9})$/;
  const names={supertuxkart:'SuperTuxKart',openttd:'OpenTTD',wesnoth:'The Battle for Wesnoth',luanti:'Luanti'};
- const details='Alle brauchen eine eigene spielberechtigte Installation, passende Versionen und das gleiche Heimnetz. ZOCKO prüft die Spiel-ID. Spielmodus, Anmeldung und Beitritt laufen im Spiel.';
+ const details='Alle brauchen eine eigene spielberechtigte Installation, passende Versionen und das gleiche Heimnetz. GALAXIO prüft die Spiel-ID. Spielmodus, Anmeldung und Beitritt laufen im Spiel.';
  let slot, draft, rows, selected, keyboard, room, confirm;
  const owns=panel=>permitted()&&slot===premiumSlot&&panel?.isConnected&&!modal.hidden&&panel===modal.firstChild;
  const gameName=id=>names[id.slice('zlocal:native:'.length)]||'Steam · App '+id.slice(6);
@@ -34,7 +34,7 @@ const premiumLan=(()=>{
    leave(room);
    confirm=null;draft={host:'',code:''};slot=premiumSlot;
    if(!premium.active())return premium.panel('LAN-Party · Kostenlos beitreten',
-     'Verabredet euch an zwei bis acht ZOCKO-Geräten im Heimnetz. Die Gruppe prüft dasselbe installierte Spiel und meldet sich startklar.',
+     'Verabredet euch an zwei bis acht GALAXIO-Geräten im Heimnetz. Die Gruppe prüft dasselbe installierte Spiel und meldet sich startklar.',
      [home,opt('address','Beitreten'),['premium:share','Party-Stream']],'<p>Nur der Gastgeber braucht Premium. '+details+'</p>');
    premium.panel('LAN-Party',message||'Ein Gerät eröffnet den Raum. Die anderen geben die angezeigte Adresse und den sechsstelligen Raumcode ein.',
      [opt('pick:0','Raum erstellen'),opt('address','Beitreten'),['premium:share','Ein Spiel streamen'],home],
@@ -57,7 +57,7 @@ const premiumLan=(()=>{
    const address=field==='host',keys=address?'1234567890.':'1234567890';
    const parent=address?'lan':'lan:address';
    const panel=premium.panel(address?'Adresse des Gastgebers':'Raumcode',address?
-     'Gib die auf dem anderen ZOCKO-Gerät angezeigte IPv4-Adresse ein.':'Gib den sechsstelligen Code für '+draft.host+' ein.',
+     'Gib die auf dem anderen GALAXIO-Gerät angezeigte IPv4-Adresse ein.':'Gib den sechsstelligen Code für '+draft.host+' ein.',
      [opt('next',address?'Weiter':'Prüfen'),opt('erase','Löschen'),opt('clear','Leeren'),['premium:'+parent,'Zurück']],
      '<div class="zp-name" role="status"></div><div class="zp-keys">'+Array.from(keys,k=>btn(prefix+'key:'+k,k,'plain')).join('')+'</div>',parent);
    const render=()=>{panel.querySelector('.zp-name').textContent=draft[field]||'…'};

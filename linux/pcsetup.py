@@ -132,7 +132,7 @@ class PCSetup:
         if launcher.hardware_info()["arch"] != "x86_64":
             reason = "Diese Einrichtung ist für Linux-PCs mit x86-64 vorgesehen."
         elif os.getuid() == 0 or os.geteuid() == 0:
-            reason = "Starte ZOCKO mit einem normalen Benutzerkonto."
+            reason = "Starte GALAXIO OS mit einem normalen Benutzerkonto."
         tools, commands = {}, {}
         data = {"supported": not reason, "reason": reason, "tools": tools,
                 "vulkan": "unknown", "job": self.job.copy(), "busy": False}

@@ -1,4 +1,4 @@
-// ZOCKO OS controls all entry points. External programs only run on explicit action.
+// GALAXIO OS controls all entry points. External programs only run on explicit action.
 const osRoom=(()=>{
  const title=id=>id==='chiaki'?'PlayStation Remote Play':'Gaming-PC';
  const manages=id=>id==='chiaki'||id==='moonlight';
@@ -18,11 +18,11 @@ const osRoom=(()=>{
    const matching=systems.filter(s=>s.emulators?.includes(app));
    const actions=matching.length>5?[['retro:systems','Alle Konsolen']]:matching.map(s=>['retro:system:'+s.id,s.name]);
    const dolphin=app==='dolphin';
-   dialog(label(a),dolphin?'ZOCKO startet dein Spiel im Vollbild. Die Nutzungsstatistik ist dabei aus.':
+   dialog(label(a),dolphin?'GALAXIO startet dein Spiel im Vollbild. Die Nutzungsstatistik ist dabei aus.':
      'Wähle ein System oder passe Controller und Ton an. Grafik und Startoptionen findest du direkt beim Spiel.',
      [...actions,...controls,['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher'],
       ...(!dolphin?[['os:cores-status','Konsolen prüfen']]:[]),dismiss],
-     '<div class="room-badge">'+ico('pad')+'<span>'+esc(label(a))+' · Spiele in ZOCKO</span></div>');
+     '<div class="room-badge">'+ico('pad')+'<span>'+esc(label(a))+' · Spiele in GALAXIO</span></div>');
  }
  function consoleOptions(s,options){
    // A system may have several compatible backends. Its controls should only
@@ -48,7 +48,7 @@ const osRoom=(()=>{
    'PS5 · Einstellungen → System → Remote Play → Gerät koppeln';
  const psBack=['room:cancel','Abbrechen'];
  async function discover(generation){
-   dialog(generation+' koppeln','ZOCKO sucht deine eingeschaltete '+generation+' im Heimnetz …',[psBack],note('Aktiviere Remote Play auf der Konsole.'));
+   dialog(generation+' koppeln','GALAXIO sucht deine eingeschaltete '+generation+' im Heimnetz …',[psBack],note('Aktiviere Remote Play auf der Konsole.'));
    const view=modal.firstChild;
    let r;
    try{r=await hostAPI('os',{action:'remote-ps-discover',generation})}catch{}
@@ -210,7 +210,7 @@ const osRoom=(()=>{
    if(active){
      const setup=current.mode==='remote-pair';
      const label=title(active)+(setup?' · Kopplung':active==='chiaki'?'':' · Remote Play');
-     return dialog(label,message||(setup?pcPin+' Kehre mit Home zu ZOCKO zurück und wähle „Fenster schließen“.':
+     return dialog(label,message||(setup?pcPin+' Kehre mit Home zu GALAXIO zurück und wähle „Fenster schließen“.':
        'Die Sitzung ist noch geöffnet. Ein Online-Spiel kann auf dem anderen Gerät weiterlaufen.'),
        [['room:resume','Fortsetzen'],['room:close','Fenster schließen'],[open(client),'Aktualisieren'],dismiss],
        '<div class="room-badge">'+ico(active)+'<span>Bereits geöffnet</span></div>');
@@ -225,14 +225,14 @@ const osRoom=(()=>{
    options.push(help,['os:boost','Netzwerk'],dismiss);
    const knownPC=pc&&draft.host&&(draft.host===current.profile?.host||draft.host===pendingPair?.host);
    const first=ps?(ready?'Deine PlayStation ist bereit.':devices.length?'Wähle deine Konsole und gib ihre IPv4-Adresse im Heimnetz ein.':
-     'Aktiviere Remote Play und verbinde deine PlayStation mit demselben Heimnetz wie ZOCKO.'):
+     'Aktiviere Remote Play und verbinde deine PlayStation mit demselben Heimnetz wie GALAXIO.'):
      knownPC?'Wähle den Desktop oder gib unter „Programm“ den Namen aus Sunshine ein.':
      'Gib mit dem Controller die IPv4-Adresse des PCs ein und wähle „PC koppeln“. '+pcPin;
    const target=ps?field('console','Konsole',draft.name||'Noch nicht gekoppelt'):
      field('program','Programm',draft.app||'Namen eingeben')+
      field('profile','Übertragung',draft.profile==='eco'?'720p · 30 FPS · 5 Mbit/s':'Automatisch');
-   const hint=ps?'Home (PS oder Guide) bringt dich zu ZOCKO zurück.':
-     'Home bringt dich zu ZOCKO zurück. Bei Rucklern teste unter „Übertragung“ 720p.';
+   const hint=ps?'Home (PS oder Guide) bringt dich zu GALAXIO zurück.':
+     'Home bringt dich zu GALAXIO zurück. Bei Rucklern teste unter „Übertragung“ 720p.';
    const fields=ps&&!devices.length?'<div class="room-badge">'+ico('pad')+'<span>Du brauchst deinen PSN-Namen und die achtstellige PIN deiner Konsole.</span></div>':
      '<div class="room-fields">'+field('address','IPv4 im Heimnetz',draft.host||'Adresse eingeben')+target+'</div>'+note(hint);
    dialog(title(client),message||(current.failed?'Die letzte Verbindung wurde beendet. Prüfe Adresse, Kopplung und Netzwerk.':first),options,fields);
@@ -322,7 +322,7 @@ const osRoom=(()=>{
    if(op==='profile'){draft.profile=draft.profile==='eco'?'auto':'eco';panel();return choose(modal.querySelector('[data-action="room:profile"]'),false)}
    if(op==='console'){
      if(!devices.length)return action('register');
-     return dialog('PlayStation auswählen','Bereits mit ZOCKO gekoppelt.',[...devices.map((v,i)=>['room:choose:'+i,v]),['room:cancel','Zurück']]);
+     return dialog('PlayStation auswählen','Bereits mit GALAXIO gekoppelt.',[...devices.map((v,i)=>['room:choose:'+i,v]),['room:cancel','Zurück']]);
    }
    if(op==='choose'&&devices[+key]){
      const name=devices[+key];

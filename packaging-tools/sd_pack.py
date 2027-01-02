@@ -20,7 +20,7 @@ from retro.psxmaze import game as maze
 from retro.ps2ziel import game as ziel
 from retro.ps2game import game as ps2, license_text
 
-ARCHIVE = 'ZOCKO-SD-0.12.54.zip'
+ARCHIVE = 'ZOCKO-SD-0.12.55.zip'
 
 
 
@@ -54,11 +54,11 @@ def community():
 
 
 def guide(systems):
-    intro = """ZOCKO 0.12.54  •  Deine Spiele auf der SD-Karte
+    intro = """GALAXIO OS 0.12.55  •  Deine Spiele auf der SD-Karte
 
 Gleich losspielen
 Drei NES-Spiele, ein Game-Boy-Spiel und zehn CHIP-8-Spiele kannst du direkt
-in ZOCKO spielen. Für eigene Spiele werden .nes, .gb, .gbc, .gba, .sms,
+in GALAXIO OS spielen. Für eigene Spiele werden .nes, .gb, .gbc, .gba, .sms,
 .gg, .sg, .ch8 und .sc8 erkannt.
 Die ARM64-APK enthält auch PS1-, PS2- und N64-Emulatoren. Die vier
 PlayStation-Titel des Starterpakets kannst du dort direkt auswählen.
@@ -71,7 +71,7 @@ Eigene Spiele hinzufügen
    füge nur die fehlenden Ordner und Dateien hinzu.
 2. Öffne ZOCKO/ROMs. Kopiere jedes Spiel in den Ordner seiner Konsole.
    In der Liste unten stehen die Ordnernamen und passenden Dateiendungen.
-3. Öffne in ZOCKO unter Android oder Linux Retro → SD-Karte → Ordner wählen.
+3. Öffne in GALAXIO OS unter Android oder Linux Retro → SD-Karte → Ordner wählen.
    Wähle auf der Karte den Ordner ZOCKO/ROMs mit allen Konsolenordnern.
    Bestätige den Zugriff. Lass die Karte beim Spielen im Gerät.
 4. Fehlt ein neues Spiel? Nutze unter SD-Karte den Knopf „Neu suchen“, um die Liste
@@ -105,7 +105,7 @@ Unterordner bei. Bei mehreren Discs kopierst du auch alle Dateien, auf
 die eine vorhandene .m3u-Liste verweist. Falls der Emulator nur die eine
 ausgewählte Datei lesen kann, öffne den Spielordner direkt im Emulator.
 
-Die zehn ZOCKO-Spiele auf dieser Karte
+Die zehn mitgelieferten Spiele auf dieser Karte
 Mondkurier   Fliege mit dem Steuerkreuz zu den Kristallen. Halte A für
              mehr Schub und weiche den roten Kometen aus.
 Tiefenlot    Steuere das Boot nach links oder rechts. Drücke über einer
@@ -124,7 +124,7 @@ Lichtspur    Betritt jedes Feld genau einmal. Das Steuerkreuz bewegt dich.
              Mit Start geht es nach dem Ziel zum nächsten Rätsel.
 
 Lichtspur braucht einen Game-Boy-Emulator, der ohne BIOS startet.
-Der eingebaute Emulator von ZOCKO kann das bereits.
+Der eingebaute Emulator von GALAXIO OS kann das bereits.
 
 Sternwache   Steuere dein Schiff nach links oder rechts und fange zwölf
              Sterne. Kreuz oder Start beginnt die Runde. Start pausiert.
@@ -149,7 +149,7 @@ meisten Systeme brauchst du einen passenden externen Emulator. Manche
 benötigen zusätzlich ein eigenes BIOS, also Systemsoftware der Konsole.
 Das Paket enthält weder BIOS-Dateien noch kommerzielle Spiele.
 
-Die Liste zeigt, welche Dateiendungen ZOCKO erkennt. Ob ein Spiel läuft,
+Die Liste zeigt, welche Dateiendungen GALAXIO OS erkennt. Ob ein Spiel läuft,
 hängt vom Emulator, dem Dateiformat und deinem Gerät ab. Umbenennen
 ändert das Dateiformat nicht. Bei Arcade-Spielen bleibt das Archiv in
 der Regel gepackt.
@@ -233,6 +233,6 @@ def build(dist):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="ZOCKO-Starterpaket für eine SD-Karte erstellen.")
+    parser = argparse.ArgumentParser(description="Starterpaket für GALAXIO OS auf einer SD-Karte erstellen.")
     parser.add_argument("dist", type=Path, help="Ausgabeordner")
     print(build(parser.parse_args().dist))

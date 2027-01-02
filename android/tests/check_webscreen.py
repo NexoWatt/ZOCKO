@@ -32,7 +32,7 @@ for name in ('.BrowserActivity', '.BrowserActivity$Legacy', '.StreamActivity'):
     assert activities[name].get(android+'windowSoftInputMode') == 'adjustResize'
 
 screen = (src / 'WebScreen.java').read_text()
-assert 'Zurück zu ZOCKO' in screen and 'home.setOnClickListener(v -> onBackPressed())' in screen
+assert 'Zurück zu GALAXIO OS' in screen and 'home.setOnClickListener(v -> onBackPressed())' in screen
 assert 'onCustomViewHidden()' in screen and 'addView(view' not in screen
 for key in ('BACK', 'F10', 'BUTTON_L1', 'BUTTON_R1', 'BUTTON_START'):
     assert 'KEYCODE_' + key in screen
@@ -61,7 +61,7 @@ for expected in ('kind = pc ? "" : getIntent().getStringExtra("kind")', 'onPageC
                  'committed && !failed', 'current.equals(target)', 'boolean hide = trusted && automatic',
                  'tools.setVisibility(hide ? View.GONE : View.VISIBLE)',
                  'exit.setVisibility(hide ? View.VISIBLE : View.GONE)', 'onReceivedHttpError(',
-                 'exit = button("‹ ZOCKO", v -> onBackPressed())', 'exit.setOnLongClickListener(',
+                 'exit = button("‹ GALAXIO", v -> onBackPressed())', 'exit.setOnLongClickListener(',
                  'KEYCODE_F11', 'KEYCODE_BUTTON_MODE', 'KEYCODE_GUIDE', 'BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE'):
     assert expected in stream, expected
 assert stream.index('player.addView(web') < stream.index('player.addView(exit')

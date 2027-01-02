@@ -78,7 +78,7 @@ const premiumBackup=(()=>{
  }
  const backTo=key=>['premium:'+key,'Zurück'];
  function wait(back){
-   return panel('ZOCKO Backup','Daten werden geprüft …',[backTo(back)],back);
+   return panel('GALAXIO Backup','Daten werden geprüft …',[backTo(back)],back);
  }
  function failed(owner,e,back){
    if(owner.isConnected&&allowed())panel('Backup nicht verfügbar',failure(e),[backTo(back)],back);
@@ -95,8 +95,8 @@ const premiumBackup=(()=>{
    try{await step.fn(owner)}catch(e){failed(owner,e,step.back)}
  }
  function preview(message=''){
-   panel('ZOCKO Backup · Vorschau',
-     'Bis zu fünf Versionen pro Spiel und Ziel. Nach deiner Freigabe sichert ZOCKO beim Speichern und Beenden. Geeignet für Lichtspur und unterstützte interne Module. Kein Zugriff in der Vorschau.',
+   panel('GALAXIO Backup · Vorschau',
+     'Bis zu fünf Versionen pro Spiel und Ziel. Nach deiner Freigabe sichert GALAXIO beim Speichern und Beenden. Geeignet für Lichtspur und unterstützte interne Module. Kein Zugriff in der Vorschau.',
      [home,[prefix+'remove','Sicherungsstick auswerfen']],'home','<div class="zp-list">'+ids.map(id=>'<span class="zp-slot"><strong>'+names[id]+'</strong></span>').join('')+
      '</div><p>'+esc(message||'USB und NAS benötigen eigenen Speicher. Für die Übertragung aus dem Sync-Ordner brauchst du einen eigenen Dienst.')+'</p>');
  }
@@ -105,7 +105,7 @@ const premiumBackup=(()=>{
    const form=wait('vault');
    try{
      const r=await hostAPI('premium-backup',{action:'backup-usb-eject'});
-     if(form.isConnected)preview(r?.ok?'Kein Sicherungsstick mehr in ZOCKO eingebunden.':r?.error||'Auswerfen fehlgeschlagen.');
+     if(form.isConnected)preview(r?.ok?'Kein Sicherungsstick mehr in GALAXIO eingebunden.':r?.error||'Auswerfen fehlgeschlagen.');
    }catch{if(form.isConnected)preview('Auswerfen fehlgeschlagen.')}
  }
  async function overview(message=''){
@@ -121,7 +121,7 @@ const premiumBackup=(()=>{
      else if(usb&&!usb.available)actions.push([prefix+'usb-open','USB einbinden']);
      const cards=targets.map(t=>btn(prefix+'target:'+t.id,esc(names[t.id]+' · '+(t.available?'Bereit':'Nicht bereit')),'plain')).join('');
      const status=message||(pending?'Sicherung läuft …':last);
-     panel('ZOCKO Backup','Wähle ein Ziel und dann ein Spiel. Die Sicherung ist je Spiel ausgeschaltet, bis du sie freigibst. Fünf Versionen je Ziel. Ablage · '+premiumMulti.title(),
+     panel('GALAXIO Backup','Wähle ein Ziel und dann ein Spiel. Die Sicherung ist je Spiel ausgeschaltet, bis du sie freigibst. Fünf Versionen je Ziel. Ablage · '+premiumMulti.title(),
        actions,'home','<div class="zp-list">'+cards+'</div><p>Spielstände sind unverschlüsselt. Verwende nur vertrauenswürdige Ziele.</p>'+
        (status?'<p role="status">'+esc(status)+'</p>':''));
    }catch(e){failed(owner,e,'home')}
@@ -131,7 +131,7 @@ const premiumBackup=(()=>{
    if(!device||(eject?!device.managed:device.available))return;
    confirm(eject?'USB auswerfen?':'USB für Backups einbinden?',eject?
      'Warte auf die Bestätigung, bevor du den Stick entfernst. Automatische USB-Backups pausieren, solange der Stick fehlt.':
-     'Nutze einen separaten FAT32- oder exFAT-Stick mit dem Ordner ZOCKO-BACKUP und ohne andere Daten. ZOCKO bindet ihn beschreibbar ein. Er wird nicht formatiert.',
+     'Nutze einen separaten FAT32- oder exFAT-Stick mit dem Ordner ZOCKO-BACKUP und ohne andere Daten. GALAXIO bindet ihn beschreibbar ein. Er wird nicht formatiert.',
      'vault',eject?'Jetzt auswerfen':'USB einbinden',async owner=>{
        if(pending)throw new Offline('Warte, bis die laufende Sicherung beendet ist.');
        const r=await api(eject?'usb-eject':'usb-open',eject?{}:{confirm:'yes'});
@@ -187,7 +187,7 @@ const premiumBackup=(()=>{
  function toggle(on){
    const a=game,dest=target.id,before=selected(a);
    if(on?!target.available||before===dest:before!==dest)return;
-   const note=on?'Beim Speichern und regulären Beenden schreibt ZOCKO den Stand unverschlüsselt nach „'+names[dest]+'“. '+
+   const note=on?'Beim Speichern und regulären Beenden schreibt GALAXIO den Stand unverschlüsselt nach „'+names[dest]+'“. '+
      'Nach fünf Versionen ersetzt eine neue die älteste. Kein Ausweichziel. Im gesperrten Kinderprofil ist die Sicherung aus.'+
      (before?' Das ersetzt die Automatik für „'+names[before]+'“.':'')+
      (dest==='cloud'?' Dein eigener Dienst kann die Dateien übertragen.':''):
@@ -235,7 +235,7 @@ const premiumBackup=(()=>{
  function action(key){
    if(window.zockoFamily?.locked())return;
    if(!premium.active()&&key==='vault:remove')return panel('Sicherungsstick auswerfen?',
-     'Nur für einen zuvor in ZOCKO Backup eingebundenen Stick. Warte vor dem Entfernen auf die Bestätigung.',
+     'Nur für einen zuvor in GALAXIO Backup eingebundenen Stick. Warte vor dem Entfernen auf die Bestätigung.',
      [['premium:vault','Abbrechen'],[prefix+'remove-now','Auswerfen']],'vault');
    if(!premium.active()&&key==='vault:remove-now'&&modal.querySelector('[data-action="premium:vault:remove-now"]'))return removeStick();
    if(!premium.active())return preview();

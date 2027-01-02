@@ -90,7 +90,7 @@ def check(page):
     page.set_default_timeout(6500)
     with page.expect_response(BASE + "api/apps"):
         page.goto(BASE)
-    pad("r r r")
+    pad("r r")
     assert not requests, requests
     with page.expect_response(is_news):
         pad("r")

@@ -31,7 +31,7 @@ const premiumRemotePro=(()=>{
    const options=[home];
    if(data)options.push(opt('clear','Gespeicherte Verknüpfungen löschen'));
    panel('Remote Play Pro · Vorschau',
-     'Wähle eines von sechs PC-Spielen pro Profil. ZOCKO kann deinen Gaming-PC im Heimnetz aufwecken und das Spiel nach der eingestellten Wartezeit über Moonlight starten.',
+     'Wähle eines von sechs PC-Spielen pro Profil. GALAXIO kann deinen Gaming-PC im Heimnetz aufwecken und das Spiel nach der eingestellten Wartezeit über Moonlight starten.',
      options,'<p>Du brauchst einen gekoppelten PC mit Sunshine. Für den Weckruf muss die Netzwerkkarte Wake-on-LAN unterstützen. Das normale Remote Play bleibt kostenlos.</p>','home');
  }
  function overview(info='',focus){

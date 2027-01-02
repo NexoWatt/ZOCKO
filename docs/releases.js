@@ -1,7 +1,19 @@
 'use strict';
 
-const repo = 'https://github.com/NexoWatt/ZOCKO/releases';
-const api = 'https://api.github.com/repos/NexoWatt/ZOCKO/releases';
+// GitHub Pages changes its project path when the repository moves. Only
+// these two exact destinations are accepted. Published package names stay put.
+const renamed = location.origin === 'https://nexowatt.github.io' && location.pathname.startsWith('/GALAXIO/');
+const project = renamed ? 'GALAXIO' : 'ZOCKO';
+const repo = `https://github.com/NexoWatt/${project}/releases`;
+const api = `https://api.github.com/repos/NexoWatt/${project}/releases`;
+if (renamed) {
+  // Update static fallback links too, including the independent AK1 ISO.
+  const legacy = 'https://github.com/NexoWatt/ZOCKO/';
+  for (const a of document.querySelectorAll('a[href]')) {
+    if (a.href === legacy.slice(0, -1) || a.href.startsWith(legacy))
+      a.href = a.href.replace(legacy.slice(0, -1), 'https://github.com/NexoWatt/GALAXIO');
+  }
+}
 const byId = id => document.getElementById(id);
 const links = [...document.querySelectorAll('a[data-asset]')];
 const usbLinks = [...document.querySelectorAll('a[data-usb]')];
@@ -61,6 +73,10 @@ function filesize(bytes) {
   return mb.toLocaleString('de-DE', { maximumFractionDigits: mb < 10 ? 1 : 0 }) + ' MB';
 }
 
+function product(version) {
+  return compare(version, '0.12.55') >= 0 ? 'GALAXIO OS' : 'ZOCKO OS';
+}
+
 function usbDownloads(release) {
   const ready = release && compare(release.v, '0.11.5') >= 0;
   byId('usb-files').hidden = !ready;
@@ -74,7 +90,7 @@ function usbDownloads(release) {
     link.setAttribute('aria-label', (signature ? 'Signatur ' : 'Updatepaket ') + name + ' herunterladen');
   }
   byId('usb-state').textContent = ready ?
-    `ZOCKO OS ${release.v} · ${release.beta ? 'Beta' : 'Stabil'}` +
+    `${product(release.v)} ${release.v} · ${release.beta ? 'Beta' : 'Stabil'}` +
       (release.v === '0.11.5' ? ' · Für das erste USB-Update brauchst du die nächste Version.' : '') :
     'Aktuell ist kein passendes USB-Paket für diese Auswahl verfügbar.';
 }
@@ -109,7 +125,7 @@ function show(release, alternative) {
   byId('channel').classList.toggle('stable', !beta);
   byId('version').textContent = v;
   byId('notes').href = `${repo}/tag/v${v}`;
-  byId('notes').setAttribute('aria-label', 'Versionshinweise zu ZOCKO ' + v + (beta ? ' Beta' : ' Stabil'));
+  byId('notes').setAttribute('aria-label', 'Versionshinweise zu ' + product(v) + ' ' + v + (beta ? ' Beta' : ' Stabil'));
   byId('command').textContent = 'python3 ' + names.zip;
   if (alternative) for (const change of switches) {
     change.hidden = false;

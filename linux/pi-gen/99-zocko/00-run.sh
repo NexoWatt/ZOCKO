@@ -12,7 +12,7 @@ cp -R "${src}/web/." "${dst}/web/"
 cat > "${ROOTFS_DIR}/usr/share/applications/zocko.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=ZOCKO
+Name=GALAXIO OS
 Exec=/usr/bin/python3 /opt/zocko/linux/launcher.py
 Icon=applications-games
 Terminal=false

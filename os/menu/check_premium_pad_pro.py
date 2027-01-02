@@ -55,7 +55,7 @@ def check(browser):
     def edit():
         page.goto(URL)
         page.locator(".zp-badge").wait_for()
-        for key in ["r", "r", "r", "up", "up", "a"]:
+        for key in ["r", "r", "r", "r", "up", "up", "a"]:
             pad(key)
         select('padpro')
         item = page.locator('#popup .zp-list button', has_text='Lichtspur')

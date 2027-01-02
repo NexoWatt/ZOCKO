@@ -35,10 +35,10 @@ final class BrowserTransfer {
     }
 
     static String filename(String suggested) {
-        if (suggested == null) return "ZOCKO-Datei.bin";
+        if (suggested == null) return "GALAXIO-Datei.bin";
         String name = suggested.replaceAll("[^A-Za-z0-9._ -]", "_")
                 .replaceAll("^[. ]+|[. ]+$", "").replaceAll("[.]{2,}", "_");
-        if (name.isEmpty()) return "ZOCKO-Datei.bin";
+        if (name.isEmpty()) return "GALAXIO-Datei.bin";
         if (name.matches("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?")) name = "_" + name;
         if (name.length() <= 120) return name;
         int dot = name.lastIndexOf('.');

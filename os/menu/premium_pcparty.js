@@ -1,5 +1,5 @@
 // Hands off to the installed Steam client. No invitations, account credentials
-// or game streams are sent to ZOCKO. The local library proves installation
+// or game streams are sent to GALAXIO. The local library proves installation
 // only; Steam decides whether a particular title can use Remote Play Together.
 const premiumPCParty=(()=>{
  const back=['premium:pcparty','Zurück'],parent=['premium:share','Zurück'];
@@ -34,12 +34,12 @@ const premiumPCParty=(()=>{
    screen('PC-Party · Steam Remote Play Together',ready?
      'Der Gastgeber startet ein passendes lokales Mehrspielerspiel. Steam überträgt das gemeinsame Spielbild und die Controller-Eingaben.':
      'Auf diesem Gerät wurde kein Steam-Client erkannt. Richte Steam ein und melde dich dort an.',
-     actions,'<p><b>Gastgeber</b> · '+(active?games().size+' Steam-Spiele installiert.':'Die Spielauswahl im ZOCKO-Assistenten gehört zu Premium.')+
+     actions,'<p><b>Gastgeber</b> · '+(active?games().size+' Steam-Spiele installiert.':'Die Spielauswahl im GALAXIO-Assistenten gehört zu Premium.')+
      ' Nur Titel mit „Remote Play Together“ sind geeignet.</p>'+
      '<p><b>Gast</b> · Ohne Premium und ohne eigene Spielkopie. Verbindet euch als Steam-Freunde. Einladungen und Streaming laufen direkt über Steam.</p>','share');
  }
  function guest(){
-   screen('Als Gast mitspielen','Du brauchst auf diesem Gerät weder das Spiel noch ZOCKO Premium.',
+   screen('Als Gast mitspielen','Du brauchst auf diesem Gerät weder das Spiel noch GALAXIO Premium.',
      [back,installed()?option('client','Steam öffnen'):setup()],
      '<p><b>1</b> · Melde dich mit deinem eigenen Steam-Konto an. Öffne in Big Picture deine Freundesliste.</p>'+
      '<p><b>2</b> · Nimm die Einladung des Gastgebers zu Remote Play Together in Steam an.</p>'+

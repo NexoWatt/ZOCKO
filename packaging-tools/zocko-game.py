@@ -154,11 +154,11 @@ def verify(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ZOCKO-Spielpakete vorbereiten und prüfen.")
+    parser = argparse.ArgumentParser(description="Spielpakete für GALAXIO OS vorbereiten und prüfen.")
     actions = parser.add_subparsers(dest="action", required=True, title="Befehle")
     key = actions.add_parser("keygen", help="Separates RSA-Schlüsselpaar für Spiele erstellen.")
     key.add_argument("--private", required=True, type=Path, help="Neue private PEM-Datei außerhalb des Projekts.")
-    key.add_argument("--public", required=True, type=Path, help="Neue öffentliche PEM-Datei für ZOCKO.")
+    key.add_argument("--public", required=True, type=Path, help="Neue öffentliche PEM-Datei für GALAXIO OS.")
     packer = actions.add_parser("pack", help="Einen fertigen Spieleexport signieren und verpacken.")
     packer.add_argument("--source", required=True, type=Path, help="Quellordner des Spiels.")
     packer.add_argument("--id", required=True, help="Dauerhafte Spiel-ID aus Kleinbuchstaben, Zahlen, - und _.")

@@ -1,4 +1,4 @@
-// Installed only on ZOCKO OS. Entitlement and permission to record are separate.
+// Installed only on GALAXIO OS. Entitlement and permission to record are separate.
 const premiumStats=(()=>{
  const optKey='zocko.diary.enabled.v1',daysKey='zocko.diary.days.v1';
  let permission=optKey,storage=daysKey;
@@ -155,7 +155,7 @@ const premiumStats=(()=>{
    if(prune(today()))try{store()}catch{fail()}
    if(error)return dialog('Spieltagebuch',error,[back,erase]);
    if(!recording&&!days.size)return dialog('Spieltagebuch · Aus',
-     'ZOCKO speichert Spieltitel und geschätzte Sitzungszeiten pro Tag nur auf diesem Gerät. Die letzten 14 Tage sind für alle am Gerät sichtbar. Pausen in externen Spielen können mitzählen.',
+     'GALAXIO speichert Spieltitel und geschätzte Sitzungszeiten pro Tag nur auf diesem Gerät. Die letzten 14 Tage sind für alle am Gerät sichtbar. Pausen in externen Spielen können mitzählen.',
      [back,['pstats:enable','Aufzeichnung starten']]);
    const heading=older?'Vorige 7 Tage':'Letzte 7 Tage';
    const toggle=recording?['pstats:pause','Pausieren']:['pstats:enable','Fortsetzen'];

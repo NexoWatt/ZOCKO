@@ -4,7 +4,7 @@ const premiumFriends=(()=>{
  const home=['premium:home','Zurück'];
  const names={party:'Party',roulette:'Game Roulette',comeback:'Comeback'};
  const intros={
-   party:'ZOCKO zählt die zugeordneten Controller und schlägt lokale Spiele vor. Lege für weitere installierte PC-Titel die Spielerzahl selbst fest.',
+   party:'GALAXIO zählt die zugeordneten Controller und schlägt lokale Spiele vor. Lege für weitere installierte PC-Titel die Spielerzahl selbst fest.',
    roulette:'Drei Spiele aus deiner Bibliothek stehen zur Wahl. Gebt den Menü-Controller weiter. Jede Person hat eine Stimme.',
    comeback:'Sieh nach, wann du gespielt hast. Halte mit dem Controller dein nächstes Ziel fest und rufe die verfügbare Spielhilfe auf.'
  };

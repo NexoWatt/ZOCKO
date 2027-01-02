@@ -94,23 +94,27 @@ def _published():
 
 @contextmanager
 def _part(package, number, size):
-    client = http.client.HTTPSConnection(FREE_HOST, timeout=15)
-    try:
-        client.request("GET", f"/NexoWatt/ZOCKO/{DISTRIBUTION_REV}/{package.name}.{number:03d}",
-                       headers={"Accept-Encoding": "identity", "Connection": "close",
-                                "User-Agent": "ZOCKO-OS-Store"})
-        with client.getresponse() as response:
-            # Raw responses can be chunked or close-delimited. Never follow a
-            # redirect. The installer always checks the exact byte count and hash.
-            length = response.getheader("Content-Length")
-            encoding = response.getheader("Transfer-Encoding", "").lower()
-            if (response.status != 200 or length not in (None, str(size))
-                    or encoding not in ("", "chunked") or (encoding and length is not None)
-                    or response.getheader("Content-Encoding", "identity").lower() != "identity"):
-                raise InvalidPackage("Download nicht verfügbar oder falsche Paketgröße.")
-            yield response
-    finally:
-        client.close()
+    # Rebuild the second URL locally. Never accept a Location or change the revision.
+    for repo in ("ZOCKO", "GALAXIO"):
+        client = http.client.HTTPSConnection(FREE_HOST, timeout=15)
+        try:
+            client.request("GET", f"/NexoWatt/{repo}/{DISTRIBUTION_REV}/{package.name}.{number:03d}",
+                           headers={"Accept-Encoding": "identity", "Connection": "close",
+                                    "User-Agent": "GALAXIO-OS-Store"})
+            with client.getresponse() as response:
+                if repo == "ZOCKO" and response.status in (301, 308, 404):
+                    continue
+                # Preserve the size, transfer framing and full package hash checks.
+                length = response.getheader("Content-Length")
+                encoding = response.getheader("Transfer-Encoding", "").lower()
+                if (response.status != 200 or length not in (None, str(size))
+                        or encoding not in ("", "chunked") or (encoding and length is not None)
+                        or response.getheader("Content-Encoding", "identity").lower() != "identity"):
+                    raise InvalidPackage("Download nicht verfügbar oder falsche Paketgröße.")
+                yield response
+                return
+        finally:
+            client.close()
 
 
 class _Parts(io.RawIOBase):

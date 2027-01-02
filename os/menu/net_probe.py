@@ -113,13 +113,13 @@ def request(data):
         if data == {"action": "net-result"}:
             return dict(_state) if _state else dict(ok=True, busy=False, message="Noch kein Netztest gestartet.")
         if data != {"action": "net-test", "confirm": "yes"} or os.geteuid() == 0:
-            return dict(ok=False, error="Bestätige den Netztest im ZOCKO-Menü.")
+            return dict(ok=False, error="Bestätige den Netztest im GALAXIO-Menü.")
         if _state and _state.get("busy"):
             return dict(_state)
         wait = math.ceil(_next - time.monotonic())
         if wait > 0:
             return dict(ok=False, error=f"Bitte warte noch {wait} s bis zum nächsten Netztest.")
-        _state = dict(ok=True, busy=True, message="ZOCKO misst die Verbindung zu Cloudflare …")
+        _state = dict(ok=True, busy=True, message="GALAXIO misst die Verbindung zu Cloudflare …")
         try:
             threading.Thread(target=_run, name="zocko-net-test", daemon=True).start()
         except (OSError, RuntimeError):

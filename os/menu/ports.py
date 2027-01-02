@@ -220,7 +220,7 @@ def _entry(raw, arch, game):
             reasons.append("Zusätzliche Spieldaten sind erforderlich.")
         if attr["exp"]:
             reasons.append("Dieser Port ist experimentell.")
-        reasons.append("Für diesen Port fehlt eine geprüfte Startmethode in ZOCKO.")
+        reasons.append("Für diesen Port fehlt eine geprüfte Startmethode in GALAXIO.")
         reason = " ".join(reasons)
     size = raw["source"]["size"]
     return dict(name=attr["title"], status=status, reason=reason,

@@ -104,7 +104,7 @@ const premiumRewind=(()=>{
    const example=['Vor dem Sprung','Vor der Landung','Versuch verpasst'];
    const timeline='<div class="zp-grid">'+example.map((title,i)=>
       '<span class="zp-slot"><b>'+['−10 s','−5 s','Jetzt'][i]+'</b><strong>'+title+'</strong></span>').join('')+'</div>';
-   premium.panel('ZOCKO Rewind · '+(active?enabled()?'An':'Aus':'Vorschau'),
+   premium.panel('GALAXIO Rewind · '+(active?enabled()?'An':'Aus':'Vorschau'),
      'Im eingebauten NES- und Game-Boy-Player kannst du über Pause etwa 5 oder 10 Spielsekunden zurückspringen. Wähle mit dem Steuerkreuz und bestätige mit A.',
      options,timeline+'<p>Beispiel · Gilt für alle Profile auf dem Gerät. Bis zu 9 MiB im Arbeitsspeicher. Laden und Beenden leeren den Verlauf. Spielstände bleiben unverändert.</p>'+
      (message?'<p role="status">'+message+'</p>':''));

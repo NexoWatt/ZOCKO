@@ -44,7 +44,7 @@ const transfers=(()=>{
        bar.setAttribute('aria-label','Übertragung');
        card.append(bar)
      }
-     const detail=d.state==='partial'?'In ZOCKO Web unter „Downloads“ prüfen und, falls möglich, fortsetzen.':d.detail;
+     const detail=d.state==='partial'?'In GALAXIO Web unter „Downloads“ prüfen und, falls möglich, fortsetzen.':d.detail;
      if(detail&&!['running','library'].includes(d.state)){
        const note=document.createElement('small');note.textContent=detail;card.append(note)
      }

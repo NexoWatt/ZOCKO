@@ -54,7 +54,7 @@ def _dialog(argv):
 
 def _pick(picker, mode, root, directory):
     zenity = Path(picker).name == "zenity"
-    title = "ZOCKO – " + ("Windows-Installer wählen" if mode == "install" else "Spiel-EXE wählen")
+    title = "GALAXIO OS – " + ("Windows-Installer wählen" if mode == "install" else "Spiel-EXE wählen")
     folder = str(root or Path.home()) + "/"
     options = ([picker, "--file-selection", "--title=" + title, "--filename=" + folder,
                 "--file-filter=Windows | *.[eE][xX][eE]", "--file-filter=Alle | *"] if zenity else
@@ -71,9 +71,9 @@ def _pick(picker, mode, root, directory):
     label = path.name.translate(str.maketrans({"<": "‹", ">": "›", "&": "＆"}))
     warning = (f"{task}?\n{label}\n\nNur Dateien aus vertrauenswürdigen Quellen verwenden. "
                "Wine ist keine Sandbox. Das Programm kann auf deine persönlichen Dateien zugreifen.")
-    prompt = ([picker, "--question", "--default-cancel", "--no-markup", "--title=ZOCKO · Wine",
+    prompt = ([picker, "--question", "--default-cancel", "--no-markup", "--title=GALAXIO OS · Wine",
                "--text=" + warning, "--ok-label=" + task, "--cancel-label=Abbrechen"] if zenity else
-              [picker, "--title", "ZOCKO · Wine", "--warningcontinuecancel", warning])
+              [picker, "--title", "GALAXIO OS · Wine", "--warningcontinuecancel", warning])
     if _dialog(prompt) is None:
         return None
     if identity != _identity(directory, path):

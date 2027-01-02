@@ -9,10 +9,10 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-APK = 'ZOCKO-0.12.54.apk'
+APK = 'ZOCKO-0.12.55.apk'
 
 def install():
-    parser = argparse.ArgumentParser(description='ZOCKO 0.12.54 für den Linux-Desktop.'+(' Unter Android entpacken und die APK öffnen.' if APK else ''))
+    parser = argparse.ArgumentParser(description='GALAXIO OS 0.12.55 für den Linux-Desktop.'+(' Unter Android entpacken und die APK öffnen.' if APK else ''))
     mode = parser.add_mutually_exclusive_group()
     for flag, text in [('autostart','Für den Benutzer installieren und beim Anmelden starten'),
                        ('no-autostart','Installieren und automatischen Start ausschalten'),
@@ -54,7 +54,7 @@ def install():
                 names=archive.namelist()
                 if len(names)!=len(set(names)) or set(names)!=checked|{'SHA256SUMS'}:
                     sys.exit('Inhalt stimmt nicht mit dem Verzeichnis überein.')
-        print('ZOCKO ·',len(checked),'Dateien geprüft.', 'Android und Linux enthalten dieselbe Oberfläche.' if APK else 'Linux-Benutzerinstallation.')
+        print('GALAXIO OS ·',len(checked),'Dateien geprüft.', 'Android und Linux enthalten dieselbe Oberfläche.' if APK else 'Linux-Benutzerinstallation.')
         return
     if not sys.platform.startswith('linux') or hasattr(sys,'getandroidapilevel'):
         sys.exit('Dieses Hilfsprogramm ist für Linux bestimmt.')
@@ -70,7 +70,7 @@ def install():
         status=subprocess.run(cmd).returncode
         if status:sys.exit(status)
     if not args.uninstall:
-        print('Öffne ZOCKO im Anwendungsmenü unter Spiele.')
+        print('Öffne GALAXIO OS im Anwendungsmenü unter Spiele.')
         if not any((Path(d)/exe).is_file() for d in ('/usr/bin','/usr/local/bin',Path.home()/'.local/bin') for exe in ('chromium','chromium-browser')):
             print('Hinweis: Vor dem ersten Start bitte Chromium über die Paketverwaltung installieren.')
 

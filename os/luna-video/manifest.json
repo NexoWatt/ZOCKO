@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "ZOCKO · Luna-Video",
+  "name": "GALAXIO OS · Luna-Video",
   "description": "Wählt auf diesem Gerät einmalig die 720p-Option des Luna-Videomenüs.",
   "version": "1.0",
   "permissions": ["storage"],

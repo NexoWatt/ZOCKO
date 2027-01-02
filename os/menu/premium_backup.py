@@ -199,7 +199,7 @@ def _available(target):
         else:
             with _target(target, probe=True):
                 pass
-        row.update(available=True, detail={"local": "Gleiche Karte oder SSD wie ZOCKO.",
+        row.update(available=True, detail={"local": "Gleiche Karte oder SSD wie GALAXIO.",
                    "usb": "Separater USB-Speicher.", "nas": "Freigabe eingehängt. Zugriff wird beim Sichern geprüft.",
                    "cloud": "Lokaler Ordner. Nur der externe Sync-Dienst überträgt Dateien."}[target])
     except (OSError, ValueError, Refused, RuntimeError, IndexError):

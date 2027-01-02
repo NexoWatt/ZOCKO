@@ -327,7 +327,7 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     note = "Zielwerte. Spiele können eigene Einstellungen bevorzugen."
     if effective == "off":
         summary = "Unveränderter Spielstart."
-        note = "ZOCKO übergibt diesem Spiel keine Grafikoptionen."
+        note = "GALAXIO übergibt diesem Spiel keine Grafikoptionen."
     elif backend == "xenia_edge":
         scale = 1  # Display mode is independent of Xenia's draw resolution multiplier.
         summary = "Xbox 360 · Vulkan · 1× · " + ("848 × 480" if not level else "1280 × 720")
@@ -372,7 +372,7 @@ def _profile(key, emulator, mode, client=None, *, reset_pro=False):
     else:
         summary = f"Startauflösung {size}" + (f" · Ziel {fps} FPS" if backend in ("source", "pingus.bin", "wesnoth") else "")
     if mini:
-        note = f"ZOCKO wählt für den J3455 mit HD Graphics 500 automatisch „{LABELS[effective]}“. " + note
+        note = f"GALAXIO wählt für den J3455 mit HD Graphics 500 automatisch „{LABELS[effective]}“. " + note
     elif compact and not pressure:
         note = "Hardware Manager · " + reason + ". " + note
     if mode == "auto" and retro_target and low and not native_pc:

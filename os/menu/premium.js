@@ -173,13 +173,13 @@ const premium=(()=>{
    if(!current.enabled&&!owned)options.push(['premium:usb-test','USB-Testpass aktivieren']);
    if(!owned&&premiumStats.hasData())options.push(['pstats:delete','Spieltagebuch löschen']);
    options.push(dismiss);
-   panel('ZOCKO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · Gäste kostenlos','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
+   panel('GALAXIO '+title,hint,options,intro+btn('premium:more','Spielen &amp; verbinden · 12 weitere Extras ↓','zp-skip')+btn('premium:share','Party-Stream · Gäste kostenlos','zp-skip')+btn('premium:install','Eigene Spiele installieren','zp-skip')+cards,'').classList.add('zp-landing');
    if(lastCard&&!message)jump(lastCard);
  }
  function info(){
    const explanation=current.enabled?
      'Zum Test öffnest du Stripe Checkout per QR-Code am Handy. Verwende nur Testdaten. Du kannst PayPal oder Karte auswählen. Es wird kein Geld abgebucht.':
-     'Vorgesehen ist ein QR-Code für Stripe Checkout am Handy. Nach bestätigter Einmalzahlung per PayPal oder Karte schaltet ZOCKO die Extras frei. Der Verkauf ist noch geschlossen.';
+     'Vorgesehen ist ein QR-Code für Stripe Checkout am Handy. Nach bestätigter Einmalzahlung per PayPal oder Karte schaltet GALAXIO die Extras frei. Der Verkauf ist noch geschlossen.';
    panel('Einmalig '+price+' · kein Abo',explanation,
      current.enabled?[backHome,['premium:checkout','Test-QR-Code anzeigen']]:[backHome],
      '<p>Die Vorschau ist kostenlos. Deine vorhandenen Spiele und Einstellungen bleiben erhalten.</p>');
@@ -211,7 +211,7 @@ const premium=(()=>{
    if(updating)return show('Der Store prüft noch die letzte Anfrage. Bitte kurz warten.');
    updating=true;
    const n=++requestId;
-   const root=panel('ZOCKO Store',op==='checkout'?'Testzahlung wird vorbereitet …':'Lokalen Status prüfen …',[dismiss],'','');
+   const root=panel('GALAXIO Store',op==='checkout'?'Testzahlung wird vorbereitet …':'Lokalen Status prüfen …',[dismiss],'','');
    const data=await call(op);
    updating=false;
    if(n!==requestId)return;
@@ -329,7 +329,7 @@ const premium=(()=>{
      if(hub.native(get('app_steam')))actions.push(['games:steam','Steam starten']);
      if(pc)actions.push(['games:windows','Portable EXE mit Wine']);
      return panel('Eigene Spiele installieren','Die Installation ist auch ohne Premium möglich. Melde dich im offiziellen Steam-Client an und installiere dein Spiel dort aus deiner Bibliothek.',
-       actions,'<p>In ZOCKO findest du installierte Steam-Spiele unter Bibliothek → Steam. Prüfe bei Windows-Spielen die Proton-Kompatibilität. Geräteanforderungen, Kopierschutz und Anti-Cheat können den Start verhindern.</p><p>'+
+       actions,'<p>In GALAXIO findest du installierte Steam-Spiele unter Bibliothek → Steam. Prüfe bei Windows-Spielen die Proton-Kompatibilität. Geräteanforderungen, Kopierschutz und Anti-Cheat können den Start verhindern.</p><p>'+
        (pc?'Für Wine ein portables, entpacktes Spiel in einem eigenen Ordner unter ZOCKO/Windows ablegen. Ein beliebiges Setup wird nicht automatisch installiert.':'Auf ARM-Geräten sind viele PC-Spiele ungeeignet. Alternativ einen gekoppelten Gaming-PC per Moonlight nutzen.')+
        '</p><p>Für eine LAN-Party braucht jedes Gerät die passende Installation. Eine Cloud-Verknüpfung enthält keine lokale Kopie.</p>');
    }

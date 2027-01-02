@@ -64,7 +64,7 @@ public final class Win64Activity extends Activity {
         LinearLayout keys = new LinearLayout(this);
         bar.addView(keys);
         root.addView(bar,-1,Math.round(42*getResources().getDisplayMetrics().density));
-        button(keys,"‹  ZOCKO",null).setOnClickListener(v->onBackPressed());
+        button(keys,"‹  GALAXIO",null).setOnClickListener(v->onBackPressed());
         button(keys,"Cover",null).setOnClickListener(v->capture());
         button(keys,"Esc",KEY_ESC);
         button(keys,"Enter",KEY_ENTER);
@@ -217,7 +217,7 @@ public final class Win64Activity extends Activity {
         runOnUiThread(()->{
             if(closing.get() || isFinishing() || isDestroyed())return;
             new AlertDialog.Builder(this).setTitle("Win64").setMessage(text)
-                .setPositiveButton("Zurück zu ZOCKO",(d,w)->close()).setOnCancelListener(d->close()).show();
+                .setPositiveButton("Zurück zu GALAXIO OS",(d,w)->close()).setOnCancelListener(d->close()).show();
         });
     }
 
@@ -256,7 +256,7 @@ public final class Win64Activity extends Activity {
         if(!closing.compareAndSet(false,true))return;
         if(status!=null) {
             status.setVisibility(View.VISIBLE);
-            status.setText("Zurück zu ZOCKO …");
+            status.setText("Zurück zu GALAXIO OS …");
         }
         new Thread(()->{
             if(wine!=null)wine.close();

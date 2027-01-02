@@ -135,7 +135,7 @@ def prepare(token, build):
         label, start = TRIALS[name]
         if (os.uname().machine != "aarch64" or not boost.pi5()
                 or os.getenv("CHROMIUM_USER_FLAGS")):
-            raise ValueError(f"Der {label}-Test benötigt den ZOCKO-Browser auf einem Raspberry Pi 5.")
+            raise ValueError(f"Der {label}-Test benötigt den GALAXIO-Browser auf einem Raspberry Pi 5.")
         token = "direct:" + name
     mode, sep, title = token.partition(":")
     extension = MODES.get(mode) if sep else None

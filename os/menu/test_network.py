@@ -30,7 +30,10 @@ class NetworkTests(unittest.TestCase):
         dock = "enx00aabbccdd22"
         config = configparser.ConfigParser()
         stage = (Path(__file__).parents[1]/"stage.py").read_text()
-        config.read_string(stage.split("NetworkManager.conf','''",1)[1].split("'''",1)[0])
+        template = stage.split("NetworkManager.conf',f'''",1)[1].split("'''",1)[0]
+        for project in ("ZOCKO", "GALAXIO"):
+            config.read_string(template.format(pages_project=project))
+            self.assertEqual(config["connectivity"]["uri"], f"https://nexowatt.github.io/{project}/net.txt")
         lan, wifi = config["connection-zocko-lan"], config["connection-zocko-wifi"]
         self.assertEqual((lan["match-device"],wifi["match-device"]),("type:ethernet","type:wifi"))
         self.assertFalse(config.getboolean("connectivity","enabled"))
@@ -77,6 +80,8 @@ class NetworkTests(unittest.TestCase):
             dbus.Boolean.assert_called_with(flag,variant_level=1)
             self.assertEqual(props.Set.call_args.args[1],"ConnectivityCheckEnabled")
         self.assertEqual(props.Set.call_count,2)
+        props.Get.side_effect=[True,"https://nexowatt.github.io/GALAXIO/net.txt",True]
+        self.assertEqual(api.dispatch({"action":"lan-check-on","confirm":"yes"}),{"ok":True,"enabled":True})
         props.Get.side_effect=OSError("private")
         reply=api.dispatch({"action":"lan-status"})
         self.assertFalse(reply["ok"])

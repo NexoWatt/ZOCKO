@@ -1,8 +1,8 @@
-ZOCKO OS 0.12.53 Beta   /   PC x86-64 und AK1   /   Offline-Installer R4
+GALAXIO OS   /   PC x86-64 und AK1   /   Offline-Installer R4
 ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso
 
 Diese ISO enthaelt die Startumgebung, den Installer und das signierte
-ZOCKO-PC-Abbild. Eine Internetverbindung ist nicht erforderlich.
+PC-Abbild ZOCKO OS 0.12.53 Beta. Eine Internetverbindung ist nicht erforderlich.
 Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
 
 1. Sichere alle wichtigen Daten extern und pruefe die Sicherung.
@@ -16,7 +16,7 @@ Die separaten Pakete fuer ASCHORBIT und KARDYRON sind nicht enthalten.
    Secure Boot. Bei schwarzem Bild "Einfache Grafik" versuchen.
 4. Waehle die Nummer der internen Platte anhand von Modell, Groesse und
    Serienende. Eine leere Platte eignet sich ebenso wie eine mit Linux,
-   Windows oder ZOCKO. Vorheriges Formatieren ist nicht erforderlich.
+   Windows, ZOCKO oder GALAXIO OS. Vorheriges Formatieren ist nicht erforderlich.
    Die Neuinstallation ersetzt ALLE Partitionen der ausgewaehlten Platte.
    Auch Spiele, Spielstaende und Einstellungen gehen verloren. Ungenutzte
    Sektoren werden dabei nicht sicher ueberschrieben.

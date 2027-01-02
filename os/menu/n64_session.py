@@ -80,7 +80,7 @@ def command(argv, mode, session, *, game_id=None):
     if not probe and mode not in MODES:
         raise ValueError("Unbekannter N64-Startmodus.")
     if not pi and mode in PI_MODES:
-        raise ValueError("Dieses N64-Profil benötigt den Pi-Spielkern von ZOCKO.")
+        raise ValueError("Dieses N64-Profil benötigt den Pi-Spielkern von GALAXIO.")
     if not probe:
         args[-1] = str(session.enter_context(n64_file.prepare(Path(args[-1]))))
     private = Path(session.enter_context(tempfile.TemporaryDirectory(prefix="zocko-n64-", dir=game_graphics._runtime())))

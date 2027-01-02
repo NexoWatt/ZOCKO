@@ -32,15 +32,15 @@ const osInputs=(()=>{
     case 'lost':{
       const by={local:'Konsole hat getrennt',remote:'Pad hat getrennt',timeout:'Funkantwort fehlt'};
       const who=Object.hasOwn(by,d.linkReason)?by[d.linkReason]:'Grund unbekannt';
-      return details?'Die Verbindung hielt nur kurz. '+who+'. ZOCKO versucht es erneut. Lass das Pad eingeschaltet.':'Kurz verbunden · '+who;
+      return details?'Die Verbindung hielt nur kurz. '+who+'. GALAXIO versucht es erneut. Lass das Pad eingeschaltet.':'Kurz verbunden · '+who;
     }
     case 'auth':return details?'Die gespeicherte Kopplung wurde abgewiesen.':'Kopplung abgewiesen';
     case 'permission':return details?'Wähle „Verbinden“, um dein eigenes Pad für die automatische Verbindung freizugeben.':'Freigabe fehlt';
     case 'paused':return details?'Die Automatik pausiert nach dem Trennen. Wähle „Verbinden“, um sie fortzusetzen.':'Automatik pausiert';
     case 'wired':return details?'Dieses Pad ist über USB aktiv. Ziehe das Kabel ab und schalte das Pad ein.':'Über USB aktiv';
-    case 'trying':return details?'ZOCKO verbindet das Pad. Lass es eingeschaltet.':'Verbindung läuft …';
-    case 'ready':return details?'Schalte den Controller normal ein. ZOCKO verbindet ihn automatisch, auch bei geschlossenem Menü.':'Automatik aktiv';
-    case 'pending':return details?'ZOCKO wartet auf den Funkadapter oder die Gerätedaten.':'Automatik wartet';
+    case 'trying':return details?'GALAXIO verbindet das Pad. Lass es eingeschaltet.':'Verbindung läuft …';
+    case 'ready':return details?'Schalte den Controller normal ein. GALAXIO verbindet ihn automatisch, auch bei geschlossenem Menü.':'Automatik aktiv';
+    case 'pending':return details?'GALAXIO wartet auf den Funkadapter oder die Gerätedaten.':'Automatik wartet';
     default:return '';
    }
  }
@@ -74,16 +74,16 @@ const osInputs=(()=>{
      ' Wähle „Pad neu verbinden“.';
    if(d.inputAction==='settling')return d.inputReply==='pending'?'Lass das Pad eingeschaltet.':'Bluetooth schließt die Verbindung ab …';
    switch(d.inputStatus){
-     case 'driver':return d.inputAction==='reset'?'ZOCKO verbindet den Controller-Treiber erneut.':
+     case 'driver':return d.inputAction==='reset'?'GALAXIO verbindet den Controller-Treiber erneut.':
        d.inputAction==='failed'?'Controller-Treiber fehlt. USB-Datenkabel testen.':
        'Controller-Treiber noch nicht bereit.';
      case 'permission':return 'Kein Zugriff auf die Spieleingabe.';
      case 'unsupported':return 'Das Gerät meldet keine nutzbaren Gamepad-Tasten.';
      case 'missing':
        switch(d.inputAction){
-         case 'request':return 'ZOCKO verbindet die Tasten …';
-         case 'retry':return 'ZOCKO fordert die Spieleingabe erneut an …';
-         case 'reset':return 'ZOCKO baut die Verbindung neu auf …';
+         case 'request':return 'GALAXIO verbindet die Tasten …';
+         case 'retry':return 'GALAXIO fordert die Spieleingabe erneut an …';
+         case 'reset':return 'GALAXIO baut die Verbindung neu auf …';
          case 'failed':return 'Keine Eingabe erkannt. Wähle „Eingabe verbinden“.';
          case 'untrusted':return 'Wähle „Eingabe verbinden“ für dein eigenes Pad.';
          case 'no-hid':return 'Das Pad meldet noch kein Eingabeprofil.';
@@ -119,11 +119,11 @@ const osInputs=(()=>{
    if(current)return;
    dialog('Controller & Bluetooth','',[]);
    modal.innerHTML='<section id="bt-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">'+
-    '<div class="bt-title"><div><small>'+(first?'Willkommen bei ZOCKO':'ZOCKO OS · System')+'</small>'+
+    '<div class="bt-title"><div><small>'+(first?'Willkommen bei GALAXIO':'GALAXIO OS · System')+'</small>'+
       '<h2 id="modal-title">Controller &amp; Bluetooth</h2></div><div class="bt-input" id="bt-live"></div></div>'+
     '<div id="bt-feedback" role="status" hidden></div><div id="bt-body"></div><div class="bt-foot">'+
      '<div><span class="bt-hint"><kbd>A</kbd> Wählen</span><span class="bt-hint"><kbd>B</kbd> Zurück</span></div>'+
-     button('done',(first?'Weiter zu ZOCKO':'Zurück zu System')+ico('arrow'),'main')+'</div></section>';
+     button('done',(first?'Weiter zu GALAXIO':'Zurück zu System')+ico('arrow'),'main')+'</div></section>';
    const s=current={first,root:$('#bt-panel'),body:$('#bt-body'),data:null,seq:0,waiting:false,writing:false,
      device:null,forget:false,guide:null,order:[],activity:new Map(),events:new AbortController()};
    // The gamepad and Enter activate the selection via click(). A second
@@ -369,12 +369,12 @@ const osInputs=(()=>{
      s.forget?'Kopplung entfernen? Du musst dieses Gerät danach erneut koppeln.':
      trust?'Kopplung gespeichert. Gib nur dein eigenes Pad für die automatische Verbindung frei. Die aktuelle Verbindung bleibt bestehen.':
      pair?(d.connected?'Bluetooth verbunden. ':'')+'Die Kopplung ist noch nicht gespeichert. Starte den Kopplungsmodus am Pad und wähle „Jetzt koppeln“.'+
-       (d.restartPair?' ZOCKO baut die vorübergehende Verbindung zu diesem Pad kurz neu auf.':''):
+       (d.restartPair?' GALAXIO baut die vorübergehende Verbindung zu diesem Pad kurz neu auf.':''):
      partial?'Die dauerhafte Kopplung ist noch nicht bestätigt.'+(scan?' Starte den Kopplungsmodus am Pad und wähle „Geräte suchen“.':''):
      auth?reason(d)+' Wähle „Kopplung entfernen“ und bestätige. '+pairingTip+' Wähle dann „Geräte suchen“ und kopple das Pad erneut.'+diagnostic(d):
      waiting(d)?'Bluetooth verbunden. '+reason(d)+(d.canRelink?
-       ' ZOCKO trennt nur dieses Pad kurz. Die Kopplung bleibt erhalten.'+(ps4(d)?' Falls das Pad ausgeht, drücke kurz die PS-Taste.':''):
-       ' Der Spielerplatz wird aktiv, sobald ZOCKO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
+       ' GALAXIO trennt nur dieses Pad kurz. Die Kopplung bleibt erhalten.'+(ps4(d)?' Falls das Pad ausgeht, drücke kurz die PS-Taste.':''):
+       ' Der Spielerplatz wird aktiv, sobald GALAXIO die Tasten erkennt.')+diagnostic(d)+bondLabel(d):
      d.connected?statusOf(d)+'. Zum Trennen brauchst du eine andere Steuerung.':
      d.paired?(automatic(d,true)||'Dieses Gerät ist bereits gekoppelt.'):unnamed(d)?'Warte auf den Namen. Kopple nur, wenn du die Adresse sicher erkennst.':'Kopple nur Geräte, die du erkennst.')+
     '</p>'+(!s.forget&&rescan&&(d.autoLink==='auth'||ps4(d))?

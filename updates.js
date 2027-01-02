@@ -1,7 +1,7 @@
 'use strict';
 /* Only the native host can download, verify and install a package. */
 window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,online})=>{
- const current='0.12.54';
+ const current='0.12.55';
  let status='idle',version='',format='',note='',last=0,timer,generation=0;
  const automatic=()=>read('updateAuto',true)===true;
  const beta=()=>read('updateChannel','stable')==='beta';
@@ -32,12 +32,12 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    if(ready){
      if(browser)text+=' auf GitHub. Öffne die Veröffentlichung für Android oder Linux.';
      else if(android){
-       text+='. ZOCKO prüft die APK und die Signatur. Android fragt vor der Installation nach deiner Bestätigung.';
+       text+='. GALAXIO prüft die APK und die Signatur. Android fragt vor der Installation nach deiner Bestätigung.';
        actions.push(['update:install','Update installieren']);
      }else if(format==='SOURCE'){
-       text+='. Quellinstallation. Aktualisiere den Projektordner und baue ZOCKO neu.';
+       text+='. Quellinstallation. Aktualisiere den Projektordner und baue GALAXIO neu.';
      }else{
-       text+='. ZOCKO prüft die Signatur und installiert das Update'+(format==='DEB'?' nach deiner Systemfreigabe.':' im Benutzerkonto.');
+       text+='. GALAXIO prüft die Signatur und installiert das Update'+(format==='DEB'?' nach deiner Systemfreigabe.':' im Benutzerkonto.');
        actions.push(['update:install','Update installieren · '+format]);
      }
    }
@@ -51,10 +51,10 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
      text+=' Diese Vorschau installiert nichts auf deinem Gerät.';
    }else if(!busy()){
      actions.push(['update:toggle','Automatisch prüfen · '+(automatic()?'An':'Aus')]);
-     text+=' Bei automatischer Suche fragt ZOCKO beim Start und danach alle sechs Stunden GitHub ab.';
+     text+=' Bei automatischer Suche fragt GALAXIO beim Start und danach alle sechs Stunden GitHub ab.';
    }
    actions.push(['dismiss','Schließen']);
-   dialog('Updates · ZOCKO '+current,text,actions,'<span id="update-panel" hidden></span>');
+   dialog('Updates · GALAXIO '+current,text,actions,'<span id="update-panel" hidden></span>');
  }
  function receive(data,id=generation){
    if(id!==generation)return;
@@ -69,7 +69,7 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
    if(status==='available')note='';
    refresh();
    if(shown())panel();
-   else if(status==='available'&&allowed())toast('ZOCKO '+version+' verfügbar · System → Updates');
+   else if(status==='available'&&allowed())toast('GALAXIO '+version+' verfügbar · System → Updates');
    else if(status==='installed'&&allowed())toast(note||label());
  }
  if(android)window.padUpdate=data=>{
@@ -111,8 +111,20 @@ window.ZUpdates=({host,android,call,open,read,write,dialog,close,toast,allowed,o
      }
      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12500);
      try{
-       const resp=await fetch('https://api.github.com/repos/NexoWatt/ZOCKO/releases'+(preview?'?per_page=20':'/latest'),{
+       const readAPI=path=>fetch('https://api.github.com/repos/NexoWatt/'+path,{
          credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:controller.signal});
+       let source='';
+       for(const name of ['GALAXIO','ZOCKO']){
+         const repo=await readAPI(name);
+         if(name==='GALAXIO'&&repo.status===404)continue;
+         if(!repo.ok)throw Error();
+         const meta=await repo.json();
+         if(meta.id!==1512853468||meta.owner?.id!==237103456||meta.full_name!=='NexoWatt/'+name)throw Error();
+         source=name;
+         break;
+       }
+       if(!source)throw Error();
+       const resp=await readAPI(source+'/releases'+(preview?'?per_page=20':'/latest'));
        if(resp.status===404)return done({state:'none'});
        if(!resp.ok)throw Error();
        const data=await resp.json(),records=preview?data:[data];

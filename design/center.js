@@ -1,11 +1,11 @@
-/* The catalog is part of the signed ZOCKO package. No remote script, installer
+/* The catalog is part of the signed GALAXIO package. No remote script, installer
    or user-supplied path is loaded. Cartridge identity follows the import path. */
 window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ico,dialog,close,render,
                       cartridges,show,startCart,localImage,searchBox,host})=>{
  const busy=new Set();
  const offer=id=>offers.find(x=>x.id===id);
  const copy=id=>installed().find(x=>x.id===id);
- const platform=a=>({nes:'NES',gb:'Game Boy',chip8:'CHIP-8',schip:'SUPER-CHIP',psx:'PS1',ps2:'PS2'})[a.system]||system(a.system)?.name||'ZOCKO';
+ const platform=a=>({nes:'NES',gb:'Game Boy',chip8:'CHIP-8',schip:'SUPER-CHIP',psx:'PS1',ps2:'PS2'})[a.system]||system(a.system)?.name||'GALAXIO';
  function grid(group,query){
    const q=query.toLocaleLowerCase('de').trim();
    const games=[...offers,...originals(),...discs()];
@@ -30,7 +30,7 @@ window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ic
      btn('retro:add','Eigene Spiele')+btn('retro:tab:2','Konsolen')+btn('retro:tab:3','Store')+'</div></div>'+
      '<div class="tools store-tools"><div class="filters categories">'+groups+'</div>'+searchBox()+'</div>'+
      '<div class="store-grid discover center-grid" id="rom-grid">'+grid(group,query)+'</div>'+
-     '<p class="hint">Kostenlos · Die Module liegen ZOCKO bei. Du kannst sie auch offline in deiner Bibliothek installieren.</p>';
+     '<p class="hint">Kostenlos · Die Module liegen GALAXIO bei. Du kannst sie auch offline in deiner Bibliothek installieren.</p>';
  }
  function details(a){
    const ready=copy(a.id);
@@ -39,7 +39,7 @@ window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ic
    if(host()==='browser')options.push(['center:download:'+a.id,'NES-Datei speichern']);
    options.push(['dismiss','Zurück']);
    dialog(a.name,a.description,options,
-     '<section class="store-detail"><div class="store-art">'+localImage(a)+'</div><div><b>NES · ZOCKO</b><small>'+
+     '<section class="store-detail"><div class="store-art">'+localImage(a)+'</div><div><b>NES · GALAXIO</b><small>'+
      (ready?'Installiert':'Kostenlos · '+Math.ceil(a.size/1024)+' KiB')+
      '</small><p>MIT-Lizenz · Ohne Konto und ohne zusätzliches BIOS spielbar.</p></div></section>');
  }
@@ -71,7 +71,7 @@ window.ZGameCenter=({playable,offers,originals,discs,installed,system,esc,btn,ic
      show(a.name+' ist in deiner Bibliothek.');
    }catch{
      if(button?.isConnected&&!modal.hidden)details(a);
-     show('Installation fehlgeschlagen. Prüfe den lokalen Speicher und die ZOCKO-Version.');
+     show('Installation fehlgeschlagen. Prüfe den lokalen Speicher und die GALAXIO-Version.');
    }finally{busy.delete(id)}
  }
  return {view,grid,action};

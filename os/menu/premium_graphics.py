@@ -80,7 +80,7 @@ def _describe(backend, screen, choice):
     # their previously supported range, even if a config file is moved.
     rates = RATES if backend in ("source", "wine") else (30, 60, 90, 120)
     target_fps = min(fps, refresh, max(rates)) if chosen and fps_supported else None
-    note = "Beim nächsten Start über ZOCKO. Spiel und Hardware bestimmen die tatsächliche Ausgabe."
+    note = "Beim nächsten Start über GALAXIO. Spiel und Hardware bestimmen die tatsächliche Ausgabe."
     if backend not in gfx.RESOLUTION_BACKENDS:
         summary = "Für dieses Spiel fehlen passende Startoptionen."
     elif not screen:
@@ -93,7 +93,7 @@ def _describe(backend, screen, choice):
         if target_fps:
             summary += f" · Ziel {target_fps} FPS"
     if not supported:
-        note = "ZOCKO verwendet das bisherige Grafikprofil."
+        note = "GALAXIO verwendet das bisherige Grafikprofil."
     elif backend == "wine":
         note += " Das FPS-Ziel benötigt kompatibles DXVK."
     elif not fps_supported:

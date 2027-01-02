@@ -33,7 +33,7 @@ const premiumShare=(()=>{
    const form=premium.panel('Retro-Party · '+(page+1)+' / '+pages,
      'Wähle ein freigegebenes Spiel. Zum Mitspielen braucht es einen lokalen Mehrspielermodus. Für SNES, PS1 und N64 muss die Konsole eingerichtet sein und Software-Bildausgabe unterstützen.',actions,
      '<div class="zp-list zrp-rows">'+items.map((a,i)=>btn('premium:share:pick:'+i,
-       '<b>'+esc(a.name)+'</b><span>'+esc(a===duel?'ZOCKO · 2 Spieler · Geteiltes Bild':a.system==='nes'?'NES · 2 Spieler':premiumCore.label(a))+'</span>','plain')).join('')+'</div>','share');
+       '<b>'+esc(a.name)+'</b><span>'+esc(a===duel?'GALAXIO · 2 Spieler · Geteiltes Bild':a.system==='nes'?'NES · 2 Spieler':premiumCore.label(a))+'</span>','plain')).join('')+'</div>','share');
    setup={form,items,page,slot:premiumSlot};
  }
  function ask(a,page){
@@ -120,7 +120,7 @@ const premiumShare=(()=>{
    s.overlay?.remove();
    const el=document.createElement('section');
    el.className='zshare-panel';el.setAttribute('role','dialog');
-   el.innerHTML='<small>ZOCKO · PARTY-STREAM</small><h2>'+esc(title)+'</h2><p>'+esc(detail)+'</p><div></div>';
+   el.innerHTML='<small>GALAXIO · PARTY-STREAM</small><h2>'+esc(title)+'</h2><p>'+esc(detail)+'</p><div></div>';
    const row=el.querySelector('div');
    s.index=0;s.actions=actions;s.overlay=el;
    actions.forEach(([label,fn],i)=>{

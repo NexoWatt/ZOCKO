@@ -26,8 +26,17 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Two fixed public release feeds. No URL, filename or hash is supplied by the UI. */
 final class GitHubRelease {
-    private static final String API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases";
-    private static final String ROOT = "https://github.com/NexoWatt/ZOCKO/releases/download/";
+    // The repository keeps its numeric identity when renamed. Only these two
+    // names can ever supply an endpoint. Never follow a metadata redirect.
+    private static final long REPOSITORY_ID = 1512853468L;
+
+    enum Repository {
+        GALAXIO, ZOCKO;
+        final String fullName = "NexoWatt/" + name();
+        final String api = "https://api.github.com/repos/" + fullName;
+        final String downloads = "https://github.com/" + fullName + "/releases/download/";
+    }
+
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
     private static final Pattern VERSION = Pattern.compile(PART + "[.]" + PART + "[.]" + PART);
     private static final int MAX_METADATA = 1024 * 1024, MAX_APK = 768 * 1024 * 1024;
@@ -64,13 +73,13 @@ final class GitHubRelease {
         return (betaChannel ? "install-beta" : "install").equals(action) && version.equals(requested);
     }
 
-    static GitHubRelease parse(JSONObject meta, boolean beta) throws JSONException {
+    static GitHubRelease parse(JSONObject meta, boolean beta, Repository repository) throws JSONException {
         if (meta.getBoolean("draft") || (meta.getBoolean("prerelease") && !beta)) return null;
         String tag = meta.getString("tag_name");
         String version = tag.startsWith("v") ? tag.substring(1) : tag;
         if (!stable(version)) return null;
         String name = "ZOCKO-" + version + ".apk";
-        String url = ROOT + tag + "/" + name;
+        String url = repository.downloads + tag + "/" + name;
         JSONArray assets = meta.getJSONArray("assets");
         GitHubRelease release = null;
         for (int i = 0; i < assets.length(); i++) {
@@ -87,16 +96,31 @@ final class GitHubRelease {
         return release;
     }
 
+    private static Repository repository() throws IOException, JSONException {
+        for (Repository repo : Repository.values()) {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            if (!fetch(repo.api, MAX_METADATA, data, true)) continue; // Only a 404 permits fallback.
+            JSONObject identity = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+            if (identity.getLong("id") != REPOSITORY_ID
+                    || !repo.fullName.equals(identity.getString("full_name")))
+                throw new IOException("Unexpected repository identity");
+            return repo;
+        }
+        throw new IOException("Release repository not found");
+    }
+
     static GitHubRelease latest(boolean beta) throws IOException, JSONException {
+        Repository repo = repository();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        if (!fetch(API + (beta ? "?per_page=20" : "/latest"), MAX_METADATA, bytes, true)) return null;
+        String feed = repo.api + "/releases" + (beta ? "?per_page=20" : "/latest");
+        if (!fetch(feed, MAX_METADATA, bytes, true)) return null;
         String metadata = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-        if (!beta) return parse(new JSONObject(metadata), false);
+        if (!beta) return parse(new JSONObject(metadata), false, repo);
         // Creation order is not version order. A beta user can also move to a newer stable build.
         JSONArray records = new JSONArray(metadata);
         GitHubRelease newest = null;
         for (int i = 0; i < records.length(); i++) {
-            GitHubRelease candidate = parse(records.getJSONObject(i), true);
+            GitHubRelease candidate = parse(records.getJSONObject(i), true, repo);
             if (candidate == null) continue;
             if (newest != null && newest.version.equals(candidate.version))
                 throw new JSONException("Ambiguous release version");

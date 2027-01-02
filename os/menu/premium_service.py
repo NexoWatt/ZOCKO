@@ -324,7 +324,7 @@ def _usb_preview():
         raise _Error("Testpass unvollständig oder ungültig. Bitte die Originaldatei erneut kopieren.") from error
     try:
         if not studio_games.trusted_key():
-            raise _Error("Der öffentliche Spieleschlüssel fehlt in dieser ZOCKO-Version.")
+            raise _Error("Der öffentliche Spieleschlüssel fehlt in dieser GALAXIO-Version.")
         # Distinct signed domain and fresh random serial for each test invitation.
         message = b"ZOCKO development preview v1\x00" + slots.VERSION.encode("ascii") + b"\x00" + raw[:32]
         with tempfile.TemporaryDirectory() as work:
@@ -333,7 +333,7 @@ def _usb_preview():
             result = subprocess.run([OPENSSL, "dgst", "-sha256", "-verify", str(studio_games.PUBLIC),
                                      "-signature", str(signature)], input=message, capture_output=True, timeout=8)
         if result.returncode:
-            raise _Error("Testpass gefunden. Die Signatur passt nicht zu ZOCKO " + slots.VERSION + ".")
+            raise _Error("Testpass gefunden. Die Signatur passt nicht zu GALAXIO " + slots.VERSION + ".")
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         raise _Error("Testpass gefunden. Die Signaturprüfung konnte nicht abgeschlossen werden.") from error
 

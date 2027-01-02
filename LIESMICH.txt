@@ -1,14 +1,17 @@
-ZOCKO 0.12.54   /   Android und Linux   /   Testversion
+GALAXIO   /   Android und Linux   /   Testversion
+
+Paket ZOCKO 0.12.55   /   Der bisherige Name bleibt in Dateinamen,
+Befehlen und Ordnern erhalten. Bitte benenne sie nicht um.
 
 Eigene Cover
 Lege Spiel.png neben Spiel.sfc und lies die SD-Karte neu ein.
 Unter Retro > Spiele > Optionen kannst du ein eigenes Bild wählen.
-Linux, ZOCKO OS und Browser bieten unter Bibliothek > Cover eine
+Linux, GALAXIO OS und Browser bieten unter Bibliothek > Cover eine
 optionale Online-Suche bei Libretro auf GitHub. Dabei werden Konsole,
 aus dem Dateinamen ermittelter Spieltitel und IP-Adresse übermittelt.
 Die ROM bleibt auf dem Gerät.
 
-ZOCKO OS
+GALAXIO OS
 
 Nutze für Pi 5 das Image RPi5-arm64.img.xz und für Steam Deck und PC
 das Image PC-x86_64.img.zst. Auf ein separates Medium schreiben.
@@ -16,7 +19,7 @@ Das überschreibt alle Partitionen auf dem gewählten Medium.
 Die OTA-Pakete betreffen nur die interne Updatefunktion.
 Anleitung unter https://github.com/NexoWatt/ZOCKO/tree/main/os
 
-ZOCKO OS auf Pi 5 und PC bietet unter Store > Premium eine Vorschau.
+GALAXIO OS auf Pi 5 und PC bietet unter Store > Premium eine Vorschau.
 Der lokale Entwicklertest endet beim Neustart des Launchers.
 Die Beta enthält keine aktive Kasse. Gäste können ohne Premium
 am Party-Stream im Heimnetz teilnehmen.
@@ -25,14 +28,14 @@ IM BROWSER TESTEN
 
 https://nexowatt.github.io/ZOCKO/spielen/#emulatoren
 
-Android und ZOCKO OS zeigen bei externen Seiten eine Rückkehrleiste.
+Android und GALAXIO OS zeigen bei externen Seiten eine Rückkehrleiste.
 Unter Linux schließt Alt + F4 das aktive Browserfenster. Im Web bleibt
-ZOCKO beim Öffnen eines Anbieter-Tabs erhalten. Schließe den Tab für
+GALAXIO beim Öffnen eines Anbieter-Tabs erhalten. Schließe den Tab für
 die Rückkehr. Externe Lesezeichen liefern keine Spiellizenzen mit.
 
 ANDROID
 
-Installiere ausschließlich ZOCKO-0.12.54.apk. Du benötigst ARM64 und Android ab 8 mit
+Installiere ausschließlich ZOCKO-0.12.55.apk. Du benötigst ARM64 und Android ab 8 mit
 aktueller System-WebView. Die veröffentlichte APK nutzt ab 0.11.0 einen eigenen Freigabeschlüssel.
 Bei gleichem Schlüssel kannst du die neue Version über die bisherige
 installieren. Sichere Spielstände vor einer eventuellen Deinstallation.
@@ -41,13 +44,13 @@ einmal „Installierte Apps anzeigen“ und „Lokal anzeigen“.
 A startet die gewählte App. „Sortierung“ wechselt zwischen A–Z, Z–A und
 Kategorie. Mit „Android-Apps ausblenden“ widerrufst du die Freigabe.
 Der separate Android-Start von USB auf dem Pi 5 ist experimentell.
-Die Updatesuche betrifft ausschließlich ZOCKO. Die Android-Bestätigung
+Die Updatesuche betrifft ausschließlich GALAXIO. Die Android-Bestätigung
 für Updates ist weiterhin erforderlich.
 
-Öffne ZOCKO zunächst als normale App. Ein Wechsel der Start-App ist
+Öffne GALAXIO zunächst als normale App. Ein Wechsel der Start-App ist
 optional. Unter System kannst du deine bisherige Start-App wieder wählen.
 
-Unter System → Handheld-Modus kannst du ZOCKO als Startbildschirm wählen.
+Unter System → Handheld-Modus kannst du GALAXIO als Startbildschirm wählen.
 L1 + R1 + Start oder F10 beendet die Android-Cloudansicht.
 
 Retro → Konsolen bietet PS1, PS2 und N64 in der Android-APK an.
@@ -61,7 +64,7 @@ Lokal ist der x64-Modus experimentell. Er benötigt Android ab 12, ARM64 und
 Du brauchst genügend Platz für die entpackten Daten und die Installation.
 Maximal 256 GiB entpackt und 100.000 Einträge. Kleine 32-Bit-Spiele bis
 256 MiB können weiter den bisherigen Boxedwine-Modus nutzen.
-Installiere auf C und kehre über ‹ ZOCKO zurück. Wähle anschließend
+Installiere auf C und kehre über ‹ GALAXIO zurück. Wähle anschließend
 die installierte EXE. Weitere Details stehen in android/WINDOWS.md.
 
 PC-Spiele auf Android streamst du unter Apps → PC-Spiele in der integrierten
@@ -76,9 +79,9 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
    Im Terminal im Download-Ordner ausführen, ohne das ZIP zu entpacken
 
-   python3 ZOCKO-0.12.54.zip
+   python3 ZOCKO-0.12.55.zip
 
-   ZOCKO liegt nun im Menü unter Spiele. Für den automatischen Start bei
+   GALAXIO liegt nun im Menü unter Spiele. Für den automatischen Start bei
    der Anmeldung den Befehl mit --autostart wiederholen. Zum Abschalten
    --no-autostart verwenden. Entfernen mit --uninstall. Kein sudo nötig.
    Falls bereits entpackt, im Ordner mit __main__.py stattdessen
@@ -86,10 +89,10 @@ A. Persönliche Installation, auch für Raspberry Pi OS mit Desktop
 
 B. Systempaket für Debian und Raspberry Pi OS mit Desktop
 
-   Die separate Datei zocko_0.12.54_all.deb im Paketmanager öffnen.
+   Die separate Datei zocko_0.12.55_all.deb im Paketmanager öffnen.
    Alternativ im Ordner mit der DEB-Datei folgende Befehle nutzen
 
-   sudo apt install ./zocko_0.12.54_all.deb
+   sudo apt install ./zocko_0.12.55_all.deb
    zocko
 
    Zum Entfernen dient sudo apt remove zocko.
@@ -98,15 +101,15 @@ Für beide Wege sind eine grafische Sitzung, Python 3.9 oder neuer, Chromium
 und xdg-utils erforderlich. Das Debian-Paket listet diese Abhängigkeiten.
 Auf einer Raspberry-Pi-OS-Lite-Installation fehlt die grafische Sitzung.
 
-Alt+F4 schließt ZOCKO. Alt+Tab wechselt zurück zum Desktop. Das Profil
+Alt+F4 schließt GALAXIO. Alt+Tab wechselt zurück zum Desktop. Das Profil
 bleibt nach der Deinstallation in ~/.local/share/zocko-profile erhalten.
 
 KONSOLENMODUS UND WINDOWS-SPIELE
 
-  Mit dem Debian-Paket kannst du beim Anmelden die Sitzung ZOCKO wählen.
+  Mit dem Debian-Paket kannst du beim Anmelden die Sitzung GALAXIO wählen.
   Voraussetzung sind ein X11-Anmeldebildschirm und Openbox. Super + Z
-  holt ZOCKO nach vorn. Speichere offene Spiele vor dem Abmelden.
-  Auf Android ist ZOCKO als Start-App wählbar.
+  holt GALAXIO nach vorn. Speichere offene Spiele vor dem Abmelden.
+  Auf Android ist GALAXIO als Start-App wählbar.
 
   Linux-PC mit x86-64 → Apps → PC einrichten → Fehlende einrichten.
   Prüfe die Schritte. Das System fragt bei Bedarf nach Freigabe. Melde
@@ -130,7 +133,7 @@ lokalen Stand. Verwende nur eigene Sicherungen.
 
 SD-KARTE
 
-Entpacke ZOCKO-SD-0.12.54.zip. Wähle unter Retro → SD-Karte den Ordner
+Entpacke ZOCKO-SD-0.12.55.zip. Wähle unter Retro → SD-Karte den Ordner
 ZOCKO/ROMs. Direkt unterstützt sind .nes, .gb, .gbc, .gba, .sms, .gg,
 .sg, .ch8 und .sc8. Die vier
 zusätzlichen PS1- und PS2-Programme benötigen unter Linux einen passenden

@@ -53,8 +53,8 @@ const romErase=(()=>{
    if(!file&&!local(game))return show('Bitte die Datei im internen Speicher erneut auswählen.');
    const page=modal.querySelector('[data-erase-page]')?.dataset.erasePage;
    const back=page===undefined?'dismiss':'os:rom-manage:'+page;
-   dialog(file?'Download prüfen':'Spieldatei prüfen',file?'ZOCKO prüft den Download …':
-     'ZOCKO prüft die Datei und zugehörige Downloads …',[[back,'Abbrechen']]);
+   dialog(file?'Download prüfen':'Spieldatei prüfen',file?'GALAXIO prüft den Download …':
+     'GALAXIO prüft die Datei und zugehörige Downloads …',[[back,'Abbrechen']]);
    const waiting=modal.firstChild;
    let data;
    try{data=await hostAPI('os',{action:'rom-delete-preview',id})}catch{}
@@ -133,7 +133,7 @@ const romErase=(()=>{
    }
    const other=get(idOf(el));
    if(other?.source==='usb'||other?.source==='sd')
-     return dialog(other.name,'Das Spiel liegt auf einem externen Speicher. ZOCKO liest diese Spiele nur. Zum Löschen schließe den Datenträger an deinen PC an.',
+     return dialog(other.name,'Das Spiel liegt auf einem externen Speicher. GALAXIO liest diese Spiele nur. Zum Löschen schließe den Datenträger an deinen PC an.',
        [['dismiss','Zurück'],['quality:title:'+other.id,'Spielprofil']]);
    return quality.action('title:'+idOf(el));
  }

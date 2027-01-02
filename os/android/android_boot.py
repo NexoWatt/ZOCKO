@@ -76,7 +76,7 @@ def check_system(updates):
     boot = DEVICE_TREE / "chosen/bootloader"
     require(re.fullmatch(r"mmcblk[0-9]+", (RUN / "disk").read_text().strip())
             and (boot / "boot-mode").read_bytes() == struct.pack(">I", 1),
-            "ZOCKO muss von der microSD-Karte gestartet sein.")
+            "GALAXIO OS muss von der microSD-Karte gestartet sein.")
     stamp_path = boot / "build-timestamp"
     if not stamp_path.is_file():
         stamp_path = boot / "build_timestamp"

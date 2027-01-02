@@ -13,6 +13,14 @@
         <then><action name="Focus"/><action name="Raise"/></then>
       </action>
       <action name="ForEach">
+        <query><title type="exact">GALAXIO OS</title></query>
+        <then><action name="Focus"/><action name="Raise"/></then>
+      </action>
+      <action name="ForEach">
+        <query><title type="exact">GALAXIO</title></query>
+        <then><action name="Focus"/><action name="Raise"/></then>
+      </action>
+      <action name="ForEach">
         <query><class type="exact">ZockoConsole</class></query>
         <then><action name="Focus"/><action name="Raise"/></then>
       </action>

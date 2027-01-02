@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install or remove ZOCKO for the current desktop user."""
+"""Install or remove GALAXIO OS for the current desktop user."""
 import argparse
 import os
 from pathlib import Path
@@ -21,7 +21,7 @@ def desktop():
         raise SystemExit("Ungeeignete Sonderzeichen im Installationspfad.")
     return f"""[Desktop Entry]
 Type=Application
-Name=ZOCKO
+Name=GALAXIO OS
 Comment=Spielbibliothek öffnen
 Exec=/usr/bin/python3 "{script}"
 Icon={str(DEST / "linux/mark.svg") if (SOURCE / "linux/mark.svg").exists() else "applications-games"}
@@ -63,7 +63,7 @@ def install_entry(entry, data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ZOCKO für diesen Benutzer einrichten")
+    parser = argparse.ArgumentParser(description="GALAXIO OS für diesen Benutzer einrichten")
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--autostart", action="store_true", help="Bei Desktop-Anmeldung starten")
     options.add_argument("--no-autostart", action="store_true", help="Autostart entfernen")
@@ -81,7 +81,7 @@ def main():
         MENU.unlink(missing_ok=True)
         if DEST.exists():
             shutil.rmtree(DEST)
-        print("ZOCKO entfernt. Dein Chromium-Profil bleibt erhalten.")
+        print("GALAXIO OS entfernt. Dein Chromium-Profil bleibt erhalten.")
         return
     entry = desktop()
     update_files()
@@ -90,7 +90,7 @@ def main():
         install_entry(AUTOSTART, entry)
     elif args.no_autostart:
         AUTOSTART.unlink(missing_ok=True)
-    print(f"ZOCKO installiert unter {DEST}")
+    print(f"GALAXIO OS installiert unter {DEST}")
     print("Autostart aktiv." if AUTOSTART.exists() else "Autostart aus.")
 
 

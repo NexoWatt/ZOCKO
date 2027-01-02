@@ -60,7 +60,7 @@ window.ZStore=({catalog,get,host,hub,btn,esc,ico,dialog,favorites,readiness})=>{
      options.push(['book:protondb:'+a.id,'Linux-Kompatibilität']);
      if(!hub().native(get('app_steam')))options.push(['pc:open','Linux-PC einrichten']);
    }
-   if(android)options.push(['apc:open','PC-Spiele in ZOCKO']);
+   if(android)options.push(['apc:open','PC-Spiele in GALAXIO']);
    options.push(['quality:title:'+a.id,'Spielprofil'],['dismiss','Zurück']);
    const notice=readiness(a)?.note||(android?'Eine Steam-Lizenz allein enthält keinen Offline-Installer. Die lokale Spielbarkeit auf Android ist ungeprüft.':
      pc?'Prüfe vor dem Kauf die Anforderungen und die Unterstützung unter Linux.':

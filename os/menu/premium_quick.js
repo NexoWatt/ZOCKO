@@ -81,7 +81,7 @@ const premiumQuick=(()=>{
  const date=ms=>new Date(ms).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
  async function open(message=''){
    view=null;pending=null;
-   const hint='Beim regulären Beenden merkt sich ZOCKO die letzten drei unterstützten Retro-Spiele. PC-Spiele starten über ihre Bibliothek und laden über das eigene Speichersystem.';
+   const hint='Beim regulären Beenden merkt sich GALAXIO die letzten drei unterstützten Retro-Spiele. PC-Spiele starten über ihre Bibliothek und laden über das eigene Speichersystem.';
    if(!permitted())return premium.panel('Quick Resume Pro · Vorschau',hint,[home]);
    const form=premium.panel('Quick Resume Pro','Prüfe lokale Spielstände …',[home]);
    const k=bank();

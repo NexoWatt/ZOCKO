@@ -39,7 +39,7 @@ if arch=='aarch64':
         (boot/'ROMs'/s['id']).mkdir()
     notes=(src/'KARTE.txt').read_text()
 else:
-    notes=f"ZOCKO OS {slots.VERSION} / PC x86-64\n"+(src/'PC.txt').read_text()
+    notes=f"GALAXIO OS {slots.VERSION} / PC x86-64\n"+(src/'PC.txt').read_text()
 (boot/'ZOCKO.txt').write_text(notes,encoding='utf-8-sig',newline='\r\n')
 for name in ['Alpine.tsv','GRUB.txt','GPL-3.txt']:
     if (work/name).is_file():shutil.copyfile(work/name,boot/name)

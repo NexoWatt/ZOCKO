@@ -19,7 +19,7 @@ window.ZPortal=({host,android,dialog,close,choose,btn,esc,modal})=>{
  function mount(title,game){
    dialog(title,'',[]);
    modal.innerHTML='<section id="webview" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
-     '<div class="web-bar">'+btn('dismiss','← Zurück zu ZOCKO','main')+
+     '<div class="web-bar">'+btn('dismiss','← Zurück zu GALAXIO','main')+
      '<strong dir="auto">'+esc(title)+'</strong>'+
      (game?'<small>F10 · L1 + R1 + Start</small>':btn('portal:tab','Im Tab öffnen ↗','plain'))+'</div>'+
      '<div class="web-note" role="status">'+(game?'Emulator wird geladen …':'Externe Seite · Falls die Vorschau leer bleibt, öffne sie im Tab. Schließe den Tab für die Rückkehr.')+'</div>'+
@@ -41,8 +41,8 @@ window.ZPortal=({host,android,dialog,close,choose,btn,esc,modal})=>{
    if(embed&&hosted()&&target.origin!==location.origin){
      mount('Geöffnet über '+target.hostname,false);
    }else{
-     dialog(target.hostname,'Die Website öffnet in einem eigenen Tab. ZOCKO bleibt hier geöffnet. Schließe den anderen Tab, um an diese Stelle zurückzukehren.',
-       [['portal:tab','Im Tab öffnen ↗'],['dismiss','Zurück zu ZOCKO']]);
+     dialog(target.hostname,'Die Website öffnet in einem eigenen Tab. GALAXIO bleibt hier geöffnet. Schließe den anderen Tab, um an diese Stelle zurückzukehren.',
+       [['portal:tab','Im Tab öffnen ↗'],['dismiss','Zurück zu GALAXIO']]);
    }
    return true;
  }

@@ -34,9 +34,9 @@ STATE_MIN = 16 * slots.MIB
 RAM_RESERVE = 1024 * slots.MIB
 KEY = Path(__file__).with_name("update-public.pem")
 PREVIOUS = Path(__file__).with_name("previous-system.json")
-API = "https://api.github.com/repos/NexoWatt/ZOCKO/releases?per_page=30"
-RELEASES = "https://github.com/NexoWatt/ZOCKO/releases/download/"
-GITHUB = {"github.com","release-assets.githubusercontent.com","objects.githubusercontent.com"}
+PROJECTS = ("NexoWatt/GALAXIO", "NexoWatt/ZOCKO")
+API = "https://api.github.com/repos/"
+CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 MIB = slots.MIB
 STAGED = ("boost-update.zip", "boost-update.sig")
 MAINTENANCE = "boost-update.json"
@@ -89,11 +89,12 @@ def check(ok, message="Unpassendes Paket oder Startmedium."):
 class Redirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):
         url=urllib.parse.urlsplit(newurl)
-        check(url.scheme=="https" and url.netloc in GITHUB, "Unzulässiges Downloadziel.")
+        check(url.scheme=="https" and url.netloc in CDN and not url.fragment
+              and req is not None and not req.full_url.startswith(API), "Unzulässiges Downloadziel.")
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 def remote(url,offset=0):
-    headers={"User-Agent":"ZOCKO-OS/"+slots.VERSION,"Accept-Encoding":"identity"}
+    headers={"User-Agent":"GALAXIO-OS/"+slots.VERSION,"Accept-Encoding":"identity"}
     if offset: headers["Range"]=f"bytes={offset}-"
     req=urllib.request.Request(url,headers=headers)
     return urllib.request.build_opener(Redirects()).open(req, timeout=30)
@@ -101,8 +102,9 @@ def remote(url,offset=0):
 def numeric(v):
     return tuple(int(i) for i in v.split("."))
 
-def select(items, beta, arch):
-    check(type(items) is list)
+def select(items, beta, arch, project):
+    check(type(items) is list and project in PROJECTS)
+    prefix=f"https://github.com/{project}/releases/download/"
     choices=[]
     for r in items:
         if not isinstance(r,dict) or r.get("draft") is not False or r.get("prerelease") not in ([True,False] if beta else [False]):
@@ -118,7 +120,7 @@ def select(items, beta, arch):
             rows=[a for a in r.get("assets",[]) if a.get("name")==file and a.get("state")=="uploaded"]
             if len(rows)!=1: break
             a=rows[0]
-            if (a.get("browser_download_url")!=RELEASES+tag+"/"+file or
+            if (a.get("browser_download_url")!=prefix+tag+"/"+file or
                 type(a.get("size")) is not int or not 0<a["size"]<= (4096 if pair else 1153*MIB)):
                 break
             pair.append(a)
@@ -148,13 +150,34 @@ def network():
             raise Failure("Serverzertifikat nicht bestätigt. Uhrzeit und Netzwerk prüfen.") from err
         raise Interrupted from err
 
+def release_project():
+    # The legacy name is valid only before the migration and for this repository.
+    for project in PROJECTS:
+        try:
+            with remote(API+project) as src:
+                raw=src.read(128*1024+1)
+        except urllib.error.HTTPError as error:
+            if project==PROJECTS[0] and error.code==404:
+                error.close()
+                continue
+            raise
+        check(len(raw)<=128*1024)
+        data=json.loads(raw)
+        check(isinstance(data,dict) and data.get("id")==1512853468
+              and data.get("full_name")==project and isinstance(data.get("owner"),dict)
+              and data["owner"].get("id")==237103456, "Update-Quelle nicht bestätigt.")
+        return project
+    raise Failure("Update-Quelle nicht gefunden.")
+
 def releases():
     for attempt in range(3):
         try:
-            with network(), remote(API) as src:
-                raw=src.read(2*MIB+1)
+            with network():
+                project=release_project()
+                with remote(API+project+"/releases?per_page=30") as src:
+                    raw=src.read(2*MIB+1)
             check(len(raw)<=2*MIB,"Die Versionsliste ist zu groß.")
-            return json.loads(raw)
+            return json.loads(raw),project
         except (Interrupted,ValueError,urllib.error.HTTPError):
             if attempt==2:
                 raise Failure("Versionsliste nicht erreichbar. Netzwerk prüfen und erneut versuchen.")
@@ -870,7 +893,8 @@ class Updater:
         self.message="Suche nach Systemupdates …"
         self.last=time.monotonic()
         self.offer=None
-        self.offer=select(releases(),self.settings["beta"],ARCH)
+        items,project=releases()
+        self.offer=select(items,self.settings["beta"],ARCH,project)
         self.message="Update verfügbar." if self.offer else "Kein neueres passendes Paket veröffentlicht."
 
     def scan_usb(self):

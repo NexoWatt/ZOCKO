@@ -1,4 +1,4 @@
-# An ZOCKO mitarbeiten
+# An GALAXIO mitarbeiten
 
 Änderungen an Menü und Spiel gehören in `design/`, `main.js` oder `game.js`. Die Android- und Linux-Integrationen liegen in ihren eigenen Ordnern. Änderungen am gemeinsamen Code müssen mit Touch, Tastatur und Controller bedienbar bleiben.
 

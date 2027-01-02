@@ -171,7 +171,7 @@ def test(browser, arch, model):
                 sample("garbage","Never display",id='zg-name" data-action="other')]
     open_drive()
     item("os:rom-packages-0").tap()
-    expect(popup.locator("h2")).to_have_text("ZOCKO-Spiele auf USB")
+    expect(popup.locator("h2")).to_have_text("GALAXIO-Spiele auf USB")
     expect(popup).to_contain_text("7 Spiele")
     expect(item("os:rom-measure")).to_be_visible()
     expect(popup).to_contain_text("Seite 1 von 2")

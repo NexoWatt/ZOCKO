@@ -11,7 +11,7 @@ async function deckAction(cmd) {
  }
  const prompts={
    install:['Steam installieren','Steam wird als Community-Paket von Flathub mit seinen Laufzeiten auf diesem Startmedium installiert. Der Download umfasst mehrere Gigabyte. Anmeldung und Käufe erfolgen direkt bei Steam.'],
-   update:['Steam-Paket aktualisieren','Beende zuerst Steam und deine Spiele. ZOCKO prüft das installierte Flathub-Paket und installiert verfügbare Aktualisierungen. Die Spiele und Proton aktualisiert Steam selbst.'],
+   update:['Steam-Paket aktualisieren','Beende zuerst Steam und deine Spiele. GALAXIO OS prüft das installierte Flathub-Paket und installiert verfügbare Aktualisierungen. Die Spiele und Proton aktualisiert Steam selbst.'],
    proton:['Proton Experimental','Öffnet Valve Proton Experimental in Steam. Melde dich dort an und bestätige den Download. Für viele Windows-Spiele wählt Steam automatisch eine passende Proton-Version.']
  };
  if(prompts[cmd])return dialog(...prompts[cmd],[['deck:status','Zurück'],['deck:confirm:'+cmd,'Fortfahren']]);

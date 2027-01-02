@@ -52,9 +52,9 @@ def test(browser, arch, model):
     page.goto(BASE)
     item("page:1","body").tap()
     tile = page.locator('#book-grid [data-item="game_openttd"]')
-    expect(tile).to_contain_text("Auf ZOCKO installieren")
+    expect(tile).to_contain_text("Auf GALAXIO installieren")
     tile.tap()
-    expect(item("games:native:openttd")).to_have_text("Auf ZOCKO installieren")
+    expect(item("games:native:openttd")).to_have_text("Auf GALAXIO installieren")
     for w,h in ((960,540),(1280,720),(3840,2160),(1280,720)):
         page.set_viewport_size({"width":w,"height":h})
         assert page.locator("#popup .dialog").evaluate("d=>d.scrollWidth<=d.clientWidth+1")

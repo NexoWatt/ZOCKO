@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -81,22 +82,50 @@ class Updates(unittest.TestCase):
         self.assertEqual(game.read_bytes(),b"keep")
         self.assertEqual((self.state/"trial").read_bytes(),b"B")
 
+    def test_release_source_pinned_across_rename(self):
+        new,old="NexoWatt/GALAXIO","NexoWatt/ZOCKO"
+        def metadata(project):
+            return io.BytesIO(json.dumps(dict(id=1512853468,owner=dict(id=237103456),
+                                             full_name=project)).encode())
+        def missing():
+            return ota.urllib.error.HTTPError(ota.API+new,404,"",{},None)
+        for project,answers in ((new,[]),(old,[missing()])):
+            with patch.object(ota,"remote",side_effect=answers+[metadata(project),io.BytesIO(b"[]")]) as get:
+                self.assertEqual(ota.releases(),([],project))
+                self.assertEqual([x.args[0] for x in get.call_args_list],
+                                 [ota.API+new]+([ota.API+old] if project==old else [])+
+                                 [ota.API+project+"/releases?per_page=30"])
+        for answers in ([metadata(old)], [io.BytesIO(b'{"id":123}')], [metadata(new),missing()],
+                        [ota.urllib.error.HTTPError(ota.API+new,403,"",{},None)]):
+            with patch.object(ota,"remote",side_effect=answers) as get, self.assertRaises(ota.Failure):
+                ota.releases()
+            self.assertEqual(get.call_count,len(answers))
+        request=ota.urllib.request.Request(ota.API+new)
+        with self.assertRaises(ota.Failure):
+            ota.Redirects().redirect_request(request,None,302,"",{},"https://release-assets.githubusercontent.com/x")
+
     def test_select(self):
         def release(v,beta):
             n=slots.name(self.arch,v)
-            assets=[dict(name=file,browser_download_url=ota.RELEASES+"v"+v+"/"+file,
+            assets=[dict(name=file,browser_download_url="https://github.com/NexoWatt/ZOCKO/releases/download/"+"v"+v+"/"+file,
                          size=1024,state="uploaded") for file in (n,n+".sig")]
             return dict(tag_name="v"+v,prerelease=beta,draft=False,assets=assets)
         r=release("0.12.0",False)
         b=release("0.13.0",True)
-        self.assertEqual(ota.select([r,b],False,self.arch)[0],"0.12.0")
-        self.assertEqual(ota.select([r,b],True,self.arch)[0],"0.13.0")
-        self.assertIsNone(ota.select([r,b],True,"aarch64"))
-        self.assertIsNone(ota.select([release("0.10.0",False)],True,self.arch))
-        self.assertIsNone(ota.select([dict(r,draft=True)],True,self.arch))
+        self.assertEqual(ota.select([r,b],False,self.arch,"NexoWatt/ZOCKO")[0],"0.12.0")
+        self.assertEqual(ota.select([r,b],True,self.arch,"NexoWatt/ZOCKO")[0],"0.13.0")
+        self.assertIsNone(ota.select([r,b],True,"aarch64","NexoWatt/ZOCKO"))
+        self.assertIsNone(ota.select([release("0.10.0",False)],True,self.arch,"NexoWatt/ZOCKO"))
+        self.assertIsNone(ota.select([dict(r,draft=True)],True,self.arch,"NexoWatt/ZOCKO"))
+        new="NexoWatt/GALAXIO"
+        for a in r["assets"]:
+            self.assertIsNone(ota.select([r],False,self.arch,new))
+            a["browser_download_url"]=a["browser_download_url"].replace("NexoWatt/ZOCKO",new)
+        self.assertEqual(ota.select([r],False,self.arch,new)[0],"0.12.0")
+        self.assertIsNone(ota.select([r],False,self.arch,"NexoWatt/ZOCKO"))
         r["assets"][0]["browser_download_url"]="https://example.org"
         b["assets"].pop()
-        self.assertIsNone(ota.select([r,b],True,self.arch))
+        self.assertIsNone(ota.select([r,b],True,self.arch,"NexoWatt/ZOCKO"))
 
     def test_signature(self):
         key=self.work/"private"
@@ -999,7 +1028,7 @@ class Updates(unittest.TestCase):
         ota.verify.assert_not_called()
 
     def test_range_header_preserved_by_github_redirect(self):
-        url=ota.RELEASES+"v0.12.0/test"
+        url="https://github.com/NexoWatt/ZOCKO/releases/download/"+"v0.12.0/test"
         with patch.object(ota.urllib.request,"build_opener") as factory:
             ota.remote(url,321)
             req=factory.return_value.open.call_args.args[0]

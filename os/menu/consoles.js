@@ -1,4 +1,4 @@
-// ZOCKO OS only. The host rechecks each disc and its emulator on launch.
+// GALAXIO OS only. The host rechecks each disc and its emulator on launch.
 const osConsoles=(()=>{
  let devices={};
  const names={xbox:'Xbox',xbox360:'Xbox 360'};
@@ -39,7 +39,7 @@ const osConsoles=(()=>{
  const back=[['os:consoles','Konsolen'],['dismiss','Schließen']];
  function store(sony){
    if(sony)return dialog('PlayStation · PS4 und PS5',
-     'Du brauchst eine eigene passende Konsole. Kaufe die richtige Version bei Sony. Wähle unter „Gekauft“ die Konsole für den Download. Das Spiel läuft dort. Auf ZOCKO spielst du über Remote Play. Der Kauf liefert keine PS1- oder PS2-Datei.',[
+     'Du brauchst eine eigene passende Konsole. Kaufe die richtige Version bei Sony. Wähle unter „Gekauft“ die Konsole für den Download. Das Spiel läuft dort. Auf GALAXIO spielst du über Remote Play. Der Kauf liefert keine PS1- oder PS2-Datei.',[
        ['os:consoles:web:shop_ps','1 · PlayStation Store öffnen'],
        ['os:consoles:web:ps_library','2 · Gekauft · Auf Konsole laden'],
        ['remote:start:chiaki','3 · Remote Play starten'],
@@ -58,7 +58,7 @@ const osConsoles=(()=>{
    const web=step==='web', dashboard=step==='dashboard';
    if(web&&!sites.has(subject))return;
    if(dashboard&&!devices.xbox?.ready)return show('xbox');
-   if(!dashboard&&!online)return dialog('Keine Verbindung','Verbinde ZOCKO mit dem Internet.',back);
+   if(!dashboard&&!online)return dialog('Keine Verbindung','Verbinde GALAXIO mit dem Internet.',back);
    try{
      if(!web&&!await osSessions.guard(dashboard?'console:xbox':'screen:xbox'))return;
      const res=web?await hostAPI('browser',{url:sites.get(subject)}):
@@ -81,9 +81,9 @@ const osConsoles=(()=>{
    if(d.available&&!d.arm)actions.push(['os:consoles:confirm:'+id,d.installed?'Einrichtung erneuern':'Konsole einrichten']);
    if(d.arm&&d.available&&!d.installed)actions.push(['os:ota-status','Softwareupdate prüfen']);
    const files=original?'Eigene XISO-Datei (.iso) in ROMs/xbox/. '+(d.arm?
-     'Für den ersten Start brauchst du deine eigenen Dateien mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne xbox_hdd.qcow2 legt ZOCKO eine Festplatte mit freiem Dashboard an.':
+     'Für den ersten Start brauchst du deine eigenen Dateien mcpx_1.0.bin und bios.bin in BIOS/xbox/ auf der Karte. Ohne xbox_hdd.qcow2 legt GALAXIO eine Festplatte mit freiem Dashboard an.':
      d.ready?'':'Kopiere mcpx_1.0.bin, bios.bin und xbox_hdd.qcow2 nach BIOS/xbox/ auf der Karte.'):'Eigene ISO-Datei in ROMs/xbox360/.';
-   const message=[data.message,d.arm&&d.installed?'In ZOCKO integriert.':'',d.detail,d.available?files:'',
+   const message=[data.message,d.arm&&d.installed?'In GALAXIO integriert.':'',d.detail,d.available?files:'',
                   d.ready&&!games.length?'Noch keine Spiele gefunden.':''].filter(Boolean).join(' ');
    if(d.ready&&games.length&&d.arm)actions.push(['room:games:'+id,'Grafik und Spieloptionen']);
    if(d.available)actions.push(['os:bt','Controller'],['os:audio','Ton'],['os:roms','Spiele übertragen'],['os:rom-drive','USB-Spielespeicher']);
@@ -99,7 +99,7 @@ const osConsoles=(()=>{
    if((id||start||ask)&&!isXbox(id))return;
    if((start||ask)&&(!devices[id]?.available||devices[id].arm))return show(id);
    if(ask){
-     const what=id==='xbox'?'ZOCKO lädt die Xbox-Unterstützung von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'ZOCKO lädt die Laufzeit von Flathub und die Xbox-360-Unterstützung von GitHub.';
+     const what=id==='xbox'?'GALAXIO lädt die Xbox-Unterstützung von Flathub und übernimmt die eigene Festplattenkopie bei der ersten Einrichtung.':'GALAXIO lädt die Laufzeit von Flathub und die Xbox-360-Unterstützung von GitHub.';
      return dialog(names[id]+' einrichten?',what+' Spiele und Firmware sind nicht enthalten. Die Unterstützung ist experimentell.',
        [['dismiss','Abbrechen'],['os:consoles:install:'+id,'Herunterladen und einrichten']]);
    }

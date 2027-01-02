@@ -35,7 +35,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    if(cmd==='installed'){
      const info=scanFailed?'Android konnte die Spieleliste nicht laden.':enabled?
        (installed.size?installed.size+' in der Bibliothek unter „Lokal“.':'Keine startbaren Apps mit Android-Spielkategorie gefunden.'):
-       'ZOCKO durchsucht die Startmenü-Einträge dieses Profils nach installierten Spielen. Die Liste bleibt auf diesem Gerät. Spiele öffnen in ihrer eigenen App.';
+       'GALAXIO durchsucht die Startmenü-Einträge dieses Profils nach installierten Spielen. Die Liste bleibt auf diesem Gerät. Spiele öffnen in ihrer eigenen App.';
      return dialog('Android-Spiele',info,[
        ...(enabled||scanFailed?[['apc:rescan','Neu suchen'],['apc:disable','Ausblenden und Suche abschalten']]:
          [['apc:enable','Spiele in der Bibliothek anzeigen']]),['dismiss','Zurück']]);
@@ -50,7 +50,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    }
    const game=installed.get(id);
    if(!enabled||!game)return show('Spiel nicht mehr verfügbar. Bitte neu suchen.');
-   if(cmd==='android')return dialog(game.name,'Öffnet die installierte Android-App '+id+'. Zurück zu ZOCKO über die App-Übersicht.',
+   if(cmd==='android')return dialog(game.name,'Öffnet die installierte Android-App '+id+'. Zurück zu GALAXIO über die App-Übersicht.',
      [['apc:playandroid:'+id,'Spiel starten'],['dismiss','Zurück']]);
    close();
    if(android.playAndroidGame(id))return logged(game.id);
@@ -93,7 +93,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    }
    if(game.nativeMode)actions.push(['apc:scan:'+game.id,'Laufwerk C neu einlesen']);
    actions.push(['apc:run:'+game.id+':desktop:0','Windows-Desktop'],['apc:delete:'+game.id,'Spiel entfernen'],['dismiss','Zurück']);
-   dialog(game.name,edition(game)+(game.nativeMode?' · Experimentell. Die importierten Dateien liegen auf D:. ':' · ')+'Installiere dein Spiel auf C: und beende Windows über ‹ ZOCKO. Danach kannst du die installierte EXE hier auswählen. Nur vertrauenswürdige Programme starten.',actions);
+   dialog(game.name,edition(game)+(game.nativeMode?' · Experimentell. Die importierten Dateien liegen auf D:. ':' · ')+'Installiere dein Spiel auf C: und beende Windows über ‹ GALAXIO. Danach kannst du die installierte EXE hier auswählen. Nur vertrauenswürdige Programme starten.',actions);
  }
  function windows(key){
    const [,id,set,n]=key.split(':'),cmd=key.split(':')[0];
@@ -122,7 +122,7 @@ window.ZAndroidPC=({host,android,hub,get,read,write,btn,esc,ico,dialog,close,ren
    const site=address();
    const services=['geforcenow','boosteroid','luna','xbox'].map(get);
    return '<div class="section pc-title"><h2>PC-Spiele</h2>'+btn('apc:back','‹ Zurück','pc-back')+'</div>'+
-    '<div class="pc-scroll"><div class="pc-wrapper">'+local()+'<div class="stream-head"><div><strong>In ZOCKO streamen</strong>'+
+    '<div class="pc-scroll"><div class="pc-wrapper">'+local()+'<div class="stream-head"><div><strong>In GALAXIO streamen</strong>'+
     '<small>'+(android?'Webansicht · Keine Zusatz-Apps':'Vorschau · Keine Verbindung')+'</small></div>'+btn('quality:network','Verbindung prüfen','plain pc-btn')+'</div>'+
     '<section class="quality-remote"><div><h3>Eigener Gaming-PC</h3><p>Trage die HTTPS-Adresse deines Web-Streaming-Servers ein, etwa eines eingerichteten Moonlight-Web-Servers. Sunshine allein genügt nicht.</p></div>'+
     '<div class="apc-fields"><input id="remote-origin" type="url" aria-label="Adresse des eigenen Streaming-Servers" autocapitalize="off" autocomplete="off" maxlength="500" placeholder="https://pc.example.org" value="'+esc(site)+'">'+

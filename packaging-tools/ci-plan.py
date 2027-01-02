@@ -57,7 +57,7 @@ def stage(root, version, channel, current):
     updated[root / PLAN] = json.dumps(plan, indent=2) + "\n"
     for path, text in updated.items():
         path.write_text(text, "utf-8")
-    print(f"ZOCKO {version} · {channel} · Android {new_code}. Änderungen vor dem Commit prüfen.")
+    print(f"GALAXIO OS {version} · {channel} · Android {new_code}. Änderungen vor dem Commit prüfen.")
 
 
 def choose(event, manual, plan, current):
@@ -106,10 +106,11 @@ def main():
         return
     if args.prepare or args.channel:
         parser.error("--prepare VERSION und --channel Beta oder Stabil gemeinsam angeben.")
-    if (os.getenv("GITHUB_REPOSITORY") != publish.REPO or os.getenv("GITHUB_REF") != "refs/heads/main"
+    if (publish.REPO not in publish.REPOSITORIES or os.getenv("GITHUB_REPOSITORY_ID") != publish.REPOSITORY_ID
+            or os.getenv("GITHUB_REPOSITORY") != publish.REPO or os.getenv("GITHUB_REF") != "refs/heads/main"
             or os.environ["GITHUB_SHA"] != publish.run("git", "rev-parse", "HEAD")
             or publish.api("commits/main")["sha"] != os.environ["GITHUB_SHA"]):
-        raise ValueError("Nur der aktuelle Commit auf NexoWatt/ZOCKO main darf fortfahren.")
+        raise ValueError("Nur der aktuelle GALAXIO-Hauptzweig darf fortfahren.")
     event = os.environ["GITHUB_EVENT_NAME"]
     plan = json.loads((publish.ROOT / PLAN).read_text("utf-8")) if event == "push" else None
     mode = choose(event, os.getenv("MANUAL", ""), plan, current)
@@ -118,7 +119,7 @@ def main():
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print("mode=" + mode, file=output)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as note:
-        print(f"## {mode} · ZOCKO {current[0]} · Android {current[1]}\n", file=note)
+        print(f"## {mode} · GALAXIO OS {current[0]} · Android {current[1]}\n", file=note)
         print(f"Geprüfter Hauptzweig · [{os.environ['GITHUB_SHA'][:10]}]"
               f"(https://github.com/{publish.REPO}/commit/{os.environ['GITHUB_SHA']})", file=note)
         print("Nur bei Beta und Stabil folgt nach der persönlichen Freigabe eine Veröffentlichung.", file=note)

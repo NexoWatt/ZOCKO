@@ -29,7 +29,7 @@ vm.runInNewContext([
   'this.lookup=system;'
 ].join('\n'),ctx);
 for(const s of systems)assert.equal(ctx.lookup(s.id),s);
-assert.equal(ctx.lookup('zocko').name,'ZOCKO');
+assert.equal(ctx.lookup('zocko').name,'GALAXIO');
 assert.equal(ctx.lookup('unknown'),undefined);
 
 const all=ctx.retroGrid();

@@ -1,4 +1,4 @@
-// Isolated world, top-level Steam store product pages only. Ask ZOCKO to
+// Isolated world, top-level Steam store product pages only. Ask GALAXIO to
 // present its own confirmation. No store API, purchases or automatic installs.
 (() => {
   'use strict';
@@ -28,11 +28,11 @@
   const bar = document.createElement('div');
   const open = document.createElement('button');
   open.type = 'button';
-  open.textContent = 'In ZOCKO öffnen';
+  open.textContent = 'In GALAXIO öffnen';
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '✕';
-  close.setAttribute('aria-label', 'ZOCKO-Schaltfläche ausblenden');
+  close.setAttribute('aria-label', 'GALAXIO-Schaltfläche ausblenden');
   const status = document.createElement('span');
   status.setAttribute('role','status');
   bar.append(open, close, status);
@@ -58,10 +58,10 @@
     event.stopImmediatePropagation();
     if (busy) return;
     busy = true;
-    status.textContent = 'Öffne ZOCKO …';
+    status.textContent = 'Öffne GALAXIO …';
     chrome.runtime.sendMessage({steam:id}).catch(() => false).then(ok => {
       busy = false;
-      status.textContent = ok === true ? '' : 'ZOCKO ist gerade nicht erreichbar.';
+      status.textContent = ok === true ? '' : 'GALAXIO ist gerade nicht erreichbar.';
     });
   }
   open.addEventListener('click', request);

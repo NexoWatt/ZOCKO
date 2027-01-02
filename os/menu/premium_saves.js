@@ -90,7 +90,7 @@ const premiumSaves=(()=>{
  function preview(){
    const samples=['Kurz vor dem Ziel','Zweiter Versuch','Freier Platz'];
    panel('Spielstandverlauf · Vorschau',
-     'Fünf zusätzliche Plätze pro unterstütztem Spiel im eingebauten ZOCKO-Player. Sichere deinen Fortschritt vor einer schwierigen Stelle. Diese Beispiele speichern nichts.',
+     'Fünf zusätzliche Plätze pro unterstütztem Spiel im eingebauten GALAXIO-Player. Sichere deinen Fortschritt vor einer schwierigen Stelle. Diese Beispiele speichern nichts.',
      [home],'home','<div class="zp-grid">'+samples.map((s,i)=>'<span class="zp-slot"><b>'+(i+1)+'</b><strong>'+s+'</strong></span>').join('')+'</div>');
  }
  function list(n){
@@ -103,7 +103,7 @@ const premiumSaves=(()=>{
    const items=titles.slice(page*6,page*6+6).map(a=>
      btn(prefix+'title:'+a.id,esc(label(a))+' · '+esc(a.system.toUpperCase()),'plain')).join('');
    panel('Spielstandverlauf · '+(page+1)+' / '+pages,
-     'Im ZOCKO-Player über Pause → Speichern sichern und das Spiel beenden. Fünf Plätze je Spiel. Ablage · '+(typeof premiumMulti==='undefined'?'Gemeinsam':premiumMulti.title()),
+     'Im GALAXIO-Player über Pause → Speichern sichern und das Spiel beenden. Fünf Plätze je Spiel. Ablage · '+(typeof premiumMulti==='undefined'?'Gemeinsam':premiumMulti.title()),
      actions,'home','<div class="zp-list">'+items+'</div>');
  }
  async function open(a,message=''){
@@ -121,7 +121,7 @@ const premiumSaves=(()=>{
      const choices=[[prefix+'page:'+page,'Zurück']];
      if(rows.undo!==undefined)choices.push([prefix+'undo','Wiederherstellung rückgängig']);
      if(rows.backup!==undefined)choices.push([prefix+'backup','Zuletzt ersetzten Stand laden']);
-     const hint=rows.current===undefined?'Noch kein ZOCKO-Spielstand. Im Pausemenü zuerst „Speichern“ wählen.':
+     const hint=rows.current===undefined?'Noch kein GALAXIO-Spielstand. Im Pausemenü zuerst „Speichern“ wählen.':
        'Wähle einen Platz zum Sichern oder Wiederherstellen. „Vorheriger“ im Spiel bleibt erhalten.';
      view={a,rows};
      panel(label(a),message||hint,choices,pageKey(),'<div class="zp-grid">'+controls+'</div>');
@@ -149,7 +149,7 @@ const premiumSaves=(()=>{
        (rows.backup!==undefined?' Die ältere Kopie vom '+time(rows.backup)+' entfällt.':'')):
      (source==='undo'?'Hol die Sicherung vom '+time(rows.undo)+' zurück.':
        source==='backup'?'Lade den zuletzt ersetzten Stand vom '+time(rows.backup)+'.':'Übernimm Platz '+n+' vom '+time(rows[n])+'.')+
-     (rows.current!==undefined?' ZOCKO sichert den jetzigen Stand zum Rückgängigmachen.'+
+     (rows.current!==undefined?' GALAXIO sichert den jetzigen Stand zum Rückgängigmachen.'+
        (rows.undo!==undefined?' Die bisherige Rückgängig-Kopie wird ersetzt.':''):'')+
      ' Anschließend im Spiel „Laden“ wählen.';
    const back=typeof source==='string'?titleKey(a):'saves:slot:'+n;
@@ -187,7 +187,7 @@ const premiumSaves=(()=>{
  }
  function action(value){
    if(!premium.active())return preview();
-   if(!canUse())return panel('Spielstandverlauf','Beende zuerst alle laufenden und pausierten Spiele. Warte gegebenenfalls, bis ZOCKO die Sitzung geprüft hat.',[home,['premium:saves','Erneut prüfen']]);
+   if(!canUse())return panel('Spielstandverlauf','Beende zuerst alle laufenden und pausierten Spiele. Warte gegebenenfalls, bis GALAXIO die Sitzung geprüft hat.',[home,['premium:saves','Erneut prüfen']]);
    if(value==='saves')return list(0);
    if(/^saves:page:\d{1,6}$/.test(value))return list(Number(value.slice(11)));
    if(value.startsWith('saves:title:')){

@@ -115,7 +115,7 @@ async function testPage() {
   assert.equal(page(url,true).host, undefined);
   const {window,document,host,calls}=page();
   const [open,close]=host.shadow.children[0].children;
-  assert.equal(open.textContent,'In ZOCKO öffnen');
+  assert.equal(open.textContent,'In GALAXIO öffnen');
   click(close,close,{isTrusted:false});
   assert(!host.removed);
   for (const gesture of [{isTrusted:false},{button:1},{defaultPrevented:true},{ctrlKey:true}])

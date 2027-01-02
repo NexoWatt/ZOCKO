@@ -1,4 +1,4 @@
-// ZOCKO OS only. Keep the existing modal, gamepad navigation and return focus.
+// GALAXIO OS only. Keep the existing modal, gamepad navigation and return focus.
 window.zockoGames=(()=>{
  const home=['games:home','Zurück zur Auswahl'], done=['dismiss','Schließen'];
  const pc=()=>hub.profile().arch==='x86_64';
@@ -71,7 +71,7 @@ window.zockoGames=(()=>{
      note:locked(g)?(dev(g)?'Aktiviere den Entwicklertest.':'Für dieses Spiel brauchst du Premium.'):g.detail,available:!locked(g),native:true,isGame:true,
      zockoLocal:true,usbPlayable:g.usbPlayable===true,updateAvailable:g.updateAvailable===true,icon:'pad',hi:'#1f827f',bg:'#102b39'}));
  };
- // Installed ZOCKO titles start from their library tile. Manage them in Lokal spielen.
+ // Installed GALAXIO titles start from their library tile. Manage them in Lokal spielen.
  function open(id){
    const game=get(id);
    if(id.startsWith('zlocal:native:')&&game?.kind==='ZOCKO'&&game.available&&!game.updateAvailable)return action('play:'+id.split(':')[2]);
@@ -81,8 +81,8 @@ window.zockoGames=(()=>{
  function linuxOption(game){
    if(game?.id!=='game_openttd')return;
    const installed=!!get('zlocal:native:openttd');
-   return {installed,button:installed?['games:play:openttd','Auf ZOCKO spielen']:
-     ['games:native:openttd','Auf ZOCKO installieren']};
+   return {installed,button:installed?['games:play:openttd','Auf GALAXIO spielen']:
+     ['games:native:openttd','Auf GALAXIO installieren']};
  }
  const facts=rows=>'<div class="game-facts">'+rows.map(([name,value])=>'<div><small>'+esc(name)+'</small><strong>'+esc(String(value))+'</strong></div>').join('')+'</div>';
  function menu(name,info,options,extra=''){
@@ -102,7 +102,7 @@ window.zockoGames=(()=>{
    if(panel!==modal.firstChild||modal.hidden)return;
    if(!r?.ok){
      if((data.token&&data.action==='native-install')||(valid(data.id)&&data.id.startsWith('zg-')))
-       return menu('ZOCKO-Spiele',r?.error||'Prüfe das Spielpaket und die Verbindung zum Stick.',[drive,home,done]);
+       return menu('GALAXIO-Spiele',r?.error||'Prüfe das Spielpaket und die Verbindung zum Stick.',[drive,home,done]);
      if(data.id==='aschorbit'&&data.action==='native-play')
        return menu('ASCHORBIT',r?.error||'Prüfe den USB-Spielestick und die Premium-Freischaltung.',[['games:native:aschorbit','Zum Spiel'],done]);
      const retry=['games-arm','games-fex','games-status'].includes(data.action)&&!pc();
@@ -183,7 +183,7 @@ window.zockoGames=(()=>{
  }
  function selection(){
    menu(title,'Was möchtest du einrichten?',[
-     ['games:zocko','ZOCKO-Spiele'],
+     ['games:zocko','GALAXIO-Spiele'],
      pc()?['deck:status','Steam und Proton']:['games:arm','Steam für ARM64'],
      ['games:linux','Linux-Spiele'],['games:ports','PortMaster'],['os:cores-status','Retro-Konsolen'],
      ...(pc()?[['games:windows','Windows mit Wine']]:[]),['games:more','Weitere Optionen'],done]);
@@ -332,7 +332,7 @@ window.zockoGames=(()=>{
      }
      const titles=items.filter(g=>collection(g)===section);
      if(!game&&section==='zocko'){
-       menu('ZOCKO-Spiele','Auf diesem Gerät · '+r.free+' MiB frei',
+       menu('GALAXIO-Spiele','Auf diesem Gerät · '+r.free+' MiB frei',
          [...titles.map(g=>['games:native:'+g.id,[g.name,access(g),packageTitle(g)?packageState(g):usbTitle(g)?(g.installed?'Installiert':g.packageAvailable?'USB':'USB-Paket erforderlich'):g.updateAvailable?'Update auf '+g.version:g.installed?'Installiert':''].filter(Boolean).join(' · ')]),home,done]);
        return coverList();
      }
@@ -378,7 +378,7 @@ window.zockoGames=(()=>{
    }else{
      // This explicit action is the confirmation. Never start a download on entry.
      primary=['games:confirm:arm',failed?'Erneut herunterladen':'Steam herunterladen'];
-     info='ZOCKO lädt Steam von Valve und die Debian-Laufzeit auf deinen Pi. Die Pi-Version ist experimentell.';
+     info='GALAXIO lädt Steam von Valve und die Debian-Laufzeit auf deinen Pi. Die Pi-Version ist experimentell.';
    }
    const note=failed?'<p role="alert" class="steam-failure">'+esc(r.message)+'</p>':'';
    menu('Steam für ARM64',info,[primary,...(s.ready?[['games:steam-library','Installierte Spiele']]:[]),['games:arm-details','Details'],done],
@@ -486,9 +486,9 @@ window.zockoGames=(()=>{
    if(step==='check')return request({action:'android-check'},r=>{
      if(!r.token)return menu('Android','Bitte erneut prüfen.',[back,done]);
      androidToken=r.token;
-     menu('Jetzt zu Android wechseln?','ZOCKO startet den Pi einmal vom USB-Laufwerk. Speichere vorher deine Spiele. Android kann auf die SD-Karte zugreifen. Verwende nur ein selbst geprüftes Medium.',
+     menu('Jetzt zu Android wechseln?','GALAXIO startet den Pi einmal vom USB-Laufwerk. Speichere vorher deine Spiele. Android kann auf die SD-Karte zugreifen. Verwende nur ein selbst geprüftes Medium.',
        [back,['games:android:start','Ich vertraue dem Medium · neu starten']],
-       '<div class="local-note">Für die Rückkehr Android ausschalten, das Laufwerk abziehen und den Pi mit der ZOCKO-Karte starten.</div>');
+       '<div class="local-note">Für die Rückkehr Android ausschalten, das Laufwerk abziehen und den Pi mit der GALAXIO-Karte starten.</div>');
    });
    if(step==='start'&&androidToken){
      const token=androidToken;
@@ -498,14 +498,14 @@ window.zockoGames=(()=>{
    androidToken='';
    if(step==='guide')return menu('Android vorbereiten','1. Sichere deine Daten. Verwende ein eigenes USB-Laufwerk mit einem passenden Android für den Pi 5. Das Schreiben des Abbilds löscht dieses Laufwerk.',
      [back,done],'<div class="local-note">2. Aktiviere in der config.txt des Android-Laufwerks dtoverlay=android-usb. Teste den ersten Start ohne SD-Karte. Schalte den Pi anschließend ganz aus.</div>'+
-     '<div class="local-note">3. Starte ZOCKO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Die Anleitung und das Prüfprogramm findest du unter github.com/NexoWatt/ZOCKO im Ordner os/android.</div>');
-   menu('Android auf dem Pi 5','Android läuft als eigenes Betriebssystem direkt auf dem Pi 5. Du brauchst ein vorbereitetes Android-USB-Laufwerk und ZOCKO auf der microSD.',
+     '<div class="local-note">3. Starte GALAXIO von der microSD. Schließe nur das Android-Laufwerk als USB-Speicher an. Die Anleitung und das Prüfprogramm findest du unter github.com/NexoWatt/ZOCKO im Ordner os/android.</div>');
+   menu('Android auf dem Pi 5','Android läuft als eigenes Betriebssystem direkt auf dem Pi 5. Du brauchst ein vorbereitetes Android-USB-Laufwerk und GALAXIO auf der microSD.',
      [['games:android:check','Android-Laufwerk prüfen'],['games:android:guide','Vorbereitung und erster Start'],home,done],
-     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die ZOCKO-APK unter Android. Die Wiedergabe geschützter Videos ist dort nicht garantiert. Verwende ein eigenes Laufwerk für Android.</div>');
+     '<div class="local-note">Experimentell · Pi 5 Model B mit Bootloader ab 14.01.2025. Installiere die GALAXIO-APK unter Android. Die Wiedergabe geschützter Videos ist dort nicht garantiert. Verwende ein eigenes Laufwerk für Android.</div>');
  }
  function lookup(){
    menu('Steam-Spiel prüfen','Gib die App-ID aus der Steam-Adresse ein. Für store.steampowered.com/app/730/ ist das 730.',
-     [['free:hub','Steam in ZOCKO'],done],
+     [['free:hub','Steam in GALAXIO'],done],
      '<input type="text" inputmode="numeric" id="steam-game-id" maxlength="10" aria-label="Steam-App-ID" placeholder="Steam-App-ID" autocomplete="off">'+
      '<div class="game-numbers">'+[1,2,3,4,5,6,7,8,9,0].map(n=>btn('games:digit:'+n,n+'','plain')).join('')+
      btn('games:find','OK','main')+btn('games:digit:⌫','⌫','plain')+'</div>');
@@ -561,7 +561,7 @@ window.zockoGames=(()=>{
    if(cmd==='proton')return menu('Windows mit Proton','Starte Steam und wähle in den Eigenschaften des Spiels unter Kompatibilität eine ARM64-Proton-Version. Für eine eigene EXE wähle zuerst „Steam-fremdes Spiel hinzufügen“. Steam lädt Proton. Grafikleistung, Kopierschutz oder Anti-Cheat können den Start verhindern.',[['games:arm','Steam und Proton prüfen'],home]);
    if(cmd==='steam'||cmd==='steam-library')return startSteam(cmd==='steam-library');
    if(cmd==='setup'&&id==='fex')return menu('FEX herunterladen?',
-     'ZOCKO lädt mehrere Gigabyte für Linux-x86-Spiele. Beende Steam vorher.',
+     'GALAXIO lädt mehrere Gigabyte für Linux-x86-Spiele. Beende Steam vorher.',
      [['games:arm-details','Zurück'],['games:confirm:fex','Herunterladen']]);
    if(cmd==='setup'&&id==='wine')return menu('Download bestätigen',
      'Wine und seine Laufzeiten kommen als Community-Paket von Flathub. Dazu werden mehrere Gigabyte auf dem Startmedium benötigt.',
@@ -588,14 +588,14 @@ window.zockoGames=(()=>{
        if(usbTitle(game)&&!remove&&!game.installSpace)return nativeList('zocko',id);
        if(game.source==='ZOCKO'&&!remove&&(locked(game)||!game.available||(!game.packageAvailable&&!cloud)||(game.installed&&!game.updateAvailable)))return nativeList('zocko',id);
        const install=game.source==='ZOCKO'?
-         (cloud?'ZOCKO lädt das Spielpaket aus dem Internet, prüft es':'ZOCKO prüft das Spielpaket')+
+         (cloud?'GALAXIO lädt das Spielpaket aus dem Internet, prüft es':'GALAXIO prüft das Spielpaket')+
            ' und installiert Version '+game.version+' auf dem Datenlaufwerk. Du brauchst '+game.mb+' MiB freien Platz. Deine Spielstände bleiben erhalten.':
          game.source+' · '+game.mb+' MiB freier Platz nötig. Das Spiel und seine Laufzeit werden aus dem Internet geladen.';
        const label=remove?'Entfernen':game.updateAvailable?(cloud?'Herunterladen und aktualisieren':'Aktualisieren'):
          cloud?'Herunterladen und installieren':'Installieren';
        const packageInstall=!remove&&packageTitle(game);
        const details=packageInstall?(game.freeTest===true?'Kostenlose Testfassung für diese Beta. ':'')+
-           'ZOCKO prüft das Spielpaket und '+(game.updateAvailable?
+           'GALAXIO prüft das Spielpaket und '+(game.updateAvailable?
            'aktualisiert '+game.installedVersion+' auf '+game.version:'installiert Version '+game.version)+
            ' auf deinem Gerät. Du brauchst '+game.mb+' MiB freien Platz. Deine Spielstände bleiben erhalten.':'';
        menu(game.name,remove?removal(game):details||install,

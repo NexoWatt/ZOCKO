@@ -28,7 +28,7 @@ import heroicgames
 from pcsetup import PCSetup
 from winegames import WineGames
 
-VERSION = "0.12.54"
+VERSION = "0.12.55"
 RELEASE_LIMIT = 256 * 1024
 UPDATE_TTL = 600
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -859,7 +859,7 @@ def load_folder(config):
 
 
 def chooser_command():
-    title = "ZOCKO – Spieleordner mit den Systemordnern der SD-Karte wählen"
+    title = "GALAXIO OS – Spieleordner mit den Systemordnern der SD-Karte wählen"
     app = executable("zenity")
     if app:
         return [app, "--file-selection", "--directory", "--title=" + title]
@@ -1017,7 +1017,7 @@ def starter_game(web, key):
                     if len(data) != item.file_size:
                         raise ValueError
     except (OSError, EOFError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
-        raise ValueError("Das Startpaket fehlt oder ist beschädigt. Installiere ZOCKO erneut.") from exc
+        raise ValueError("Das Startpaket fehlt oder ist beschädigt. Installiere GALAXIO OS erneut.") from exc
 
     # Keep versions separate so an emulator can reopen its game after ZOCKO exits.
     root = STARTER_CACHE / hashlib.sha256(data).hexdigest()[:16]
@@ -1121,7 +1121,7 @@ def release_version(release, beta):
     return tuple(map(int, parts))
 
 
-def release_asset(release, channel, beta=False):
+def release_asset(release, channel, beta, project):
     """Select the package for this installation, with one detached signature."""
     newer = release_version(release, beta) > tuple(map(int, VERSION.split(".")))
     tag = release["tag_name"]
@@ -1132,7 +1132,7 @@ def release_asset(release, channel, beta=False):
     if not newer or channel == "SOURCE":
         return ("available" if newer else "current", version, channel, None)
     name = {"DEB": f"zocko_{version}_all.deb", "ZIP": f"ZOCKO-{version}.zip"}[channel]
-    base = f"https://github.com/NexoWatt/ZOCKO/releases/download/{tag}/"
+    base = f"https://github.com/{project}/releases/download/{tag}/"
     for filename in (name, name+".sig"):
         matches = [a for a in assets if isinstance(a, dict) and a.get("name") == filename]
         if (len(matches) != 1 or matches[0].get("state") != "uploaded"
@@ -1143,11 +1143,16 @@ def release_asset(release, channel, beta=False):
 
 def latest_release(channel, beta=False):
     """Anonymous metadata check. Only the download stage permits GitHub's CDN."""
+    import secureupdate
+    try:
+        project = secureupdate.release_project()
+    except secureupdate.RepositoryRateLimit as exc:
+        raise ReleaseRateLimit from exc
     connection = HTTPSConnection("api.github.com", timeout=5)
     try:
-        path = "/repos/NexoWatt/ZOCKO/releases"+("?per_page=20" if beta else "/latest")
+        path = f"/repos/{project}/releases"+("?per_page=20" if beta else "/latest")
         connection.request("GET", path, headers={
-            "User-Agent": "ZOCKO", "Accept": "application/vnd.github+json",
+            "User-Agent": "GALAXIO", "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         })
         with connection.getresponse() as response:
@@ -1174,7 +1179,7 @@ def latest_release(channel, beta=False):
                 if not candidates:
                     return "none", "", "", None
                 record = candidates[max(candidates)]
-            return release_asset(record, channel, beta)
+            return release_asset(record, channel, beta, project)
     finally:
         connection.close()
 
@@ -1202,7 +1207,7 @@ class ReleaseCheck:
             try:
                 state, version, kind, self.url = latest_release(self.channel, beta)
                 self.result = {"ok": True, "state": state, "version": version, "format": kind}
-            except (OSError, HTTPException, ValueError, RecursionError) as exc:
+            except (OSError, HTTPException, ValueError, RecursionError, ImportError) as exc:
                 if isinstance(exc, ReleaseRateLimit):
                     ttl = 3600
                     error = "GitHub hat die Abfrage begrenzt. Bitte in einer Stunde erneut prüfen."
@@ -1238,7 +1243,7 @@ class ReleaseCheck:
             try:
                 secureupdate.install(self.channel, version, url, progress)
                 result = {"ok": True, "state": "installed", "version": version,
-                          "message": f"ZOCKO {version} ist installiert. Starte die App neu."}
+                          "message": f"GALAXIO OS {version} ist installiert. Starte die App neu."}
             except secureupdate.UpdateError as error:
                 result = {"ok": False, "state": "error", "error": str(error)}
         except (OSError, HTTPException, ValueError, ImportError, subprocess.SubprocessError, RuntimeError):
@@ -1562,7 +1567,7 @@ def chromium_profile():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ZOCKO auf dem Linux-Desktop starten")
+    parser = argparse.ArgumentParser(description="GALAXIO OS auf dem Linux-Desktop starten")
     parser.add_argument("--windowed", action="store_true", help="Im Fenster starten")
     media = parser.add_mutually_exclusive_group()
     media.add_argument("--sd-folder", type=Path, help="SD-Ordner mit den Systemordnern verknüpfen")
@@ -1589,7 +1594,7 @@ def main():
     try:
         server = Server()
     except OSError as exc:
-        sys.exit(f"Port {PORT} belegt oder nicht verfügbar. Läuft ZOCKO schon? {exc}")
+        sys.exit(f"Port {PORT} belegt oder nicht verfügbar. Läuft GALAXIO OS schon? {exc}")
     with server:
         args_browser = [browser, "--user-data-dir=" + str(profile), "--no-first-run",
                         "--no-default-browser-check", "--disable-session-crashed-bubble",

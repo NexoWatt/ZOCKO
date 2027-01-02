@@ -89,7 +89,7 @@ const premiumGraphics=(()=>{
    const note=r.backend==="wine"?"Wine nutzt einen virtuellen Desktop. Das FPS-Ziel benötigt kompatibles DXVK.":r.fpsSupported?'Das Spiel kann Zielwerte ignorieren.':'Dieses Spiel bestimmt die Bildrate selbst.';
    const details='<div class="zp-modes"><div>Anzeige<strong>'+r.displayWidth+' × '+r.displayHeight+'</strong>'+r.refresh+' Hz</div>'+
      '<div>Beim nächsten Start<strong>'+w+' × '+h+'</strong>'+esc(sizes[resolution]+rate)+'</div></div>'+
-     '<p>Die Auswahl gilt für alle Profile auf dem Gerät. ZOCKO behält das Seitenverhältnis und begrenzt die Ausgabe auf das Display. '+note+'</p>';
+     '<p>Die Auswahl gilt für alle Profile auf dem Gerät. GALAXIO behält das Seitenverhältnis und begrenzt die Ausgabe auf das Display. '+note+'</p>';
    premium.panel('Grafik Pro · '+game.name,message||r.summary,actions,details,'graphics:return');
    premium.focus(focus||'premium:graphics:size:'+resolution);
  }
@@ -107,7 +107,7 @@ const premiumGraphics=(()=>{
    const allowed=rates.filter(v=>(r.rates||[30,60,120]).includes(v));
    Object.assign(session,{data:r,rates:allowed,resolution:Object.hasOwn(sizes,r.resolution)&&r.targets[r.resolution]?r.resolution:'1080p',
      fps:allowed.includes(r.fps)?r.fps:60});
-   editor(null,settings?(r.active?'Gespeichert. Starte das Spiel über ZOCKO neu.':'Pro aus. Dein bisheriges Grafikprofil ist wieder aktiv.'):'');
+   editor(null,settings?(r.active?'Gespeichert. Starte das Spiel über GALAXIO neu.':'Pro aus. Dein bisheriges Grafikprofil ist wieder aktiv.'):'');
  }
  function action(key){
    const [,op,value]=key.split(':');

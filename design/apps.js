@@ -41,7 +41,7 @@ window.ZHub=({browser,webplay,consoles,media,host,catalog,get,btn,esc,ico,dialog
    return a.name;
  }
  function webLabel(a){
-   if(inside())return demo()?'Zur Anbieter-Website':'In ZOCKO öffnen';
+   if(inside())return demo()?'Zur Anbieter-Website':'In GALAXIO öffnen';
    if(a.kind==='Plattform')return 'Zum Web-Store';
    return a.id==='antstream'?'Zum Anbieter':'Im Browser öffnen';
  }
@@ -115,12 +115,12 @@ window.ZHub=({browser,webplay,consoles,media,host,catalog,get,btn,esc,ico,dialog
      }else options.push(['retro:launch:'+id,target.name]);
    }
    if(a.kind==='Remote'&&!inside()){
-     if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);
+     if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit GALAXIO einrichten']);
      const help={chiaki:profile().os==='linux'?'chiaki_help':'ps_help',steam:'steam_help',moonlight:'moon_help',xboxremote:'xb_help'};
      options.push(['retro:launch:'+help[a.id],'Kopplung erklären']);
    }
    const text=demo()?'Vorschau für '+profile().model+'. ':native(a)?'App auf diesem Gerät erkannt. ':'';
-   dialog(name(a),text+(inside()?(a.id==='xboxremote'?'Aktiviere Remote Play auf deiner Xbox. Melde dich auf der Xbox-Seite an.':'Anmeldung und Verfügbarkeit hängen vom Anbieter ab. ZOCKO installiert keine weitere App.'):a.info),options.concat([['dismiss','Schließen']]));
+   dialog(name(a),text+(inside()?(a.id==='xboxremote'?'Aktiviere Remote Play auf deiner Xbox. Melde dich auf der Xbox-Seite an.':'Anmeldung und Verfügbarkeit hängen vom Anbieter ab. GALAXIO installiert keine weitere App.'):a.info),options.concat([['dismiss','Schließen']]));
  }
  async function action(key){
    const [cmd,arg]=key.split(':');

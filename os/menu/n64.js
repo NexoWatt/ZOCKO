@@ -23,7 +23,7 @@ const osN64=(()=>{
    if(r?.ok&&id){await refresh();render(true)}
    if(modal.hidden||modal.firstChild!==panel)return;
    if(!r?.ok)return dialog('N64-Archive',r?.error||'Download konnte nicht geprüft werden.',[back]);
-   if(id)return dialog('N64-Spiel hinzugefügt','Das geprüfte Archiv ist jetzt in Retro verfügbar. ZOCKO speichert das Spiel nur einmal.',
+   if(id)return dialog('N64-Spiel hinzugefügt','Das geprüfte Archiv ist jetzt in Retro verfügbar. GALAXIO speichert das Spiel nur einmal.',
      [['os:rom-library','Bibliothek öffnen'],back]);
    const files=r.items.filter(a=>/^inbox:[a-f0-9]{32}$/.test(a.id)&&/\.(?:7z|zip)$/i.test(a.name));
    page=Math.min(Math.max(0,page|0),Math.max(0,Math.ceil(files.length/6)-1));
@@ -44,7 +44,7 @@ const osN64=(()=>{
      return;
    }
    if(part==='probe'){
-     dialog('N64-Testbild','ZOCKO zeigt für einige Sekunden drei Farbbalken. Die Spieldatei bleibt dabei geschlossen.',[['dismiss','Schließen']]);
+     dialog('N64-Testbild','GALAXIO zeigt für einige Sekunden drei Farbbalken. Die Spieldatei bleibt dabei geschlossen.',[['dismiss','Schließen']]);
      const waiting=modal.firstChild;
      let test;
      try{test=await hostAPI('rom',{id,emulator:'retroarch',core,n64:'probe'})}catch{}
@@ -76,7 +76,7 @@ const osN64=(()=>{
      [['os:n64:auto:'+id,'Standard starten'],...profiles,test,
       ['os:n64:video:'+id,'Mit Bildhilfe starten'],['os:n64:cpu:'+id,'CPU-Test starten'],back],
      '<div class="local-note">Beende zuerst das laufende Spiel. '+sound+
-     'Bei schwarzem Bild helfen die Bildhilfe und der langsamere CPU-Test. ZOCKO merkt sich die Wahl für dieses Spiel.</div>');
+     'Bei schwarzem Bild helfen die Bildhilfe und der langsamere CPU-Test. GALAXIO merkt sich die Wahl für dieses Spiel.</div>');
    modal.firstChild.classList.add('local-games');
  }
  function reset(id){write(preference(id),'auto')}

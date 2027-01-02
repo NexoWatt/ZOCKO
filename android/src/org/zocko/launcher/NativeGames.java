@@ -20,7 +20,7 @@ final class NativeGames {
             case "psx": return "PlayStation";
             case "ps2": return "PlayStation 2";
             case "n64": return "Nintendo 64";
-            default: return "ZOCKO";
+            default: return "GALAXIO OS";
         }
     }
 

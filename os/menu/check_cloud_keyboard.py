@@ -69,7 +69,7 @@ def check(page):
         page.goto(BASE)
 
     # Reach Cloud from the console start screen with the shoulder buttons.
-    pad("r r r r")
+    pad("r r r")
     grid = page.locator("#cloud-grid button")
     initial = grid.count()
     assert initial > 1

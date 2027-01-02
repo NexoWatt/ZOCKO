@@ -126,7 +126,7 @@ class SteamSetup:
         if (not isinstance(req, dict) or set(req) != {"action"} or req["action"] not in ACTIONS):
             return {"ok": False, "error": "Unbekannte Steam-Aktion."}
         if os.getuid() != 1000 or os.geteuid() != 1000 or os.uname().machine != "x86_64":
-            return {"ok": False, "error": "Steam benötigt ZOCKO OS für x86-64."}
+            return {"ok": False, "error": "Steam benötigt GALAXIO OS für x86-64."}
         action = req["action"]
         try:
             if action == "battery":

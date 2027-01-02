@@ -261,7 +261,7 @@ class Controller:
         elif target and current >= target:
             self.message = "Erhöhte Kühlstufe erreicht."
         else:
-            self.message = "Geräteautomatik. Ab 70 °C fordert ZOCKO die höchste Stufe an."
+            self.message = "Geräteautomatik. Ab 70 °C fordert GALAXIO die höchste Stufe an."
 
     def loop(self):
         while True:

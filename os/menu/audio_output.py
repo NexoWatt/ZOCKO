@@ -843,5 +843,5 @@ if __name__ == "__main__" and len(sys.argv) == 3 and sys.argv[1] == "--intro":
             sys.exit(0)
     except ValueError:
         pass
-    print("ZOCKO OS - Startton stumm oder Audioausgang noch nicht bereit", file=sys.stderr)
+    print("GALAXIO OS - Startton stumm oder Audioausgang noch nicht bereit", file=sys.stderr)
     sys.exit(1)

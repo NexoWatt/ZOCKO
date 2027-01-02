@@ -1726,7 +1726,7 @@ class Controller:
                 # Never remove the device, retry authentication failures or
                 # cancel another client's operation.
                 self.pending = ("retry", *job[1:-1], now + PAIR_RETRY)
-                self.message = "Bluetooth ist beschäftigt. ZOCKO versucht die Kopplung erneut …"
+                self.message = "Bluetooth ist beschäftigt. GALAXIO versucht die Kopplung erneut …"
                 return
             if self.challenge and self.challenge[0]["mode"] != "display":
                 if error is None and le_pad and self.challenge[1] == path:

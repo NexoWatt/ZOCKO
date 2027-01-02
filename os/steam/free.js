@@ -1,4 +1,4 @@
-// ZOCKO OS. Only a public numeric app ID crosses from a Steam product page.
+// GALAXIO OS. Only a public numeric app ID crosses from a Steam product page.
 // The web account, Steam client and Xbox session remain independent.
 const osFree=(()=>{
  const games={
@@ -15,7 +15,7 @@ const osFree=(()=>{
  const setup=()=>arm()?['games:arm','Steam für ARM64']:['deck:status','Steam und Proton'];
  const client=()=>ready()?[arm()?'games:steam':'deck:open','Steam-Client öffnen']:setup();
  const local=id=>all().find(a=>a.id==='steam:'+id||a.localId==='steam:'+id);
- const overview=['free:hub','Steam in ZOCKO'];
+ const overview=['free:hub','Steam in GALAXIO OS'];
  const title=id=>games[id]?.name||local(id)?.name||all().find(a=>a.steamId===id)?.name;
  let pending='',busy=false;
  function panel(name,note,options,extra=''){
@@ -76,7 +76,7 @@ const osFree=(()=>{
    if(fromControls)choose(el.querySelector('[data-action="free:controls"]'));
  }
  function controls(){
-   const el=panel('Steam mit Controller','Mit dem Steuerkreuz navigierst du. A oder Kreuz bestätigt, B oder Kreis geht zurück. Mit Home oder PS kommst du aus Steam zu ZOCKO.',
+   const el=panel('Steam mit Controller','Mit dem Steuerkreuz navigierst du. A oder Kreuz bestätigt, B oder Kreis geht zurück. Mit Home oder PS kommst du aus Steam zu GALAXIO OS.',
      [['free:settings','Zurück zu den Einstellungen'],done],
      '<div class="local-note">Für die Maus im Steam-Dialog View + Menü oder Share + Options 1,2 s halten und loslassen. Stick bewegt den Zeiger, A klickt, L1/R1 wechseln das Feld. View + Y oder Share + Dreieck 0,8 s öffnet die Tastatur. Nach einem Fensterwechsel bei Bedarf erneut aktivieren.</div>');
    el.dataset.steamBack='settings';

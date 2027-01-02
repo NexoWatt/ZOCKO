@@ -259,12 +259,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             if (code == SAVE_STATE) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-Spielstand.zsave")
+                        .putExtra(Intent.EXTRA_TITLE, "GALAXIO-Spielstand.zsave")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == SAVE_STARTER) {
                 select = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.12.54.zip")
+                        .putExtra(Intent.EXTRA_TITLE, "ZOCKO-SD-0.12.55.zip")
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } else if (code == PICK_TREE) {
                 select = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)

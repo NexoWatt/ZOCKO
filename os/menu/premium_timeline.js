@@ -63,7 +63,7 @@ const premiumTimeline=(()=>{
    return (a?String(a.name).slice(0,40):'Spiel erneut importieren')+' · '+group[0][4].toUpperCase();
  }
  async function overview(n=0){
-   const hint='Nach dem Einschalten legt ZOCKO bei Pause → Speichern im internen Spieler einen Zeitpunkt an. Pro Spiel bleiben die letzten sechs Einträge. Das Ausschalten erhält die Kopien.';
+   const hint='Nach dem Einschalten legt GALAXIO bei Pause → Speichern im internen Spieler einen Zeitpunkt an. Pro Spiel bleiben die letzten sechs Einträge. Das Ausschalten erhält die Kopien.';
    if(!allowed())return premium.panel('Time Machine · Vorschau',hint,[home]);
    const k=bank(),form=wait(k,'home');
    try{

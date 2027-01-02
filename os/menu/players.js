@@ -91,7 +91,7 @@ const osPlayers=(()=>{
  }
  for(const event of ['gamepadconnected','gamepaddisconnected','focus'])window.addEventListener(event,change);
  // Pro bridges use the same XInput ID as physical Xbox pads. Their numbered
- // names are controlled by ZOCKO. Never compare a prefix (e.g. 1 with 10).
+ // names are controlled by GALAXIO. Never compare a prefix (e.g. 1 with 10).
  const proxy=p=>/^(ZOCKO Pro Controller [0-9]+)(?: \((?:STANDARD GAMEPAD )?Vendor: 045e Product: 028e\))?$/i.exec(p?.id||'')?.[1];
  function matchesPlayer(pad,list,master,strict=false){
    if(!master)return pad===list.find(connected);

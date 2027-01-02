@@ -21,7 +21,7 @@ defaults:
 jobs:
   build:
     name: PC und AK1 · Offline-ISO bauen und prüfen
-    if: github.repository == 'NexoWatt/ZOCKO' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/pc-ak1-iso-0.12.53-r4')
+    if: github.repository_id == '1512853468' && (github.repository == 'NexoWatt/ZOCKO' || github.repository == 'NexoWatt/GALAXIO') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/os/pc-ak1-iso-0.12.53-r4')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -51,7 +51,7 @@ jobs:
 
   sign:
     name: PC und AK1 · Geprüfte ISO signieren
-    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1512853468' && (github.repository == 'NexoWatt/ZOCKO' || github.repository == 'NexoWatt/GALAXIO') && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -71,7 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           python3 -I -B packaging-tools/ak1/promote.py check
       - name: Ausschließlich die festgelegte AK1-ISO signieren
         env:
@@ -88,7 +88,7 @@ jobs:
 
   publish:
     name: PC und AK1 · Signatur und ISO zur bestehenden Beta hinzufügen
-    if: github.repository == 'NexoWatt/ZOCKO' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1512853468' && (github.repository == 'NexoWatt/ZOCKO' || github.repository == 'NexoWatt/GALAXIO') && github.ref == 'refs/heads/main'
     needs: [build, sign]
     permissions:
       contents: write
@@ -112,5 +112,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh api repos/NexoWatt/ZOCKO/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           python3 -I -B packaging-tools/ak1/promote.py publish

@@ -34,7 +34,7 @@ window.ZMediaApps=({android,catalog,btn,esc,ico,dialog,close,openExternal,call,r
    '<button class="hub-item row" data-action="'+esc(id)+'" style="--bg:#18334a;--hi:'+color+'"><b>'+ico(icon)+
    '</b><span><strong dir="auto">'+esc(title)+'</strong><small>'+esc(sub)+'</small><em class="ready">'+ico('arrow')+esc(action)+'</em></span></button>';
  const cards=()=>card('media:open','Streaming','YouTube, Netflix, Prime Video und Disney+','Dienste öffnen')+
-   (window.zockoGames?card('games:linux','Linux-Spiele','Für dieses ZOCKO-Gerät','Lokal installieren','pad','#18866d'):'');
+   (window.zockoGames?card('games:linux','Linux-Spiele','Für dieses GALAXIO-Gerät','Lokal installieren','pad','#18866d'):'');
  const appCard=a=>card('media:launch:'+a.id,a.name,
    a.game?'Android-Spiel':a.stream?'Medien und Streaming':'Android-App','Starten',a.game?'pad':'play','#277968');
  function installed(){
@@ -77,7 +77,7 @@ window.ZMediaApps=({android,catalog,btn,esc,ico,dialog,close,openExternal,call,r
    if(extra!==undefined)return;
    if(cmd==='open'||cmd==='back'){active=cmd==='open';return render()}
    if(cmd==='consent'&&local())return dialog('Lokale App-Liste freigeben?',
-     'ZOCKO liest die Namen startbarer Android-Apps auf diesem Gerät und zeigt auch Spiele an. Die Liste wird nicht hochgeladen. Die separate Spielebibliothek bleibt unverändert.'+(linuxRuntime?' Die Freigabe gilt für diese Sitzung.':''),
+     'GALAXIO liest die Namen startbarer Android-Apps auf diesem Gerät und zeigt auch Spiele an. Die Liste wird nicht hochgeladen. Die separate Spielebibliothek bleibt unverändert.'+(linuxRuntime?' Die Freigabe gilt für diese Sitzung.':''),
      [['media:enable','Lokal anzeigen'],['dismiss','Abbrechen']]);
    if(cmd==='enable'&&local()){close();return change(true)}
    if(cmd==='disable'&&local())return change(false);

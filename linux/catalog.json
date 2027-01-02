@@ -97,7 +97,7 @@
     {"id": "ps_portal", "name": "PS Portal prüfen", "url": "https://www.playstation.com/de-de/support/subscriptions/psportal-cloud-game-streaming/", "kind": "Katalog", "bg": "#122638", "hi": "#1d7675"},
     {"id": "xbox_gtavi", "name": "Geräte für GTA VI", "url": "https://www.xbox.com/de-DE/games/store/p/9NP019G7NZXT", "kind": "Katalog", "bg": "#122638", "hi": "#1d7675"},
     {"id": "releases", "name": "GitHub Releases", "url": "https://github.com/NexoWatt/ZOCKO/releases", "kind": "Katalog", "bg": "#122638", "hi": "#1d7675"},
-    {"id": "source", "name": "ZOCKO auf GitHub", "url": "https://github.com/NexoWatt/ZOCKO", "kind": "Katalog", "bg": "#122638", "hi": "#1d7675"},
+    {"id": "source", "name": "GALAXIO OS auf GitHub", "url": "https://github.com/NexoWatt/ZOCKO", "kind": "Katalog", "bg": "#122638", "hi": "#1d7675"},
     {"id": "stream_fortnite", "name": "Fortnite", "url": "https://play.xbox.com/de-de/products/BT5P2X999VH2/fortnite", "kind": "Stream", "bg": "#122638", "hi": "#1d7675", "subtitle": "Action"},
     {"id": "stream_forza", "name": "Forza Horizon 6", "url": "https://play.xbox.com/de-de/products/9NR1R1XWLCNB/forza-horizon-6", "kind": "Stream", "bg": "#122638", "hi": "#1d7675", "subtitle": "Rennen"},
     {"id": "stream_halo", "name": "Halo Infinite", "url": "https://play.xbox.com/de-de/products/9NP1P1WFS0LB/halo-infinite", "kind": "Stream", "bg": "#122638", "hi": "#1d7675", "subtitle": "Shooter", "steamId": "1240440", "compatibility": true},

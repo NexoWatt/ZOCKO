@@ -81,7 +81,8 @@ def check(page, version, beta, *, fallback=False):
     assert usb.count() == 4
     assert page.locator('#usb-files a:visible').count() == 4
     assert not page.locator('#usb-files').evaluate('(box) => box.inert')
-    assert version in page.text_content('#usb-state')
+    brand = 'GALAXIO OS' if tuple(map(int,version.split('.'))) >= (0,12,55) else 'ZOCKO OS'
+    assert brand + ' ' + version in page.text_content('#usb-state')
     assert ('Beta' if beta else 'Stabil') in page.text_content('#usb-state')
     for model, platform in [('pc','PC-x86_64'), ('pi','RPi5-arm64')]:
         files = page.locator(f'#usb [data-usb="{model}Update"]')
@@ -102,6 +103,11 @@ with sync_playwright() as pw:
     assert 'Ohne JavaScript siehst du die Beta 0.12.54' in nojs.locator('noscript').text_content()
     assert nojs.locator(f'#neu a[href="{REPO}/tag/v0.12.54"]').count() == 1
     assert nojs.locator('.intro a[href="#neu"]').is_visible()
+    assert nojs.locator('nav .brand').get_attribute('aria-label') == 'GALAXIO'
+    assert nojs.locator('h1').inner_text() == 'GALAXIO OS'
+    assert 'ZOCKO OS heißt jetzt GALAXIO OS' in nojs.locator('.transition').text_content()
+    assert nojs.locator('.preview img').get_attribute('src') == 'galaxio-home.jpg'
+    assert nojs.locator('.preview a[href="#downloads"]').is_visible()
     news = nojs.locator('#neu').text_content()
     assert all(term in nojs.locator('#intel-mini-pc').text_content() for term in ('Intel Stereo (48 kHz)', 'Treiber & Fehlerbericht'))
     assert 'Beta-Update 0.12.54' in nojs.locator('#ak1-hilfe').text_content()
@@ -151,7 +157,8 @@ with sync_playwright() as pw:
     assert nojs.locator('#pi-android [href="android-pi.html"]').count()==1
     assert nojs.locator('#graphics').count()==1
     assert 'Asphalt Legends' in nojs.locator('#free-to-play').text_content()
-    assert 'In ZOCKO öffnen' in nojs.locator('#free-to-play').text_content()
+    for label in ('In GALAXIO öffnen', 'In ZOCKO öffnen'):
+        assert label in nojs.locator('#free-to-play').text_content()
     assert '9NZQPT0MWTD0' in nojs.locator('#free-to-play a').first.get_attribute('href')
     assert 'Weiter surfen' in nojs.locator('#zocko-web').text_content()
     assert 'F10' in nojs.locator('#zocko-web').text_content()
@@ -161,7 +168,7 @@ with sync_playwright() as pw:
     assert 'Start freigeben' in nojs.locator('#weiterspielen').text_content()
     assert 'FPS anzeigen' in nojs.locator('#graphics').text_content()
     assert 'Spiel beenden' in nojs.locator('#weiterspielen').text_content()
-    for word in ('Verbindung beenden', 'Fenster schließen', 'Zurück zu ZOCKO'):
+    for word in ('Verbindung beenden', 'Fenster schließen', 'Zurück zu GALAXIO', 'Zurück zu ZOCKO'):
         assert word in nojs.locator('#weiterspielen').text_content()
     for word in ('Start / Options', 'A / Kreuz', 'Share + Options'):
         assert word in nojs.locator('#xbox-anmeldung').text_content()
@@ -327,6 +334,41 @@ with sync_playwright() as pw:
     check(page, '0.12.54', True, fallback=True)
     assert 'nicht erreichbar' in page.inner_text('#status')
     assert 'nicht erreichbar' in page.inner_text('#usb-state')
+    # The hosted page must resolve release metadata and relative links on
+    # either project path without following an API redirect or mixing repos.
+    for project in ('ZOCKO', 'GALAXIO'):
+        site = f'https://nexowatt.github.io/{project}/'
+        canonical = f'https://github.com/NexoWatt/{project}/releases'
+        endpoint = f'https://api.github.com/repos/NexoWatt/{project}/releases?per_page=20'
+        hosted = browser.new_page()
+        hosted.on('pageerror', lambda e: errors.append(str(e)))
+        seen = []
+        current = release('0.12.55', True)
+        for asset in current['assets']:
+            asset['browser_download_url'] = asset['browser_download_url'].replace(REPO, canonical)
+
+        def serve(route):
+            url = route.request.url
+            if url == endpoint:
+                seen.append(url)
+                return route.fulfill(status=200, headers=CORS, json=[current])
+            if url.startswith(site):
+                resource = url[len(site):].split('?', 1)[0] or 'index.html'
+                if resource in ('index.html', 'releases.js', 'style.css'):
+                    return route.fulfill(path=ROOT / 'docs' / resource)
+            route.abort()
+
+        hosted.route('**/*', serve)
+        hosted.goto(site)
+        hosted.wait_for_selector('.products[aria-busy="false"]', timeout=5000)
+        assert seen == [endpoint] and hosted.inner_text('#status') == ''
+        assert hosted.locator('nav .play').evaluate('a=>a.href') == site + 'spielen/'
+        assert hosted.locator('#notes').get_attribute('href') == canonical + '/tag/v0.12.55'
+        assert hosted.inner_text('#usb-state') == 'GALAXIO OS 0.12.55 · Beta'
+        downloads = hosted.locator('a[href*="/releases/download/"]').evaluate_all('aa=>aa.map(a=>a.href)')
+        assert len(downloads) == 13 and all(url.startswith(canonical + '/download/') for url in downloads)
+        assert hosted.get_attribute('#ak1', 'href') == canonical + '/download/' + AK1['tag'] + '/' + AK1['file']
+        hosted.close()
     assert not errors, errors
     browser.close()
     print('OK · Downloadseite, 5 Standardpakete, großes Pi-Abbild, 2 USB-Paare, 2 NES-Downloads, 3 Spiel-Links, 12 Breiten, Kanäle, ungültige Releases, API-Ausfall und Betrieb ohne JS')

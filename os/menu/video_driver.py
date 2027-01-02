@@ -116,7 +116,7 @@ def request(data):
     global _auto_info
     ok=supported()
     result=dict(ok=False,mode='stock',supported=ok,available=False,info='',error='')
-    if not ok: return dict(result,error='Nur für ZOCKO auf Raspberry Pi 5 Model B.')
+    if not ok: return dict(result,error='Nur für GALAXIO auf Raspberry Pi 5 Model B.')
     if not isinstance(data,dict):return dict(result,error='Ungültige Anfrage.')
     if data.get('action')=='video-driver-benchmark':
         return bench_request(data)

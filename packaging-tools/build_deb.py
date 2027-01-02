@@ -14,14 +14,14 @@ with TemporaryDirectory() as work:
         else:p.write_text(value,encoding='utf-8')
         p.chmod(mode)
     add('DEBIAN/control','''Package: zocko
-Version: 0.12.54
+Version: 0.12.55
 Section: games
 Priority: optional
 Architecture: all
-Maintainer: ZOCKO Development <dev@zocko.invalid>
+Maintainer: GALAXIO OS Development <dev@zocko.invalid>
 Depends: python3 (>= 3.9), chromium | chromium-browser, xdg-utils, openssl, pkexec, ca-certificates
 Recommends: zenity | kdialog, openbox, dbus-user-session | dbus-x11, lxpolkit
-Description: ZOCKO launcher and optional X11 gaming session
+Description: GALAXIO OS launcher and optional X11 gaming session
  Start local game clients and cloud services from the same
  graphical interface as the Android edition. Use the existing
  desktop or select the Openbox session at an X11 login screen.
@@ -44,7 +44,7 @@ exec /usr/bin/python3 /usr/share/zocko/linux/launcher.py "$@"
 ''',0o755)
     add('usr/share/applications/zocko.desktop','''[Desktop Entry]
 Type=Application
-Name=ZOCKO
+Name=GALAXIO OS
 Exec=zocko
 Comment=Spielbibliothek öffnen
 Icon=zocko

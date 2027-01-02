@@ -131,8 +131,8 @@ const playBoost=(()=>{
    if(cmd==='boost-fan-toggle'&&current.fanChange){
      const on=current.fanChange==='fan-on';
      const confirm=panel(on?'Zusatzkühlung einschalten?':'Zusatzkühlung ausschalten?',
-       (on?'Ab 70 °C fordert ZOCKO die höchste Stufe des erkannten CPU-Lüfters an. ':
-           'ZOCKO fordert keine zusätzliche Kühlung mehr an. ')+
+       (on?'Ab 70 °C fordert GALAXIO die höchste Stufe des erkannten CPU-Lüfters an. ':
+           'GALAXIO fordert keine zusätzliche Kühlung mehr an. ')+
        'Linux kann die Stufe ändern oder bis zum Neustart beibehalten. Der CPU-Boost bleibt unverändert.',
        [['os:boost-fan','Abbrechen'],['os:boost-fan-confirm-'+(on?'on':'off'),on?'Einschalten':'Ausschalten']]);
      confirm.fanAction=current.fanChange;
@@ -184,17 +184,17 @@ const playBoost=(()=>{
    if(cmd==='boost')return overview();
    if(cmd==='boost-test'){
      if(measuring)return measure(false);
-     return panel('Internet testen?','Für diesen Test lädt ZOCKO einmal bis zu 10 MB per HTTPS von speed.cloudflare.com herunter. Cloudflare sieht deine öffentliche IP-Adresse. Es gibt keinen Upload-Test.',
+     return panel('Internet testen?','Für diesen Test lädt GALAXIO einmal bis zu 10 MB per HTTPS von speed.cloudflare.com herunter. Cloudflare sieht deine öffentliche IP-Adresse. Es gibt keinen Upload-Test.',
        [back,['os:boost-download','Test starten']]);
    }
    if(cmd==='boost-download')return measure(true);
    if(pc()){
      if(cmd.startsWith('boost-fan'))return fanAction(cmd);
      if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
-       'Bei erkannten Spielen fordert ZOCKO das Leistungsprofil der CPU an. Der PC kann wärmer werden und mehr Strom verbrauchen. Die Taktgrenzen bleiben erhalten. Bei 75 °C oder fehlender Temperaturmessung pausiert der Boost. Mit Home gilt wieder das vorherige Profil.',
+       'Bei erkannten Spielen fordert GALAXIO das Leistungsprofil der CPU an. Der PC kann wärmer werden und mehr Strom verbrauchen. Die Taktgrenzen bleiben erhalten. Bei 75 °C oder fehlender Temperaturmessung pausiert der Boost. Mit Home gilt wieder das vorherige Profil.',
        [back,['os:boost-confirm-on','Einschalten']]);
      if(cmd==='boost-off')return panel('CPU-Boost ausschalten?',
-       'ZOCKO stellt die vorherigen CPU-Profile wieder her.',[back,['os:boost-confirm-off','Ausschalten']]);
+       'GALAXIO stellt die vorherigen CPU-Profile wieder her.',[back,['os:boost-confirm-off','Ausschalten']]);
      if(cmd==='boost-confirm-on'||cmd==='boost-confirm-off')return change(cmd==='boost-confirm-on'?'boost-on':'boost-off');
      return;
    }
@@ -206,7 +206,7 @@ const playBoost=(()=>{
      [back,['os:boost-confirm-dynamic','Ohne Neustart aktivieren']]);
    if(cmd==='boost-confirm-dynamic')return change('boost-dynamic');
    if(cmd==='boost-on')return panel('CPU-Boost einschalten?',
-     'Bei Spielen und Cloud Gaming fordert ZOCKO den höchsten vom System erlaubten CPU-Takt an. Die Taktgrenzen ändern sich nicht. Bei Werkstakt wird nicht übertaktet. Der Pi kann mehr Strom verbrauchen und heißer werden. Achte auf Temperatur, Kühlung und Stromversorgung.',
+     'Bei Spielen und Cloud Gaming fordert GALAXIO den höchsten vom System erlaubten CPU-Takt an. Die Taktgrenzen ändern sich nicht. Bei Werkstakt wird nicht übertaktet. Der Pi kann mehr Strom verbrauchen und heißer werden. Achte auf Temperatur, Kühlung und Stromversorgung.',
      [back,['os:boost-confirm-on','Einschalten']]);
    if(cmd==='boost-off')return panel('Spiele-Boost ausschalten?',
      'CPU- und Cloud-Boost werden ausgeschaltet. Die Cache-Einstellung wechselt beim nächsten Browserstart.',[back,['os:boost-confirm-off','Ausschalten']]);

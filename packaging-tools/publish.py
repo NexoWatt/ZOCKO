@@ -19,7 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "os"))
 import slots
 
-REPO = "NexoWatt/ZOCKO"
+REPOSITORIES = ("NexoWatt/ZOCKO", "NexoWatt/GALAXIO")
+REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORIES[0])
+REPOSITORY_ID = "1512853468"
 PUBLIC = ROOT / "linux/update-public.pem"
 TEST_CERT = "c25cac48b92e8dba4b115c194910a0750c0fabd68ce4c3cdad807babc014565a"
 VERSION = r"(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}"
@@ -304,6 +306,10 @@ def api(path):
 
 
 def target(tag):
+    require(REPO in REPOSITORIES, "Unbekanntes Repository")
+    project = json.loads(run("gh", "api", "--hostname", "github.com", f"repos/{REPO}"))
+    require(str(project["id"]) == REPOSITORY_ID and project["full_name"] == REPO,
+            "Das Repository gehört nicht zu diesem Release")
     refs = api(f"git/matching-refs/tags/{tag}")
     ref = f"tags/{tag}" if any(t["ref"] == f"refs/tags/{tag}" for t in refs) else "heads/main"
     commit = api(f"commits/{ref}")
@@ -325,6 +331,10 @@ def check_upload(release, tag, sha, expected, beta, draft):
                 "Öffentliche Downloadadressen weichen ab")
 
 
+# Avoid saturating the upload connection with simultaneous 1 GiB disk images.
+SERIAL_UPLOAD_BYTES = 128 * 1024 * 1024
+
+
 def publish(tag, files, beta):
     require(not run("git", "status", "--porcelain"), "Bitte im sauberen Git-Arbeitsbaum veröffentlichen.")
     sha = target(tag)
@@ -341,11 +351,19 @@ def publish(tag, files, beta):
                    "--jq", f'.[] | select(.tag_name == "{tag}") | .id')
 
     expected = [(p.name, p.stat().st_size, "sha256:"+file_digest(p)) for p in files]
+    small = [p for p, (_, size, _) in zip(files, expected) if size < SERIAL_UPLOAD_BYTES]
+    large = [p for p, (_, size, _) in zip(files, expected) if size >= SERIAL_UPLOAD_BYTES]
     require(not release_id(), "Für diesen Tag existiert bereits ein Release oder Entwurf.")
     channel = ["--prerelease"] if beta else []
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
-        "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
-        "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        "--title", "GALAXIO OS "+tag+(" · Beta" if beta else ""),
+        "--notes", f"[GALAXIO OS herunterladen](https://nexowatt.github.io/{REPO.split('/')[1]}/) · OS, Mobile und Desktop. "
+        + ("\n\n**GALAXIO OS 0.12.55 · AK1 und Raspberry Pi 5**\n\n"
+           "- **ZOCKO OS wird GALAXIO OS.** Das neue Startlogo und die Oberfläche werden nach dem Update beim Neustart aktiv.\n"
+           "- **Startseite** · Aktive Sitzung, Weiterspielen, Schnellmenü und bis zu fünf Spiele im direkten Zugriff.\n"
+           "- **Kompatibilität** · Spielordner, Speicherstände, Profile, Schlüssel und Paketnamen bleiben erhalten. Bitte keine Dateien umbenennen.\n"
+           "- **Update** · Beende laufende Spiele und wähle unter System → Konsole → Softwareupdate den Beta-Kanal. Eine Neuinstallation ist nicht erforderlich."
+           if tag == "v0.12.55" else "")
         + ("\n\n**ZOCKO OS 0.12.54 · AK1 und Raspberry Pi 5**\n\n"
            "- **HDMI am AK1** · Bleibt HDMI stumm, wähle unter **System → Geräte → Tonausgabe → Neu suchen** die Option **Intel Stereo (48 kHz)**, wenn dein Fernseher sie unterstützt. Der neue Testton prüft beide Kanäle gemeinsam und einzeln. [Anleitung](https://github.com/NexoWatt/ZOCKO/blob/v0.12.54/os/HARDWARE-MANAGER.md)\n"
            "- **Menü** · Bei unveränderten Geräten bleibt die Controller-Zuordnung erhalten. Tasten und Sticks werden weiter bei jeder Abfrage gelesen. Die Retro-Übersicht zählt alle Spiele in einem Durchlauf.\n"
@@ -842,9 +860,14 @@ def publish(tag, files, beta):
            if tag == "v0.11.15" else "")
         + "Für Erstinstallationen die Images verwenden. OTA-Dateien sind für kompatible A/B-Systeme bestimmt. "
         "Vor dem Schreiben eines Images Daten sichern. Prüfsummen und Signatur in SHA256SUMS und SHA256SUMS.sig.",
-        *files)
+        *small)
     rid = release_id()
     require(rid.isdigit(), "Ungültige Entwurfs-ID")
+    if large:
+        uploaded = [item for item in expected if item[1] < SERIAL_UPLOAD_BYTES]
+        check_upload(api("releases/"+rid), tag, sha, uploaded, beta, True)
+        for path in large:
+            run("gh", "release", "upload", tag, *repo, path)
     check_upload(api("releases/"+rid), tag, sha, expected, beta, True)
     require(target(tag) == sha, "Ziel-Commit hat sich während des Uploads geändert")
     run("gh", "release", "edit", tag, *repo, "--target", sha, "--draft=false",

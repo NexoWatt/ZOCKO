@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "ZOCKO · Cloud-Video",
+  "name": "GALAXIO OS · Cloud-Video",
   "description": "Wählt im geöffneten Streaming-Menü einmalig 720p, wenn die Option eindeutig verfügbar ist.",
   "version": "1.0",
   "permissions": ["storage"],

@@ -58,7 +58,7 @@ const osSessions=(()=>{
    const platform=stream?provider(s):
      remote?'Remote Play':s.game.startsWith('steam:')?'Steam':system(a?.system)?.name||'Lokal';
    const stopBrowser=stream&&s.background&&s.windowMissing&&s.canStop===true;
-   return {item:a,title:label(s),platform:s===parked?platform+' · Pausiert':platform,
+   return {item:a,title:label(s),minutes:s.minutes,options:canTune(s)?'session:quick:'+s.id:null,platform:s===parked?platform+' · Pausiert':platform,
      status:s.starting?'Spiel startet':s.background?'Cloud-Browser läuft noch':s.closing?'Beenden prüfen':s.popup?'Zusatzfenster offen':'Aktive Sitzung',
      play:s.starting||s.windowMissing?'session:show':'session:play:'+s.id, primary:s.starting||s.windowMissing?'Aktualisieren':s.popup?'Zum Fenster':'Weiterspielen',
      stop:stopBrowser?'session:stopAsk:'+s.id:canEnd(s)&&'session:ask:'+s.id,
@@ -72,7 +72,7 @@ const osSessions=(()=>{
      modal.querySelector('#modal-title').textContent=label(s);
    if(hub){
      const state=s&&describe(s);
-     const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform,state.play,state.stop]);
+     const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform,state.play,state.stop,state.options,state.minutes]);
      if((hub.dataset.session||null)!==key){
        const target=hub.contains(selection)&&selection.dataset.action;
        if(key){homeScreen.focus(null);hub.dataset.session=key}else delete hub.dataset.session;
@@ -99,7 +99,7 @@ const osSessions=(()=>{
    if(canTune(s))opts.push(['session:quick:'+key,'Schnellmenü']);
    if(s.canStop)opts.push(['session:stopAsk:'+key,s.background?'Cloud-Browser beenden …':'Prozess beenden …']);
    if(!parked&&running.length>1)opts.push(['session:next:'+key,'Andere Sitzung ('+running.length+')']);
-   dialog(label(s),[info,hint].filter(Boolean).join(' '),[...opts,['dismiss','Zurück zu ZOCKO']]);
+   dialog(label(s),[info,hint].filter(Boolean).join(' '),[...opts,['dismiss','Zurück zu GALAXIO']]);
    modal.firstChild.classList.add('local-games','session-panel');
    modal.firstChild.dataset.session=key;
  }
@@ -253,8 +253,8 @@ const osSessions=(()=>{
      const cancel=modal.hidden?'dismiss':'session:show';
      dialog(endLabel(s)+'?',label(s)+' · '+
        (s.popup?'Nur dieses Zusatzfenster schließen? Eine laufende Anmeldung kann dadurch abbrechen.':
-       waiting(s)?'ZOCKO gibt den Start frei. Ein inzwischen geöffnetes Cloud-Fenster wird geschlossen. Beim Anbieter kann das Spiel weiterlaufen.':
-       stream?'ZOCKO schließt die Verbindung. Das Spiel auf der Konsole oder beim Anbieter kann weiterlaufen.':
+       waiting(s)?'GALAXIO gibt den Start frei. Ein inzwischen geöffnetes Cloud-Fenster wird geschlossen. Beim Anbieter kann das Spiel weiterlaufen.':
+       stream?'GALAXIO schließt die Verbindung. Das Spiel auf der Konsole oder beim Anbieter kann weiterlaufen.':
        'Ungespeicherter Fortschritt kann verloren gehen.'),
        [[cancel,'Abbrechen'],['session:end:'+id,endLabel(s)]]);
      modal.firstChild.classList.add('local-games');

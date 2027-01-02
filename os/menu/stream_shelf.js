@@ -1,6 +1,7 @@
 // Only the OS launcher resolves cloud identifiers into validated destinations.
 const osStreams=(()=>{
  let live={}, recentPages=[], stats={}, busy=false, again=false, played=[], fresh=[], detected=false;
+ const pageSize=5;
  let times,offset,liveGeneration=0;
  function loadHistory(){
    times=read('playedAt',{});
@@ -60,7 +61,7 @@ const osStreams=(()=>{
    const list=last();
    if(!list.length)return fallback.filter(a=>a.id!=='luna'||read('lunaTiles','auto')!=='hide').map(a=>quick({...a,coverLocal:true})).join('');
    if(offset>=list.length)offset=0;
-   return list.slice(offset,offset+3).map(a=>{
+   return list.slice(offset,offset+pageSize).map(a=>{
      let label=a.provider?a.kind:a.system?system(a.system)?.name:a.kind==='Stream'?'Xbox · Spielseite':
         a.kind==='Cloud'||a.id==='app_steam'?'Dienst':a.zockoLocal?a.kind:a.localId?'Steam':a.kind==='Remote'?'Remote Play':'';
      return quick({...a,coverLocal:true,hi:a.hi||'#476984',source:label||'Lokal',action:a.provider?'cloud:'+a.id:'run'});
@@ -68,8 +69,8 @@ const osStreams=(()=>{
  }
  function heading(){
    const n=last().length;
-   return '<h2>'+(n?'Zuletzt gespielt':'Schnellstart')+'</h2>'+(n>3?
-     btn('cloud:more',(1+offset/3)+' / '+Math.ceil(n/3)+' '+ico('arrow'),'link'):
+   return '<h2>'+(n?'Zuletzt gespielt':'Schnellstart')+'</h2>'+(n>pageSize?
+     btn('cloud:more',(1+offset/pageSize)+' / '+Math.ceil(n/pageSize)+' '+ico('arrow'),'link'):
      btn('page:1','Bibliothek '+ico('arrow'),'link'));
  }
  function homeTitles(xbox,cloud){
@@ -217,10 +218,10 @@ const osStreams=(()=>{
  function videoSettings(){
    const hd=preferHD(),pc=compactPC(),off=pc&&pcOff(),label=intelCompact()?'Intel':'PC';
    dialog('Spielvideo',
-     'ZOCKO kann beim ersten Start einmalig 720p wählen. Das Ziel sind 60 FPS, abhängig von Spiel und Anbieter. Bei Luna sucht ZOCKO die Einstellung automatisch. '+
+     'GALAXIO kann beim ersten Start einmalig 720p wählen. Das Ziel sind 60 FPS, abhängig von Spiel und Anbieter. Bei Luna sucht GALAXIO die Einstellung automatisch. '+
      'Öffne bei Xbox „Cloud Gaming → Auflösung“, bei GeForce NOW „Streaming-Qualität → Benutzerdefiniert“. '+
      'Mit „Anbieter steuert“ behältst du deine bisherige Auflösung. Spätere Änderungen beim Anbieter bleiben erhalten. HDMI bleibt unverändert. '+
-     (pc?'Auf „Automatisch“ fordert ZOCKO bei passendem Treiber Videobeschleunigung an und nutzt bei ausreichend freiem RAM einen temporären Browsercache. Bei Bildfehlern ausschalten. ':'')+
+     (pc?'Auf „Automatisch“ fordert GALAXIO bei passendem Treiber Videobeschleunigung an und nutzt bei ausreichend freiem RAM einen temporären Browsercache. Bei Bildfehlern ausschalten. ':'')+
      'Nach Änderungen das Cloud-Fenster schließen und neu starten.',
      [['cloud:buffer-video-hd',(hd?'✓ ':'')+'720p bevorzugen'],
       ['cloud:buffer-video-native',(!hd?'✓ ':'')+'Anbieter steuert'],
@@ -369,11 +370,11 @@ const osStreams=(()=>{
    }
    const video=offered('video','video/h264'),audio=offered('audio','audio/opus');
    const report='Chromium '+(version||'· Version unbekannt')+' · WebRTC im Menü · H.264 '+video+' · Opus '+audio+'. '+
-     (preferHD()?'ZOCKO wählt einmalig 720p, wenn es das Luna-Videomenü erkennt. Unter Einstellungen → Audio und Video kannst du später bis zu 1080p wählen. Die Bildrate hängt vom Spiel und vom Stream ab. ':'');
-   const advice=video==='nein'||audio==='nein'?'Prüfe zuerst das ZOCKO-Systemupdate. ':
+     (preferHD()?'GALAXIO wählt einmalig 720p, wenn es das Luna-Videomenü erkennt. Unter Einstellungen → Audio und Video kannst du später bis zu 1080p wählen. Die Bildrate hängt vom Spiel und vom Stream ab. ':'');
+   const advice=video==='nein'||audio==='nein'?'Prüfe zuerst das GALAXIO-Systemupdate. ':
      'Ob das Gerät spielen darf, prüft Amazon. ';
    dialog('Amazon Luna · Browser prüfen', report+advice+
-     'Bei Browserwarnung zuerst Luna beenden. Im Kompatibilitätsmodus öffnet sich ein eigenes Profil ohne ZOCKO-Erweiterungen. Für die erneute Anmeldung kann eine Tastatur nötig sein. Home führt zurück.',
+     'Bei Browserwarnung zuerst Luna beenden. Im Kompatibilitätsmodus öffnet sich ein eigenes Profil ohne GALAXIO-Erweiterungen. Für die erneute Anmeldung kann eine Tastatur nötig sein. Home führt zurück.',
      [['cloud:luna-compat','Kompatibilitätsmodus'],['cloud:luna','Luna normal öffnen'],['dismiss','Zurück']]);
    modal.firstChild.classList.add('local-games');
  }
@@ -427,7 +428,7 @@ const osStreams=(()=>{
    if(id==='luna-check')return lunaCheck();
    const luna=id==='luna'||id==='luna-compat';
    if(luna&&!modal.hidden)close();
-   if(id==='more'){offset=offset+3>=last().length?0:offset+3;return render(true)}
+   if(id==='more'){offset=offset+pageSize>=last().length?0:offset+pageSize;return render(true)}
    if(id==='clear'){
      recent=recent.filter(id=>!['Stream','Cloud'].includes(get(id)?.kind));write('recent',recent);
      times=Object.fromEntries(Object.entries(times).filter(([id])=>!['Stream','Cloud'].includes(get(id)?.kind)));

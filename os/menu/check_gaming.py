@@ -566,7 +566,7 @@ def test(browser, pc, *, intel=False):
     if pc:
         tap('os:ota-storage','body')
         expect(page.locator('#popup')).to_contain_text('ROMs, Spiele und Daten')
-        expect(page.locator('#popup')).to_contain_text('Startdateien von ZOCKO OS')
+        expect(page.locator('#popup')).to_contain_text('Startdateien von GALAXIO OS')
         tap('os:roms')
         expect(page.locator('#popup [data-action="os:rom-usb"]')).to_be_visible()
         expect(page.locator('#popup [data-action="os:rom-card"]')).to_have_count(0)

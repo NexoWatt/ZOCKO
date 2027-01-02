@@ -30,9 +30,9 @@ window.ZBrowser=({host,android,call,portal,read,write,btn,esc,ico,dialog,close,c
  }
  function editor(){
    const site=home();
-   const note=host()==='android'?'Wähle beim Download den Zielordner, zum Beispiel auf deiner SD-Karte. Über ZOCKO kommst du zurück.':
+   const note=host()==='android'?'Wähle beim Download den Zielordner, zum Beispiel auf deiner SD-Karte. Über GALAXIO kommst du zurück.':
      host()==='linux'?'Wähle beim Download den Systemordner unter ZOCKO/ROMs. Mit Alt + F4 schließt du das Fenster.':
-     'ZOCKO bleibt geöffnet. Dein Browser bestimmt den Speicherort. Öffne Anmeldeseiten in einem eigenen Tab.';
+     'GALAXIO bleibt geöffnet. Dein Browser bestimmt den Speicherort. Öffne Anmeldeseiten in einem eigenen Tab.';
    dialog('Webbrowser',note,[['browser:open','Öffnen'],['browser:save','Startseite speichern'],
      ...(site?[['browser:clear','Entfernen']]:[]),['dismiss','Zurück']],
      '<div class="web-controls"><label for="browser-url">Webadresse</label><div><input id="browser-url" type="url" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="www.example.org" value="'+esc(site?.href||'')+'">'+
@@ -91,7 +91,7 @@ window.ZBrowser=({host,android,call,portal,read,write,btn,esc,ico,dialog,close,c
        close();return portal.navigate(url,true);
      }
      if(box.isConnected)close();
-   }catch{if(box.isConnected)error('Der Browser konnte nicht starten. Prüfe, ob deine ZOCKO-Version aktuell ist.')}
+   }catch{if(box.isConnected)error('Der Browser konnte nicht starten. Prüfe, ob deine GALAXIO-Version aktuell ist.')}
    finally{pending=false}
  }
  return {card,action};

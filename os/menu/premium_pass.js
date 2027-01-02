@@ -72,14 +72,14 @@ const premiumPass=(()=>{
  async function exportPass(){
    const code=encode(),slot=premiumSlot;
    const form=premium.panel('Dein Player Pass','QR-Code am Handy als Text speichern. Gib den angezeigten Code auf der anderen Konsole unter Player Pass ein. Jeder mit dem Code kann diese Einstellungen lesen.',
-     [back],'<div class="zp-check"><div><strong class="zp-code">'+esc(code)+'</strong><p>Name, Design, TV-Bild, markierte Cloud-Spiele und Favoriten für Xbox, Luna und drei ZOCKO-Spiele. Keine Zugangsdaten.</p></div></div>','pass');
+     [back],'<div class="zp-check"><div><strong class="zp-code">'+esc(code)+'</strong><p>Name, Design, TV-Bild, markierte Cloud-Spiele und Favoriten für Xbox, Luna und drei GALAXIO-Spiele. Keine Zugangsdaten.</p></div></div>','pass');
    let result;
    try{result=await hostAPI('premium-pass',{code})}catch{}
    if(!form.isConnected||slot!==premiumSlot||!enabled())return;
    if(!result?.ok||typeof result.qr!=='string'||!/^[a-zA-Z0-9+/=]{1,90000}$/.test(result.qr))
      return show('QR-Code nicht verfügbar. Der Textcode funktioniert auch ohne Kamera.');
    const image=document.createElement('img');
-   image.alt='ZOCKO Player Pass als Text';image.src='data:image/png;base64,'+result.qr;
+   image.alt='GALAXIO Player Pass als Text';image.src='data:image/png;base64,'+result.qr;
    form.querySelector('.zp-check').prepend(image);
  }
  const alphabet='1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ -';

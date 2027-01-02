@@ -5,9 +5,10 @@ import sys
 import shutil
 
 source, dest = map(Path, sys.argv[1:])
+# The legacy loader prints two consecutive, fixed-width strings (5 + 7 bytes).
 changes = {
-    'boot.img': (b'GRUB \0', b'ZOCKO\0'),
-    'diskboot.img': (b'loading\0', b' OS    \0'),
+    'boot.img': (b'GRUB \0', b'GALAX\0'),
+    'diskboot.img': (b'loading\0', b'IO OS  \0'),
     'kernel.img': (b'Welcome to GRUB!\n\n\0', b'                \n\n\0'),
 }
 shutil.copytree(source, dest, dirs_exist_ok=True)

@@ -136,7 +136,7 @@ def verify_remote(server, launcher):
             conn.request("POST", server.session + "api/launch", json.dumps({"id": client}),
                          {"Content-Type": "application/json", "Origin": server.origin})
             reply = conn.getresponse()
-            assert reply.status == 400 and "ZOCKO" in json.load(reply)["error"]
+            assert reply.status == 400 and "GALAXIO" in json.load(reply)["error"]
             conn.close()
             launch.assert_not_called()
     server.next_launch = 0
@@ -325,6 +325,11 @@ def check_tv_home(page):
             const notice=rect(toast), legend=rect(document.querySelector('footer .legend'));
             if(notice.right>=legend.left || notice.bottom>innerHeight || toast.scrollHeight>toast.clientHeight+1)
                 bad.push('Update');
+            const shelf=document.querySelector('#stage');
+            const quick=[...shelf.querySelectorAll('.console-quick')];
+            const hero=rect(shelf.querySelector('.play-hub'));
+            if(!quick.length||quick.some(t=>rect(t).top<hero.bottom||rect(t).bottom>=notice.top))bad.push('Schnellstart');
+            shelf.scrollTop=shelf.scrollHeight;
             const cards=[...document.querySelectorAll('.console-tiles .console-cover')];
             if(cards.length!==6)bad.push('Kacheln');
             for(const [i,tile] of cards.entries()){
@@ -337,6 +342,7 @@ def check_tv_home(page):
                    parseFloat(getComputedStyle(title).fontSize)<innerWidth*.012)bad.push(text);
                 title.textContent=text;
             }
+            shelf.scrollTop=0;
             toast.hidden=hidden;toast.textContent=saved;
             return bad;
         }""")
@@ -475,7 +481,7 @@ def browser(server, service, executable, launch):
         check_tv_home(page)
         tap("page:7")
         tap("browser:show")
-        assert "ZOCKO Web" in page.locator("#popup").inner_text()
+        assert "GALAXIO Web" in page.locator("#popup").inner_text()
         address = page.locator("#browser-url")
         address.tap()
         assert page.locator(".web-keypad").is_visible()
@@ -509,7 +515,7 @@ def browser(server, service, executable, launch):
         assert "Asphalt Legends" in page.locator("#modal-title").inner_text()
         assert launch.call_count==old_launches
         popup("dismiss")
-        print("OK · ZOCKO Web start, resume, toolbar address, downloads and Steam handoff")
+        print("OK · GALAXIO Web start, resume, toolbar address, downloads and Steam handoff")
         # A Steam handoff rebuilds the menu behind its dialog. B must
         # return to the visible row, even when the first row is offscreen.
         for key in ("start", "left", "down", "right", "down", "down"):
@@ -651,7 +657,7 @@ def browser(server, service, executable, launch):
                         if c.args[0]["action"]=="remote-save")==last
             page.set_viewport_size(dict(width=960,height=520))
         assert launch.call_count==1
-        print("OK · Chiaki and Moonlight setup, profiles and direct launches in ZOCKO, Xbox full screen")
+        print("OK · Chiaki and Moonlight setup, profiles and direct launches in GALAXIO, Xbox full screen")
         tap("page:2")
         tap("cloud:0")
         assert "Share + Options" in page.locator("main").text_content()
@@ -1053,7 +1059,7 @@ def browser(server, service, executable, launch):
                 assert not page.locator('#popup [data-action^="os:consoles:confirm"]').count()
                 devices["xbox360"].update(installed=True,ready=True,detail="Vulkan")
                 popup("os:consoles:xbox360")
-                page.locator("#popup",has_text="In ZOCKO integriert").wait_for()
+                page.locator("#popup",has_text="In GALAXIO integriert").wait_for()
                 assert "Xbox 360" in console_text()
                 for action in ('os:bt','os:audio','os:rom-drive'):
                     assert page.locator(f'#popup [data-action="{action}"]').count()==1
@@ -1112,7 +1118,7 @@ def browser(server, service, executable, launch):
         print("OK · SD repair requests only offline installation and shows all 12 verified cores")
         tap("console")
         instructions = page.locator("#popup").inner_text()
-        assert all(text in instructions for text in ("Zurück zu ZOCKO", "Super + Z", "Guide, PS oder Home", "L1 + R1 + Start"))
+        assert all(text in instructions for text in ("Zurück zu GALAXIO", "Super + Z", "Guide, PS oder Home", "L1 + R1 + Start"))
         page.keyboard.press("Escape")
         tap("leave")
         popup("os:off")
@@ -1292,7 +1298,7 @@ def browser(server, service, executable, launch):
         summary=page.locator('#popup').inner_text()
         pc = launcher.hardware_info()["arch"] == "x86_64"
         data_label = "ROMs, Spiele und Daten" if pc else "Datenpartition für Spiele und Updates"
-        boot_label = "Startdateien von ZOCKO OS" if pc else "Startpartition für Windows und ROMs"
+        boot_label = "Startdateien von GALAXIO OS" if pc else "Startpartition für Windows und ROMs"
         data_row, boot_row = page.locator("#popup .os-storage > div").all_inner_texts()
         assert data_label in data_row and "127 MiB" in data_row, data_row
         assert boot_label in boot_row and "45 MiB" in boot_row, boot_row

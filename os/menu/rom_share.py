@@ -72,7 +72,7 @@ def _network():
                         return address
                 except ValueError:
                     pass
-    raise Refused("Verbinde ZOCKO und deinen PC mit demselben privaten IPv4-Heimnetz.")
+    raise Refused("Verbinde GALAXIO und deinen PC mit demselben privaten IPv4-Heimnetz.")
 
 
 def _available():
@@ -152,7 +152,7 @@ def _store(server, stream, system, name, size):
             else:
                 raise FileExistsError
             if downloads.space(dest)[0] < RESERVE + size:
-                raise Refused("Nicht genug freier Platz. 1,5 GiB bleiben für ZOCKO frei.")
+                raise Refused("Nicht genug freier Platz. 1,5 GiB bleiben für GALAXIO frei.")
             tmp = os.open(".", os.O_TMPFILE | os.O_RDWR, mode=0o600, dir_fd=dest)
             with os.fdopen(tmp, "w+b") as file:
                 total = 0
@@ -276,7 +276,7 @@ class Receiver(ThreadingHTTPServer):
         with self.lock:
             self.check()
             if self.peer:
-                raise Refused("Bereits verbunden. Starte den Empfang in ZOCKO neu.")
+                raise Refused("Bereits verbunden. Starte den Empfang in GALAXIO neu.")
             if not hmac.compare_digest(code, self.code.encode()):
                 self.failures += 1
                 if self.failures >= 5:
@@ -441,7 +441,7 @@ def request(data):
 # pre-filled password, and holds the paired token in JS memory only.
 PAGE = r"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ZOCKO · Spiele übertragen</title>
+<title>GALAXIO · Spiele übertragen</title>
 <style nonce="NONCE">
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#08121f;color:#f5fbff}
 *{box-sizing:border-box}body{margin:0;padding:4vh 5vw}main{max-width:640px;margin:auto}
@@ -463,10 +463,10 @@ progress{accent-color:#73e5d1;width:100%;margin-top:18px}#state,li{overflow-wrap
 ul{padding:0;list-style:none}li{padding:8px 0;border-bottom:1px solid #344757}
 footer{padding:16px 3px;color:#aabed2;font-size:14px}
 </style></head>
-<body><main><header><b>ZOCKO</b><span>Heimnetz</span></header>
+<body><main><header><b>GALAXIO</b><span>Heimnetz</span></header>
 <section><h1>Spiele übertragen</h1>
 <form id="pair">
-<p>Öffne in ZOCKO den Empfang und gib den Code vom Bildschirm ein.</p>
+<p>Öffne in GALAXIO den Empfang und gib den Code vom Bildschirm ein.</p>
 <label for="code">Einmalcode</label>
 <input id="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="00000000" required autofocus>
 <button id="connect" type="submit">Verbinden</button></form>
@@ -505,7 +505,7 @@ el('pair').onsubmit=async event=>{
   space(result.available);token=result.token;systems=result.systems;maxFile=result.maxFile;maxFiles=result.maxFiles;
   for(const [key,s] of Object.entries(systems))el('system').add(new Option(s.name,key));
   el('pair').hidden=true;el('send').hidden=false;status('Verbunden. Wähle deine Spieldateien.');
- }catch{status('Verbindung fehlgeschlagen. Prüfe den Empfang in ZOCKO.',true)}
+ }catch{status('Verbindung fehlgeschlagen. Prüfe den Empfang in GALAXIO.',true)}
  finally{el('code').value='';el('connect').disabled=false}
 };
 function supported(system){
@@ -570,7 +570,7 @@ el('upload').onclick=async()=>{
    item.textContent=file.name+' · '+(result.ok?'Gespeichert':result.error);
    el('results').append(item);if(result.ok){saved++;space(result.available)}
   }
-  status(saved+' von '+selected.length+' gespeichert. Lade die Bibliothek in ZOCKO neu.',saved!==selected.length)
+  status(saved+' von '+selected.length+' gespeichert. Lade die Bibliothek in GALAXIO neu.',saved!==selected.length)
  }catch{status('Datei konnte nicht gesendet werden.',true)}
  finally{
   current=null;busy=false;selected=[];el('files').value='';
@@ -583,7 +583,7 @@ el('finish').onclick=async()=>{
  if(busy)return;
  try{const result=await post('/finish','');if(!result.ok)throw Error();
   el('send').hidden=true;status('Empfang beendet. Du kannst das Fenster schließen.')}
- catch{status('Prüfe in ZOCKO, ob der Empfang beendet wurde.',true)}
+ catch{status('Prüfe in GALAXIO, ob der Empfang beendet wurde.',true)}
  finally{token='';el('send').hidden=true}
 };
 </script></body></html>"""

@@ -6,17 +6,17 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="icon" href="data:,">
-<title>ZOCKO · Startdateien für Raspberry Pi 5 prüfen</title>
+<title>GALAXIO · Startdateien für Raspberry Pi 5 prüfen</title>
 <style>
-:root{color-scheme:dark;font:16px/1.53 system-ui,sans-serif;--lime:#dfff54;--muted:#bcc6d8;--line:#ffffff22;background:#090b11;color:#f5f7ff}
+:root{color-scheme:dark;font:16px/1.53 system-ui,sans-serif;--gold:#ffca47;--muted:#bcc6d8;--line:#ffffff22;background:#070b13;color:#fffaf0}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% -5%,#202738aa,transparent 58%)}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 38% -5%,#1c3057aa,transparent 58%)}
 main{width:min(920px,91vw);margin:auto;padding:1.6rem 0 3rem}
 header,.buttons,li{display:flex;align-items:center;gap:.8rem}
 header{border-bottom:1px solid var(--line);padding-bottom:1.2rem}
-header b{font-size:1.45rem;font-weight:900;letter-spacing:-.05em;transform:skewX(-11deg)}
+header b{font-size:1.3rem;font-weight:850;letter-spacing:.075em}
 header svg{width:2.45rem;flex:none}
-header small{margin-left:auto;color:var(--lime);font-weight:680}
+header small{margin-left:auto;color:var(--gold);font-weight:680}
 h1,h2{letter-spacing:-.035em;line-height:1.13}
 h1{font-size:clamp(2rem,4.7vw,3rem);margin:2rem 0 .85rem}
 h2{font-size:1.18rem;margin:.1rem 0 .75rem}
@@ -24,11 +24,11 @@ p{color:var(--muted);max-width:76ch;margin:.45rem 0}
 strong{color:#fff}
 .buttons{flex-wrap:wrap;margin:1.35rem 0 1rem}
 button{color:#fff;cursor:pointer;background:#242a38;border:1px solid var(--line);font:inherit;font-weight:700;border-radius:.8rem;padding:.77rem 1.15rem}
-.buttons button:first-of-type:not([hidden]),button.main{background:var(--lime);color:#0a0c12}
+.buttons button:first-of-type:not([hidden]),button.main{background:var(--gold);color:#0a0c12}
 button:hover{filter:brightness(1.13)}
 button:disabled{opacity:.6;cursor:progress}
 button:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
-section,article{background:#161c28;border:1px solid var(--line);border-radius:1rem;padding:1.1rem}
+section,article{background:#111928;border:1px solid var(--line);border-radius:1rem;padding:1.1rem}
 #report{margin-top:1.6rem}
 #slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:.9rem;margin-top:.9rem}
 article{min-width:0}
@@ -40,15 +40,24 @@ code{font: .85rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere;min-width:0}
 #status{font-size:1.04rem;font-weight:650;margin:1rem 0}
 details{margin-top:1.25rem;color:var(--muted);font-size:.94rem}
 summary{cursor:pointer;color:#eef3ff;font-weight:650}
-@media(max-width:500px){.buttons button{width:100%}header{gap:.5rem}header small{font-size:.74rem}article{padding:.95rem}li{flex-wrap:wrap;gap:.25rem}}
+@media(max-width:500px){.buttons button{width:100%}header{gap:.5rem;flex-wrap:wrap}header b{font-size:1.06rem}header small{font-size:.74rem}article{padding:.95rem}li{flex-wrap:wrap;gap:.25rem}}
 </style>
 </head>
 <body>
 <main>
-<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="274 267 721 529" role="img" aria-label="ZOCKO"><path fill="#dfff54" fill-rule="evenodd" d="M466 272H932C978 272 1003 317 982 359L948 429 Q940 445 922 457L672 625 926 624C966 624 987 662 970 697L943 754Q925 791 881 791H335C294 791 266 748 286 709L320 644Q329 626 351 615L630 462C643 455 641 445 628 445H400C362 445 346 416 363 382L395 317Q419 272 466 272ZM709 321L684 376C662 425 726 435 744 395L768 345Q771 337 764 335ZM893 320L840 333Q833 335 830 341L813 377C792 426 854 435 873 396L902 332Q907 316 893 320Z"/></svg><b>ZOCKO</b><small>Raspberry Pi 5 · Nur lesen</small></header>
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 480" aria-hidden="true">
+  <defs>
+    <linearGradient id="galaxio-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff1a2"/>
+      <stop offset=".45" stop-color="#ffca47"/>
+      <stop offset="1" stop-color="#ef921e"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#galaxio-gold)" fill-rule="evenodd" d="M 436 143 C 411 125 386 116 353 116 C 272 116 213 174 213 250 C 213 288 231 324 253 346 Q 223 353 169 359 C 149 326 139 290 139 250 C 139 131 229 39 353 39 Q 429 39 490 86 Z M 334 279 L 361 217 560 217 560 233 Q 524 257 475 279 Z M 552 313 C 525 402 444 463 351 463 Q 285 463 231 422 Q 307 412 375 389 Q 425 381 453 362 Q 510 339 552 313 Z M 129 257 C 48 333 41 394 173 376 C 322 358 521 301 622 201 C 672 150 627 137 596 161 C 700 90 730 178 606 265 C 482 352 257 425 93 413 C -29 405 15 327 129 257 Z M 572 12 Q 580 81 639 87 Q 580 96 572 148 Q 563 96 503 87 Q 563 81 572 12 Z"/>
+</svg><b>GALAXIO</b><small>Raspberry Pi 5 · Nur lesen</small></header>
 <h1>Startdateien prüfen</h1>
 <p>Fahre den Pi herunter und trenne ihn vom Strom. Stecke die microSD-Karte in den PC. Lehnt Windows eine Partition ab, schließe die Meldung mit <strong>Abbrechen</strong>.</p>
-<p>Wähle in Edge oder Chrome das Laufwerk <strong>ZOCKO</strong> mit <strong>config.txt</strong>. Falls der Browser das Laufwerk sperrt, wähle nur den Ordner <strong>B</strong> oder <strong>A</strong>.</p>
+<p>Die Startpartition von GALAXIO OS heißt weiterhin <strong>ZOCKO</strong>. Wähle in Edge oder Chrome dieses Laufwerk mit der Datei <strong>config.txt</strong>. Falls der Browser das Laufwerk sperrt, wähle nur den Ordner <strong>B</strong> oder <strong>A</strong>.</p>
 <div class="buttons">
 <button id="card" type="button">ZOCKO-Laufwerk prüfen</button>
 <button id="folder" type="button">Nur A oder B prüfen</button>
@@ -171,7 +180,7 @@ function render(results,normal,trial){
   else if(uncertain)hints.push('Prüfe, ob du das richtige Laufwerk gewählt hast. Ein Fragezeichen bedeutet, dass die zugehörige Datei fehlt, unlesbar oder unerwartet ist.');
   else if(absent&&!partial&&absent.slot!==normal)hints.push('Auf einer frisch eingerichteten Karte kann der zweite Bereich fehlen. Ältere Karten nennen teilweise schon B als Testziel.');
   if(bad||absent&&(absent.slot===trial||partial))hints.push('Bei einem fehlgeschlagenen Update keinen weiteren Teststart auslösen. Lass die funktionierende Version unverändert und notiere den betroffenen Bereich und die Dateinamen.');
-  else if(!uncertain)hints.push('Bei einem Startfehler weitere ZOCKO-Startmedien abziehen und die Meldung des Pi mit den geprüften Pfaden vergleichen.');
+  else if(!uncertain)hints.push('Bei einem Startfehler weitere Startmedien abziehen und die Meldung des Pi mit den geprüften Pfaden vergleichen.');
   byId('advice').textContent=hints.join(' ');
   byId('slots').replaceChildren(...results.sort((a,b)=>b.errors-a.errors).map(s=>s.card));
   byId('report').hidden=false;

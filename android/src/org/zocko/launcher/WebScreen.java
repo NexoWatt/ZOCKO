@@ -57,11 +57,11 @@ abstract class WebScreen extends Activity {
         home.setIncludeFontPadding(false);
         home.setPadding(dp(4), 0, dp(4), 0);
         home.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, TypedValue.COMPLEX_UNIT_DIP);
-        String label = "‹ Zurück zu ZOCKO";
+        String label = "‹ Zurück zu GALAXIO OS";
         SpannableString caption = new SpannableString(label + "\nL1 + R1 + Start   ·   F10");
         caption.setSpan(new RelativeSizeSpan(.78f), label.length() + 1, caption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         home.setText(caption);
-        home.setContentDescription("Zurück zu ZOCKO · F10 oder L1 + R1 + Start");
+        home.setContentDescription("Zurück zu GALAXIO OS · F10 oder L1 + R1 + Start");
         home.setBackgroundTintList(new ColorStateList(
                 new int[][]{{android.R.attr.state_pressed}, {android.R.attr.state_focused}, {}},
                 new int[]{0xffa4c73a, Color.WHITE, 0xffdfff54}));

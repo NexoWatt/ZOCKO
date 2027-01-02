@@ -1,4 +1,4 @@
-"""Install the OS-only kiosk overlay in a fresh staging copy of ZOCKO 0.12.26."""
+"""Install the OS-only kiosk overlay in a fresh staging copy of GALAXIO 0.12.26."""
 from pathlib import Path
 import json
 import shutil
@@ -11,7 +11,7 @@ STEAM = HERE.parent / "steam"
 
 def change(source, before, after):
     if source.count(before) != 1:
-        raise ValueError(f"Unbekannter ZOCKO-Stand oder bereits installiert: {before[:60]}")
+        raise ValueError(f"Unbekannter GALAXIO-Stand oder bereits installiert: {before[:60]}")
     return source.replace(before, after)
 
 
@@ -143,7 +143,7 @@ def stock_core(name, paths):''')
     # JSON Content-Type requirement and per-route body limits.
     text = replace_part(text, '        if route == "api/exit" and data == {}:',
                         '        if not isinstance(data, dict)', '''        if route in ("api/exit", "api/pc", "api/wine", "api/update-open"):
-            return self.error(403, "In ZOCKO OS nicht verfügbar")
+            return self.error(403, "In GALAXIO OS nicht verfügbar")
         if route == "api/deck":
             return self.reply(200, self.server.deck.request(data))
         if route == "api/steam-account":
@@ -195,7 +195,7 @@ def stock_core(name, paths):''')
             return self.reply(200, premium_backup.handle(data))
         if route == "api/os":
             if isinstance(data, dict) and str(data.get("action", "")).startswith("backup-"):
-                return self.error(403, "Bitte über ZOCKO Backup öffnen.")
+                return self.error(403, "Bitte über GALAXIO Backup öffnen.")
             if isinstance(data, dict) and str(data.get("action", "")).startswith("xbox-"):
                 return self.reply(200, xbox.request(data))
             if isinstance(data, dict) and str(data.get("action", "")).startswith("cores-"):
@@ -262,7 +262,7 @@ def stock_core(name, paths):''')
     # OS-wide Chromium policy takes precedence, including for running profiles.
     text = replace_part(text, '    try:\n        browser_downloads(web_profile)', '    return chromium_window(browser, web_profile', '')
     text = change(text, '                if app.startswith("screen:"):', '''                if app in ("chiaki", "moonlight") or app in ROM_APPS:
-                    return self.error(400, "Öffne Remote oder wähle ein Spiel in ZOCKO.")
+                    return self.error(400, "Öffne Remote oder wähle ein Spiel in GALAXIO.")
                 if app == "console:xbox":
                     try:
                         argv = xbox.command("xbox", None)
@@ -350,7 +350,7 @@ def stock_core(name, paths):''')
 
 
 def game_covers(games, folder=HERE / "covers"):
-    """Bundle one local title image for every free or premium ZOCKO game."""
+    """Bundle one local title image for every free or premium GALAXIO game."""
     import base64
     import re
     result = {}
@@ -384,16 +384,16 @@ def frontend(text):
     # the OS splash and the actual TV menu, even while parsing embedded assets.
     text = replace_part(text, '<section id="file-preview"', '<div id="frame">', '')
     text = change(text, "$('#file-preview')?.remove();", "")
-    text = change(text, '<meta name="theme-color" content="#090c13"><title>ZOCKO</title>',
+    text = change(text, '<meta name="theme-color" content="#090c13"><title>GALAXIO</title>',
                   """<meta name="theme-color" content="#070b13"><meta name="color-scheme" content="dark">
-<title>ZOCKO · Start</title>
+<title>GALAXIO · Start</title>
 <style>html{background:#070b13;color-scheme:dark}html:not([data-menu-ready]) body{visibility:hidden}</style>""")
     text = change(text, " if(previewsPaused)return;\n updates.poll();",
                   """ if(previewsPaused&&document.documentElement.hasAttribute('data-menu-ready'))return;
  osShowMenu();
  updates.poll();""")
     text = change(text, "const image=false; // replaced only in the OS staging copy",
-                  "const image=true; // ZOCKO OS")
+                  "const image=true; // GALAXIO OS")
     text = change(text, "  jet:'<path", '  download:\'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>\',\n  jet:\'<path')
     text = change(text, '<time></time>', '''<time></time>
 <button id="os-power" data-action="os:power" aria-label="Neu starten oder ausschalten" title="Neu starten oder ausschalten" aria-haspopup="dialog">
@@ -465,12 +465,12 @@ def frontend(text):
    if(e.target.matches('.apc-fields input')){""")
     text = replace_part(text, """return '<div class="section"><h2>System</h2>""", "\n}\nfunction buttons()",
                         "return osSystem.view(row,'0.12.26');")
-    text = replace_part(text, "case 'console':return dialog('ZOCKO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu ZOCKO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du ZOCKO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
+    text = replace_part(text, "case 'console':return dialog('GALAXIO als Linux-Sitzung'", "\n }\n}", """case 'console':return dialog('Zurück zu GALAXIO','Im Cloud-Spiel hältst du für die Maus Share + Options oder View + Menü 1,2 Sekunden zusammen und lässt los. Für die Tastatur im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. Im Webmodus reicht Share oder Select. R3 wechselt ins Spiel. L1 und R1 wechseln das Feld, Start bestätigt. Mit Home oder PS kommst du zurück. Wähle unten „Weiterspielen“ oder öffne System → Spiele → Laufendes Spiel zum Beenden. Mit Super + Z (Windows-Taste + Z) holst du GALAXIO auch aus Spielen in den Vordergrund. Alt + Tab wechselt zwischen offenen Fenstern. Mit Alt + F4 schließt du das aktive Fenster. Speichere zuerst deinen Spielstand.');
   case 'leave':return osPower();""")
     # Keep the built-in games, SD card tools and web routes. Desktop-only
     # installers and package upgrade actions don't apply to a boot image.
-    text = change(text, "linux:'Linux'})[host]", "linux:'ZOCKO OS'})[host]")
-    text = change(text, "host()==='linux'?'Linux':'Vorschau'", "host()==='linux'?'ZOCKO OS':'Vorschau'")
+    text = change(text, "linux:'Linux'})[host]", "linux:'GALAXIO OS'})[host]")
+    text = change(text, "host()==='linux'?'Linux':'Vorschau'", "host()==='linux'?'GALAXIO OS':'Vorschau'")
     text = change(text, "function poll(){\n   if(host()!=='browser'", "function poll(){\n   if(host()==='android'")
     text = change(text, "Die Spiele laufen beim Anbieter. Öffne den Dienst und prüfe Spiel, Gerät und Tarif.",
                   "Tastatur im Feld · View + Y oder Share + Dreieck 0,8 s halten und loslassen. Maus · Share + Options oder View + Menü 1,2 s halten. R3 zum Spiel.")
@@ -486,11 +486,11 @@ def frontend(text):
     text = change(text, "btn('games:steam',ico('steam')+'Steam','plain')",
                   "btn('free:hub',ico('steam')+'Steam','plain')")
     text = change(text, "if(a.id==='shop_steam')options.unshift(['book:steam','Steam-Konto']);",
-                  "if(a.id==='shop_steam')options.unshift(['free:hub','Steam in ZOCKO'],['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
+                  "if(a.id==='shop_steam')options.unshift(['free:hub','Steam in GALAXIO'],['free:home','Free-to-Play'],['book:steam','Steam-Konto']);")
     text = change(text, "if(a.id==='app_steam')options.push(['book:steam','Steam-Konto']);",
                   "if(a.id==='app_steam')return run('app_steam');")
     text = change(text, "if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);",
-                  "options.push(['free:title:'+a.steamId,'Spiel in ZOCKO ansehen']);\n     if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);")
+                  "options.push(['free:title:'+a.steamId,'Spiel in GALAXIO ansehen']);\n     if(steamReady)options.push(['book:install:'+a.id,'Über Steam installieren']);")
     text = change(text, " if(recommended||tab===0||tab===1&&filter!==5&&a.localId){",
                   """ if(tab===1&&filter===6&&a.localId?.startsWith('steam:'))return book.start(a);
  if(recommended||tab===0||tab===1&&filter!==5&&a.localId){""")
@@ -503,20 +503,20 @@ def frontend(text):
     text = change(text, "const pc=host()==='linux'&&hub().profile().arch==='x86_64';",
                   "const pc=host()==='linux'&&(hub().profile().arch==='x86_64'||hub().profile().steamArm);")
     text = change(text, "options.push(['book:store:'+a.id,'Preis bei Steam']);",
-                  "options.push(['free:title:'+a.steamId,'Spiel in ZOCKO ansehen'],['book:store:'+a.id,'Preis im Webshop']);")
+                  "options.push(['free:title:'+a.steamId,'Spiel in GALAXIO ansehen'],['book:store:'+a.id,'Preis im Webshop']);")
     text = change(text, "btn('retro:tab:4','Game Center','link')+'<span class=\"store-context",
                   "btn('free:home','Free-to-Play','link')+btn('retro:tab:4','Game Center','link')+'<span class=\"store-context")
     text = text.replace("'pc:open'", "'deck:status'").replace("'Linux-PC einrichten'", "'Steam einrichten'")
     text = text.replace("'PC einrichten'", "'Steam und Proton'").replace("' PC einrichten'", "' Steam und Proton'")
     text = text.replace("if(!steamReady)options.push(['hub:details:app_steam','Steam einrichten']);", "")
-    text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit ZOCKO einrichten']);", "")
-    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. Im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt ZOCKO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
+    text = text.replace("if(!native(a)&&a.id!=='xboxremote'&&profile().os==='linux'&&profile().arch==='x86_64')options.unshift(['pc:remote:'+a.id,'Mit GALAXIO einrichten']);", "")
+    text = text.replace("In der Android-Cloudansicht führt L1 + R1 + Start oder F10 direkt zurück.", "Cloud-Spiele starten im Vollbild. Für die Anmeldung Share + Options oder View + Menü 1,2 Sekunden halten und loslassen. Im Textfeld View + Y oder Share + Dreieck 0,8 Sekunden halten und loslassen. R3 wechselt zurück ins Spiel. PS / Home oder Super + Z holt GALAXIO zurück. Alt + F4 schließt das aktive Cloud-Fenster.")
     text = text.replace("Cloud-Angebote nutzen unter Android die integrierte Webansicht.", "Cloud-Spiele starten im Vollbild. Für die Web-Leiste Share + Options oder View + Menü 1,2 Sekunden halten und loslassen.")
     text = text.replace("Für PS4 oder PS5 unter Linux unterstützt chiaki-ng die automatische Verbindung.", "Je nach Dienst ist ein zusätzlicher Client erforderlich.")
-    text = text.replace("ZOCKO speichert keine Passwörter und liest keine Käufe aus.", "ZOCKO liest weder deine Kontopasswörter noch deine Käufe aus.")
-    text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in ZOCKO OS.")
+    text = text.replace("GALAXIO speichert keine Passwörter und liest keine Käufe aus.", "GALAXIO liest weder deine Kontopasswörter noch deine Käufe aus.")
+    text = text.replace("PC-Lizenz. Prüfe vor dem Kauf die Anforderungen für dein Gerät.", "PC-Lizenz. Der Kauf im Shop installiert dieses Spiel nicht in GALAXIO OS.")
     text = text.replace("Mit Super + Z (Windows-Taste + Z)", "Drücke am unterstützten Gamepad kurz Guide, PS oder Home. Mit L1 + R1 + Start oder Super + Z (Windows-Taste + Z)")
-    text = text.replace("Super + Z holt ZOCKO zurück.", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z holt ZOCKO zurück.")
+    text = text.replace("Super + Z holt GALAXIO zurück.", "L1 + R1 + Start am unterstützten Gamepad oder Super + Z holt GALAXIO zurück.")
     # Combine the writable home library and the read-only boot partition.
     text = replace_part(text, "function showSD(){", "function trackSD(){", """function showSD(){
  sdPopup=true;
@@ -588,8 +588,8 @@ function showStarter(){showSD()}
  }catch{}
 });
 setInterval(()=>{if(osFocused())clock()},20000);""")
-    text = change(text, '<strong>Webbrowser</strong><small>', '<strong>ZOCKO Web</strong><small>')
-    text = change(text, "dialog('Webbrowser',note,", "dialog('ZOCKO Web',note,")
+    text = change(text, '<strong>Webbrowser</strong><small>', '<strong>GALAXIO Web</strong><small>')
+    text = change(text, "dialog('Webbrowser',note,", "dialog('GALAXIO Web',note,")
     text = change(text, "['browser:open','Öffnen'],['browser:save'",
                   "['browser:open','Öffnen'],['browser:resume','Weiter surfen'],['os:downloads','Downloads'],['browser:save'")
     text = change(text, "box.addEventListener('input',()=>error(''));", """box.addEventListener('input',()=>error(''));
@@ -720,7 +720,7 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
    for(const table of ['data','titles','states'])s(table).delete(id);
    s('states').delete([id,'previous']);""", """const forget=id=>transaction(['titles','data'],'readwrite',s=>{
    for(const table of ['data','titles'])s(table).delete(id);""")
-    text = change(text, "return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr ZOCKO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.'",
+    text = change(text, "return dialog('Eintrag entfernen?',arg.startsWith('cart:')?'Die interne Kopie und ihr GALAXIO-Spielstand werden gelöscht. Die Originaldatei bleibt erhalten.'",
                   "return dialog('Spiel löschen?',arg.startsWith('cart:')?'Die interne Kopie von „'+(a?.name||'Spiel')+'“ wird gelöscht. Spielstand und Originaldatei bleiben erhalten.'")
     # Keep all native app entry points (including library, favourites and setup)
     # inside the controller-driven OS until the user expressly starts a session.
@@ -743,12 +743,12 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
     text = change(text, "Öffne Moonlight und wähle den PC aus. Falls er fehlt, füge ihn über seine lokale IP-Adresse hinzu.",
                   "Wähle Gaming-PC. Trage unter IPv4 im Heimnetz die Adresse des PCs ein und drücke „PC koppeln“.")
     text = change(text, "Gib die angezeigte PIN in Sunshine auf dem PC ein. Wähle danach ein Spiel oder den Desktop in Moonlight.",
-                  "Gib die PIN aus Moonlight in Sunshine auf dem PC ein. Wähle danach in ZOCKO unter Programm den Desktop oder gib den exakten Spielenamen aus Sunshine ein.")
+                  "Gib die PIN aus Moonlight in Sunshine auf dem PC ein. Wähle danach in GALAXIO unter Programm den Desktop oder gib den exakten Spielenamen aus Sunshine ein.")
     text = change(text, "Teste zunächst 720p bei 60 Bildern pro Sekunde.", "Teste am Pi zuerst 720p mit 30 Bildern pro Sekunde.")
     text = change(text, "Wähle deine Xbox aus. Schließe für Spiele einen kompatiblen Controller an.",
                   "Stick bewegt den Zeiger, A/Kreuz klickt. View/Share öffnet die Tastatur. L1/R1 wechselt das Feld. Wähle deine Xbox. Bei laufendem Video geht die Steuerung ans Spiel.")
     text = change(text, "Die Sitzung läuft beim Anbieter. Die Unterstützung hängt von Browser und Gerät ab.",
-                  "Bei Bedarf View + Menü oder Share + Options 1,2 Sekunden halten, um zwischen Web und Spiel zu wechseln. Home führt zu ZOCKO.")
+                  "Bei Bedarf View + Menü oder Share + Options 1,2 Sekunden halten, um zwischen Web und Spiel zu wechseln. Home führt zu GALAXIO.")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
                   """if(preferred?.armEngine||['retroarch','ppsspp','dolphin','mednafen'].includes(preferred?.id))
    options.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
@@ -885,12 +885,14 @@ const read=(key,d)=>""")
     text = change(text, "if(osInputs.back())return;", "if(osInputs.back()||premium.back())return;")
     text = change(text, "if(osInputs.move(key)||osSystem.move(key))return;",
                   "if(osInputs.move(key)||osSystem.move(key)||premium.move(key))return;")
+    text = change(text, """ico('pad')+'<span>Spieler 1</span>""",
+                  """ico('pad')+'<span>'+esc(premiumProfiles.name(premiumSlot||1))+'</span>""")
     text = change(text, "if(action.startsWith('session:'))", """if(action.startsWith('premium:'))return premium.action(action.slice(8));
  if(action.startsWith('pstats:'))return premium.stats(action.slice(7));
  if(action.startsWith('session:'))""")
     text = change(text, "transfers.boot();osSessions.refresh();",
                   "transfers.boot();osSessions.refresh();premium.boot();")
-    text = change(text, "<h2>Retro Store</h2>", """<h2>ZOCKO Store</h2>'+btn('localstore:free','Kostenlose Spiele','zs-free')+btn('localstore:premium','Premium-Spiele','zs-premium')+btn('premium:home',ico('star')+' Premium','zp-entry')+'""")
+    text = change(text, "<h2>Retro Store</h2>", """<h2>GALAXIO Store</h2>'+btn('localstore:free','Kostenlose Spiele','zs-free')+btn('localstore:premium','Premium-Spiele','zs-premium')+btn('premium:home',ico('star')+' Premium','zp-entry')+'""")
     text = change(text, ":'Spiel auswählen')+'</div>'+",
                   ":streams().player()||'Spiel auswählen')+'</div>'+")
     text = change(text, "window.ZConsole({streams:()=>osStreams,", """window.ZConsole({streams:()=>({
@@ -987,7 +989,7 @@ def install(target):
             else:
                 app["info"] = "Öffne Remote → PlayStation, wähle deine Konsole und gib PSN-Name und Kopplungs-PIN ein."
             page = change(page, before, encode(app))
-    # These are optional native installations in ZOCKO OS only. Keep the
+    # These are optional native installations in GALAXIO OS only. Keep the
     # personal and SD library allowlists identical to the UI catalogue.
     consoles = [dict(id=key, name=name, group="Microsoft", ext=["iso"], cores=[], emulators=[app])
                 for key, name, app in (("xbox", "Xbox", "xemu"), ("xbox360", "Xbox 360", "xenia"))]

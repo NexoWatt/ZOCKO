@@ -18,7 +18,7 @@ until su-exec zocko xdpyinfo >/dev/null 2>&1; do
   fi
   sleep .15
 done
-echo 'ZOCKO OS - X11 ready'
+echo 'GALAXIO OS - X11 ready'
 unset MESA_SHADER_CACHE_DIR
 export HOME=/home/zocko USER=zocko LOGNAME=zocko XDG_RUNTIME_DIR=/run/user/1000 XDG_SESSION_TYPE=x11
 # Keep Qt settings and paired hosts on the persistent user partition, including after OTA.

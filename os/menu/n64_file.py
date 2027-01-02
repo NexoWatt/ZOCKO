@@ -23,7 +23,7 @@ RUNTIME = Path("/run/user/1000")
 MAGIC = {b"\x80\x37\x12\x40": "z64", b"\x37\x80\x40\x12": "v64", b"\x40\x12\x37\x80": "n64"}
 RAW = {".z64", ".v64", ".n64"}
 BAD_ZIP = "Archiv nicht lesbar oder mehrdeutig. Bitte eine einzelne .z64-, .v64- oder .n64-Datei am PC entpacken und nach ROMs/n64 kopieren."
-NO_RUNTIME = "Der private N64-Arbeitsspeicher ist nicht verfügbar. Bitte ZOCKO neu starten."
+NO_RUNTIME = "Der private N64-Arbeitsspeicher ist nicht verfügbar. Bitte GALAXIO neu starten."
 CHANGED = "Die N64-Datei hat sich geändert. Bitte den Download oder Kopiervorgang abschließen."
 
 # Product code, region, Mupen64Plus INI CRC1/CRC2, whole-image CRC32.
