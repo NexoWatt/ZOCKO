@@ -4,13 +4,13 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.53 (Beta)
+## Neu in [ZOCKO OS 0.12.53 (Beta)](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53)
 
 **PS4-Controller am Raspberry Pi 5** · Wenn „Wireless Controller“ verbunden ist, wartet ZOCKO auf die Spieleingabe. Die Modelle 054C:09CC und 054C:05C4 bekommen mehr Zeit für den Verbindungsaufbau. Bei einem blockierten Eingabekanal kann ZOCKO die Verbindung einmal pro Systemstart gezielt neu aufbauen. Die gespeicherte Kopplung bleibt erhalten.
 
 **So prüfst du die Verbindung** · Drücke am bereits gekoppelten Controller kurz **PS**. Öffne **System → Geräte → Controller & Bluetooth → Spielerplätze**. Sobald die Spielernummer erscheint, prüfe das Steuerkreuz und die Kreuz-Taste. Wenn das Pad weiter wartet, zeigt das Menü den letzten Verbindungsstatus. [Hilfe für PS4-Controller](os/README.md#spielerplätze)
 
-**Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Bluetooth-Automatik auf dem PC bleibt unverändert. [Alle Änderungen in 0.12.53](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53)
+**Update** · Wähle **System → Konsole → Softwareupdate → Kanal · Beta → Jetzt prüfen**. Die Bluetooth-Automatik auf dem PC bleibt unverändert. [Hilfe zur Wiederverbindung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
 
 **Hardware Manager** · Unter **System → Konsole → Hardware Manager** siehst du die Treiber für Grafik, Ton, Netzwerk, Bluetooth und USB. [Anzeige, automatische Spielprofile und HDMI-Ton am AK1](os/HARDWARE-MANAGER.md)
 
@@ -44,7 +44,7 @@ ZOCKO OS bleibt Open Source. Für Kipu & Taro gelten eigene Nutzungsbedingungen.
 
 **Bei der Neuinstallation gehen alle Partitionen und Daten auf dem gewählten internen Laufwerk verloren.** Sichere deine Daten vorher extern, prüfe die Sicherung und trenne die Sicherungsplatte. Die Neuinstallation ersetzt keine sichere Datenlöschung.
 
-Wähle das interne Laufwerk über seine Nummer. Bestätige die Sicherung mit `Ja`. Prüfe das Laufwerk erneut. Erst das zweite `Ja` startet die Neuinstallation. Bei beiden Fragen brichst du mit leerer Eingabe oder `Nein` ab. Nach erfolgreicher Installation drücke zum Ausschalten `Enter`. Ziehe den Stick erst danach ab. Für spätere Updates nutze **System → Softwareupdate**.
+Wähle das interne Laufwerk über seine Nummer. Bestätige die Sicherung mit `Ja`. Prüfe das Laufwerk erneut. Erst das zweite `Ja` startet die Neuinstallation. Bei beiden Fragen brichst du mit leerer Eingabe oder `Nein` ab. Nach erfolgreicher Installation drücke zum Ausschalten `Enter`. Ziehe den Stick erst danach ab. Für spätere Updates nutze **System → Konsole → Softwareupdate**.
 
 ### Weitere Abbilder
 
@@ -62,8 +62,8 @@ Wähle das interne Laufwerk über seine Nummer. Bestätige die Sicherung mit `Ja
 
 ## ZOCKO OS aktualisieren
 
-- **Online** – Öffne **System → Softwareupdate**, stelle den Kanal auf **Beta** und wähle **Jetzt prüfen**. Installiere die angebotene Version und wähle **Neustart zum Testen**.
-- **Per USB** – Kopiere [Update-ZIP und Signatur](https://nexowatt.github.io/ZOCKO/#usb) unverändert ins Hauptverzeichnis eines separaten FAT32- oder exFAT-Sticks. Wähle **System → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen** und bestätige die Installation. Sobald **Update bereit** erscheint, entferne den Update-Stick und wähle **Neustart zum Testen**.
+- **Online** – Öffne **System → Konsole → Softwareupdate**, stelle den Kanal auf **Beta** und wähle **Jetzt prüfen**. Installiere die angebotene Version und wähle **Neustart zum Testen**.
+- **Per USB** – Kopiere [Update-ZIP und Signatur](https://nexowatt.github.io/ZOCKO/#usb) unverändert ins Hauptverzeichnis eines separaten FAT32- oder exFAT-Sticks. Wähle **System → Konsole → Softwareupdate → Update vom USB-Stick → USB-Stick prüfen** und bestätige die Installation. Sobald **Update bereit** erscheint, entferne den Update-Stick und wähle **Neustart zum Testen**.
 
 ## ZOCKO Mobile und Desktop installieren
 

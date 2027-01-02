@@ -38,7 +38,6 @@ jobs:
           stat -c 'AK1_BYTES=%s' "$file"
           sha256sum "$file"
       - name: Nur eine vorab geprüfte ISO zur Signierung weitergeben
-        if: github.ref == 'refs/heads/main'
         run: python3 -I -B packaging-tools/ak1/promote.py check
       - id: iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
