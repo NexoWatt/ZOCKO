@@ -1,0 +1,18 @@
+name: ZOCKO · Konsole und Installation
+on:
+  push:
+    branches: [test/konsole-0.12.50]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files '.github/workflows/**' 'os/**' 'packaging-tools/**' 'docs/*' | grep -E 'iso|ak1|installer|workflow|game|usb|audio|cloud|hdmi|diagn|update|class|player|video|drivers|xbox|login|report|error|log|benchmark|release|bluetooth|html$'
+          git ls-files -s | awk '$1=="100755" {print "EXEC",$4}' | grep -E '^(EXEC )(os/|packaging-tools/)' | head -90
+          git grep -ln '0\.12\.45' | head -60
