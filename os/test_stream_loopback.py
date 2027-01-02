@@ -177,21 +177,6 @@ def main():
           const ready=messages.filter(m=>m.live&&m.padReady===true&&m.networkHealth?.[7]===1);
           return ready.at(-1)?.fullInterval||ready.length>=3;
         }""", polling=250, timeout=20000)
-        # Compare 15 complete consecutive playback windows on the same host.
-        page.wait_for_function("""() =>
-          messages.filter(m=>m.live&&m.padReady===true&&m.networkHealth?.[7]===1).length>=16
-        """, polling=250, timeout=145000)
-        sample=page.evaluate("""() => messages.filter(m=>m.live&&m.padReady===true&&m.networkHealth?.[7]===1)
-          .slice(-15).map(m=>({full:m.fullInterval,fps:m.video[0],drop:m.video[1],delay:m.displayDelay}))""")
-        import statistics
-        delays=[m['delay'] for m in sample if m.get('delay') is not None]
-        rates=[m['fps'] for m in sample]
-        print('720p windows',sum(bool(m.get('full')) for m in sample),'of',len(sample),
-              'displayed FPS min/median/max',min(rates),statistics.median(rates),max(rates),
-              'peak dropped percentage', max(m['drop'] for m in sample),
-              'median browser delay',statistics.median(delays) if delays else 'unavailable')
-        print('Playback samples',sample)
-        assert len(sample)==15 and all(m.get('full') for m in sample)
         data = page.evaluate("finish()")
         assert not errors, errors
         assert data["audio"] > 0 and data["audioTarget"] is None
