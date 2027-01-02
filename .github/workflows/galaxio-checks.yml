@@ -1,0 +1,40 @@
+name: GALAXIO OS · Kompatibilität
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'design/**'
+      - 'os/**'
+      - 'main.js'
+      - 'build.py'
+      - 'linux/**'
+      - 'docs/**'
+      - 'tests/**'
+      - '.github/workflows/galaxio-checks.yml'
+permissions:
+  contents: read
+concurrency:
+  group: galaxio-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [test, test-ui, test-java]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Browser für die Menütests
+        if: matrix.suite == 'test-ui'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/galaxio-venv"
+          source "$RUNNER_TEMP/galaxio-venv/bin/activate"
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Tests ohne Freigabeschlüssel
+        run: make -k ${{ matrix.suite }}
