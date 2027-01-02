@@ -463,7 +463,7 @@ progress{accent-color:#73e5d1;width:100%;margin-top:18px}#state,li{overflow-wrap
 ul{padding:0;list-style:none}li{padding:8px 0;border-bottom:1px solid #344757}
 footer{padding:16px 3px;color:#aabed2;font-size:14px}
 </style></head>
-<body><main><header><b>ZOCKO</b><span>Heimnetz</span></header>
+<body><main><header><b>GALAXIO</b><span>Heimnetz</span></header>
 <section><h1>Spiele übertragen</h1>
 <form id="pair">
 <p>Öffne in GALAXIO den Empfang und gib den Code vom Bildschirm ein.</p>

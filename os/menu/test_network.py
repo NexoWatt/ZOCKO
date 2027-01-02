@@ -30,7 +30,10 @@ class NetworkTests(unittest.TestCase):
         dock = "enx00aabbccdd22"
         config = configparser.ConfigParser()
         stage = (Path(__file__).parents[1]/"stage.py").read_text()
-        config.read_string(stage.split("NetworkManager.conf','''",1)[1].split("'''",1)[0])
+        template = stage.split("NetworkManager.conf',f'''",1)[1].split("'''",1)[0]
+        for project in ("ZOCKO", "GALAXIO"):
+            config.read_string(template.format(pages_project=project))
+            self.assertEqual(config["connectivity"]["uri"], f"https://nexowatt.github.io/{project}/net.txt")
         lan, wifi = config["connection-zocko-lan"], config["connection-zocko-wifi"]
         self.assertEqual((lan["match-device"],wifi["match-device"]),("type:ethernet","type:wifi"))
         self.assertFalse(config.getboolean("connectivity","enabled"))

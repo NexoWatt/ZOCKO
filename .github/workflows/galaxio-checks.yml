@@ -50,6 +50,12 @@ jobs:
               fi ;;
             ui-*)
               make ui
+              if [[ "$SUITE" == ui-extra ]]; then
+                export ZOCKO_CHROMIUM="$(python3 -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+                python3 -B os/test_web_keyboard.py -v
+                python3 -B os/menu/test_rom_share.py -v
+                unset ZOCKO_CHROMIUM
+              fi
               case "$SUITE" in
                 ui-library) section=1 ;;
                 ui-system) section=2 ;;
@@ -87,3 +93,95 @@ jobs:
           path: ${{ runner.temp }}/galaxio-preview/galaxio-*.jpg
           if-no-files-found: warn
           retention-days: 7
+  display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: X11 und Openbox für die isolierte Sitzung installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils openbox libxres1 libxcb-res0 libxtst6 python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-dejavu-core mtools zstd e2fsprogs dosfstools libegl1 libgles2 libgl1-mesa-dri clang-19 lld-19
+      - name: Tastatur, Fensterwechsel, Home und Anzeige testen
+        run: |
+          #!/bin/bash
+          # Run from the repository root with the system Python, GTK3 and PyGObject.
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          export HOME=$tmp XDG_RUNTIME_DIR=$tmp/run
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export ZOCKO_TEST_XVFB=1 GDK_BACKEND=x11 NO_AT_BRIDGE=1
+          xvfb-run -a -e /dev/stderr -s "-screen 0 1280x720x24 -nolisten tcp" bash -eu <<'INNER'
+          openbox --config-file "$PWD/linux/console/openbox.xml" &
+          wm=$!
+          trap 'kill "$wm" || true; wait "$wm" || true' EXIT
+          for n in {1..100}; do
+           if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; then break; fi
+           sleep 0.05
+          done
+          xprop -root _NET_SUPPORTING_WM_CHECK | grep 'window id'
+          cd os
+          # A separate GTK process per handoff test keeps the root wallpaper clean.
+          for test in \
+           test_start_cover.Handoff.test_game_pixels_and_focus_across_two_setup_windows \
+           test_start_cover.Handoff.test_boot_pixels_and_focus \
+           test_browser_commands.DisplayTest \
+           test_browser_input.DisplayTest \
+           test_pad.HomeWindowTests.test_openbox_fullscreen_popup_and_minimized_console \
+           test_zge_overlay.Meter.test_overlay_no_focus_theft_no_pointer_grab
+          do
+           /usr/bin/python3 -B -m unittest -v "$test"
+          done
+          INNER
+      - name: Softwaregrafik, Pi-Compiler und Image-Werkzeuge
+        run: |
+          command -v clang-19
+          command -v ld.lld-19
+          ZOCKO_TEST_EGL=1 python3 -B os/menu/test_pc_3d.py -v
+          python3 -B os/zge/egl/test_egl.py -v
+          python3 -B os/extra-cores/test_prepare_image.py -v
+      - name: Große virtuelle SD-Karte testen
+        run: ZOCKO_CARD_FULL=1 python3 -B os/card/test_prepare.py -v
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Kipu und Taro 1.6.0 und 1.7.0 auf ARM64 und x86-64 prüfen
+        run: |
+          export KIPU_PACKAGES="$RUNNER_TEMP/kipu"
+          export KIPU_LEGACY="$RUNNER_TEMP/legacy"
+          mkdir "$KIPU_PACKAGES" "$KIPU_LEGACY"
+          python3 -B - <<'PY'
+          import hashlib, http.client, os, shutil, sys, time
+          from pathlib import Path
+          sys.path.insert(0, "os/menu")
+          import zocko_games as store
+          for revision, folder, pkgs in (
+              (store.DISTRIBUTION_REV, "KIPU_PACKAGES", store.PACKAGES.values()),
+              ("4f5215eb5461a98b7e2853cfd66040096e45555a", "KIPU_LEGACY",
+               [store.Package(f"Kipu-und-Taro-1.6.0-{label}.zip", size, store.PREVIOUS_SHA[arch])
+                for arch, label, size in (("x86_64", "x86_64", 79748449), ("aarch64", "ARM64", 77341184))])
+          ):
+              store.DISTRIBUTION_REV = revision
+              for pkg in pkgs:
+                  target = Path(os.environ[folder])/pkg.name
+                  print(pkg.name, flush=True)
+                  for attempt in range(3):
+                      try:
+                          with store._cloud(pkg) as src, target.open("wb") as out:
+                              shutil.copyfileobj(src, out)
+                          break
+                      except (store.InvalidPackage, OSError, http.client.HTTPException):
+                          if attempt == 2:
+                              raise
+                          time.sleep(3)
+                  with target.open("rb") as src:
+                      assert target.stat().st_size == pkg.size and hashlib.file_digest(src, "sha256").hexdigest() == pkg.sha
+          PY
+          python3 -B os/menu/check_kipu_install.py -v
