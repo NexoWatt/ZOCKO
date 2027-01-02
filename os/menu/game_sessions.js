@@ -2,7 +2,44 @@
 const osSessions=(()=>{
  let active=null, parked=null, busy=false, loading=false, generation=0, starting=false, recheck;
  let away=false, running=[], picked=null;
- window.addEventListener('blur',()=>{away=true});
+ let discovery, returnCheck, probeIndex=0, lastScan=-Infinity;
+ const delays=[180,450,1000,2200,4000,6000];
+ window.addEventListener('blur',()=>{away=true;clearTimeout(discovery)});
+ // X11 may return focus before Chromium finishes mapping its window. Do not
+ // treat the launch token, a remembered page or a video as a live session.
+ // Stop after the startup window; no idle desktop polling or hidden scans.
+ function discover(returnPage=null){
+   clearTimeout(discovery);
+   if(probeIndex>=delays.length||parked)return;
+   discovery=setTimeout(async()=>{
+     if(host!=='linux'||!osFocused()||parked||busy)return;
+     // On a delayed Home transition, return to the dashboard if the user
+     // has not already navigated elsewhere. Never move focus on launch.
+     const ok=await refresh(returnPage===tab&&probeIndex<=3&&modal.hidden);
+     if(ok&&active){
+       if(active.kind==='stream'&&tab===0)osStreams.refresh();
+     }else discover(returnPage);
+   },delays[probeIndex++]);
+ }
+ function cloudStarted(id){
+   if(typeof id!=='string'||!id.startsWith('screen:'))return;
+   osStreams.clearLive();
+   probeIndex=0;discover();
+ }
+ function homeEntered(){
+   if(host!=='linux'||tab!==0||pcOpen||!osFocused()||busy||parked||pending||
+      performance.now()-lastScan<350)return;
+   refresh();
+ }
+ // The normal focus route checks for a requested web/Steam dialog first.
+ // Recover even when that request fails or X11 only reported visibility.
+ window.addEventListener('focus',()=>{
+   clearTimeout(returnCheck);
+   returnCheck=setTimeout(()=>{if(away&&osFocused()&&!busy&&!parked)refresh(true)},650);
+ });
+ document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden&&osFocused()&&!busy&&!parked&&tab===0)homeEntered();
+ });
  const selected=()=>parked||active;
  const waiting=s=>s.starting&&s.kind==='stream'&&s.game.startsWith('screen:');
  const endLabel=s=>s.popup?'Fenster schließen':waiting(s)?'Start freigeben':s.kind==='stream'||s.kind==='remote'?'Verbindung beenden':'Spiel beenden';
@@ -10,34 +47,40 @@ const osSessions=(()=>{
  let pending=null;
  const item=s=>get(s.game)||get(s.game.replace(/^screen:/,''))||
     (s.game.startsWith('steam:')&&all().find(a=>a.localId===s.game));
- const label=s=>s.name||osStreams.liveTitle(s.game)||item(s)?.name||
-    ({chiaki:'PlayStation',moonlight:'Gaming-PC','screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game])||
-    ({stream:'Cloud-Spiel',remote:'Remote Play'}[s.kind])||'Lokales Spiel';
+ const provider=s=>({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus',
+   'screen:geforcenow':'GeForce NOW','screen:boosteroid':'Boosteroid','screen:shadow':'Shadow','screen:antstream':'Antstream'}[s.game]||'Cloud-Gaming');
+ const label=s=>s.kind==='stream'?
+   (!s.starting&&!s.popup&&!s.windowMissing&&osStreams.liveTitle(s.game)||provider(s)):
+   s.name||item(s)?.name||({chiaki:'PlayStation',moonlight:'Gaming-PC'}[s.game])||
+   (s.kind==='remote'?'Remote Play':'Lokales Spiel');
  function describe(s){
    const a=item(s), stream=s.kind==='stream', remote=s.kind==='remote';
-   const platform=stream?({'screen:xbox':'Xbox Cloud','screen:luna':'Amazon Luna','screen:luna-compat':'Luna · Kompatibilitätsmodus'}[s.game]||'Cloud-Gaming'):
+   const platform=stream?provider(s):
      remote?'Remote Play':s.game.startsWith('steam:')?'Steam':system(a?.system)?.name||'Lokal';
+   const stopBrowser=stream&&s.background&&s.windowMissing&&s.canStop===true;
    return {item:a,title:label(s),platform:s===parked?platform+' · Pausiert':platform,
      status:s.starting?'Spiel startet':s.background?'Cloud-Browser läuft noch':s.closing?'Beenden prüfen':s.popup?'Zusatzfenster offen':'Aktive Sitzung',
      play:s.starting||s.windowMissing?'session:show':'session:play:'+s.id, primary:s.starting||s.windowMissing?'Aktualisieren':s.popup?'Zum Fenster':'Weiterspielen',
-     stop:canEnd(s)&&'session:ask:'+s.id,secondary:endLabel(s)};
+     stop:stopBrowser?'session:stopAsk:'+s.id:canEnd(s)&&'session:ask:'+s.id,
+     secondary:stopBrowser?'Browser beenden':endLabel(s)};
  }
  function paint(){
    const mark=document.querySelector('#os-playing'),hub=stage.querySelector('.play-hub'),s=selected();
-   if(!mark)return;
-   mark.hidden=!s||!!hub;
-   if(s)mark.textContent='▶ '+(s.starting?'Spiel startet':s.background?'Cloud-Browser läuft noch':s.closing?'Spiel prüfen':s.popup?'Zusatzfenster':'Weiterspielen')+' · '+label(s);
+   if(mark)mark.hidden=!s||!!hub;
+   if(mark&&s)mark.textContent='▶ '+(s.starting?'Spiel startet':s.background?'Cloud-Browser läuft noch':s.closing?'Spiel prüfen':s.popup?'Zusatzfenster':'Weiterspielen')+' · '+label(s);
+   if(s?.kind==='stream'&&modal.firstChild?.matches('.session-panel')&&modal.firstChild.dataset.session===s.id)
+     modal.querySelector('#modal-title').textContent=label(s);
    if(hub){
      const state=s&&describe(s);
      const key=state&&JSON.stringify([s.id,state.title,state.status,state.platform,state.play,state.stop]);
      if((hub.dataset.session||null)!==key){
        const target=hub.contains(selection)&&selection.dataset.action;
-       if(key)hub.dataset.session=key;else delete hub.dataset.session;
+       if(key){homeScreen.focus(null);hub.dataset.session=key}else delete hub.dataset.session;
        hub.innerHTML=homeScreen.banner(state);
        if(target&&modal.hidden)choose([...hub.querySelectorAll('button')].find(b=>b.dataset.action===target)||preferred(),false);
      }
    }
-   if(mark.hidden&&selection===mark&&modal.hidden)choose(preferred(),false);
+   if(mark?.hidden&&selection===mark&&modal.hidden)choose(preferred(),false);
  }
  const countdown=s=>Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=15?
    'Noch kein Cloud-Fenster. Automatische Freigabe in '+s.remaining+(s.remaining===1?' Sekunde.':' Sekunden.'):
@@ -82,7 +125,7 @@ const osSessions=(()=>{
      ['session:quieter:'+id,'− 10 %'],['session:louder:'+id,'+ 10 %'],['session:mute:'+id,'Ton an/aus']];
    if(id==='internal'&&a)buttons.push(['quality:setmode:'+s.game,'Grafikprofil']);
    else if(s.kind==='local')buttons.push(...window.zockoGames.tuning(a,s.game));
-   else if(s.kind==='stream')buttons.push(['os:audio','Tonausgabe']);
+   else if(s.kind==='stream')buttons.push(['os:audio','Tonausgabe'],['session:ask:'+id,endLabel(s)]);
    buttons.push(['session:show','Zur Sitzung']);
    dialog('Schnellmenü · '+label(s),id==='internal'?'Letzte Messung vor der Pause.':
      'Grafikänderungen gelten beim nächsten Spielstart. FPS erscheinen nur mit Messdaten.',
@@ -108,7 +151,7 @@ const osSessions=(()=>{
  // Share one snapshot. A completed close invalidates any older read.
  function refresh(focus=false,force=false){
    const returning=focus&&away;
-   if(focus){away=false;picked=null}
+   if(focus){away=false;picked=null;clearTimeout(returnCheck)}
    if(!pending||force){
      const read=snapshot();
      pending=read;
@@ -116,6 +159,7 @@ const osSessions=(()=>{
      read.then(done,done);
    }
    return pending.then(ok=>{
+     if(returning&&!parked&&!busy&&(!ok||!active)){probeIndex=0;discover(tab)}
      if(ok&&focus&&selected()&&modal.hidden&&!$('#frame').inert&&document.hasFocus()&&
         !osRollbackPending&&!testing&&!portal.game()&&!document.activeElement?.matches('input,textarea,select')){
        if(tab!==0||pcOpen)changePage(0);
@@ -131,13 +175,15 @@ const osSessions=(()=>{
    let r;
    try{r=await hostAPI('os',{action:'sessions'})}catch{}
    if(gen!==generation)return false;
+   lastScan=performance.now();
    if(!r?.ok||!Array.isArray(r.sessions)){
      if(active)recheck=setTimeout(()=>{if(!busy&&document.hasFocus())refresh()},5000);
      return false;
    }
    running=r.sessions.filter(s=>s&&['local','remote','stream'].includes(s.kind)&&
      typeof s.game==='string'&&/^[a-f0-9]{32}$/.test(s.id));
-   active=running.find(s=>s.id===picked)||running[0]||null;
+   active=running.find(s=>s.id===picked)||running.find(s=>!s.background)||running[0]||null;
+   if(active)clearTimeout(discovery);
    paint();
    if(active&&!parked){
      const fast=active.closing||active.starting;
@@ -170,7 +216,7 @@ const osSessions=(()=>{
    paint();
    s.resume();
  }
- async function action(value){
+ async function action(value,fromHome=false){
    const [cmd,id]=value.split(':');
    if(busy||osRollbackPending)return;
    if(cmd==='show'){
@@ -180,6 +226,7 @@ const osSessions=(()=>{
        if(!modal.hidden&&modal.querySelector('[data-action="session:show"]'))close();
        return show('Kein Spiel geöffnet. Du kannst jetzt ein Spiel starten.');
      }
+     if(fromHome&&s.kind==='stream'&&modal.hidden&&(tab!==0||pcOpen))changePage(0);
      const checked=waiting(s)&&!modal.hidden&&modal.querySelector('[data-action="session:show"]');
      return panel(s,checked?'Gerade geprüft.':'');
    }
@@ -198,7 +245,7 @@ const osSessions=(()=>{
      dialog(s.background?'Cloud-Browser beenden?':'Spielprozess beenden?',label(s)+' · '+
        (s.background?'Nur den zugehörigen Cloud-Browser auf dieser Konsole schließen. Die Partie beim Anbieter kann weiterlaufen.':
        'Das Spiel läuft ohne Fenster weiter. Ungespeicherter Fortschritt kann verloren gehen.'),
-       [['session:show','Abbrechen'],['session:stop:'+id,s.background?'Cloud-Browser beenden':'Prozess beenden']]);
+       [[modal.hidden?'dismiss':'session:show','Abbrechen'],['session:stop:'+id,s.background?'Cloud-Browser beenden':'Prozess beenden']]);
      modal.firstChild.classList.add('local-games');
      return;
    }
@@ -252,7 +299,7 @@ const osSessions=(()=>{
      return panel(parked);
    }
    if(!modal.hidden)return close();
-   return action('show');
+   return action('show',true);
  }
  async function guard(game){
    if(busy||loading||starting)return false;
@@ -279,5 +326,5 @@ const osSessions=(()=>{
      if(!e.repeat)home();
    }
  },true);
- return {action,guard,paint,refresh,home,diaryTitle:label,playing:()=>!!(selected()||busy||loading||starting),setLoading:value=>{starting=value}};
+ return {action,guard,paint,refresh,home,homeEntered,cloudStarted,diaryTitle:label,playing:()=>!!(selected()||busy||loading||starting),setLoading:value=>{starting=value}};
 })();

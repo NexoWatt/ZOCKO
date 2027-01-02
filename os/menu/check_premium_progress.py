@@ -4,7 +4,7 @@ import os
 from playwright.sync_api import sync_playwright
 from check_system import PAGE, URL
 from ui_probe import configure_waits
-from check_premium import PACK
+from check_premium import pad_to, PACK
 
 
 def check(browser):
@@ -48,6 +48,9 @@ def check(browser):
         scope, current = ('#console .pausepanel','.chosen') if pause else ('#popup','.sel')
         locator = '[data-fn="'+key+'"]' if pause else '[data-action="premium:'+key+'"]'
         target = page.locator(scope+' '+locator)
+        if scope == "#popup":
+            pad_to(target)
+            return pad("a")
         target.wait_for()
         assert target.evaluate("""(b,args)=>{
           const list=[...document.querySelectorAll(args[0]+' button')];

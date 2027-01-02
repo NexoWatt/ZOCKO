@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from check_premium import pad_to
 from check_system import PAGE, URL
 from ui_probe import configure_waits
 
@@ -46,6 +47,9 @@ def check(browser):
 
     def choose(selector, scope="#popup", selected=".sel"):
         button = page.locator(scope+" "+selector)
+        if scope == "#popup":
+            pad_to(button)
+            return pad("a")
         button.wait_for()
         step = button.evaluate("""(b,args)=>{
           const all=[...document.querySelectorAll(args[0]+' button')];

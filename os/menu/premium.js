@@ -39,22 +39,13 @@ const premium=(()=>{
    return true;
  }
  function move(key){
-   if(modal.hidden){
-     if(tab!==6||!selection)return false;
-     // Keep the Store shortcut from both the search field and the category row.
-     if(key==='up'&&selection.closest('.store-tools')){
-       const entry=stage.querySelector('.zp-entry');
-       if(entry){choose(entry);return true}
-     }
-     return false;
+   // The Store shortcut is the only override. Dialogs use the same
+   // four-direction navigation as the rest of the launcher.
+   if(modal.hidden&&tab===6&&key==='up'&&selection?.closest('.store-tools')){
+     const entry=stage.querySelector('.zp-entry');
+     if(entry){choose(entry);return true}
    }
-   if(!modal.firstChild?.hasAttribute('data-zp-back'))return false;
-   // Follow DOM order across wrapped rows. Up and down keep spatial navigation.
-   if(key!=='left'&&key!=='right')return false;
-   const list=buttons(), index=list.indexOf(selection);
-   if(index<0)return false;
-   choose(list[index+(key==='left'?-1:1)]||selection);
-   return true;
+   return false;
  }
  function appearance(){
    const el=document.body,t=active()&&themes()[layout.theme];

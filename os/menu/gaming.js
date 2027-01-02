@@ -426,21 +426,26 @@ window.zockoGames=(()=>{
    return list;
  }
  const changes={system:{scope:'system'},cpu:{scope:'cpu'},off:{scope:'off'},
-   normal:{limit:0},cap30:{limit:30},cap60:{limit:60},hide:{meter:false},show:{meter:true},inherit:{meter:null}};
+   automatic:{limit:'auto'},normal:{limit:0},cap30:{limit:30},cap60:{limit:60},hide:{meter:false},show:{meter:true},inherit:{meter:null}};
  function tune(id,change={}){
    if(!canBoost(id))return;
    return request({action:'graphics-play',id,...change},r=>{
      const option=(key,name)=>['games:tune:'+key+':'+id,name];
      const choices=[['system','Gerätestandard'],...(!pc()?[['cpu','Nur CPU']]:[]),['off','Aus']];
      const buttons=choices.map(([key,label])=>option(key,(r.scope===key?'✓ ':'')+'Boost · '+label));
-     if(r.canLimit)buttons.push(option(r.limit===30?'cap60':r.limit===60?'normal':'cap30',
-       'FPS-Limit · '+(r.limit||(r.scope==='off'?'Auto (30)':'Spielvorgabe'))));
+     if(r.canLimit){
+       const next=r.limit===30?'cap60':r.limit===60?'normal':r.limit===0?'automatic':'cap30';
+       const label=r.limit==='auto'?'Automatisch · '+(r.effectiveLimit||'Spielvorgabe'):
+         r.limit||(r.scope==='off'?'Auto (30)':'Spielvorgabe');
+       buttons.push(option(next,'FPS-Limit · '+label));
+     }
      if(r.canMeter)buttons.push(option(r.meter===null?'show':r.meter?'hide':'inherit',
        'FPS im Spiel · '+(r.meter===null?'Standard':r.meter?'Ein':'Aus')));
      if(osSessions.playing())buttons.push(['session:show','Zur Sitzung']);
      if(get(id))buttons.push(['quality:title:'+id,'Zum Spielprofil']);
      buttons.push(done);
      menu(get(id)?.name||'Spiele-Boost','Ab dem nächsten Start. Der globale Spiele-Boost und der Temperaturschutz haben Vorrang.'+
+       (r.limit==='auto'?' Der Hardware Manager prüft Gerät, RAM und Temperatur beim Start.':'')+
        (r.canMeter?' FPS-Anzeige mit kompatiblen Mesa-Treibern.':''),buttons);
    });
  }

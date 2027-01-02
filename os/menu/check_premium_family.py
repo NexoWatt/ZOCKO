@@ -3,7 +3,7 @@ import os
 
 from playwright.sync_api import sync_playwright
 from check_system import PAGE, URL
-from check_premium import PACK
+from check_premium import pad_to, PACK
 
 
 def exercise(browser):
@@ -36,6 +36,9 @@ def exercise(browser):
         scope, selected = ("#console .pausepanel", ".chosen") if pause else ("#popup", ".sel")
         selector = '[data-fn="'+key+'"]' if pause else '[data-action="premium:'+key+'"]'
         target = page.locator(scope+" "+selector)
+        if scope == "#popup":
+            pad_to(target)
+            return pad("a")
         target.wait_for()
         step = target.evaluate("""(b,args)=>{
           const all=[...document.querySelectorAll(args[0]+' button')];

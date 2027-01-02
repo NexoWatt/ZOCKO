@@ -53,6 +53,20 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(data["ereignisse"][0]["ereignis"],"Bluetooth fehlgeschlagen")
         system.assert_not_called()
 
+    def test_diagnostics_export_only_driver_groups_and_reviewed_packages(self):
+        private = "private-serial-123"
+        inventory = dict(packageInventory=True, devices=[
+            dict(kind="Audio", driver="snd_hda_intel", vendor=private, missing=["sof-firmware",private]),
+            dict(kind="Netzwerk", driver=None, count=2, missing=[]),
+            dict(kind=private, driver=None, count=1)])
+        with patch("hardware.request", return_value=dict(hardwareManager=inventory)), \
+                patch("audio_output.request", return_value={}), patch("pc_fan.cpu_rpm", return_value=None):
+            data = report.collect({})
+        self.assertNotIn(private, json.dumps(data))
+        self.assertEqual(data["hardwareManager"],dict(gruppen={"Netzwerk":[2,0],"Audio":[1,1]},
+                          fehlendePakete=["sof-firmware"],paketliste=True))
+        self.assertIn("Treiberpakete fehlen · sof-firmware", data["hinweise"])
+
     def test_bounded_history(self):
         for i in range(50):
             report.observe(["bt-connect","audio-test"][i%2],dict(ok=False))

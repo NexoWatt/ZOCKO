@@ -67,7 +67,26 @@ class StreamTests(unittest.TestCase):
         self.enterContext(patch.object(stream.hardware, "intel_compact", return_value=True))
         self.intel_render = self.enterContext(patch.object(stream.hardware, "intel_render",
                                                            return_value=Path("/dev/dri/renderD129")))
-        self.va = self.enterContext(patch.object(stream.hardware, "intel_h264", return_value=True))
+        self.va = self.enterContext(patch.object(stream.hardware, "va_h264", return_value=True))
+
+    def test_compact_amd_honours_the_measured_decoder_and_explicit_choice(self):
+        self.machine.return_value.machine = "x86_64"
+        self.enterContext(patch("stream_session.PROFILES", stream.cloud_boost.PROFILES))
+        self.enterContext(patch.object(stream.hardware, "intel_compact", return_value=False))
+        self.enterContext(patch.object(stream.hardware, "intel_render", side_effect=AssertionError))
+        node = Path("/dev/dri/renderD129")
+        adapter = self.enterContext(patch.object(stream.hardware, "compact_adapter", return_value=("amdgpu", node)))
+        probe = self.enterContext(patch.object(stream.hardware, "va_h264"))
+        for support in (True, False, None):
+            probe.return_value = support
+            args = stream.tune(self.argv)
+            self.assertIn("--enable-zero-copy", args)
+            self.assertEqual("AcceleratedVideoDecodeLinuxGL" in " ".join(args), support is True)
+            probe.assert_called_with(node, background=True)
+        with patch.dict(os.environ, {"DRI_PRIME":"1"}):
+            self.assertEqual(stream.tune(self.argv), self.argv)
+        adapter.return_value = (None, None)
+        self.assertEqual(stream.tune(self.argv), self.argv)
 
     def test_intel_activation_is_scoped_idempotent_and_respects_decoder_overrides(self):
         self.intel()

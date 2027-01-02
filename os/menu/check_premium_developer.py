@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
+from check_premium import pad_to
 from check_system import PAGE, URL
 import premium_service as service
 
@@ -53,14 +54,7 @@ def check(browser):
     def choose(key):
         target = button(key)
         target.wait_for()
-        assert target.evaluate("""b=>{
-          const all=[...document.querySelectorAll('#popup button')];
-          const start=all.findIndex(el=>el.matches('.sel'));
-          const delta=all.indexOf(b)-start, key=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){padKey(key);padKeyUp(key)}
-          const r=b.getBoundingClientRect();
-          return start>=0&&b.matches('.sel')&&r.top>=-1&&r.bottom<=innerHeight+1;
-        }"""), key
+        pad_to(target)
         pad("a")
 
     def storage_clean():

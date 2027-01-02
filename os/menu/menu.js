@@ -29,7 +29,7 @@ const osShowMenu=(()=>{
  return ()=>{
    const device=hub.profile();
    document.documentElement.toggleAttribute('data-intel-compact',
-     host==='linux'&&device.arch==='x86_64'&&device.intelCompact===true);
+     host==='linux'&&device.arch==='x86_64'&&(device.intelCompact===true||device.compactGPU===true));
    if(started||shown)return;
    started=true;
    document.fonts.ready.then(()=>{if(!shown)frame=requestAnimationFrame(measure)});
@@ -205,6 +205,7 @@ function osAction(cmd){
  if(cmd==='roms'||cmd.startsWith('rom-'))return romImport.action(cmd);
  if(cmd==='share'||cmd.startsWith('share-'))return romShare.action(cmd);
  if(cmd==='hardware')return osSystem.hardware();
+ if(['manager','manager-next','manager-prev'].includes(cmd))return osSystem.manager(cmd);
  if(cmd==='pc-graphics'||cmd==='pc-3d'||cmd.startsWith('pc-3d:'))return osPcGraphics.action(cmd);
  if(cmd==='video-driver'||cmd.startsWith('video-driver:'))return osVideoDriver.action(cmd);
  if(['oc-status','oc-on','oc-off','oc-boost-ask','oc-boost','oc-fixed-ask','oc-fixed'].includes(cmd))return osConsoleClock.action(cmd);

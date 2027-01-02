@@ -390,7 +390,7 @@ const osInputs=(()=>{
     pad?'Vergleiche den Code, falls das Pad ihn anzeigt. Ohne Anzeige nur bestätigen, wenn du dein eigenes Pad gerade zum Koppeln ausgewählt hast.':
     valid?'Stimmt der Code auf beiden Geräten überein?':'Erkennst du dieses Gerät und möchtest es koppeln?';
    return '<section class="bt-question"><h3 dir="auto">'+caption(prompt)+'</h3><p>'+info+
-    (accept?' Zum Bestätigen nach rechts wechseln und A drücken.':'')+'</p>'+
+    (accept?' Zum Bestätigen nach rechts oder unten wechseln und A drücken.':'')+'</p>'+
     (valid?'<strong class="bt-code">'+code+'</strong>':'')+'<div>'+
     button('reject',display?'Abbrechen':'Ablehnen')+
     (accept?button('accept',valid&&!pad?'Code stimmt überein':'Kopplung bestätigen','main'):'')+'</div></section>';
@@ -539,13 +539,9 @@ const osInputs=(()=>{
    }
    if(['enable','scan','usb','stop'].includes(cmd))return request(s,cmd);
  }
- function move(key){
-   if(!current)return false;
-   const choices=buttons(),index=choices.indexOf(selection);
-   const step=['left','up'].includes(key)?-1:1;
-   choose(choices[(index+step+choices.length)%choices.length]);
-   return true;
- }
+ // Use the shared spatial navigator for the two columns, device list and
+ // player grid. The fixed footer must not wrap back to the first control.
+ function move(){return false}
  function back(){
    if(!current)return false;
    if(current.writing)return true;

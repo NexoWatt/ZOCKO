@@ -114,6 +114,41 @@ def _snapshot():
     return outputs, next((out for out in outputs if out["device"] == default), None)
 
 
+def _pc_eld(card, ports):
+    """Confirm one ambiguous HDMI jack using the same ALSA card's ELD.
+
+    An HDA codec may have several pins. Neither a DRM connector number nor an
+    ELD file suffix identifies a PulseAudio port. Never guess between them.
+    """
+    number = str((card.get("properties") or {}).get("alsa.card", ""))
+    if not re.fullmatch(r"[0-9]{1,3}", number):
+        return False
+    possible = [port for key, port in ports.items() if re.fullmatch(r"hdmi-output-[0-9]{1,2}", key)
+                and isinstance(port, dict) and port.get("availability") not in
+                ("no", "not available", "unavailable")]
+    if len(possible) != 1 or possible[0].get("availability") not in ("unknown", "availability unknown"):
+        return False
+    connected = 0
+    for path in (ALSA / ("card" + number)).glob("eld#*"):
+        try:
+            with path.open(encoding="ascii", errors="replace") as stream:
+                parts = (line.strip().split(None, 1) for line in stream.read(8192).splitlines())
+                fields = dict(pair for pair in parts if len(pair) == 2)
+        except OSError:
+            return False
+        if fields.get("monitor_present") == "0":
+            continue
+        if (fields.get("monitor_present") != "1" or fields.get("eld_valid") != "1"
+                or fields.get("connection_type") != "HDMI"):
+            return False
+        if not any(re.fullmatch(r"sad[0-9]+_coding_type", key) and value.endswith(" LPCM")
+                   and re.fullmatch(r"[2-8]", fields.get(key.replace("_coding_type", "_channels"), ""))
+                   for key, value in fields.items()):
+            return False
+        connected += 1
+    return connected == 1
+
+
 def _pc_profiles(outputs):
     """Offer connected PCI HDMI ports even when ALSA currently exposes only analog.
 
@@ -140,6 +175,7 @@ def _pc_profiles(outputs):
                      and isinstance(p, dict) and active in (p.get("profiles") or ())]
         disconnected = (active.startswith("output:hdmi-stereo") and len(old_ports) == 1
                         and old_ports[0].get("availability") in ("no", "not available", "unavailable"))
+        confirmed = _pc_eld(card, ports)
         for port, details in ports.items():
             hdmi = bool(re.fullmatch(r"hdmi-output-[0-9]{1,2}", port))
             analog = port in ("analog-output-speaker", "analog-output-lineout",
@@ -166,7 +202,8 @@ def _pc_profiles(outputs):
                 # Analog speakers and headphones can share one profile.
                 # Leave the port choice inside that profile to PulseAudio.
                 choices[device] = dict(id=_token(device), name=label, hdmi=hdmi,
-                                       available=state in ("available", "yes"), device=device, owner=owner,
+                                       available=state in ("available", "yes") or (hdmi and confirmed),
+                                       device=device, owner=owner,
                                        card=name, old=active, disconnected=disconnected,
                                        profile=profile, port=port if hdmi else None)
     return list(choices.values())
@@ -178,7 +215,9 @@ def _activate(choice, current):
     def unchanged(profile):
         return any(c.get("name") == card and str(c.get("owner_module")) == choice["owner"]
                    and c.get("active_profile") == profile for c in _list("cards"))
-    if not unchanged(old):
+    # Also check that this exact jack is still available. A late HDMI hotplug
+    # can change the port list without changing the owner or the old profile.
+    if choice not in _pc_profiles(()):
         return None
     try:
         _pactl("set-card-profile", card, new)
@@ -216,13 +255,16 @@ def _pc_target(outputs, current, preferred, tried):
         if current and (current["hdmi"] or current["muted"] or not current["volume"]
                         or current["running"] or not current["device"].startswith("alsa_output.pci-")
                         or current["port"] not in ("analog-output-speaker", "analog-output-lineout",
-                                                   "analog-output", None)):
+                                                   "analog-output", "[Out] Speaker", "[Out] Line", None)):
             return current
         candidates = [o for o in outputs + _pc_profiles(outputs) if o["hdmi"] and o["available"]]
-        if len(candidates) == 1 and "old" in candidates[0] and not (
-                candidates[0]["old"].startswith("output:analog-stereo") or
-                (not outputs and (candidates[0]["old"] == "off" or candidates[0]["disconnected"]))):
-            return current
+        if len(candidates) == 1 and "old" in candidates[0]:
+            candidate = candidates[0]
+            if any(o is not current and o["owner"] == candidate["owner"] for o in outputs):
+                return current
+            if not candidate["old"].startswith("output:analog-stereo") and (
+                    (outputs and current is None) or not (candidate["old"] == "off" or candidate["disconnected"])):
+                return current
     if len(candidates) != 1:
         return None
     choice = candidates[0]
@@ -232,6 +274,19 @@ def _pc_target(outputs, current, preferred, tried):
         tried.add(choice["card"])
         return _activate(choice, current)
     return choice
+
+
+def _pc_hint(outputs):
+    for path in DRM.glob("card*-HDMI-A-*/status"):
+        try:
+            if path.read_text().strip() != "connected":
+                continue
+        except OSError:
+            continue
+        if any(o["hdmi"] for o in outputs):
+            return "Für TV-Ton den passenden HDMI-Ausgang wählen und mit „Testton“ prüfen."
+        return "HDMI verbunden, aber kein HDMI-Tonausgang bereit. TV-Eingang prüfen und „Neu suchen“ wählen."
+    return ""
 
 
 def _reply(outputs=(), current=None, *, error="", message=""):
@@ -249,6 +304,8 @@ def _reply(outputs=(), current=None, *, error="", message=""):
                 message = "HDMI ist verbunden, aber kein Tonausgang bereit. Schalte den Fernseher ein und wähle „Neu suchen“."
             else:
                 message = "Kein HDMI-Kabel erkannt. Verbinde den Fernseher und wähle „Neu suchen“."
+    if not error and not current.get("hdmi") and not PI.is_file() and (not current or not message):
+        message = _pc_hint(outputs) or message
     return dict(ok=not error, error=error, message=error or message,
                 outputs=[dict(id=o["id"], name=o["name"], hdmi=o["hdmi"]) for o in outputs],
                 selected=current.get("id", ""), volume=current.get("volume", 0),
@@ -351,6 +408,38 @@ def startup():
         if attempt < 2:
             time.sleep(.25)
     return False
+
+
+def _late_pc_audio():
+    """Recheck the TV after modesetting without delaying the launcher."""
+    tried = set()
+    for delay in (.5, 1, 2, 4, 8):
+        time.sleep(delay)
+        if not _LOCK.acquire(blocking=False):
+            continue
+        try:
+            outputs, current = _snapshot()
+            preferred = _preferred()  # a menu selection during the delay wins
+            if current and (current["running"] or current["muted"] or not current["volume"]):
+                return
+            target = _pc_target(outputs, current, preferred, tried)
+            if target:
+                if target != current and target in outputs:
+                    _pactl("set-default-sink", target["device"])
+                return  # _activate already verified a changed card profile
+        except _FAILURES:
+            pass
+        finally:
+            _LOCK.release()
+
+
+def after_display_change():
+    # The PC launcher may change the HDMI mode after the intro sound. Some
+    # TVs report audio capability only after this second handshake.
+    if os.getuid() != 1000 or os.geteuid() != 1000 or os.uname().machine != "x86_64" or PI.is_file():
+        return
+    with contextlib.suppress(RuntimeError):
+        threading.Thread(target=_late_pc_audio, name="zocko-hdmi", daemon=True).start()
 
 
 def intro(start_at):

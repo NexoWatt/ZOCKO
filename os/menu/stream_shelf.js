@@ -1,7 +1,7 @@
 // Only the OS launcher resolves cloud identifiers into validated destinations.
 const osStreams=(()=>{
  let live={}, recentPages=[], stats={}, busy=false, again=false, played=[], fresh=[], detected=false;
- let times,offset;
+ let times,offset,liveGeneration=0;
  function loadHistory(){
    times=read('playedAt',{});
    if(!times||typeof times!=='object'||Array.isArray(times))times={};
@@ -130,6 +130,10 @@ const osStreams=(()=>{
      (found.length?found.map(row).join(''):'<p class="empty">'+(q?'Kein passender Eintrag.':'Öffne eine Spielseite beim Anbieter. Erkannte Titel erscheinen hier, solange das Fenster geöffnet ist.')+'</p>');
  }
  function liveTitle(id){return live[id]}
+ function clearLive(){
+   liveGeneration++;
+   live={};
+ }
  function updateLive(res){
    const next={};
    for(const g of res?.games||[]){
@@ -146,8 +150,9 @@ const osStreams=(()=>{
    busy=true;
    try{
      if(clear&&!(await hostAPI('os',{action:'stream-clear'})).ok)show('Liste konnte nicht vollständig geleert werden.');
+     const generation=liveGeneration;
      const res=await hostAPI('os',{action:'stream-library'});
-     updateLive(res?.ok?res:null);
+     if(generation===liveGeneration)updateLive(res?.ok?res:null);
      if(!res?.ok)return;
      if(res.storageError&&tab===2)show('Spielverlauf konnte nicht gespeichert werden. Prüfe den Speicherplatz.');
      const signature=()=>JSON.stringify([visible(),played,fresh]);
@@ -191,10 +196,12 @@ const osStreams=(()=>{
  }
  const isPi5=()=>hub.profile().arch==='arm64'&&hub.profile().model==='Raspberry Pi 5';
  const intelCompact=()=>hub.profile().arch==='x86_64'&&hub.profile().intelCompact===true;
- const intelOff=()=>read('streamIntel','auto')==='off';
+ const compactPC=()=>intelCompact()||hub.profile().arch==='x86_64'&&hub.profile().compactGPU===true;
+ const tuningKey=()=>intelCompact()?'streamIntel':'streamCompactPC';
+ const pcOff=()=>read(tuningKey(),'auto')==='off';
  function hdDevice(){
    const {arch,model}=hub.profile();
-   return isPi5()||intelCompact()||(arch==='x86_64'&&['Steam Deck LCD','Steam Deck OLED'].includes(model));
+   return isPi5()||compactPC()||(arch==='x86_64'&&['Steam Deck LCD','Steam Deck OLED'].includes(model));
  }
  function preferHD(){
    return hdDevice()&&read('streamVideo','hd')==='hd';
@@ -204,21 +211,21 @@ const osStreams=(()=>{
    const dest=id.slice(7),selected=mode();
    const buffer=dest.startsWith('trial:')||selected==='default'?'':selected+':';
    const video=hdDevice()&&!preferHD()?'native:':'';
-   const tuning=intelCompact()&&intelOff()?'stock:':'';
+   const tuning=compactPC()&&pcOff()?'stock:':'';
    return 'screen:'+tuning+video+buffer+dest;
  }
  function videoSettings(){
-   const hd=preferHD(),intel=intelCompact(),off=intel&&intelOff();
+   const hd=preferHD(),pc=compactPC(),off=pc&&pcOff(),label=intelCompact()?'Intel':'PC';
    dialog('Spielvideo',
      'ZOCKO kann beim ersten Start einmalig 720p wählen. Das Ziel sind 60 FPS, abhängig von Spiel und Anbieter. Bei Luna sucht ZOCKO die Einstellung automatisch. '+
      'Öffne bei Xbox „Cloud Gaming → Auflösung“, bei GeForce NOW „Streaming-Qualität → Benutzerdefiniert“. '+
      'Mit „Anbieter steuert“ behältst du deine bisherige Auflösung. Spätere Änderungen beim Anbieter bleiben erhalten. HDMI bleibt unverändert. '+
-     (intel?'Auf „Automatisch“ fordert ZOCKO bei passendem Treiber Videobeschleunigung an und nutzt bei ausreichend freiem RAM einen temporären Browsercache. Bei Bildfehlern ausschalten. ':'')+
+     (pc?'Auf „Automatisch“ fordert ZOCKO bei passendem Treiber Videobeschleunigung an und nutzt bei ausreichend freiem RAM einen temporären Browsercache. Bei Bildfehlern ausschalten. ':'')+
      'Nach Änderungen das Cloud-Fenster schließen und neu starten.',
      [['cloud:buffer-video-hd',(hd?'✓ ':'')+'720p bevorzugen'],
       ['cloud:buffer-video-native',(!hd?'✓ ':'')+'Anbieter steuert'],
-      ...(intel?[['cloud:buffer-intel-auto',(!off?'✓ ':'')+'Intel-Optimierung · Automatisch'],
-                 ['cloud:buffer-intel-off',(off?'✓ ':'')+'Intel-Optimierung · Aus']]:[]),
+      ...(pc?[['cloud:buffer-intel-auto',(!off?'✓ ':'')+label+'-Optimierung · Automatisch'],
+                 ['cloud:buffer-intel-off',(off?'✓ ':'')+label+'-Optimierung · Aus']]:[]),
       ['cloud:buffer','Zurück']]);
    modal.firstChild.classList.add('local-games');
  }
@@ -266,7 +273,7 @@ const osStreams=(()=>{
    dialog(title,'Lokale Messwerte werden geprüft …');
    const root=modal.firstChild;
    const request=action=>hostAPI('os',{action}).catch(()=>null);
-   const display=details&&(pi||intel)?'display-mode':pi?'hdmi-status':null;
+   const display=details&&(pi||compactPC())?'display-mode':pi?'hdmi-status':null;
    const [network,downloads,current,screen]=await Promise.all([
      request('stream-library'),hostAPI('download-status').catch(()=>null),
      request('sessions'),display?request(display):null]);
@@ -398,10 +405,10 @@ const osStreams=(()=>{
    }
    if(id==='buffer'||id==='buffer-details')return stability(id==='buffer-details');
    if(hdDevice()&&id==='buffer-video')return videoSettings();
-   if(intelCompact()&&['buffer-intel-auto','buffer-intel-off'].includes(id)){
+   if(compactPC()&&['buffer-intel-auto','buffer-intel-off'].includes(id)){
      const key=id.slice('buffer-intel-'.length);
-     write('streamIntel',key);
-     if(read('streamIntel',null)!==key)return show('Einstellung nicht gespeichert.');
+     write(tuningKey(),key);
+     if(read(tuningKey(),null)!==key)return show('Einstellung nicht gespeichert.');
      return videoSettings();
    }
    if(hdDevice()&&['buffer-video-hd','buffer-video-native'].includes(id)){
@@ -446,5 +453,5 @@ const osStreams=(()=>{
    else refresh();
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
- return {mode,preferHD,launchId,cards,open,refresh,liveTitle,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId,loadHistory};
+ return {mode,preferHD,launchId,cards,open,refresh,liveTitle,clearLive,homeTitles,tile,heading,shortcuts,stamp,forget,forgetId,loadHistory};
 })();

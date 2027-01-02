@@ -6,7 +6,7 @@ import socket
 from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 import premium_lan as lan
 
@@ -31,13 +31,7 @@ def check(browser, stack):
     def choose(page, k):
         b = target(page, k)
         b.wait_for()
-        assert b.evaluate("""b=>{
-          const el=b.closest('.dialog'),buttons=[...el.querySelectorAll('button')];
-          const delta=buttons.indexOf(b)-buttons.findIndex(x=>x.matches('.sel'));
-          const dir=delta>0?'right':'left';
-          for(let i=0;i<Math.abs(delta);i++){padKey(dir);padKeyUp(dir)}
-          return b.matches('.sel')&&el.scrollWidth<=el.clientWidth+1;
-        }"""), k
+        pad_to(b)
         pad(page, "a")
 
     def device(name, licensed=True, installed=True, steam=False):

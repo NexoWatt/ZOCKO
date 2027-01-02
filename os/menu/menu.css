@@ -13,6 +13,8 @@
 }
 @media(min-width:951px) and (orientation:landscape){
  header nav button,header .status{font-size:max(12px,calc(1.4 * var(--unit)))}
+ /* Paint the selected tab without adding overflow when the TV changes size. */
+ header nav button.active:before{inset:13% 0;box-shadow:0 0 0 .35em #dcecff0b}
  .cover .caption{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
  .cover .caption strong{font-size:max(12px,calc(1.35 * var(--unit)))}
  .cover .caption small{font-size:max(10px,calc(1.1 * var(--unit)))}

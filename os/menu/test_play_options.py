@@ -132,6 +132,7 @@ async function test(arch){
  const modal={hidden:true}, calls=[], fields={};
  const api={
    __ZOCKO_GAME_COVERS__:{},window:{addEventListener(){}},modal,osRollbackPending:false,
+   performance:{now:()=>0},
    document:{querySelector(){return null},addEventListener(){}},stage:{querySelector(){return null}},
    setTimeout(){},clearTimeout(){},osMenuPoll(f){api.poll=f},
    hub:{profile:()=>({arch,ramMiB:8000,refresh:50})},

@@ -30,8 +30,8 @@ async function checkIntel(){
  const data={ok:true,networkHealth:{luna:[4,0,6,1280,720,60],xbox:[4,0,7,1920,1080,30]}};
  const probes=[];
  let popup;
- const device=(intelCompact,arch='x86_64')=>vm.runInNewContext(code,{...args,modal,
-   hub:{profile:()=>({model:'ZOCKO PC',arch,intelCompact})},
+ const device=(intelCompact,arch='x86_64',compactGPU=false)=>vm.runInNewContext(code,{...args,modal,
+   hub:{profile:()=>({model:'ZOCKO PC',arch,intelCompact,compactGPU})},
    read:(k,d)=>choices.get(k)??d,write:(k,v)=>choices.set(k,v),
    dialog:(title,hint,options=[])=>{popup={title,hint,labels:Object.fromEntries(options)}},
    hostAPI:async(_,q)=>{
@@ -56,6 +56,13 @@ async function checkIntel(){
  assert.equal(ak1.launchId('screen:geforcenow'),'screen:stock:direct:geforcenow');
  await ak1.open('buffer-video-native');
  assert.equal(popup.labels['cloud:buffer-video'],'Spielvideo · Anbieter');
+ const amd=device(false,'x86_64',true);
+ assert.equal(amd.launchId('screen:luna'),'screen:native:direct:luna');
+ await amd.open('buffer-video');
+ assert.equal(popup.labels['cloud:buffer-intel-auto'],'✓ PC-Optimierung · Automatisch');
+ await amd.open('buffer-intel-off');
+ assert.equal(amd.launchId('screen:luna'),'screen:stock:native:direct:luna');
+ await amd.open('buffer-intel-auto');
  const reboot=device(true);
  assert.equal(reboot.launchId('screen:luna'),'screen:stock:native:direct:luna');
  assert.equal(reboot.launchId('screen:luna-compat'),'screen:luna-compat');

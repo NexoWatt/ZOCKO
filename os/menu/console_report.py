@@ -100,6 +100,33 @@ def collect(base):
         if bound < total:
             issues.append(f"{kind} · {total-bound} von {total} Gerätefunktionen ohne Treiberbindung")
     hw = hardware.request({"action":"hardware", "display":"current"})
+    # Export only fixed device families and package names from the system
+    # mapping. Never copy raw device labels, renderer strings or full inventory.
+    manager = hw.get("hardwareManager") or {}
+    missing = set()
+    groups = {}
+    for row in manager.get("devices", []):
+        kind = row.get("kind")
+        if kind not in ("Grafik", "Audio", "Netzwerk", "Bluetooth/Funk", "Bildausgabe", "Eingabe"):
+            continue
+        count = row.get("count", 1)
+        if type(count) is not int or not 1 <= count <= 65535:
+            continue
+        entry = groups.setdefault(kind, [0, 0])
+        entry[0] += count
+        entry[1] += count if row.get("driver") else 0
+        missing.update(row.get("missing", ()))
+    if missing:
+        import hardware_manager
+        missing.intersection_update(hardware_manager.KNOWN_PACKAGES)
+        if missing:
+            issues.append("Treiberpakete fehlen · " + ", ".join(sorted(missing)))
+    if manager.get("packageInventory") is False:
+        issues.append("Paketliste des aktiven Systems nicht lesbar")
+    for kind, (total, bound) in sorted(groups.items()):
+        pci_total, pci_bound = devices.get(kind, (0, 0))
+        if bound < total and pci_total == pci_bound:
+            issues.append(f"{kind} · {total-bound} Funktionen ohne Treiber im Hardware Manager")
     if hw.get("accelerated") is False:
         issues.append("Software-Rendering statt GPU erkannt")
     try:
@@ -142,6 +169,8 @@ def collect(base):
     return dict(schema=1, utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 arch=arch if arch in ("aarch64","x86_64") else "other",
                 treiber=devices, hinweise=issues, ereignisse=events,
+                hardwareManager=dict(gruppen=groups, fehlendePakete=sorted(missing),
+                                     paketliste=manager.get("packageInventory") is True),
                 messwerte={key:number(base.get(key)) for key in
                             ("ram","cpu","pads","controllers","oom","cpuWait","ioWait","memoryWait")},
                 bild={key:number(display.get(key)) for key in ("width","height","hz")},

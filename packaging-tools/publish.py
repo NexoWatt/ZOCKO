@@ -346,6 +346,15 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.52 · Hardware Manager für PC und Raspberry Pi 5**\n\n"
+           "- **Menü** · Steuerkreuz und Stick folgen der Anordnung der Kacheln. Die Systemeinstellungen merken sich die zuletzt besuchte Zeile.\n"
+           "- **Aktive Cloud-Sitzung** · Mit Home zur Startseite, weiterspielen oder die lokale Verbindung nach Bestätigung beenden. Die Partie beim Anbieter kann weiterlaufen.\n"
+           "- **System → Konsole → Hardware Manager** zeigt erkannte Treiber, fehlende Pakete und das automatische 3D-Profil. USB-Geräte lassen sich neu prüfen.\n"
+           "- **Spiele** berücksichtigen im Automatikmodus die GPU, den verfügbaren RAM und die CPU-Temperatur. ASCHORBIT und KARDYRON erhalten eine wählbare FPS-Automatik.\n"
+           "- **Cloud** bevorzugt auf weiteren kompakten Intel- und AMD-PCs 720p und prüft H.264. Browseroptimierung und Auflösung lassen sich getrennt wählen.\n"
+           "- **HDMI am AK1** wird nach dem Bildschirmwechsel erneut auf Ton geprüft. Bei Bedarf unter System → Geräte → Tonausgabe den Testton starten.\n"
+           "- [Bedienung, Grenzen und Gerätetest](https://github.com/NexoWatt/ZOCKO/blob/v0.12.52/os/HARDWARE-MANAGER.md) · Über System → Konsole → Softwareupdate im Beta-Kanal.\n"
+           if tag == "v0.12.52" else "")
         + ("\n\n**ZOCKO OS 0.12.51 · PC und Raspberry Pi 5**\n\n"
            "- **Bluetooth** · Nach dem Wechsel zwischen AK1 und Pi 5 lässt sich der alte Controller-Eintrag gezielt entfernen und die Suche neu starten. Veraltete Verbindungsversuche blockieren die neue Kopplung nicht mehr. Die Systemdiagnose zeigt Kopplungsfehler an.\n"
            "- **AK1 und Intel** · Schnellere Kachelauswahl, weniger Hintergrundlast und 720p als Cloud-Voreinstellung mit 60 FPS als Ziel. Treiberprüfung und Messwerte für die Wiedergabe im Spiel.\n"

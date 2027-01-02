@@ -110,7 +110,7 @@ def _video_extension(token, argv):
     arch = os.uname().machine
     if ((arch == "aarch64" and boost.pi5()) or
             (arch == "x86_64" and (hardware._model(arch) in ("Steam Deck LCD", "Steam Deck OLED")
-                                    or hardware.intel_compact()))):
+                                    or hardware.intel_compact() or hardware.compact_adapter()[1]))):
         return helper
     return None
 
@@ -121,8 +121,8 @@ def prepare(token, build):
     # buffer. None of the prefixes belongs to the provider or its session key.
     stock = token.startswith("stock:")
     if stock:
-        if os.uname().machine != "x86_64" or not hardware.intel_compact():
-            raise ValueError("Die Intel-Optimierung ist auf diesem Gerät nicht verfügbar.")
+        if os.uname().machine != "x86_64" or not (hardware.intel_compact() or hardware.compact_adapter()[1]):
+            raise ValueError("Die PC-Optimierung ist auf diesem Gerät nicht verfügbar.")
         token = token.removeprefix("stock:")
     native = token.startswith("native:")
     if native:

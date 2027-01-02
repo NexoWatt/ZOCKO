@@ -168,3 +168,27 @@ for(const arch of ['x86_64','arm64']){
   assert.deepEqual(trace,arch==='x86_64'?['scroll 35','remove 0','add 35']:['remove 0','add 35','scroll 35']);
 }
 console.log('OK · empty PC idle, hotplug, 30/60 Hz taps, PC holds, layout, focus, games and dialogs');
+
+// Shuffled markup, a wide search field, a partially filled row and a
+// separate header. Directions refer to the layout, not the DOM index.
+{
+  const tile=(name,left,top,width=80,height=48)=>({
+    name,closest:selector=>selector==='header'&&name==='power'?{}:null,
+    getBoundingClientRect:()=>({left,top,width,height}),
+    scrollIntoView:()=>{},classList:{add(){},remove(){}}
+  });
+  const a=tile('a',0,80),b=tile('b',90,80),c=tile('c',180,80),
+        field=tile('field',0,20,260),d=tile('d',0,140),e=tile('e',90,140);
+  const items=[tile('power',300,-40),e,field,d,c,a,b,
+    {...tile('disabled',42,80),disabled:true},tile('hidden',280,80,0,0)];
+  const ctx=vm.createContext({selection:b,host:'linux',window:{zockoMenuPad:()=>true},
+    hub:{profile:()=>({arch:'arm64'})},modal:{hidden:true},
+    menuCandidates:()=>items,previewsPaused:false,searchField:()=>null});
+  vm.runInContext(navigation,ctx);
+  for(const [key,expected] of [['up',field],['down',b],['right',c],['right',c],
+      ['down',e],['left',d],['left',d],['up',a],['left',a],['right',b]]){
+    ctx.move(key);
+    assert.equal(ctx.selection.name,expected.name,key);
+  }
+  console.log('OK · 4-way focus, partial rows, wide search field and edges');
+}

@@ -49,21 +49,53 @@ def check_device_navigation(panel):
     result = panel.evaluate("""p=>{
       const body=p.querySelector('#bt-body'), footer=p.querySelector('.bt-foot button');
       const buttons=[...p.querySelectorAll('button:not(:disabled)')].filter(b=>b.getClientRects().length);
-      const reached=new Set();
+      const active=()=>p.querySelector('button.sel');
+      if(active()!==footer)return {initial:active()?.dataset.action};
+      const reached=new Set([footer.dataset.action]);
       let scrolled=false;
-      for(let i=0;i<buttons.length;i++){
-        padKey('down','test');padKeyUp('down','test');
+      function press(key){
+        padKey(key,'test');padKeyUp(key,'test');
         const selected=p.querySelectorAll('button.sel');
-        if(selected.length!==1)return {selected:selected.length};
+        if(selected.length!==1)throw Error('Bluetooth focus count '+selected.length);
         const b=selected[0], r=b.getBoundingClientRect();
         const bounds=(b===footer?p:body).getBoundingClientRect();
         const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
         if(!b.contains(hit)||r.top<bounds.top-1||r.bottom>bounds.bottom+1||
            r.left<bounds.left-1||r.right>bounds.right+1)
-          return {hidden:b.dataset.action,top:r.top,bottom:r.bottom,view:[bounds.top,bounds.bottom]};
+          throw Error('Hidden '+b.dataset.action+' after '+key+' at '+innerWidth+' / '+r.top+'…'+r.bottom);
         reached.add(b.dataset.action);
         scrolled ||= body.scrollTop>0;
+        return b.dataset.action.slice(6);
       }
+      // Start from the fixed footer. Traverse the actual columns and wrapped
+      // guide row before walking each discovered device in display order.
+      if(press('down')!=='done')return {wrapped:true};
+      for(let i=0;i<buttons.length&&active().dataset.action!=='os:bt:players';i++)press('up');
+      if(press('up')!=='players')return {missed:'players'};
+      if(innerWidth>590){
+        const first=press('down');
+        if(first==='wii')press('left');
+        if(active().dataset.action==='os:bt:joy')press('up');
+        // A second wired peripheral shifts USB down beside Joy-Con on TVs.
+        if(active().dataset.action==='os:bt:scan'&&press('left')!=='usb'){
+          if(press('down')!=='joy'||press('left')!=='usb')return {missed:'usb',first};
+        }
+        if(active().dataset.action!=='os:bt:usb')return {missed:'columns',first};
+        const across=press('right');
+        if(across==='joy')press('up');
+        if(active().dataset.action!=='os:bt:scan')return {missed:'scan',across};
+        if(press('down')!=='joy'||press('right')!=='wii'||press('left')!=='joy'||press('down')!=='pro')
+          return {missed:'guides',focus:active().dataset.action};
+      }else{
+        for(const target of ['usb','scan','joy','wii','pro']){
+          if(press('down')!==target)return {missed:target,focus:active().dataset.action};
+        }
+      }
+      for(const row of p.querySelectorAll('[data-action^="os:bt:device:"]')){
+        press('down');
+        if(active()!==row)return {missed:row.dataset.action,focus:active().dataset.action};
+      }
+      if(press('down')!=='done'||press('down')!=='done')return {missed:'footer'};
       return {all:buttons.every(b=>reached.has(b.dataset.action)),scrolled};
     }""")
     assert result == {"all": True, "scrolled": True}, result
@@ -296,7 +328,11 @@ def check(browser, source):
     for width,height in ((320,568),(640,360),(1920,1080),(3840,2160),(1280,720)):
         page.set_viewport_size(dict(width=width,height=height))
         check_panel(panel)
-    button("player:"+"b"*32).tap()
+    # Real two-column geometry. Down from slot one reaches three, not two.
+    for key, player in (("down","c"),("up","a"),("right","b"),("left","a"),("right","b")):
+        gamepad(key)
+        assert button("player:"+player*32).evaluate("b=>b.classList.contains('sel')"), (key, player)
+    gamepad("a")
     assert not button("place:1").count() and "USB hat Vorrang" in panel.inner_text()
     assert panel.locator('[aria-disabled="true"].bt-slot').count()==1
     button("place:3").tap()
@@ -669,6 +705,14 @@ def check(browser, source):
     button("done").click()
     assert panel.is_visible() and before==sum(c["action"] in ("bt-stop","bt-close") for c in calls)
     button("reject").focus()
+    # On a narrow display the confirmation wraps below the rejection.
+    size = page.viewport_size
+    page.set_viewport_size(dict(width=320, height=568))
+    gamepad("down")
+    assert button("accept").evaluate("b=>b.classList.contains('sel')")
+    gamepad("up")
+    assert button("reject").evaluate("b=>b.classList.contains('sel')")
+    page.set_viewport_size(size)
     assert not any(c["action"] == "bt-accept" for c in calls)
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Enter")

@@ -2,7 +2,7 @@
 import os
 
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -49,17 +49,7 @@ def check(browser):
     def select(cmd):
         b = page.locator('#popup [data-action="premium:'+cmd+'"]')
         b.wait_for()
-        step = b.evaluate("""b=>{
-          const all=[...document.querySelectorAll('#popup button')];
-          return all.indexOf(b)-all.findIndex(e=>e.classList.contains('sel'));
-        }""")
-        for _ in range(abs(step)):
-            pad('right' if step > 0 else 'left')
-        assert b.evaluate("b=>b.classList.contains('sel')"), cmd
-        assert b.evaluate("""b=>{
-            const d=b.closest('.dialog');
-            return d.scrollWidth<=d.clientWidth+1;
-        }"""), cmd
+        pad_to(b)
         pad("a")
 
     def edit():

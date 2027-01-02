@@ -115,20 +115,20 @@ class HardwareTests(unittest.TestCase):
             SimpleNamespace(stdout=b"VAProfileH264Main : VAEntrypointEncSlice\nVAProfileVP9Profile0 : VAEntrypointVLD"),
             subprocess.TimeoutExpired("vainfo", .65), FileNotFoundError()]
         with patch.object(hardware.os, "geteuid", return_value=0):
-            self.assertIsNone(hardware.intel_h264(node))
+            self.assertIsNone(hardware.va_h264(node))
         with hardware._va_lock:
-            self.assertIsNone(hardware.intel_h264(node))
+            self.assertIsNone(hardware.va_h264(node))
         self.run.assert_not_called()
-        self.assertTrue(hardware.intel_h264(node))
-        self.assertTrue(hardware.intel_h264(node))
+        self.assertTrue(hardware.va_h264(node))
+        self.assertTrue(hardware.va_h264(node))
         self.assertEqual(self.run.call_count, 1)
         self.assertEqual(self.run.call_args.args[0], ("/usr/bin/vainfo","--display","drm","--device",str(node)))
         self.assertLess(self.run.call_args.kwargs["timeout"], 1)
         self.clock.return_value += 301
-        self.assertIs(hardware.intel_h264(node), False)
+        self.assertIs(hardware.va_h264(node), False)
         for _ in range(2):
             self.clock.return_value += 21
-            self.assertIsNone(hardware.intel_h264(node))
+            self.assertIsNone(hardware.va_h264(node))
         self.assertEqual(self.run.call_count, 4)
 
     def test_va_warmup_never_waits_in_the_launcher_or_starts_two_probes(self):
@@ -142,19 +142,19 @@ class HardwareTests(unittest.TestCase):
             return SimpleNamespace(stdout=b"VAProfileH264Main : VAEntrypointVLD")
         self.run.side_effect = delayed
         try:
-            self.assertIsNone(hardware.intel_h264(node, background=True))
+            self.assertIsNone(hardware.va_h264(node, background=True))
             self.assertTrue(started.wait(1))
             for _ in range(10):
-                self.assertIsNone(hardware.intel_h264(node, background=True))
+                self.assertIsNone(hardware.va_h264(node, background=True))
             self.run.assert_called_once()
         finally:
             release.set()
         self.assertTrue(hardware._va_lock.acquire(timeout=2))
         hardware._va_lock.release()
-        self.assertTrue(hardware.intel_h264(node, background=True))
+        self.assertTrue(hardware.va_h264(node, background=True))
         with patch.object(threading.Thread, "start", side_effect=RuntimeError):
             self.clock.return_value += 301
-            self.assertIsNone(hardware.intel_h264(node, background=True))
+            self.assertIsNone(hardware.va_h264(node, background=True))
             self.assertFalse(hardware._va_lock.locked())
 
     def test_stream_display_reads_primary_only_without_gpu_probes_or_mode_changes(self):

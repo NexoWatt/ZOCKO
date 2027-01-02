@@ -61,6 +61,85 @@ def check_startup(browser):
     print('OK · Dark OS startup, full-screen TV layout and fallback without frames or platform response')
 
 
+def check_manager(page, pad, metrics, requests):
+    """Navigate a single driver snapshot, then explicitly rescan after hotplug."""
+    pi = metrics['arch'] == 'arm64'
+    gpu = 'v3d' if pi else 'i915' if metrics['model'] == 'ZOCKO PC' else 'amdgpu'
+    popup = page.locator('#popup')
+    listing = popup.locator('#os-manager-list')
+
+    def device(kind, vendor, driver, *, count=1, missing=()):
+        status = 'nicht gebunden' if not driver else 'Paket fehlt' if missing else 'gebunden'
+        return dict(kind=kind, vendor=vendor, driver=driver, count=count, status=status,
+                    missing=list(missing), hint='Systemupdate prüfen.' if status != 'gebunden' else '')
+
+    def check_layout():
+        assert popup.evaluate("""root => [...root.querySelectorAll(
+            '.dialog, #os-manager, #os-manager-list, button')].every(e => {
+                const rect=e.getBoundingClientRect();
+                return e.scrollWidth<=e.clientWidth+1 && rect.top>=-1 && rect.bottom<=innerHeight+1;
+            })"""), (metrics['model'], page.viewport_size, popup.inner_text())
+        assert not popup.locator('img').count()
+
+    for w,h in ((1280,720), (1920,1080)):
+        page.set_viewport_size(dict(width=w, height=h))
+        rows = [device('Grafik', 'GPU <img src=x>', gpu),
+                device('Netzwerk', 'SDIO' if pi else 'PCI', 'brcmfmac' if pi else 'r8169'),
+                device('Eingabe', 'USB', 'usbhid', count=2),
+                device('Netzwerk', 'USB', 'rtw88', missing=['linux-firmware-rtw88']),
+                device('Audio', 'USB', None),
+                device('Bluetooth/Funk', 'USB', 'btusb'),
+                device('Audio', 'USB', 'snd-usb-audio')]
+        manager = dict(packageInventory=True, devices=rows, issueCount=2, recommendedProfile='Leistung',
+                       reason='Wenig freier RAM', cloudTarget='720p · Ziel 60 FPS',
+                       updateMethod='Signiertes Systemupdate')
+        metrics['hardwareManager'] = manager
+        scans = requests.count('hardware')
+        page.locator('[data-action="os:section:0"]').tap()
+        entry = page.locator('#os-system [data-section="0"] [data-action="os:manager"]')
+        assert entry.count() == 1
+        for _ in range(6):
+            if entry.evaluate("e => e.classList.contains('sel')"):
+                break
+            pad('down')
+        assert page.locator('#os-system .sel[data-action="os:manager"]').count()
+        pad('a')
+        listing.wait_for()
+        info = popup.locator('#os-manager').inner_text()
+        assert all(t in info for t in ('Leistung', '720p', '60 FPS', 'Wenig freier RAM', '2 Hinweise')), info
+        first = listing.inner_text()
+        assert all(t in first for t in ('linux-firmware-rtw88', 'nicht gebunden', '<img src=x>', gpu)), first
+        assert listing.locator('li.os-issue').count() == 2 and 'usbhid' not in first
+        check_layout()
+        for action, expected in (('next','usbhid'), ('next','snd-usb-audio'),
+                                 ('prev','btusb'), ('prev',gpu)):
+            if expected == gpu:
+                pad('right')
+            assert popup.locator(f'.sel[data-action="os:manager-{action}"]').count()
+            pad('a')
+            listing.filter(has_text=expected).wait_for()
+            assert listing.locator('li').count() == (1 if expected == 'snd-usb-audio' else 3)
+            check_layout()
+        assert listing.inner_text() == first
+        assert requests.count('hardware') == scans + 1
+        manager.update(devices=[device('Eingabe', 'USB', 'xpad')], issueCount=0, packageInventory=False)
+        popup.locator('[data-action="os:manager"]').tap()
+        listing.filter(has_text='xpad').wait_for()
+        assert 'rtw88' not in listing.inner_text() and requests.count('hardware') == scans + 2
+        assert 'Paketliste nicht lesbar' in popup.inner_text()
+        assert not popup.locator('[data-action="os:manager-next"]:enabled').count()
+        if h == 1080:
+            popup.locator('[data-action="os:ota-status"]').tap()
+            popup.locator('[data-action="os:ota-check"]').wait_for()
+            assert 'ota-install' not in requests
+        pad('b')
+        assert popup.is_hidden()
+        assert page.locator('#os-system .sel[data-action="os:manager"]').count()
+    metrics.pop('hardwareManager')
+    page.set_viewport_size(dict(width=960, height=540))
+    print('OK ·', metrics['model'], '· hardware manager, paging, hotplug and update link at 720p/1080p')
+
+
 def exercise(browser, arch, model):
     page = browser.new_page(viewport=dict(width=960, height=540), has_touch=True)
     page.add_init_script("localStorage.setItem('zocko.osPadReady','true')")
@@ -120,6 +199,9 @@ def exercise(browser, arch, model):
             if action == 'hardware':
                 assert req.post_data_json == dict(action='hardware', display='current')
                 return route.fulfill(json=metrics)
+            if action == 'ota-status':
+                assert req.post_data_json == dict(action='ota-status')
+                return route.fulfill(json=dict(ok=True, current='Test', slot='A', beta=True, busy=False))
             if action=='pc-3d':
                 assert pc
                 body=req.post_data_json
@@ -172,6 +254,7 @@ def exercise(browser, arch, model):
     assert bool(page.locator('[data-action="os:oc-status"]').count())==pi
     assert page.locator('.os-category').count()==4
     assert 'hardware' not in requests
+    check_manager(page, pad, metrics, requests)
     tap('os:boost')
     assert bool(page.locator('#popup [data-action="os:boost-fan"]').count())==pc
     if pc:

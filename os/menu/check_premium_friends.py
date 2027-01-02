@@ -1,7 +1,7 @@
 """OS seat detection, controller hand-off, comeback and local launch paths."""
 import os
 from playwright.sync_api import sync_playwright
-from check_premium import PACK
+from check_premium import pad_to, PACK
 from check_system import PAGE, URL
 
 
@@ -46,14 +46,7 @@ def check(browser):
     def choose(key):
         button=page.locator('#popup [data-action="premium:'+key+'"]')
         button.wait_for()
-        assert button.evaluate("""b=>{
-          const el=b.closest('.dialog'),buttons=[...el.querySelectorAll('button')];
-          const n=buttons.indexOf(b)-buttons.findIndex(x=>x.matches('.sel'));
-          const dir=n>0?'right':'left';
-          for(let i=0;i<Math.abs(n);i++){padKey(dir);padKeyUp(dir)}
-          const r=b.getBoundingClientRect();
-          return b.matches('.sel')&&r.top>=-1&&r.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1;
-        }"""), key
+        pad_to(button)
         pad('a')
 
     def visible(text):

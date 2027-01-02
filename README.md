@@ -4,31 +4,21 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.51 (Beta)
+## Neu in ZOCKO OS 0.12.52 (Beta)
 
-**Controller zwischen AK1 und Pi 5 wechseln** · Wenn die neue Konsole den Controller findet, aber die Kopplung scheitert, kannst du den alten Eintrag für dieses Pad gezielt entfernen und die Suche neu starten. ZOCKO räumt dabei den alten Verbindungsversuch auf. [ACEGAMER mit SHARE und PS neu koppeln](os/README.md#controller-zwischen-ak1-und-pi-5-wechseln)
+**Menü mit Controller** · Steuerkreuz und Stick folgen der Anordnung der Tasten und Kacheln. In den Systemeinstellungen führt Links zu den Kategorien und Rechts zurück zur zuletzt gewählten Zeile.
 
-**Intel-Mini-PCs** · Auf dem AK1 reagiert die Kachelauswahl mit weniger Rechenaufwand. Für Cloud-Spiele bevorzugt ZOCKO 720p mit dem Ziel 60 FPS. Unter **Cloud → Dienste → Stream einstellen → Messwerte & Tests** siehst du die tatsächliche Wiedergabe. [Intel-Profil prüfen](os/README.md#mini-pc-mit-intel-j3455)
+**Cloud-Gaming** · Drücke **Home, PS oder Guide**. Auf der Startseite kannst du die [aktive Sitzung](os/README.md#weiterspielen) fortsetzen oder **Verbindung beenden** wählen. Wenn der Spieltitel fehlt, zeigt ZOCKO den Dienst an.
 
-**AK1 und Pi 5** · Das Startbild erscheint früher. ZOCKO prüft den HDMI-Ausgang beim Start und versucht, bekannte Bluetooth-Controller samt Spielerplatz wieder zu verbinden. Unter **System → Hilfe → Systemdiagnose → Treiber & Fehlerbericht** findest du Messwerte und den USB-Export.
+**Hardware Manager** · Unter **System → Konsole → Hardware Manager** siehst du, welche Treiber Linux für Grafik, Ton, Netzwerk, Bluetooth und USB verwendet. **Neu prüfen** aktualisiert die Liste nach einem Gerätewechsel. [Anzeige und Hinweise verstehen](os/HARDWARE-MANAGER.md)
 
-**Im Spiel** · Mit Home gelangst du bei unterstützten Spielen zum Schnellmenü für Ton, Temperatur, freien Speicher und verfügbare FPS. Im Spielprofil legst du den Boost je Titel fest. Jetstrom passt die Renderauflösung im Automatikmodus an die Bildzeiten an.
+**Spielstart und Cloud** · Die Automatik berücksichtigt die Grafikleistung, den verfügbaren RAM und die Temperatur. Für ASCHORBIT und KARDYRON kannst du das FPS-Limit je Spiel auswählen. Auf kompakten Intel- und AMD-PCs lassen sich 720p und die Browseroptimierung einzeln einstellen. 60 FPS sind ein Ziel.
 
-**PC-Grafiktest** · Vergleiche unter **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** dieselben drei Szenen in 1080p und 720p. Die Auswertung zeigt die langsamste Szene und wie oft Bilder zu spät fertig wurden. Die HDMI-Ausgabe bleibt gleich.
+**HDMI am AK1** · Nach dem Wechsel der Bildauflösung prüft ZOCKO den Tonausgang erneut. Bei einem stummen TV öffne **System → Geräte → Tonausgabe → Neu suchen** und wähle den HDMI-Ausgang für den Testton.
 
-**Spiele und Cloud** · Unter **System → Spiele → Spielupdates** kannst du die Bibliothek neu laden oder automatische Updates für installierte ZOCKO-Spiele einschalten. Das Startmenü zeigt Spielinfos, Avatare und kurze Vorschauen. Nach dem ersten Cloud-Besuch aktualisieren sich die Empfehlungen bei eingeschalteter Automatik auch auf der Startseite.
+**Treiberupdates** · Passende Module lädt Linux beim Start und beim Anschließen. Neue Treiber kommen über signierte Systemupdates. Der USB-Fehlerbericht enthält jetzt auch fehlende Treiberpakete. [Installation und Updates](os/README.md)
 
-**Öffentliche Beta** · Die automatischen Prüfungen ersetzen keinen Test mit deinem Fernseher, Funkadapter oder Controller. [Bedienung und Grenzen](os/README.md#spielprofile-und-diagnose)
-
-### Seit 0.12.49
-
-**Startmenü** · Die Bibliothek und die Favoriten sind direkt erreichbar. Rechts stehen die letzten Spiele. Darunter erscheinen neue lokale Spiele und Cloud-Empfehlungen.
-
-**Cloud → Neuheiten** · Wechsle von „Spiele“ mit RT zu den Neuheiten. Dort findest du neue Xbox-Spielseiten und die Monatsauswahl von Luna. Anbieterbeiträge öffnen erst nach Bestätigung im Browser. Mit Y suchst du nach Spiel oder Meldung. Region, Lizenz und Abo prüft der Dienst.
-
-**Aktualisierung** · Bei geöffneter Cloud- oder aktivierter Startseite prüft ZOCKO die öffentlichen Quellen alle sechs Stunden. Bei Ausfällen bleibt die letzte Auswahl mit Zeitangabe erhalten. „Automatisch aus“ stoppt den regelmäßigen Abruf. „Jetzt prüfen“ zeigt den letzten Stand und aktualisiert fällige Quellen.
-
-**Cover** · Vorhandene Spielbilder und eigene ROM-Cover bleiben erhalten. Für Xbox und Luna nutzt ZOCKO passende Produktkennungen. Zusätzliche Steam-Cover lassen sich im Dialog „Cover für eigene Spiele“ einschalten. Fehlt ein Bild, erscheint eine lokale Illustration.
+**Controller wechseln** · [ACEGAMER mit SHARE und PS an einer anderen Konsole koppeln](os/README.md#controller-zwischen-ak1-und-pi-5-wechseln)
 
 ## Bedienung und Grafik
 
