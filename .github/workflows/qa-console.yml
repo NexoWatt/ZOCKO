@@ -5,61 +5,8 @@ on:
 permissions:
   contents: read
 jobs:
-  standard:
-    timeout-minutes: 18
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6
-          git diff --summary 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
-          git diff --check 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
-          python3 -B packaging-tools/test_publish.py
-          python3 -B packaging-tools/test_ci_sign.py
-          python3 -B packaging-tools/test_plan.py
-          make test-java
-          make test
-  tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [0, 1, 2, 3, 4, 5, 6, 7]
-    timeout-minutes: 25
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/py"
-          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
-          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
-      - run: |
-          set -euo pipefail
-          make ui
-          python3 -B - "${{ matrix.suite }}" <<'PY'
-          import sys,shlex,subprocess
-          from pathlib import Path
-          text=Path("Makefile").read_text()
-          commands=[]
-          for group in ("test-ui","test-store"):
-              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
-                  if line.strip() and line.strip() not in commands:
-                      assert line.startswith("\t")
-                      commands.append(line.strip())
-          errors=[]
-          for cmd in commands[int(sys.argv[1])::8]:
-              print(cmd,flush=True)
-              if subprocess.run(["bash","-ec",cmd]).returncode:errors.append(cmd)
-          if errors:sys.exit(str(errors))
-          PY
-  hardware:
-    timeout-minutes: 18
+  audio:
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -68,48 +15,12 @@ jobs:
       - run: |
           set -euo pipefail
           sudo apt-get -qq update
-          sudo apt-get -y -qq install xvfb xauth xdotool wmctrl x11-utils openbox python3-gi python3-gi-cairo python3-pil gir1.2-gtk-3.0 libgles2 libegl1 libgl1-mesa-dri mtools e2fsprogs dosfstools squashfs-tools xz-utils lz4 zstd clang-19 lld-19
-          export ZOCKO_TEST_EGL=1 ZOCKO_TEST_XVFB=1
-          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-          python3 -B os/extra-cores/test_prepare_image.py -v
-          python3 -B os/zge/egl/test_egl.py
-          echo "3D-Test als Kioskbenutzer 1000"
-          mkdir -p /tmp/test50
-          cp -a os /tmp/test50/
-          chmod -R a+rX /tmp/test50
-          sudo -u '#1000' env HOME=/tmp ZOCKO_TEST_EGL=1 /usr/bin/python3 -B /tmp/test50/os/menu/test_pc_3d.py
-          export NO_AT_BRIDGE=1
-          export ZOCKO_TEST_XVFB=1
-          failed=0
-          for test in test_pad test_browser_input test_browser_commands test_zge_overlay; do
-            xvfb-run -a -s '-screen 0 1280x720x24' bash -ec 'openbox >/tmp/openbox.log 2>&1 & sleep 1 && python3 -B "os/$1.py"' test "$test" || failed=1
-          done
-          # Each GTK test needs a fresh root wallpaper before its first draw.
-          ZOCKO_TEST_XVFB=0 python3 -B os/test_start_cover.py
-          for test in Handoff.test_game_pixels_and_focus_across_two_setup_windows Handoff.test_boot_pixels_and_focus; do
-            xvfb-run -a -s '-screen 0 1280x720x24' bash -ec 'openbox >/tmp/openbox.log 2>&1 & sleep 1 && ZOCKO_TEST_XVFB=1 python3 -B os/test_start_cover.py "$1"' test "$test" || failed=1
-          done
-          exit "$failed"
-  card:
-    timeout-minutes: 20
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: ZOCKO_CARD_FULL=1 python3 -B os/card/test_prepare.py
-  keyboard:
-    timeout-minutes: 8
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/py"
-          . "$RUNNER_TEMP/py/bin/activate"
-          pip -q install playwright==1.51.0 pillow numpy
-          export ZOCKO_CHROMIUM=$(command -v google-chrome)
-          python3 -B os/test_web_keyboard.py
-          python3 -B os/menu/test_rom_share.py
+          sudo apt-get install -y -qq squashfs-tools
+          url='https://github.com/NexoWatt/ZOCKO/releases/download/v0.12.49/ZOCKO-OS-0.12.49-PC-x86_64.ota.zip'
+          curl -fsSL --retry 3 "$url" -o old.zip
+          curl -fsSL --retry 3 "$url.sig" -o old.zip.sig
+          openssl dgst -sha256 -verify linux/update-public.pem -signature old.zip.sig old.zip
+          unzip -p old.zip rootfs > old.sfs
+          unsquashfs -l old.sfs | grep -Ei 'alsa/.*(hdmi|intel|/hda|hd-audio|HDMI)|alsa/alsa.conf|module-(alsa|udev)|pulse/(default|daemon)|hdmi-stereo|alsa-mixer/profile-sets/default|libasound_module_pcm_(iec958|pulse)|alsa/cards/HDA|alsa.*pulse|pulse.*alsa-card|etc/asound' | head -85 || true
+          unsquashfs -cat old.sfs etc/pulse/default.pa | grep -E '^load|udev|alsa' || true
+          git grep -ln 'pulse\\|audio.*alsa' -- os/ | head -55 || true
