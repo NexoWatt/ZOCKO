@@ -1,0 +1,27 @@
+name: ZOCKO · AK1 · je 60 s H.264 auf dem Testrechner
+on:
+  push:
+    branches: [optimierung/ak1-intel-cloud-menue]
+permissions:
+  contents: read
+jobs:
+  playback:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/py"
+          . "$RUNNER_TEMP/py/bin/activate"
+          pip -q install playwright==1.51.0 pillow numpy
+          export ZOCKO_CHROMIUM=$(command -v google-chrome)
+          for mode in intel standard; do
+            if [[ "$mode" == intel ]]; then
+              python3 -B os/test_stream_loopback.py --simulate-intel
+            else
+              python3 -B os/test_stream_loopback.py
+            fi
+          done
