@@ -163,6 +163,12 @@ def register(proc, kind, game):
         if (kind == 'local' and game.startswith(('rom:', 'pack:', 'zlocal:native:'))
                 and type(proc) is subprocess.Popen):
             _native[record] = proc
+            try:
+                import game_graphics
+                if _private():
+                    game_graphics.restrict_boost(record, RUNTIME)
+            except (ImportError, OSError, RuntimeError, TypeError, ValueError):
+                pass  # Profile errors must not lose control of an already launched game.
         if kind == 'stream' and game.startswith('screen:'):
             _stream_deadlines[game] = time.monotonic() + _STREAM_GRACE
             if (type(proc) is subprocess.Popen and isinstance(proc.args, (list, tuple)) and proc.args
@@ -419,7 +425,12 @@ def _snapshot():
                 stream_router.closed(identity.game)
     for key in set(_native) | set(_browsers):
         if key not in current:
-            _native.pop(key, None)
+            if _native.pop(key, None) is not None:
+                try:
+                    if _private():
+                        (RUNTIME / f"zocko-lease-{key.pid}-{key.start}").unlink(missing_ok=True)
+                except OSError:
+                    pass
             _browsers.pop(key, None)
         if key not in _closing:
             _stop_after.pop(key, None)

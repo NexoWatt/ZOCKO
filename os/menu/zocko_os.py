@@ -396,6 +396,9 @@ def _launch_native(argv, game_id=None, n64="auto", *, quiet=False):
             if command:
                 extra["cwd"], argv = root, command
 
+        with contextlib.suppress(ImportError, OSError, ValueError, RuntimeError, TypeError, AttributeError):
+            argv, env = game_graphics.play_options(argv, env, game_id, cover_game)
+
         def spawn():
             streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
             if live and live.requested:
@@ -1064,9 +1067,21 @@ def player_request(data):
 
 
 def request(data):
+    result = _dispatch_kiosk(data)
+    if type(data) is dict and isinstance(result,dict) and result.get("ok") is False:
+        with contextlib.suppress(ImportError, OSError, ValueError):
+            import console_report
+            console_report.observe(data.get("action"), result)
+    return result
+
+
+def _dispatch_kiosk(data):
     """Called from the unprivileged launcher after checking origin and session."""
     if type(data) is not dict: return {"ok":False}
     action = data.get("action")
+    if action in ("console-report","console-export"):
+        import console_report
+        return console_report.request(data, lambda: _dispatch_kiosk({"action":"diagnostics"}), _system)
     if action in ("rom-usb-status", "rom-usb-measure-on", "rom-usb-measure-off", "rom-usb-measure-sync"):
         import measurement_watch
         return measurement_watch.request(data, _system)

@@ -137,3 +137,29 @@ body:has(.play-hub .sel) footer [data-action="pin"]{display:none}
  .console-row h2{font-size:15px}
  .console-stars{margin:0}
 }
+
+/* Static art is the default. Keep the controls stable as the selection changes. */
+.console-top .play-hub:has(>.spot-art) .hub-art{visibility:hidden}
+.play-hub .spot-art{position:absolute;inset:0;pointer-events:none;overflow:hidden;background:#0d1832}
+.play-hub .spot-art :is(img,.game-poster,canvas,video){position:absolute;inset:0 0 0 auto;width:55%;height:100%;object-fit:cover}
+.play-hub .spot-art :is(canvas,video){object-fit:contain;background:#081224}
+.play-hub .spot-art canvas{image-rendering:pixelated}
+.play-hub .spot-art:after{content:"";position:absolute;inset:0;background:linear-gradient(95deg,#0d1832 42%,#0d1832cb 49%,transparent 62%)}
+.console-top .play-hub:has(>.spot-art) .copy{gap:.82vh}
+.console-top .play-hub:has(>.spot-art) h1{max-width:54%;font-size:calc(2.75 * var(--unit))}
+.console-top .play-hub:has(>.spot-art) .actions{margin-top:.65vh}
+.spot-info{width:53%;line-height:1.26;font-size:max(12px,calc(1.34 * var(--unit)));color:#e2ebff}
+.spot-info span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.spot-info small{display:block;color:var(--acid);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.4em;font-size:.88em}
+@media (max-height:520px), (max-aspect-ratio:1/1){
+ .spot-info span{-webkit-line-clamp:1}
+ .console-top .play-hub:has(>.spot-art) h1{-webkit-line-clamp:1}
+}
+@media (prefers-reduced-motion:no-preference){
+ .console-quick,.console-cover,.play-hub button,.zp-avatar-picker button{transition:transform .11s ease-out,background-color .11s ease-out}
+ .spot-art,.spot-art canvas,.spot-art video,.spot-info{animation:spot-arrive .18s ease-out}
+}
+@keyframes spot-arrive{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+ .console-top *,.console-tiles *,#popup .zp-avatar-picker *,#cloud-grid *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

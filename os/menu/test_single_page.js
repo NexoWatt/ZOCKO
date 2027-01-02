@@ -224,16 +224,17 @@ keyboard().then(()=>console.log('Single-page navigation and keyboard bridge OK')
 
 // Both the Xbox client and ZOCKO's keyboard use the same physical controller.
 // Keep player slots, swallow the final held press and restore native objects.
-function xboxPads(origin) {
+function xboxPads(origin, pathname = '/', amazonLogin = false) {
   const handles = new Map(), state = {now:1, focus:true};
   const page = {addEventListener(key,fn) { handles.set(key,fn); }, open() {}};
+  page.top = page;
   const pads = [null, {id:'Pad', index:1, connected:true, mapping:'standard',
     buttons:[{pressed:true, value:1}], axes:[1, 0]}, null, null];
   const native = function () { assert.equal(this,nav); return pads; };
   const nav = {getGamepads:native};
   const doc = {hidden:false, hasFocus:()=>state.focus};
   vm.runInNewContext(read('page.js'), {
-    window:page, navigator:nav, location:{origin}, performance:{now:()=>state.now},
+    window:page, navigator:nav, location:{origin,pathname}, performance:{now:()=>state.now},
     document:doc, HTMLFormElement:class {}
   });
   const held = () => {
@@ -246,7 +247,8 @@ function xboxPads(origin) {
     assert.equal(sample[1].axes[0],0);
     assert.equal(pads[1].buttons[0].pressed,true);
   };
-  if (!microsoft.includes(origin) && origin !== 'https://www.xbox.com' && origin !== 'https://play.xbox.com') {
+  if (!microsoft.includes(origin) && !amazonLogin &&
+      origin !== 'https://www.xbox.com' && origin !== 'https://play.xbox.com') {
     assert.equal(nav.getGamepads,native);
     return;
   }
@@ -263,7 +265,26 @@ function xboxPads(origin) {
   doc.activeElement = null;
   held();
   state.now += 451;
+  // Stick drift expires but a long confirmation press never reaches the page.
+  assert.equal(nav.getGamepads()[1].axes[0],1);
+  assert.equal(nav.getGamepads()[1].buttons[0].pressed,false);
+  pads[1].buttons.push({pressed:true, value:1});
+  pads[2] = {...pads[1], index:2};
+  assert.equal(nav.getGamepads()[1].buttons[1].pressed,true);
+  assert.equal(nav.getGamepads()[2],pads[2]);
+  pads[2]=null;
+  pads[1].buttons.pop();
+  pads[1].buttons[0].pressed=false;
   assert.equal(nav.getGamepads(),pads);
+  pads[1].buttons[0].pressed=true;
+  assert.equal(nav.getGamepads(),pads);
+  const inner = {tagName:'INPUT',type:'text',inputMode:'numeric'};
+  doc.activeElement = {shadowRoot:{activeElement:inner}};
+  handles.get('focusin')({target:doc.activeElement,isTrusted:true,composedPath:()=>[inner,doc.activeElement]});
+  held();
+  state.now += 800;
+  held();
+  doc.activeElement = null;
   event('zocko-dialog-park');
   event('zocko-pad-park');
   held();
@@ -281,7 +302,10 @@ function xboxPads(origin) {
   state.focus=true;
   held();
   state.now += 451;
+  assert.equal(nav.getGamepads()[1].buttons[0].pressed,false);
+  pads[1].buttons[0].pressed=false;
   assert.equal(nav.getGamepads(),pads);
+  pads[1].buttons[0].pressed=true;
   doc.activeElement = {tagName:'IFRAME'};
   event('zocko-frame-park');
   held();
@@ -297,6 +321,11 @@ for (const origin of ['https://www.xbox.com','https://play.xbox.com',...microsof
     'https://www.xbox.com.example.org','http://www.xbox.com','https://accounts.google.com',
     'https://login.live.com.invalid','http://login.live.com','https://login.live.com:4433',
     'https://luna.amazon.de']) xboxPads(origin);
+for (const origin of ['https://www.amazon.de','https://www.amazon.com']) {
+  for (const path of ['/ap/cvf','/ap/mfa/step','/ap/signin']) xboxPads(origin,path,true);
+  for (const path of ['/cart','/ap/mfa-other']) xboxPads(origin,path);
+}
+xboxPads('https://www.amazon.com.invalid','/ap/mfa');
 // The frame injection must never rewrite the frame's links or forms.
 const embedded={top:{},open(){},addEventListener(key){assert(!['click','submit'].includes(key))}};
 const originalOpen=embedded.open;

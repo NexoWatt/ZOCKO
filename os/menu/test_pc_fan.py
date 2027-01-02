@@ -175,6 +175,23 @@ class Cooling(unittest.TestCase):
         self.service.tick()
         self.assertNotIn("0 U/min trotz",system.dispatch(STATUS)["message"])
 
+    def test_hot_status_uses_only_unique_cpu_tachometer_when_acpi_has_no_rpm(self):
+        self.temp(70000)
+        chip = pc.SYS / "class/hwmon/hwmon9"
+        chip.mkdir(parents=True)
+        (chip / "fan1_label").write_text("CPU Fan 1")
+        (chip / "fan1_input").write_text("2430")
+        self.assertIn("0 U/min", system.dispatch(STATUS)["message"])
+        self.rpm.unlink()
+        self.assertEqual(system.dispatch(STATUS)["rpm"],2430)
+        (chip / "fan2_label").write_text("CPU_FAN_1")
+        (chip / "fan2_input").write_text("0")
+        data = system.dispatch(STATUS)
+        self.assertIsNone(data["rpm"])
+        self.assertNotIn("0 U/min",data["message"])
+        self.assertFalse(data["enabled"])
+        self.assertEqual(self.state.read_text(),"0\n")
+
     def test_discrete_fan_only_trust_validated_full_speed(self):
         (self.device / "max_state").write_text("2")
         (self.fw / "fine_grain_control").write_text("0")

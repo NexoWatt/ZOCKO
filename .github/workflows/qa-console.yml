@@ -5,16 +5,56 @@ on:
 permissions:
   contents: read
 jobs:
-  space:
-    timeout-minutes: 40
+  standard:
+    timeout-minutes: 18
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: |
-          cd packaging-tools/ak1
-          sed -i 's/0\.12\.45/0.12.49/g' ci.sh build.sh master.sh live/ZOCKO/install.py tests/check.py
-          sed -i 's/84f00b5cad1d89d57bfb3d457655ad2214136356f937f154d3eea5d71b541ff4/14863d4c8f67e9c9729f82b12e254649ec34904599fa7b272848654982ac85b4/;s/61d1bbd3f8b14372374fc49de82498f00f05ce210cf8c5a19129efe14174aa0e/13a86248d705af249cbd640590d7cec14fd2ec5a09992de1ecdba821f871b1e7/' build.sh
-          sed -i '/^test .*2147483648/i stat -c "SIZE %s" "$out"' master.sh
-          bash ci.sh
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6
+          git diff --summary 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
+          git diff --check 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
+          python3 -B packaging-tools/test_publish.py
+          python3 -B packaging-tools/test_ci_sign.py
+          python3 -B packaging-tools/test_plan.py
+          make test-java
+          make test
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [0, 1, 2, 3, 4, 5, 6, 7]
+    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
+          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
+      - run: |
+          set -euo pipefail
+          make ui
+          python3 -B - "${{ matrix.suite }}" <<'PY'
+          import sys,shlex,subprocess
+          from pathlib import Path
+          text=Path("Makefile").read_text()
+          commands=[]
+          for group in ("test-ui","test-store"):
+              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
+                  if line.strip() and line.strip() not in commands:
+                      assert line.startswith("\t")
+                      commands.append(line.strip())
+          errors=[]
+          for cmd in commands[int(sys.argv[1])::8]:
+              print(cmd,flush=True)
+              if subprocess.run(["bash","-ec",cmd]).returncode:errors.append(cmd)
+          if errors:sys.exit(str(errors))
+          PY

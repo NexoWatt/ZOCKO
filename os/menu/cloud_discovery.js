@@ -12,7 +12,17 @@ const osDiscovery=(()=>{
    luna:'https://images.ctfassets.net/5lpapfxq15sk/',shadow:'https://shadow.tech/app/uploads/'};
  const known=id=>Object.hasOwn(sources,id);
  const enabled=()=>read('cloudNews.auto',true)!==false;
- const active=()=>host==='linux'&&tab===2&&!pcOpen&&!document.hidden&&modal.hidden&&!$('#frame').inert;
+ // On a fresh installation the home screen stays cache-only. Visiting Cloud
+ // once with automatic updates enabled arms the same public feed on Home.
+ const onHome=()=>tab===0&&enabled()&&read('cloudNews.visited',false)===true;
+ const active=()=>host==='linux'&&!pcOpen&&!document.hidden&&modal.hidden&&!$('#frame').inert&&
+   (tab===2||onHome()&&!window.Retro?.active&&!window.jetInput&&!window.zockoFamily?.locked?.()&&
+     document.querySelector('.play-hub:not([data-session])'));
+ function home(){
+   if(host!=='linux'||!onHome()||busy)return;
+   clearTimeout(timer);
+   timer=setTimeout(enter,2500);
+ }
  const date=t=>new Date(t*1000).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'});
  let games=[],posts=[],records=[],filter='',chosen=null;
  let dirty=false,busy=false,loading=false,error=false,timer=0,next=0,retries=0,manual=false,lastData='';
@@ -104,6 +114,13 @@ const osDiscovery=(()=>{
  }
  function paint(changed){
    if(!active()){dirty=dirty||changed;return}
+   if(tab===0){
+     // Don't move the focused tile while a player is considering it. A new
+     // render picks up the snapshot once focus moves or the page changes.
+     dirty=!!((changed||dirty)&&selection?.closest('.console-tiles,.console-side'));
+     if(changed&&!dirty)render(true);
+     return;
+   }
    dirty=false;
    const node=$('#news-status');
    if(node)node.textContent=status();
@@ -124,9 +141,14 @@ const osDiscovery=(()=>{
  }
  function enter(){
    clearTimeout(timer);
-   if(tab!==2||pcOpen||document.hidden||busy||(!enabled()&&!manual&&!dirty))return;
+   if((tab!==2&&!onHome())||pcOpen||document.hidden||busy||(!enabled()&&!manual&&!dirty))return;
+   if(tab===2&&enabled()&&!read('cloudNews.visited',false))write('cloudNews.visited',true);
    if(!active()){timer=setTimeout(enter,2500);return}
-   if(dirty)paint(true);
+   if(dirty){
+     paint(true);
+     clearTimeout(timer);
+     if(dirty&&Date.now()<next){timer=setTimeout(enter,2500);return}
+   }
    if(!enabled()&&!manual)return;
    if(Date.now()<next){timer=setTimeout(enter,next-Date.now());return}
    check();
@@ -179,5 +201,5 @@ const osDiscovery=(()=>{
    }
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)enter()});
- return {cards,view,extra,image,enter,open,latest:p=>games.filter(g=>g.provider===p).slice(0,2)};
+ return {cards,view,extra,image,enter,open,home,latest:p=>games.filter(g=>g.provider===p).slice(0,2)};
 })();

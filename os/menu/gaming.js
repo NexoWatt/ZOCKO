@@ -231,6 +231,7 @@ window.zockoGames=(()=>{
        else if(!game.installSpace)actions.push(['os:ota-storage','Speicherplatz prüfen']);
      }
    }
+   if(!locked(game)&&(game.installed||game.usbPlayable))actions.push(boostButton('zlocal:native:'+id));
    if(game.installed||game.removable)actions.push(['games:remove:'+id,game.installed?'Deinstallieren':'Reste entfernen']);
    const path=missing?'<div class="local-package">'+esc('ROMs/ZOCKO-Spiele/'+game.packageName)+'</div>':'';
    const last=game.lastArena?'<div class="local-package">'+esc(game.lastArena)+'</div>':'';
@@ -266,6 +267,7 @@ window.zockoGames=(()=>{
    }
    if(game.freeTest===true&&!locked(game))note+=' Kostenlos in dieser Beta. Die Freigabe endet mit dem nächsten Systemupdate.';
    if(!locked(game)&&update)actions.push(['games:play:'+id,'Mit '+game.installedVersion+' weiterspielen']);
+   if(!locked(game)&&game.installed)actions.push(boostButton('zlocal:native:'+id));
    if(game.removable||game.installed)actions.push(['games:remove:'+id,game.installed?'Deinstallieren':'Reste entfernen']);
    const extra=(game.installed&&!update?'':facts([['Paket benötigt',game.mb+' MiB'],['Auf Gerät frei',r.free+' MiB']]))+
      '<div class="local-note">'+esc(note)+'</div>'+
@@ -289,6 +291,7 @@ window.zockoGames=(()=>{
    }else if(game.installed&&!game.updateAvailable){
      actions.push(['games:play:'+id,'Spielen']);
      if(id!=='kipu')actions.push(['games:graphics:zlocal:native:'+id,'Grafik für dieses Spiel']);
+     actions.push(boostButton('zlocal:native:'+id));
      note=id==='kipu'?kipuNote():
        'Auf diesem Gerät installiert. Du kannst direkt aus der Bibliothek spielen.';
    }else if(game.available&&(game.packageAvailable||cloud)){
@@ -413,11 +416,38 @@ window.zockoGames=(()=>{
  }
  const steamId=a=>a?.steamId||a?.id?.match(/^steam:(\d+)$/)?.[1];
  const graphicsKey=a=>['zlocal:native:kipu','zlocal:native:aschorbit'].includes(a?.id)?'':steamId(a)?'steam:'+steamId(a):/^(zlocal:(native|exe)|rom|pack):/.test(a?.id)?a.id:'';
+ const canBoost=id=>/^(zlocal:native:[a-z0-9_-]{1,48}|rom:[a-f0-9]{32}|pack:[a-z0-9_-]{1,48})$/.test(id);
+ const boostButton=id=>['games:boost:'+id,'Spiele-Boost für diesen Titel'];
+ function tuning(a,id){
+   const list=[];
+   const supported=!a?.system||emulatorChoice(a)?.armEngine||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
+   if(supported&&graphicsKey(a)&&!a.id.startsWith('zlocal:native:zg-'))list.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
+   if(canBoost(id))list.push(boostButton(id));
+   return list;
+ }
+ const changes={system:{scope:'system'},cpu:{scope:'cpu'},off:{scope:'off'},
+   normal:{limit:0},cap30:{limit:30},cap60:{limit:60},hide:{meter:false},show:{meter:true},inherit:{meter:null}};
+ function tune(id,change={}){
+   if(!canBoost(id))return;
+   return request({action:'graphics-play',id,...change},r=>{
+     const option=(key,name)=>['games:tune:'+key+':'+id,name];
+     const choices=[['system','Gerätestandard'],...(!pc()?[['cpu','Nur CPU']]:[]),['off','Aus']];
+     const buttons=choices.map(([key,label])=>option(key,(r.scope===key?'✓ ':'')+'Boost · '+label));
+     if(r.canLimit)buttons.push(option(r.limit===30?'cap60':r.limit===60?'normal':'cap30',
+       'FPS-Limit · '+(r.limit||(r.scope==='off'?'Auto (30)':'Spielvorgabe'))));
+     if(r.canMeter)buttons.push(option(r.meter===null?'show':r.meter?'hide':'inherit',
+       'FPS im Spiel · '+(r.meter===null?'Standard':r.meter?'Ein':'Aus')));
+     if(osSessions.playing())buttons.push(['session:show','Zur Sitzung']);
+     if(get(id))buttons.push(['quality:title:'+id,'Zum Spielprofil']);
+     buttons.push(done);
+     menu(get(id)?.name||'Spiele-Boost','Ab dem nächsten Start. Der globale Spiele-Boost und der Temperaturschutz haben Vorrang.'+
+       (r.canMeter?' FPS-Anzeige mit kompatiblen Mesa-Treibern.':''),buttons);
+   });
+ }
  function options(a,internal){
    const list=[];
    if(premium.active()&&premiumSaves.supports(a))list.push(['premium:saves:title:'+a.id,'Spielstandverlauf']);
-   const supported=!a.system||emulatorChoice(a)?.armEngine||['retroarch','dolphin','ppsspp','mednafen'].includes(emulatorChoice(a)?.id);
-   if(!internal&&supported&&graphicsKey(a))list.push(['games:graphics:'+a.id,'Grafik für dieses Spiel']);
+   if(!internal)list.push(...tuning(a,a.id));
    if(steamId(a))list.push(['games:requirements:'+steamId(a),'Steam-Anforderungen']);
    return list;
  }
@@ -437,6 +467,7 @@ window.zockoGames=(()=>{
      const buttons=Object.entries(profiles).map(([m,name])=>['games:profile:'+m+':'+id,(!r.proActive&&m===r.mode?'✓ ':'')+name]);
      if(premium.active()&&r.proSupported)buttons.push(['premium:graphics:title:'+id,(r.proActive?'✓ ':'')+'Grafik Pro']);
      if(typeof r.meter==='boolean')buttons.push(['games:meter:'+(r.meter?'off':'on')+':'+id,'FPS '+(r.meter?'ausblenden':'anzeigen')]);
+     if(canBoost(id))buttons.push(boostButton(id));
      menu(a.name,custom?'N64 · Spezialprofil aktiv':r.summary,[...buttons,['quality:title:'+id,'Zum Spielprofil'],done],
        facts([['Auswahl',r.proActive?'Grafik Pro':profiles[r.mode]],['Beim Start',custom?'N64 · Bild und Ton':r.label]])+
        '<div class="local-note">'+esc(r.device)+'</div><div class="local-note">'+esc(custom?'Eine neue Grafikauswahl ersetzt das N64-Spezialprofil.':r.note)+'</div>'+
@@ -500,6 +531,8 @@ window.zockoGames=(()=>{
    if(cmd==='more')return more();
    if(cmd==='ports')return window.zockoPorts.action(value);
    if(cmd==='graphics')return graphics(value.slice(9));
+   if(cmd==='boost')return tune(value.slice(6));
+   if(cmd==='tune'&&Object.hasOwn(changes,id))return tune(value.slice(6+id.length),changes[id]);
    if(cmd==='meter'&&['on','off'].includes(id))return graphics(value.slice(7+id.length),undefined,id==='on');
    if(cmd==='profile'&&Object.hasOwn(profiles,id))return graphics(value.slice(9+id.length),id);
    if(cmd==='android')return androidBoot(id);
@@ -575,5 +608,5 @@ window.zockoGames=(()=>{
    }
    selection();
  }
- return {action,entries,open,options,watchSteam,syncSteam,linuxOption,cover,coverList,learnCovers,usbTitle,usbState,packageTitle,packageReady,packageState};
+ return {action,entries,open,options,tuning,watchSteam,syncSteam,linuxOption,cover,coverList,learnCovers,usbTitle,usbState,packageTitle,packageReady,packageState};
 })();

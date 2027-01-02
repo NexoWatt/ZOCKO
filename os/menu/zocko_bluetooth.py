@@ -38,9 +38,10 @@ BACKOFF = (16, 30, 45, 60)
 # A live link has a much shorter wake window than a sleeping pad. BlueZ
 # can complete an existing ACL while another peer is still being paged.
 PRO_BACKOFF = (8, 12, 16, 24)
-# With no Bluetooth player, try known consoles' pads within a shorter
-# wake window. Retain the radio budget and longer gaps during wireless play.
-IDLE_BACKOFF = (8,) * len(BACKOFF)
+# A single bonded pad that does not advertise can go back to sleep before
+# the next idle page. Never overlap Connect, or accelerate paging of a
+# second controller during play or when several peers share the radio.
+IDLE_BACKOFF = (4,) * len(BACKOFF)
 HID_DELAYS = (1, 3)
 HID_TIMEOUT = 4
 HID_GRACE = 2
@@ -1089,10 +1090,15 @@ class Controller:
         pad = known[path]
         fast = pro_controller(pad) or pro_model(pad) or wireless_controller(pad)
         delays = PRO_BACKOFF if fast else BACKOFF
+        gap = RADIO_GAP
         if not wireless and pad.get("Bonded"):
-            delays = IDLE_BACKOFF
+            if len(known) == 1:
+                delays = IDLE_BACKOFF
+                gap = delays[count]
+            else:
+                delays = (RADIO_GAP,) * len(BACKOFF)
         self.retries[address] = (min(count + 1, len(delays) - 1), now + delays[count])
-        self.next_attempt = now + RADIO_GAP
+        self.next_attempt = now + gap
         job = (path, now + CONNECT_TIMEOUT + 2)
         self.background = job
 
@@ -2029,8 +2035,10 @@ def boot_wake():
                 return
             if radios and all(r.get("PowerState") in ("off-blocked", "on-disabling") for r in radios):
                 return
-            if (any(r.get("Powered") and r.get("PowerState", "on") == "on" for r in radios)
-                    and any(DEVICE in row for row in tree.values())):
+            # A cached keyboard, headset or untrusted pad may be published
+            # before the saved controller. Do not spend the one boot attempt
+            # on that partial snapshot. No scan or pairing is requested.
+            if boot_target(tree, ()):
                 break
         else:
             return

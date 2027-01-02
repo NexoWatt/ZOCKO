@@ -1257,6 +1257,36 @@ class Reconnect(unittest.TestCase):
         self.players.assert_not_called()
         self.io.interface.assert_not_called()
 
+    def test_boot_keyboard_and_untrusted_peer_are_not_the_last_bond(self):
+        self.splash_bus()
+        keyboard = A + "/dev_77_22_33_44_55_66"
+        early = {A:self.io.tree[A],keyboard:{bt.DEVICE:dict(
+            Name="Keyboard", Address="77:22:33:44:55:66", Icon="input-keyboard",
+            Connected=True, Trusted=True, Bonded=True, Paired=True, UUIDs=[bt.HID])}}
+        untrusted = {**early,D:{bt.DEVICE:dict(self.io.device, Trusted=False)}}
+        ready = {**early,D:self.io.tree[D]}
+        self.io.objects.side_effect = [early,untrusted,ready,ready]
+        bt.boot_wake()
+        self.assertEqual(self.now,1000.5)
+        self.io.interface.assert_called_once_with(D, bt.DEVICE)
+        self.io.interface.return_value.Connect.assert_called_once_with(timeout=bt.CONNECT_TIMEOUT)
+
+    def test_single_bond_short_wake_waits_for_reply_and_stops_once_assigned(self):
+        self.wireless(Connected=False)
+        self.tick(4)
+        self.assertLessEqual(self.c.next_attempt - self.now, 5)
+        self.tick(4)
+        self.assertEqual(len(self.io.pending),1)
+        self.io.pending[0][3](OSError("asleep"))
+        self.tick(0)
+        self.assertEqual(len(self.io.pending),2)
+        self.io.device["Connected"] = True
+        self.players.return_value = [dict(bus=5, id="a"*32, address=MAC)]
+        self.tick(.1)
+        self.tick(3600)
+        self.assertEqual(len(self.io.pending),2)
+        self.assertEqual(self.c.state()["devices"][0]["playerId"], "a"*32)
+
     def test_boot_rechecks_splash_owner_deadline_and_discovery_before_connect(self):
         _, active = self.splash_bus()
         def delayed():

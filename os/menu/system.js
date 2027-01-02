@@ -520,7 +520,7 @@ const osSystem=(()=>{
  const sections=[['gear','Konsole'],['pad','Spiele'],['tune','Geräte'],['info','Hilfe']];
  let scroll=0,lastTest;
  function view(row){
-   const version='0.12.49';
+   const version='0.12.50';
    const device=hub.profile(),pc=device.arch==='x86_64';
    const groups=[
      row('os:ota-status','refresh','Softwareupdate','Online oder vom USB-Stick aktualisieren')+
@@ -540,6 +540,7 @@ const osSystem=(()=>{
      row('os:consoles','pad','PlayStation und Xbox','Lokal spielen, Store und Remote Play')+
      row('os:cores-status','pad','Retro-Konsolen','Unterstützte Systeme prüfen und ergänzen')+
      row('refresh','refresh','Bibliothek neu laden','Apps und Spiele erneut suchen')+
+     row('os:care-games','refresh','Spielupdates','Eigene ZOCKO-Spiele automatisch aktualisieren')+
      row('games:more','tune','Weitere Optionen','Spielprofile, Steam-Konto und Spielprüfung'+(pc?'':' · Android und Proton')),
      row('os:bt','pad','Controller &amp; Bluetooth','Gamepad, Tastatur und Maus verbinden')+
      row('mapping','tune','Tasten belegen','Steuerung für dein Gerät anpassen')+
@@ -547,7 +548,7 @@ const osSystem=(()=>{
      row('os:audio','tune','Tonausgabe','HDMI, Lautstärke und Testton')+
      row('os:intro','play','Startlogo &amp; Ton','Animation und Ton beim Einschalten')+
      row('device','globe','Gerätetest','Display, Video und Netzwerk'),
-     row('os:diagnostics','info','Systemdiagnose','Controller, Browserleiste und Arbeitsspeicher')+
+     row('os:diagnostics','info','Systemdiagnose','Controller, Treiber und USB-Bericht')+
      row('help','pad','Hilfe & Bedienung','Touch, Gamepad und Tastatur')+
      row('console','home','Zurück zu ZOCKO','Controller-Tastatur und Fensterwechsel')+
      row('about','info','Über ZOCKO','Version und Lizenzen')+

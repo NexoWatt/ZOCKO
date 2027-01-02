@@ -16,16 +16,12 @@ class LogoTest(unittest.TestCase):
     def test_sound_only_in_enabled_animation(self):
         with patch.object(subprocess, "Popen") as start:
             for mode in ("silent", "static"):
-                for pi5 in (False, True):
-                    boot.start_sound(mode, 123.5, pi5)
+                boot.start_sound(mode, 123.5)
             start.assert_not_called()
-            boot.start_sound("sound", 123.5, False)
+            boot.start_sound("sound", 123.5)
             start.assert_called_once()
             self.assertEqual(start.call_args.args[0][-2:], ["--intro", "123.5"])
-            start.reset_mock()
-            boot.start_sound("sound", 123.5, True)
-            start.assert_called_once()
-            self.assertIn("paplay", start.call_args.args[0])
+            self.assertEqual(Path(start.call_args.args[0][-3]).name, "audio_output.py")
 
     def test_art(self):
         assets = boot.artwork(boot.BASE.parent.parent / 'design')
@@ -139,13 +135,14 @@ class LogoTest(unittest.TestCase):
         script = script.replace('/proc/asound/pcm', './pcm')
         # Regular files stand in for character devices only in this test.
         script = script.replace('[ -c ', '[ -f ')
-        prelude = 'set -eu\nuname() { echo "$platform"; }\nudevadm() { echo "$2"; }\n'
+        prelude = 'set -eu\nuname() { echo "$platform"; }\nudevadm() { echo "$2"; return 1; }\n'
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             def budget(value, platform='x86_64'):
                 data = subprocess.check_output(['/bin/sh', '-c', f'platform={platform}\n'+prelude+script],
                                                cwd=work, timeout=3, text=True)
-                self.assertEqual(data.strip(), f'--timeout={value}')
+                expected = ([2,8] if platform == "x86_64" and value == 10 else [value])
+                self.assertEqual(data.splitlines(), [f'--timeout={v}' for v in expected])
             budget(10)
             for folder in ('drm/card1-HDMI-A-1','drm/card1/device','dev/dri','dev/snd'):
                 (root/folder).mkdir(parents=True)
@@ -161,6 +158,13 @@ class LogoTest(unittest.TestCase):
             budget(10)
             pcm.write_text('01-03: HDMI 0 : HDMI 0 : playback 1\n')
             budget(2)
+            # The audio codec or graphics driver can appear during the
+            # initial wait. Do not spend eight more seconds on other drivers.
+            status.write_text('disconnected\n')
+            simulate = prelude.replace('echo "$2";', f'echo "$2"; echo connected >"{status}";')
+            data = subprocess.check_output(['/bin/sh','-c','platform=x86_64\n'+simulate+script],
+                                           cwd=work, timeout=3, text=True)
+            self.assertEqual(data.strip(), '--timeout=2')
             budget(10,'aarch64')
             status.write_text('disconnected\n')
             budget(10)
@@ -169,13 +173,14 @@ class LogoTest(unittest.TestCase):
             link.symlink_to('../../drivers/simple-framebuffer')
             budget(10)
 
-    def test_pc_still_does_not_wait_for_sound_or_block_slow_displays(self):
+    def test_pc_and_pi_still_do_not_wait_for_sound_or_block_slow_displays(self):
         source = (boot.BASE.parent / 'bin/kiosk').read_text()
-        start = source.index('if [ ! -e /etc/pi5 ]')
+        start = source.index('if read -r elapsed rest')
         stop = source.index('unclutter-xfixes',start)
         self.assertLess(stop,source.index('pulseaudio --start'))
         # Simulate a slow wallpaper helper. It must not block audio startup.
         shell = """set -eu
+        export XDG_RUNTIME_DIR="$PWD"
         timeout() {
             for i in 1 2 3 4 5 6 7 8 9 10; do
                if [ -f audio ]; then echo shown > still; return; fi
@@ -185,14 +190,19 @@ class LogoTest(unittest.TestCase):
         }
         """
         with tempfile.TemporaryDirectory() as work:
-            program = shell + source[start:stop].replace('/etc/pi5','./pi5') + '\ntouch audio\nwait\n'
+            (Path(work)/'uptime').write_text('0.00 0.00\n')
+            program = shell + source[start:stop].replace('/proc/uptime','./uptime') + '\ntouch audio\nwait\n'
             for pi in (False,True):
                 if pi:
                     (Path(work)/'pi5').touch()
                 subprocess.run(['/bin/sh','-c',program],cwd=work,timeout=3,check=True)
                 path = Path(work)/'still'
-                self.assertEqual(path.exists(),not pi)
+                self.assertTrue(path.exists())
                 path.unlink(missing_ok=True)
+                (Path(work)/'audio').unlink()
+                stamp = Path(work)/'zocko-logo-requested'
+                self.assertEqual(float(stamp.read_text()), 1 if pi else 0)
+                stamp.write_text('1\n')
 
     def test_kiosk_waits_and_falls_back(self):
         # Exercise the actual shell block without requiring X11 in build CI.

@@ -219,7 +219,8 @@
     return loginPage && foreground();
   }
   const xboxPage = window === window.top && self.origin === location.origin && xbox.has(location.origin);
-  const codePage = xboxPage || (loginPage && microsoft.has(location.origin));
+  const codePage = xboxPage || (loginPage && microsoft.has(location.origin)) ||
+    (signIn && amazonLogin && window === window.top);
   const modal = 'dialog[open],[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
   // Microsoft can mount a non-modal banner without moving keyboard focus.
   // An empty placeholder can remain in the page for the entire game.
@@ -362,17 +363,30 @@
   function codeCell(field) {
     if (!codePage || !(field instanceof HTMLInputElement) ||
         !['text','number','password','tel'].includes(field.type)) return false;
-    if (field.maxLength === 1) return true;
-    // Number inputs can ignore maxlength. Require a group of six in that case.
-    const numeric = 'input[inputmode="numeric" i],input[type="number" i]';
-    const group = field.closest('[role="group"],form') || field.parentElement?.parentElement;
-    return field.matches(numeric) && group?.querySelectorAll(numeric).length === 6;
+    if (field.maxLength === 1 && !amazonLogin) return true;
+    // Number inputs can ignore maxlength. Some sign-in forms instead use
+    // tel or explicit numeric fields in a 4, 6 or 8 digit group. A lone
+    // phone number or a cluster of unrelated inputs is not a code.
+    const numeric = 'input[inputmode="numeric" i],input[type="number" i],input[type="tel" i]';
+    const group = field.closest('[role="group"],fieldset,form') || field.parentElement?.parentElement;
+    if (!field.matches(numeric) || !group) return false;
+    const cells = group.querySelectorAll(numeric);
+    return [4,6,8].includes(cells.length) && Array.from(cells).every(cell =>
+      (cell.maxLength === 1 || cell.maxLength < 0) &&
+      ['text','number','password','tel'].includes(cell.type));
   }
   function loginField(field) {
-    return codeCell(field) || (signIn && field instanceof HTMLInputElement &&
+    if (codeCell(field)) return true;
+    if (!(field instanceof HTMLInputElement)) return false;
+    // A single code field may not provide autocomplete on a login page.
+    // Do not infer this from account data, field names, labels or values.
+    if (codePage && ['text','number','password','tel'].includes(field.type) &&
+        (/(?:^|\s)one-time-code(?:\s|$)/i.test(field.autocomplete) ||
+         ([4,6,8].includes(field.maxLength) && field.inputMode === 'numeric'))) return true;
+    return signIn &&
       (field.type === 'email' || field.type === 'password' ||
       (field.type === 'text' && field.inputMode === 'email') ||
-      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete)));
+      /(?:^|\s)(?:username|email|one-time-code|current-password)(?:\s|$)/i.test(field.autocomplete));
   }
   function signInFocus() {
     if ((!signIn && !codePage) || pressed || !document.hasFocus() || document.hidden) return;

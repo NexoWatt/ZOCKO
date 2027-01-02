@@ -551,8 +551,59 @@ class KeyboardBridge(unittest.TestCase):
             page.evaluate("document.querySelector('iframe').focus(); ask('frameTyping')")
             self.assertEqual(page.evaluate("sample()"),quiet)
             page.evaluate("document.querySelector('iframe').remove()")
-            page.wait_for_function("sample()[3]")
-            self.assertTrue(page.evaluate("document.hasFocus()"))
+            page.wait_for_function("document.hasFocus()")
+            page.wait_for_timeout(550)
+            self.assertFalse(page.evaluate("sample()[3]"))
+            page.evaluate("pad.axes[0]=0;pad.buttons[0].pressed=false;sample()")
+            self.assertEqual(page.evaluate("pad.axes[0]=1;pad.buttons[0].pressed=true;sample()"),active)
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")
+    def test_numeric_login_groups_and_single_field_are_origin_bound(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
+            page = browser.new_page()
+            page.set_default_timeout(4000)
+            self._mock_identity_pad(page)
+            def fixture(route):
+                count = 8 if route.request.url.endswith("eight") else 4
+                route.fulfill(content_type="text/html", body="""
+                    <fieldset>""" + '<input type=tel style="width:28px">' * count + """</fieldset>
+                    <input id=single inputmode=numeric maxlength=6>
+                    <input id=phone type=tel><button id=done>Done</button>
+                    <script>
+                      window.reads=window.writes=0;
+                      Object.defineProperty(HTMLInputElement.prototype,'value',{
+                        get(){++reads;return '';},set(){++writes}
+                      });
+                      window.cells=Array.from(document.querySelectorAll('fieldset input'));
+                    </script>""")
+            page.route("**/*", fixture)
+            for url in ("https://login.live.com/eight", "https://www.amazon.de/ap/mfa",
+                        "https://www.amazon.com/ap/cvf/eight"):
+                page.goto(url)
+                page.evaluate("phone.focus()")
+                page.wait_for_timeout(100)
+                self.assertEqual(page.evaluate("calls"), [])
+                self.assertTrue(page.evaluate("cells[0].focus(); quiet()"))
+                page.wait_for_function("park.includes('zocko-pad-park')")
+                for n in range(1, page.evaluate("cells.length")):
+                    self.assertTrue(page.evaluate(f"cells[{n}].focus();quiet()"))
+                    page.wait_for_timeout(35)
+                self.assertEqual(page.evaluate("[calls,hides]"), [["show"],0])
+                page.evaluate("single.focus()")
+                page.wait_for_function("calls.length===2")
+                page.evaluate("done.focus()")
+                page.wait_for_function("hides===1")
+                self.assertEqual(page.evaluate("[reads,writes,calls]"), [0,0,["show","show"]])
+            for url in ("https://login.live.com.invalid/eight", "https://www.amazon.de/cart",
+                        "https://www.amazon.com/ap/mfa-invalid"):
+                page.goto(url)
+                self.assertFalse(page.evaluate("cells[0].focus();quiet()"))
+                self.assertFalse(page.evaluate("single.focus();quiet()"))
+                page.wait_for_timeout(120)
+                self.assertEqual(page.evaluate("[calls,reads,writes]"), [[],0,0])
             browser.close()
 
     @unittest.skipUnless(os.environ.get("ZOCKO_CHROMIUM"), "set ZOCKO_CHROMIUM for offline Chromium")

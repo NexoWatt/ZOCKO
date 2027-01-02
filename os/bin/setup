@@ -95,9 +95,18 @@ pc_display_ready() {
   done
   return 1
 }
-budget=10
-if pc_display_ready; then budget=2; fi
-udevadm settle --timeout="$budget" || :
+if pc_display_ready; then
+  udevadm settle --timeout=2 || :
+elif [ "$(uname -m)" = x86_64 ]; then
+  # Driver loading often completes while udev is still waiting for an
+  # unrelated device. Recheck after the first short wait. Keep the full
+  # ten-second budget for a genuinely late GPU or HDMI audio codec.
+  if ! udevadm settle --timeout=2 && ! pc_display_ready; then
+    udevadm settle --timeout=8 || :
+  fi
+else
+  udevadm settle --timeout=10 || :
+fi
 # Use BlueZ's faster Classic page scan on AC-only PCs as on Pi 5. Keep
 # battery-powered PCs on their default. /etc is a volatile copy in /run.
 if [ "$(uname -m)" = x86_64 ] && ! grep -qsx Battery /sys/class/power_supply/*/type; then
@@ -128,4 +137,7 @@ if [ -f /etc/pi5 ]; then
   done
 fi
 echo 'ZOCKO OS - display'
+if read -r elapsed rest </proc/uptime; then
+  printf '%s\n' "$elapsed" >/run/zocko-display-ready || :
+fi
 touch /run/os-ready

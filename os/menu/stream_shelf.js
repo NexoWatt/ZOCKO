@@ -141,6 +141,7 @@ const osStreams=(()=>{
  }
  async function refresh(clear=false){
    if(host!=='linux'||tab!==0&&(tab!==2||cloudPage!==3))return;
+   if(tab===0&&typeof osDiscovery!=='undefined')osDiscovery.home?.();
    if(busy){again=clear?'clear':again||true;return}
    busy=true;
    try{

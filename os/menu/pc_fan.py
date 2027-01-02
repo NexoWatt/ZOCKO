@@ -49,9 +49,19 @@ def cpu_rpm():
     # A missing tachometer is different from zero RPM. Ignore unlabeled
     # channels (fan1 may be a GPU fan, a pump or an unused socket).
     labels = [p for p in (SYS / "class/hwmon").glob("hwmon[0-9]*/fan[0-9]*_label")
-              if re.fullmatch(r"CPU[ _-]?FAN(?:1)?", read(p), re.I)]
+              if re.fullmatch(r"CPU[ _-]?FAN(?:[ _-]?1)?", read(p), re.I)]
     if len(labels) == 1:
         return number(labels[0].with_name(labels[0].name.replace("_label", "_input")), 65000)
+
+
+def reported_rpm(fan):
+    # Many ACPI devices expose only a cooling state. A single explicit
+    # CPU tachometer is useful feedback, never authority to control it.
+    if fan:
+        rpm = number(fan.firmware / "fan_speed_rpm", 65000)
+        if rpm is not None:
+            return rpm
+    return cpu_rpm()
 
 
 def cpu_zone(fan):
@@ -235,12 +245,17 @@ class Controller:
                     return
         if not target or target < self.last:
             self.last = 0
-        if current == fan.top and number(fan.firmware / "fan_speed_rpm", 65000) == 0:
+        rpm = reported_rpm(fan) if current == fan.top else None
+        if current == fan.top and rpm == 0:
             self.stopped += 1
         else:
             self.stopped = 0
         if self.stopped >= 3:
             self.message = "0 U/min trotz höchster Stufe. Spiel beenden und Kühlung prüfen."
+        elif self.stopped:
+            self.message = "Höchste Stufe angefordert. Warte auf die Drehzahl."
+        elif current == fan.top and rpm is None:
+            self.message = "Höchste Lüfterstufe gemeldet. Drehzahl nicht messbar."
         elif current == fan.top:
             self.message = "Höchste Lüfterstufe gemeldet."
         elif target and current >= target:
@@ -266,7 +281,7 @@ class Controller:
             return {"ok":False}
         with self.lock:
             fan, temp = detect(), cpu_temp()
-            rpm = number(fan.firmware / "fan_speed_rpm", 65000) if fan else cpu_rpm()
+            rpm = reported_rpm(fan)
             available = bool(fan and temp is not None and
                              (not self.enabled or self.enabled == fan.identity))
             if request["action"] == "fan-on":
@@ -294,5 +309,7 @@ class Controller:
             elif not self.enabled:
                 message = ("Ab 60 °C eine Zwischenstufe bei passender Automatik. " if fan.warm else "") + \
                           "Ab 70 °C höchste Stufe anfordern."
+            if (not self.enabled or not available) and rpm == 0 and temp is not None and temp >= FULL:
+                message = "CPU ab 70 °C und 0 U/min gemeldet. Spiel beenden und Kühlung prüfen."
             return dict(ok=True, enabled=bool(self.enabled), available=available,
                         temp=temp/1000 if temp is not None else None, rpm=rpm, message=message)

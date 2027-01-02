@@ -7,16 +7,20 @@
   // Keep the pad slots connected while another surface owns the controls.
   const microsoft = typeof location !== 'undefined' && ['https://login.live.com',
     'https://account.live.com','https://login.microsoftonline.com','https://account.xbox.com'].includes(location.origin);
+  const amazonLogin = typeof location !== 'undefined' && window === window.top &&
+    ['https://www.amazon.de','https://www.amazon.com'].includes(location.origin) &&
+    /^\/ap\/(?:signin|mfa|cvf)(?:\/|$)/.test(location.pathname);
   if (typeof navigator.getGamepads === 'function' &&
-      (microsoft || ['https://www.xbox.com','https://play.xbox.com'].includes(location.origin))) {
+      (microsoft || amazonLogin || ['https://www.xbox.com','https://play.xbox.com'].includes(location.origin))) {
     const read = navigator.getGamepads;
     let field = false, dialog = false, frame = null, entry = null, parked = false, until = 0;
+    let held = null;
     const quiet = new WeakMap();
+    const button = Object.freeze({pressed:false, touched:false, value:0});
     function neutral(pad) {
       if (!pad) return pad;
       const old = quiet.get(pad);
       if (old && old.connected === pad.connected) return old;
-      const button = Object.freeze({pressed:false, touched:false, value:0});
       const value = Object.freeze({
         id:pad.id, index:pad.index, connected:pad.connected, mapping:pad.mapping,
         timestamp:performance.now(), vibrationActuator:pad.vibrationActuator,
@@ -30,12 +34,12 @@
     // Cover the very first frame before the native keyboard acknowledges
     // focus. No interception of keyboard events, field text or form actions.
     window.addEventListener('focusin', event => {
-      const el = event.target;
+      const el = event.composedPath?.()[0] || event.target;
       if (!event.isTrusted || !el) return;
-      if ((microsoft && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
+      if (((microsoft || amazonLogin) && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
           (el.tagName === 'INPUT' && ['text','password','number','tel','email','search','url'].includes(el.type)))) ||
           (el.tagName === 'INPUT' && (el.maxLength === 1 || el.inputMode === 'numeric' ||
-           el.type === 'number' || el.autocomplete === 'one-time-code'))) {
+           el.type === 'number' || /(?:^|\s)one-time-code(?:\s|$)/i.test(el.autocomplete)))) {
         entry = el;
         parked = true;
       }
@@ -56,25 +60,50 @@
     function getGamepads() {
       const pads = Reflect.apply(read, this, arguments);
       if (frame && frame !== document.activeElement) frame = null;
-      if (entry && entry !== document.activeElement) entry = null;
+      if (entry) {
+        let current = document.activeElement;
+        while (current?.shadowRoot?.activeElement) current = current.shadowRoot.activeElement;
+        if (entry !== current) entry = null;
+      }
       if (field || entry || frame || dialog || document.hidden || !document.hasFocus()) {
         parked = true;
         return pads.map(neutral);
       }
-      // Do not turn the press dismissing a dialog into a second click.
-      // Bound the wait so a drifting stick cannot disable a controller.
+      // Remember only buttons still pressed on handoff. Holding A beyond
+      // the stick drift timeout must not confirm a second dialog. Never
+      // mask a new press, a different player or a replacement controller.
       if (parked) {
         parked = false;
         until = performance.now() + 450;
+        held = pads.map(p => p && {id:p.id, buttons:p.buttons.map(b => b.pressed),
+          drift:p.axes.some(n => Math.abs(n) > .5)});
       }
-      if (until) {
-        if (performance.now() < until && pads.some(p => p &&
-            (p.buttons.some(b => b.pressed) || p.axes.some(n => Math.abs(n) > .5)))) {
-          return pads.map(neutral);
+      if (!held) return pads;
+      let waiting = false;
+      const result = pads.map((p, index) => {
+        const old = held[index];
+        if (!p || !p.connected || !old || old.id !== p.id) {
+          held[index] = null;
+          return p;
         }
-        until = 0;
-      }
-      return pads;
+        let masked = false;
+        const buttons = p.buttons.map((b, i) => {
+          if (!b.pressed) old.buttons[i] = false;
+          if (!old.buttons[i]) return b;
+          masked = true;
+          return button;
+        });
+        old.drift = old.drift && performance.now() < until && p.axes.some(n => Math.abs(n) > .5);
+        if (!masked && !old.drift) {
+          held[index] = null;
+          return p;
+        }
+        waiting = true;
+        return Object.freeze({...neutral(p), timestamp:p.timestamp,
+          axes:old.drift ? neutral(p).axes : p.axes, buttons:Object.freeze(buttons)});
+      });
+      if (!waiting) held = null;
+      return waiting ? result : pads;
     }
     try { Object.defineProperty(navigator, 'getGamepads', {value:getGamepads, configurable:true, writable:true}); }
     catch {} // Leave Chromium's native API in place if read-only.
