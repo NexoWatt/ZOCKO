@@ -140,7 +140,16 @@ jobs:
         run: |
           command -v clang-19
           command -v ld.lld-19
-          ZOCKO_TEST_EGL=1 python3 -B os/menu/test_pc_3d.py -v
+          # The console refuses to run this renderer outside its dedicated UID 1000.
+          probe=$(mktemp -d)
+          trap 'rm -rf -- "$probe"' EXIT
+          cp os/menu/*.py os/menu/*.json "$probe/"
+          chmod 755 "$probe"
+          (
+            cd "$probe"
+            sudo setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs \
+              env -i HOME=/tmp PATH=/usr/bin:/bin ZOCKO_TEST_EGL=1 /usr/bin/python3 -B test_pc_3d.py -v
+          )
           python3 -B os/zge/egl/test_egl.py -v
           python3 -B os/extra-cores/test_prepare_image.py -v
       - name: Große virtuelle SD-Karte testen
