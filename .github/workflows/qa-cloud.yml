@@ -1,4 +1,4 @@
-name: ZOCKO · Neuheiten und Cover
+name: ZOCKO · öffentliche Kataloge prüfen
 on:
   push:
     branches: [test/cloud-0.12.49]
@@ -9,37 +9,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
       - run: |
-          cd os/menu
           python3 -B - <<'PY'
-          import urllib.request as u,re,json,concurrent.futures as f
-          import cloud_news as n
-          from urllib.parse import urlsplit
-          def check(provider):
+          import urllib.request as u,re,concurrent.futures as f
+          def check(url):
               try:
-                  rows=n.fetch(provider)
-                  print("RESULT",provider,len(rows),[(r["title"][:28],r["date"],urlsplit(r["image"]).netloc) for r in rows],flush=True)
-              except Exception as e:print("RESULT",provider,str(e)[:135],flush=True)
-          def cover(pair):
-              key,url=pair
-              try:
-                  with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=11) as r:
-                      s=r.read(1500000).decode('utf-8','replace')
-                      a=re.search('<meta property="og:image" content="(https://[^"]+)"',s)
-                      if a:print("COVER",key,a[1][:220],flush=True)
-              except Exception as e:print("MISSING",key,str(e)[:90],flush=True)
-          games={p:'https://play.xbox.com/de-de/products/'+p for a,b,p,*rest in json.load(open('xbox_picks.json'))}
-          games.update({p:'https://luna.amazon.com/game/'+p for a,b,p,*rest in json.load(open('luna.json'))})
-          with f.ThreadPoolExecutor(4) as pool:
-              list(pool.map(check,n.SOURCES))
-              list(pool.map(cover,games.items()))
-          for url in ['https://www.antstream.com/sitemap.xml','https://www.amazongamestudios.com/de-de/news/articles/luna-november-2026','https://boosteroid.com/sitemap.xml']:
-              try:
-                  data=u.urlopen(url,timeout=10).read(2000000).decode()
-                  refs=re.findall(r'<loc>([^<]+)</loc>',data) or re.findall(r'href="([^"]*luna.amazon[^"]*)"',data)
-                  print('REFS',url,[p for p in refs if '/game/' in p or 'news/' in p or 'blog/' in p or '/post/' in p][:6],refs[:3])
-              except Exception as e:print("MISSING",url,str(e)[:72])
+                  with u.urlopen(u.Request(url,headers={'User-Agent':'ZOCKO/0.12.49 (+https://github.com/NexoWatt/ZOCKO)'}),timeout=14) as r:
+                      s=r.read(5500000).decode('utf-8','replace')
+                      parts=[str(len(s)),r.geturl(),r.headers.get_content_type()]
+                      if 'sitemap.xml' in url:
+                          names=[p for p in re.findall(r'<loc>([^<]+)',s) if re.search('/(news|blog|post|article)/',p)]
+                          parts+=[names[:4],names[-3:],sorted(names,reverse=True)[:3],re.findall(r'<loc>[^<]+/([^/<>]+)/[^/<]+</loc>',s)[:7]]
+                      elif '/news/articles/' in url:
+                          links=re.findall(r'<a [^>]*href="https://luna.amazon.[^"]*/game/[^"]*"[^>]*>.*?</a>',s,re.S)
+                          if links:parts+=[len(links),[p[:230] for p in links[:3]]]
+                          parts+=[list(dict.fromkeys(re.findall(r'https://luna.amazon.[^"]*/game/[^"]*',s)))[:2]]
+                      elif 'media-amazon.' in url or 'store-images.' in url:parts+=['ok']
+                      elif '/game/' in url:parts+=[re.findall(r'<meta property="og:(?:image|title)"[^>]*>',s)[:2]]
+                      elif 'recently-added' in url:
+                          parts+=[re.findall(r'<img [^>]*?src="([^"]+)"',s)[:3], re.findall(r'<a [^>]*?href="([^"]*products/[^"]*)"[^>]*?aria-label="([^"]+)"',s)[:3]]
+                      print("SOURCE",url,repr(parts)[:1350],flush=True)
+              except Exception as e: print("SOURCE",url,str(e)[:150],flush=True)
+          with f.ThreadPoolExecutor(4) as pool:list(pool.map(check,["https://www.antstream.com/sitemap.xml","https://boosteroid.com/sitemap.xml","https://www.amazongamestudios.com/de-de/news/articles/luna-november-2026","https://www.amazongamestudios.com/de-de/news/articles/luna-december-2026","https://play.xbox.com/de-de/gallery/recently-added","https://luna.amazon.com/game/ea-sports-madden-nfl-27/B0HQ5JBS3K","https://luna.amazon.com/game/007-first-light/B0HV5P4F86"]))
           PY
