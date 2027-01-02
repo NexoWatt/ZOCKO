@@ -21,7 +21,16 @@ def replace_part(source, start, end, value):
     return source[:begin] + value + source[stop:]
 
 
+def provider_images(text):
+    hosts = ("https://m.media-amazon.com/images/I/ https://xboxwire.thesourcemediaassets.com/sites/ "
+             "https://blogs.nvidia.com/wp-content/uploads/ https://images.ctfassets.net/5lpapfxq15sk/ "
+             "https://shadow.tech/app/uploads/")
+    return change(text, "https://store-images.s-microsoft.com; font-src",
+                  "https://store-images.s-microsoft.com " + hosts + "; font-src")
+
+
 def backend(text):
+    text = provider_images(text)
     text = change(text, "img-src 'self' data: blob:", "media-src 'self' blob:; img-src 'self' data: blob:")
     text = change(text, 'limit = 4096 if route == "api/browser" else 512',
                   'limit = 3 * 1024 * 1024 if route == "api/premium-backup" else 24576 if route in ("api/premium-link", "api/premium-online") else 4096 if route == "api/browser" else 512')
@@ -311,6 +320,9 @@ def stock_core(name, paths):''')
                     if result.get("ok") and result.get("active"):
                         result["storage"] = self.server.usb_games.storage()
                 return self.reply(200, result)
+            if isinstance(data, dict) and data.get("action") == "cloud-news":
+                import cloud_titles
+                return self.reply(200, cloud_titles.request(data))
             if isinstance(data, dict) and data.get("action") in ("stream-library","stream-clear"):
                 import stream_library
                 return self.reply(200, stream_library.request(data))''')
@@ -359,6 +371,7 @@ def game_covers(games, folder=HERE / "covers"):
 
 
 def frontend(text):
+    text = provider_images(text)
     # The standalone file preview has its own layout. Never paint it between
     # the OS splash and the actual TV menu, even while parsing embedded assets.
     text = replace_part(text, '<section id="file-preview"', '<div id="frame">', '')
@@ -394,7 +407,7 @@ def frontend(text):
                   "if(a.id==='chiaki')return 'PlayStation Remote Play';")
     text = change(text, "if(a.id==='chiaki'&&a.available)detail=android?'PS Remote Play':'chiaki-ng';",
                   "if(a.id==='chiaki'&&a.available)detail='PlayStation Remote Play';")
-    text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' +
+    text = change(text, '</head>', '<style>\n' + (HERE / 'menu.css').read_text() + '\n' + (HERE / 'cloud_discovery.css').read_text() + '\n' +
                   (HERE / 'gaming.css').read_text() + '\n' + (HERE / 'game_store.css').read_text() + '\n' + (HERE / 'ports.css').read_text() + '\n' + (HERE / 'system.css').read_text() + '\n' + (HERE / 'bluetooth.css').read_text() + '</style>\n</head>')
     text = change(text, "       if(!pad||pad.connected===false)return;", """       if(!pad||pad.connected===false||window.zockoSeatOutput?.(pad))return;
        if(!wizard&&(!isGame()||window.Retro?.active)&&!isTest()&&window.zockoMenuPad&&!window.zockoMenuPad(pad,list))return;""")
@@ -625,9 +638,10 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
  }""")
     picks = json.dumps(json.loads((HERE / "luna.json").read_text()),ensure_ascii=False)
     xbox = json.dumps(json.loads((HERE / "xbox_picks.json").read_text()),ensure_ascii=False)
-    text = change(text, "const homeScreen=window.ZConsole", "const lunaPicks="+picks+
-                  ".map(([key,name,path,hi,bg])=>({id:'luna-'+key,name,hi,bg,kind:'Luna',provider:'luna',search:'Amazon Luna'}));\n"+
-                  "const xboxPicks="+xbox+".map(([key,name,path,hi,bg])=>({id:'pick-'+key,name,hi,bg,kind:'Xbox',provider:'xbox',search:'Xbox Cloud'}));\nconst homeScreen=window.ZConsole")
+    covers = json.dumps(json.loads((HERE / "cloud_covers.json").read_text()))
+    text = change(text, "const homeScreen=window.ZConsole", "const cloudCovers="+covers+";\nconst lunaPicks="+picks+
+                  ".map(([key,name,path,hi,bg])=>({id:'luna-'+key,name,hi,bg,productId:path.split('/')[1],kind:'Luna',provider:'luna',search:'Amazon Luna'}));\n"+
+                  "const xboxPicks="+xbox+".map(([key,name,path,hi,bg])=>({id:'pick-'+key,name,hi,bg,productId:path.split('/')[0],kind:'Xbox',provider:'xbox',search:'Xbox Cloud'}));\nconst homeScreen=window.ZConsole")
     text = change(text, "window.ZConsole=({get,btn,", "window.ZConsole=({streams,get,btn,")
     text = change(text, "window.ZConsole({get,btn,", "window.ZConsole({streams:()=>osStreams,get,btn,")
     text = change(text, "cloudGames.map(cloud).join('')", "streams().homeTitles(cloudGames,cloud)")
@@ -641,15 +655,19 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
                   """class="console-quick" data-item="'+esc(a.id)+'" data-action="'+(a.action||'run')+'">""")
     text = change(text, '<h2>Cloud-Spiele</h2>', '<h2>Neu &amp; empfohlen</h2>')
     text = change(text, "'Alle '+catalog.filter(a=>a.kind==='Stream').length+' ansehen '", "'Cloud-Spiele '")
-    text = change(text, "))),catalog.filter(a=>a.kind==='Stream'),", "))),[...lunaPicks,...xboxPicks,...catalog.filter(a=>a.kind==='Stream')],")
+    text = change(text, "))),catalog.filter(a=>a.kind==='Stream'),", "))),[...lunaPicks,...xboxPicks,...catalog.filter(a=>a.kind==='Stream'),...osDiscovery.extra()],")
     text = change(text, "if(a.kind==='Stream')return homeScreen.cloud(a);", "if(a.provider)return osStreams.tile(a);if(a.kind==='Stream')return homeScreen.cloud(a);")
-    text = change(text, "Eine Kachel öffnet direkt die Xbox-Spielseite. Melde dich dort an. Gerät, Lizenz und Tarif bestimmen, ob du spielen kannst.", "Empfehlungen für Luna und Xbox. Wähle die Spielseite. Der Anbieter prüft Region, Gerät und Abo. Ein Wechsel zu einem anderen Titel kann das aktuelle Spiel beenden.")
+    text = change(text, "Eine Kachel öffnet direkt die Xbox-Spielseite. Melde dich dort an. Gerät, Lizenz und Tarif bestimmen, ob du spielen kannst.", "RT zum Reiter Neuheiten · Wähle eine Spielseite. Der Anbieter prüft Region, Gerät und Abo. Ein Wechsel kann das aktuelle Spiel beenden.")
     text = change(text, "const cloudViews=['Dienste','Spiele','Eigene Käufe'];",
-                  (HERE / 'stream_shelf.js').read_text() + "\nconst cloudViews=['Dienste','Spiele','Eigene Käufe','Meine Cloud'];")
-    text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===3)return osStreams.cards();")
-    text = change(text, "const heads=[1,0,2].map", "if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,0,3,2].map")
+                  (HERE / 'cloud_discovery.js').read_text() + "\n" + (HERE / 'stream_shelf.js').read_text() +
+                  "\nconst cloudViews=['Dienste','Spiele','Eigene Käufe','Meine Cloud','Neuheiten'];")
+    text = change(text, "function cloudCards(){", "function cloudCards(){\n if(cloudPage===4)return osDiscovery.cards();\n if(cloudPage===3)return osStreams.cards();")
+    text = change(text, "const heads=[1,0,2].map", "queueMicrotask(osDiscovery.enter);\n if(cloudPage===3)queueMicrotask(()=>osStreams.refresh());\n const heads=[1,4,0,3,2].map")
+    text = change(text, " const hint=[\n  'Die Spiele laufen beim Anbieter.",
+                  " if(cloudPage===4)return osDiscovery.view(heads);\n const hint=[\n  'Die Spiele laufen beim Anbieter.")
     text = change(text, "function cloudAction(id){", """function cloudAction(id){
- if(id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
+ if(id.startsWith('news-')||id.startsWith('post-')||id==='article')return osDiscovery.open(id);
+ if(id.startsWith('new-')||id.startsWith('buffer')||id==='luna'||id==='more'||id.startsWith('pick-')||id==='tiles'||id.startsWith('set-')||id.startsWith('luna-')||id==='clear'||id==='refresh'||id.startsWith('recent-'))return osStreams.open(id);""")
     text = change(text, "async function hostAPI(endpoint,body,signal){", """async function hostAPI(endpoint,body,signal){
   if(endpoint==='launch'&&body?.id?.startsWith('screen:')){
     body={...body,id:osStreams.launchId(body.id)};
@@ -663,8 +681,8 @@ setInterval(()=>{if(osFocused())clock()},20000);""")
                   "btn('retro:guide',ico('info')+' Einrichtung','link'))+'</div>'+")
     text = change(text, "Ein Kauf allein garantiert keinen Cloud-Zugang.'",
                   "Ein Kauf allein garantiert keinen Cloud-Zugang.',\n  'Zuletzt geöffnete Spielseiten dieser Sitzung. Erkannte Spielstarts bleiben auf dem Gerät. Vor dem Kontowechsel Liste leeren. Online-Spiele können weiterlaufen.'")
-    text = change(text, "(cloudPage+(key==='rt'?1:2))%3", "[1,0,3,2][([1,0,3,2].indexOf(cloudPage)+(key==='rt'?1:3))%4]")
-    text = change(text, "cloudPage=[0,1,2].includes", "cloudPage=[0,1,2,3].includes")
+    text = change(text, "(cloudPage+(key==='rt'?1:2))%3", "[1,4,0,3,2][([1,4,0,3,2].indexOf(cloudPage)+(key==='rt'?1:4))%5]")
+    text = change(text, "cloudPage=[0,1,2].includes", "cloudPage=[0,1,2,3,4].includes")
     text = text.replace("a.source==='sd'?' · SD':", "a.source==='usb'?' · USB':a.source==='sd'?' · SD':")
     text = change(text, "if(!packed)options.push(['art:game:'+a.id,'Cover auswählen']);",
                   """if(osN64.supports(a))options.push(['os:n64:check:'+a.id,'N64 · Bild und Ton']);
@@ -910,7 +928,7 @@ def install(target):
     keeper.mkdir(exist_ok=True)
     for name in ("manifest.json", "worker.js", "transfer.html", "transfer.js"):
         shutil.copyfile(HERE / "download-keeper" / name, keeper / name)
-    for helper in ("game_sessions", "game_clock", "web_actions", "web_display", "web_navigation", "hardware", "pc_3d", "pc_scene", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "measurement_usb", "measurement_watch", "measurement_copy", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "pc_fan", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library"):
+    for helper in ("game_sessions", "game_clock", "web_actions", "web_display", "web_navigation", "hardware", "pc_3d", "pc_scene", "video_driver", "hdmi_test", "remote_pc", "remote_ps", "remote_play", "psn_lookup", "ps_pair", "downloads", "download_progress", "transfers", "emulator_pads", "live_pads", "pro_recovery", "pad_translation", "virtual_pad", "dolphin_pads", "native_pads", "player_slots", "pad_measure", "audio_output", "gaming", "native_games", "zocko_games", "ports", "game_graphics", "retro_graphics", "standalone_graphics", "steam_requirements", "rom_import", "rom_share", "rom_delete", "rom_inbox", "rom_sources", "rom_usb", "usb_games", "measurement_usb", "measurement_watch", "measurement_copy", "n64_session", "n64_file", "n64_unpack", "n64_zip", "n64_archive", "boost", "pc_fan", "cloud_boost", "cloud_gpu", "cloud_memory", "link_speed", "net_probe", "xbox", "xbox_disc", "stream_router", "stream_session", "stream_performance", "stream_bridge", "stream_library", "cloud_news", "cloud_titles"):
         shutil.copyfile(HERE / (helper + ".py"), server.with_name(helper + ".py"))
     for module in ("aschorbit.py", "studio_games.py", "game_package.py", "kardyron.py", "zge_live.py"):
         shutil.copyfile(HERE / module, server.with_name(module))

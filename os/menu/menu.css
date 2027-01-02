@@ -136,7 +136,7 @@ header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
 #dl-update span{color:var(--acid);font-size:.84em}
 #dl-update.sel span{color:inherit}
 
-/* Luna artwork is local. No cover requests, cookies or referrers on the home screen. */
+/* Keep the provider and game title readable over both illustrations and photos. */
 .stream-cover{isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 92% 18%,#ffffff38,transparent 58%),linear-gradient(148deg,var(--sky) 0%,var(--sun) 85%)}
 .stream-cover .luna-orbit{position:absolute;inset:0;display:grid;place-items:center;z-index:-1;background:repeating-radial-gradient(ellipse 75% 64% at 75% 28%,transparent 0 15%,#ffffff26 15.5% 16%,transparent 16.5% 27%)}
 .stream-cover .luna-orbit .ico{width:49%;height:59%;color:white;opacity:.72;filter:drop-shadow(0 6px 12px #11173560)}
@@ -146,7 +146,11 @@ header .status:has(#os-update:not([hidden])){gap:clamp(4px,.75vw,28px)}
 .xbox-cover .luna-orbit{background:repeating-linear-gradient(45deg,transparent 0 15%,#ffffff18 15.5% 16%,transparent 16.5% 27%)}
 .pad-cover .cloud-label{background:#16425b}
 
-.stream-cover strong{-webkit-line-clamp:3}
+.stream-cover strong{-webkit-line-clamp:3;overflow-wrap:anywhere}
+.stream-cover:has(>.game-poster):after,.stream-cover:has(>img):after{opacity:1;background:linear-gradient(0deg,#070c18 0%,#070c18dc 23%,#070c1808 73%)}
+.stream-cover>.game-poster+.ico{display:none}
+.cloud-option .cloud-thumb{position:relative;overflow:hidden;width:3.85em;border-radius:.55em}
+.cloud-thumb>.official-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 footer .mini{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Only a verified, still active game replaces the footer hint. */

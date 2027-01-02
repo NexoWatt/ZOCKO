@@ -78,6 +78,44 @@ const halo=catalogue.find(a=>a.id==='stream_halo');
 assert.ok(image({id:'recent-1',provider:'xbox',productId:'9NP1P1WFS0LB'}).includes('data-release="9NP1P1WFS0LB"'));
 fallback(image({...halo,url:halo.url.replace('.com/','.com.bad/')}));
 fallback(image({id:'recent-1',provider:'luna',name:'Halo Infinite',steamId:halo.steamId}));
+// The OS home shelf is local until a provider image has actually loaded.
+fallback(image({...halo,coverLocal:true}));
+fallback(image({id:'steam:731490',coverLocal:true}));
+const {art:cloud,events:cloudEvents}=setup();
+const covers=require('../os/menu/cloud_covers.json');
+const players=[];
+for(const [productId,url] of Object.entries(covers)){
+ const provider=productId.length===12?'xbox':'luna';
+ const game={id:'new-'+productId,name:'Private filename',provider,productId},home={...game,coverLocal:true};
+ fallback(cloud.image(game));
+ fallback(cloud.image(home,url));
+ fallback(cloud.image({...game,provider:provider==='luna'?'xbox':'luna'},url));
+ fallback(cloud.image({...game,productId:'X'},url));
+ for(const bad of [url.replace('https:','http:'),url.replace('.com/','.com.other/'),url+'#title',
+     url+'?private',url+'" onload="bad',url+'\n',url.replace('480','1000')])fallback(cloud.image(game,bad));
+ const html=cloud.image(game,url);
+ assert.ok(html.includes('src="'+url.replaceAll('&','&amp;')+'"'));
+ assert.ok(html.includes('data-release="'+productId+'"'));
+ assert.ok(html.includes('referrerpolicy="no-referrer"'));
+ assert.doesNotMatch(html,/Private|filename/);
+ fallback(cloud.image(home));
+ const target={dataset:{release:productId},matches:()=>true,src:url,remove(){}};
+ cloudEvents.load({target});
+ assert.equal(cloud.image(home),html);
+ players.push({home,target});
+}
+assert.equal(players.length,12);
+const extra={provider:'xbox',productId:'9ABCDEF12345',id:'new-abc'};
+const square=covers['9MVJTC8JZ348'].replace('h=270','h=480');
+assert.ok(cloud.image(extra,square).includes('h=480'));
+cloudEvents.load({target:{dataset:{release:extra.productId},matches:()=>true,src:square}});
+fallback(cloud.image(players[0].home));
+cloudEvents.error({target:players[1].target});
+fallback(cloud.image(players[1].home));
+// A numeric ASIN must never cause a Steam catalogue lookup.
+fallback(setup('true',{'1000000000':header('1000000000')}).art.image({id:'luna-a',provider:'luna',productId:'1000000000'}));
+const bundled=setup(undefined,{'9NP1P1WFS0LB':'data:image/jpeg;base64,AA=='}).art;
+assert.ok(bundled.image({...halo,coverLocal:true}).includes('src="data:image/jpeg;base64,AA=="'));
 for(const id of ['rom:abcd1234','cart:18f','heroic:900','wine:324','droid:a','zlocal:exe:7']){
  const game={id,isGame:true,name:'filename<script>bad</script>'};
  fallback(image(game));
@@ -96,4 +134,4 @@ for(const accept of [true,false]){
 }
 assert.equal(removed,1);
 assert.equal(rules.length,1);
-console.log('OK · Exact Xbox and Steam covers, opt-in, local art, edition isolation and offline fallback');
+console.log('OK · Exact Xbox, Luna and Steam covers, opt-in, local art, session cache and offline fallback');

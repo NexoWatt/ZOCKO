@@ -114,8 +114,9 @@ body:has(.play-hub .sel) footer [data-action="pin"]{display:none}
  .console-top .play-hub .actions{gap:2.25vw;margin-top:1.6vw}
  .console-top .play-hub .actions button{font-size:clamp(11px,3.3vw,20px);height:3.1em;padding:0 .7em;border-radius:.72em}
  .play-hub .actions .plain .ico{display:none}
- .hub-pad{top:0;height:81%}
- .hub-art:not(.has-cover):before,.hub-art:not(.has-cover):after{top:40%}
+ .console-top .hub-art:not(.has-cover)+.copy .actions{margin-top:9vw}
+ .hub-pad{top:0;height:70%;width:41%}
+ .hub-art:not(.has-cover):before,.hub-art:not(.has-cover):after{top:35%}
  .console-side{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:auto;gap:2.5vw}
  .console-side>div{grid-column:1/-1}
  .console-quick,.console-quick:only-of-type{flex-direction:column;align-items:stretch;padding:0 0 .76em;gap:.65em;overflow:hidden;border-radius:.85em;font-size:clamp(11.5px,3.33vw,18px)}

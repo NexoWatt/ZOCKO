@@ -11,8 +11,17 @@ window.ZArt=(()=>{
  }
  const validSteam=id=>typeof id==='string'&&/^[1-9][0-9]{0,9}$/.test(id)&&Number(id)<4294967295;
  const validXbox=id=>typeof id==='string'&&/^[A-Z0-9]{12}$/.test(id);
+ const validLuna=id=>typeof id==='string'&&/^[A-Z0-9]{10}$/.test(id);
+ const xboxArt=/^https:\/\/store-images\.s-microsoft\.com\/image\/apps\.[a-zA-Z0-9.-]{8,200}\?(?:w=600&h=338|w=480&h=(?:270|480))&q=85$/;
+ const lunaArt=/^https:\/\/m\.media-amazon\.com\/images\/I\/[a-zA-Z0-9+_-]{5,64}\._SX480_\.(?:png|jpg)$/;
+ const cloudArt=(id,url)=>typeof url==='string'&&
+   ((validXbox(id)&&xboxArt.test(url))||(validLuna(id)&&lunaArt.test(url)));
+ // Let Chromium reuse recently displayed provider art on Home. Never initiate
+ // a new provider lookup there, or persist the user's viewing history.
+ const shown=new Map();
  const steamURL=id=>'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/'+id+'/header.jpg';
  function key(a){
+   if(a.provider==='luna')return validLuna(a.productId)?a.productId:'';
    if(a.kind==='Stream'||a.provider==='xbox'){
      if(validXbox(a.productId))return a.productId;
      if(typeof a.url!=='string')return '';
@@ -23,14 +32,19 @@ window.ZArt=(()=>{
    const id=a.id.startsWith('steam:')?a.id.slice(6):a.steamId;
    return validSteam(id)?id:'';
  }
- function source(a,id){
+ function source(a,id,providerURL){
    if(!id)return '';
-   if(Object.prototype.hasOwnProperty.call(assets,id)){
+   const cloud=a.provider==='luna'||a.provider==='xbox'||a.kind==='Stream';
+   if(a.provider!=='luna'&&Object.prototype.hasOwnProperty.call(assets,id)){
      const src=assets[id];
      if(typeof src!=='string')return '';
      if(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src))return src;
-     if(validSteam(id))return src===steamURL(id)?src:'';
-     return validXbox(id)&&/^https:\/\/store-images\.s-microsoft\.com\/image\/[a-zA-Z0-9._-]+(?:\?[a-zA-Z0-9=&_-]+)?$/.test(src)?src:'';
+     if(validSteam(id))return (!a.coverLocal||onlineSteam)&&src===steamURL(id)?src:'';
+     if(!a.coverLocal&&validXbox(id)&&xboxArt.test(src))return src;
+   }
+   if(cloud){
+     if(!a.coverLocal&&cloudArt(id,providerURL))return providerURL;
+     return shown.get(id)||'';
    }
    // The optional Steam lookup never sends a library title, path or local identifier.
    return onlineSteam&&a.id==='steam:'+id&&validSteam(id)?steamURL(id):'';
@@ -140,7 +154,7 @@ window.ZArt=(()=>{
    /flight|flieger|pilot|jet\b/i];
  function shape(g){
    const text=[g.name,g.genre,g.subtitle].join(' ').slice(0,320);
-   const id=String(g.id||text).slice(0,200);
+   const id=String(g.productId||g.id||text).slice(0,200);
    let hash=5381;
    for(let i=0;i<id.length;i++)hash=(Math.imul(hash,33)^id.charCodeAt(i))>>>0;
    const theme=themes.findIndex(pattern=>pattern.test(text));
@@ -158,7 +172,7 @@ window.ZArt=(()=>{
    const [scene,color,mirror]=shape(a);
    return '<span class="game-poster gp-scene-'+scene+' gp-'+color+(mirror?' gp-mirror':'')+'" aria-hidden="true"></span>';
  }
- function image(a){
+ function image(a,providerURL){
    if(!a||typeof a.id!=='string')return '';
    if(a.zockoLocal&&a.kind==='ZOCKO')return poster(a)+(window.zockoGames?.cover(a.id)||'');
    if(/^win32:[a-f0-9]{32}$/.test(a.id)){
@@ -166,13 +180,24 @@ window.ZArt=(()=>{
      return poster(a)+(typeof src==='string'&&src.length<=2800000&&/^[a-zA-Z0-9+/]+={0,2}$/.test(src)?
        '<img alt="" class="official-cover" decoding="async" src="data:image/jpeg;base64,'+src+'">':'');
    }
-   const id=key(a),src=source(a,id);
+   const id=key(a),src=source(a,id,providerURL);
    if(!src)return a.isGame||a.provider||['Stream','Titel','Spiel','Offline'].includes(a.kind)||id?poster(a):'';
-   const lazy=a.id.startsWith('steam:')?' loading="lazy"':'';
+   const lazy=a.id.startsWith('steam:')||a.provider?' loading="lazy"':'';
    return poster(a)+'<img alt="" class="official-cover"'+lazy+' decoding="async" referrerpolicy="no-referrer" data-release="'+id+'" src="'+src.replace(/&/g,'&amp;')+'">';
  }
+ document.addEventListener('load',e=>{
+   const img=e.target,id=img?.dataset?.release;
+   if(!id||!img.matches('img.official-cover')||!cloudArt(id,img.src))return;
+   shown.delete(id);
+   shown.set(id,img.src);
+   if(shown.size>12)shown.delete(shown.keys().next().value);
+ },true);
  document.addEventListener('error',e=>{
-   if(e.target?.matches?.('img.official-cover,img.zocko-cover'))e.target.remove();
+   const img=e.target,id=img?.dataset?.release;
+   if(img?.matches?.('img.official-cover,img.zocko-cover')){
+     if(id&&shown.get(id)===img.src)shown.delete(id);
+     img.remove();
+   }
  },true);
  return {image,poster,steamEnabled};
 })();

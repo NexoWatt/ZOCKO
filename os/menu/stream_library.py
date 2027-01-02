@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 import stream_bridge as bridge
 
@@ -77,7 +78,21 @@ def lookup(ident):
 
 
 def public(row):
-    return {key: value for key, value in row.items() if key != "url"}
+    # Links stay inside the launcher. Match public art by an exact edition ID,
+    # never by a title string or a provider-supplied image URL in the history.
+    item = {key: row[key] for key in ("id", "provider", "name", "played", "added") if key in row}
+    provider, url = row.get("provider"), row.get("url")
+    if provider in bridge.SITES and bridge.title(provider, url):
+        path = urlsplit(url).path
+        if provider == "luna":
+            # /game/<slug> is valid too but has no unambiguous product ID.
+            if path.count("/") == 3:
+                item["productId"] = path.rsplit("/", 1)[1]
+        elif match := bridge.PRODUCT.fullmatch(path):
+            item["productId"] = match[1].upper()
+        elif match := bridge.XBOX.fullmatch(path):
+            item["productId"] = match[2].upper()
+    return item
 
 
 def request(data):
