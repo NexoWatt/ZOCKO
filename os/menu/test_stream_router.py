@@ -37,6 +37,20 @@ class RouterTests(unittest.TestCase):
         self.bridge=self.enterContext(patch.object(router.stream_bridge,"contact",return_value={}))
         self.resume=self.enterContext(patch.object(router.stream_session,"resume",return_value=False))
 
+    def test_news_uses_only_validated_snapshot_ids(self):
+        for provider, url in (("xbox", "https://play.xbox.com/de-de/products/9NZQPT0MWTD0/asphalt-legends"),
+                              ("luna", "https://luna.amazon.de/game/007-first-light/B0HV5P4F86")):
+            item = router.stream_bridge.title(provider, url)
+            self.assertIsNotNone(item)
+            token = "new-" + item["id"]
+            with patch("cloud_titles.lookup", return_value=item) as lookup:
+                self.assertEqual(router.prepare("direct:" + token, build)[-1], url)
+                lookup.assert_called_once_with(item["id"])
+                for bad in (None, dict(item, url="https://invalid.example/"), dict(item, url=url+"2")):
+                    lookup.return_value = bad
+                    self.assertRaises(ValueError, router.prepare, token, build)
+                self.assertRaises(ValueError, router.prepare, "new-abc", build)
+
     def test_luna_first_then_return_without_loading_provider_again(self):
         argv=router.prepare("luna",build)
         self.assertIn(router.EXTENSION,argv[-3])

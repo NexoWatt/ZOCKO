@@ -14,8 +14,8 @@ const osStreams=(()=>{
  const norm=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'');
  function entry(g){
    const p=g.provider, brand=get(p);
-   const pick=(p==='luna'?lunaPicks:xboxPicks).find(a=>norm(a.name)===norm(g.name));
-   return {id:'recent-'+g.id,name:pick?.name||g.name,icon:p,provider:p,hi:brand.hi,bg:brand.bg,
+   const pick=(p==='luna'?lunaPicks:xboxPicks).find(a=>g.productId?a.productId===g.productId:norm(a.name)===norm(g.name));
+   return {id:'recent-'+g.id,name:pick?.name||g.name,icon:p,provider:p,productId:g.productId,hi:brand.hi,bg:brand.bg,
            kind:p==='luna'?'Amazon Luna':'Xbox Cloud',played:g.played,added:g.added};
  }
  function stamp(id){
@@ -58,12 +58,12 @@ const osStreams=(()=>{
  }
  function shortcuts(fallback,quick){
    const list=last();
-   if(!list.length)return fallback.filter(a=>a.id!=='luna'||read('lunaTiles','auto')!=='hide').map(quick).join('');
+   if(!list.length)return fallback.filter(a=>a.id!=='luna'||read('lunaTiles','auto')!=='hide').map(a=>quick({...a,coverLocal:true})).join('');
    if(offset>=list.length)offset=0;
    return list.slice(offset,offset+3).map(a=>{
      let label=a.provider?a.kind:a.system?system(a.system)?.name:a.kind==='Stream'?'Xbox · Spielseite':
         a.kind==='Cloud'||a.id==='app_steam'?'Dienst':a.zockoLocal?a.kind:a.localId?'Steam':a.kind==='Remote'?'Remote Play':'';
-     return quick({...a,hi:a.hi||'#476984',source:label||'Lokal',action:a.provider?'cloud:'+a.id:'run'});
+     return quick({...a,coverLocal:true,hi:a.hi||'#476984',source:label||'Lokal',action:a.provider?'cloud:'+a.id:'run'});
    }).join('');
  }
  function heading(){
@@ -73,7 +73,7 @@ const osStreams=(()=>{
      btn('page:1','Bibliothek '+ico('arrow'),'link'));
  }
  function homeTitles(xbox,cloud){
-   const picks=p=>fresh.filter(a=>a.provider===p);
+   const picks=p=>[...fresh.filter(a=>a.provider===p),...(typeof osDiscovery==='undefined'?[]:osDiscovery.latest(p))];
    const localNews=localAdded().slice(0,2);
    const luna=visible()?[...picks('luna'),...lunaPicks]:[];
    const xboxSet=[...picks('xbox'),...xboxPicks,...xbox];
@@ -83,19 +83,36 @@ const osStreams=(()=>{
       const key=(a.provider||(a.kind==='Stream'?'xbox':'local'))+norm(a.name);
       if(used.has(key))return;
       used.add(key);
-      result.push(a.provider?tile(a):a.kind==='Stream'?cloud(a):tile(a,true));
+      // Display public recommendations with their real covers. History,
+      // private titles and a disabled automatic feed use local art only.
+      const publicPick=/^(luna-|pick-|new-)/.test(a.id)||a.kind==='Stream';
+      const home={...a,coverLocal:!publicPick||read('cloudNews.auto',true)===false};
+      result.push(a.provider?tile(home):a.kind==='Stream'?cloud(home):tile(home,true));
    }
    localNews.forEach(add);
    for(let i=0;result.length<6&&i<Math.max(luna.length,xboxSet.length);i++){add(luna[i]);add(xboxSet[i])}
    return result.join('');
  }
+ function cover(a){
+   if(!window.ZArt)return '';
+   const id=a.productId;
+   if(a.coverLocal||!id)return window.ZArt.image(a);
+   // Both lookups use public catalogues already in memory. Never send a
+   // private game name or URL to a provider in order to find a cover.
+   const url=(typeof cloudCovers!=='undefined'&&cloudCovers[id])||
+     (typeof osDiscovery!=='undefined'&&osDiscovery.image(a.provider,id))||
+     (a.id.startsWith('new-')&&a.image);
+   return window.ZArt.image(a,url);
+ }
  function tile(a,installed=false){
    const p=installed?'pad':a.provider;
-   const label=installed?'Neu bei dir':(a.added?'Neu · ':'')+(p==='luna'?'Luna':'Xbox');
+   const label=installed?'Neu bei dir':(a.added||a.id.startsWith('new-')?'Neu · ':'')+(p==='luna'?'Luna':'Xbox');
    const action=installed?'run':'cloud:'+a.id;
+   const art=installed?(typeof localImage==='function'&&localImage(a)):cover(a);
    return '<button data-action="'+esc(action)+'" data-item="'+esc(a.id)+'" class="tile console-cover stream-cover '+p+'-cover" style="--sky:'+a.hi+';--sun:'+a.bg+'">'+
-      '<span class="luna-orbit" aria-hidden="true">'+ico(p)+'</span><span class="cloud-label">'+ico(installed?'pad':'cloud')+' '+label+'</span>'+
-      '<strong>'+esc(a.name)+'</strong></button>';
+      (art||'<span class="luna-orbit" aria-hidden="true">'+ico(p)+'</span>')+
+      '<span class="cloud-label">'+ico(installed?'pad':'cloud')+' '+label+'</span>'+
+      '<strong dir="auto">'+esc(a.name)+'</strong></button>';
  }
  function cards(){
    const q=cloudQuery.trim().toLocaleLowerCase('de');
@@ -107,7 +124,8 @@ const osStreams=(()=>{
      return v?' · Letztes Video · '+Number(v[0])+' FPS · '+Number(v[1])+' % verworfen':'';
    };
    const provider=(id,name)=>'<button data-action="run" data-item="'+id+'" class="row find-game cloud-option" style="--hi:'+get(id).hi+';--bg:'+get(id).bg+'"><b>'+ico(id)+'</b><span>'+name+'<small>Öffnen oder fortsetzen'+quality(id)+'</small></span></button>';
-   const row=g=>'<button data-action="cloud:recent-'+g.id+'" class="row find-game cloud-option" style="--hi:'+get(g.provider).hi+';--bg:'+get(g.provider).bg+'"><b>'+ico(g.provider)+'</b><span>'+esc(g.name)+'<small>'+(g.provider==='luna'?'Amazon Luna':'Xbox Cloud')+' · Spielseite</small></span></button>';
+   const row=g=>'<button data-action="cloud:recent-'+g.id+'" class="row find-game cloud-option" style="--hi:'+get(g.provider).hi+';--bg:'+get(g.provider).bg+'">'+
+     '<b class="cloud-thumb">'+(cover(g)||ico(g.provider))+'</b><span>'+esc(g.name)+'<small>'+(g.provider==='luna'?'Amazon Luna':'Xbox Cloud')+' · Spielseite</small></span></button>';
    return provider('luna','Amazon Luna')+provider('xbox','Xbox Cloud')+
      (found.length?found.map(row).join(''):'<p class="empty">'+(q?'Kein passender Eintrag.':'Öffne eine Spielseite beim Anbieter. Erkannte Titel erscheinen hier, solange das Fenster geöffnet ist.')+'</p>');
  }
@@ -384,7 +402,7 @@ const osStreams=(()=>{
    if(['set-auto','set-show','set-hide'].includes(id)){
       write('lunaTiles',id.slice(4));close();return changePage(0);
    }
-   if(!luna&&!/^recent-[a-f0-9]{24}$/.test(id)&&![...lunaPicks,...xboxPicks].some(a=>a.id===id))return;
+   if(!luna&&!/^(?:recent|new)-[a-f0-9]{24}$/.test(id)&&![...lunaPicks,...xboxPicks].some(a=>a.id===id))return;
    try{
      if(!await osSessions.guard('screen:'+id))return;
      const res=await hostAPI('launch',{id:'screen:'+id});

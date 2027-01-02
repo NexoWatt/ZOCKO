@@ -346,6 +346,13 @@ def publish(tag, files, beta):
     run("gh", "release", "create", tag, *repo, "--target", sha, "--draft", *channel,
         "--title", "ZOCKO "+tag+(" · Beta" if beta else ""),
         "--notes", "[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/) · OS, Mobile und Desktop. "
+        + ("\n\n**ZOCKO OS 0.12.49 · Neue Cloud-Spiele, Cover und Startmenü**\n\n"
+           "- **Start** · Direkter Zugriff auf die Bibliothek, Favoriten und die letzten Spiele.\n"
+           "- **Cloud → Neuheiten** · RT wechselt von den Spielen zu neuen Xbox-Spielseiten, Lunas Monatsauswahl und Meldungen der Dienste. Y öffnet die Suche. Region und Abo prüft der jeweilige Anbieter.\n"
+           "- **Aktualisierung** · Alle sechs Stunden bei geöffneter Cloud-Seite, abschaltbar. Bei einem Ausfall bleibt der letzte Stand erhalten. Der Boosteroid-Blog war im Live-Test nicht erreichbar.\n"
+           "- **Cover** · Produktbilder für Xbox und Luna, zusätzliche Steam-Bilder auf Wunsch und lokale Illustrationen für fehlende Cover.\n"
+           "- **PC und Pi 5** · Über System → Konsole → Softwareupdate im Beta-Kanal. Eine Neuinstallation ist nicht erforderlich.\n"
+           if tag == "v0.12.49" else "")
         + ("\n\n**ZOCKO OS 0.12.48 · PC-Grafik, Kühlung und Leerlauf**\n\n"
            "- **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** · Drei Szenen in 30 Sekunden, intern bis 4K. FPS-Verlauf, Bildzeiten, 1 % Low, CPU und RAM. Die Ausgabe bleibt unverändert. Ab 75 °C CPU-Temperatur stoppt der Test.\n"
            "- **FPS im Spiel** · Optionale Live-Anzeige für lokale Starts von Kipu & Taro, ASCHORBIT und KARDYRON mit kompatiblen Mesa-OpenGL-Treibern. Der 3D-Test allein kann die Bildrate eines Spiels nicht vorhersagen.\n"

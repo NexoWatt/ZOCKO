@@ -4,7 +4,17 @@
 
 **[ZOCKO herunterladen](https://nexowatt.github.io/ZOCKO/)** · [Im Browser spielen](https://nexowatt.github.io/ZOCKO/spielen/) · [USB-Updates](https://nexowatt.github.io/ZOCKO/#usb) · [Installationshilfe](https://nexowatt.github.io/ZOCKO/#installation)
 
-## Neu in ZOCKO OS 0.12.48 (Beta)
+## Neu in ZOCKO OS 0.12.49 (Beta)
+
+**Startmenü** · Die Bibliothek und die Favoriten sind direkt erreichbar. Rechts stehen die letzten Spiele. Darunter erscheinen neue lokale Spiele und Cloud-Empfehlungen.
+
+**Cloud → Neuheiten** · Wechsle von „Spiele“ mit RT zu den Neuheiten. Dort findest du neue Xbox-Spielseiten und die Monatsauswahl von Luna. Anbieterbeiträge öffnen erst nach Bestätigung im Browser. Mit Y suchst du nach Spiel oder Meldung. Region, Lizenz und Abo prüft der Dienst.
+
+**Aktualisierung** · Bei geöffneter Cloud-Seite prüft ZOCKO die öffentlichen Quellen alle sechs Stunden. Bei Ausfällen bleibt die letzte Auswahl mit Zeitangabe erhalten. „Automatisch aus“ stoppt den regelmäßigen Abruf. „Jetzt prüfen“ zeigt den letzten Stand und aktualisiert fällige Quellen.
+
+**Cover** · Vorhandene Spielbilder und eigene ROM-Cover bleiben erhalten. Für Xbox und Luna nutzt ZOCKO passende Produktkennungen. Zusätzliche Steam-Cover lassen sich im Dialog „Cover für eigene Spiele“ einschalten. Fehlt ein Bild, erscheint eine lokale Illustration.
+
+### Seit 0.12.48
 
 **3D-Test am PC** · Unter **System → Konsole → Grafikeinstellungen → 3D-Test → Spielelast** misst du 30 Sekunden lang drei Szenen in 1080p, 1440p oder 4K. Der Fernseher bleibt im gewählten Modus. Die Kurve zeigt, wann die Bildrate einbricht.
 
@@ -13,18 +23,6 @@
 **CPU-Lüfter am PC** · Unter **System → Konsole → Spiele-Boost → CPU-Lüfter** siehst du die Temperatur und, wenn verfügbar, die Drehzahl. Unterstützt dein Gerät die optionale Zusatzkühlung, kann ZOCKO ab 70 °C die höchste Lüfterstufe anfordern. Die Geräteautomatik behält Vorrang.
 
 **PC-Menü im Leerlauf** · Ohne verbundenes Pad wartet das Menü auf das Verbindungssignal. Bei ruhenden Controllern entfällt ein Teil der Eingabeverarbeitung.
-
-### Seit 0.12.47
-
-**Bluetooth und Spielerplätze** · Schalte das gekoppelte und freigegebene Pad im gewohnten Modus ein. ZOCKO wartet beim Start auf verspätete Funkadapter und versucht nach einem kurzen Abbruch zuerst, den gerade verlorenen Spieler zurückzuholen. Ist nur ein Controller da, bedient er das Menü und behält seinen gewählten Platz für die nächste Mehrspielerrunde. [Spielerplätze und Kopplung](https://nexowatt.github.io/ZOCKO/#spielerplaetze)
-
-**PC und Pi 5** · Mehr Bluetooth-, WLAN- und LAN-Adapter erhalten die passende Firmware. Auf dem PC kommen zusätzliche Grafik- und Audiofirmware sowie Realtek-Kartenleser beim Systemstart hinzu. Für ein bestehendes ZOCKO OS genügt **System → Konsole → Softwareupdate → Beta**.
-
-**HDMI am PC** · Für einen einzelnen passenden Fernseher ist 1080p mit 60 Hz der Standard. ZOCKO kann jetzt den HDMI-Ausgang aktivieren, auch wenn die Soundkarte zunächst auf Analog steht. Wähle bei Bedarf **System → Geräte → Tonausgabe → HDMI** und dann **Testton**.
-
-**Start und Steuerung** · Der PC zeigt das Standbild früher, sobald die grafische Oberfläche bereit ist. Das PC-Menü reagiert früher auf gehaltene Richtungstasten. Bei niedriger Bildrate fragt das aktive Konsolenmenü kurze Tastendrücke auch zwischen zwei Bildern ab.
-
-**Xbox Cloud** · Auch wenn die Seite ein Cookie-Fenster erst später einblendet, kannst du mit dem linken Stick und A oder Kreuz selbst auswählen.
 
 ## Bedienung und Grafik
 

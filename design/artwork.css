@@ -1,3 +1,29 @@
+/* Original cover illustrations. One shared SVG per scene keeps thousands of
+   cards inexpensive, even without a connection or a publisher image. */
+.game-poster{position:absolute;inset:0;display:block;overflow:hidden;pointer-events:none;
+ background:var(--gp-scene) center/cover no-repeat,
+ radial-gradient(circle at 62% 35%,#fff5cd 0 12%,#ffe4b747 12.5%,transparent 35%),
+ linear-gradient(168deg,var(--gp-top),var(--gp-horizon) 58%,#152344 90%)}
+.gp-flame{--gp-top:#962950;--gp-horizon:#ff9850}
+.gp-lagoon{--gp-top:#054889;--gp-horizon:#48d6fa}
+.gp-violet{--gp-top:#302098;--gp-horizon:#c881fb}
+.gp-mint{--gp-top:#045860;--gp-horizon:#6ce4b5}
+.gp-gold{--gp-top:#4d257b;--gp-horizon:#f8bf6c}
+.gp-berry{--gp-top:#412185;--gp-horizon:#ff689e}
+.gp-mirror{transform:scaleX(-1)}
+.game-poster.gp-scene-2{background:var(--gp-scene) center/cover no-repeat,linear-gradient(146deg,#101130,var(--gp-top) 51%,var(--gp-horizon) 110%)}
+.tile>.game-poster,.store-art>.game-poster{z-index:-3}
+.tile:has(>.game-poster):after{opacity:1;background:linear-gradient(0deg,#060a15 0%,#060a15db 22%,#09132607 67%)}
+.tile.book-title:has(>.game-poster) .book-mark{display:none}
+.tile.photo .game-poster+.ico{position:absolute;top:.55em;left:.65em;width:1.75em;height:1.75em;padding:.27em;border-radius:.42em;background:#0b1528b8}
+.console-quick b .game-poster+.ico{display:none}
+.tile.has-rom-art>.game-poster,.console-quick b:has(.rom-art) .game-poster,.book-title:has(.zocko-cover) .game-poster{display:none}
+.console-cover>img:is(.game-photo,.zocko-cover),.tile.photo>.official-cover{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.play-hub .hub-art .game-poster{left:auto;width:64%;mask-image:linear-gradient(90deg,transparent,#000 73%)}
+.play-hub .hub-art .gp-mirror{mask-image:linear-gradient(270deg,transparent,#000 73%)}
+.store-art:has(>.game-poster) .store-lettering{text-shadow:0 2px 6px #000;background:linear-gradient(90deg,#0308217a,transparent)}
+.win-tile>.game-poster{position:relative;flex:0 0 5em;height:3.75em;border-radius:.35em}
+.win-tile>.game-poster:has(+.official-cover){display:none}
 .console-cover .official-cover,.book-title .official-cover{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .book-title:has(.official-cover):after,.console-cover:has(.official-cover):after{opacity:1;background:linear-gradient(0deg,#060a15 0%,#060a15d6 23%,#09132607 65%)}
 .book-title:has(.official-cover) .book-mark{display:none}
