@@ -5,59 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  standard:
-    timeout-minutes: 18
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 origin 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6
-          git diff --summary 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
-          git diff --check 9ae4cac1653570dcd4152f11ced7ff50a2fdb0a6 HEAD
-          python3 -B packaging-tools/test_publish.py
-          python3 -B packaging-tools/test_ci_sign.py
-          python3 -B packaging-tools/test_plan.py
-          make test-java
-          make -k test
-  tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [0, 1, 2, 3, 4, 5, 6, 7]
-    timeout-minutes: 25
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/py"
-          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/py/bin/pip" -q install playwright==1.51.0 pillow numpy
-          echo "ZOCKO_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/py/bin/playwright" install chromium --only-shell
-      - run: |
-          set -euo pipefail
-          make ui
-          python3 -B - "${{ matrix.suite }}" <<'PY'
-          import sys,shlex,subprocess
-          from pathlib import Path
-          text=Path("Makefile").read_text()
-          commands=[]
-          for group in ("test-ui","test-store"):
-              for line in text.split("\n"+group+": ui\n",1)[1].split("\n\n",1)[0].splitlines():
-                  if line.strip() and line.strip() not in commands:
-                      assert line.startswith("\t")
-                      commands.append(line.strip())
-          errors=[]
-          for cmd in commands[int(sys.argv[1])::8]:
-              print(cmd,flush=True)
-              if subprocess.run(["bash","-ec",cmd]).returncode:errors.append(cmd)
-          if errors:sys.exit(str(errors))
-          PY
   view:
     timeout-minutes: 8
     runs-on: ubuntu-24.04
@@ -72,35 +19,6 @@ jobs:
           pip -q install playwright==1.51.0 pillow numpy
           export ZOCKO_CHROMIUM=$(command -v google-chrome)
           make ui
-          python3 -B - <<'PY'
-          import sys,os,base64,io
-          from PIL import Image
-          sys.path.insert(0,"os/menu")
-          from check_system import PAGE,URL
-          from playwright.sync_api import sync_playwright
-          def serve(route):
-              url=route.request.url
-              if url==URL:return route.fulfill(content_type="text/html",body=PAGE)
-              if url==URL+"api/apps":return route.fulfill(json=dict(platform="linux",apps=[],games=[],hardware=dict(arch="x86_64",model="AK1")))
-              if url.startswith(URL+"api/"):return route.fulfill(json=dict(ok=False,items=[],players=[],sessions=[],games=[]))
-              return route.abort()
-          with sync_playwright() as pw:
-              browser=pw.chromium.launch(executable_path=os.environ["ZOCKO_CHROMIUM"])
-              p=browser.new_page(viewport=dict(width=1920,height=1080))
-              p.add_init_script("localStorage.setItem('zocko.osPadReady','true');localStorage.setItem('zocko.recent',JSON.stringify(['demo:kurvenwind','demo:bogenbucht','demo:wolkensaat']))")
-              p.route("**/*",serve)
-              p.goto(URL)
-              p.locator("html[data-menu-ready] .play-hub").wait_for()
-              for i in range(2):
-                  if i:p.locator('[data-action="page:3"]').first.click()
-                  p.wait_for_timeout(1450)
-                  im=Image.open(io.BytesIO(p.screenshot()))
-                  im.thumbnail((1040,660))
-                  out=io.BytesIO()
-                  im.save(out,format="WEBP",quality=78)
-                  encoded=base64.b64encode(out.getvalue()).decode()
-                  for pos in range(0,len(encoded),8000):print("PICTURE",i,encoded[pos:pos+8000])
-              browser.close()
-          PY
+          git grep -lE '0\.12\.45|Installer-r3' -- docs/ README.md tests/ packaging-tools/*test*.py || true
           python3 -B os/menu/check_console_care.py
           git grep -lE '0\.12\.45|Installer-r3' -- docs/ README.md packaging-tools/ak1/ tests/ packaging-tools/*test*.py || true

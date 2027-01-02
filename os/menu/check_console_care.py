@@ -43,7 +43,7 @@ def check(browser, arch, model, width, height):
         return route.abort()
 
     def tap(key):
-        page.locator('[data-action="'+key+'"]').first.tap()
+        page.locator('[data-action="'+key+'"]').last.tap()
 
     page.route("**/*",serve)
     page.goto(URL)
