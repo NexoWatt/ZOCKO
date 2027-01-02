@@ -146,12 +146,17 @@ window.ZArt=(()=>{
    const theme=themes.findIndex(pattern=>pattern.test(text));
    return [theme<0?hash%scenes.length:theme,palettes[(hash>>>8)%palettes.length],hash&16384];
  }
- const definitions=scenes.map((scene,i)=>'<g id="zart-scene-'+i+'">'+scene+'</g>').join('');
- document.body.insertAdjacentHTML('beforeend','<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>'+definitions+'</defs></svg>');
+ // Reuse nine cached vector backgrounds. A card adds just one decorative
+ // element regardless of how many paths the scene contains.
+ const sheets=document.createElement('style');
+ sheets.textContent=scenes.map((scene,i)=>{
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220" viewBox="0 0 360 220">'+scene+'</svg>';
+   return '.gp-scene-'+i+'{--gp-scene:url("data:image/svg+xml,'+encodeURIComponent(svg)+'")}';
+ }).join('\n');
+ document.head.append(sheets);
  function poster(a){
    const [scene,color,mirror]=shape(a);
-   return '<span class="game-poster gp-'+color+(mirror?' gp-mirror':'')+'" aria-hidden="true">'+
-    '<svg viewBox="0 0 360 220" preserveAspectRatio="xMidYMid slice"><use href="#zart-scene-'+scene+'"/></svg></span>';
+   return '<span class="game-poster gp-scene-'+scene+' gp-'+color+(mirror?' gp-mirror':'')+'" aria-hidden="true"></span>';
  }
  function image(a){
    if(!a||typeof a.id!=='string')return '';

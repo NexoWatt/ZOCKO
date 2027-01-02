@@ -8,12 +8,13 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
  function quick(a){
    const source=a.id.startsWith('win32:')?a.kind:a.kind==='Remote'?'Remote Play':a.localId||a.isGame?'Installiert':a.kind==='Offline'?'Offline':a.kind;
    return '<button class="console-quick" data-item="'+esc(a.id)+'" data-action="run"><b style="--accent:'+esc(a.hi||'#476984')+'">'+
-     (localImage(a)||window.ZArt.image(a)||ico(a.icon||(a.system?'cart':a.localId?.startsWith('steam:')?'steam':a.id)))+
+     (localImage(a)||ico(a.icon||(a.system?'cart':a.localId?.startsWith('steam:')?'steam':a.id)))+
      (favorites().includes(a.id)?'<span class="star" aria-label="Favorit">'+ico('star',true)+'</span>':'')+'</b>'+
      '<span><strong dir="auto">'+esc(a.name)+'</strong><small>'+esc(source)+'</small></span>'+ico('play')+'</button>';
  }
  // Resolve just the displayed rows. Imported collections may contain thousands
  // of entries and looking up every removable game walks the whole library.
+ const streamIds=new Set(catalog.filter(a=>a.kind==='Stream').map(a=>a.id));
  function shortcuts(pinned,recent){
    const fast=[],cloudGames=[],seen=new Set();
    function add(a){
@@ -27,7 +28,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
    for(const ids of [pinned,recent]){
      for(const id of ids){
        if(fast.length===3&&cloudGames.length===6)break;
-       if(fast.length<3||id.startsWith('stream_'))add(get(id));
+       if(fast.length<3||streamIds.has(id))add(get(id));
      }
    }
    if(fast.length<3)for(const a of catalog){
@@ -49,7 +50,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
    return {fast,cloudGames};
  }
  // Still vector artwork avoids a continuously running canvas on the home screen.
- const controller=`<svg aria-hidden="true" viewBox="0 0 400 300" class="hub-pad">
+ const controller=`<svg aria-hidden="true" viewBox="0 0 400 311" class="hub-pad">
    <defs>
      <linearGradient id="pad-face" x1=".2" y1=".2" x2=".8" y2=".88"><stop stop-color="#fff"/><stop offset=".45" stop-color="#e4edff"/><stop offset=".82" stop-color="#9ab4eb"/><stop offset="1" stop-color="#6c8cda"/></linearGradient>
      <linearGradient id="pad-edge" x2="1" y2=".26"><stop stop-color="#c5eaff"/><stop offset=".22" stop-color="#5a67c7"/><stop offset=".56" stop-color="#152e84"/><stop offset=".83" stop-color="#734bae"/><stop offset="1" stop-color="#ceb5ff"/></linearGradient>
@@ -83,7 +84,7 @@ window.ZConsole=({get,btn,ico,esc,catalog,localImage,favorites,history,library})
    </g>
  </svg>`;
  function banner(s){
-   const poster=s?.item&&(localImage(s.item)||window.ZArt.image(s.item));
+   const poster=s?.item&&localImage(s.item)||s&&window.ZArt.poster({name:s.title});
    const actions=s?btn(s.play,ico('play')+s.primary,'main')+(s.stop?btn(s.stop,s.secondary,'plain'):''):
      btn('page:1',ico('pad')+'Bibliothek','main')+
      (window.zockoGames&&get('app_steam')?.native?btn('games:steam',ico('steam')+'Steam','plain'):'')+

@@ -30,11 +30,13 @@ LIMIT = 5
 SOURCES = {
     "xbox": "https://news.xbox.com/en-us/xbox-game-pass/feed/",
     "geforcenow": "https://blogs.nvidia.com/blog/category/gaming/feed/",
-    "luna": "https://www.amazongamestudios.com/de-de/news",
+    "luna": "https://www.amazongamestudios.com/de-de/news?tag=luna",
     "boosteroid": "https://boosteroid.com/blog/",
-    "antstream": "https://www.antstream.com/retro-gaming-news",
+    "antstream": "https://www.antstream.com/sitemap.xml",
     "shadow": "https://shadow.tech/de/blog/",
 }
+_BOOST_GAMES = "https://boosteroid.com/blog/category/gaming/"
+_HOSTS = {urlsplit(url).netloc for url in SOURCES.values()} | {"luna.amazon.com", "play.xbox.com"}
 # An article is never a launch command. Accept individual articles, not
 # URL shorteners, arbitrary same-host routes or query strings.
 _PATHS = {
@@ -46,17 +48,15 @@ _PATHS = {
     "shadow": r"/de/blog/",
 }
 _IMAGES = {
-    "xbox": ("news.xbox.com", "xboxwire.thesourcemediaassets.com"),
-    "geforcenow": ("blogs.nvidia.com",),
-    "luna": ("images.ctfassets.net",),
-    "boosteroid": ("boosteroid.com",),
-    "antstream": ("static.wixstatic.com",),
-    "shadow": ("shadow.tech",),
+    "xbox": "https://xboxwire.thesourcemediaassets.com/sites/",
+    "geforcenow": "https://blogs.nvidia.com/wp-content/uploads/",
+    "luna": "https://images.ctfassets.net/5lpapfxq15sk/",
+    "shadow": "https://shadow.tech/app/uploads/",
 }
 
 
 def valid_link(provider, url):
-    if (provider not in SOURCES or not isinstance(url, str) or len(url) > 512
+    if (not isinstance(provider, str) or provider not in SOURCES or not isinstance(url, str) or len(url) > 512
             or not re.fullmatch(r"https://[A-Za-z0-9./_-]+", url)):
         return False
     parsed = urlsplit(url)
@@ -81,7 +81,7 @@ def _image(provider, url):
     if not re.fullmatch(r"https://[A-Za-z0-9.\-]+/[A-Za-z0-9./_@,~+\-]+", url):
         return ""
     parsed = urlsplit(url)
-    if (parsed.netloc in _IMAGES[provider] and "/../" not in parsed.path
+    if (provider in _IMAGES and url.startswith(_IMAGES[provider]) and "/../" not in parsed.path
             and re.search(r"\.(?:png|webp|jpe?g)$", parsed.path, re.I)):
         return url
     return ""
@@ -97,13 +97,22 @@ def _title(text):
 
 
 def _download(url):
-    # No implicit redirects, proxy settings, cookie jar or automatic inflation.
-    if url not in SOURCES.values():
+    if url not in SOURCES.values() and url != _BOOST_GAMES:
         raise ValueError("Unrecognised feed")
+    return _get_document(url)
+
+
+def _get_document(url):
+    """The calling feed must check its own fixed URL or validated article path."""
+    # No implicit redirects, proxy settings, cookie jar or automatic inflation.
     parts = urlsplit(url)
+    if (parts.scheme != "https" or not parts.path.startswith("/") or parts.fragment
+            or parts.netloc not in _HOSTS):
+        raise ValueError("Not a public HTTPS document")
     deadline = time.monotonic() + 10
     with contextlib.closing(http.client.HTTPSConnection(parts.netloc, timeout=5)) as client:
-        client.request("GET", parts.path, headers={
+        target = parts.path + ("?" + parts.query if parts.query else "")
+        client.request("GET", target, headers={
             "User-Agent": "ZOCKO-OS/1.0 (+https://github.com/NexoWatt/ZOCKO)",
             "Accept": "text/html, application/rss+xml, application/xml",
             "Accept-Encoding": "identity", "Connection": "close"})
@@ -124,15 +133,32 @@ def _download(url):
     raise TimeoutError("Feed deadline exceeded")
 
 
-def _rss(provider, raw):
-    rows = []
+def _xml(raw):
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)", raw, re.I) or "\x00" in raw:
         raise ValueError("Unsafe feed")
     try:
-        root = ET.fromstring(raw)
+        return ET.fromstring(raw)
     except ET.ParseError as error:
         raise ValueError("Malformed feed") from error
-    for node in root.findall("./channel/item")[:40]:
+
+
+def _antstream(raw):
+    # The news page is client-rendered. Use only its first-party article
+    # index. A sitemap lastmod is NOT the date a game or article appeared.
+    rows = []
+    for node in _xml(raw).iterfind("./{*}url/{*}loc"):
+        url = _article("antstream", node.text)
+        if url:
+            title = url.rstrip("/").split("/")[-1].replace("-", " ").title()
+            rows.append(dict(title=title, url=url, date=0, image=""))
+            if len(rows) == LIMIT:
+                break
+    return rows
+
+
+def _rss(provider, raw):
+    rows = []
+    for node in _xml(raw).findall("./channel/item")[:40]:
         title = unescape(node.findtext("title", ""))
         url = _article(provider, node.findtext("link", ""))
         if not url:
@@ -165,18 +191,29 @@ class _Articles(HTMLParser):
         super().__init__()
         self.provider = provider
         self.rows = []
+        self.images = {}
         self.url = self.image = ""
+        self.tagged = self.art_only = False
         self.date = 0
         self.parts = []
 
     def handle_starttag(self, tag, attrs):
         if tag == "a":
             attr = dict(attrs)
-            self.url = _article(self.provider, attr.get("href"))
+            href = attr.get("href") or ""
+            self.url = _article(self.provider, href)
             self.parts = []
-            self.image = ""
-        elif tag == "img" and self.url:
-            self.image = _image(self.provider, (dict(attrs).get("src") or "").split("?")[0])
+            self.image = self.images.get(self.url, "")
+            if self.provider == "luna":
+                self.art_only = "imageContainer" in (attr.get("class") or "")
+                self.tagged = href.endswith("?tag=luna")
+        elif tag in ("source", "img") and self.url and not self.image:
+            attr = dict(attrs)
+            source = (attr.get("src") or attr.get("srcset") or "").split("?")[0]
+            self.image = _image(self.provider, ("https:" if source.startswith("//") else "") + source)
+            if self.image:
+                # Luna renders separate artwork and headline links for the same article.
+                self.images[self.url] = self.image
 
     def handle_data(self, data):
         text = data.strip()
@@ -194,10 +231,16 @@ class _Articles(HTMLParser):
         if tag != "a" or not self.url:
             return
         title = self.parts[0] if self.parts else ""
-        if self.provider == "luna":
-            if not self.date or not title or "luna" not in (title + self.url).lower():
-                self.url = ""
-                return
+        if self.provider == "luna" and (self.art_only or not self.date or
+                not self.tagged and "luna" not in (title + self.url).lower()):
+            self.url = ""
+            self.date = 0
+            return
+        if self.provider == "boosteroid":
+            # Only URLs matching the dated Boosteroid article pattern can get here.
+            with contextlib.suppress(ValueError):
+                y, m, d = map(int, urlsplit(self.url).path.split("/")[2:5])
+                self.date = int(dt.datetime(y, m, d, tzinfo=dt.timezone.utc).timestamp())
         if self.provider != "shadow" or self.date:
             self.rows.append(dict(title=title, url=self.url, date=self.date, image=self.image))
         self.url = ""
@@ -205,6 +248,8 @@ class _Articles(HTMLParser):
 
 
 def _parse(provider, raw):
+    if provider == "antstream":
+        return _antstream(raw)
     if provider in ("xbox", "geforcenow"):
         return _rss(provider, raw)
     parser = _Articles(provider)
@@ -234,16 +279,25 @@ def _items(provider, candidates, now):
 
 
 def fetch(provider):
-    raw = _download(SOURCES[provider])
-    rows = _items(provider, _parse(provider, raw), time.time())
-    if not rows:
-        raise ValueError("No matching provider announcements")
-    return rows
+    url = SOURCES[provider]
+    try:
+        rows = _items(provider, _parse(provider, _download(url)), time.time())
+        if rows:
+            return rows
+    except ValueError:
+        if provider != "boosteroid":
+            raise
+    if provider == "boosteroid":
+        # A fixed second public index, never a server-provided Location URL.
+        rows = _items(provider, _parse(provider, _download(_BOOST_GAMES)), time.time())
+        if rows:
+            return rows
+    raise ValueError("No matching provider announcements")
 
 
-def _load(provider, now):
+def _load(provider, now, cache=None, validate=None):
     record = dict(id=provider, updated=0, failed=False, items=[])
-    path = CACHE / (provider + ".json")
+    path = (cache or CACHE) / (provider + ".json")
     try:
         if path.resolve() != path:
             return record
@@ -255,7 +309,7 @@ def _load(provider, now):
             saved = json.loads(stream.read(32769))
         updated = saved.get("updated") if isinstance(saved, dict) else None
         if type(updated) is int and 0 < updated <= now:
-            items = _items(provider, saved.get("items"), now)
+            items = (validate or _items)(provider, saved.get("items"), now)
             if items:
                 record.update(updated=updated, items=items)
     except (OSError, ValueError, RecursionError, RuntimeError):
@@ -263,12 +317,13 @@ def _load(provider, now):
     return record
 
 
-def _save(record):
-    CACHE.mkdir(parents=True, mode=0o700, exist_ok=True)
-    if CACHE.resolve() != CACHE:
+def _save(record, cache=None):
+    directory = cache or CACHE
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if directory.resolve() != directory:
         raise ValueError("Unsafe cache directory")
-    path = CACHE / (record["id"] + ".json")
-    tmp = tempfile.NamedTemporaryFile(mode="w", dir=CACHE, delete=False, encoding="utf-8")
+    path = directory / (record["id"] + ".json")
+    tmp = tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False, encoding="utf-8")
     try:
         with tmp:
             json.dump(record, tmp, ensure_ascii=False)
@@ -285,15 +340,30 @@ class Snapshots:
         self.running = set()
         self.slots = threading.BoundedSemaphore(3)
 
+    @property
+    def sources(self):
+        return SOURCES
+
+    def fetch(self, provider):
+        return fetch(provider)
+
+    def load(self, provider, now):
+        return _load(provider, now)
+
+    def save(self, record):
+        _save(record)
+
     def refresh(self, provider):
         record = None
         try:
             with self.slots:
-                items = fetch(provider)
+                items = self.fetch(provider)
+                if not items:
+                    raise ValueError("Empty provider response")
             record = dict(id=provider, updated=int(time.time()), failed=False, items=items)
             # A full or read-only cache must not spoil a usable network response.
             with contextlib.suppress(OSError, ValueError, RuntimeError):
-                _save(record)
+                self.save(record)
         except (OSError, http.client.HTTPException, ValueError, RuntimeError, OverflowError):
             pass
         finally:
@@ -307,9 +377,9 @@ class Snapshots:
     def snapshot(self):
         with self.lock:
             now = int(time.time())
-            for provider in SOURCES:
+            for provider in self.sources:
                 if provider not in self.rows:
-                    self.rows[provider] = _load(provider, now)
+                    self.rows[provider] = self.load(provider, now)
                 row = self.rows[provider]
                 if (provider in self.running or time.monotonic() < self.retry_after.get(provider, 0)
                         or row["updated"] and 0 <= now - row["updated"] < TTL):
