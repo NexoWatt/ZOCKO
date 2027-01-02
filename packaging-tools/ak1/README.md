@@ -1,15 +1,15 @@
-# PC- und AK1-Installationsmedium R3 für die Beta 0.12.45
+# PC- und AK1-Installationsmedium R4 für die Beta 0.12.53
 
 Das Offline-Medium für x86-64 enthält das unveränderte, signierte PC-Abbild
-aus [v0.12.45](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.45).
-R3 installiert ZOCKO OS 0.12.45 Beta direkt. Du brauchst weder Windows noch
+aus [v0.12.53](https://github.com/NexoWatt/ZOCKO/releases/tag/v0.12.53).
+R4 installiert ZOCKO OS 0.12.53 Beta direkt. Du brauchst weder Windows noch
 eine ältere ZOCKO-Version. Auch leere Laufwerke, Linux mit ext4 und bestehende
 ZOCKO-Installationen kommen für eine Neuinstallation infrage.
 
-Verwende nur die zusammengehörigen Dateien mit den Endungen `-r3.iso`
-und `-r3.iso.sig`. Vergleiche den Dateinamen, die Größe in Byte und den
-SHA-256-Wert der ISO mit [release.json](release.json). Die Prüfdaten der
-früheren R2 sind separat in [release-r2.json](release-r2.json) archiviert.
+Verwende nur die zusammengehörigen Dateien mit den Endungen `-r4.iso`
+und `-r4.iso.sig`. Vergleiche den Dateinamen, die Größe in Byte und den
+SHA-256-Wert der ISO mit [release.json](release.json). Frühere Prüfdaten findest du für
+[R3](release-r3.json) und [R2](release-r2.json) im Archiv.
 
 ## Vor dem Schreiben
 
@@ -21,8 +21,8 @@ sichern. In einem verifizierten ZOCKO-Checkout funktioniert die Prüfung mit
 
 ```sh
 openssl dgst -sha256 -verify linux/update-public.pem \
-  -signature ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso.sig \
-  ZOCKO-OS-0.12.45-PC-AK1-Installer-r3.iso
+  -signature ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso.sig \
+  ZOCKO-OS-0.12.53-PC-AK1-Installer-r4.iso
 ```
 
 ## Internes Laufwerk neu einrichten
@@ -42,7 +42,7 @@ damit beim ersten Neustart das gewünschte System startet.
 **Alle Partitionen und Daten auf dem ausgewählten Laufwerk gehen verloren.**
 Das betrifft auch Wiederherstellungspartitionen, Spiele, Spielstände und
 Einstellungen. Für eine Aktualisierung mit Datenerhalt verwende in ZOCKO
-**System → Softwareupdate**. Zur sicheren Datenlöschung eignet sich die
+**System → Konsole → Softwareupdate**. Zur sicheren Datenlöschung eignet sich die
 Neuinstallation nicht. In ungenutzten Bereichen können Daten zurückbleiben.
 
 1. Sichere alle wichtigen Daten extern, prüfe die Sicherung und trenne die
@@ -97,7 +97,7 @@ geschützte Umgebung `zocko-release` ermöglicht die Signierung.
 Der finale Job ergänzt erst die Signatur und dann die ISO. Er ersetzt keine
 bestehenden Dateien und prüft beide öffentlichen Downloads erneut. Die
 ursprüngliche signierte SHA256SUMS bleibt unverändert. Stelle die Downloadseite
-erst auf R3 um, wenn beide öffentlichen R3-Dateien erfolgreich geprüft sind.
+erst auf R4 um, wenn beide öffentlichen R4-Dateien erfolgreich geprüft sind.
 
 ## Abgebrochene Übertragung
 
@@ -113,5 +113,5 @@ bei einem Übertragungsfehler der Veröffentlichungsjob allein wiederholt
 werden. Nur der geschützte Signierjob greift auf den Schlüssel zu.
 
 Der frühere Wiederaufnahmelauf für 53169845224 gehört ausschließlich zur
-ersten ISO. Verwende für R3 nur Artefakte des geprüften R3-Baus. Nach Ablauf
+ersten ISO. Verwende für R4 nur Artefakte des geprüften R4-Baus. Nach Ablauf
 der Artefakte ist ein regulärer Neubau erforderlich.

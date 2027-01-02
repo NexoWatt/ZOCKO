@@ -121,6 +121,7 @@ def exercise(browser):
     assert state()["rules"]["1"]["spent"] == 900000
     owned = False
     page.reload()
+    page.locator('html[data-menu-ready] .zf-room [data-action="premium:family:leave"]').wait_for(state="visible")
     choose("family:leave")
     pin()
     page.locator('#frame').wait_for()

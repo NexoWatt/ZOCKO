@@ -5,11 +5,41 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import promote as release
+
+
+class ReleasePlan(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        dist = root / "dist"
+        dist.mkdir()
+        self.iso = dist / release.NAME
+        self.iso.write_bytes(b"test installer")
+        self.plan = dict(tag=release.TAG, file=release.NAME,
+                         bytes=self.iso.stat().st_size, sha256=release.digest(self.iso))
+        self.manifest = root / "release.json"
+        self.manifest.write_text(json.dumps(self.plan))
+        self.enterContext(patch.multiple(release, HERE=root, DIST=dist, ISO=self.iso,
+                                         SIG=dist / (release.NAME + ".sig")))
+
+    def test_only_approved_image(self):
+        self.assertEqual(release.check(), self.plan["sha256"])
+        self.iso.write_bytes(b"fake installer")
+        self.assertEqual(self.iso.stat().st_size, self.plan["bytes"])
+        with self.assertRaises(ValueError):
+            release.check()
+
+    def test_reject_incomplete_or_wrong_plan(self):
+        for change in (dict(sha256=None), dict(bytes=None), dict(bytes=1),
+                       dict(tag="v0.12.45"), dict(file="other.iso")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.manifest.write_text(json.dumps(dict(self.plan, **change)))
+                release.check()
 
 
 class Upload(unittest.TestCase):
@@ -93,7 +123,7 @@ class Inventory(unittest.TestCase):
         self.enterContext(patch.object(release, "BASE", hashlib.sha256(data).hexdigest()))
         self.add = add
 
-    def test_r3_is_additive(self):
+    def test_r4_is_additive(self):
         self.assertEqual(len(release.inventory(self.info)), 22)
         self.add(release.SIG.name, 384, "sha256:" + "b"*64)
         self.assertEqual(len(release.inventory(self.info)), 23)
